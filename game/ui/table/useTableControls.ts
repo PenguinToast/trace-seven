@@ -7,6 +7,7 @@ import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
 import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
+import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { title } from '../shared.tsx'
 import { coach } from '../../story/coach.ts'
@@ -18,6 +19,7 @@ import { discardButton, focusServer, followLesson, followPlay, reveal } from './
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
+  boundary?: Boundary
   viewingControls?: ReactNode
   navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls

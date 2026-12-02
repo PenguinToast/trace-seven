@@ -1,3 +1,5 @@
+import { matchSound, type MatchSound } from './match.ts'
+
 // Each cue occupies a single mixer channel. Its layers share a clock so a
 // fast repeat can fade the entire gesture, including notes yet to sound.
 export type Cue =
@@ -7,7 +9,7 @@ export type Cue =
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
 
-type Voice = { cue: Cue; start: number; end: number; mute: (at: number) => void }
+type Voice = { cue: Cue | 'match'; start: number; end: number; mute: (at: number) => void }
 
 export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
   const voices = new Set<Voice>()
@@ -18,13 +20,14 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
   const warm = ctx.createPeriodicWave([0, 0, 0, 0, 0, 0], [0, 1, .26, .08, .036, .018])
 
-  function play(cue: Cue, count = 1, delay = 0) {
+  function play(sound: Cue | MatchSound, count = 1, delay = 0) {
+    const cue = typeof sound === 'string' ? sound : 'match'
     const start = ctx.currentTime + delay
     // Count queued notes too. A second board update can arrive before the
     // delayed response to the first one. Let actions displace UI taps.
     const live = [...voices].filter(v => v.end > start)
     const repeat = live.find(v => v.cue === cue)
-    if (repeat && Math.abs(start - repeat.start) < .055) return
+    if (repeat && cue !== 'match' && Math.abs(start - repeat.start) < .055) return
     if (repeat) repeat.mute(start)
     else if (live.length >= 4) {
       if (cue === 'select') return
@@ -110,7 +113,8 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
     // Keep a large batch under a quarter second. The rhythm distinguishes
     // a single activation from several without counting out every card.
     const beats = Math.max(1, Math.min(4, count))
-    switch (cue) {
+    if (typeof sound !== 'string') matchSound(sound, { tone, noise, glass })
+    else switch (sound) {
       case 'select':
         tone(0, 470, .07, .065, 360, .003)
         noise(0, 1800, .055, .034)
@@ -300,12 +304,13 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
         glass(.199, 587, .141, .51)
         break
       default:
-        cue satisfies never
+        sound satisfies never
     }
     if (last) last.onended = () => {
       channel.disconnect()
       voices.delete(voice)
     }
+    return () => voice.mute(ctx.currentTime)
   }
 
   function stop() {

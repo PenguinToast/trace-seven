@@ -2,23 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { illustrations, type Line } from '../../story/index.ts'
 import { poses, renderer } from './cel.ts'
 import { Atmosphere } from './atmosphere.tsx'
+import { sceneArt } from './sceneArt.ts'
 
-const names = {
-  radio: 'ambulance',
-  desk: 'dispatch',
-  roof: 'relay',
-  windows: 'ice',
-  clinic: 'clinic',
-  storm: 'street',
-  bench: 'workbench',
-  stop: 'bus',
-  poster: 'poster',
-  blink: 'blink',
-  link: 'link',
-  beads: 'beads',
-  live: 'live',
-  handover: 'handover',
-}
 type Rig = NonNullable<ReturnType<typeof renderer>>
 const still = () => document.documentElement.classList.contains('still')
 
@@ -138,7 +123,7 @@ export function Scene({ shot, speaker }: { shot: keyof typeof illustrations; spe
   return (
     <div aria-hidden="true" ref={root} className={'storyArt scene' + art}>
       <div className="celFrame">
-        <img key={shot} src={'/cel-' + names[shot] + '.webp'} alt="" />
+        <img key={shot} src={sceneArt(shot)} alt="" />
         <canvas hidden width={1672} height={940} />
         <Atmosphere key={'fx' + shot} art={art} />
       </div>

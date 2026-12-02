@@ -1,0 +1,373 @@
+/* The final board stays in place behind both result presentations. Arc
+   measures the score and card thumb on the first layout, so reveal them
+   with opacity/clip. Only the illustration and lettering move. */
+.table .overlay.matchEnd {
+  --end-gutter: clamp(12px, 1.8vw, 28px);
+  --end-ink: #091a27;
+  isolation: isolate;
+  overflow: hidden;
+  background: none;
+  backdrop-filter: none;
+  grid-template-rows: minmax(0, 1fr);
+}
+.matchEnd::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #04101c3d, #04101c65 60%, #02101bbd);
+}
+.table .overlay.matchEnd > .panel {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  animation: none;
+  text-align: left;
+  color: #ecf5fa;
+  background: linear-gradient(132deg, #0e2635, var(--end-ink) 75%);
+  padding: clamp(16px, 2.5vw, 30px);
+  text-wrap: pretty;
+}
+.table .matchEnd > .panel > small {
+  margin: 0 0 5px;
+  color: var(--dim);
+  letter-spacing: .05em;
+  text-wrap: balance;
+}
+.table .matchEnd > .panel > .resultContext {
+  color: var(--c);
+  letter-spacing: .12em;
+}
+.table .matchEnd > .panel > h1 {
+  font: clamp(2.25rem, 3.7vw, 3.25rem)/.98 slant;
+  text-wrap: balance;
+  color: var(--c);
+  margin: 10px 0 14px;
+}
+.matchEnd .endingScore {
+  justify-content: start;
+  gap: 10px;
+  padding-block: 9px;
+  border-block: 1px solid var(--line);
+}
+.matchEnd .endingScore span { font: .9rem cond; }
+.table .matchEnd .ending .decisive {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.table .matchEnd .ending button.decisive {
+  gap: 13px;
+  margin-inline: 0;
+  font-size: .99rem;
+}
+.table .matchEnd .ending .decisive img { width: clamp(46px, 6vw, 66px); }
+.table .matchEnd .resultActions { justify-content: flex-start; }
+.table .matchEnd .resultActions button { padding-inline: 12px; }
+.table .matchEnd .resultActions button.primary { padding-inline: 16px; }
+.matchEnd .resultOpponent { margin: 0 0 10px; }
+.table .matchEnd .reportLink {
+  margin: 10px 0 clamp(10px, 1.6vw, 20px);
+  padding: 4px 0;
+  color: var(--dim);
+}
+.table .matchEnd > .skipResult {
+  position: absolute;
+  z-index: 4;
+  top: max(7px, var(--safe-top, 0px));
+  right: max(9px, var(--safe-right, 0px));
+  margin: 0;
+  background: #071925f5;
+  color: #f4f9fe;
+  border-color: #829aac8c;
+  min-width: 60px;
+  font: 1.04rem cond;
+}
+
+.table .matchEnd[data-result-style=handshake] {
+  justify-items: end;
+  padding: var(--end-gutter) max(var(--end-gutter), var(--safe-right, 0px))
+    max(var(--end-gutter), var(--safe-bottom, 0px)) max(var(--end-gutter), var(--safe-left, 0px));
+}
+.table .matchEnd[data-result-style=handshake] > .panel {
+  width: clamp(384px, 33vw, 485px);
+  max-width: 100%;
+  box-shadow: 0 12px 54px #000a;
+  border-top: 2px solid var(--c);
+}
+.table .matchEnd[data-result-style=handshake] .resultActions > .primary {
+  flex-basis: 100%;
+}
+.table .matchEnd[data-result-style=handshake] .raidReceipt {
+  width: 100%;
+  margin: 10px 0;
+}
+.table .matchEnd[data-result-style=handshake] .raidReceipt .heistCaption { min-height: 0; }
+/* Long explanations and raid intel scroll behind the next step. Keep
+   room for focused links above this strip when navigating by keyboard. */
+.table .matchEnd > .panel {
+  scroll-padding-bottom: 114px;
+}
+.table .matchEnd > .panel > .resultActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--end-ink);
+  padding-block: 6px;
+}
+/* The boundary owns entry. The receipt's standalone reveal starts too early
+   behind the masked edge and should never play on returning from review. */
+.table .matchEnd .raidReceipt :is(.gainRow, .heistCard, .raidEffect > svg) {
+  animation: none;
+}
+
+/* The diagonal edge is drawn by the full-height frame, independent of
+   portrait size. Long result text scrolls in its own column. */
+.table .matchEnd[data-result-style=crosscut] {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 45%);
+  padding: 0;
+}
+.matchEnd[data-result-style=crosscut]::before { background: #071723; }
+.table .matchEnd[data-result-style=crosscut] > .panel {
+  grid-column: 2;
+  width: min(100%, 720px);
+  justify-self: start;
+  padding: clamp(20px, 4.2vw, 66px);
+  padding-right: max(var(--safe-right, 0px), clamp(20px, 4.2vw, 66px));
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.table .matchEnd[data-result-style=crosscut] > .panel > h1 {
+  font-size: clamp(2.45rem, 4.2vw, 4rem);
+}
+.matchEnd .resultScene, .matchEnd .resultFrame {
+  --end-edge: polygon(0 0, 100% 0, 83% 100%, 0 100%);
+  clip-path: var(--end-edge);
+}
+.matchEnd .resultScene {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: start;
+  width: 104%;
+  height: 100%;
+  position: relative;
+  background: linear-gradient(180deg, var(--c), #eefaff 54%, var(--c));
+}
+.matchEnd .resultFrame { position: absolute; inset: 0 2px 0 0; background: #0c2030; }
+.matchEnd .resultFrame > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+.matchEnd .resultFrame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #03121ff0, #03121f66 28%, transparent 63%);
+}
+.matchEnd .resultStamp {
+  position: absolute;
+  z-index: 1;
+  left: max(var(--safe-left, 0px), 6%);
+  bottom: max(var(--safe-bottom, 0px), 7%);
+  right: 20%;
+  text-shadow: 0 2px 8px #000b;
+}
+.table .matchEnd .resultStamp small { margin: 0 0 5px; letter-spacing: .12em; }
+.matchEnd .resultStamp strong {
+  display: block;
+  text-transform: uppercase;
+  font: clamp(1.9rem, 3vw, 3rem)/1 slant;
+  text-wrap: balance;
+}
+
+/* The cut follows the screen's long axis. On taller displays, the scene
+   enters from the top and stays above the running result and its controls. */
+@media (orientation: portrait) {
+  .table .matchEnd[data-result-style=crosscut] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(100px, 26dvh, 245px) minmax(0, 1fr);
+  }
+  .matchEnd .resultScene, .matchEnd .resultFrame {
+    --end-edge: polygon(0 0, 100% 0, 100% 84%, 0 100%);
+  }
+  .matchEnd .resultScene { width: 100%; }
+  .matchEnd .resultFrame { inset: 0 0 2px; }
+  .matchEnd .resultStamp { left: 5%; bottom: 17%; right: 9%; }
+  .matchEnd .resultStamp strong { font-size: clamp(1.5rem, 5.5vw, 2rem); }
+  .table .matchEnd[data-result-style=crosscut] > .panel {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    padding: 10px 5% max(12px, var(--safe-bottom, 0px));
+  }
+  .table .matchEnd[data-result-style=crosscut] > .panel > h1 { font-size: clamp(2.05rem, 7vw, 2.6rem); }
+}
+@media (orientation: portrait) and (min-width: 691px) {
+  .table .matchEnd[data-result-style=crosscut] {
+    grid-template-rows: clamp(245px, 36dvh, 50vw) minmax(0, 1fr);
+  }
+  .table .matchEnd[data-result-style=crosscut] > .panel {
+    width: min(100%, 840px);
+    justify-self: center;
+    padding-top: clamp(16px, 2.25dvh, 34px);
+  }
+  .table .matchEnd[data-result-style=crosscut] > .panel > h1 {
+    font-size: clamp(2.65rem, 6vw, 4rem);
+  }
+  .matchEnd .resultStamp strong { font-size: clamp(2rem, 5vw, 3rem); }
+}
+@media (max-width: 690px) and (orientation: portrait) {
+  .table .matchEnd[data-result-style=handshake] {
+    --end-gutter: 10px;
+    align-items: end;
+    justify-items: center;
+  }
+  .table .matchEnd[data-result-style=handshake] > .panel {
+    width: min(100%, 500px);
+    max-height: min(100%, 84dvh);
+  }
+  .table .matchEnd .resultActions {
+    margin-top: 9px;
+    gap: 6px;
+  }
+}
+@media (max-height: 600px), (max-width: 430px) {
+  .table .overlay.matchEnd > .panel { padding: 12px 14px; }
+  .table .matchEnd > .panel > h1 { margin: 5px 0 9px; font-size: 2rem; }
+  .matchEnd .endingScore { padding-block: 6px; }
+  .table .matchEnd .ending button.decisive { font-size: .94rem; padding: 8px; gap: 10px; }
+  .table .matchEnd .ending button.decisive img { width: 44px; }
+  .table .matchEnd .ending .decisive strong { font-size: 1.13rem; }
+  .table .matchEnd .resolution { padding: 8px 10px; margin-block: 8px; }
+  .table .matchEnd .resultActions { margin-top: 10px; gap: 6px; }
+  .table .matchEnd .resultActions > button, .table .matchEnd .resultActions > button.primary { padding: 7px 8px; }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .table .matchEnd[data-result-style=crosscut] {
+    grid-template-columns: minmax(0, 1fr) minmax(min(100%, 325px), 56%);
+  }
+  .table .matchEnd[data-result-style=crosscut] > .panel {
+    padding: 11px max(14px, var(--safe-right, 0px)) max(9px, var(--safe-bottom, 0px)) 15px;
+  }
+  .table .matchEnd[data-result-style=crosscut] > .panel > h1 { font-size: 1.95rem; }
+  .matchEnd .resultStamp strong { font-size: 1.42rem; }
+  .table .matchEnd[data-result-style=handshake] { --end-gutter: 8px; }
+}
+
+@media (max-height: 530px) and (orientation: landscape), (max-width: 430px) {
+  .table .matchEnd[data-result-style] > .panel .resultActions > button {
+    flex: auto;
+    min-height: 42px;
+    font: 1rem/1.12 cond;
+    padding: 6px 5px;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .table .matchEnd > .panel > .resultActions {
+    gap: 4px;
+    padding-block: 4px;
+  }
+  .table .matchEnd[data-result-style] > .panel > .resultActions > .primary {
+    flex-grow: 2;
+    clip-path: none;
+  }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .table .matchEnd > .panel { scroll-padding-bottom: 58px; }
+  .table .matchEnd > .panel > small {
+    display: inline;
+    font-size: .68rem;
+    letter-spacing: .04em;
+  }
+  .table .matchEnd > .panel > .resultContext::after { content: ' · '; }
+  .table .matchEnd .ending button.decisive {
+    line-height: 1.2;
+    gap: 8px;
+    padding: 6px;
+    margin-block: 7px;
+  }
+  .table .matchEnd > .panel:has(.resultOffers) .resultActions > button {
+    flex-basis: auto;
+    gap: 4px;
+    padding-inline: 5px;
+  }
+}
+/* Sticky controls must meet the bottom of the scrollport. Keep the
+   trailing space on the bug-report link, where it can scroll away. */
+.table .overlay.matchEnd[data-result-style] > .panel {
+  padding-bottom: 0;
+}
+.table .matchEnd > .panel > .reportLink {
+  margin-bottom: max(9px, var(--safe-bottom, 0px));
+}
+
+/* The reveal follows the original play's impact. A masked edge keeps
+   keyboard focus, scrolling and Arc coordinates on the final positions. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .table .matchEnd[data-entering]::before {
+    animation: endShade var(--end-time) linear both;
+  }
+  html:not(.still) .table .matchEnd[data-entering][data-result-style=handshake] > .panel {
+    animation: endDock var(--end-time) cubic-bezier(.2,.7,.25,1) both;
+  }
+  html:not(.still) .table .matchEnd[data-entering][data-result-style=crosscut] > .panel {
+    animation: endText var(--end-time) ease-out both;
+  }
+  html:not(.still) .matchEnd[data-entering] .resultScene {
+    animation: endSplit var(--end-time) cubic-bezier(.2,.7,.25,1) both;
+  }
+  html:not(.still) .matchEnd[data-entering] .resultFrame img {
+    animation: endStill var(--end-time) ease-out both;
+  }
+  html:not(.still) .matchEnd[data-entering] .resultStamp {
+    animation: endStamp var(--end-time) ease-out both;
+  }
+}
+@keyframes endShade {
+  0%, 23% { opacity: 0; }
+  66%, 100% { opacity: 1; }
+}
+@keyframes endDock {
+  0%, 27% { opacity: 0; clip-path: inset(0 0 0 100%); }
+  69%, 100% { opacity: 1; clip-path: inset(0); }
+}
+@keyframes endText {
+  0%, 29% { opacity: 0; visibility: hidden; }
+  30% { visibility: visible; }
+  67%, 100% { opacity: 1; }
+}
+@keyframes endSplit {
+  0%, 23% { opacity: 0; translate: -56px 0; }
+  68%, 100% { opacity: 1; translate: none; }
+}
+@keyframes endStill {
+  0%, 25% { scale: 1.06; }
+  100% { scale: 1; }
+}
+@keyframes endStamp {
+  0%, 42% { opacity: 0; translate: 0 12px; }
+  80%, 100% { opacity: 1; translate: none; }
+}
+@media (max-width: 690px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  html:not(.still) .table .matchEnd[data-entering][data-result-style=handshake] > .panel {
+    animation-name: endBottomDock;
+  }
+}
+@media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  html:not(.still) .matchEnd[data-entering] .resultScene { animation-name: endTopSplit; }
+}
+@keyframes endBottomDock {
+  0%, 27% { opacity: 0; clip-path: inset(100% 0 0); }
+  69%, 100% { opacity: 1; clip-path: inset(0); }
+}
+@keyframes endTopSplit {
+  0%, 23% { opacity: 0; translate: 0 -36px; }
+  68%, 100% { opacity: 1; translate: none; }
+}

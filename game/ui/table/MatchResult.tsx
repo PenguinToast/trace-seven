@@ -1,7 +1,10 @@
-import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
-import { ended, type Collection } from '../../heist/model.ts'
+import { ended, jobNames, raid, type Collection } from '../../heist/model.ts'
+import { levels } from '../heistSymbols.ts'
+import { missionName } from '../heistContracts.tsx'
 import { HeistResult, heistNext } from '../heist.tsx'
 import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
@@ -15,9 +18,32 @@ import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
+import type { Boundary } from './matchBoundary.ts'
+import { boundaryHeading, chapterArt } from './boundaryArt.ts'
+import './matchResult.css'
+
+// A flatline or concession in a side job can end the entire heist. Keep
+// that site's illustration, so the result doesn't suggest HQ was played.
+function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
+  const h = b.heist
+  const site = h && raid(h)
+  const url = chapter ? chapterArt(chapter)
+    : '/heist-art/' + (site?.system ?? 'safehouse') + '.webp'
+  const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
+  const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
+  return <div className="resultScene">
+    <div className="resultFrame">
+      <img src={url} alt="" />
+      <div className="resultStamp">
+        <small>{detail}</small>
+        <strong>{location}</strong>
+      </div>
+    </div>
+  </div>
+}
 
 export function MatchResult({
-  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection,
+  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary,
 }: {
   snap: Snapshot
   chapter?: Chapter
@@ -30,6 +56,7 @@ export function MatchResult({
   room?: RoomInfo
   online: boolean
   heistCollection?: Collection
+  boundary?: Boundary
 }) {
   const { brief: b } = snap
   const win = b.winner === b.side
@@ -40,10 +67,38 @@ export function MatchResult({
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, startLesson } = nav
   const { finalBoard, replay } = review
+  const moving = !!boundary?.animate
+  const film = boundary?.style === 'crosscut'
+  // Start dialogue at the reveal instead of talking over the last card's
+  // impact. Skipping releases the voice immediately. Reviewing never autoplays.
+  const [autoplay] = useState(() => !reviewed && (!boundary || boundary.live))
+  const [revealed, reveal] = useState(false)
+  useEffect(() => {
+    if (!outcome || !autoplay || !moving) return
+    const timer = window.setTimeout(() => reveal(true), boundary.ms * .35)
+    return () => window.clearTimeout(timer)
+  }, [moving, autoplay, outcome, boundary?.ms])
+  const speaking = !moving || revealed
 
   return (
-    <div className="overlay" role="dialog" tabIndex={-1} aria-label="Match result">
+    <div className={'overlay' + (boundary ? ' matchEnd ' + b.winner : '')}
+      role="dialog" tabIndex={-1} aria-label="Match result"
+      data-result-style={boundary?.style} data-entering={moving || undefined}
+      style={boundary ? { '--end-time': boundary.ms + 'ms' } as CSSProperties : undefined}
+      onKeyDown={moving ? e => {
+        if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element).closest('dialog')) {
+          e.preventDefault()
+          boundary.skip()
+        }
+      } : undefined}
+      onClickCapture={moving ? boundary.skip : undefined}
+      onFocusCapture={moving ? e => {
+        if ((e.target as Element).closest('.panel')) boundary.skip()
+      } : undefined}>
+      {moving && <button type="button" className="skipResult" aria-label="Skip result animation">Skip</button>}
+      {film && <ResultScene b={b} chapter={chapter} />}
       <article className={'panel ' + b.winner}>
+        {boundary && <small className="resultContext">{boundaryHeading(b, chapter)}</small>}
         <small>
           {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
           {b.heistAbandoned && b.reason === 'Concession' ? b.title :
@@ -76,12 +131,12 @@ export function MatchResult({
         {!complete && !raidResult && <CurrentResources view={snap.view} />}
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>
-            {reviewed ? (
+            {!autoplay ? (
               <Replays level={voiceLevel}>
                 <Voice line={outcome} />
               </Replays>
             ) : (
-              <Voice line={outcome} level={voiceLevel} />
+              <Voice line={outcome} level={speaking ? voiceLevel : 0} />
             )}
           </div>
         )}

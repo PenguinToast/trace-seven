@@ -1,0 +1,327 @@
+.matchOpening {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  z-index: 75;
+  overflow: hidden;
+  pointer-events: none;
+  color: #ecf6fa;
+  --sweep: cubic-bezier(.2,.72,.28,1);
+}
+.openingFx, .openingCut, .cutHalf, .cutShield { position: absolute; inset: 0; }
+.openingFx { overflow: hidden; }
+.openingCard {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 5%;
+  aspect-ratio: 5/7;
+  box-shadow: 0 5px 18px #0009;
+  will-change: transform, opacity;
+}
+.openingBeam {
+  position: absolute;
+  height: 18px;
+  margin-top: -9px;
+  transform-origin: 0 center;
+  overflow: hidden;
+}
+.openingBeam i {
+  display: block;
+  width: 32%;
+  height: 2px;
+  margin-top: 8px;
+  background: linear-gradient(90deg, transparent, currentColor 83%, #fffcf4);
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.openingBeam i::after {
+  content: '';
+  float: right;
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  transform: translateY(-2px) rotate(45deg);
+}
+.matchOpening .skipOpening {
+  position: absolute;
+  z-index: 5;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  min-height: 42px;
+  min-width: 60px;
+  pointer-events: auto;
+  font: 17px/1 cond;
+  background: #081924f5;
+  border: 1px solid #a4c1cd80;
+}
+/* Handshake sits on the turn rail. Tables with compact controls at the
+   bottom keep their opening hand and keep/redraw prompts directly usable. */
+.openingSignal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  gap: 6px;
+  width: min(450px, 86vw);
+  padding: 16px 18px;
+  text-align: center;
+  background: linear-gradient(100deg, #081923ef, #0e2634, #081923ef);
+  border-block: 1px solid var(--mint);
+  clip-path: var(--clip);
+  animation: linkBanner var(--opening-ms) var(--sweep) both;
+}
+.openingSignal small { color: var(--mint); }
+.openingSignal strong {
+  text-transform: uppercase;
+  font: clamp(26px,4vw,40px)/1 slant;
+}
+.openingSignal > span { font: 19px/1.15 cond; }
+@keyframes linkBanner {
+  from { opacity: 0; transform: translate(-50%,calc(-50% + 12px)) scale(.98); }
+  15%, 46% { opacity: 1; transform: translate(-50%,-50%); }
+  72%, to { opacity: 0; transform: translate(-50%,calc(-50% - 8px)); }
+}
+.openingCut { overflow: hidden; }
+.cutHalf {
+  overflow: hidden;
+  background: #091b2a;
+  animation: slideCut var(--opening-ms) ease-in-out both;
+}
+.cutHalf.runner {
+  --out: -58%;
+  --tone: var(--mint);
+  clip-path: polygon(0 0,55.5% 0,44.5% 100%,0 100%);
+}
+.cutHalf.corp {
+  --out: 58%;
+  --tone: var(--ember);
+  clip-path: polygon(55.5% 0,100% 0,100% 100%,44.5% 100%);
+}
+.cutWindow {
+  container-type: size;
+  position: absolute;
+  inset: 0 44% 0 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 45% 45%, #163448, #06131e);
+}
+.cutHalf.corp > .cutWindow { inset: 0 0 0 44%; }
+.cutPainting {
+  position: absolute;
+  inset: 0;
+  animation: cutDrift var(--opening-ms) ease-out both;
+}
+.cutPainting img {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.cutWindow[data-crop=radio] img { object-position: 45% 40%; }
+.cutWindow[data-crop=desk] img { object-position: 56% 40%; }
+/* The art is part of the printed identity. Size a square illustration
+   window to cover the panel and keep both the title strip and rules below
+   the crop, even on a very narrow phone. */
+.cutWindow[data-crop=identity] .cutPainting {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: max(100cqw, 100cqh);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.cutWindow[data-crop=identity] img {
+  position: absolute;
+  width: 139%;
+  height: auto;
+  max-width: none;
+  left: -19.5%;
+  top: -27%;
+}
+.cutHalf::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #04141ffa 3%, #051623bd 26%, transparent 65%, #03142147 100%);
+}
+.cutSeat {
+  position: absolute;
+  z-index: 1;
+  bottom: 30%;
+  left: 6%;
+  max-width: 38%;
+  text-shadow: 0 2px 12px #020e19, 0 2px 6px #030b10;
+  animation: cutLabel var(--opening-ms) var(--sweep) both;
+}
+.cutHalf.corp > .cutSeat { text-align: right; right: 6%; left: auto; }
+.cutSeat small { color: var(--tone); }
+.cutSeat strong {
+  display: block;
+  margin-top: 6px;
+  font: clamp(30px, 5vw, 80px)/.98 slant;
+  letter-spacing: .01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.cutSeam {
+  position: absolute;
+  top: -5%;
+  bottom: -5%;
+  left: calc(50% - 1px);
+  width: 2px;
+  rotate: atan2(11vw, 100dvh);
+  background: linear-gradient(transparent, #a0fff4 30%, white, #ffdcc3 74%, transparent);
+  box-shadow: 0 0 17px #d2fff1;
+  animation: cutLine var(--opening-ms) ease-out both;
+}
+.cutVersus {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  translate: -50% -50%;
+  rotate: 45deg;
+  display: grid;
+  place-items: center;
+  width: clamp(35px,5vw,61px);
+  aspect-ratio: 1;
+  border: 1px solid #e8f5ed;
+  background: #081928;
+  box-shadow: 0 0 28px #e6f6d840;
+  animation: cutLabel var(--opening-ms) var(--sweep) both;
+}
+.cutVersus span { rotate: -45deg; font: 23px/1 slant; }
+.cutContext {
+  position: absolute;
+  inset: 7% 90px auto;
+  text-align: center;
+  animation: cutLabel var(--opening-ms) ease-out both;
+}
+.cutContext small {
+  display: inline-block;
+  background: #091520ed;
+  color: #ffebcd;
+  padding: 8px 18px;
+  border-block: 1px solid #ffdc857a;
+}
+.cutGoal {
+  position: absolute;
+  left: max(6%, env(safe-area-inset-left));
+  right: max(6%, env(safe-area-inset-right));
+  bottom: max(7%, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #b5ccd467;
+  font: clamp(20px,2.2vw,31px)/1.1 cond;
+  text-shadow: 0 2px 6px #020b11;
+  animation: cutLabel var(--opening-ms) ease-out both;
+}
+.cutGoal small { color: #ffdc87; margin-right: 11px; }
+.cutGoal > span { font: 19px/1.1 cond; white-space: nowrap; }
+/* While the opaque portraits cover the table a tap dismisses them. As
+   soon as they separate, real board gestures go directly to the controls. */
+.cutShield { pointer-events: auto; animation: cutUnlock var(--opening-ms) linear both; }
+@keyframes cutUnlock {
+  0%, 51% { visibility: visible; }
+  52%, to { visibility: hidden; }
+}
+@keyframes slideCut {
+  from, 43% { transform: translate(0,0); }
+  72%, to { transform: translate(var(--exit-x, var(--out)), var(--exit-y, 0%)); }
+}
+@keyframes cutDrift {
+  from { transform: scale(1.06); }
+  73%, to { transform: scale(1); }
+}
+@keyframes cutLabel {
+  from { opacity: 0; transform: translateY(8px); }
+  14%, 40% { opacity: 1; transform: translateY(0); }
+  52%, to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes cutLine {
+  from { scale: 1 0; opacity: .3; }
+  16%, 43% { scale: 1 1; opacity: 1; }
+  55%, to { scale: 1 1; opacity: 0; }
+}
+@media (max-width: 600px) {
+  .cutSeat { max-width: 41%; left: 4%; bottom: 30%; }
+  .cutHalf.corp > .cutSeat { right: 4%; }
+  .cutSeat strong { font-size: clamp(24px,7.1vw,38px); }
+  .cutContext { inset: max(12px,env(safe-area-inset-top)) 83px auto 10px; text-align: left; }
+  .cutContext small { padding: 8px 10px; }
+  .cutGoal { flex-direction: column; gap: 7px; align-items: flex-start; }
+  .cutGoal > span { font-size: 16px; }
+  .openingSignal { padding: 13px; top: 43%; }
+}
+@media (max-height: 470px) {
+  .cutSeat { bottom: 32%; }
+  .cutSeat strong { font-size: clamp(23px,4vw,36px); }
+  .cutContext { top: 12px; }
+  .cutGoal { bottom: 5%; font-size: 18px; padding-top: 6px; gap: 5px; }
+  .cutGoal > span { font-size: 15px; }
+  .openingSignal { left: 45%; top: 47%; max-width: 52vw; padding: 11px; }
+}
+/* A tall screen has room for two wide portraits. The seam cuts across
+   the mat, and the shutters part toward the two short edges. Keep names
+   and the goal in the flat portion of each panel, outside the wedge. */
+@media (orientation: portrait) {
+  .cutHalf {
+    --exit-x: 0%;
+    --exit-y: var(--out);
+  }
+  .cutHalf.runner {
+    clip-path: polygon(0 0, 100% 0, 100% 44%, 0 52%);
+  }
+  .cutHalf.corp {
+    clip-path: polygon(0 52%, 100% 44%, 100% 100%, 0 100%);
+  }
+  .cutWindow { inset: 0 0 47% 0; }
+  .cutHalf.corp > .cutWindow { inset: 43% 0 0 0; }
+  .cutWindow[data-crop=identity] .cutPainting {
+    top: 0;
+    translate: -50% 0;
+    transform-origin: 50% 10%;
+  }
+  .cutWindow[data-crop=radio] img { object-position: 38% 40%; }
+  .cutWindow[data-crop=desk] img { object-position: 62% 39%; }
+  .cutHalf.runner::after {
+    background: linear-gradient(#07142270, transparent 13%, transparent 23%, #04141fce 45%, #04141f 52%);
+  }
+  .cutHalf.corp::after {
+    background: linear-gradient(0deg, #04141ffa 4%, #061625dd 18%, transparent 40%);
+  }
+  .cutSeat {
+    max-width: 86%;
+    bottom: 57%;
+    left: 6%;
+  }
+  .cutHalf.corp > .cutSeat { right: 6%; bottom: 20%; }
+  .cutSeat strong { font-size: clamp(27px, 7.9vw, 58px); margin-top: 4px; }
+  .cutSeat small { font-size: clamp(11px, 2.4vw, 15px); }
+  .cutVersus { top: 48%; }
+  .cutSeam {
+    inset: calc(48% - 1px) auto auto -7%;
+    width: 114%;
+    height: 2px;
+    rotate: atan2(-8dvh, 100vw);
+    background: linear-gradient(90deg, transparent, #a0fff4 30%, white, #ffdcc3 74%, transparent);
+    animation-name: cutAcross;
+  }
+  .cutGoal {
+    bottom: max(4%, env(safe-area-inset-bottom));
+    gap: 5px;
+    padding-top: 10px;
+  }
+  .cutContext {
+    inset: max(12px,env(safe-area-inset-top)) 84px auto 5%;
+    text-align: left;
+  }
+  .cutContext small { padding: 8px 12px; }
+}
+@keyframes cutAcross {
+  from { scale: 0 1; opacity: .3; }
+  16%, 43% { scale: 1 1; opacity: 1; }
+  55%, to { scale: 1 1; opacity: 0; }
+}
+.still .matchOpening { display: none; }

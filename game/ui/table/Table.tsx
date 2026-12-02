@@ -2,6 +2,7 @@ import { useLayoutEffect } from 'react'
 import { sides } from '../../protocol.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { VictoryPulse } from './effects.tsx'
+import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { Arena } from './Arena.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
@@ -55,12 +56,15 @@ export function Table(match: TableProps) {
       <span hidden data-motion-backs>
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
-      <VictoryPulse view={v} timeline={motion.timeline} />
+      {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel match={match} controls={controls} changes={changes} />
       <TableDialogs changes={changes} match={match} controls={controls} />
+      {!review && !b.winner && match.boundary?.animate && (
+        <MatchOpening snap={match.snap} chapter={match.chapter} boundary={match.boundary} />
+      )}
       {!review && result}
     </div>
   )
