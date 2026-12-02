@@ -27,8 +27,8 @@ export function theftGuard(h: Heist, lane: Central) {
   return { lane, type, id: commonIce[h.corp ?? 'jinteki'][type] }
 }
 
-// The first and second jobs are identified by visit order, not by map
-// slot. A published or sold Audit disables the system without stealing it.
+// A theft in raid one covers HQ. Later thefts can cover the same R&D
+// slot only once. A sold or published Audit doesn't supply a guard.
 export function reinforced(h: Heist, lane: Central) {
   const site = h.sites?.find(s => s.result === 'stolen' && !s.audit && (s.job === h.first) === (lane === 'hq'))
   return site && theftGuard(h, lane)
@@ -39,7 +39,7 @@ export function reinforced(h: Heist, lane: Central) {
 export function theftWarning(h: Heist, site: Site, scouts = h.scouts) {
   const lane = h.stage === 1 ? 'hq' : 'rd'
   const guard = theftGuard(h, lane)
-  if (h.stage === 3 || site.audit || !guard || scouts?.[lane]) return
+  if (h.job === 'hq' || site.audit || !guard || scouts?.[lane] || reinforced(h, lane)) return
   const zone = lane === 'hq' ? 'HQ' : 'R&D'
   const conditional = h.security === 2 && scouts?.[lane] === undefined
   return zone + ' starts the finale with a ' + guard.type + (conditional ? ' if unguarded.' : '.')

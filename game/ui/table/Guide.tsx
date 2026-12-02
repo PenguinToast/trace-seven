@@ -164,7 +164,7 @@ function Topics() {
         <summary>What can I do on my turn?</summary>
         <p>
           Both players usually start with 5 cards and 5 credits. <b>Redraw hand</b> takes your
-          one <Term>mulligan</Term>. In Heist, the Runner can redraw three while keeping the signature and pin. The Corp goes first outside raids.
+          one <Term>mulligan</Term>. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.
         </p>
         <p>
           As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks.

@@ -8,7 +8,8 @@ export const systemId = (id: System, form: Form) => 'heist_' + form + '_' + id
 export const boardRaid = (h: Pick<Heist, 'edition' | 'sites'>) => !!h.sites && (h.edition ?? 0) >= 12
 export const prizeLane = (site: Site) => theftTarget(site.contract)
 export const prizeId = (site: Site) => systemId(site.system, prizeLane(site) === 'remote1' ? 'agenda' : 'contract')
-export const corpLanes = ['hq', 'rd', 'archives'] as const
+// A route with no disabled systems can leave all four with the Corp.
+export const corpLanes = ['hq', 'rd', 'archives', 'remote1'] as const
 
 // These identifiers exist only for scenario pieces. A card can be looked
 // up for actions and replays, but never appears in a constructed card pool.

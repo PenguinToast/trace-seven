@@ -1,7 +1,7 @@
 /** Matched complete attempts. The same seed and public map drive every arm. */
 import { fit, plan, play } from './raidBench.ts'
 import { equipmentFor, openerFor, pinOnly, poolFor, presets, runnerFor, startWith, validSideboard } from './kits.ts'
-import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, runnerIds, supplyFor,
+import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, raidCount, runnerIds, supplyFor,
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
 import { drawCorp, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
@@ -15,7 +15,7 @@ export function route(h: Heist, prioritize: boolean) {
   const interest = (s: Site) => !prioritize ? 0 :
     Number(s.loot === 'docklands_pass') +
     Number(['express', 'switchboard', 'voltage'].includes(s.system))
-  return [...h.sites!].sort((a, b) => interest(b) - interest(a) || rank(a, b)).slice(0, 2).sort(rank)
+  return [...h.sites!].sort((a, b) => interest(b) - interest(a) || rank(a, b)).slice(0, raidCount(h)).sort(rank)
 }
 
 export function equip(h: Heist, adaptive: boolean, blind: boolean): Heist {
@@ -62,7 +62,7 @@ export function prepare(h: Heist) {
   if (h.job === 'warehouse' && h.attempt > 1) prep.sideboard = presets(h).pressure
   if (h.job === 'evidence' && h.signature === 'docklands_pass')
     prep.sideboard = startWith(presets(h).signature, 'tread_lightly')
-  if (pinOnly(h) && h.stage === 2 && poolFor(h).includes('bravado'))
+  if (pinOnly(h) && h.stage > 1 && poolFor(h).includes('bravado'))
     prep.sideboard = openerFor(h, 'bravado')
   if (prep.sideboard && !validSideboard(prep.sideboard, h)) {
     // Relay's chosen spare stays useful before the Pressure preset unlocks.
@@ -86,9 +86,9 @@ const strategies: Record<string, Strategy> = {
 }
 
 // Pair the training Warehouse with a later public route on the same seed.
-// Always take the first two jobs in map order, then equip using real reports.
+// Always take the jobs in map order, then equip using real reports.
 function openings(prefix: string, count: number, start: number) {
-  console.log('seed,start,runner,corp,job,win1,bonus1,flat1,turn1,firstTarget,win2,bonus2,turn2,hq,win')
+  console.log('seed,start,runner,corp,job,win1,bonus1,flat1,turn1,firstTarget,win2,bonus2,turn2,win3,bonus3,turn3,hq,win')
   type End = ReturnType<typeof play>
   const won = (end?: End) => Number(end?.winner === 'runner')
   const bonus = (end?: End) => Number(end?.winner === 'runner' && !!end.heist.bonus)
@@ -98,18 +98,19 @@ function openings(prefix: string, count: number, start: number) {
     const { h, seed } = plan(prefix, i, 1)
     const intro = { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: h.runner, corp: h.corp }
     for (const [route, map] of [['intro', intro], ['later', h]] as const) {
-      const [a, b] = map.sites!
+      const [a, b, c] = map.sites!
       const first = play(prepare({ ...map, first: a.job, job: a.job }), seed)
       const second = first.reason !== 'Flatline' ? play(prepare(next(first, b.job)), seed) : undefined
-      const finale = second && second.reason !== 'Flatline' ? play(equip(next(second), true, false), seed) : undefined
+      const third = second && second.reason !== 'Flatline' ? play(prepare(next(second, c.job)), seed) : undefined
+      const finale = third && third.reason !== 'Flatline' ? play(equip(next(third), true, false), seed) : undefined
       console.log([i, route, h.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
-        first.turns, first.firstRun, won(second), bonus(second), second?.turns, Number(!!finale), won(finale)].join(','))
+        first.turns, first.firstRun, won(second), bonus(second), second?.turns, won(third), bonus(third), third?.turns, Number(!!finale), won(finale)].join(','))
     }
   }
 }
 
 // The fixed finale ignores reports. The medium pilot makes every in-match
-// decision at medium, including both raids. The practiced arm chooses a
+// decision at medium, including every raid. The practiced arm chooses a
 // familiar kit up front, fixed per Runner on separate development deals.
 const ladder: Record<string, Strategy> = {
   plan: { prioritize: true, adapt: true },
@@ -119,7 +120,7 @@ const ladder: Record<string, Strategy> = {
 }
 
 function run(prefix: string, count: number, start: number, levels = false) {
-  console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,skipped,stolen,loot,reports,branchable,targetFirst,' +
+  console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,third,skipped,stolen,loot,reports,branchable,targetFirst,' +
     'win,flat,exhausted,perfect,turns,hqTurns')
   for (let i = start; i < count + start; i++) {
     const { h: map, seed } = plan(prefix, i)
@@ -139,8 +140,9 @@ function run(prefix: string, count: number, start: number, levels = false) {
         const start = s.practiced
           ? { ...planHeist(map.runner === 'anarch' ? 'swift' : 'docklands_pass', security, map.attempt), runner: map.runner, corp: map.corp }
           : map
-        const [a, b] = route(start, !!s.prioritize)
-        const c = start.sites!.find(site => site !== a && site !== b)!
+        const jobs = route(start, !!s.prioritize)
+        const [a, b, c] = jobs
+        const skipped = start.sites!.find(site => !jobs.includes(site))!
         let h: Heist = { ...start, security, first: a.job, job: a.job }
         let turns = 0, branchable = 0, targetFirst = 0
         while (h.job !== 'hq') {
@@ -149,7 +151,7 @@ function run(prefix: string, count: number, start: number, levels = false) {
           branchable += Number(end.forkable)
           targetFirst += Number(end.targetFirst)
           if (end.reason === 'Flatline') break
-          h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
+          h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
         }
         const ready = h.job === 'hq' ? equip(h, !!s.adapt, !!s.blind) : undefined
         if (ready && s.personal) ready.sideboard = presets(h).faction
@@ -158,9 +160,9 @@ function run(prefix: string, count: number, start: number, levels = false) {
         const flat = !end || end.reason === 'Flatline' ? h.stage : 0
         const hqTurns = end?.turns ?? 0
         console.log([i, h.runner, h.corp, h.signature, enemy.plan, enemy.ice, security, name,
-          a.job, b.job, c.system, h.caches, h.loot.length, Number(!!h.dossier?.plan) + 2 * Number(!!h.dossier?.ice),
+          a.job, b.job, c.job, skipped.system, h.caches, h.loot.length, Number(!!h.dossier?.plan) + 2 * Number(!!h.dossier?.ice),
           branchable, targetFirst, win, flat, Number(end?.reason === 'R&D exhausted'),
-          Number(win && security >= 3 && h.caches === 2), turns + hqTurns, hqTurns].join(','))
+          Number(win && security >= 3 && h.caches === raidCount(h)), turns + hqTurns, hqTurns].join(','))
       }
     }
   }
@@ -195,7 +197,8 @@ function careers(prefix: string, count: number, start: number) {
         if (last) map.runner = last.runner
         const suggestion = full && challenge(c, map)
         if (suggestion) map.runner = suggestion.runner
-        const [a, b] = attempt === 1 ? map.sites! : route(map, true)
+        const jobs = attempt === 1 ? map.sites!.slice(0, raidCount(map)) : route(map, true)
+        const [a] = jobs
         map.corp = drawCorp(prefix + '/' + i + '/' + attempt, last?.corp)
         let h: Heist = { ...map, first: a.job, job: a.job }, turns = 0
         let end: ReturnType<typeof play>
@@ -212,10 +215,13 @@ function careers(prefix: string, count: number, start: number) {
           if (end.reason === 'Flatline') break
           turns += end.turns
           const take = end.winner === 'runner' ? site.loot : undefined
-          // Divert to a locked card if neither raid on the planned route would unlock one.
-          const divert = h.stage === 1 && !(take && need) && c.unlocked.includes(b.loot)
-          const next = divert && map.sites!.find(s => s !== a && !c.unlocked.includes(s.loot))
-          h = nextHeist(end.heist, take, undefined, (next || b).job)
+          // Divert only if the planned jobs offer no new card and there is
+          // no bankable pickup yet. Never choose a completed site again.
+          const remaining = jobs.slice(h.stage)
+          const divert = remaining.length > 0 && !souvenirs(c, h).length && !(take && need) &&
+            remaining.every(s => c.unlocked.includes(s.loot))
+          const unowned = divert && h.sites!.find(s => !s.result && s.job !== h.job && !c.unlocked.includes(s.loot))
+          h = nextHeist(end.heist, take, undefined, (unowned || remaining[0])?.job)
         }
         const newCard = souvenirs(c, end.heist)[0]
         const saved = bank(c, end, newCard)
@@ -235,13 +241,65 @@ function careers(prefix: string, count: number, start: number) {
   }
 }
 
+// Keep both raids, their rewards and the skipped site identical. On the long
+// route the new fourth site is the third job. Thus any shift in HQ outcomes
+// measures the extra raid, including its risk and payout, on a shared opening.
+function lengths(prefix: string, count: number, start: number) {
+  console.log('i,cohort,runner,corp,raids,first,second,third,skipped,reachHQ,win,flat,stolen,loot,turns,hqTurns,actions,hqActions,thirdActions,otherWin')
+  for (let i = start; i < start + count; i++) {
+    const { h: mix, seed } = plan(prefix, i)
+    for (const cohort of ['fresh', 'I', 'IV']) {
+      const fresh = cohort === 'fresh'
+      const signature = fresh ? 'docklands_pass' : mix.signature
+      const tier = cohort === 'IV' ? 4 : 1
+      const attempt = fresh ? 1 : mix.attempt
+      const map = (count: 2 | 3): Heist => ({
+        ...planHeist(signature, tier, attempt, undefined, undefined, false, count),
+        ...(fresh && supplyFor(emptyCollection)), runner: mix.runner, corp: mix.corp,
+      })
+      const short = map(2), long = map(3)
+      const [a, b] = fresh ? short.sites! : route(short, true)
+      const skipped = short.sites!.find(s => s !== a && s !== b)!
+      const extra = long.sites![3]
+      for (const base of [short, long]) {
+        const raids = raidCount(base)
+        const jobs = [a, b, extra].slice(0, raids)
+        let h: Heist = { ...base, job: a.job, first: a.job }
+        let turns = 0, actions = 0, third = 0
+        let otherWin: number | undefined
+        while (h.job !== 'hq') {
+          // Fork after the shared prefix. Swap the two remaining sites,
+          // play normally, and keep the counterfactual out of all choices.
+          if (h.stage === 3) {
+            const alt = play(prepare({ ...h, job: skipped.job }), seed)
+            const loot = alt.winner === 'runner' ? skipped.loot : undefined
+            const next = nextHeist(alt.heist, loot)
+            otherWin = Number(alt.reason !== 'Flatline' && play(equip(next, true, false), seed).winner === 'runner')
+          }
+          const end = play(prepare(h), seed)
+          turns += end.turns
+          actions += end.actions
+          if (h.stage === 3) third = end.actions
+          if (end.reason === 'Flatline') break
+          h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
+        }
+        const final = h.job === 'hq' ? play(equip(h, true, false), seed) : undefined
+        console.log([i, cohort, h.runner, h.corp, raids, a.job, b.job, jobs[2]?.job, skipped.job, Number(!!final),
+          Number(final?.winner === 'runner'), !final || final.reason === 'Flatline' ? h.stage : 0, h.caches, h.loot.length,
+          turns + (final?.turns ?? 0), final?.turns ?? 0, actions + (final?.actions ?? 0), final?.actions ?? 0, third, otherWin].join(','))
+      }
+    }
+  }
+}
+
 if (process.argv[1]?.endsWith('/campaignBench.ts')) {
   const mode = process.argv[2]
-  const [prefix, n, offset] = process.argv.slice(mode === '--careers' || mode === '--openings' || mode === '--ladder' ? 3 : 2)
+  const [prefix, n, offset] = process.argv.slice(['--careers', '--openings', '--ladder', '--lengths'].includes(mode) ? 3 : 2)
   const count = Number(n), start = Number(offset ?? 0)
   if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings|--ladder] prefix count [offset]')
-  if (mode === '--openings') openings(prefix, count, start)
+    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings|--ladder|--lengths] prefix count [offset]')
+  if (mode === '--lengths') lengths(prefix, count, start)
+  else if (mode === '--openings') openings(prefix, count, start)
   else if (mode === '--careers') careers(prefix, count, start)
   else run(prefix, count, start, mode === '--ladder')
 }

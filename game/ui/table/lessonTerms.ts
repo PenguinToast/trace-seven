@@ -17,7 +17,7 @@ define('Agenda points', 'Points from agendas you score or steal. The first to 7 
 define('Score area', 'Where you keep agendas you scored or stole. Select your points bar to see them.')
 define('Identity', 'The character or organization you play. Select their portrait to read their special ability.')
 define('Priority', 'Your chance to act, even during the other player’s turn. Passing costs no click. Play moves on once both players pass in a row.', 'pass priority')
-define('Mulligan', 'Before play starts, you can shuffle your hand back and draw once. In Heist the Runner keeps the signature and pinned card, then redraws the other three.', 'redraw')
+define('Mulligan', 'Before play starts, you can shuffle your hand back and draw once. In Heist the Runner keeps the lead card and pin, then redraws the other three.', 'redraw')
 
 define('Expend', 'Reveal and trash this card from HQ to use its printed ability. You still pay the click and credit shown on the card.')
 define('HQ', 'The Corp’s hand. When the Runner gets into HQ, they normally see 1 random card from that hand.')

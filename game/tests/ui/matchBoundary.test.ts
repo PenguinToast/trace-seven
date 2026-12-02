@@ -7,8 +7,9 @@ import { boundaryStyle } from '../../ui/table/boundaryPolicy.ts'
 test('A lost raid can continue the heist, but a flatline or concession goes directly to the finale', () => {
   const first = planHeist(starterSignature, 1, 1, 'warehouse')
   const second = nextHeist(first)
-  const finale = nextHeist(second)
-  for (const heist of [first, second]) {
+  const third = nextHeist(second)
+  const finale = nextHeist(third)
+  for (const heist of [first, second, third]) {
     assert.equal(boundaryStyle({ heist }, 'opening'), 'handshake')
     assert.equal(boundaryStyle({ heist, winner: 'runner', reason: 'Job complete' }, 'result'), 'handshake')
     assert.equal(boundaryStyle({ heist, winner: 'corp', reason: 'Agenda points' }, 'result'), 'handshake')

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
 import { Match } from '../../engine.ts'
 import { heistLevel, nextHeist, planHeist, type Heist } from '../../heist/model.ts'
 import { corps, type CorpKey } from '../../heist/plans.ts'
@@ -7,7 +8,7 @@ import { responseFor } from '../../heist/response.ts'
 import { commonIce, knownDefense, theftWarning } from '../../heist/reinforcement.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 
-test('Reinforcements require a breach in each raid, even when one site was lost', () => {
+test('Two separate raids trigger a response, including non-consecutive hits or the final two raids', () => {
   const seed = 'watch-a'
   const first = planHeist('swift', 3, 3)
   const target = responseFor(first)!.target
@@ -19,10 +20,22 @@ test('Reinforcements require a breach in each raid, even when one site was lost'
   assert.equal(responseFor(noRepeat)!.triggered, false)
   const missed = nextHeist({ ...first, ...report(first, seed, [other]) })
   const secondOnly = nextHeist({ ...missed, ...report(missed, seed, [target, target]) })
-  assert.deepEqual(responseFor(secondOnly), { target, first: false, triggered: false })
+  assert.deepEqual(responseFor(secondOnly), { target, first: true, triggered: false })
+  assert.equal(responseFor(secondOnly, [target])!.triggered, true)
+  const replay = { ...missed, ...report(missed, seed, [target]) }
+  assert.equal(responseFor(replay, [target])!.triggered, false)
+  const late = nextHeist({ ...secondOnly, ...report(secondOnly, seed, [target]) })
+  const split = nextHeist({ ...noRepeat, ...report(noRepeat, seed, [target]) })
+  for (const finale of [late, split]) {
+    assert.equal(finale.job, 'hq')
+    assert.equal(responseFor(finale)!.triggered, true)
+  }
+  const single = nextHeist({ ...secondOnly, ...report(secondOnly, seed, [other]) })
+  assert.equal(responseFor(single)!.triggered, false)
   const both = nextHeist({ ...firstOnly, ...report(firstOnly, seed, [target]) })
   assert.equal(responseFor(both)!.triggered, true)
   assert.equal(both.loot.length, 0)
+  assert.equal(responseFor(nextHeist(both))!.triggered, true)
   assert.equal(responseFor({ ...both, edition: 6 }), undefined)
   assert.equal(responseFor({ ...both, security: 2 }), undefined)
 })
@@ -34,7 +47,7 @@ test('A response moves exactly one real guard, keeping the same cards, faceup ic
       const h = { ...planHeist('docklands_pass', tier, attempt), corp }
       const target = responseFor(h)!.target
       const next = nextHeist({ ...h, ...report(h, seed, [target]) })
-      const finale = nextHeist({ ...next, ...report(next, seed, [target]) })
+      const finale = toHeadquarters({ ...next, ...report(next, seed, [target]) })
       function start(state: Heist) {
         const { corp, runner, setup } = heistDeal(state, seed)
         return new Match(seed, corp, runner, { heist: state, setup })
@@ -58,7 +71,7 @@ test('First security changes its Corp budget and pilot in new finales only', () 
   const start = planHeist('docklands_pass', 1, 1)
   assert.equal(heistDeal(start, 'first').setup.corp?.credits, 9)
   assert.equal(heistLevel(start), 1)
-  const finale = nextHeist(nextHeist(start))
+  const finale = toHeadquarters(start)
   const old = { ...finale, edition: 6 } as const
   assert.equal(heistLevel(old), 1)
   assert.equal(heistDeal(old, 'first').setup.corp?.credits, undefined)
@@ -87,7 +100,9 @@ test('Taking a power leaves Security I centrals open and reinforces only unguard
       }
       const next = nextHeist({ ...first, ...reportBoth, bonus: true }, site.loot, undefined, 'warehouse')
       const pickup = next.sites!.find(s => s.job === next.job)!.loot
-      const h = nextHeist({ ...next, bonus: true }, pickup)
+      const third = nextHeist({ ...next, bonus: true }, pickup)
+      assert.equal(theftWarning(third, third.sites!.find(s => s.job === third.job)!), undefined)
+      const h = nextHeist(third)
       const { setup, corp: deck, runner } = heistDeal(h, seed)
       for (const lane of ['hq', 'rd'] as const) {
         const base = reportBoth.scouts[lane]
@@ -130,6 +145,6 @@ test('The first Warehouse guard stays secret. Leaving safely and publishing an A
   const site = audit.sites!.find(s => s.job === 'evidence')!
   assert.ok(site.audit)
   const after = nextHeist({ ...audit, bonus: true, payload: 'publish' }, site.loot)
-  const finale = nextHeist(after, after.sites!.find(s => s.job === after.job)!.loot)
+  const finale = toHeadquarters(nextHeist(after, after.sites!.find(s => s.job === after.job)!.loot))
   assert.equal(heistDeal(finale, 'skip').setup.servers!.some(s => s.id === 'hq' || s.id === 'rd'), false)
 })

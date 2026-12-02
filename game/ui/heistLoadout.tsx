@@ -4,12 +4,11 @@ import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
 import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
-import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
+import { jobNames, leadFor, leadsFor, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { breakerTips, gainHelp, title } from './heistCards.tsx'
 import { Readout } from './table/Readout.tsx'
-import { iceAdvice } from './heistIntel.tsx'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
 import { missionName } from './heistContracts.tsx'
@@ -194,8 +193,8 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
       <div className="boardPool">
         <div className="boardBrief">
           <strong>{site ? missionName(site) : jobNames[h.job]}</strong> · {goal}
-          {h.job === 'evidence' && !site?.audit && <div>Bring a way past both central guards.</div>}
-          {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Equip ' + iceAdvice(h, h.dossier.ice).options + ' for ' + h.dossier.ice + ' ice'].filter(Boolean).join(' · ')}</div>}
+          {leadsFor(h).length > 1 && <div>Lead · {title(leadFor(h))} · Stays in hand with your pin</div>}
+          {(plan || h.dossier?.ice) && <div>Finale · {[plan && plan.title + ' · ' + plan.focus, h.dossier?.ice && 'Main ice · ' + h.dossier.ice + ' (11 of 15)'].filter(Boolean).join(' · ')}</div>}
           {archives && <div>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the Server 1 guard' : 'HQ starts open'} · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
@@ -282,6 +281,32 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
   </Modal>
 }
 
+export function LeadPicker({ h, fresh, choose }: { h: Heist; fresh: boolean; choose: (id: string) => void }) {
+  const lead = leadFor(h)
+  const added = fresh && h.loot.at(-1)
+  const help = (added ? title(added) + ' is now available as a lead. ' : '') +
+    'Your lead and pin stay in hand on a redraw. Changing the lead keeps your deck and sideboard intact. ' +
+    title(h.signature) + ' still counts for your record.'
+  return <div className="boardEntry leadSlot" data-gains={fresh || undefined}>
+    <Art id={lead} />
+    <div className="pinControl">
+      <Readout className="heistTipLink leadHelp" label="How the lead works" help={help}>
+        Lead card{fresh && <b> +1</b>}
+      </Readout>
+      <Select aria-label="Lead card" aria-description={help} title={title(lead)} value={lead}
+        onChange={e => choose(e.target.value)}>
+        <optgroup label="Starting signature">
+          <option value={h.signature} data-preview={cards[h.signature].art}>{title(h.signature)}</option>
+        </optgroup>
+        <optgroup label="Raid loot">
+          {leadsFor(h).slice(1).map(id =>
+            <option key={id} value={id} data-preview={cards[id].art}>{title(id)}</option>)}
+        </optgroup>
+      </Select>
+    </div>
+  </div>
+}
+
 function GainLabels({ gains }: { gains: ChoiceGain[] }) {
   return gains.map(g => {
     const label = (g.from === 'loot' ? title(g.kit) : g.from === 'alternates' ? 'Alternates' : 'Breakers') + ' +' + g.cards.length
@@ -307,17 +332,17 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
       <Art id={pick} />
       <div className="pinControl">
         <small className="pinLabel" aria-live="polite">{installed.includes(pick) ? 'Already installed · Change opener' :
-          <>Opening card<GainLabels gains={gains} /></>}</small>
+          <>{leadsFor(h).length > 1 ? 'Pin' : 'Opening card'}<GainLabels gains={gains} /></>}</small>
         <Select aria-label="Starting card" aria-description={sourceHint || undefined} value={pick} title={cards[pick].title}
           onChange={e => save(openerFor(h, e.target.value))}>
           <optgroup label={'Starter kit · ' + title(h.signature)}>
-            {starter.map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title} · {hints[id]}</option>)}
+            {starter.map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title}<span className="optionHint"> · {hints[id]}</span></option>)}
           </optgroup>
           {h.loot.map(id => <optgroup key={id} data-source="loot" label={(gains.some(g => g.from === 'loot' && g.kit === id) ? 'New · ' : '') + 'From ' + title(id)}>
-            {kitFor(h, id).support.map(s => <option key={s} data-preview={cards[s].art} value={s}>{cards[s].title} · {hints[s]}</option>)}
+            {kitFor(h, id).support.map(s => <option key={s} data-preview={cards[s].art} value={s}>{cards[s].title}<span className="optionHint"> · {hints[s]}</span></option>)}
           </optgroup>)}
           {!!spares.length && <optgroup data-source="breakers" label={(newBreakers ? 'New · ' : '') + 'Raid 1 breakers · Pay to install'}>
-            {spares.map(id => <option key={id} data-preview={cards[id].art} value={id} disabled={installed.includes(id)}>{cards[id].title} · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</option>)}
+            {spares.map(id => <option key={id} data-preview={cards[id].art} value={id} disabled={installed.includes(id)}>{cards[id].title}<span className="optionHint"> · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</span></option>)}
           </optgroup>}
         </Select>
       </div>
@@ -331,7 +356,7 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
     <div className="boardEntry" data-gains={hasGains || undefined}>
       <Art id={pick} />
       <label>
-        <small>{reset ? 'Deck reset · Pin' : 'Sideboard · Pin'}</small>
+        <small>{reset ? 'Deck reset · Pin' : <><span className="boardEditWord">Sideboard · </span>Pin</>}</small>
         <Select aria-label="Starting card" value={pick} title={cards[pick].title}
           onChange={e => {
             const id = e.target.value

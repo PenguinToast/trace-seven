@@ -13,7 +13,7 @@ function trials(prefix: string, i: number) {
   const { h: base, seed } = plan(prefix, i, level)
   const { job, card } = network[id]
   const contract = { ...planHeist(base.signature, level, base.attempt, job, id), runner: base.runner, corp: base.corp }
-  const second = route(contract, true).find(s => s.job !== job)!.job
+  const remaining = route(contract, true).filter(s => s.job !== job)
   for (const arm of ['standard', 'contact', 'loan']) {
     let h: Heist = { ...contract, ...(arm === 'loan' && { lender: id }) }
     if (arm === 'standard') h.sites = h.sites!.map(site => site.job === job
@@ -28,7 +28,7 @@ function trials(prefix: string, i: number) {
         bonus = primary && !!result.heist.bonus
       }
       if (result.reason === 'Flatline') { flat = true; break }
-      h = nextHeist(result.heist, result.winner === 'runner' ? raid(h)!.loot : undefined, undefined, second)
+      h = nextHeist(result.heist, result.winner === 'runner' ? raid(h)!.loot : undefined, undefined, remaining[h.stage - 1]?.job)
     }
     let win = false
     if (!flat) {

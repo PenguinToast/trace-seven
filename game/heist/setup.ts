@@ -55,7 +55,8 @@ export function report(h: Heist, seed: string, sites: Central[]): {
   if (sites.includes('hq')) dossier.plan = plan
   if (sites.includes('rd')) dossier.ice = ice
   const watch = responseFor(h, sites)
-  const response = watch?.triggered ? 2 as const : watch?.first ? 1 as const : undefined
+  const response: Heist['response'] = watch?.triggered ? 2 :
+    watch?.first ? h.response ?? (h.stage === 2 ? 'late' : 1) : undefined
   return { scouts, dossier, ...(response && { response }) }
 }
 

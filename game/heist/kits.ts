@@ -6,7 +6,7 @@ export { runnerIds } from './model.ts'
 export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
-  title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
+  title: 'Zahya', summary: 'Earn credits on central accesses.', personal: [] as string[],
   name: 'Smuggler’s kit',
   identity: 'zahya_sadeghi_versatile_smuggler',
   core: {
@@ -34,13 +34,13 @@ function faction(title: string, name: string, identity: string, summary: string,
 
 const runners = {
   criminal: faction('Zahya', 'Smuggler’s kit', runnerKit.identity,
-    'Earn credits on HQ or R&D once per turn. Chain run events to cut through code gates with Sang Kancil.',
+    'Once per turn, Zahya gains 1₡ per card accessed on a run on HQ or R&D.',
     ['makler', 'sang_kancil', 'carmen'], ['pinhole_threading', 'kompromat', 'carpe_diem']),
   anarch: faction('Esâ', 'Saboteur’s kit', 'esa_afontov_eco_insurrectionist',
-    'Take core damage with Running Hot to gain clicks, draw and sabotage. Raid Archives for discarded agendas.',
+    'The first core damage each turn lets Esâ draw a card and sabotage 2. Running Hot trades core damage for clicks.',
     ['cleaver', 'buzzsaw', 'boi_tata'], ['marrow', 'finality', 'chastushka', 'ghosttongue'], 'running_hot'),
   shaper: faction('Padma', 'Explorer’s kit', 'captain_padma_isbister_intrepid_explorer',
-    'Run R&D to recharge Devadatta Drone for extra accesses. Keep a counter on your tools to recharge them.',
+    'The first R&D run each turn can charge a card that already has a power counter.',
     ['pressure_spike', 'unity', 'orca'], ['flux_capacitor', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'coalescence'], 'devadatta_drone'),
 } satisfies Record<RunnerKey, ReturnType<typeof faction>>
 
@@ -115,45 +115,45 @@ export function rigFor(h: Heist) {
   return program ? [...gearFor(h), program] : gearFor(h)
 }
 
-// The starting signature supplies its two support cards for all three jobs.
+// The starting signature supplies its two support cards for every job.
 // Edition 2 runs can still change the focus to an earned pickup.
 export const kits: Record<string, { plan: string; support: [string, string] }> = {
   docklands_pass: {
-    plan: 'Breach HQ every turn for an extra card. If the Corp piles ice on HQ, Tailgate gets cheaper and lets you see two more.',
+    plan: 'The first HQ breach each turn accesses one extra card.',
     support: ['tailgate', 'tread_lightly'],
   },
   wake_implant_v2a_jrj: {
-    plan: 'Use Alarm Clock to charge the implant with successful runs on HQ. Spend up to three counters for that many extra cards on R&D.',
+    plan: 'Successful HQ runs charge the implant. Its counters buy up to three extra R&D accesses per breach.',
     support: ['alarm_clock', 'joy_ride'],
   },
   swift: {
-    plan: 'Get a click back on your first run event each turn. Lead with Bravado for credits or Trick Shot to hit R&D and a remote.',
+    plan: 'The first run event each turn refunds a click. Swift occupies the console slot.',
     support: ['bravado', 'trick_shot'],
   },
   pichacao: {
-    plan: 'Put Pichação on ice you can pass cheaply to get your click back. Run through it with Into the Depths to install another breaker.',
+    plan: 'Passing the ice hosting Pichação can refund a click.',
     support: ['into_the_depths', 'spree'],
   },
   chisel: {
-    plan: 'Keep encountering the same ice to wear it down. Resolve Devil Charm before Chisel to trash even strong ice on the first encounter.',
+    plan: 'Each encounter weakens the host ice. If it starts an encounter at 0 strength or less, Chisel trashes it.',
     support: ['devil_charm', 'scrounge'],
   },
   tsakhia_bankhar_gantulga: {
-    plan: 'Choose a server at turn start. On the first ice you encounter there, let “End the run” do 1 net damage instead and use AirbladeX to prevent it.',
+    plan: 'During the first encounter on your chosen server, each firing subroutine deals 1 net damage instead.',
     support: ['airbladex_jsrf_ed', 'raindrops_cut_stone'],
   },
   conduit: {
-    plan: 'Install Conduit for 1 credit with Rigging Up. Run from it repeatedly to dig deeper into R&D before the Corp purges the virus counters.',
+    plan: 'Successful R&D runs build virus counters. Each counter adds an access on Conduit runs.',
     support: ['rigging_up', 'jailbreak'],
   },
   jeitinho: {
-    plan: 'Run HQ, R&D and Archives successfully in one turn. Spend a spare click on Deep Dive to choose from eight cards of R&D. At turn end, score your installed Jeitinho. Three copies win.',
+    plan: 'Successful runs on all three centrals in a turn let you score an installed Jeitinho at turn end. Three copies win.',
     support: ['deep_dive', 's_dobrado'],
   },
 }
 
 const previousJeitinho: typeof kits[string] = {
-  plan: 'Make successful runs on all three centrals in one turn to score Jeitinho. Score all three copies to win, using S-Dobrado to slip past ice.',
+  plan: 'Successful runs on all three centrals in a turn let you score a Jeitinho. Three copies win.',
   support: ['s_dobrado', 'dreamnet'],
 }
 export const kitFor = (h: Pick<Heist, 'edition'>, id: string) =>
@@ -236,7 +236,7 @@ export function loanPreset(h: Loadout) {
   if (!preset || !h.lender) return
   if (validSideboard(preset.cards, h)) return preset
   // Early contracts can predate a tactic in the full loan preset.
-  return { cards: openerFor(h, network[h.lender].card), plan: 'Pin the loan with your signature’s support cards.' }
+  return { cards: openerFor(h, network[h.lender].card), plan: 'The loan starts in hand alongside your signature.' }
 }
 
 function loanRecipe(h: Loadout) {
@@ -251,8 +251,8 @@ function loanRecipe(h: Loadout) {
       return {
         cards: [loan, loan, 'overclock', pichacao ? 'into_the_depths' : 'creative_commission',
           pichacao ? 'into_the_depths' : 'overclock', 'vrcation'],
-        plan: lab ? 'Find your decoder with Mutual Favor. Window installs it and runs R&D in one click. Pay the install cost.'
-          : 'Window installs a program or hardware as you run. Derez a guard to make the Corp pay again if it wants to stop you now.',
+        plan: lab ? 'Window installs a card and starts a run in one click. The install still costs credits.'
+          : 'Window installs a program or hardware and starts a run. It can derez a guard.',
       }
     }
     case 'journalist': {
@@ -261,14 +261,14 @@ function loanRecipe(h: Loadout) {
         cards: finale ? [loan, 'azimat', 'gourmand', 'gourmand', extra, 'overclock']
           : ['overclock', loan, 'azimat', 'gourmand', extra, 'overclock'],
         plan: finale
-          ? 'Install the Badge before trashing assets. Use Azimat or Gourmand to clear a remote, then draw or remove a tag next turn.'
-          : 'Open with Overclock to get through ice. Load this set again at Headquarters to start with the Badge against assets.',
+          ? 'The first Corp card trashed each turn charges the Badge. Its counters draw cards or clear tags.'
+          : 'This preset opens with Overclock during raids and with the Badge in the finale.',
       }
     }
     case 'courier':
       return {
         cards: [loan, zahya ? 'carpe_diem' : 'creative_commission', 'overclock', 'overclock', 'creative_commission', 'vrcation'],
-        plan: 'Install Virtuoso before turn two. Run the mark to reach HQ from Archives or R&D, or gain an extra access if HQ is marked.',
+        plan: 'The first successful run on your mark each turn grants an HQ breach, or an extra access if HQ is marked.',
       }
     case 'dockworker': {
       if (h.job === 'relay') {
@@ -279,18 +279,18 @@ function loanRecipe(h: Loadout) {
           .find(id => pool.includes(id)) ?? 'overclock'
         return {
           cards: [event, loan, 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
-          plan: 'Lead with a run event and save a click for Archives. Reapply at Headquarters to start with Pennyshaver.',
+          plan: 'This preset opens with a run event at Relay and with Pennyshaver in the finale.',
         }
       }
       return {
         cards: [loan, 'overclock', 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
-        plan: 'Install Pennyshaver, then chain cheap runs. Cash out once to fund a harder server. Leave a click to collect.',
+        plan: 'Pennyshaver banks credits on successful runs. Collecting them costs a click.',
       }
     }
     case 'fence':
       return {
         cards: [loan, loan, 'lie_low', 'steelskin_scarring', 'steelskin_scarring', 'overclock'],
-        plan: 'Run HQ with Eye for an Eye for an extra access and a tag. Trash Steelskin from your grip on access to trash a Corp card and draw two.',
+        plan: 'Eye for an Eye trades a tag for an extra HQ access. Steelskin draws two cards when trashed from your grip.',
       }
   }
 }
@@ -351,6 +351,13 @@ export function kitCards(h: Loadout): Record<string, number> {
     ...kit.core,
     ...(!usesRoster(h) && { [first]: 2, [second]: 2 }),
     [signature]: 2, [loot[0] ?? 'side_hustle']: 2, [loot[1] ?? 'verbal_plasticity']: 2,
+  }
+  // Keep the stack at 30 without displacing earlier loot, faction cards
+  // or a pinned support card. Both events are in every Runner's core.
+  if (loot[2]) {
+    cards.sure_gamble--
+    cards.clean_getaway--
+    cards[loot[2]] = 2
   }
   // All three copies are necessary for the alternate victory, even as loot.
   if (cards.jeitinho) {

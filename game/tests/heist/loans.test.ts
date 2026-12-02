@@ -11,7 +11,7 @@ test('Each contact preset only uses unlocked cards and preserves the deck and co
     const first = { ...planHeist(signature, 1, 6, job, contact, true), runner }
     const locked = { ...first, lender: undefined }
     assert.equal(loanPreset(locked), undefined)
-    for (const h of [first, { ...first, job: 'hq' as const, stage: 3 as const }]) {
+    for (const h of [first, { ...first, job: 'hq' as const, stage: 4 as const }]) {
       const selected = loanPreset(h)!.cards
       assert.ok(selected.includes(card))
       assert.ok(validSideboard(selected, h))
@@ -28,7 +28,7 @@ test('Each contact preset only uses unlocked cards and preserves the deck and co
 test('The Journalist suggests a faster opener during raids and preserves a manual pin until a refit', () => {
   const prep = planHeist('docklands_pass', 2, 6, 'evidence', 'journalist', true)
   const cards = loanPreset(prep)!.cards
-  const finale: Heist = { ...prep, job: 'hq', stage: 3, sideboard: cards }
+  const finale: Heist = { ...prep, job: 'hq', stage: 4, sideboard: cards }
   assert.equal(cards[0], 'overclock')
   assert.equal(sideboardFor(finale)[0], 'overclock')
   assert.equal(loanPreset(finale)!.cards[0], 'solidarity_badge')

@@ -4,16 +4,16 @@ import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { profile } from './corp.ts'
 import { equipmentFor, pinSpare, presets, runnerFor, validGear, validSideboard } from './kits.ts'
-import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type Security } from './model.ts'
+import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type RaidCount, type Security } from './model.ts'
 import { corps, type CorpKey } from './plans.ts'
 import { heistDeal, report } from './setup.ts'
 
-export function plan(prefix: string, i: number, level: Security = 3) {
+export function plan(prefix: string, i: number, level: Security = 3, raids: RaidCount = 3) {
   const seed = prefix + '/' + i
   const roll = createHash('sha256').update('planner/' + seed).digest()
   const runner = runnerIds[Math.floor(i / 4) % 3]
   const corp = (Object.keys(corps) as CorpKey[])[i % 4]
-  const h = { ...planHeist(signatures[roll[0] % signatures.length], level, 2 + roll.readUInt32BE(1)), runner, corp }
+  const h = { ...planHeist(signatures[roll[0] % signatures.length], level, 2 + roll.readUInt32BE(1), undefined, undefined, false, raids), runner, corp }
   return { h, seed, roll }
 }
 
@@ -28,12 +28,15 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
   const { corp, runner, setup } = heistDeal(h, seed)
   const g = new Match(seed + '/' + h.job, corp, runner, { heist: h, setup })
   const memories: { corp: Memory; runner: Memory } = { corp: {}, runner: {} }
+  const firstCard = g.runner.hand[0]
+  let firstInstalled = false
   let firstRun = ''
-  let moves = 0, forkable = false, targetFirst = false
+  let moves = 0, actions = 0, forkable = false, targetFirst = false
   while (!g.winner) {
     if (++moves > 4000) throw Error('Possible stall on ' + seed + ' ' + JSON.stringify(h))
     const side = g.actingSeat, v = g.project(side)
     if (!firstRun && v.run) firstRun = v.run.server
+    if (side === 'runner' && v.phase === 'action' && v.active === 'runner') actions++
     // Mask alternate first targets only for the matched Audit opening trials.
     // After the first run begins the same pilot sees every available target.
     if (!firstRun && auditOpening && side === 'runner' && v.heist?.project &&
@@ -63,6 +66,9 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
       }
     }
     g.apply(side, key)
+    // Observe the original physical draw, even after the mulligan. This
+    // outcome is logged only after applying the chosen move.
+    if (firstCard?.zone === 'installed') firstInstalled = true
   }
   const end = g.project('runner').heist!
   const learned = end.scouted?.length ? report(h, seed, end.scouted) : {}
@@ -70,15 +76,16 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
   const heist = { ...h, ...learned, bonus: end.bonus,
     ...(scored && { systemScored: true }), ...(end.payload && { payload: end.payload }),
     intel: [...new Set([...h.intel, ...end.intel])] }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, forkable, targetFirst, firstRun }
+  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, actions, forkable, targetFirst, firstRun, firstInstalled }
 }
 
+// The three historical experiments below use the two-raid layout.
 // Force all nine combinations on the same two sites. Independent of prep
 // difficulty and always with both reports, so we isolate the value of theft.
 export function outcomes(prefix: string, count: number, start = 0, level: Security = 3) {
   console.log('seed,runner,corp,plan,ice,sig,system1,system2,defense,result1,result2,win,flat,turn')
   for (let i = start; i < count + start; i++) {
-    const { h, seed, roll } = plan(prefix, i, level)
+    const { h, seed, roll } = plan(prefix, i, level, 2)
     const { plan: enemyPlan, ice } = profile(seed, h.corp)
     const kit = runnerFor(h), tools = kit.tools
     const breaker = kit.breakers[['barrier', 'code gate', 'sentry'].indexOf(ice)]
@@ -121,7 +128,7 @@ export function routes(prefix: string, count: number, start = 0, level: Security
   console.log('seed,runner,corp,sig,job1,job2,job3,sys1,sys2,threat,id1,id2,id3,targetFirst1,targetFirst2,firstRun1,firstRun2,' +
     'result1,result2,plan1,ice1,plan2,ice2,flat,turns1,turns2,turns3,win')
   for (let i = start; i < count + start; i++) {
-    const { h, seed } = plan(prefix, i, level)
+    const { h, seed } = plan(prefix, i, level, 2)
     const fork = (before: Heist) => {
       const paid = fit(before)
       const job = play(paid, seed, 'job')
@@ -165,7 +172,7 @@ export function routes(prefix: string, count: number, start = 0, level: Security
 function builds(prefix: string, count: number, start: number, level: Security) {
   console.log('seed,runner,corp,plan,ice,signature,loot1,loot2,perk1,perk2,threat,build,gear,win,flat,turn')
   for (let i = start; i < count + start; i++) {
-    const { h, seed, roll } = plan(prefix, i, level)
+    const { h, seed, roll } = plan(prefix, i, level, 2)
     let finale: Heist = h
     for (const byte of [roll[9], roll[10]]) {
       const reward = raid(finale)!.loot

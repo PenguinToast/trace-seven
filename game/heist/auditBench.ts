@@ -1,3 +1,4 @@
+// Historical two-raid study. Use campaignBench --lengths for paired current heists.
 /** Matched openings, plus alternate finale rewards on exactly the same thefts.
  *   ./with-bun bun heist/auditBench.ts audit 1200
  * Each row covers an Audit first job, a second raid and Headquarters.
@@ -10,7 +11,7 @@ const [prefix = 'audit', count = '1200', start = '0'] = process.argv.slice(2)
 if (![count, start].every(n => Number.isSafeInteger(+n) && +n >= 0)) throw Error('Expected count and offset')
 console.log('seed,runner,corp,open,first,plan,ice,projectStatus,project,cleared,win,sell,publish')
 for (let i = +start; i < +start + +count; i++) {
-  const { h, seed } = plan(prefix, i, 3)
+  const { h, seed } = plan(prefix, i, 3, 2)
   const list = h.sites!
   const index = list.findIndex(s => s.job === 'evidence')
   const sites = list.map((s, k) => k === (index < 0 ? 0 : index)

@@ -12,13 +12,15 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 15
+export const heistEdition = 16
+export type RaidCount = 2 | 3
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | typeof heistEdition
-  response?: 1 | 2
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | typeof heistEdition
+  // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
+  response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
   lender?: Contact
   suppliers?: Contact[]
@@ -35,11 +37,14 @@ export type Heist = {
   scouts?: Partial<Record<Central, string | null>>
   attempt: number
   first: Prep
-  stage: 1 | 2 | 3
+  stage: 1 | 2 | 3 | 4
   job: Job
   security: Security
   rule: Rule
   signature: string
+  // The lead changes the guaranteed draw only. Records and the default
+  // sideboard always belong to the starting signature.
+  lead?: string
   caches: number
   loot: string[]
   intel: string[]
@@ -50,6 +55,11 @@ export type Heist = {
 
 export const usesRoster = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 5
 export const usesEquipment = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 3
+export const raidCount = (h: Pick<Heist, 'edition'>): RaidCount => (h.edition ?? 1) >= 16 ? 3 : 2
+
+type LeadPool = Pick<Heist, 'edition' | 'signature' | 'loot' | 'lead'>
+export const leadsFor = (h: LeadPool) => (h.edition ?? 1) >= 16 ? [h.signature, ...h.loot] : [h.signature]
+export const leadFor = (h: LeadPool) => h.lead && leadsFor(h).includes(h.lead) ? h.lead : h.signature
 
 const oldContacts: Record<string, string> = {
   jailbreak: 'Courier',
@@ -106,7 +116,7 @@ export function firstHeist(signature: string, security: Security, rule: Rule, jo
 }
 // Public, stable even when reopening a briefing. Separate from the
 // private Corp draw. Changing signature only replaces a duplicate offer.
-export function dealSites(attempt: number, signature: string): Site[] {
+export function dealSites(attempt: number, signature: string, raids: RaidCount = 3): Site[] {
   let state = Math.imul(attempt, 0x9e3779b9) || 1
   const shuffle = <T>(list: readonly T[]) => {
     const a = [...list]
@@ -122,8 +132,8 @@ export function dealSites(attempt: number, signature: string): Site[] {
     return a
   }
   const first = attempt === 1
-  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence'] : shuffle(prepJobs).slice(0, 3)
-  const systems: System[] = first ? ['switchboard', 'index', 'salvage'] : shuffle(attempt <= 4 ? systemIds.slice(0, 7) : systemIds)
+  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay'] : shuffle(prepJobs)
+  const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter'] : shuffle(attempt <= 4 ? systemIds.slice(0, 7) : systemIds)
   // Show different rewards on the second route. Express rewards changing
   // servers, while the first Warehouse already taught repeat HQ accesses.
   if (attempt === 2) {
@@ -146,16 +156,21 @@ export function dealSites(attempt: number, signature: string): Site[] {
   state = Math.imul(Math.floor((attempt - 2) / 3) + 3, 0x63d83595) || 1
   const bag = shuffle(signatures)
   const start = 3 * ((attempt - 2) % 3)
-  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel'] : [...bag.slice(start), ...bag.slice(0, start)]
-  return jobs.map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[loot[i] === signature ? 3 : i] }))
+  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'jeitinho'] : [...bag.slice(start), ...bag.slice(0, start)]
+  // Preserve the two-raid deal's first three slots, including the old
+  // duplicate substitution. Only the fourth slot ever needs a fifth card.
+  const duplicate = loot.indexOf(signature)
+  if (duplicate >= 0 && duplicate < 3) loot[duplicate] = loot[3]
+  if (duplicate >= 0 && duplicate < 4) loot[3] = loot[4]
+  return jobs.slice(0, raids + 1).map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[i] }))
 }
 
-export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false): Heist {
-  const map = dealSites(attempt, signature)
+export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false, raids: RaidCount = 3): Heist {
+  const map = dealSites(attempt, signature, raids)
   const invited = attempt > 1 ? contact : undefined
   const sites = invited ? invite(map, invited) : map
   const job = sites.find(s => s.job === first)?.job ?? sites[0].job
-  return { edition: heistEdition, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
+  return { edition: raids === 3 ? heistEdition : 15, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
     rule: nextRule(attempt), job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] }
 }
 
@@ -176,7 +191,7 @@ export function nextHeist(h: Heist, reward?: string, focus = h.focus, destinatio
     if (h.job === 'relay') delete carry.gear
     const open = sites.filter(site => !site.result)
     const next = open.find(s => s.job === destination) ?? open[0]
-    return { ...carry, sites, stage: h.stage === 1 ? 2 : 3, job: h.stage === 1 ? next.job : 'hq',
+    return { ...carry, sites, stage: h.stage === 1 ? 2 : h.stage === 2 ? 3 : 4, job: h.stage < raidCount(h) ? next.job : 'hq',
       caches: h.caches + Number(result === 'stolen'), loot: reward ? [...h.loot, reward] : h.loot }
   }
   return withBonus({
@@ -193,7 +208,7 @@ export function ended(m: Pick<Brief, 'heist' | 'winner' | 'reason'>) {
 
 export function isPerfect(m: Pick<Brief, 'heist' | 'winner'>) {
   const h = m.heist
-  return h?.job === 'hq' && m.winner === 'runner' && h.security >= 3 && h.caches === 2
+  return h?.job === 'hq' && m.winner === 'runner' && h.security >= 3 && h.caches === raidCount(h)
 }
 
 export type Collection = {

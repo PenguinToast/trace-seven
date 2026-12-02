@@ -1,6 +1,6 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
-import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -52,16 +52,22 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
     check(p.runner === undefined && p.corp === undefined, 'Identities stay fixed for a heist.')
+    check(p.signature === undefined, 'Your starting signature stays fixed for this heist.')
     check(p.contact === undefined && p.lender === undefined && p.collection === undefined, 'Choose your contact before the first raid.')
     const { focus } = p
     check(focus === undefined || (prev.heist.edition === 2 && typeof focus === 'string' &&
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
     'Refit around your signature or a card you took on this heist.')
-    if (prev.heist.sites && prev.heist.stage === 1)
-      check(prev.heist.sites.some(site => site.job === p.job && site.job !== prev.heist!.job),
-        'Choose one of the two remaining sites.')
+    if (prev.heist.sites && prev.heist.stage < raidCount(prev.heist))
+      check(prev.heist.sites.some(site => site.job === p.job && !site.result && site.job !== prev.heist!.job),
+        'Choose an unvisited site.')
     else check(p.job === undefined, 'This job has a fixed destination.')
     heist = nextHeist(prev.heist, p.reward, focus, p.job as Prep | undefined)
+    if (p.lead !== undefined) {
+      check((heist.edition ?? 1) >= 16 && typeof p.lead === 'string' && leadsFor(heist).includes(p.lead),
+        'Choose your starting signature or a kit recovered on this heist as your lead.')
+      heist.lead = p.lead
+    }
     if (usesEquipment(heist) && heist.job === 'hq') {
       const gear = p.gear
       check(validGear(gear, heist), 'Choose two different slots. Pick a breaker and either a tool or another ice class.')
@@ -71,6 +77,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     heistSeed = prev.heistSeed
   } else {
     check(p.edition === heistEdition, 'Reload Trace Seven to use the updated heist decks.')
+    check(p.lead === undefined, 'Your starting signature leads the first raid.')
     const { signature, security, job, attempt } = p
     check(typeof signature === 'string' && signatures.includes(signature), 'Choose a heist signature.')
     check(validSecurity(security))

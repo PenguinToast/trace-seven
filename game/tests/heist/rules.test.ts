@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
 import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
 import { alternateFor, availablePresets, choiceGains, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
-import { bank, emptyCollection, firstHeist, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
+import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
 import { network } from '../../heist/contacts.ts'
@@ -17,13 +18,15 @@ import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpe
 const warehouse = firstHeist('docklands_pass', 2, 'subsidy', 'warehouse', 2)
 const status = (g: Match) => g.project('runner').heist!
 
-test('Only disabled systems pay cash. A stolen system still earns the card, and two misses leave a playable finale', () => {
-  for (const one of ['lost', 'off', 'stolen']) for (const two of ['lost', 'off', 'stolen']) {
+test('Only disabled systems pay cash. A stolen system still earns the card, and three misses leave a playable finale', () => {
+  const outcomes = ['lost', 'off', 'stolen']
+  for (const one of outcomes) for (const two of outcomes) for (const three of outcomes) {
     let h = planHeist('swift', 3, 4)
-    for (const result of [one, two])
+    for (const result of [one, two, three])
       h = nextHeist({ ...h, bonus: result === 'stolen' }, result === 'lost' ? undefined : offers(h)[0])
     const { setup } = heistDeal(h, 'cash-or-power')
-    const offline = [one, two].filter(r => r === 'off').length
+    assert.equal(h.job, 'hq')
+    const offline = [one, two, three].filter(r => r === 'off').length
     assert.equal(setup.runner!.credits, 7 + 3 * offline)
     assert.equal(h.loot.length, offline + h.caches)
     assert.deepEqual(setup.runner!.hand, [h.signature, sideboardFor(h)[0]])
@@ -104,17 +107,20 @@ test('First heist pins one card, earns choices from loot, and opens the editor a
     const arbitrary = ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation']
     assert.ok(!validSideboard(arbitrary, first))
     const second = nextHeist(first, offers(first)[0])
-    const finale = nextHeist(second, offers(second)[0])
+    const third = nextHeist(second, offers(second)[0])
+    const finale = nextHeist(third, offers(third)[0])
     const breakers = { from: 'breakers', cards: runnerFor(first).breakers }
     assert.deepEqual(choiceGains(first, second), [
       { from: 'loot', kit: 'swift', cards: ['bravado', 'trick_shot'] }, breakers,
     ])
     assert.deepEqual(choiceGains(first, nextHeist(first)), [breakers])
     assert.deepEqual(choiceGains(second, nextHeist(second)), [])
-    assert.deepEqual(choiceGains(second, finale), [
+    assert.deepEqual(choiceGains(second, third), [
       { from: 'loot', kit: offers(second)[0], cards: kitFor(second, offers(second)[0]).support },
     ])
-    for (const [h, count] of [[first, 3], [second, 8], [finale, 10]] as const) {
+    const finalGains = choiceGains(third, finale)
+    assert.deepEqual(finalGains.flatMap(g => g.cards), kitFor(third, offers(third)[0]).support.filter(c => !poolFor(third).includes(c)))
+    for (const [h, count] of [[first, 3], [second, 8], [third, 10], [finale, 10 + finalGains.flatMap(g => g.cards).length]] as const) {
       assert.equal(poolFor(h).length, count)
       for (const id of poolFor(h)) {
         const list = openerFor(h, id)
@@ -159,7 +165,7 @@ test('Only banked signatures open stock, tools and presets. An early contact loa
     for (let n = 1; n <= 5; n++) {
       const c = { ...emptyCollection, attempts: n + 3, unlocked: all.slice(0, n) }
       const first = { ...planHeist('docklands_pass', 1, n + 4), runner, ...supplyFor(c) }
-      const h = nextHeist(nextHeist(first))
+      const h = toHeadquarters(first)
       const pool = poolFor(h)
       assert.ok(prior.every(card => pool.includes(card)))
       prior = pool
@@ -187,7 +193,7 @@ test('A new breaker fits its own ice class after raid one, with one paid spare a
   for (const runner of runnerIds) {
     const first = { ...planHeist('docklands_pass', 2, 6), runner }
     const second = nextHeist(first)
-    const finale = nextHeist(second)
+    const finale = toHeadquarters(second)
     const kit = runnerFor(finale)
     const choices = kit.breakers.filter(id => alternateFor(finale, id))
     assert.ok(choices.length)
@@ -237,7 +243,7 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
   const intro = planHeist('docklands_pass', 1, 3)
   const courierJob = intro.sites!.find(site => site.loot === 'jeitinho')!
   const second = nextHeist(intro, undefined, undefined, courierJob.job)
-  const end = nextHeist(second, offers(second)[0])
+  const end = toHeadquarters(nextHeist(second, offers(second)[0]))
   const c = bank(beforeBank, { heist: end, winner: 'corp' }, 'jeitinho')
   assert.deepEqual(supplyFor(emptyCollection), { kitCount: 1 })
   assert.deepEqual(supplyFor(c), { kitCount: 2, suppliers: ['courier'] })
@@ -252,11 +258,31 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
   assert.ok(!validSideboard([stock, ...board.slice(1)], intro))
   assert.ok(!validSideboard([stock, stock, ...board.slice(2)], next))
   const played = { ...next, sideboard: board }
-  const hq = nextHeist(nextHeist(played))
+  const hq = toHeadquarters(played)
   assert.deepEqual(hq.suppliers, next.suppliers)
   assert.ok(validSideboard(board, hq))
   assert.deepEqual(heistDeal(hq, 'courier-stock').setup.runner!.hand, [next.signature, stock])
   assert.equal(Object.values(heistDeck(hq).cards).reduce((sum, n) => sum + n, 0), 30)
+})
+
+test('A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck', () => {
+  for (const runner of runnerIds) {
+    const first = { ...planHeist('docklands_pass', 1, 3, 'relay'), runner }
+    const lab = nextHeist(first, offers(first)[0], undefined, 'lab')
+    const third = nextHeist(lab, offers(lab)[0], undefined, 'evidence')
+    assert.equal(offers(third)[0], 'jeitinho')
+    const base = nextHeist(third)
+    const two = heistDeck(base).cards
+    const h = nextHeist(third, offers(third)[0])
+    const three = heistDeck(h).cards
+    assert.equal(three.jeitinho, 3)
+    assert.equal(three.sure_gamble, two.sure_gamble - 1)
+    assert.equal(three.clean_getaway, two.clean_getaway - 1)
+    assert.equal(three.daily_casts, two.daily_casts - 1)
+    for (const id of [base.signature, ...base.loot, ...sideboardFor(base)]) assert.equal(three[id], two[id])
+    assert.equal(Object.values(three).reduce((n, x) => n + x, 0), 30)
+    assert.ok(Object.entries(three).every(([id, n]) => n > 0 && n <= cards[id].copies))
+  }
 })
 
 test('Loot preserves the starting kit, including room for three assassination agendas', () => {
@@ -310,7 +336,7 @@ function choose(g: Match, mode: 'extract' | 'push' | 'theft') {
 
 test('Only a new Jeitinho kit or pickup unlocks Deep Dive. Custom pins survive the finale.', () => {
   const h = planHeist('jeitinho', 3, 2)
-  const finale = nextHeist(nextHeist(h))
+  const finale = toHeadquarters(h)
   assert.equal(presets(h).signature[0], 's_dobrado')
   assert.equal(presets(finale).signature[0], 'deep_dive')
   assert(!poolFor({ ...h, signature: 'swift' }).includes('deep_dive'))
@@ -672,7 +698,7 @@ test('A live breach reveals just its own report before the risk choice, includin
 })
 
 test('Only edition 9 Headquarters locks down. A final-click steal counts before the deadline', () => {
-  const finale = nextHeist(nextHeist(planHeist('docklands_pass', 1, 1)))
+  const finale = toHeadquarters(planHeist('docklands_pass', 1, 1))
   for (const scenario of ['late steal', 'lockdown', 'legacy', 'current']) {
     const edition = scenario === 'legacy' ? 8 : scenario === 'current' ? finale.edition : 9
     const g = game({ ...finale, edition })
@@ -799,7 +825,7 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
     assert.ok(!validSideboard([gate, gate, ...board.slice(2)], two))
     assert.ok(!validSideboard([runner === 'anarch' ? 'makler' : 'buzzsaw', ...board.slice(1)], two))
     assert.equal(heistDeck({ ...two, sideboard: board }).cards[gate], 3)
-    const finale = { ...nextHeist({ ...two, sideboard: board }, offers(two)[0]), gear: [wall, 'cacophony'] }
+    const finale = { ...toHeadquarters(nextHeist({ ...two, sideboard: board }, offers(two)[0])), gear: [wall, 'cacophony'] }
     assert.deepEqual(finale.sideboard, board)
     const { corp, runner: deck, setup } = heistDeal(finale, 'outpost-finale')
     assert.equal(Object.values(deck.cards).reduce((a, b) => a + b), 30)
@@ -830,13 +856,40 @@ test('A contract and previous loot cannot add a third guaranteed card to a pinne
   assert.deepEqual(hand, [next.signature, gate])
 })
 
+test('The lead changes only the opening draw, and a win always banks the starting signature', () => {
+  const first = planHeist('docklands_pass', 3, 3, 'relay')
+  const lab = nextHeist(first, offers(first)[0], undefined, 'lab')
+  const last = nextHeist(lab, offers(lab)[0], undefined, 'evidence')
+  const finale = nextHeist(last, offers(last)[0])
+  const saved = heistDeck(finale)
+  const basis = sideboardFor(finale)
+  assert.deepEqual(leadsFor(first), [first.signature])
+  assert.deepEqual(leadsFor(finale), [first.signature, ...finale.loot])
+  const legacy = { ...finale, edition: 15 as const, lead: finale.loot[0] }
+  assert.deepEqual(leadsFor(legacy), [first.signature])
+  assert.equal(leadFor(legacy), first.signature)
+  assert.equal(leadFor({ ...finale, lead: 'missing' }), first.signature)
+  for (const lead of leadsFor(finale)) {
+    const h = { ...finale, lead }
+    assert.equal(h.signature, first.signature)
+    assert.deepEqual(heistDeck(h), saved)
+    assert.deepEqual(sideboardFor(h), basis)
+    assert.deepEqual(heistDeal(h, 'switching').setup.runner!.hand, [lead, basis[0]])
+    const c = bank(emptyCollection, { heist: h, winner: 'runner' }, h.loot[0])
+    assert.deepEqual(c.clears, { [first.signature]: 3 })
+    assert.deepEqual(c.unlocked, [first.signature, h.loot[0]])
+  }
+})
+
 test('A heist mulligan keeps the same two physical cards, redraws three once and consumes no actions', () => {
   for (const runner of runnerIds) {
     const first = { ...planHeist('docklands_pass', 1, 1), runner }
     first.sideboard = pinSpare(first, runnerFor(first).breakers[0])
-    const second = nextHeist(first, offers(first)[0], undefined, 'lab')
-    const finale = nextHeist(second, offers(second)[0])
-    for (const h of [first, second, finale]) {
+    const second = { ...nextHeist(first, offers(first)[0], undefined, 'lab'), lead: offers(first)[0] }
+    const third = nextHeist(second, offers(second)[0])
+    const finale = { ...nextHeist(third, offers(third)[0]), lead: offers(third)[0] }
+    assert.equal(leadFor(third), second.lead)
+    for (const h of [first, second, third, finale]) {
       const seen = new Set<string>()
       for (let i = 0; i < 8; i++) {
         const seed = 'grip/' + i
@@ -851,7 +904,7 @@ test('A heist mulligan keeps the same two physical cards, redraws three once and
         assert.equal(v.phase, 'mulligan')
         assert.equal(v.runner.hand.length, 5)
         const anchors = v.runner.hand.slice(0, 2)
-        assert.deepEqual(anchors.map(c => c.id), [h.signature, sideboardFor(h)[0]])
+        assert.deepEqual(anchors.map(c => c.id), [leadFor(h), sideboardFor(h)[0]])
         seen.add(v.runner.hand.slice(2).map(c => c.id).join('/'))
         const supply = () => [...g.runner.deck, ...g.runner.hand, ...g.rig].filter(c => !c.id.startsWith('heist_'))
           .map(c => c.id).sort()

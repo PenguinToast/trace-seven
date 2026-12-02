@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Three raids, opening leads and factual intel · December 1, 2026
+
+[Hand plays and balance trials](bench/heist-three-raids.md) include three paired routes, extra manual branches, 720 paired length comparisons and 1,440 deals played under three lead policies. The suite covers the third destination, unearned leads, deterministic opening hands, the last loot swap, all four lost systems, tracked central breaches, debrief and the original kit’s record. All 1,550 tests, TypeScript, the 473-clip voice audit and the production build passed.
+
+Ran the fresh guest Warehouse → Test lab → Relay → Headquarters route on a disposable Chromium profile and database. Changed leads and pins, checked the skipped upgrade on route change, checked that the new lead tooltip named the pickup, opened the intel dialog, banked one signature and reloaded into the second planning screen. Layout checks covered 14 viewport sizes from 320×568 to 1440×900. Six additional first-heist and veteran lead changes survived an actual redraw in the browser. Verified 162 combinations of Runner, plan, main ice and security plus partial reports and touch tooltips. The 720p Safehouse fits without page scrolling. Mobile planning and debrief can scroll, with the action bar pinned. The server on port 4310 reported edition 16 and served the checked assets.
+
 ## Match openings, results and sound · December 1, 2026
 
 Chromium exercised 52 table flows at six viewport sizes, from 320×568 portrait and 568×320 landscape to 1280×800 desktop. The app used real engine board snapshots with local network fixtures. Checks included fresh deals and rematches, single-click Keep during the deal, two campaign seats, short raids, Headquarters, early heist endings, final board, replay, resume and fresh finishes after rewind. A separate 24-case check measured the vertical portrait cut and the horizontal landscape cut for both seats across all six sizes. Another 16 multiplayer checks covered fresh waiting-room deals, direct resumes, final-board review and public spectating. Result layouts also covered multiplayer offers. These checks do not measure network latency.

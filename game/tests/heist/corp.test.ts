@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
 import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
@@ -23,7 +24,7 @@ test('Security IV changes only the headquarters commander, a scored Hub and one 
     const h = { ...planHeist('docklands_pass', 4, 4), corp: faction }
     const seed = 'rematch/' + faction
     const intel = report(h, seed, ['hq', 'rd'])
-    const finale = nextHeist(nextHeist({ ...h, ...intel }))
+    const finale = toHeadquarters({ ...h, ...intel })
     const third = { ...finale, security: 3 as const }
     assert.deepEqual(intel, report(third, seed, ['hq', 'rd']))
     const normal = heistDeal(third, seed)
@@ -61,7 +62,7 @@ test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals
     assert.equal(dossier?.plan, board.corp === 'hb' ? 'overwrite' : 'fortress')
     assert.equal(scouts.hq, scouts.rd)
     assert(!cards[scouts.hq!].subtypes.includes(dossier!.ice!))
-    const finale = nextHeist(nextHeist(board))
+    const finale = toHeadquarters(board)
     const { setup } = heistDeal(finale, seed)
     for (const id of ['hq', 'rd']) assert.deepEqual(setup.servers!.find(s => s.id === id)?.ice, [scouts.hq])
     const remote = setup.servers!.find(s => s.id === 'remote1')!
@@ -70,7 +71,7 @@ test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals
   const wipe = heistDeal(hb, 'core/2').corp.cards
   assert.equal(wipe.nightmare_archive, 3)
   assert(!wipe.nico_campaign)
-  assert.deepEqual(heistDeal(nextHeist(nextHeist(hb)), 'core/2').corp.cards, wipe)
+  assert.deepEqual(heistDeal(toHeadquarters(hb), 'core/2').corp.cards, wipe)
   for (const earlier of [{ ...hb, security: 2 }, { ...hb, edition: 5 }] as const)
     assert(!heistDeal(earlier, 'core/2').corp.cards.nightmare_archive)
   assert.deepEqual(report({ ...h, edition: 5 }, 'keep/0', ['hq', 'rd']).scouts, { hq: 'akhet', rd: 'flywheel' })
@@ -79,7 +80,7 @@ test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals
 
   // Earth Station starts IV with Descent rezzed. Keep that wall in play
   // instead of using its optional self-return on the first Corp turn.
-  const finale = nextHeist(nextHeist({ ...h, security: 4 }))
+  const finale = toHeadquarters({ ...h, security: 4 })
   const { corp, runner, setup } = heistDeal(finale, 'keep/0')
   const g = new Match('keep/0/hq', corp, runner, { heist: finale, setup })
   for (let i = 0; i < 30; i++) {
@@ -181,7 +182,7 @@ test('A public agenda gets one private, variable guard from the Corp deck withou
       assert.equal(v.corp.credits, 9)
       assert.equal(v.heist?.plan, undefined)
       assert.equal(v.heist?.ice, undefined)
-      const other = heistDeal(nextHeist(nextHeist(h)), seed)
+      const other = heistDeal(toHeadquarters(h), seed)
       assert.deepEqual(deal.corp.cards, other.corp.cards)
     }
     assert.equal(guards.size, 3)

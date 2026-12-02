@@ -1,3 +1,4 @@
+// Historical two-raid study. Use campaignBench --lengths for paired current heists.
 /** Matched finales. Keep the same first theft, earned reports, build and enemy. */
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
@@ -40,7 +41,7 @@ if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeIntege
   throw Error('Usage: node heist/probeBench.ts prefix count [offset]')
 console.log('seed,runner,plan,tier,mode,win,flatline,turns,triggers,jacks,unknownIceRuns')
 for (let i = start; i < start + count; i++) {
-  const { h, seed, roll } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 3)
+  const { h, seed, roll } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 3, 2)
   const pool = systemIds.filter(k => k !== 'probe')
   const systems = [pool.splice(roll[6] % pool.length, 1)[0], 'probe', pool[roll[7] % pool.length]] as const
   const sites: Site[] = h.sites!.map(({ job, loot }, j) => ({ job, loot, system: systems[j] }))

@@ -27,19 +27,19 @@ export type IntelSetup = {
 export const corps: Record<CorpKey, { name: string; identity: string; summary: string; plans: CorpPlan[] }> = {
   jinteki: {
     name: 'Jinteki', identity: 'jinteki_restoring_humanity', plans: ['assets', 'damage', 'rush'],
-    summary: 'Scout for income assets, agendas that deal net damage or a race to score.',
+    summary: 'Jinteki gains 1₡ after its discard phase if Archives contains a facedown card.',
   },
   nbn: {
     name: 'NBN', identity: 'nbn_reality_plus', plans: ['blackout', 'paywall'],
-    summary: 'The first tag each turn earns NBN credits or cards. Find out if you need to protect your grip or your credits.',
+    summary: 'The first tag each turn earns NBN credits or cards.',
   },
   weyland: {
     name: 'Weyland', identity: 'weyland_consortium_built_to_last', plans: ['demolition', 'fortress'],
-    summary: 'Weyland gets paid to advance cards. Watch for meat damage or ice that gets stronger over time.',
+    summary: 'Weyland gains 2₡ for advancing a card that has no advancement counters.',
   },
   hb: {
     name: 'Haas-Bioroid', identity: 'haas_bioroid_precision_design', plans: ['skunkworks', 'overwrite'],
-    summary: 'Haas-Bioroid can reuse a card from Archives whenever it scores. Expect to lose clicks or risk core damage.',
+    summary: 'Haas-Bioroid can recover a card from Archives whenever it scores.',
   },
 }
 
@@ -53,20 +53,20 @@ export function warehouseGuards(edition: number | undefined, identity?: string) 
 const legacyPlans = {
   assets: {
     title: 'Clinic network',
-    counterplay: 'Trash income assets',
-    summary: 'Jinteki earns credits from assets. Trash them, starting with Public Health Portal in Server 1. Empty remotes give Flood the Market no advancement counters.',
+    focus: 'Income assets',
+    summary: 'Jinteki earns credits from assets. Empty remotes give Flood the Market no advancement counters.',
     identity: 'jinteki_restoring_humanity',
   },
   damage: {
     title: 'Retaliation',
-    counterplay: 'Keep a full grip',
-    summary: 'Sting! and Fujii Asset Retrieval do net damage when scored or stolen. Keep a full grip and trash Phật Gioan Baotixita in Server 1 to stop the extra damage.',
+    focus: 'Net damage on agendas',
+    summary: 'Sting! and Fujii Asset Retrieval deal net damage when scored or stolen.',
     identity: 'jinteki_restoring_humanity',
   },
   rush: {
     title: 'Accelerated trials',
-    counterplay: 'Check new installs',
-    summary: 'Most agendas need just three advancements. Trash La Costa Grid in Server 1 and check new installs before Seamless Launch adds two counters.',
+    focus: 'Fast scoring',
+    summary: 'Most agendas need just three advancements. Seamless Launch can add two counters.',
     identity: 'jinteki_restoring_humanity',
   },
 }
@@ -74,19 +74,19 @@ const legacyPlans = {
 const bosses = {
   jinteki: {
     identity: 'melies_u_only_the_brightest', ready: 'remote1',
-    summary: 'Méliès U predicts your first successful central run each turn. Vary your target to keep it from recovering a card from Archives.',
+    summary: 'Méliès U predicts your first successful central run each turn. A correct prediction recovers a card from Archives.',
   },
   nbn: {
     identity: 'nebula_talent_management_making_stars', ready: 'remote1',
-    summary: 'When Nebula flips to Gemilang Arena, its first operation each turn earns a click. Make a successful HQ or R&D run to flip it back.',
+    summary: 'Gemilang Arena earns a click on its first operation each turn. A successful HQ or R&D run flips it back.',
   },
   weyland: {
     identity: 'earth_station_sea_headquarters', ready: 'rd',
-    summary: 'Earth Station has just one remote. When it ascends, a run on that remote costs 6 extra credits. Make a successful HQ run to lift the surcharge.',
+    summary: 'Earth Station has one remote. Once ascended, runs there cost 6 extra credits until a successful HQ run.',
   },
   hb: {
     identity: 'mirrormorph_endless_iteration', ready: 'remote1',
-    summary: 'After three different actions, Mirrormorph can take a fourth different action for one fewer click. Check new installs before it can score.',
+    summary: 'After three different actions, Mirrormorph can take a fourth different action for one fewer click.',
   },
 } as const
 
@@ -94,39 +94,36 @@ export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
   return (h.edition ?? 0) >= 6 && h.security === 4 ? bosses[h.corp ?? 'jinteki'] : undefined
 }
 
-export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
+export const corpPlans: Record<CorpPlan, { title: string; focus: string; summary: string; identity: string }> = {
   assets: { ...legacyPlans.assets,
-    counterplay: 'Trash income assets. Save credits for steals.',
-    summary: 'Empty protected remotes to weaken Flood the Market. A rezzed Magistrate Revontulet adds 3 credits to each steal. Trash it before raiding Archives for agendas sent there by Cacophony.' },
+    summary: 'Flood the Market adds an advancement for each occupied remote protected by ice. A rezzed Magistrate Revontulet adds 3₡ to each steal.' },
   damage: { ...legacyPlans.damage,
-    counterplay: 'Keep a full grip. Six agendas deal net damage.',
-    summary: 'Keep a full grip. Six of nine agendas deal net damage when scored or stolen. Trash the executive in Server 1 and watch for Spin Doctor rescuing agendas from Archives.' },
+    summary: 'Six of nine agendas deal net damage when scored or stolen. Server 1 starts with Phật Gioan Baotixita.' },
   rush: { ...legacyPlans.rush,
-    counterplay: 'Check new installs before the Corp scores.',
-    summary: 'Jinteki funds fast scores with operations. La Costa Grid is its only trashable card. Challenge Server 1 early and check new installs before Seamless Launch adds two counters.' },
+    summary: 'Seamless Launch adds two advancements to a card installed on a previous turn. Server 1 starts with La Costa Grid.' },
   blackout: {
-    identity: corps.nbn.identity, title: 'Blackout', counterplay: 'Clear tags before turn end to avoid meat damage.',
-    summary: 'Clear tags before ending your turn. End of the Line and Orbital Superiority can each deal 4 meat damage if you’re tagged. Trash Drago Ivanov in Server 1 before he can tag you on NBN’s turn.',
+    identity: corps.nbn.identity, title: 'Blackout', focus: 'Tags and meat damage',
+    summary: 'End of the Line and Orbital Superiority can each deal 4 meat damage to a tagged Runner. Server 1 starts with Drago Ivanov.',
   },
   paywall: {
-    identity: corps.nbn.identity, title: 'Paywall', counterplay: 'Save credits to steal agendas.',
-    summary: 'Trash Magistrate Revontulet in Server 1 to lift the 3-credit cost on every steal. Bellona still costs 5. Backroom Machinations can turn a tag into a point for NBN.',
+    identity: corps.nbn.identity, title: 'Paywall', focus: 'Steal costs',
+    summary: 'Magistrate Revontulet in Server 1 adds 3₡ to each steal while rezzed. Bellona costs a further 5₡ to steal.',
   },
   demolition: {
-    identity: corps.weyland.identity, title: 'Demolition', counterplay: 'Trash Clearinghouse before its damage builds.',
-    summary: 'Clearinghouse in Server 1 can deal 1 meat damage per counter at the start of Weyland’s turn. Keep cards in your grip when trashing it. Hostile Architecture can hit you for 2.',
+    identity: corps.weyland.identity, title: 'Demolition', focus: 'Meat damage',
+    summary: 'Clearinghouse in Server 1 can deal 1 meat damage per advancement at the start of Weyland’s turn. Hostile Architecture deals 2 the first time each turn you trash an installed Corp card.',
   },
   fortress: {
-    identity: corps.weyland.identity, title: 'Fortress', counterplay: 'Run early, before the ice gets stronger.',
-    summary: 'Trash Cayambe Grid in Server 1 early. It adds a counter to a piece of ice each turn and charges 2 credits per advanced piece of ice when you approach the server.',
+    identity: corps.weyland.identity, title: 'Fortress', focus: 'Advancing ice',
+    summary: 'Cayambe Grid in Server 1 advances ice each turn. Approaching its server costs 2₡ per advanced piece of ice.',
   },
   skunkworks: {
-    identity: corps.hb.identity, title: 'Skunkworks', counterplay: 'Save 2 clicks or 5₡ for Server 1.',
-    summary: 'Save 2 clicks or 5 credits after passing the ice to get past Manegarm Skunkworks in Server 1. Steal Project Vacheron from Archives to get its 3 points without waiting four turns.',
+    identity: corps.hb.identity, title: 'Skunkworks', focus: 'Clicks and credit costs',
+    summary: 'Manegarm Skunkworks in Server 1 charges 2 clicks or 5₡ on approach. Project Vacheron can delay stolen points for four turns.',
   },
   overwrite: {
-    identity: corps.hb.identity, title: 'Memory wipe', counterplay: 'Run centrals to avoid core damage traps.',
-    summary: 'Djupstad Grid in Server 1 deals core damage on scores there. An advanced card could be Cerebral Overwriter. Raid centrals to avoid that trap. Core damage makes Ontological Dependence easier to score.',
+    identity: corps.hb.identity, title: 'Memory wipe', focus: 'Core damage',
+    summary: 'Djupstad Grid in Server 1 deals core damage when the Corp scores there. Core damage lowers the cost to score Ontological Dependence.',
   },
 }
 
@@ -143,10 +140,10 @@ export function planFor(h: Heist) {
   const identity = boss?.identity ?? plan.identity
   if (pairedCentrals(h)) {
     const threat = id === 'overwrite'
-      ? 'Even in Archives, Nightmare Archive costs you 1 core damage or 1 agenda point. Core damage makes Ontological Dependence easier to score. Beware an advanced Cerebral Overwriter.'
+      ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'
       : plan.summary
-    return { ...plan, identity, counterplay: id === 'overwrite' ? 'Cover both centrals with a second breaker. Watch for core damage.' : 'Bring a second breaker for HQ and R&D.',
-      summary: 'HQ and R&D start behind matching ice outside the main class. A second breaker can cover both. ' + threat }
+    return { ...plan, identity,
+      summary: 'HQ and R&D start behind matching ice outside the main class. ' + threat }
   }
   return { ...plan, identity }
 }
