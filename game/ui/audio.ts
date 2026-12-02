@@ -4,6 +4,7 @@ import type { View } from '../types.ts'
 import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
 import { createEffects, type Cue } from './audio/effects.ts'
+import type { MatchSound } from './audio/match.ts'
 import { createMix } from './audio/mix.ts'
 import { createScore, type Scene } from './audio/score.ts'
 import { tableSounds } from './audio/table.ts'
@@ -67,6 +68,15 @@ export function cue(key: Cue, count?: number, delay?: number) {
   if (fxLevel && !document.hidden && engine?.ctx.state === 'running') engine.fx.play(key, count, delay)
 }
 
+// The returned cleanup owns only this transition, so skipping it never
+// cuts off the decisive action, the background score, or the next move.
+export function playMatchSound(style: MatchSound['style'], beat: MatchSound['beat'], durationMs: number): () => void {
+  if (fxLevel && !document.hidden && engine?.ctx.state === 'running') {
+    return engine.fx.play({ style, beat, durationMs }) ?? (() => {})
+  }
+  return () => {}
+}
+
 export function duckForSpeech(active: boolean) {
   if (speaking === active) return
   speaking = active
@@ -117,7 +127,7 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
     voices, setVoices, voiceLevel: muted ? 0 : voices }
 }
 
-export function useTableAudio(snap: Snapshot, review?: Review) {
+export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults = false) {
   const playback = review?.playback
   const reviewing = !!review
   const view = review?.shown ?? snap.view
@@ -149,6 +159,11 @@ export function useTableAudio(snap: Snapshot, review?: Review) {
     const sounds = tableSounds(old.view, view, boardEvents(old.view, view))
     // Fade the previous move's notes when fast playback would layer cues.
     if (playback && sounds.length) engine?.fx.stop()
-    for (const sound of sounds) cue(sound.cue, sound.count, sound.delay)
-  }, [snap, reviewing, playback, view])
+    for (const sound of sounds) {
+      // The live result supplies its own cadence, synchronized to its
+      // entrance. Tape playback and other boards retain the old fanfare.
+      if (cinematicResults && !playback && (sound.cue === 'win' || sound.cue === 'loss')) continue
+      cue(sound.cue, sound.count, sound.delay)
+    }
+  }, [snap, reviewing, playback, view, cinematicResults])
 }

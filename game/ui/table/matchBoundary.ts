@@ -1,0 +1,58 @@
+import { useCallback, useLayoutEffect, useState } from 'react'
+import type { Brief } from '../../protocol.ts'
+import { duration } from '../animationSpeed.ts'
+import { playMatchSound } from '../audio.ts'
+import { boundaryStyle, type BoundaryStyle, type Moment } from './boundaryPolicy.ts'
+
+export type Boundary = {
+  style: BoundaryStyle
+  live: boolean
+  animate: boolean
+  ms: number
+  skip: () => void
+}
+
+const lengths = {
+  opening: { handshake: 790, crosscut: 1140 },
+  result: { handshake: 780, crosscut: 1030 },
+}
+
+type Transition = { branch: number; finished: boolean; live?: Moment }
+
+// Mounting an existing match is silent, even on the mulligan or result screen.
+// A rewind can lead to a second genuine finish on a new branch. Neither a
+// notification about the same result nor leaving Final board is a new finish.
+export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): Boundary | undefined {
+  const finished = !!b.winner
+  const moment = finished ? 'result' : 'opening'
+  const style = boundaryStyle(b, moment)
+  const [edge, update] = useState<Transition>(() => ({
+    branch: b.branch, finished, live: fresh && !finished && style ? 'opening' : undefined,
+  }))
+  if (b.branch !== edge.branch || finished !== edge.finished) {
+    update({ branch: b.branch, finished,
+      live: style && finished && !edge.finished && b.branch === edge.branch && !reviewing ? 'result' : undefined,
+    })
+  } else if (reviewing && edge.live) update({ branch: b.branch, finished })
+
+  const skip = useCallback(() => update(old => old.live ? { ...old, live: undefined } : old), [])
+  const live = !!style && !reviewing && edge.live === moment && edge.branch === b.branch
+  const still = document.documentElement.classList.contains('still')
+  const ms = style && !still ? duration(lengths[moment][style]) : 0
+  const sound = !finished ? 'opening' : b.winner === b.side ? 'win' : 'loss'
+
+  useLayoutEffect(() => {
+    if (!live || !style) return
+    const stop = playMatchSound(style, sound, ms)
+    // A short, stationary audio cue still plays at reduced motion.
+    const timer = window.setTimeout(skip, ms || 300)
+    const leave = () => { if (document.hidden) skip() }
+    document.addEventListener('visibilitychange', leave)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', leave)
+      stop()
+    }
+  }, [live, style, sound, ms, skip])
+  return style ? { style, live, animate: live && ms > 0, ms, skip } : undefined
+}

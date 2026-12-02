@@ -45,6 +45,24 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
   )
 }
 
+// Only the headline lives in the opening cut. The persistent tracker and
+// briefing carry the exact timing, alternate outcomes, and progress.
+export const openingGoals: Record<MissionId, string> = {
+  theft: 'Steal an agenda.',
+  receipt: 'Breach HQ, then Archives.',
+  terms: `Breach R&D in ${g.terms} different rounds.`,
+  license: `Breach HQ. End untagged with ${g.license} points.`,
+  line: 'Score an agenda behind ice.',
+  vault: `Defend HQ for ${g.defense} Runner turns.`,
+  clinic: `Defend R&D for ${g.defense} Runner turns.`,
+  photo: `Breach Archives with ${g.photo} cards in it.`,
+  fraud: `Give ${g.fraud} tags and score an agenda.`,
+  envelopes: `Steal or trash cards in ${g.envelopes} different remotes.`,
+  ballots: `Score in ${g.ballots} different remotes.`,
+  renew: `Breach all centrals and reach ${g.renew} points.`,
+  seal: `Guard Archives and score ${g.seal} points.`,
+}
+
 const instructions: Record<MissionId, string> = {
   theft: 'Steal an agenda to earn your first points.',
   receipt: 'Breach HQ, then Archives, even if they’re empty.',

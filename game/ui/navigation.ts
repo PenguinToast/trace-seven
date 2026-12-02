@@ -27,7 +27,7 @@ export type ArchivePosition = { query: string; status: number; page: number; top
 type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?: string; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] } | {
   page: 'file'; file: ReplayFile; archive: ArchivePosition
 } | {
-  page: 'table'; match: string; fromBriefing: boolean
+  page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean
   fromHistory?: 'board' | 'replay'
   archive?: ArchivePosition
   viewing?: { fullKey?: string; perspective: Perspective }
@@ -105,6 +105,12 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     open(undefined)
     navigate({ page: 'table', match, fromBriefing })
   }
+  // This flag belongs only to the navigation that dealt the match. Restoring
+  // the route from session storage or following a Resume link never sets it.
+  function enterMatch(match: string, fromBriefing = false) {
+    open(undefined)
+    navigate({ page: 'table', match, fromBriefing, fresh: true })
+  }
   function historyMatch(match: string, fromHistory: 'board' | 'replay', archive: ArchivePosition) {
     navigate({ page: 'table', match, fromBriefing: false, fromHistory, archive })
   }
@@ -121,13 +127,13 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     if (starting.current) return
     starting.current = true
     try {
-      watch(await rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
+      enterMatch(await rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
     } finally {
       starting.current = false
     }
   }
   async function soloRematch(b: Brief) {
-    watch(await boardCommand<string>(b, 'rematch', { cardBack }))
+    enterMatch(await boardCommand<string>(b, 'rematch', { cardBack }))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)
@@ -195,7 +201,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, planWith, room, watch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
+  return { route, popup, open, games, go, planWith, room, watch, enterMatch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Match openings, results and sound · December 1, 2026
+
+Chromium exercised 52 table flows at six viewport sizes, from 320×568 portrait and 568×320 landscape to 1280×800 desktop. The app used real engine board snapshots with local network fixtures. Checks included fresh deals and rematches, single-click Keep during the deal, two campaign seats, short raids, Headquarters, early heist endings, final board, replay, resume and fresh finishes after rewind. A separate 24-case check measured the vertical portrait cut and the horizontal landscape cut for both seats across all six sizes. Another 16 multiplayer checks covered fresh waiting-room deals, direct resumes, final-board review and public spectating. Result layouts also covered multiplayer offers. These checks do not measure network latency.
+
+Six additional checks rotated a phone in both directions during skirmish, campaign and Warehouse openings. The cut reoriented, the deal cleared, Keep fired once and the result stayed usable when rotated back.
+
+The Web Audio offline renderer exercised the six match cues at different playback speeds, with reduced motion, cancellation and mute. A skipped transition released only its own audio. The renderer verified the resulting signals, without a listening panel or device-speaker comparison.
+
 ## Heist tooltips and finale intel · December 1, 2026
 
 Checked result and route screens with a first Warehouse win, a nonterminal loss and a veteran heist in Chromium. The result separates the Corp’s plan from its main ice class. Scouting prompts appear for missing reports only while there is a raid left. Tested mouse previews, keyboard focus and Escape, touch taps, card inspection, and the sideboard and opening picker. Source labels did not change the pin or open the editor. Layout checks covered 14 viewport sizes, including 320 × 568 and 568 × 320.

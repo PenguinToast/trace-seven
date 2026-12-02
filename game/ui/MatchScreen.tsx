@@ -14,6 +14,7 @@ import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
+import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
 
@@ -69,7 +70,8 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const { brief: b, view } = snap
   const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
   const review = useReview(b, markReviewed, fromHistory === 'replay', conn.report)
-  useTableAudio(snap, review.active ? review : undefined)
+  const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active)
+  useTableAudio(snap, review.active ? review : undefined, !!boundary)
   const { playback } = review
   const shown = review.shown ?? view
 
@@ -131,6 +133,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           />,
         }}
         chapter={chapter}
+        boundary={boundary}
         puzzle={puzzle && {
           position: puzzle,
           next: following && (() => nav.solo({ puzzle: following.id })),
@@ -145,7 +148,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         review={review.active ? review : undefined}
         result={b.winner && !puzzle && (
           <MatchResult
-            {...{ snap, chapter, nav, review, reviewed, room }}
+            {...{ snap, chapter, nav, review, reviewed, room, boundary }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             heistCollection={b.heist && pendingHeist(nav.games, profile.heist)?.id === b.id ? profile.heist : undefined}

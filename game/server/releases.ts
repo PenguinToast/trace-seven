@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'clearer-identity-reminders'
+const notesId = 'match-openings-and-results'
 const notes: ReleaseNotes = {
-  title: 'Clearer identity reminders',
+  title: 'New match openings and results',
   changes: [
-    'Identity reminders now explain a key play in one line. Wider panels show more detail, with more space around the name and portrait.',
-    'Tap the identity to check every ability, timing condition and cost.',
+    'Meet both identities as the opening hand is dealt. Short raids highlight your first target, and campaign chapters and Heist finales get illustrated results.',
+    'New sounds follow the deal and the outcome. Skip goes straight to your next choice, and Reduce motion keeps the cues brief.',
+    'In Heist, inspect opening choices and rewards, and see what scouting revealed about Headquarters.',
   ],
 }
 

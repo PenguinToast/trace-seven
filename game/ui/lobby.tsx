@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { replayExpired, rival, sides, type RoomInfo } from '../protocol.ts'
 import { formats } from '../catalog.ts'
 import type { Side } from '../types.ts'
@@ -138,10 +138,16 @@ export function Lobby(props: Props) {
     })
     return () => { current = false }
   }, [target, !!live, conn.online, retry])
+  // Seeing an already-started room (e.g. via invite) is a resume. Only the
+  // seats that were here for the deal should see the opening sequence.
+  const waitingForDeal = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (room?.side && room.match) nav.watch(room.match)
-    else if (room?.match && room.spectators) nav.spectate(room.match)
-  }, [room?.match, room?.side])
+    if (room?.side && !room.match) waitingForDeal.current = room.id
+    if (room?.side && room.match) {
+      if (waitingForDeal.current === room.id) nav.enterMatch(room.match)
+      else nav.watch(room.match)
+    } else if (room?.match && room.spectators) nav.spectate(room.match)
+  }, [room?.id, room?.match, room?.side])
   if (target === undefined) return <Directory {...props} error={error} report={report} />
   if (!room || room.match) return (
     <main className="mp sheet">
