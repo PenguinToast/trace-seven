@@ -1,25 +1,27 @@
 import { corps, type CorpKey, type IceClass, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
-import { nextChoices, routeChoices, routePosition } from './routes.ts'
+import { districtFor, districts, nextChoices, routeChoices, routePosition } from './routes.ts'
 import type { Brief } from '../protocol.ts'
 
 import { contactIds, earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
 
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence', 'exchange', 'vault'] as const
-export type Prep = typeof prepJobs[number]
+export const landmarks = ['switchyard', 'skyhook', 'sluice'] as const
+export type Landmark = typeof landmarks[number]
+export type Prep = typeof prepJobs[number] | Landmark
 export type Site = { job: Prep; system: System; loot: string; grid?: IceClass; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
 export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 18
+export const heistEdition = 19
 export type RaidCount = 2 | 3
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -82,7 +84,7 @@ export const contacts = Object.fromEntries(Object.entries(oldContacts).map(([id,
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
 export const jobNames: Record<Job, string> = {
   warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room',
-  exchange: 'Exchange', vault: 'Vault', hq: 'Headquarters',
+  exchange: 'Exchange', vault: 'Vault', switchyard: 'Switchyard', skyhook: 'Skyhook', sluice: 'Sluice', hq: 'Headquarters',
 }
 export const rules: Record<Rule, { title: string; text: string }> = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
@@ -138,6 +140,8 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
   const first = attempt === 1
   const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay', 'exchange'] :
     shuffle(raids === 2 && attempt === 2 ? prepJobs.filter(job => job !== 'vault') : prepJobs)
+  const region = districts[raids === 3 ? districtFor(attempt) : 'river']
+  if (region.landmark) jobs.splice(2 * region.row - 1, 0, region.landmark)
   const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter', 'express'] :
     shuffle(attempt <= 4 ? systemIds.filter(id => id !== 'probe') : systemIds)
   // The two-raid benchmark still deals just the first three slots.
@@ -172,10 +176,11 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
   const start = 3 * ((attempt - 2) % 3)
   const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'jeitinho', 'docklands_pass'] : [...bag.slice(start), ...bag.slice(0, start)]
   const count = raids === 2 ? 3 : jobs.length
+  const gridStart = count - (region.row === 3 ? 3 : 2)
   const duplicate = loot.indexOf(signature)
   if (duplicate >= 0 && duplicate < count) loot[duplicate] = loot[count]
   return jobs.slice(0, count).map((job, i) => ({
-    job, system: systems[i], loot: loot[i], ...(grid && i >= count - 2 && { grid: grid[i - (count - 2)] }),
+    job, system: systems[i], loot: loot[i], ...(grid && i >= gridStart && { grid: grid[i - gridStart] }),
     ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }),
   }))
 }
@@ -187,8 +192,8 @@ export function planHeist(signature: string, security: Security, attempt: number
   const job = sites[0].job
   const h: Heist = { edition: raids === 3 ? heistEdition : 15, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
     rule: nextRule(attempt), job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] }
-  // A safehouse lead can point deep into the city. Start on its bank so
-  // following the direct route will reach it without spending the crossing.
+  // Following the local route from this entrance reaches a Safehouse lead.
+  // A central transfer is reachable from either entrance.
   const target = sites.find(s => s.job === first)
   if (!target) return h
   const entry = raids === 2 ? target : routeChoices(h).find(s => routePosition(h, s).bank === routePosition(h, target).bank)

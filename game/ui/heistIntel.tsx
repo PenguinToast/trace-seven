@@ -11,7 +11,7 @@ export function GridReport({ h }: { h: Heist }) {
   const shift = gridShift(h)
   if (!shift || h.job !== 'hq') return null
   return <Readout className="heistTipLink" label="Finale ice strength"
-    help="Your last raid diverted power to the opposite bank. The strength change lasts for the whole finale, even if the Corp loses its upgrade.">
+    help="Your last raid diverted power to the other connected site. The strength change lasts for the whole finale, even if the Corp loses its upgrade.">
     <Glyph name="runner" />{iceName(shift.cut)} −{gridStrength} · {iceName(shift.boosted)} +{gridStrength} strength
   </Readout>
 }

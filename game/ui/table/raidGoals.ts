@@ -54,6 +54,9 @@ export function liveGoal(view: View, jeitinho: boolean) {
   }
   if (progress === raidGoal(job)) return 'Objective met'
   if (job === 'exchange') return 'HQ or R&D · ' + progress + '/' + raidGoal(job) + ' accesses'
+  if (job === 'switchyard') return 'Breach ' + targets.map(server => server === 'archives' ? 'Archives' : server === 'rd' ? 'R&D' : 'HQ').join(' + ')
+  if (job === 'skyhook') return ['Breach R&D → HQ → R&D', 'Breach HQ → R&D', 'Breach R&D again'][progress]
+  if (job === 'sluice') return progress ? 'Breach Archives' : 'Breach a remote'
   if (job === 'vault') {
     if (!progress) return 'Breach 2 different remotes'
     const hit = view.servers.find(s => s.id.startsWith('remote') && !targets.includes(s.id))

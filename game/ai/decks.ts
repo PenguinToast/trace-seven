@@ -31,7 +31,9 @@ export function heistRedraw(v: View) {
   const jinteki = cards[v.corp.identity.id!]?.faction === 'jinteki'
   const lanes = h.job === 'relay' && h.ice ? relayGuards(h.ice) : undefined
   const want: string[] = h.job === 'warehouse' ? [warehouseGuards(h.edition, v.corp.identity.id).hq, ...(jinteki ? ['sentry'] : [])] :
-    h.job === 'exchange' ? ['barrier', 'code gate'] :
+    h.job === 'switchyard' ? ['barrier', 'code gate', 'sentry'] :
+    h.job === 'sluice' ? ['sentry'] :
+    h.job === 'exchange' || h.job === 'skyhook' ? ['barrier', 'code gate'] :
     h.job === 'lab' ? ['code gate'] : h.job === 'relay' ? lanes ? [lanes.hq, lanes.rd] : ['code gate'] : []
   const route = loose.some(id => id === 'mutual_favor' ||
     (want.includes(classes[id]) && !fixed.some(pin => classes[pin] === classes[id])))

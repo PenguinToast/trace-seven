@@ -114,6 +114,7 @@ button.raidNextRunner {
   padding: 16px var(--inset);
   animation: raidFade .24s ease-out;
 }
+.heistSheet:is([data-raid=switchyard], [data-raid=sluice]) .raidTarget { background-position-y: 49%; }
 .raidTarget::before {
   content: "";
   position: absolute; inset: 0; z-index: -1;

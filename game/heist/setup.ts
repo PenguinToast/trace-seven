@@ -5,7 +5,7 @@ import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
 import { archiveGuard, bossFor, relayGuards, warehouseGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
-import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
+import { landmarks, raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, pinnedOpening, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
 import { boardRaid, corpLanes, prizeId, prizeLane, systemId } from './physical.ts'
@@ -123,9 +123,9 @@ export function heistDeal(h: Heist, seed: string) {
     // The Corp must pay the printed rez cost at the normal window.
     const pool = Object.values(commonIce[h.corp ?? 'jinteki'])
     const outer = pool[draw[12 + h.stage] % pool.length]
-    // In the Vault the prize also counts as a required breach. Keep the
-    // specialist inside so taking it asks more than the other two routes.
-    remote.ice = h.job === 'vault' ? [...remote.ice, outer] : [outer]
+    // The Vault and each district landmark keep their specialist inside.
+    const fortified = h.job === 'vault' || landmarks.some(job => job === h.job)
+    remote.ice = fortified ? [...remote.ice, outer] : [outer]
   } else if (guard) {
     remote.ice = [guard.id ?? commonIce.jinteki[guard.type]]
     // Reserve three of the nine starting credits for the guard. Keep
@@ -152,6 +152,11 @@ export function heistDeal(h: Heist, seed: string) {
     remote.root = [raidAgenda[setup.heistIntel.profile.plan]]
     // Earlier urgent projects prepaid a visible guard.
     if ((h.edition ?? 0) < 13 && urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
+  }
+  if (h.job === 'sluice' && setup.heistIntel) {
+    // The cargo office offers a second way in if the Corp scores the system.
+    const ice = Object.values(guards).find(id => !remote.ice.includes(id))!
+    setup.servers!.push({ id: 'remote2', root: remote.root, ice: [ice] })
   }
   if (h.job === 'vault' && setup.heistIntel) {
     // Put the plan's asset or upgrade opposite a real scoring target.

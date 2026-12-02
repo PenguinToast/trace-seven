@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { districtFor } from '../../heist/routes.ts'
 import { bank, challenge, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, upgradeCollection, validCollection } from '../../heist/model.ts'
 
 test('Changing signature cannot reroll the site systems or strand an unowned card', () => {
@@ -11,11 +12,12 @@ test('Changing signature cannot reroll the site systems or strand an unowned car
         const signature = owned[attempt % owned.length]
         const sites = dealSites(attempt, signature)
         const other = dealSites(attempt, owned[(attempt + 1) % owned.length])
-        assert.equal(new Set(sites.map(s => s.system)).size, 6)
-        assert.equal(new Set(sites.map(s => s.job)).size, 6)
-        assert.equal(new Set(sites.map(s => s.loot)).size, 6)
+        assert.equal(sites.length, districtFor(attempt) === 'river' ? 6 : 7)
+        assert.equal(new Set(sites.map(s => s.system)).size, sites.length)
+        assert.equal(new Set(sites.map(s => s.job)).size, sites.length)
+        assert.equal(new Set(sites.map(s => s.loot)).size, sites.length)
         assert.ok(sites.every(s => s.loot !== signature))
-        assert.ok(other.every((s, i) => s.system === sites[i].system && s.job === sites[i].job))
+        assert.ok(other.every((s, i) => s.system === sites[i].system && s.job === sites[i].job && s.grid === sites[i].grid))
         return sites
       })
       assert.ok(routes.flat().some(s => s.loot === locked))

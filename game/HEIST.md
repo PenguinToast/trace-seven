@@ -1,6 +1,6 @@
 # Heist
 
-Make **three raids** on your way upriver, then face the same Corp at **Headquarters** in a race to 7 agenda points. Each site has its own objective, signature kit and system. You can cross the river once. The site you pass up on the last leg gives the Corp an upgrade for the finale.
+Make **three raids** across New Angeles, then face the same Corp at **Headquarters** in a race to 7 agenda points. Each site has its own objective, signature kit and system. The city sets the route network. You choose where to enter and which links to follow.
 
 The deck, systems and reports you collect travel with you until the heist ends. At debrief you can keep one new signature for future heists and bank any contact progress, even after a loss.
 
@@ -8,7 +8,7 @@ The deck, systems and reports you collect travel with you until the heist ends. 
 
 The Safehouse is the home of Heist. **Plan a heist** starts planning. During a heist the same button takes you to the current board, next raid, equipment choice or debrief. Your header shows the current heist. **Records** includes your route and intel while a heist is active. Leaving the board by pressing Back also brings you here.
 
-The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects the entrance on your target’s bank. Follow the direct route to reach it, or switch banks along the way. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
+The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects an entrance that can reach your lead. Look for the gold marker. You can change course at any open fork. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
 **Collection** groups signatures by contact. Inspect a card to see the kit and select an unlocked signature to plan with it. **Records** shows completed matchups, your last result, security progress and the next heist. Once every signature is unlocked, look for uncleared kits, matchups, loans and Perfect heists.
 
@@ -55,15 +55,20 @@ Win or lose, the first debrief unlocks editing all six sideboard slots for your 
 
 ## Plan a route
 
-From the second heist on, six sites line the river. Each raid takes you one row closer to Headquarters. Choose either bank to start, then follow the lines to the next row. Each heist shuffles the positions, loot and systems.
+Start at the bottom of the map. Each raid moves you up one row, even if you lose. A flatline or concession ends the heist immediately. The first two heists teach the river. The next three introduce one district each. From then on all four maps rotate, with fresh jobs, loot and systems. Your Safehouse shows the next district.
 
-**You have one crossing.** Stay on the same bank for the second raid and you can still reach either site for the third. Cross to take the second job and your last raid must be on that bank. A lost raid still moves you forward and uses any crossing you took. A flatline or concession ends the heist immediately.
+| First visit | Map | What changes the route |
+| --- | --- | --- |
+| 01 | **River** | Warehouse opens both banks. From heist 02 choose your entrance. Crossing to the other bank spends your only crossing, so crossing on raid two locks your final destination. |
+| 03 | **Underway** | From **Switchyard**, choose a through line for the next two jobs after your first raid. Local trains have a fixed second stop, then split to reach either final job. |
+| 04 | **Beanstalk** | Ride the local freight lift for **+3 credits at Headquarters** and a fixed last stop on your side, or transfer at **Skyhook** for a choice of exits. The local lift delivers even if you lose the job. |
+| 05 | **Floodplain** | Either entrance reaches either middle site. Your second raid connects **Sluice** and the nearest gate. The far gate goes offline, taking its system and power feed with it. |
 
-**The Corp keeps the unvisited system in the last row.** The sites you pass on the first two rows go dark. Neither side gets anything from them. The Corp also keeps any systems it won or scored during your raids.
+**The Corp gets one skipped system.** Of the two connected final sites, you raid one and the Corp gets the other. A locked exit still powers the Corp. An offline site gives neither side anything. The Corp also keeps systems it won or scored during raids.
 
-**From heist 02, the last two districts power different types of ice.** Your third raid diverts power across the river. For the whole finale, the ice type on your bank gets **−3 strength** and the other bank’s type gets **+3 strength**. The third type stays unchanged. This happens even if you lose the raid. Trashing the Corp’s upgrade doesn’t restore power.
+**From heist 02, the connected sites power different ice types.** Your last raid weakens its type by **3 strength** and strengthens the other connected type by **3** for the entire finale. The third type stays unchanged. Losing the job or trashing the upgrade doesn’t change the shift.
 
-The map shows both types before you enter. Selecting an early crossing or a final raid previews the strength changes. A breach of R&D reveals which type accounts for 11 of the Corp’s 15 ice. **View finale intel** also shows any starting guards you scouted.
+The map previews the shift when your final destination is known. An R&D breach reveals which type accounts for 11 of the Corp’s 15 ice. **View finale intel** also shows any starting guards you scouted.
 
 The solid line leads to your selection. Dashed lines show later options and gold arrows mark river crossings. Inspect a site to see its objective, loot and system before you commit. A diamond marks a signature you haven’t collected. Finished sites show what you took or left behind.
 
@@ -75,6 +80,11 @@ The solid line leads to your selection. Dashed lines show later options and gold
 | Evidence room | Steal or trash two Corp cards | Corp scores 4 | Steal the agenda in Server 1 as one of your two cards |
 | Exchange | Access six cards across any number of HQ or R&D breaches | Corp scores 4 | Steal the agenda in Server 1 |
 | Vault | Breach two different remote servers | Corp scores 4 | Steal the agenda in Server 1 on one of those breaches |
+| Switchyard · Underway | Breach HQ, R&D and Archives in any order | Corp scores 4 | Steal the agenda in Server 1 |
+| Skyhook · Beanstalk | Breach R&D, then HQ, then R&D again | Corp scores 4 | Steal the agenda in Server 1 |
+| Sluice · Floodplain | Breach any remote, then Archives | Corp scores 4 | Steal the agenda in Server 1 on the way |
+
+Each landmark appears only on its own map. Two ice guard Server 1. At **Switchyard**, repeat visits to one central count once. At **Skyhook**, the sequence can span turns and unrelated runs leave your progress intact. At **Sluice**, the cargo office in Server 2 has one guard. Both remotes count even if access empties the server.
 
 At **Exchange**, extra accesses and repeat visits to the same card count. Accessing two cards from HQ and four from R&D finishes the job. All six can also come from one central. At **Vault**, Server 1 holds the public system behind two pieces of ice. Servers 2 and 3 each have one guard. One holds an agenda and the other a facedown asset or upgrade. Only the first breach of each remote counts, even if you leave its contents in place.
 
@@ -108,13 +118,13 @@ If you get both breaches and the project, the site’s system goes offline. You 
 
 ## How systems change hands
 
-A site’s optional target is a real Corp card. Most sites start with a faceup **4/1 agenda** in Server 1. The Corp can advance it, score it for one point or overwrite it. Steal it on access, even if you have to recover it from Archives. Breaching an empty server earns nothing. Outside the Evidence room, the outer guard is a common barrier, code gate or sentry dealt independently of the finale’s main class. The Vault also has an inner guard from that class. Evidence uses a single specialist from the finale class. The ice starts facedown and the Corp can decline to pay.
+A site’s optional target is a real Corp card. Most sites start with a faceup **4/1 agenda** in Server 1. The Corp can advance it, score it for one point or overwrite it. Steal it on access, even if you have to recover it from Archives. Breaching an empty server earns nothing. Outside the Evidence room, the outer guard is a common barrier, code gate or sentry dealt independently of the finale’s main class. The Vault and all three landmarks also have an inner guard from that class. Evidence uses a single specialist from the finale class. The ice starts facedown and the Corp can decline to pay.
 
 On most contact jobs, the target is a **rezzed upgrade** in a central server. Pay its 3-credit trash cost on access or use a Runner trash effect. An upgrade the Corp trashes itself earns you nothing. The Journalist uses the Audit project above.
 
 - **Finish with the target.** Keep the site’s loot. Its hardware starts installed in each remaining job. It takes no memory. If it leaves play, the ability stops for that game until it is installed again. Audit offers a payout instead.
 - **Finish without it.** Keep the loot and start Headquarters with 3 extra credits. An unclaimed system stays offline. If the Corp scored the agenda first, its upgrade is active in the finale even though you earned the cash.
-- **Lose a raid or pass up a site in the last row.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
+- **Lose a raid or pass up a connected site in the last row.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
 
 At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
@@ -126,7 +136,7 @@ Switchboard and Index pay when you breach. You can spend their credits to trash 
 
 A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands. Agendas have a gold honeycomb border. Corp upgrades have coral edges and a hexagonal cost badge. Hardware has teal vents and a round cost badge. **Contract** marks an upgrade you can take during a raid. The hardware reward appears below a divider. All four faces carry a Heist stamp. Up to three stolen hardware abilities can work together. The live tracker shows which powers you used this turn and how many credits an enemy system would pay if your turn ended now.
 
-| System | Yours if stolen | Corp upgrade if passed up in the last row, lost or scored |
+| System | Yours if stolen | Corp upgrade if skipped while connected, lost or scored |
 |---|---|---|
 | Switchboard | Gain 2 credits and access one extra card on your first HQ breach each turn | Gains 1 credit each Runner turn without an HQ breach |
 | Index | Gain 2 credits and access one extra card on your first R&D breach each turn | Gains 1 credit each Runner turn without an R&D breach |
@@ -146,7 +156,7 @@ Ghost Probe can appear from heist five onward. The Warehouse always has it on he
 ### Two example routes after your first unlock
 
 - **Heist 2, starting with Swift.** From the Vault, Warehouse keeps you on the left bank. You can finish at the Evidence room for Conduit or cross to Exchange for Jeitinho. If you cross to Relay instead of taking Warehouse, you get a shot at Bankhar but must finish at Exchange. The Corp keeps Switchboard from the Evidence room.
-- **Heist 3, starting with WAKE Implant.** Exchange → Evidence room → Relay stays on the right bank and offers Conduit, Swift and Chisel. Crossing from Exchange to the Test lab instead puts Jeitinho in reach and commits you to the Warehouse. The Corp gets Voltage from Relay.
+- **Heist 3, starting with WAKE Implant.** Exchange → Evidence room → Relay offers Jeitinho, Docklands Pass and Chisel. Starting at Switchyard offers Conduit. Take the Test lab line to finish at Warehouse for Pichação, or the Evidence room line to finish at Relay for Chisel.
 
 ### What a breach reveals
 
@@ -159,7 +169,7 @@ Each heist pairs the Corp’s plan with a deck heavy on barriers, code gates or 
 
 The reports appear as soon as the breach finishes. Hover, focus or tap an underlined clue for the details. At Security II and above, each report also identifies the central’s starting guard or shows it as open. Taking a new report prevents undoing that action. The Corp can install more ice once the finale starts.
 
-**Server 1** normally starts behind the main ice class in the finale. The Vault’s inner guard and the Evidence room’s guard come from that same class. At Security III and IV, certain plans change the opening defense.
+**Server 1** normally starts behind the main ice class in the finale. The inner guard at the Vault and each landmark comes from that class, as does the Evidence room’s guard. At Security III and IV, certain plans change the opening defense.
 
 - Retaliation and Accelerated trials guard Archives in place of HQ. Both reports together identify the Archives guard.
 - Fortress and Memory wipe protect HQ and R&D with identical ice outside the main class.
@@ -285,7 +295,7 @@ Loot comes from a shuffled set of the eight signatures. Every still-locked card 
 
 ### Invite a contact
 
-Collect both signatures from the same supplier to recruit them. Publishing the Audit recruits the fifth contact, the Journalist. On the next planning screen you can invite one contact, or keep the open route. An invite changes the optional target at the contact’s site. The job stays on its original bank and row. Switching contacts keeps the same routes, loot and systems. You can still pass up the contract.
+Collect both signatures from the same supplier to recruit them. Publishing the Audit recruits the fifth contact, the Journalist. On the next planning screen you can invite one contact, or keep the open route. An invite changes the optional target at the contact’s site. The job stays in place. Switching contacts keeps the same routes, loot and systems. You can still pass up the contract.
 
 | Contact | Contract bonus | Card unlocked |
 |---|---|---|

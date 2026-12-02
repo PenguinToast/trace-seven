@@ -18,10 +18,10 @@ import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpe
 const warehouse = firstHeist('docklands_pass', 2, 'subsidy', 'warehouse', 2)
 const status = (g: Match) => g.project('runner').heist!
 
-test('Only disabled systems pay cash. A stolen system still earns the card, and three misses leave a playable finale', () => {
+test('On the river only disabled systems pay cash. A stolen system still earns the card, and three misses leave a playable finale', () => {
   const outcomes = ['lost', 'off', 'stolen']
   for (const one of outcomes) for (const two of outcomes) for (const three of outcomes) {
-    let h = planHeist('swift', 3, 4)
+    let h = planHeist('swift', 3, 2)
     for (const result of [one, two, three])
       h = nextHeist({ ...h, bonus: result === 'stolen' }, result === 'lost' ? undefined : offers(h)[0])
     const { setup } = heistDeal(h, 'cash-or-power')
@@ -242,8 +242,8 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
   const beforeBank = { ...emptyCollection, attempts: 2 }
   const intro = planHeist('docklands_pass', 1, 3)
   const courierJob = intro.sites!.find(site => site.loot === 'jeitinho')!
-  const second = nextHeist(intro, undefined, undefined, courierJob.job)
-  const end = toHeadquarters(nextHeist(second, offers(second)[0]))
+  const job = atRaid(intro.signature, intro.security, intro.attempt, courierJob.job)
+  const end = toHeadquarters(nextHeist(job, offers(job)[0]))
   const c = bank(beforeBank, { heist: end, winner: 'corp' }, 'jeitinho')
   assert.deepEqual(supplyFor(emptyCollection), { kitCount: 1 })
   assert.deepEqual(supplyFor(c), { kitCount: 2, suppliers: ['courier'] })
@@ -849,7 +849,7 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
 })
 
 test('A contract and previous loot cannot add a third guaranteed card to a pinned opener', () => {
-  const m = planHeist('swift', 2, 4, 'vault', 'courier')
+  const m = planHeist('swift', 2, 4, 'warehouse', 'courier')
   const next = nextHeist(m, offers(m)[0], undefined, 'warehouse')
   assert.equal(next.job, 'warehouse')
   const gate = runnerFor(next).breakers[1]

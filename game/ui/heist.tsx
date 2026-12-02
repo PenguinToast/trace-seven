@@ -21,7 +21,7 @@ import { chooseLender, contactIds, network, serverName, type Contact } from '../
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { nextLesson } from '../heist/lesson.ts'
-import { nextChoices } from '../heist/routes.ts'
+import { district, districtFor, districts, freightCredits, localLift, nextChoices } from '../heist/routes.ts'
 import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
@@ -34,7 +34,7 @@ import { City } from './heistCity.tsx'
 import './heist.css'
 import './safehouse.css'
 
-const icons = { warehouse: 'archives', lab: 'rd', relay: 'sound', evidence: 'folder', exchange: 'credits', vault: 'heist', hq: 'hq' } as const
+const icons = { warehouse: 'archives', lab: 'rd', relay: 'sound', evidence: 'folder', exchange: 'credits', vault: 'heist', switchyard: 'swap', skyhook: 'runner', sluice: 'archives', hq: 'hq' } as const
 const hasJeitinho = (h: Heist) => h.signature === 'jeitinho' || h.loot.includes('jeitinho')
 // Lobby games are newest first, just like the server's latestHeist.
 // A retry can be at stage 1 of the same attempt as an abandoned finale.
@@ -124,7 +124,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   return <main className="safehouse">
     <header className="hideout">
       <div>
-        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : 'Ready to plan'}</small>
+        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted)].name}</small>
         <h1>Safehouse</h1>
         <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
           (active.corp ? ' vs ' + corps[active.corp].name : '') : !c.attempts ? 'Raid three sites. Race the Corp to 7 points in the finale.'
@@ -600,9 +600,11 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   }
 
   const choosing = !!picked && !fitting && (done || !h.sites)
+  const map = district(h)
+  const routeTitle = map !== 'river' ? districts[map].name : trainingRaid(h) ? 'First raid' :
+    h.stage === 1 ? 'Plot your route' : h.stage === raidCount(h) ? 'Last target' : 'Next target'
   const heading = done ? debrief(match) : fitting ? (h.sites ? 'Headquarters' : 'Choose equipment') :
-    choosing ? 'Choose one loot card' : h.sites && !resume && h.job !== 'hq' ?
-      (trainingRaid(h) ? 'First raid' : h.stage === 1 ? 'Plot your route' : h.stage === raidCount(h) ? 'Last target' : 'Next target') : jobNames[h.job]
+    choosing ? 'Choose one loot card' : h.sites && !resume && h.job !== 'hq' ? routeTitle : jobNames[h.job]
   const choices = choosing && <div className="heistChoices" role="group" aria-label={done ? 'Signature unlock' : 'Loot'}>
     {options.map(id => {
       const kit = unlockFor(id)
@@ -672,7 +674,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         <Equipment h={h} pending={pending} choose={chooseGear} intel={() => showIntel(true)} />
         <aside>
           <div className="heistTitle">
-            <strong>You {headquartersCredits(h)}₡ · Corp {finaleBudget(h)}₡ · {timedFinale(h) ? '7 points by turn ' + finaleTurns : 'Play to 7'}</strong>
+            <strong>You {headquartersCredits(h)}₡{localLift(h) && ' (lift +' + freightCredits + ')'} · Corp {finaleBudget(h)}₡ · {timedFinale(h) ? '7 points by turn ' + finaleTurns : 'Play to 7'}</strong>
             {picked && !h.sites && <button className="bare" onClick={() => { replace(undefined); prepare(false) }}>
               <Glyph name="back" />Change loot
             </button>}

@@ -7,7 +7,7 @@ type Clock = { job: Job; edition?: number; pushDeadline?: number }
 export const prepTurns = 4
 export const finaleTurns = 9
 export const raidCorpGoal = 4
-export const raidGoal = (job: Job) => job === 'exchange' ? 6 : 2
+export const raidGoal = (job: Job) => job === 'exchange' ? 6 : job === 'switchyard' || job === 'skyhook' ? 3 : 2
 export const timedFinale = (h: Clock) => h.job === 'hq' && h.edition === 9
 export const agendaRace = (h: Clock) => (h.edition ?? 0) >= 10 && h.job !== 'relay'
 export const raceRaid = (h: Clock) => agendaRace(h) && h.job !== 'hq'

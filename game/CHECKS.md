@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Four Heist maps · December 2, 2026
+
+The [district trials](bench/heist-districts.md) compare 9,600 matched deals per tier, split across four maps. At Security IV choosing a route with earned R&D reports improved on preplanning by 6.85 points in the Underway, 7.88 at the Beanstalk and 9.61 on the Floodplain. After the last Switchyard change, 265 Underway navigators changed their second raid. Of those, 96 won only when adapting and 31 won only when preplanned.
+
+All 1,612 tests passed against PostgreSQL with three workers. They cover the legal routes, through lines versus local trains on the same map after reloading, locked and isolated systems, freight credits, legal contact leads and actual breach sequences. TypeScript, the 473-clip verification and the production build passed.
+
+Chromium checked 11 opening selections at 12 widths from 320 to 1920 pixels, including keyboard, pointer, touch, loaded art, label bounds and overlapping pins. Middle and final route checks covered ten widths. Guests played all three new districts, both Beanstalk branches and the introductory Warehouse through debrief and reload. The credit previews matched the actual opening pools. The server on port 4310 reported Heist edition 19 and the tested browser release, and served all 18 scene files byte for byte.
+
 ## Instant rewinds · December 2, 2026
 
 All 1,608 tests passed against PostgreSQL. Across 1,000 sampled games (175,742 decisions, 50 replayed with reordered menus), the visibility audit found no instant rewind across a draw, reveal, damage, newly visible opposing card or newly exposed deck position.
