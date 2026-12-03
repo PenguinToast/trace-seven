@@ -1,5 +1,5 @@
 import type { Figure } from './figures.ts'
-import type { HomeScene } from '../homeScenes.tsx'
+import type { HomeScene } from './sources.ts'
 
 // Silhouettes in the original painting coordinates. Follow the inside of the
 // rim light, leaving the skyline, cards and other points of contact at rest.

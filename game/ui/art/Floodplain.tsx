@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cityArt } from './sources.ts'
 import { Projection } from './Projection.tsx'
 import { Wake } from './Wake.tsx'
 import { box, water } from './cityArt.tsx'
@@ -13,7 +14,7 @@ export function Floodplain() {
   return <>
     <svg className="floodRiver" viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
-        <image id={id} href="/heist-art/floodplain.webp" width="768" height="512" />
+        <image id={id} href={cityArt.floodplain.painting} width="768" height="512" />
         <radialGradient id={id + 'edge'}>
           <stop offset=".68" stopColor="white" />
           <stop offset="1" stopColor="white" stopOpacity="0" />
@@ -51,7 +52,7 @@ export function Floodplain() {
         </g>
       </g>)}
       <g mask={ref('pool')}>
-        <image href="/heist-art/floodplain-empty.webp" width="768" height="512" />
+        <image href={cityArt.floodplain.empty} width="768" height="512" />
       </g>
       <g clipPath={ref('channel')}>
         <Wake boat="foil" className="foilCrossing" clip={ref('water')}>

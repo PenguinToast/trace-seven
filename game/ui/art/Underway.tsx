@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cityArt } from './sources.ts'
 import { box, glow, water } from './cityArt.tsx'
 import './underway.css'
 
@@ -27,8 +28,8 @@ function Metro() {
   const empty = '#' + key + 'empty'
   return <svg className="underwayRail" viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
-      <image id={key + 'paint'} href="/heist-art/underway.webp" width="768" height="512" />
-      <image id={key + 'empty'} href="/heist-art/underway-empty.webp" width="768" height="512" />
+      <image id={key + 'paint'} href={cityArt.underway.painting} width="768" height="512" />
+      <image id={key + 'empty'} href={cityArt.underway.empty} width="768" height="512" />
       <linearGradient id={key + 'blend'} gradientUnits="userSpaceOnUse" x1="0" y1="98" x2="15" y2="219">
         <stop stopColor="white" stopOpacity="0" />
         <stop offset=".23" stopColor="white" />

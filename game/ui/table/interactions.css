@@ -110,7 +110,7 @@ label.timingOption:has(select) {
 }
 /* A system's title or cost fills the top-left corner. Keep the inspect
    control over the illustration in both a server and the Runner's rig. */
-.table :is(.roots, .rig) .cardWrap[data-preview^="/heist-art/"] .peek {
+.table :is(.roots, .rig) .cardWrap[data-system] .peek {
   top: 16%;
   left: auto;
   right: 1px;

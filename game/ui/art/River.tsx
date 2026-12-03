@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cityArt } from './sources.ts'
 import { Projection } from './Projection.tsx'
 import { Wake } from './Wake.tsx'
 import { glow, traffic, water } from './cityArt.tsx'
@@ -57,7 +58,7 @@ function Launch({ dusk, art }: { dusk: boolean; art: string }) {
 
 export function River({ dusk }: { dusk: boolean }) {
   const painting = useId(), reveal = useId(), soften = useId()
-  const src = '/heist-art/river-' + (dusk ? 'dusk' : 'dawn')
+  const src = cityArt[dusk ? 'river-dusk' : 'river-dawn']
   return <>
     {dusk ? <>
       {traffic('M401 26 C522 28 610 57 549 68 Q520 78 441 82', '#fff7cb', 6.8, 3.5)}
@@ -76,7 +77,7 @@ export function River({ dusk }: { dusk: boolean }) {
     <Projection screen={dusk ? 'night' : 'day'} />
     <svg className="riverScene" data-light={dusk ? 'dusk' : 'dawn'} viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
-        <image id={painting} href={src + '.webp'} width="768" height="512" />
+        <image id={painting} href={src.painting} width="768" height="512" />
         <filter id={soften}><feGaussianBlur stdDeviation="2.4" /></filter>
         <mask id={reveal}>
           <g filter={'url(#' + soften + ')'} fill="white">
@@ -87,7 +88,7 @@ export function River({ dusk }: { dusk: boolean }) {
           </g>
         </mask>
       </defs>
-      <image href={src + '-empty.webp'} width="768" height="512" mask={'url(#' + reveal + ')'} />
+      <image href={src.empty} width="768" height="512" mask={'url(#' + reveal + ')'} />
       <Crane dusk={dusk} art={'#' + painting} />
       <Launch dusk={dusk} art={'#' + painting} />
     </svg>

@@ -2,6 +2,12 @@ import { readFile } from 'node:fs/promises'
 import type { Plugin } from 'esbuild-wasm'
 import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 
+export function namedMediaUrls(media: MediaEntry[]) {
+  return Object.fromEntries(media
+    .filter(entry => !entry.path.startsWith('/art/objects/') && !entry.path.startsWith('/rules-symbols/'))
+    .map(entry => [entry.path, mediaPath(entry)]))
+}
+
 // Only the browser copy uses CDN URLs. The server's logical card catalog
 // is part of the replay fingerprint and must remain identical across builds.
 export function browserPrintings(media: MediaEntry[]): Plugin {

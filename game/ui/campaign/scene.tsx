@@ -4,7 +4,7 @@ import { CharacterLayers } from '../art/CharacterLayers.tsx'
 import { earlyFigures } from '../art/earlyFigures.ts'
 import { lateFigures } from '../art/lateFigures.ts'
 import { Atmosphere } from './atmosphere.tsx'
-import { sceneArt } from './sceneArt.ts'
+import { sceneArt } from '../art/sources.ts'
 
 const figures = { ...earlyFigures, ...lateFigures }
 

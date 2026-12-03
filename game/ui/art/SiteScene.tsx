@@ -1,22 +1,21 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
-import type { Prep } from '../../heist/model.ts'
+import { sitePainting, type SiteJob } from './sources.ts'
 import { Character } from './CharacterLayers.tsx'
 import { siteFigures } from './siteFigures.ts'
 import { SceneFrame } from './SceneFrame.tsx'
 import { tallSiteArt, siteArt } from './painting.ts'
 import './siteScene.css'
 
-type Job = Prep | 'headquarters' | 'homecoming'
 const colors = { white: '#fff', amber: '#ffaf3c', blue: '#61daff', jade: '#acffac', rose: '#ffa2de' }
 
 // Trace the paintings in a 360-unit wide frame. Every cutout, light and piece
 // of scenery shares the same cover crop, even when the caption wraps.
-export function SiteScene({ job }: { job: Job }) {
+export function SiteScene({ job }: { job: SiteJob }) {
   const id = useId()
   const tall = job === 'switchyard' || job === 'sluice' || job === 'skyhook'
   const size = tall ? tallSiteArt : siteArt
   const height = size.height
-  const src = '/heist-art/site-' + job + '.webp'
+  const src = sitePainting(job)
   return <div aria-hidden="true" className="siteScene" data-site={job}>
     <SceneFrame src={src} size={size}>
       <svg className="sitePainting" viewBox={size.viewBox} preserveAspectRatio="none">
@@ -45,7 +44,7 @@ export function SiteScene({ job }: { job: Job }) {
 const drops = Array.from({ length: 135 }, (_, i) => [i * 193 % 397, i * i * 67 % 139, 4 + i % 9])
 const rain = [-139, 0].map(top => drops.map(([x, y, length]) => 'M' + x + ' ' + (top + y) + 'v' + length).join('')).join('')
 
-function layers(job: Job, id: string) {
+function layers(job: SiteJob, id: string) {
   const art = <use href={'#' + id} />
   const glow = (x: number, y: number, rx: number, ry = rx, color: keyof typeof colors = 'white') =>
     <ellipse cx={x} cy={y} rx={rx} ry={ry} fill={'url(#' + id + color + ')'} />

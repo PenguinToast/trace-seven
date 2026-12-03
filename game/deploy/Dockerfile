@@ -19,9 +19,10 @@ COPY --link game/package.json game/catalog.ts game/mediaUrl.ts ./
 COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
+COPY --link game/ui/art/sources.ts ./ui/art/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/server/systemArt.ts game/server/mediaManifest.ts ./server/
-COPY --link game/deploy/stage-media.mjs game/deploy/rules-media.mjs ./deploy/
+COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs game/deploy/rules-media.mjs ./deploy/
 COPY --link library/rules/offline.html ../library/rules/
 RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
@@ -49,7 +50,7 @@ FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/server/mediaManifest.ts ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
-COPY --link game/deploy/rules-media.mjs ./deploy/
+COPY --link game/deploy/media-paths.mjs game/deploy/rules-media.mjs ./deploy/
 COPY --link library/rules/offline.html ../library/rules/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/

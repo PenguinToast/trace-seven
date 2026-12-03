@@ -5,7 +5,7 @@ import type { Chapter } from '../../story/index.ts'
 import type { Face } from '../../types.ts'
 import { fullArt } from '../cards/cardArt.ts'
 import { title, identityName } from '../cards/names.ts'
-import { sceneArt } from '../campaign/sceneArt.ts'
+import { sceneArt } from '../art/sources.ts'
 import { faceArt } from './presentation.ts'
 
 // Use a shot already seen in the briefing. A chapter's closing art can

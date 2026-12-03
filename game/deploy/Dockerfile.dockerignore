@@ -7,6 +7,7 @@
 !game/build.mjs
 !game/rulingChecks.mjs
 !game/deploy/stage-media.mjs
+!game/deploy/media-paths.mjs
 !game/deploy/rules-media.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts

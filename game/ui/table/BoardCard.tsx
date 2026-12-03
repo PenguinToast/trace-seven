@@ -41,6 +41,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const kept = i !== undefined && i < 2 && v.phase === 'mulligan' && v.decision === 'runner' &&
     v.side === 'runner' && (v.heist?.edition ?? 0) >= 14
   const art = faceArt(f)
+  const card = cards[f.id ?? '']
   const zone = inZone ? controls.zone : undefined
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
   const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
@@ -67,8 +68,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     : host?.iceHosts ? 'Drag onto ice to install' : host?.rigHosts ? 'Drag onto a host to install' : undefined)
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
-    strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
-    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && (f.facedown || !canRez) &&
+    strength: i === undefined && (f.rezzed || card?.side === 'runner'),
+    unrezzed: !f.rezzed && !!art && card?.type !== 'agenda' && (f.facedown || !canRez) &&
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: !!zone?.host,
   })
@@ -89,6 +90,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       className={'cardWrap' + (picked ? ' picked' : '')}
       data-choice-end={group && !inZone ? group.key : undefined}
       data-preview={art ?? (stats.length || group ? '' : undefined)}
+      data-system={card?.set === 'heist' || undefined}
       data-action-note={note || undefined}
       data-rig-stack={stack}
       data-rig-host={quote?.uid}

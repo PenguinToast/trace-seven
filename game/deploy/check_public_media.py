@@ -40,8 +40,16 @@ def group(path):
         return "rules symbol"
     if path.startswith("/voice/"):
         return "voice"
+    # A small preview can load even when its painting or the layer behind
+    # a moving object is missing. Probe each kind advertised by this release.
+    if path.startswith("/home-art/"):
+        return "home tile" if path.endswith("-tile.webp") else "home scene"
     if path.startswith("/heist-art/"):
-        return "Heist face" if path.endswith(".svg") else "Heist scene"
+        if path.endswith(".svg"):
+            return "Heist face"
+        if path.endswith("-empty.webp"):
+            return "Heist background"
+        return "Heist site" if path.startswith("/heist-art/site-") else "Heist scene"
     if path.startswith("/cel-"):
         return "campaign scene"
     if path.startswith("/back-"):
