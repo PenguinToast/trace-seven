@@ -3,7 +3,8 @@ import { SceneFrame } from './art/SceneFrame.tsx'
 import { CharacterLayers } from './art/CharacterLayers.tsx'
 import { homeFigures } from './art/homeFigures.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
-import { HomeAtmosphere, homeAccessory, painting, tile, type HomeScene } from './homeScenes.tsx'
+import { homeArt, type HomeScene } from './art/sources.ts'
+import { HomeAtmosphere, homeAccessory } from './homeScenes.tsx'
 
 // Keep the outgoing picture and one interrupted cut underneath the new one.
 // The painting stays locked to the crop. Only overlays move within it.
@@ -28,8 +29,8 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
     {layers.map(({ mode, id, backward, settled }) =>
       <div className="homeLayer" key={id} data-switch={!!id} data-backward={backward}>
         <div className="homeScene" data-scene={mode}>
-          <SceneFrame src={painting(mode)} preview={mode !== 'welcome' ? tile(mode) : undefined}>
-            {settled && <CharacterLayers src={painting(mode)} figures={homeFigures[mode]}>
+          <SceneFrame src={homeArt[mode].painting} preview={homeArt[mode].tile}>
+            {settled && <CharacterLayers src={homeArt[mode].painting} figures={homeFigures[mode]}>
               {homeAccessory(mode)}
             </CharacterLayers>}
             {mode === 'puzzles' && <PuzzleHand />}

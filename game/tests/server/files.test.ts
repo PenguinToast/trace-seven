@@ -148,7 +148,10 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
 test('Only published media names redirect at the production origin, and storage misses do not loop', async t => {
   const local = await host(t)
   const origin = await host(t, true)
-  for (const path of ['/back-koi.webp', '/heist-art/heist_agenda_workbench.svg', Object.values(cards)[0].art]) {
+  for (const path of [
+    '/back-koi.webp', '/home-art/welcome.webp', '/home-art/campaign-tile.webp',
+    '/heist-art/river-dusk-empty.webp', '/heist-art/heist_agenda_workbench.svg', Object.values(cards)[0].art,
+  ]) {
     const response = await local(path)
     assert.equal(response.status, 200)
     const body = Buffer.from(await response.arrayBuffer())

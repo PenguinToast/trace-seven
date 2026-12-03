@@ -21,7 +21,7 @@ import { FinaleIntel } from './heistIntel.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
 import { raidGuard, theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
-import { mediaUrl } from '../mediaUrl.ts'
+import { sitePainting } from './art/sources.ts'
 import './heistRoute.css'
 
 export function Crew({ h, c, runner, signature, level }: {
@@ -64,7 +64,7 @@ function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) 
   const detail = !result ? 'Skipped' : result === 'lost' ? 'Job lost' :
     (result === 'scored' ? 'Corp scored · ' : '') + title(site.loot)
   return <div className="raidEffect" data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
-    <span className="raidStamp" style={{backgroundImage: `url("${mediaUrl('/heist-art/site-' + job + '.webp')}")`}}>
+    <span className="raidStamp" style={{backgroundImage: `url("${sitePainting(job)}")`}}>
       <Glyph name={systemIcons[system]} />
     </span>
     <span><strong>{site.audit && owned ? payloadText(payload) : systems[system].name}</strong>

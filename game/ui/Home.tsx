@@ -11,7 +11,7 @@ import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { skillName } from './deckPicker.tsx'
 import { heistNext } from './heist.tsx'
 import { homeActivity, homeMode, homeModes, type Activity, type HomeMode } from './homeActivity.ts'
-import { tile, type HomeScene } from './homeScenes.tsx'
+import { homeArt, type HomeScene } from './art/sources.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
@@ -197,7 +197,7 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
       {homeModes.map(id =>
         <button key={id} className="homeMode" aria-label={labels[id]} aria-controls="spotlight" aria-pressed={!waiting && mode === id}
           onClick={() => select(id)}>
-          <img alt="" src={tile(id)} />
+          <img alt="" src={homeArt[id].tile} />
           {id === favorite && <Glyph name="star" />}
           <span>{labels[id]}</span>
         </button>)}

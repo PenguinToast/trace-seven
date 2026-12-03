@@ -4,7 +4,8 @@ import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
+import { systemArtPaths } from '../heist/physical.ts'
+import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -89,7 +90,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
   }
   const logical = entry?.path ?? url
-  const isFace = logical.startsWith('/heist-art/') && logical.endsWith('.svg')
+  const isFace = entry && systemArtPaths.has(entry.path)
   if (isFace) res.setHeader('Content-Security-Policy', locked + '; img-src data:')
   const svg = isFace && mode === 'local' && (await import('./systemArt.ts')).systemArt.get(logical)
   if (svg) {
@@ -105,7 +106,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return
   }
   const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
-    : resolve(root, (logical.startsWith('/art/') ? '../library' : 'public') + logical)
+    : checkoutMediaPath(logical)
     : assets.get(bundle ? '/game.' + bundle[2] : url)
   if (!path) return void res.writeHead(404).end()
 

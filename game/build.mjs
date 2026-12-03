@@ -2,37 +2,37 @@ import { rulingChecks } from './rulingChecks.mjs'
 import { build } from 'esbuild-wasm'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { mediaEntries, mediaPath } from './server/mediaManifest.ts'
+import { mediaEntries } from './server/mediaManifest.ts'
+import { mediaPaths } from './deploy/media-paths.mjs'
 import { rulesMedia } from './deploy/rules-media.mjs'
-import { browserPrintings } from './browserPrintings.ts'
+import { browserPrintings, namedMediaUrls } from './browserPrintings.ts'
 import { advanceable, assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
-import { fullArt } from './ui/cards/cardArt.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
 
-const media = process.env.TRACE7_STAGED_MEDIA
-  ? await readFile(process.env.TRACE7_STAGED_MEDIA, 'utf8')
-  : await (await import('./deploy/stage-media.mjs')).stageMedia()
+const staged = process.env.TRACE7_STAGED_MEDIA
+const rules = await rulesMedia()
+const media = staged
+  ? await readFile(staged, 'utf8')
+  : await (await import('./deploy/stage-media.mjs')).stageMedia(undefined, rules)
 const entries = mediaEntries(media)
-const mediaPaths = new Set(entries.map(entry => entry.path))
-const { html: rulesHtml, symbols } = await rulesMedia()
-if (!process.env.TRACE7_STAGED_MEDIA) await mkdir('public/rules-symbols', { recursive: true })
-for (const [path, bytes] of symbols) {
-  if (!mediaPaths.has(path)) throw Error('Unpublished rules symbol: ' + path)
-  if (!process.env.TRACE7_STAGED_MEDIA) await writeFile('public' + path, bytes)
+if (staged) {
+  const expected = mediaPaths(rules.symbols)
+  for (const { path } of entries) {
+    if (!expected.delete(path)) throw Error('Unexpected staged media: ' + path)
+  }
+  if (expected.size) throw Error('Missing staged media: ' + [...expected].join(', '))
+} else {
+  await mkdir('public/rules-symbols', { recursive: true })
+  for (const [path, bytes] of rules.symbols) await writeFile('public' + path, bytes)
 }
-await writeFile('public/rules.html', rulesHtml)
+await writeFile('public/rules.html', rules.html)
 for (const id of supported) if (!cards[id]) throw Error('Unknown card ' + id)
 for (const c of Object.values(cards)) {
   if (!supported.has(c.id)) throw Error('No rules module for ' + c.id)
-  for (const face of [c, ...c.faces]) {
-    const large = fullArt(face.art)
-    if (large === face.art) throw Error('Missing full-size art for ' + face.title)
-    if (!mediaPaths.has(face.art) || !mediaPaths.has(large)) throw Error('Unpublished art for ' + face.title)
-  }
 }
 for (const d of Object.values(library)) {
   const failures = validate(d)
@@ -93,9 +93,7 @@ console.log(
 const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
 await writeFile('media-manifest.json', media)
 // Printed faces are rewritten in the browser's catalog at bundle time.
-const named = Object.fromEntries(entries
-  .filter(entry => !entry.path.startsWith('/art/objects/') && !entry.path.startsWith('/rules-symbols/'))
-  .map(entry => [entry.path, mediaPath(entry)]))
+const named = namedMediaUrls(entries)
 function namedMedia(path) {
   if (!Object.hasOwn(named, path)) throw Error('Media URL outside the published manifest: ' + path)
   return named[path]

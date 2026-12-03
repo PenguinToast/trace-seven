@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cityArt } from './sources.ts'
 import './projection.css'
 
 // Trace the rightmost 568 pixels of each painting. The display refresh
@@ -60,7 +61,7 @@ function Blink({ night }: { night: boolean }) {
       <rect x="-12" y="-65" width="116" height="74" fill={'url(#' + id + ')'} />
       <path d="M15 -46L6 5M39 -40L31 5M58 -32L51 5M78 -28L72 4" stroke="#4a273b" opacity=".26" />
       <g className="portraitLash" mask={'url(#' + id + 'edge)'}>
-        <image href={night ? '/heist-art/river-dusk.webp' : '/heist-art/river-dawn.webp'}
+        <image href={cityArt[night ? 'river-dusk' : 'river-dawn'].painting}
           x="-968" width="1536" height="1024" transform={`skewY(32) translate(${-x} ${-y})`} />
       </g>
       <path className="portraitRim" fill={night ? '#492440' : '#40314d'}

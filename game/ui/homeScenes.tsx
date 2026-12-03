@@ -2,13 +2,8 @@ import { memo, type ReactNode } from 'react'
 import { puddle } from './art/Reflections.tsx'
 import { Projection } from './art/Projection.tsx'
 import { lamp, passing, patch, rain } from './art/atmosphere.tsx'
-import type { HomeMode } from './homeActivity.ts'
+import type { HomeScene } from './art/sources.ts'
 import './homeDetails.css'
-
-export type HomeScene = HomeMode | 'welcome'
-const art = { practice: 'skirmish', lobby: 'multiplayer', heist: 'heist', camp: 'campaign', puzzles: 'puzzles', welcome: 'welcome' }
-export const tile = (mode: HomeMode) => '/home-art/' + art[mode] + '-tile.webp'
-export const painting = (mode: HomeScene) => mode === 'camp' ? '/cel-cover.webp' : '/home-art/' + art[mode] + '.webp'
 
 // Trace highlights on the original 1672 × 940 illustration. Keep each
 // animated region small and aligned with the painting at every crop.

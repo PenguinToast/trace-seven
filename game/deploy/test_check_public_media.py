@@ -15,16 +15,21 @@ class CDN:
         self.assets, self.objects = [], {}
         for name in ("game.js", "game.css", "art/objects/00/printed.jpg", "back-runner.webp", "cel-city.png",
                      "rules-symbols/icon.svg", "heist-art/face.svg", "favicon.ico", "type.ttf", "OFL.txt", "voice/line.mp3"):
-            body = name.encode()
-            ext = name.split(".")[-1]
-            sha = hashlib.sha256(body).hexdigest()
-            self.assets.append(dict(path="/"+name, size=len(body), sha256=sha))
-            self.objects["/static/"+sha+"."+ext] = (next(iter(checker.MIME.get(name) or checker.TYPES[ext])), body)
+            self.add(name)
         self.paths = list(self.objects)
         self.html = '<script src="{}" integrity="{}"></script><link rel="stylesheet" href="{}" integrity="{}">'.format(
             self.paths[0], self.integrity(0), self.paths[1], self.integrity(1)).encode()
         self.shell_reads = 0
         self.miss_policy = "no-store"
+
+    def add(self, name):
+        body = name.encode()
+        ext = name.rsplit(".", 1)[1]
+        sha = hashlib.sha256(body).hexdigest()
+        self.assets.append(dict(path="/"+name, size=len(body), sha256=sha))
+        path = "/static/"+sha+"."+ext
+        self.objects[path] = (next(iter(checker.MIME.get(name) or checker.TYPES[ext])), body)
+        return path
 
     def integrity(self, i):
         return "sha256-" + base64.b64encode(bytes.fromhex(self.assets[i]["sha256"])).decode()
@@ -94,6 +99,16 @@ class AdmissionTest(unittest.TestCase):
         self.cdn.html = self.cdn.html.replace(self.cdn.integrity(0).encode(), self.cdn.integrity(1).encode())
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.check()
+
+    def test_each_scene_layer_in_the_candidate_is_checked_independently(self):
+        layers = ("home-art/heist.webp", "home-art/heist-tile.webp", "heist-art/site-sluice.webp",
+                  "heist-art/floodplain.webp", "heist-art/floodplain-empty.webp")
+        paths = [self.cdn.add(name) for name in layers]
+        for name, path in zip(layers, paths):
+            mime, body = self.cdn.objects[path]
+            with self.subTest(name=name), patch.dict(self.cdn.objects, {path: (mime, body.upper())}):
+                with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+                    self.check(pre_cutover=True)
 
     def test_only_the_live_shell_accepts_one_versioned_cloudflare_beacon(self):
         origin = b"https://static.cloudflareinsights.com"

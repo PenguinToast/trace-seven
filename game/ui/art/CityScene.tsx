@@ -9,6 +9,7 @@ import { Clouds, Rooftop } from './HarborAir.tsx'
 import type { District } from '../../heist/routes.ts'
 import { SceneFrame } from './SceneFrame.tsx'
 import { districtArt } from './painting.ts'
+import { cityArt } from './sources.ts'
 import './cityScene.css'
 
 // The crossing sits behind the reader, between the roof and the far shore.
@@ -23,7 +24,7 @@ function Launch({ dusk }: { dusk: boolean }) {
         <path d="M3 21H40L35 23H8ZM11 24H30V25H13Z" fill="#302238" opacity=".39" />
         <g transform="scale(.36 .42) translate(-22 -27)">
           <image clipPath={'url(#' + hull + ')'} x="-954" y="-464" width="1536" height="1024"
-            href="/heist-art/safehouse-dawn.webp" style={{ filter: dusk ? 'brightness(.56) hue-rotate(-37deg)' : 'brightness(.8)' }} />
+            href={cityArt['safehouse-dawn'].painting} style={{ filter: dusk ? 'brightness(.56) hue-rotate(-37deg)' : 'brightness(.8)' }} />
           <path d="M66 54H72M78 54H84M101 66H110" stroke="#ffd178" strokeWidth="2" opacity={dusk ? 1 : .67} />
           <path d="M81 46V28M76 33H88" stroke="#413437" strokeWidth="2" />
         </g>
@@ -108,10 +109,10 @@ function Beanstalk() {
           <stop offset="1" stopColor="#fff2cb" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <image href="/heist-art/beanstalk-empty.webp" width="768" height="512" mask={'url(#' + id + 'sky)'} />
+      <image href={cityArt.beanstalk.empty} width="768" height="512" mask={'url(#' + id + 'sky)'} />
       <g className="observationLift">
         <g clipPath={'url(#' + id + 'car)'}>
-          <image href="/heist-art/beanstalk.webp" width="768" height="512" />
+          <image href={cityArt.beanstalk.painting} width="768" height="512" />
         </g>
         <g clipPath={'url(#' + id + 'glass)'}>
           <path className="cityGlint" d="M495 96H563L485 334H417Z" fill={'url(#' + id + 'sun)'} />
@@ -125,9 +126,9 @@ export function CityScene({ district, attempt, light }: { district: District | '
   const dusk = attempt % 2 === 0
   const Scene = { safehouse: Safehouse, river: River, underway: Underway, beanstalk: Beanstalk, floodplain: Floodplain }[district]
   const phase = dusk ? 'dusk' : 'dawn'
-  const name = district === 'safehouse' || district === 'river' ? district + '-' + phase : district
+  const art = district === 'safehouse' || district === 'river' ? cityArt[`${district}-${phase}`] : cityArt[district]
   return <div className="cityScene">
-    <SceneFrame src={'/heist-art/' + name + '.webp'} size={districtArt} stretch={district !== 'safehouse'}
+    <SceneFrame src={art.painting} size={districtArt} stretch={district !== 'safehouse'}
       backlight={light && <div className="cityLit" style={{ maskImage: light }} />}>
       <Scene dusk={dusk} />
     </SceneFrame>

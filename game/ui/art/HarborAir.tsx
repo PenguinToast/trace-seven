@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cityArt } from './sources.ts'
 import './harborAir.css'
 
 const sky = {
@@ -11,7 +12,7 @@ const sky = {
 // side of the climber, the elevator cable and the city skyline.
 export function Clouds({ scene }: { scene: keyof typeof sky }) {
   const id = useId()
-  const src = scene === 'beanstalk' ? scene : 'safehouse-' + scene
+  const art = scene === 'beanstalk' ? cityArt.beanstalk : cityArt[`safehouse-${scene}`]
   const bank = (d: string, name: string) => <>
     <mask id={id + name}>
       <path d={d} fill="white" filter={'url(#' + id + 'feather)'} />
@@ -22,7 +23,7 @@ export function Clouds({ scene }: { scene: keyof typeof sky }) {
   </>
   return <svg className="harborAir" viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
-      <image id={id} href={'/heist-art/' + src + '.webp'} width="768" height="512" />
+      <image id={id} href={art.painting} width="768" height="512" />
       <filter id={id + 'feather'} x="-30%" y="-50%" width="160%" height="200%">
         <feGaussianBlur stdDeviation={scene === 'beanstalk' ? 8 : 5} />
       </filter>
@@ -54,7 +55,7 @@ export function Rooftop({ dusk }: { dusk: boolean }) {
   const id = useId(), art = '#' + id
   return <svg className="harborAir" viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
-      <image id={id} href={'/heist-art/safehouse-' + (dusk ? 'dusk' : 'dawn') + '.webp'} width="768" height="512" />
+      <image id={id} href={cityArt[dusk ? 'safehouse-dusk' : 'safehouse-dawn'].painting} width="768" height="512" />
       <filter id={id + 'edge'} x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="1.2" /></filter>
       <filter id={id + 'rim'} x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3" /></filter>
       {/* The launch passes behind the reader, antenna dish and palm. */}

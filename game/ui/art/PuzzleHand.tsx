@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { homeArt } from './sources.ts'
 import './puzzleHand.css'
 
 // The fingers and piece share a single cutout. Trace the key where it
@@ -11,6 +12,6 @@ export function PuzzleHand() {
         Q1284 160 1295 147 L1402 65 1519 18 1550 27 1672 90 V645 L1595 604
         Q1550 565 1514 510 L1486 480 1364 426 1262 345 1256 305 1274 286 1202 269.5 Z" />
     </clipPath>
-    <image href="/home-art/puzzles.webp" width="1672" height="941" clipPath={`url(#${clip})`} />
+    <image href={homeArt.puzzles.painting} width="1672" height="941" clipPath={`url(#${clip})`} />
   </svg>
 }

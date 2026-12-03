@@ -13,17 +13,20 @@ export const corpLanes = ['hq', 'rd', 'archives', 'remote1'] as const
 
 // These identifiers exist only for scenario pieces. A card can be looked
 // up for actions and replays, but never appears in a constructed card pool.
-export const heistCards: Card[] = []
+export type SystemPrinting = { card: Card; system: System; form: Form; rule: string; reward?: string }
+export const systemPrintings: SystemPrinting[] = []
 for (const id of systemIds) {
   const { name, boon, threat } = systems[id]
   for (const form of ['agenda', 'hardware', 'upgrade', 'contract'] as const) {
     const key = systemId(id, form)
     const type = form === 'contract' ? 'upgrade' : form
-    const text = form === 'agenda'
-      ? 'Steal this agenda and finish the raid to gain its hardware. If scored, it becomes a finale upgrade.\nHardware — ' + boon
-      : form === 'contract' ? 'Trash this upgrade and finish the raid to gain its hardware.\nHardware — ' + boon
+    const rule = form === 'agenda'
+      ? 'Steal this agenda and finish the raid to gain its hardware. If scored, it becomes a finale upgrade.'
+      : form === 'contract' ? 'Trash this upgrade and finish the raid to gain its hardware.'
       : form === 'hardware' ? boon : threat
-    heistCards.push({
+    const reward = form === 'contract' || form === 'agenda' ? boon : undefined
+    const text = reward ? rule + '\nHardware — ' + reward : rule
+    const card: Card = {
       id: key, code: key, title: name, text, art: '/heist-art/' + key + '.svg',
       faces: [], designer: 'Trace Seven', artist: 'Trace Seven', type,
       side: form === 'hardware' ? 'runner' : 'corp', subtypes: ['system'],
@@ -34,7 +37,10 @@ for (const id of systemIds) {
         (id === 'salvage' || id === 'express' ? 2 : 3) : null,
       advancement: type === 'agenda' ? 4 : null, points: type === 'agenda' ? 1 : null,
       unique: true, copies: 1, minSize: 0, limit: null, influence: 0,
-    })
+    }
+    systemPrintings.push({ card, system: id, form, rule, reward })
   }
 }
+export const heistCards = systemPrintings.map(print => print.card)
+export const systemArtPaths = new Set(heistCards.map(card => card.art))
 export const heistCardIds = new Set(heistCards.map(c => c.id))

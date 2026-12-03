@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { heistCards } from '../heist/physical.ts'
+import { readFileSync, realpathSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { systemPrintings, type SystemPrinting } from '../heist/physical.ts'
 import { systemIds, type System } from '../heist/systems.ts'
 import type { Card } from '../catalog.ts'
 
@@ -59,15 +60,14 @@ function wrap(text: string, size: number) {
   return lines
 }
 
-function rules(c: Card, id: System, { dark }: Palette) {
-  const [rule, hardware] = c.text.split('\n')
+function rules({ card: c, system, rule, reward: boon }: SystemPrinting, { dark }: Palette) {
   // Separate the future hardware reward from the current card's ability.
   // Leave the lower right corner clear on upgrades for the trash cost.
   const bottom = c.type === 'upgrade' ? 735 : 767
   let size = 29
   const flow = () => {
     const first = wrap(rule, size)
-    const reward = hardware ? wrap(hardware, size) : []
+    const reward = boon ? wrap('Hardware — ' + boon, size) : []
     const step = size + 5
     const end = 501 + (first.length + reward.length) * step + (reward.length ? 12 : 0)
     return { first, reward, step, end }
@@ -91,7 +91,7 @@ function rules(c: Card, id: System, { dark }: Palette) {
     : ''
   const secondary = reward.map(row).join('')
   const flavor = !reward.length && end + 55 <= bottom
-    ? `<text x="52" y="${end + 54}" font-size="25" font-style="italic" fill="${dark}">${esc(captions[id])}</text>`
+    ? `<text x="52" y="${end + 54}" font-size="25" font-style="italic" fill="${dark}">${esc(captions[system])}</text>`
     : ''
   return `<g data-print="body" font-family="${serif}" font-size="${size}" fill="#182028">${primary}${divider}${secondary}${flavor}</g>`
 }
@@ -201,8 +201,9 @@ function title(c: Card, { dark, trim }: Palette) {
     <text x="${x + 26}" y="64" font-family="${serif}" font-size="33" font-weight="bold" letter-spacing="1.1" fill="#161b20">${text}</text>`
 }
 
-function face(c: Card, id: System, painting: string) {
-  const agenda = c.type === 'agenda', rig = c.type === 'hardware', contract = c.id.includes('_contract_')
+function face(print: SystemPrinting, painting: string) {
+  const { card: c, system: id, form } = print
+  const agenda = form === 'agenda', rig = form === 'hardware', contract = form === 'contract'
   const p = agenda ? palettes.agenda : rig ? palettes.hardware : palettes.upgrade
   const { dark, metal, shine, trim } = p
   const stamp = 'H' + String(systemIds.indexOf(id) + 1).padStart(2, '0') +
@@ -231,7 +232,7 @@ function face(c: Card, id: System, painting: string) {
         ${contract ? `<text x="542" y="483" text-anchor="end" font-size="19" font-weight="bold" letter-spacing="1.5" fill="${dark}">CONTRACT</text>` : ''}
         <path d="M52 498H545" stroke="${metal}" stroke-width="3"/>
         <path d="M52 498H151L159 502H211" fill="none" stroke="${dark}" stroke-width="4"/>
-        ${rules(c, id, p)}
+        ${rules(print, p)}
         <path d="M0 784H518L555 807H600V840H0Z" fill="${trim}"/>
         <path d="M0 784H518L555 807H600" fill="none" stroke="${shine}" stroke-width="3"/>
         <g text-anchor="middle" font-weight="bold">${badges(c, p)}</g>
@@ -248,8 +249,10 @@ function face(c: Card, id: System, painting: string) {
 // files never depend on a player, a deck import, or a URL from the request.
 export const systemArt = new Map<string, string>()
 for (const id of systemIds) {
-  const painting = readFileSync(new URL('../public/heist-art/' + id + '.webp', import.meta.url)).toString('base64')
-  for (const card of heistCards) {
-    if (card.id.endsWith('_' + id)) systemArt.set(card.art, face(card, id, painting))
+  const path = fileURLToPath(new URL('../public/heist-art/' + id + '.webp', import.meta.url))
+  if (realpathSync(path) !== path) throw Error('Unexpected symlink in system art: ' + id)
+  const painting = readFileSync(path).toString('base64')
+  for (const print of systemPrintings) {
+    if (print.system === id) systemArt.set(print.card.art, face(print, painting))
   }
 }

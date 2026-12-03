@@ -45,13 +45,7 @@ export async function servingRelease(db?: Client): Promise<ReleaseInfo> {
   if (commit && !/^[0-9a-f]{40}$/.test(commit)) throw Error('Invalid GAME_COMMIT_SHA')
   const current = { number: releaseNumber, commit, notes }
   const started = Date.now()
-  // A fresh standalone checkout can run the server tests without building UI assets.
-  let browser: string | undefined
-  try {
-    browser = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8')).browser
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
+  const browser = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8')).browser
   const [live, ...earlier] = db && releaseNumber ? await recordRelease(db, current, notesId) : [current]
   return { live, earlier, started, browser }
 }
