@@ -29,7 +29,7 @@ test('NRDB 384 385 · Calvin and Nanoetching pay only from an active installed c
       if (zone === 'up') activate(g, t)
       const cards = g.corp.deck.length,
         pool = g.corp.credits
-      exercise(g.trashMany([t], 'runner', true))
+      exercise(g.trashMany([t], 'runner', 'faceup'))
       assert.equal(cards - g.corp.deck.length, zone === 'up' && id.startsWith('calvin') ? 2 : 0)
       assert.equal(g.corp.credits - pool, zone === 'up' && id.startsWith('nano') ? 2 : 0)
     }

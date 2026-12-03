@@ -188,9 +188,9 @@ test('Both seat summaries remain in Recent changes through a long sequence of on
 test('A fresh perspective or an earlier replay decision drops private draw details', () => {
   const draw: ChangeStep = {
     step: 8, turn: 1, mode: 'live',
-    rows: [{ side: 'corp', label: 'Draws 1 card', deltas: [], drawn: [{ uid: 'mine', id: 'ping' }] }],
+    rows: [{ side: 'corp', label: 'Draws 1 card', deltas: [], faces: [{ uid: 'mine', id: 'ping' }] }],
   }
-  const publicDraw: ChangeStep = { ...draw, mode: 'history', rows: [{ ...draw.rows[0], drawn: undefined }] }
+  const publicDraw: ChangeStep = { ...draw, mode: 'history', rows: [{ ...draw.rows[0], faces: undefined }] }
   assert.deepEqual(changeHistory([draw], publicDraw), [publicDraw])
   assert.deepEqual(changeHistory([draw], { step: 1, turn: 1, mode: 'replay', rows: [] }), [])
 })

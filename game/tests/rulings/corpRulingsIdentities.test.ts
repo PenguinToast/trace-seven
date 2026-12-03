@@ -994,6 +994,11 @@ test('NRDB 1302 · Time Bomb’s sabotage finishes before Hiram looks at R&D', (
   exercise(g.emit('turnStart'), pass)
   assert.equal(timer.zone, 'discard')
   assert.equal(g.corp.deck[0], top)
+  const events = g.project('runner').events!
+  const batch = events.find(e => e.kind === 'sabotage')!
+  assert.equal(batch.source, 'time_bomb')
+  assert.deepEqual([batch.hq, batch.rd], [0, 3])
+  assert.deepEqual(events.filter(e => e.kind === 'trash').map(e => e.id), ['time_bomb'])
   assert.ok(g.project('runner').log.includes(g.runner.identity.card.title + ' · ' + top.card.title))
 })
 test('NRDB 1303 1306 · Hiram looks after hardware costs, before the breach or choosing what to derez', () => {

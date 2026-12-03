@@ -113,6 +113,7 @@ const events = {
   forfeit: event({ side, id: card, uid: opt(token) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
+  sabotage: event({ side: oneOf('corp'), hq: count, rd: count, source: opt(card), ids: opt(list(card)) }),
   install: event({ ...movement, handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
   recover: event({ side, source: opt(card), handUid: opt(token), revealed: opt(v => v === true) }),

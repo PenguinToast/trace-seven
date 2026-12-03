@@ -91,7 +91,7 @@ test('Corp Workbench charges on any Runner install, while a successful run cance
   nextTurn(g)
   const balance = g.corp.credits
   const bench = g.servers.flatMap(s => s.root).find(p => p.id === 'heist_upgrade_workbench')!
-  exercise(g.trashMany([bench], 'runner', true))
+  exercise(g.trashMany([bench], 'runner', 'faceup'))
   install(g, 'unity')
   exercise(g.makeRun('archives'), pass)
   assert.equal(systems(g).endCredits?.slipstream, 0)

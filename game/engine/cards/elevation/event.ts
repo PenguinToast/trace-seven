@@ -78,7 +78,7 @@ export const eventCards: Record<string, Definition> = {
         ) {
           const set = sample(g, g.corp.hand, n)
           g.revealCards(C, set)
-          yield* g.trashMany(set, C, true)
+          yield* g.trashMany(set, C, 'faceup')
         } else {
           g.run!.flags.preventEnd = 1
           prevented(g, p, 'Prevented one end the run effect')

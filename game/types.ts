@@ -253,6 +253,15 @@ export type TrashEvent = {
   id?: string
   removed?: boolean
 }
+export type SabotageEvent = {
+  kind: 'sabotage'
+  side: 'corp'
+  hq: number
+  rd: number
+  source?: string
+  // Corp and full-information spectators only. HQ choices precede R&D.
+  ids?: readonly string[]
+}
 export type InstallEvent = {
   kind: 'install'
   side: Side
@@ -357,7 +366,7 @@ export type PlayEvent =
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
   | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
-export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent | ReturnEvent
+export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>

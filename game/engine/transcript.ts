@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
 import { accessOrigin, title } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
@@ -194,6 +194,18 @@ export class Transcript {
         history.push(action + ' to ' + pile, event)
       }
     }
+  }
+
+  sabotage(lost: Piece[], source?: string) {
+    if (!lost.length) return
+    const hq = lost.filter(p => p.marks.fromHand).length, rd = lost.length - hq
+    const event: SabotageEvent = { kind: 'sabotage', side: 'corp', hq, rd }
+    if (source) event.source = source
+    const ids = Object.freeze(lost.map(p => p.id))
+    const text = 'Sabotage ' + lost.length + (hq ? ' · ' + hq + ' from HQ' : '') +
+      (rd ? ' · ' + rd + ' from R&D' : '') + (source ? ' · ' + cards[source].title : '')
+    for (const history of this.histories)
+      history.push(text, history.viewer === 'corp' || history.viewer === 'omni' ? { ...event, ids } : event)
   }
 
   trash(text: string, before: Piece, after: Piece) {

@@ -17,20 +17,30 @@ function identityBox(table: Element, side: Side) {
   return visibleBox(seat.querySelector('.avatar')) ?? visibleBox(seat.querySelector('.ident h3, .introSeat'))
 }
 
+// A compact play and its effect can appear together. On a phone the
+// viewport's top edge belongs to the player panels or the next decision.
+function compactPlay(tile: HTMLElement) {
+  const mat = tile.parentElement!.querySelector('.arena')!.getBoundingClientRect()
+  tile.dataset.compact = ''
+  tile.style.left = midX(mat) + 'px'
+  tile.style.maxWidth = mat.width + 'px'
+  tile.style.top = mat.top + tile.offsetHeight / 2 + 3 + 'px'
+}
+
 // Keep the caption as a source for the run and advancement trails.
 // Never cover their targets with an enlarged card.
 function fitFlash(flash: HTMLElement) {
   if (flash.hasAttribute('data-compact') || flash.hasAttribute('data-relay')) return
   const table = flash.parentElement!
   if (table.querySelector('.runTracer, .traceBid')) {
-    flash.dataset.compact = ''
+    compactPlay(flash)
     return
   }
   for (const el of table.querySelectorAll('.counterCircuit, .face[data-preparing], .installBuild')) {
     const r = el.getBoundingClientRect()
     if (Math.abs(flash.offsetLeft - midX(r)) < (flash.offsetWidth + r.width) / 2 &&
         Math.abs(flash.offsetTop - midY(r)) < (flash.offsetHeight + r.height) / 2) {
-      flash.dataset.compact = ''
+      compactPlay(flash)
       return
     }
   }
@@ -59,7 +69,7 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
     tile.style.left = midX(relay) + 'px'
     tile.style.top = midY(relay) + 'px'
     title.hidden = true
-  } else if (compact) tile.dataset.compact = ''
+  } else if (compact) compactPlay(tile)
   else fitFlash(tile)
 
   const moves: Animation[] = []
