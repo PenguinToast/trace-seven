@@ -56,6 +56,7 @@ import { responseKey, recordRunPass, priorityStop } from './priority.ts'
 import { semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
+import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
 
 const noop = function* () {}
 const control = (key: string) =>
@@ -115,6 +116,7 @@ export class Match implements Game {
   private reversible = false
   private agendaWin?: View['agendaWin']
   private incoming?: { type: DamageType; amount: number; id?: string; audience?: Viewer }
+  sealedBids?: Game['sealedBids']
   private failedDraw?: number
   goal: number
   corp: PlayerState
@@ -1594,6 +1596,25 @@ export class Match implements Game {
       this.current = { side: this.winner!, phase: 'finished', options: [] }
     }
     this.heist?.observeBoard(this)
+  }
+  /** At an input boundary all own fields, including TypeScript-private
+   * ones, are rule state by default. Keep new mutable state on the match
+   * or its components. A generator's local variables cannot be inspected. */
+  recoveryDigest() {
+    const {
+      // Playback, UI receipts and the prior turn's ordering suggestions.
+      spectators, transcript, resources, cascades, turnOrders, reason, agendaWin, failedDraw,
+      // Per-input guards and the server's separate undo eligibility.
+      transitions, disclosure, reversible,
+      // Suspended code, transient input and the wire permutation. Rebuild
+      // these from the semantic transcript and saved menu.
+      program, route, selectedBreak, order,
+      current, run, servers, objective, payments, ...state
+    } = this
+    return stateDigest({
+      ...state, current: pendingState(current), run: run && runState(run),
+      servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
+    })
   }
   /** Private identities of the pending actions, in the order sent to players. */
   menu(): string[] {

@@ -68,6 +68,13 @@ export class Objective {
     this.position = p
   }
 
+  recoveryState() {
+    // The board already contains the setup. Only the target and solving
+    // seat influence later moves, independently of hints and artwork.
+    const { position, ...state } = this
+    return { ...state, side: position.side, target: position.target }
+  }
+
   collected(side: Side, id: string, from?: string) {
     const t = this.position.target
     if (t.kind !== 'score' && t.kind !== 'steal') return false
