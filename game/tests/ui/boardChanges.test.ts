@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -37,6 +38,21 @@ test('Installing publicly known ice from Archives never identifies the new faced
   assert.ok(boardChanges(after.runner, g.project('runner')).some(c =>
     c.label?.includes(ice.card.title) && c.label.includes('Rezzed'),
   ))
+})
+
+test('A simultaneous derez names each public ice without identifying later changes to facedown cards', () => {
+  const g = fixture()
+  const ice = [live(g, 'palisade', 'hq'), live(g, 'karuna', 'hq')]
+  const before = g.frame()
+  for (const p of ice) exercise(derez(g, p))
+  const after = g.frame()
+  for (const side of ['runner', 'corp'] as const) {
+    const changes = boardChanges(before[side], after[side])
+    for (const p of ice) assert.ok(changes.some(c => c.uid === p.uid && c.label === p.card.title + ' · Derezzed'))
+  }
+  ice[0].counters.virus = 1
+  const later = boardChanges(after.runner, g.project('runner')).find(c => c.uid === ice[0].uid)
+  assert.equal(later?.label, 'Ice · HQ · +1 virus')
 })
 
 test('Virus spending on Botulus pulses its host and belongs to the Runner', () => {

@@ -78,7 +78,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   for (const [el, color] of visible) {
     if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
-    if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .counterCircuit')) continue
+    if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
     // Keep focus and cancellation on the button, but light just the
     // diamonds, even when a lesson puts a label alongside them.
     const pips = el.matches('.clicks') ? el.querySelector('.clickPips') : null

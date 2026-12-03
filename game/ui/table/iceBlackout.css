@@ -1,0 +1,67 @@
+.iceBlackout {
+  /* Only the top strip of an overlapped card is visible. Put the line
+     inside that strip without changing which card can be clicked. */
+  --line-at: calc((100% - max(0px, var(--ice-overlap, 0px))) / 2);
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  color: #83eafa;
+  pointer-events: none;
+}
+.blackoutScreen,
+.blackoutArt,
+.blackoutScreen > span {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.blackoutScreen {
+  transform-origin: var(--line-at) center;
+  opacity: 0;
+}
+.blackoutStrength {
+  display: flex;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  rotate: -90deg;
+  transform-origin: top left;
+  opacity: 0;
+}
+.blackoutScreen > span {
+  background: repeating-linear-gradient(90deg, #032e45bf 0 1px, transparent 1px 4px),
+    linear-gradient(45deg, #15599c44, currentColor);
+  mix-blend-mode: hard-light;
+}
+.blackoutBeam,
+.blackoutDot,
+.blackoutCaption {
+  position: absolute;
+  left: var(--line-at);
+  top: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.blackoutBeam,
+.blackoutDot {
+  width: 2px;
+  height: 112%;
+  border-radius: 100%;
+  background: #f4ffff;
+  box-shadow: 0 0 3px white, 0 0 8px 2px currentColor, 0 0 17px 3px currentColor;
+}
+.blackoutDot { width: 7px; height: 7px; }
+.blackoutCaption {
+  rotate: -90deg;
+  padding: 3px 9px;
+  width: max-content;
+  background: #061a29f7;
+  clip-path: var(--clip);
+  border-block: 1px solid;
+  font: italic clamp(14px, .135 * var(--h), 20px)/1 cond;
+}
+.icebank > div:last-child .face:not(:has(.cardChip)) .blackoutCaption { left: 78%; }
+/* A socket or action may already occupy the only exposed strip. */
+.icebank > div:not(:last-child) .cardWrap:has(.hostTab, .tokens, .choiceBadge) .blackoutCaption { visibility: hidden; }

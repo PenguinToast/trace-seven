@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { groupBreaks } from './breakFeedback.ts'
-import { animateRez } from './iceRez.ts'
+import { animateIceFaces } from './iceRez.ts'
 import { animateBreak, lightSubs } from './iceSignal.ts'
 
 const rezzed = (v: View) => new Set(v.servers.flatMap(s => s.ice.filter(f => f.rezzed).map(f => f.uid)))
@@ -51,7 +51,7 @@ export function useIceMotion(view: View, timeline: string) {
       cancel(signal)
       cancelAnimationFrame(frame.current)
     }
-    if (changed) animateRez(p, view, rez, cardArt)
+    if (changed) animateIceFaces(p, view, rez, cardArt)
     if (ice && after.has(ice) && !hits.length) {
       if (!before.has(ice)) lightSubs(ice, 128, rez)
       else if (view.run?.phase === 'encounter-ice' &&
