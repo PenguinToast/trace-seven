@@ -52,6 +52,11 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
   svg.classList.add(name)
   svg.setAttribute('aria-hidden', 'true')
   parent.append(svg)
+  // A rail is only one pixel wide. In WebKit a filter on that viewport
+  // can lose the whole drawing. Group the strokes so the glow follows
+  // their actual bounds, including either side of the rail.
+  const table = parent.closest('.table')
+  const strokes = table ? svg.appendChild(document.createElementNS(svgNS, 'g')) : svg
 
   function path(d: string, width: number, bright = false) {
     const el = document.createElementNS(svgNS, 'path')
@@ -59,7 +64,7 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
     el.setAttribute('pathLength', '100')
     el.setAttribute('stroke-width', String(width))
     if (bright) el.setAttribute('stroke', '#edfffc')
-    svg.append(el)
+    strokes.append(el)
     return el
   }
   function ring(cx: number, cy: number, delay: number, ms: number, radius = 10) {
@@ -100,7 +105,6 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
     for (const move of moves) move.id = 'boardMotion'
     // A rail-mounted light scrolls with its server as the board follows
     // play. Only viewport overlays go stale when a row or panel scrolls.
-    const table = parent.closest('.table')
     return clearOnInteraction(moves.at(-1)!, () => {
       moves.forEach(move => move.cancel())
       svg.remove()
