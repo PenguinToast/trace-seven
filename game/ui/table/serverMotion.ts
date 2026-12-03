@@ -18,7 +18,7 @@ function layout(site: HTMLElement, corp: boolean): Server {
     pieces.set(frame, { x: 0, y: 0, width, height })
   }
   for (const el of site.querySelectorAll<HTMLElement>(
-    '.cardWrap, .node > *, .icebank > small, .serverDivider, .sitename > *, .siteEdge',
+    '.cardWrap, .node > *, .icebank > small, .serverDivider, .sitename > :is(span, small), .siteEdge',
   )) {
     if (el.matches('.cardWrap')) cards++
     const root = el.matches('.roots .cardWrap')

@@ -1,8 +1,47 @@
 # Trace Seven · Beta test results
 
-## Mobile idle work · December 2, 2026
+## Mobile gameplay · December 2, 2026
 
-Compared the production build before and after the change with Chromium emulating a 390×844 touch device at 3× pixel density. Used the [muted browser harness](tests/audit/muteAudio.js) with fresh preferences and normal motion. After each interaction settled, recorded 2.3 seconds of the Chrome performance timeline. The rules page provided a static reading comparison.
+Played Hard Anarch against Hard Jinteki on a disposable Bun server with the built client in Chromium. The viewport was 390×844 at 3× pixel density with touch input, 4× CPU throttling, Steady animations, muted output and 1.02 seconds between decisions. The Runner won 8–2 on turn six. All 89 revisions matched across the detailed traces, including the same four steals, one Corp score, damage, 17 draws and ten installs. The Runner used 48 direct taps and sent five other decisions through a second connection for the same seat.
+
+For a like-for-like comparison, both detailed traces kept ambient art off and the full board animations on. The browser recorded the match from opening hands through the result, with a CPU profile, per-revision motion samples and the Chrome timeline enabled.
+
+| Browser work across the match | Before | After |
+| --- | ---: | ---: |
+| Main-thread task time | 71.79 s | 27.47 s |
+| Style recalculation and layout time | 44.40 s | 11.33 s |
+| Layouts | 10,441 | 2,131 |
+| Paint events | 49,842 | 17,320 |
+| Raster tasks | 50,900 | 24,315 |
+| Dropped-frame events | 1,819 | 593 |
+| Drawn frames | 10,859 | 11,382 |
+
+Resource counts, cards, turn banners and scores now flash by fading a painted layer. Recent changes update in the same render as the board. The flights, curved run trails, counter circuits and action timings are intact. The time from a snapshot to a second animation frame was similar in both runs (95th percentile 104 ms). The gain was in the work during the animation.
+
+The lighter profiler below recorded the same game in each mode. Each run lasted about 96 seconds and produced decision digest `3d930bacffc8df8a`. This fast pace leaves little time for the table to settle between plays.
+
+| Motion setting | Main-thread task time | Paint events | Drawn frames |
+| --- | ---: | ---: | ---: |
+| Full motion, animated artwork (default) | 29.11 s | 17,406 | 11,486 |
+| Full motion, still artwork | 26.51 s | 17,362 | 11,396 |
+| Reduce motion | 4.54 s | 891 | 292 |
+
+Animated artwork stays on by default. The difference between the first two modes grows while waiting because rain and other ambient effects keep drawing frames. To stop these loops while retaining play animations, turn off **Animate backgrounds and card art**. For the lowest activity, use **Reduce motion**.
+
+Chromium and WebKit kept all 532 sampled flashes aligned with their controls. No flash intercepted taps or remained after the effects finished. Also verified saved artwork choices, device and game motion preferences, and 180 replay seeks across portrait, landscape and desktop views.
+
+To repeat the match, use the [Chromium setup](CARD_AUDIT.md) and run the following from the game directory. The [profiler](tests/audit/mobileMatch.mjs) reports aggregate timeline counts without retaining a raw trace or sampling JavaScript stacks. Check the decision digest, tap count and score before comparing runs. These measurements depend on browser version, refresh rate and machine load. They cannot measure a phone’s battery drain.
+
+```sh
+npm run build
+./with-bun ./postgres run node --experimental-strip-types tests/audit/mobileMatch.mjs
+./with-bun ./postgres run node --experimental-strip-types tests/audit/mobileMatch.mjs --still-art
+./with-bun ./postgres run node --experimental-strip-types tests/audit/mobileMatch.mjs --reduced
+```
+
+## Mobile idle work with animated artwork off · December 2, 2026
+
+Compared the production build before and after the idle-work changes with Chromium emulating a 390×844 touch device at 3× pixel density. Used the [muted browser harness](tests/audit/muteAudio.js) with normal play animations. The after column uses still artwork, now an optional setting on phones. After each interaction settled, recorded 2.3 seconds of the Chrome performance timeline. The rules page provided a static reading comparison.
 
 | Screen | DrawFrame events before | DrawFrame events after |
 | --- | ---: | ---: |

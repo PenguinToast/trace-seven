@@ -1,6 +1,7 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
+import { boardFlash } from './motionElements.ts'
 import { faceArt } from './presentation.ts'
 import type { BoardChange } from './boardChanges.ts'
 import type { ChangeRow } from './changeSummary.ts'
@@ -70,14 +71,15 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
       } else add(seat[side], d.kind === 'runCredits' ? '.money small' : '.money span', d.amount > 0 ? '#72f3cc' : '#ffc081')
     }
   }
-  for (const [el, color] of elements) {
+  // Compact and expanded boards share a snapshot but hide different
+  // readouts. Check the whole batch before adding any animation layers.
+  const visible = [...elements].filter(([el]) => el.checkVisibility?.() !== false)
+  for (const [el, color] of visible) {
     if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .counterCircuit')) continue
-    const frames: Keyframe[] = el.matches('[data-uid], .hostTab, .objectiveTrack')
-      ? [{ outline: '2px solid ' + color, outlineOffset: '-2px' }, { outline: '2px solid transparent', outlineOffset: '-2px' }]
-      : [{ color: 'white', textShadow: '0 0 7px ' + color, backgroundColor: color + '40' }, {}]
-    const pulse = el.animate(frames, { duration: duration(840), easing: 'ease-out' })
+    const style = el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
+    const pulse = boardFlash(el, { color, style, ms: 840, easing: 'ease-out' })
     active.set(el, pulse)
     pulse.onfinish = pulse.oncancel = () => {
       if (active.get(el) === pulse) active.delete(el)

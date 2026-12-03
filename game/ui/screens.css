@@ -77,7 +77,8 @@ nav {
 .rain:after {
   content: '';
   position: absolute;
-  inset: -200px -25%;
+  /* Only the top and right edges enter the viewport during a sweep. */
+  inset: -180px -24px 0 0;
   background: url('/rain.svg');
   opacity: 0.26;
   animation: rain 0.93s linear infinite;

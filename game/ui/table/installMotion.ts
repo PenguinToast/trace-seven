@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { InstallEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './installMotion.css'
 
 // Only the installing seat receives a previous hand handle. Otherwise
@@ -117,9 +117,7 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   const arrival = moves.at(-1)!
   arrival.onfinish = () => { delete card.dataset.installing }
   const color = event.side === 'corp' ? '#ffb879' : '#73f5d7'
-  fx(card, [{}, {
-    boxShadow: `0 0 0 2px ${color}, 0 0 19px ${color}99`, offset: .24,
-  }, {}], 230, landing - 36)
+  moves.push(boardFlash(card, { color, style: 'rim', ms: 230, delay: landing - 36, peak: .24, easing: 'ease-out' }))
   for (const a of moves) a.id = 'boardMotion'
   return clearOnInteraction(moves.at(-1)!, () => {
     arrival.onfinish = null

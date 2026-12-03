@@ -1,7 +1,7 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side, TrashEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, clearOnInteraction, midX, previousFace, svgNS, trace } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, clearOnInteraction, midX, previousFace, svgNS, trace } from './motionElements.ts'
 import { discardName } from './presentation.ts'
 import { departureBox, pileDestination } from './pileAnchor.ts'
 import './trashFlight.css'
@@ -112,9 +112,7 @@ export function animateTrash(events: TrashEvent[], before: View, after: View, po
         }
       }
       const arrival = shown.size ? 500 : 0
-      if (end.el) fx(moves, end.el, [
-        {}, { color: '#fff1cc', boxShadow: '0 0 20px #c6adff99, inset 0 0 14px #c6adff70', offset: .26 }, {},
-      ], 315, arrival)
+      if (end.el) moves.push(boardFlash(end.el, { color: '#c6adff', style: 'halo', ms: 315, delay: arrival, peak: .26 }))
       const badge = document.createElement('span')
       badge.className = 'trashArrival'
       const delta = after[side].discard.length - before[side].discard.length

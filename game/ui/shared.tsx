@@ -221,7 +221,7 @@ export function Settings({ audio, animation, backs, report }: {
       </label>
       <p id="art-note">{systemReduced ? 'Your device has reduced motion enabled.' :
         reduce ? 'Turn off Reduce motion to animate artwork.' :
-        'Leave off to save battery. Plays still animate.'}</p>
+        'Turn off to save battery while keeping play animations.'}</p>
       <AudioSettings audio={audio} />
       <p>
         Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and

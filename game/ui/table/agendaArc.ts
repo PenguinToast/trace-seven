@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
-import { clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import './agendaArc.css'
 
 // The score tray is optional and may omit this particular copy. The score
@@ -132,7 +132,7 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   if (dest.row) fx(dest.row, [
     { opacity: dest.result ? 1 : .55 }, { opacity: 1, borderColor: hue, offset: .24 }, {},
   ], 300, 450)
-  fx(dest.track, [{}, { color: hue, textShadow: '0 0 9px ' + hue, offset: .23 }, {}], 310, 480)
+  moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480, peak: .23, easing: 'ease-out' }))
   const total = installed?.counters?.advancement
   if (advance && total && prior && origin === prior) {
     // Briefly finish the counter at its old slot. The new score and
