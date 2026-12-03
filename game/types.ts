@@ -54,6 +54,7 @@ export type Face = {
   counters?: Record<string, number>
   hosted?: Face[]
   hostedState?: 'installed' | 'held'
+  suppressesHost?: true
   strength?: number
   iceTypes?: string[]
   advancement?: number
@@ -358,7 +359,7 @@ export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
   | { kind: 'recover'; side: Side; source?: string; handUid?: string; revealed?: true }
   | TransferEvent
-  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
+  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; intercept?: 'endRun' | 'encounter' }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
@@ -419,6 +420,9 @@ export type CascadeRow = {
   label: string
   status: 'live' | 'broken' | 'resolving' | 'fired' | 'skipped'
   effects?: CascadeEffect[]
+  // A subroutine still fires when an interrupt stops part of its effect.
+  prevented?: ({ kind: 'endRun'; source: string } |
+    { kind: 'damage'; source: string; amount: number; type: DamageType })[]
 }
 export type Cascade = {
   seq: number

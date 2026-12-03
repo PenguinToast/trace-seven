@@ -908,9 +908,12 @@ export class Match implements Game {
         const before = this.flags[key]
         yield* this.controlled(side, () => def(p).on!.beforeDamage(this, p), p)
         if (before !== this.flags[key]) {
-          if (before > this.flags[key])
+          if (before > this.flags[key]) {
+            const amount = before - this.flags[key]
+            this.cascades.prevent({ kind: 'damage', source: p.id, amount, type })
             prevented(this, p, (this.flags[key] ? '' : 'No hit · ') +
-              'Prevented ' + (before - this.flags[key]) + ' ' + type + ' damage')
+              'Prevented ' + amount + ' ' + type + ' damage')
+          }
           pending.delete(p)
           passes = 0
           this.check()
@@ -1523,10 +1526,15 @@ export class Match implements Game {
     if (!r?.wouldEnd) return
     const { source, row } = r.wouldEnd
     r.wouldEnd = undefined
-    r.flags.preventEnd = 0
+    r.preventEnd = undefined
     yield* this.emit('wouldEndRun', source && !this.sourceAudience(source) ? source : undefined)
-    if (!r.flags.preventEnd) this.stopRun(r, source, row)
-    else if (!r.flags.runnerEnd) r.flags.preventedStop = 1
+    if (!r.preventEnd) this.stopRun(r, source, row)
+    else if (!r.flags.runnerEnd) {
+      r.flags.preventedStop = 1
+      // The interrupt resolves in its own context. Credit only the row
+      // that actually requested the stop, never an outer instruction.
+      if (row) this.cascades.prevent({ kind: 'endRun', source: r.preventEnd }, row)
+    }
   }
   runFee(server: string) {
     return runCosts(this, server).fee

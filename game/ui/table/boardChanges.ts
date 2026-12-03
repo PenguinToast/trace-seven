@@ -9,6 +9,7 @@ import type { Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Si
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
+import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'purge' | 'turn' | 'run' | 'mission'
@@ -40,6 +41,7 @@ export type BoardChange = {
   counters?: CounterDelta[]
   rootPower?: RootPower
   strength?: StrengthChange
+  subroutines?: SubroutineChange
   clicks?: ClickMotion
   memory?: MemoryMotion
   purge?: VirusRemoval[]
@@ -209,6 +211,16 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const t = a?.subs?.[i]
       return s.label !== t?.label || s.broken !== t.broken || s.fired !== t.fired
     })
+    // Movement can retain the last encounter until the Runner continues.
+    const expiring = !!previous.run && (!current.run || (previous.run.ice === uid &&
+      (current.run.ice !== uid || leavingEncounter)))
+    const edit = subsChanged && a && area === 'ice' && !host && !moved
+      ? subroutineChange(a, face, expiring)
+      : undefined
+    if (edit) {
+      details.push(edit.caption)
+      if (edit.repeated) details.push(edit.repeated)
+    }
     if (moved || details.length || subsChanged || counters.length) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
       // Derezzing hides the new face, but the card that just powered down
@@ -220,6 +232,10 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      if (edit) {
+        card.subroutines = edit
+        if (edit.source) card.label = edit.source + ' → ' + card.label
+      }
       if (strength) card.strength = strength
       // A reveal can show the same art without rezzing. Cards entering
       // play already rezzed have their own install motion.
@@ -259,7 +275,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   const toDeck = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
   let boosted: string | undefined
-  for (const event of groupBreaks(boardEvents(previous, current))) {
+  const events = groupBreaks(boardEvents(previous, current))
+  for (const event of events) {
     if (event.boosts) boosted = event.boosts[0].source
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
@@ -278,10 +295,16 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           label: eventCaption(current, event) ?? compactLabel })
         break
       }
-      case 'prevent':
+      case 'prevent': {
+        const source = cards[event.id].title
+        const blocked = event.intercept === 'encounter' ? 'Ability blocked' : 'Stop prevented'
+        // A removal already puts the card's name on the next line.
+        const removed = events.some(e => e.kind === 'remove' && e.uid === event.uid && e.id === event.id)
         changes.push({ side: event.side, target: 'card', uid: event.uid, prevention: true,
-          label: event.effect + ' · ' + cards[event.id].title })
+          label: event.effect + ' · ' + source,
+          ...(event.intercept && { compactLabel: removed ? blocked : blocked + ' · ' + source }) })
         break
+      }
       case 'damage': {
         const source = event.source ? ' · ' + cards[event.source].title : ''
         const formula = damageCalculation(event)

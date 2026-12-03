@@ -1,6 +1,6 @@
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
-import { creditText, def, prevented } from '../../pieces.ts'
+import { creditText, def, prevented, preventRunEnd } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
@@ -86,20 +86,19 @@ export const hardwareCards: Record<string, Definition> = {
     orderText: { wouldEndRun: 'May remove from the game to continue.' },
     mod: { interceptEndRun: (g) => (g.flags['success:hq'] ? 1 : 0) },
     when: {
-      wouldEndRun: (g) => !!g.flags['success:hq'] && !g.run?.flags.runnerEnd && !g.run?.flags.preventEnd,
+      wouldEndRun: (g) => !!g.flags['success:hq'] && !g.run?.flags.runnerEnd && !g.run?.preventEnd,
     },
     on: {
-      wouldEndRun: orderAs(g => g.run?.flags.preventEnd ? 'inert' : undefined, function* (g, p, t) {
+      wouldEndRun: orderAs(g => g.run?.preventEnd ? 'inert' : undefined, function* (g, p, t) {
         if (
-          !g.run?.flags.preventEnd &&
+          !g.run?.preventEnd &&
           (yield* g.yes('runner', {
             prompt: (t?.card.title ?? 'The Corp') + ' would end the run. Remove Lucky Charm from the game to stop this effect only?',
             yes: 'Remove · continue', no: 'Keep Lucky Charm',
           }, p))
         ) {
-          prevented(g, p, 'Prevented one end the run effect')
+          preventRunEnd(g, p)
           remove(g, p)
-          g.run!.flags.preventEnd = 1
         }
       }),
     },

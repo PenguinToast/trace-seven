@@ -1,5 +1,5 @@
 import { orderAs } from '../../api.ts'
-import { prevented } from '../../pieces.ts'
+import { preventRunEnd } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import {
@@ -80,8 +80,7 @@ export const eventCards: Record<string, Definition> = {
           g.revealCards(C, set)
           yield* g.trashMany(set, C, 'faceup')
         } else {
-          g.run!.flags.preventEnd = 1
-          prevented(g, p, 'Prevented one end the run effect')
+          preventRunEnd(g, p)
         }
       },
     },

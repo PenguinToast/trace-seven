@@ -35,6 +35,10 @@ test('CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if L
     assert.equal(card.zone, branch === 'pay' ? 'discard' : 'hand')
     assert.equal(!!g.flags.success, branch === 'decline')
     assert.ok(!g.rig.includes(charm))
+    const view = g.project('runner')
+    const sources = branch === 'decline' ? [shred.id, charm.id] : [charm.id]
+    assert.deepEqual(view.events?.flatMap(e => e.kind === 'prevent' && e.intercept === 'endRun' ? [e.id] : []), sources)
+    assert.deepEqual(view.cascades?.flatMap(c => c.rows[0].prevented?.map(p => p.source) ?? []), sources)
   }
 })
 

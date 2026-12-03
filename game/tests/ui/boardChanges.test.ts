@@ -140,6 +140,60 @@ test('Leech weakens the ice once, while a pump and the end of the encounter keep
   }
 })
 
+test('Hush removes all four gained instructions, including a broken one, and renumbers the printed one', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const ice = live(g, 'envelopment', 'rd')
+  const tutor = install(g, 'self_modifying_code')
+  const vandal = install(g, 'slap_vandal')
+  const hush = add(g, 'hush', 'deck')
+  g.runner.credits = 12
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(g, 'continue')
+  const liveRows = g.frame()
+  step(g, 'ability', vandal)
+  g.apply('runner', g.project('runner').actions.find(a => a.subIndex === 0)!.key)
+  const broken = g.frame()
+  step(g, 'ability', tutor)
+  const choosing = g.frame()
+  step(g, 'select', hush)
+  for (const side of ['runner', 'corp'] as const) {
+    assert.ok(!boardChanges(liveRows[side], broken[side]).some(c => c.subroutines))
+    const edit = boardChanges(choosing[side], g.project(side)).find(c => c.uid === ice.uid)?.subroutines
+    assert.equal(edit?.source, 'Hush')
+    assert.equal(edit.repeated, 'End the run.')
+    assert.deepEqual(edit.removed.map(r => r.index), [0, 1, 2, 3])
+    assert.deepEqual(edit.shifted, [0])
+    assert.deepEqual(edit.incoming, [])
+  }
+})
+
+test('Smart timing can add and rewrite instructions together, without announcing their routine expiry', () => {
+  for (const bankhar of [false, true]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    live(g, 'palisade', 'rd')
+    if (bankhar) install(g, 'tsakhia_bankhar_gantulga')
+    install(g, 'stick_and_poke')
+    install(g, 'cleaver')
+    step(g, 'keep')
+    step(g, 'keep')
+    if (bankhar) g.apply('runner', g.project('runner').actions.find(a => a.mode === 'rd')!.key)
+    const start = g.frame()
+    g.apply('runner', start.runner.actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    const encounter = g.frame()
+    step(g, 'continue')
+    for (const side of ['runner', 'corp'] as const) {
+      const edit = boardChanges(start[side], encounter[side]).find(c => c.subroutines)?.subroutines
+      assert.deepEqual(edit?.incoming, bankhar ? [0, 1] : [0])
+      assert.deepEqual(edit.shifted, bankhar ? [] : [1])
+      assert.equal(edit.caption, bankhar ? '+1 subroutine · 1 changed' : '+1 subroutine')
+      assert.ok(!boardChanges(encounter[side], g.project(side)).some(c => c.subroutines))
+    }
+  }
+})
+
 test('Advancing Pharos can change both its strength and its counters, but only while rezzed', () => {
   const g = fixture()
   const ice = install(g, 'pharos', 'rd')

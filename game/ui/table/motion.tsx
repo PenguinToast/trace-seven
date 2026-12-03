@@ -23,6 +23,7 @@ import { useIceMotion } from './iceMotion.ts'
 import { animateRunStep } from './runUplink.ts'
 import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
+import { animateIntercept } from './runIntercept.ts'
 import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
@@ -248,6 +249,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const launch = start?.server === v.run.server ? start : undefined
       const passed = moved && p.run?.server === v.run.server && p.run.traversal?.iceAhead === v.run.traversal.iceAhead + 1
       if (launch || (passed && bypassed)) stopRunStep.current = animateRunStep(v.side, launch, bypassed)
+      // A later stop or redirect in this same frame owns the rail. Never
+      // suggest the Runner escaped it just because an earlier effect failed.
+      else if (!runEvent && events.some(e => e.kind === 'prevent' && e.intercept)) {
+        const site = table.current!.querySelector('.site[data-site="' + CSS.escape(v.run.server) + '"]')
+        stopRunStep.current?.()
+        if (site) stopRunStep.current = animateIntercept(site, passed)
+      }
     }
     if (outcome && showRoute)
       stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side,
