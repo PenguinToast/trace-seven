@@ -50,7 +50,7 @@ export const agendaCards: Record<string, Definition> = {
           verb: 'Swap in',
           hint: 'Replace ' + a.card.title + ' in ' + site.label + ' · ' + slot + '.',
         }))!
-        yield* g.swapCorpCard(a, b)
+        yield* g.swapCorpCard(a, b, 'hq')
         if (yield* g.yes('runner', 'Corp replaced ' + slot + ' in ' + site.label + '. Jack out?', p, 'jackOut')) yield* g.jackOut()
       },
       (g) => !!g.run && swappable(g).length > 0,

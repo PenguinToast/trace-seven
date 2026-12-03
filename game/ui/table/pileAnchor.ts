@@ -4,9 +4,13 @@ import { midX, midY, visibleBox } from './motionElements.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
 
+function centralFor(zone?: string) {
+  return zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined
+}
+
 function anchor(table: Element, side: Side, zone?: string, from?: string) {
   const seat = table.querySelector('.pilot.' + side)!
-  const central = zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined
+  const central = centralFor(zone)
   const site = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]')
     : side === 'corp' && central ? table.querySelector('[data-central="' + central + '"]') : undefined
   const selector = zone === 'discard' ? '[data-discard]' : zone === 'score' ? '.track' :
@@ -18,24 +22,38 @@ function anchor(table: Element, side: Side, zone?: string, from?: string) {
   }
 }
 
-export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 'discard' | 'removed') {
+export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 'discard' | 'removed' | 'hand' | 'deck') {
   const target = anchor(table, side, zone)
   if (target) {
     const { x, y } = settledCenter(target.el, target.box)
     return { el: target.el, x, y, top: y - target.box.height / 2 }
   }
-  // The folded Heap belongs to the Runner's seat. A label in the arena
-  // can land on top of Archives on a narrow board.
-  if (side === 'runner' && zone === 'discard') {
+  // Folded Runner piles belong to the Runner's seat. A label in the
+  // arena can land on top of a Corp central on a narrow board.
+  if (side === 'runner' && zone !== 'removed') {
     const seat = table.querySelector('.pilot.runner')!.getBoundingClientRect()
     return { el: undefined, x: seat.right - 49, y: seat.bottom - 2, top: seat.bottom }
   }
   // Compact seats fold their piles away. Aim the transient label toward
-  // the scrolled-away Archives or underneath the appropriate seat.
-  const archives = zone === 'discard' && side === 'corp' ? table.querySelector('[data-central=archives]') : null
-  const near = archives ?? table.querySelector('.pilot.' + side)!
+  // the scrolled-away central or underneath the appropriate seat.
+  const central = centralFor(zone)
+  const near = (central && table.querySelector('[data-central="' + central + '"]')) ?? table.querySelector('.pilot.' + side)!
   const x = Math.max(mat.left + 54, Math.min(mat.right - 54, midX(near.getBoundingClientRect())))
   return { el: undefined, x, y: mat.top + 18, top: mat.top }
+}
+
+// Keep the destination readable even when a compact seat folds its piles away.
+export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: string, half: number) {
+  const badge = document.createElement('span')
+  badge.className = 'playArrival'
+  badge.textContent = title
+  badge.style.left = Math.max(half, Math.min(innerWidth - half, end.x)) + 'px'
+  const y = !end.el ? end.y : end.el.matches('.node span') ? end.y + 24 :
+    end.el.matches('.seatHand') ? end.el.closest('.pilot')!.getBoundingClientRect().bottom :
+    end.y < innerHeight * .5 ? end.el.getBoundingClientRect().bottom + 14 : end.top - 14
+  badge.style.top = Math.max(17, Math.min(innerHeight - 17, y)) + 'px'
+  layer.append(badge)
+  return badge
 }
 
 export function smallCard(box: DOMRect) {

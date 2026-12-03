@@ -4,12 +4,12 @@ import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, svgNS, 
 import { spec } from './presentation.ts'
 import './drawMotion.css'
 
-export function markDrawn(draw?: Draw) {
-  for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-drawn]')) delete el.dataset.drawn
-  if (!draw?.cards.size) return
+export function markHandArrivals(cards: ReadonlySet<string>) {
+  for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived]')) delete el.dataset.arrived
+  if (!cards.size) return
   for (const el of document.querySelectorAll<HTMLElement>('.hand [data-uid]')) {
-    if (!draw.cards.has(el.dataset.uid!)) continue
-    el.parentElement!.dataset.drawn = ''
+    if (!cards.has(el.dataset.uid!)) continue
+    el.parentElement!.dataset.arrived = ''
     // The flight supplies the flip. Keep the real card upright on landing.
     for (const a of el.querySelector('.cardart')?.getAnimations() ?? []) a.cancel()
   }
@@ -18,7 +18,7 @@ export function markDrawn(draw?: Draw) {
   const row = document.querySelector<HTMLElement>('.hand')
   if (row && row.scrollWidth > row.clientWidth &&
       !row.querySelector('.picked, [data-guide], [data-hint], :focus-visible')) {
-    const marked = [...row.querySelectorAll('[data-drawn]')]
+    const marked = [...row.querySelectorAll('[data-arrived]')]
     if (!marked.length) return
     const bounds = row.getBoundingClientRect()
     const left = marked[0].getBoundingClientRect().left - bounds.left - 8

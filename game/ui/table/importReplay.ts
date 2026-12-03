@@ -110,6 +110,7 @@ const events = {
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
   install: event({ ...movement, handUid: opt(token), source: opt(card) }),
+  return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
   recover: event({ side, source: card }),
   discard: event({ side, count }),
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),

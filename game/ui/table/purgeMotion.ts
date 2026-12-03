@@ -1,7 +1,7 @@
 import type { VirusRemoval } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
-import { afterBoardScroll, boardFlash, clearOnInteraction, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, clearFlight, midX, midY, visibleBox } from './motionElements.ts'
 import './purgeMotion.css'
 
 type Hit = { el: Element; box: DOMRect; amount: number }
@@ -105,12 +105,6 @@ export function showPurge(removed: VirusRemoval[]) {
         { opacity: 1, scale: 1, offset: .81 }, { opacity: 0, scale: .94 },
       ], { delay: duration(travel - 42), duration: duration(620) }))
     }
-    for (const move of moves) move.id = 'boardMotion'
-    const end = (a: Animation) => a.effect!.getComputedTiming().endTime!
-    const last = moves.reduce((a, b) => end(a) > end(b) ? a : b)
-    return clearOnInteraction(last, () => {
-      for (const move of moves) move.cancel()
-      layer.remove()
-    })
+    return clearFlight(layer, moves)
   })
 }

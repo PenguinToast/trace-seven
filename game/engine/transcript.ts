@@ -1,5 +1,6 @@
-import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
-import type { Piece } from './api.ts'
+import { cards } from '../catalog.ts'
+import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
+import type { Piece, ReturnContext } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
@@ -91,6 +92,29 @@ export class Transcript {
       if (publicZone || viewer === side || viewer === 'omni') event.zone = origin.zone
       if (viewer === side && origin.handUid) event.handUid = origin.handUid
       history.push(text, event)
+    }
+  }
+
+  returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: string, context?: ReturnContext) {
+    const { owner: side, uid } = card
+    const pile = destination === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'R&D' : 'the stack')
+    for (const history of this.histories) {
+      const { viewer } = history
+      const owner = viewer === side || viewer === 'omni'
+      if (context === 'privateSwap' && !owner) continue
+      const event: ReturnEvent = { kind: 'return', side, uid, destination }
+      if (source) event.source = source
+      if (isVisible(viewer, card)) event.id = card.id
+      if (destination === 'hand' && owner) event.handUid = nextUid
+      // The swap or batch shuffle already has a log entry.
+      if (context) history.silent(event)
+      else {
+        const via = source && source !== event.id && cards[source]?.title
+        const hidden = card.zone === 'installed' && card.card.type === 'ice' ? 'Unrezzed ice' : 'A facedown card'
+        const name = event.id ? card.card.title : via ? hidden.toLowerCase() : hidden
+        const action = via ? via + ' returned ' + name : name + ' returned'
+        history.push(action + ' to ' + pile, event)
+      }
     }
   }
 

@@ -135,7 +135,7 @@ export const iceCards: Record<string, Definition> = {
             hint: 'Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.' },
         )
         if (!q) return
-        yield* g.swapCorpCard(p, q)
+        yield* g.swapCorpCard(p, q, 'hq')
         g.gain('corp', 4)
       }),
     },

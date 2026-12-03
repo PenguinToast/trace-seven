@@ -8,7 +8,7 @@ import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
-import { extraPile, type extraPiles } from './piles.ts'
+import { extraPile, type extraPiles, returnZone } from './piles.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
@@ -215,6 +215,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
 // resolved events for these, even when the pile sizes end up unchanged.
 function resolvedChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
   const toHand = { corp: 0, runner: 0 }
+  const toDeck = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
   for (const event of groupBreaks(boardEvents(previous, current))) {
     const pulse = (target: Target, label?: string) =>
@@ -242,6 +243,18 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         const source = event.source ? ' · ' + cards[event.source].title : ''
         const formula = damageCalculation(event)
         pulse('hand', event.amount + ' ' + event.type + ' damage' + source + (formula ? ' · ' + formula : ''))
+        break
+      }
+      case 'return': {
+        const { side, destination, id, source } = event
+        if (destination === 'hand') toHand[side]++
+        else toDeck[side]++
+        const ice = !id && previous.servers.some(s => s.ice.some(f => f.uid === event.uid))
+        const name = id ? cards[id].title : ice ? 'Unrezzed ice' : 'Facedown card'
+        const zone = returnZone(side, destination)
+        const cause = source && source !== id ? ' · ' + cards[source].title : ''
+        const compactLabel = name + ' → ' + zone + cause
+        changes.push({ side, target: destination, label: eventCaption(current, event) ?? compactLabel, compactLabel })
         break
       }
       case 'recover': {
@@ -333,7 +346,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
     }
   }
-  return toHand
+  return { toHand, toDeck }
 }
 
 export function boardChanges(previous: View, current: View): BoardChange[] {
@@ -341,7 +354,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
-  const toHand = resolvedChanges(previous, current, changes, now)
+  const { toHand, toDeck } = resolvedChanges(previous, current, changes, now)
   cardChanges(previous, current, changes, now)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
@@ -356,12 +369,12 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       const routine = nextTurn || (clicks === -1 && previous.phase === 'action' && previous.active === side)
       pulse('clicks', routine ? undefined : signed(clicks) + (Math.abs(clicks) === 1 ? ' click' : ' clicks'))
     }
-    // Card searches and returns can change counts without logging a draw.
+    // Card searches and older recordings can change counts without a receipt.
     // Report the net changes without guessing the card or its origin.
     const hand = after.hand.length - before.hand.length
     const deck = after.deck - before.deck
     if (hand) pulse('hand', hand > toHand[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
-    if (deck) pulse('deck', deck > 0 ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
+    if (deck) pulse('deck', deck > toDeck[side] ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
     if (before.handSize !== after.handSize) pulse('hand', 'Hand limit ' + after.handSize)
     let points = after.points - before.points
     const scores = changes.filter(c => c.side === side && c.target === 'score' && c.label)

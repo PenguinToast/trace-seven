@@ -2,6 +2,11 @@ import type { Face, Side } from '../../types.ts'
 
 export const discardName = (side: Side) => side === 'corp' ? 'Archives' : 'Heap'
 
+export function returnZone(side: Side, destination: 'hand' | 'deck') {
+  if (destination === 'hand') return side === 'corp' ? 'HQ' : 'Grip'
+  return side === 'corp' ? 'R&D' : 'Stack'
+}
+
 export const extraPiles = {
   removed: {
     title: 'Removed from game', short: 'Removed', icon: 'removed',

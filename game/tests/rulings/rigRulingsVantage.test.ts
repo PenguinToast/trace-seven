@@ -230,7 +230,15 @@ test('NRDB 1309 1310 1311 1312 · Beta Build and Mayfly resolve in either order,
     })
     assert.equal(order, outcome !== 'other')
     assert.equal(b.zone, outcome)
-    if (outcome === 'deck') assert.equal(m.runner.deck[0], b)
+    const returned = m.project('corp').events!.find(e => e.kind === 'return')
+    if (outcome === 'deck') {
+      assert.equal(m.runner.deck[0], b)
+      assert.equal(returned?.source, 'beta_build')
+      assert.equal(returned?.destination, 'deck')
+      assert.equal(returned?.id, b.id)
+      assert.notEqual(returned?.uid, b.uid)
+      assert.equal(returned?.handUid, undefined)
+    } else assert.equal(returned, undefined)
   }
 })
 test('NRDB 1313 · Touchstone installed by a first event cannot charge on the second', () => {
@@ -252,9 +260,15 @@ test('NRDB 1314 1315 1316 · Read-Write Share hosts at most four, even with an e
   assert.equal(m.runner.hand.length, 1)
   assert.equal(m.hosted(p).length, 4)
   assert.ok(m.project('corp').rig[0].hosted!.every((q) => !q.id))
+  const slots = m.hosted(p).map(q => q.uid)
   use(m, p)
   assert.deepEqual(m.runner.discard, [p])
   assert.equal(m.runner.deck.length, 4)
+  const { events, log } = m.project('corp')
+  const returned = events!.filter(e => e.kind === 'return')
+  assert.equal(log.at(-1), p.card.title + ' shuffled 4 hosted cards into the stack')
+  assert.deepEqual(returned.map(e => e.uid), slots)
+  assert.ok(returned.every(e => e.destination === 'deck' && !e.id && !e.handUid && e.offset))
 })
 test('NRDB 1317 1319 · Game trash of hosted cards can trigger Aniccam but not Hiram', () => {
   const m = F(undefined, 'hiram_0mission_svensson_shadow_of_the_past')

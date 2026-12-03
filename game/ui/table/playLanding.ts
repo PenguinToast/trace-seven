@@ -2,7 +2,7 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
-import { pileDestination } from './pileAnchor.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName, extraPiles } from './piles.ts'
 
 type Start = { box?: DOMRect; face: Face }
@@ -81,16 +81,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
     moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
   }
-  // Name the actual destination, even when its count is folded away.
-  const badge = document.createElement('span')
-  badge.className = 'playArrival'
-  badge.textContent = removed ? extraPiles.removed.title : discardName(side)
-  const half = removed ? 78 : 55
-  badge.style.left = Math.max(half, Math.min(innerWidth - half, end.x)) + 'px'
-  const y = !end.el ? end.y : end.el.matches('.node span') ? end.y + 24 :
-    end.y < innerHeight * .5 ? end.el.getBoundingClientRect().bottom + 14 : end.top - 14
-  badge.style.top = Math.max(17, Math.min(innerHeight - 17, y)) + 'px'
-  layer.append(badge)
+  const badge = pileCaption(layer, end, removed ? extraPiles.removed.title : discardName(side), removed ? 78 : 55)
   const delay = end.el ? arrival : 0
   moves.push(badge.animate([
     { opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, offset: .13 },

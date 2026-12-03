@@ -222,7 +222,7 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
 
 // CR 8.8.4b. Replace a card in place. There is no install cost or
 // optional trash, but the incoming card still meets install triggers.
-export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
+export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): Flow {
   const site = g.servers.find((s) => s.id === old.server)
   const origin = installOrigin(g, next)
   if (!site || (origin.zone !== 'hand' && origin.zone !== 'discard')) return
@@ -233,7 +233,9 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
   const r = g.run
   const position = r?.position
   if (hqVisible(g, next)) g.log('Corp installs ' + title(next) + ' from HQ')
-  g.move(old, origin.zone)
+  // Only an ability that explicitly swaps with HQ announces the pile.
+  // Mitra Aman can also choose from Archives without changing either count.
+  g.move(old, origin.zone, old.owner, from === 'hq' ? 'hqSwap' : 'privateSwap')
   g.detach(next)
   next.uid = g.uid()
   next.zone = 'installed'

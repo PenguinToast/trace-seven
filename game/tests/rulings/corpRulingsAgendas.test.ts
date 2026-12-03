@@ -44,6 +44,7 @@ test('NRDB 387 · Yagi swaps an installed position, preserves the approach and o
       y = scored(g, 'project_yagi_uda', 1),
       a = live(g, 'palisade', 'rd'),
       b = add(g, 'tithe')
+    const slot = a.uid
     const r = run(g)
     r.phase = phase
     r.ice = a
@@ -58,6 +59,12 @@ test('NRDB 387 · Yagi swaps an installed position, preserves the approach and o
       return pick(d, a, b, 'No')
     })
     assert.ok(jack && !a.rezzed && !b.rezzed)
+    const returned = g.project('runner').events!.find(e => e.kind === 'return')
+    assert.equal(returned?.uid, slot)
+    assert.equal(returned?.id, 'palisade')
+    assert.equal(returned?.destination, 'hand')
+    assert.equal(returned?.handUid, undefined)
+    assert.ok(returned?.offset)
     assert.equal(r.ice, phase === 'approach-ice' ? b : a)
     assert.equal(g.servers.find((s) => s.id === 'rd')!.ice[0], b)
   }
