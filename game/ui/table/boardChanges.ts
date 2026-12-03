@@ -11,7 +11,7 @@ import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
-type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
+type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
 export type RootPower = { from: Face; viewer: Side }
 export type StrengthChange = { from: number; to: number }
@@ -49,9 +49,11 @@ export type BoardChange = {
 
 export function runCaption(result: RunOutcome, previous: View, current: View) {
   const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
+  const source = result.sourceId && cards[result.sourceId]
+  const name = source && (source.type === 'identity' ? identityName(source.title) : source.title)
   const summary = result.kind === 'success' ? 'Run successful'
     : result.kind === 'jack' ? 'Jacked out'
-    : result.sourceId ? 'Stopped by ' + cards[result.sourceId].title : 'Run ended'
+    : name ? 'Stopped by ' + name : 'Run ended'
   return site ? site.label + ' · ' + summary : summary
 }
 type Spot = {
@@ -117,8 +119,8 @@ function counterDeltas(before: Face | undefined, after: Face) {
 
 function counterLabel({ kind, amount }: CounterDelta) {
   if (kind === 'credit') return signed(amount) + '₡ held'
-  const unit = kind === 'badPub' ? 'bad publicity' :
-    kind === 'agenda' ? (Math.abs(amount) === 1 ? 'agenda counter' : 'agenda counters') : kind
+  const counter = Math.abs(amount) === 1 ? ' counter' : ' counters'
+  const unit = kind === 'badPub' ? 'bad publicity' + counter : kind === 'agenda' ? 'agenda' + counter : kind
   return signed(amount) + ' ' + unit
 }
 
@@ -327,8 +329,11 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         pulse('deck')
         break
       case 'score':
+      case 'addToScore':
       case 'steal': {
-        const label = (event.kind === 'score' ? 'Scores ' : 'Steals ') + cards[event.id].title
+        const title = cards[event.id].title
+        const label = event.kind === 'addToScore' ? 'Adds ' + title + ' to score area'
+          : (event.kind === 'score' ? 'Scores ' : 'Steals ') + title
         changes.push({ side: event.side, target: 'score', label, award: event })
         break
       }
@@ -503,7 +508,6 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     if (unknown.length === 1) unknown[0].label += ' · ' + agendaPoints(points)
     else if (points) pulse('score', agendaPoints(points))
     if (before.goal !== after.goal) pulse('score', after.goal + (after.goal === 1 ? ' point to win' : ' points to win'))
-    if (before.badPub !== after.badPub) pulse('badPub', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
     if (side === 'runner' && (before.memory !== after.memory || before.maxMemory !== after.maxMemory)) {
       const { memory: from = 0, maxMemory: oldLimit = 0 } = before
       const { memory: to = 0, maxMemory: limit = 0 } = after

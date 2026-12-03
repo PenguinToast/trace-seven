@@ -2,7 +2,7 @@ import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { animateHalo } from './iceRez.ts'
-import { runLight, runnerBox, runStop } from './runLight.ts'
+import { runCard, runLight, runnerBox, runStop } from './runLight.ts'
 
 type Light = ReturnType<typeof runLight>
 const colors = { success: '#73f5d7', jack: '#b5c8ff', ice: '#ff896f', stop: '#a8daff' }
@@ -15,7 +15,7 @@ function arrive(light: Light, x: number, y: number, node: DOMRect, at: number) {
   light.ring(a, b, at + 127, 310, Math.min(node.width / 2, 35))
 }
 
-function withdraw(light: Light, x: number, y: number, edge: number, top: number, who?: DOMRect) {
+function withdraw(light: Light, x: number, y: number, edge: number, top: number, delay: number, who?: DOMRect) {
   let route = `M${x} ${y} V${edge}`
   if (who) {
     const a = midX(who), b = midY(who)
@@ -27,33 +27,30 @@ function withdraw(light: Light, x: number, y: number, edge: number, top: number,
       route += ` C${x} ${edge + 12}, ${gutter} ${edge + 12}, ${gutter} ${edge} V${top}`
       route += ` C${gutter} ${top - 23}, ${a} ${top - 23}, ${a} ${b}`
     } else route += ` C${x} ${edge + bend}, ${a} ${edge + bend}, ${a} ${b}`
-    light.ring(a, b, 295, 220)
+    light.ring(a, b, delay + 295, 220)
   }
-  light.streak(route, 514, 0, true)
+  light.streak(route, 514, delay, true)
 }
 
-function shatter(light: Light, x: number, y: number, ice?: DOMRect) {
-  if (ice) {
-    const origin = Math.abs(y - ice.top) < Math.abs(y - ice.bottom) ? ice.top : ice.bottom
-    light.streak(`M${ice.right} ${origin} H${ice.left} L${x} ${y}`, 222)
-  }
-  light.ring(x, y, 120, 300)
-  // Four corners of the marker fly apart exactly where the ice struck it.
+function shatter(light: Light, x: number, y: number, delay: number) {
+  light.ring(x, y, delay + 120, 300)
+  // Keep the marker at the actual stopping point, even if the card
+  // that stopped the run is elsewhere on the board or out of view.
   for (const [u, v] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
     const corner = `M${x + (u - v) * 5} ${y + (u + v) * 5} L${x + u * 10} ${y + v * 10} L${x + (u + v) * 5} ${y + (v - u) * 5}`
     const piece = light.path(corner, 2.5)
     light.moves.push(piece.animate([
       { opacity: 1, stroke: colors.success },
       { opacity: 1, stroke: '#edfffc', translate: '0', offset: .26, easing: 'ease-out' },
-      { opacity: .88, stroke: colors.ice, offset: .53 },
+      { opacity: .88, stroke: light.svg.style.color, offset: .53 },
       { opacity: 0, translate: `${u * 27}px ${v * 27}px`, scale: .55 },
-    ], duration(465)))
+    ], { duration: duration(465), delay: duration(delay) }))
   }
 }
 
 function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Side, delay: number) {
   const site = table.querySelector<HTMLElement>('.site[data-site="' + CSS.escape(result.server) + '"]')
-  if (!site?.offsetParent || result.kind === 'stop') return
+  if (!site?.offsetParent) return
   const fromTop = viewer === 'corp'
   const { frame, x, y, settled, roots } = runStop(site, fromTop, result.iceAhead, result.kind === 'success')
   if (!visibleBox(site, new DOMRect(x - 1, y - 1, 2, 2))) return
@@ -66,13 +63,28 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
     const arena = site.closest('.arena')!.getBoundingClientRect()
     const edge = fromTop ? Math.max(row.top, arena.top, frame.top + 4)
       : Math.min(row.bottom, arena.bottom, frame.bottom - 4)
-    withdraw(light, x, y, edge, Math.max(row.top, arena.top), runnerBox(table))
-  } else {
+    withdraw(light, x, y, edge, Math.max(row.top, arena.top), delay, runnerBox(table))
+  } else if (result.kind === 'ice') {
     const ice = result.sourceUid && table.querySelector('.icebank [data-uid="' + CSS.escape(result.sourceUid) + '"]')
     const slot = ice && ice.closest('.icebank > div')
     const box = slot ? (site.contains(slot) ? settled(slot) : visibleBox(slot)) : undefined
-    if (ice && box) animateHalo(ice, colors.ice, 0, light.moves)
-    shatter(light, x, y, box)
+    if (ice && box) {
+      animateHalo(ice, colors.ice, delay, light.moves)
+      const edge = Math.abs(y - box.top) < Math.abs(y - box.bottom) ? box.top : box.bottom
+      // A forced encounter can strike from either side of the attacked
+      // server. Sweep toward the marker without doubling back over the ice.
+      const [far, near] = x > midX(box) ? [box.left, box.right] : [box.right, box.left]
+      light.streak(`M${far} ${edge} H${near} L${x} ${y}`, 222, delay)
+    }
+    shatter(light, x, y, delay)
+  } else {
+    const source = runCard(table, result.sourceUid)
+    if (source) {
+      const sx = midX(source.box), sy = midY(source.box)
+      if (!source.element.closest('.ident')) animateHalo(source.element, colors.stop, delay, light.moves)
+      light.streak(`M${sx} ${sy} Q${sx} ${y} ${x} ${y}`, 222, delay)
+    }
+    shatter(light, x, y, delay)
   }
 }
 

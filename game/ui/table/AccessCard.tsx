@@ -8,15 +8,19 @@ import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import './accessCard.css'
 
 function currentAccess(v: View) {
-  if (v.phase !== 'access' || !v.focus?.id) return
+  if (v.phase !== 'access') return
+  // A waiting seat has no decision focus. Only follow an access the
+  // engine has disclosed to this viewer, never a previous public card.
+  const id = v.focus?.id ?? v.accessing?.id
+  if (!id) return
   const seen = v.events?.flatMap(e => e.kind === 'run' && e.access ? [{ at: e.at, ...e.access }] : [])
   const card = seen?.at(-1)
-  if (card?.id !== v.focus.id) return
+  if (card?.id !== id) return
   const before = seen?.at(-2)
   const server = v.servers.find(s => s.id === card.from)
   const root = server?.root.some(f => f.uid === v.focus?.uid)
@@ -29,11 +33,14 @@ function currentAccess(v: View) {
 
 type Access = ReturnType<typeof currentAccess>
 
-function scan(card: Element, uid: string, from?: string, direct = false) {
+function scan(card: Element, uid?: string, from?: string, direct = false) {
   const table = card.closest('.table')!
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
-  const source = server?.querySelector('.roots [data-uid="' + CSS.escape(uid) + '"]')
-  const origin = visibleBox(source ?? server?.querySelector('.node svg')) ?? visibleBox(server?.querySelector('.sitename'))
+  // Public access notices identify a server, never a particular hidden
+  // slot. The Runner can also see the exact card in a server root.
+  const source = uid ? server?.querySelector('.roots [data-uid="' + CSS.escape(uid) + '"]') ??
+    server?.querySelector('.node svg') : undefined
+  const origin = server?.contains(card) ? undefined : visibleBox(source) ?? visibleBox(server?.querySelector('.sitename'))
   const target = visibleBox(card)
   if (!target) return
 
@@ -70,10 +77,11 @@ function scan(card: Element, uid: string, from?: string, direct = false) {
     duration: duration(216), delay: duration(origin ? 98 : 0),
     fill: 'backwards', easing: 'cubic-bezier(.22,.45,.24,1)',
   }
-  const image = card.querySelector('.scanImage, .readingArt')!
-  moves.push(image.animate([
+  const image = card.querySelector('.scanImage, .readingArt')
+  if (image) moves.push(image.animate([
     { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
   ], timing))
+  else moves.push(boardFlash(card, { style: 'rim', color: '#9bffdf', ms: 382, delay: origin ? 95 : 0, peak: .14 }))
   const light = card.querySelector('.scanLight')
   if (light) moves.push(light.animate([
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
@@ -90,22 +98,27 @@ function scan(card: Element, uid: string, from?: string, direct = false) {
 // cards. Inspecting, rejoining or rewinding must not replay a scan.
 export function useAccessScan({ view }: Snapshot, timeline: string, shown: boolean) {
   const access = currentAccess(view)
+  const notice = !view.focus && !!view.accessing && view.phase === 'access'
   const last = useRef({ timeline, at: access?.at, id: access?.id })
   useLayoutEffect(() => {
     if (last.current.timeline !== timeline) {
       last.current = { timeline, at: access?.at, id: access?.id }
       return
     }
-    if (!access || !shown) {
+    if (!access || !(shown || notice)) {
       last.current.id = undefined
       return
     }
     if (last.current.at === access.at) return
     const direct = !!view.priorAccess && last.current.id === view.priorAccess.id
     last.current = { timeline, at: access.at, id: access.id }
-    const card = document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
-    if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from, direct))
-  }, [access?.at, timeline, shown])
+    // Playback omits the waiting lamp. Echo the public access in place
+    // on its server, without changing the size of the replay panel.
+    const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
+      (access.from && document.querySelector<HTMLElement>('.table[data-playback]:not([data-seek]) [data-site="' + CSS.escape(access.from) + '"] .sitename'))
+      : document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
+    if (card) return afterBoardScroll(card, () => scan(card, view.focus?.uid, access.from, direct))
+  }, [access?.at, timeline, shown, notice])
   return access
 }
 

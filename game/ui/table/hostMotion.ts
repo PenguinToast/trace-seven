@@ -5,6 +5,7 @@ import { duration } from '../animationSpeed.ts'
 import { hostedRows } from './HostedCards.tsx'
 import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { smallCard } from './pileAnchor.ts'
+import { settledCenter } from './glide.ts'
 
 // A nested card has no separate slot on the mat. Its install or
 // trash flight starts at the contents tab on the outermost host.
@@ -49,8 +50,15 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   // even while the row is gliding or the player has just scrolled it.
   if (rig && wrap.offsetParent === rig) {
     const mat = rig.getBoundingClientRect()
-    end.x = mat.left + wrap.offsetLeft + tab.offsetLeft - rig.scrollLeft
-    end.y = mat.top + wrap.offsetTop + tab.offsetTop - rig.scrollTop
+    const center = settledCenter(rig, mat)
+    end.x = center.x - mat.width / 2 + wrap.offsetLeft + tab.offsetLeft - rig.scrollLeft
+    end.y = center.y - mat.height / 2 + wrap.offsetTop + tab.offsetTop - rig.scrollTop
+    end.width = tab.offsetWidth
+    end.height = tab.offsetHeight
+  } else {
+    const center = settledCenter(tab, end)
+    end.x = center.x - end.width / 2
+    end.y = center.y - end.height / 2
   }
   if (!visibleBox(tab, end)) return
   const table = tab.closest('.table')!

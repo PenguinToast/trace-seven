@@ -60,7 +60,7 @@ export const operationCards: Record<string, Definition> = {
       yield* g.removeTags(1, p)
     },
     play: function* (g, p) {
-      g.move(p, 'scored')
+      g.addToScore(p)
     },
     mod: { points: (_g, p, t) => (t === p ? 1 : 0) },
   },

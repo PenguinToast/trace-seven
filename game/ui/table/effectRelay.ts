@@ -2,12 +2,12 @@ import { duration } from '../animationSpeed.ts'
 import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
 import { afterBoardScroll, clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { paymentTally, type cardPayouts, type ChangeRow, type RunCreditCue, type tagChange } from './changeSummary.ts'
+import { paymentTally, type cardPayouts, type ChangeRow, type RunCreditCue, type statusChange } from './changeSummary.ts'
 import { pileAnchor } from './pileAnchor.ts'
 import { animateDeposit } from './deposit.ts'
 import { animateRunPass, trailToPass } from './runCreditMotion.ts'
 import { showPaymentTally } from './paymentTally.ts'
-import { animateTags } from './tagMotion.ts'
+import { animateStatus } from './statusMotion.ts'
 import './effectRelay.css'
 
 function anchor(parent: Element, selector: string) {
@@ -26,9 +26,9 @@ function landing(mat: Element, target: Landing) {
     case 'hand':
     case 'deck':
     case 'discard': return pileAnchor(mat, target.side, target.zone)
-    case 'tags': return anchor(seat, '[data-stat=tags]')
+    case 'badPub':
+    case 'tags': return anchor(seat, '[data-stat=' + target.zone + ']')
     case 'card': return anchor(mat, '.arena ' + installedSelector(target.slot))
-    case 'server': return anchor(mat, '.arena [data-site="' + CSS.escape(target.slot) + '"] .sitename')
   }
 }
 
@@ -86,15 +86,16 @@ function relay(mat: Element, style: string) {
 type Effects = {
   cues: IdentityCue[]
   rows: ChangeRow[]
-  tags: ReturnType<typeof tagChange>
+  tags: ReturnType<typeof statusChange>
+  badPub: ReturnType<typeof statusChange>
   pass?: RunCreditCue
 }
 
-export function showEffectRelays({ cues, rows, tags, pass }: Effects,
+export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
   { gains, deposits }: ReturnType<typeof cardPayouts>, prior: ReadonlyMap<string, DOMRect>) {
   if (document.documentElement.classList.contains('still')) return
   const tally = paymentTally(rows)
-  const other = cues.length || gains.length || deposits.length || tags || tally
+  const other = cues.length || gains.length || deposits.length || tags || badPub || tally
   if (!other && !pass) return
   const mat = document.querySelector('.table')
   if (!mat || mat.matches('[data-intro-board],[data-seek]')) return
@@ -125,14 +126,17 @@ export function showEffectRelays({ cues, rows, tags, pass }: Effects,
       const stop = showPaymentTally(mat, players, tally)
       if (stop) stops.push(stop)
     }
-    const readout = tags && anchor(players, '.pilot.runner [data-stat=tags]')
-    if (tags && readout) {
-      const { sourceUid, identity } = tags.source ?? {}
+    const statuses = { tags, badPub }
+    for (const kind of ['tags', 'badPub'] as const) {
+      const change = statuses[kind]
+      const readout = change && anchor(players, '[data-stat=' + kind + ']')
+      if (!change || !readout) continue
+      const { sourceUid, identity } = change.source ?? {}
       const cue = identity && cues.find(c => c.id === identity)
       const from = sourceUid ? installedOrigin(mat, sourceUid)
         : cue ? anchor(players, '.pilot.' + cue.side + ' .avatar') : undefined
-      const flight = relay(mat, 'tagFlight')
-      const last = animateTags(flight, tags, readout, from)
+      const flight = relay(mat, 'statusFlight')
+      const last = animateStatus(flight, kind, change, readout, from)
       stops.push(flight.finish(last, readout.el, ...(from ? [from.el] : [])))
     }
     for (const cue of cues) {
@@ -159,7 +163,7 @@ export function showEffectRelays({ cues, rows, tags, pass }: Effects,
       // receipts, including aggregate payments, stay in Recent changes.
       const anchors = new Set<Element>()
       for (const target of cue.landings) {
-        if (target.zone === 'tags' && readout) continue
+        if ((target.zone === 'tags' || target.zone === 'badPub') && statuses[target.zone]) continue
         const dest = landing(mat, target)
         if (!dest || anchors.has(dest.el)) continue
         const first = !anchors.size

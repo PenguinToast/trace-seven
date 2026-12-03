@@ -96,7 +96,9 @@
   .paidFrom[data-split]::after { content: ' · split'; }
 }
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
-.changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
+.changeDelta[data-kind=badPub] { color: #ffca7a; }
+.changeDelta[data-kind=badPub] svg { margin-left: 2px; vertical-align: -.12em; }
+.changeDelta:is([data-kind=tags],[data-kind=badPub])[data-loss] { color: #76f0c5; }
 .changeBatch[data-animate]::before {
   content: '';
   position: absolute;

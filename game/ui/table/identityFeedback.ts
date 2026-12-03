@@ -7,7 +7,7 @@ import { pileName } from './piles.ts'
 export type Landing = {
   side: Side
   label: string
-} & ({ zone: 'credits' | 'runCredits' | 'tags' | 'hand' | 'deck' | 'discard' } | { zone: 'card' | 'server'; slot: string })
+} & ({ zone: 'credits' | 'runCredits' | 'tags' | 'badPub' | 'hand' | 'deck' | 'discard' } | { zone: 'card'; slot: string })
 export type IdentityCue = {
   side: Side
   id: string
@@ -24,6 +24,7 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
     if (!face.id) continue
     const outcomes: Landing[] = [], payments: Landing[] = []
     let shuffle: Landing | undefined
+    let runEffect = false
     for (const row of rows) {
       for (const delta of row.deltas) {
         if (delta.identity !== face.id || delta.kind === 'storedCredits' || delta.reason === 'expired') continue
@@ -32,11 +33,10 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
       }
     }
     for (const e of events) {
-      if (e.kind === 'run' && e.start?.sourceId === face.id) {
-        outcomes.push({ side: 'corp', zone: 'server', slot: e.start.server, label: 'Run' })
-      }
-      if (e.kind === 'run' && e.outcome?.sourceId === face.id)
-        outcomes.push({ side: 'corp', zone: 'server', slot: e.outcome.server, label: 'Run ended' })
+      // Uplink and Trace own the route to the marker. Keep the portrait
+      // ring without drawing a second line to the server title.
+      if (e.kind === 'run' && (e.start?.sourceId === face.id || e.outcome?.sourceId === face.id))
+        runEffect = true
       if (!('source' in e) || e.source !== face.id) continue
       if (e.kind === 'draw') outcomes.push({ side: e.side, zone: 'hand', label: 'Draw ' + e.count })
       if (e.kind === 'damage') outcomes.push({ side: 'runner', zone: 'hand', label: e.amount + ' ' + e.type + ' damage' })
@@ -58,7 +58,7 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
     const landings = outcomes.length ? outcomes : payments
     const prior = previous[side].identity
     const flipped = prior.id === face.id && (prior.face ?? 0) !== (face.face ?? 0)
-    if (landings.length || flipped) cues.push({ side, id: face.id, name: identityName(title(face)), landings })
+    if (landings.length || flipped || runEffect) cues.push({ side, id: face.id, name: identityName(title(face)), landings })
   }
   return cues
 }

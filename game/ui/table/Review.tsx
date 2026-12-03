@@ -180,7 +180,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
         {markers.map(m => <i key={m.index} className={m.score} style={{ left: 100 * m.index / last + '%' }} />)}
       </div>
       <input autoFocus aria-label="Replay move" aria-valuetext={index + ' of ' + last + ', ' + header + ', ' + text(move.label)}
-        title="Seek · Marks show agenda points gained" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
+        title="Seek · Marks show agenda point changes" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
     </div>
     <div className="replayTransport">
       <Select aria-label="Playback speed" title="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>

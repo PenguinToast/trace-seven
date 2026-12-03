@@ -143,8 +143,7 @@ export const assetCards: Record<string, Definition> = {
         g.removeFromGame(p)
         yield* g.damage(1, 'core', p)
       } else {
-        g.move(p, 'scored', R)
-        p.marks.bonusPoints = -1
+        g.addToScore(p, R, -1)
       }
     },
   },

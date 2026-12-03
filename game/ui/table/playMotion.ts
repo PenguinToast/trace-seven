@@ -6,6 +6,7 @@ import { duration } from '../animationSpeed.ts'
 import { clearOnInteraction, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { departureBox, smallCard } from './pileAnchor.ts'
 import { landCards } from './playLanding.ts'
+import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
 import './playMotion.css'
 
@@ -46,7 +47,7 @@ function fitFlash(flash: HTMLElement) {
   }
 }
 
-function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork) {
+function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork) {
   const tile = document.createElement('div')
   tile.className = 'flash'
   if (play.uid) tile.dataset.playUid = play.uid
@@ -69,13 +70,27 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
     tile.style.top = midY(relay) + 'px'
     title.hidden = true
   } else if (compact) compactPlay(tile)
-  else fitFlash(tile)
+  else {
+    // The mat can occupy only one corner of a landscape phone. Keep
+    // the held card and caption clear of the next decision and seats.
+    const mat = table.querySelector('.arena')!.getBoundingClientRect()
+    tile.style.left = midX(mat) + 'px'
+    tile.style.top = midY(mat) + 'px'
+    tile.style.maxWidth = mat.width * .96 + 'px'
+    const space = mat.height * .96 - title.offsetHeight
+    if (space < 72) compactPlay(tile)
+    else {
+      card.style.maxHeight = space + 'px'
+      fitFlash(tile)
+    }
+  }
 
   const moves: Animation[] = []
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
-  const opponent = viewer !== play.side
-  const hidden = opponent && (play.zone === 'hand' || play.zone === 'deck')
+  const opponent = before.side !== play.side
+  const archived = play.zone === 'discard' && play.uid && before[play.side].discard.find(f => f.uid === play.uid)
+  const hidden = opponent && (play.zone === 'hand' || play.zone === 'deck' || (archived && !archived.id))
   const dx = from ? midX(from) - tile.offsetLeft : 0
   const dy = from ? midY(from) - tile.offsetTop : 38
   const scale = hidden ? .22 : .8
@@ -111,17 +126,17 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
     for (const move of moves) move.cancel()
   }, table)
 
-  let destination: Resolution | undefined
+  let batch: Resolution[] | undefined
   let landing: (() => void) | undefined
   function finish(hurry = false) {
-    if (!destination || !tile.isConnected) return
+    if (!batch || !tile.isConnected) return
     if (!hurry && hold.playState !== 'finished') return
     const box = visibleBox(card) ?? smallCard(title.getBoundingClientRect())
     // The landing continues from the same rectangle as the enlarged
     // face. Leave the caption to fade on its own.
     card.style.visibility = 'hidden'
-    landing = landCards(table, play.side, destination.destination, [{ box, face: destination }], cardArt, hurry)
-    destination = undefined
+    landing = landCards(table, play.side, batch[0].destination, batch.map(face => ({ box, face })), cardArt, { hurry })
+    batch = undefined
   }
   if (!relay) hold.onfinish = () => finish()
   return {
@@ -139,8 +154,8 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
       landing = undefined
       return outgoing
     },
-    resolve(event: Resolution) {
-      destination = event
+    resolve(events: Resolution[]) {
+      batch = events
       finish()
     },
   }
@@ -184,25 +199,31 @@ export class PlayMotion {
     if (outgoing) this.stops.push(outgoing)
     if (!play && !resolutions.length && !removed.length) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
-    if (play) {
+    // Damage and score reveals already identify the card. Its caller
+    // can still be heading to Archives, e.g. Sudden Commandment → Myōshu.
+    const delay = events.some(e => e.kind === 'damage') ? 430 : events.some(isAward) ? 365 : 0
+    if (play && !delay) {
       const from = hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-      this.face = reveal(table, after.side, play, from, busy || !!removed.length, cardArt)
+      this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt)
     }
-    for (const event of resolutions) {
-      const face = this.face
-      if (beforeRelay?.uid === event.uid) {
-        this.stops.push(landCards(table, event.side, event.destination, [{ box: smallCard(beforeRelay.box), face: event }], cardArt))
-      } else if (face?.tile.isConnected && face.play.uid === event.uid && face.play.side === event.side) {
-        face.resolve(event)
-      } else if (!play) {
-        // After a run, a choice or an interruption, the spotlight is
-        // already gone. Use a small face from the acting seat.
-        const badge = identityBox(table, event.side)
-        this.stops.push(landCards(table, event.side, event.destination, [{ box: badge && smallCard(badge), face: event }], cardArt))
-      }
-    }
-    if (!removed.length) return
     for (const side of sides) {
+      // A nested operation can finish together with every card that
+      // played it. Let cards going to the same pile land as one stack.
+      for (const destination of ['discard', 'removed'] as const) {
+        const group = resolutions.filter(e => e.side === side && e.destination === destination)
+        if (!group.length) continue
+        const face = this.face
+        const relay = beforeRelay && group.some(e => e.uid === beforeRelay.uid)
+        if (!relay && face?.tile.isConnected && face.play.side === side && group.some(e => e.uid === face.play.uid)) {
+          face.resolve(group)
+          continue
+        }
+        // After a choice or an interruption the spotlight may be gone.
+        const anchor = relay ? beforeRelay.box : identityBox(table, side)
+        const box = anchor && smallCard(anchor)
+        const origins = group.map(face => ({ box, face }))
+        this.stops.push(landCards(table, side, destination, origins, cardArt, { delay }))
+      }
       const batch = removed.filter(e => e.side === side)
       if (!batch.length) continue
       const origins = batch.map(e => ({

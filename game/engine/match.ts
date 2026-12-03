@@ -669,6 +669,7 @@ export class Match implements Game {
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
     if (p.counters.hostedBadPub && this.activeCards('corp').includes(p)) {
       this.corp.badPub += p.counters.hostedBadPub
+      this.resources.record('corp', 'badPub', p.counters.hostedBadPub, this.resources.card(p))
       this.payments.note('badPub')
     }
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
@@ -1011,7 +1012,9 @@ export class Match implements Game {
     yield* this.emit('removeTag')
   }
   *badPublicity(n: number): Flow {
-    this.corp.badPub = Math.max(0, this.corp.badPub + n)
+    n = Math.max(-this.corp.badPub, n)
+    this.corp.badPub += n
+    this.resources.record('corp', 'badPub', n)
     if (n > 0) yield* this.emit('badPub')
   }
   destinations(p: Piece) {
@@ -1080,6 +1083,17 @@ export class Match implements Game {
     if (!score && this.heist?.effects) yield* this.heist.effects.collected(this, true)
     yield* this.triggers({ event, target: p, extra: def(p)[event] })
     this.mission?.resolve(this)
+  }
+  // A direct addition reveals the card and its actual value. It is not
+  // an agenda score or steal and does not advance a mission or fire triggers.
+  addToScore(p: Piece, side = p.owner, bonusPoints = 0) {
+    const from = p.owner === 'corp' ? accessOrigin(p) : undefined
+    this.move(p, 'scored', side)
+    if (bonusPoints) p.marks.bonusPoints = bonusPoints
+    const points = this.pointValue(p)
+    this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
+      (side === 'corp' ? 'Corp' : 'Runner') + ' adds ' + title(p) + ' to the score area · ' +
+      points + (Math.abs(points) === 1 ? ' point' : ' points'))
   }
   canScore(p: Piece): boolean {
     return (

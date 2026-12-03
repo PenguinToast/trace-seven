@@ -19,17 +19,22 @@ function FirstBlink() {
   </g>
 }
 
-export function Scene({ shot, speaker }: { shot: keyof typeof illustrations; speaker: Line['speaker'] }) {
-  const art = illustrations[shot]
+type Shot = keyof typeof illustrations
+
+// A match result returns to the briefing location. Keep the ambient
+// layers, without replaying dialogue gestures or the scripted blink.
+export function StoryPainting({ shot, speaker }: { shot: Shot; speaker?: Line['speaker'] }) {
   const src = sceneArt(shot)
-  return (
-    <div aria-hidden="true" key={shot} className={'storyArt scene' + art}>
-      <SceneFrame src={src}>
-        <CharacterLayers src={src} figures={figures[shot]} speaker={speaker}>
-          {shot === 'blink' && <FirstBlink />}
-        </CharacterLayers>
-        <Atmosphere art={art} />
-      </SceneFrame>
-    </div>
-  )
+  return <SceneFrame src={src}>
+    <CharacterLayers src={src} figures={figures[shot]} speaker={speaker}>
+      {speaker !== undefined && shot === 'blink' && <FirstBlink />}
+    </CharacterLayers>
+    <Atmosphere art={illustrations[shot]} />
+  </SceneFrame>
+}
+
+export function Scene({ shot, speaker }: { shot: Shot; speaker: Line['speaker'] }) {
+  return <div aria-hidden="true" key={shot} className={'storyArt scene' + illustrations[shot]}>
+    <StoryPainting shot={shot} speaker={speaker} />
+  </div>
 }

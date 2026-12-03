@@ -26,7 +26,7 @@
   left: 0;
   top: 0;
   width: var(--size);
-  height: calc(var(--size) * 1.4);
+  height: var(--height, calc(var(--size) * 1.4));
   border-radius: 7%;
   overflow: hidden;
   opacity: 0;
@@ -67,6 +67,10 @@
   letter-spacing: .03em;
   margin-bottom: 4px;
 }
+.arcCompact .arcCard { background-position: center 21%; }
+.arcCompact .arcBack { object-fit: cover; }
+.arcCompact .arcCard > div { min-height: 0; font-size: 15px; padding: 4px; }
+.arcCompact .arcCard span { margin-bottom: 2px; }
 .choiceAward {
   display: flex;
   gap: 8px;

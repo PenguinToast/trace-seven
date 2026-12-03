@@ -183,11 +183,12 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
           if (!part.offsetHeight) continue
           // Reveals and new prompts can move the mat without resizing
-          // a server. Follow the cards, including the fan's auto margin.
+          // a server. Follow the fan's auto margin. CardRows already
+          // covers the vertical movement inside the rig when hosting.
           const anchor = part.matches('.hand, .rig') ? part.querySelector<HTMLElement>('.cardWrap') : null
           next.rows.set(part, {
             x: part.offsetLeft + (anchor?.offsetLeft ?? 0) - part.scrollLeft,
-            y: part.offsetTop + (anchor?.offsetTop ?? 0), width: part.clientWidth,
+            y: part.offsetTop + (part.matches('.hand') ? anchor?.offsetTop ?? 0 : 0), width: part.clientWidth,
           })
         }
       }

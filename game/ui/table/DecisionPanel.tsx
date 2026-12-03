@@ -222,6 +222,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
   )
   const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
+    alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const compactLog = !review && (
     <button className="bare compactLog" aria-haspopup="dialog" aria-label="Match log"

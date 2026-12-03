@@ -15,7 +15,7 @@ import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
 import { useServerMotion } from './serverMotion.ts'
-import { IceOrbit } from './iceOrbit.ts'
+import { ServerFlights } from './serverFlights.ts'
 import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
@@ -47,7 +47,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
-      <IceOrbit key={controls.timeline} row={siteRow} view={v} />
+      <ServerFlights key={controls.timeline} row={siteRow} view={v} />
       {side === 'corp' && play && <PlayTarget action={play} />}
       <div className="sites" style={layout}>
         {sites.map(({ item: s, index, size }) => {

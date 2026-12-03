@@ -45,7 +45,7 @@ export const assetCards: Record<string, Definition> = {
   },
   luana_campos: atStart(optionalWhen(g => g.corp.badPub > 0, function* (g, p) {
     if (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p, 'draw')) {
-      g.corp.badPub--
+      yield* g.badPublicity(-1)
       plus(p, 'hostedBadPub')
       g.gain(C, 3)
       yield* g.draw(C, 1)

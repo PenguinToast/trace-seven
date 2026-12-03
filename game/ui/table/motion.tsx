@@ -6,7 +6,7 @@ import type { Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
 import { isAward } from './agendaFeedback.ts'
-import { animateAgenda } from './agendaArc.ts'
+import { animateAgendas, animatePointChange } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
 import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
@@ -133,10 +133,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const showPile = !v.winner && !awards.length && !hits.length
     const { redraws, draws } = v.winner ? { redraws: [], draws: [] } : drawBatches(events, p, v)
     const dealing = !!draws.length || !!redraws.length
-    // A final payout can trash its own source and draw in one decision.
-    // Damage already reports its losses separately from ordinary trashes.
+    // Damage losses have their own receipt. Any separate trash is still a
+    // real departure, including hosted cards leaving a scored agenda.
     const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
-      .filter(e => e.kind === 'sabotage' || (showPile && e.zone && !e.removed))
+      .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
     const { transfers, discards, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
     const picker = grid.current
     if (v !== p || rewound) grid.current = undefined
@@ -158,22 +158,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       prev.current = v
     } else if (p !== v) {
       if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
-      // The latest award flies. All awards stay in Recent changes. Let
-      // the rail allocate space for newly scored cards before measuring.
+      // Let the rail allocate space for newly scored cards before measuring.
       if (awards.length && !hits.length) {
-        plays.clear()
         const origins = positions.current
         const award = awards.at(-1)!
         const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
         const id = requestAnimationFrame(() => {
-          stopArc.current = animateAgenda(award, p, origins, cardArt, advance)
+          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance)
         })
         stopArc.current = () => cancelAnimationFrame(id)
       }
       if (hits.length) {
         damage.show(playback?.index ?? b.revision, hits)
-        // The last card lost to damage wasn't a play. Don't flash it.
-        plays.clear()
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = v
@@ -243,22 +239,25 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       positions.current = m
       return
     }
-    if (redirect && showPile) {
+    // The grip can take damage and the run can end in the same step
+    // (Diviner). Give the hit or redirect a head start on the marker.
+    const showRoute = !v.winner && !awards.length
+    if (redirect && showRoute) {
       stopRunStep.current = animateSwitchback(redirect, v.side, outcome?.kind === 'success' || !!v.run?.traversal?.reached)
     } else if (v.run?.traversal && v.run.phase !== 'run-end' && !v.winner && !outcome) {
       const launch = start?.server === v.run.server ? start : undefined
       const passed = moved && p.run?.server === v.run.server && p.run.traversal?.iceAhead === v.run.traversal.iceAhead + 1
       if (launch || (passed && bypassed)) stopRunStep.current = animateRunStep(v.side, launch, bypassed)
     }
-    if (outcome && showPile)
+    if (outcome && showRoute)
       stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side,
-        redirect && outcome.kind === 'success' ? switchbackTime : 0)
+        redirect ? switchbackTime : hits.length ? 190 : 0)
     const pending = flight.current
     if (v.winner) plays.clear()
-    else if (showPile) {
+    else {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      const busy = !!(dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
+      const busy = !!(awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
       plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
@@ -270,6 +269,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }))
     const movements: Animation[] = []
     const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
+    if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {
+      if (p[side].points !== v[side].points && (hits.length || !awards.some(a => a.side === side)))
+        track(animatePointChange(table.current!, side, p[side].points))
+    }
     if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
     if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))

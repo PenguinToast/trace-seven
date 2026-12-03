@@ -133,7 +133,7 @@ export const operationCards: Record<string, Definition> = {
   myoshu: {
     canPlay: (g) => !!g.flags.scoredOlder,
     play: function* (g, p) {
-      g.move(p, 'scored')
+      g.addToScore(p)
     },
     mod: { points: (_g, p, t) => (t === p ? 2 : 0) },
   },

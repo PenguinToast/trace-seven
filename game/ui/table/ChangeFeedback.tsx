@@ -11,7 +11,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, runCreditChange, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, runCreditChange, signedResource, seatSummary, summarizeChanges, isStatus, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -40,9 +40,10 @@ function stepChanges(position: Position, before?: Position & Feedback) {
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []
   const cues = from ? identityCues(from, view, events, rows) : []
-  const tags = from && tagChange(from, view)
+  const tags = from && statusChange(from, view, 'tags')
+  const badPub = from && statusChange(from, view, 'badPub')
   const pass = from && runCreditChange(from, view, events)
-  return { ...position, advancing, targets, rows, cues, tags, pass, history }
+  return { ...position, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
@@ -112,7 +113,7 @@ function Deltas({ row, compact, payment = paymentReceipt(row) }: {
 }) {
   const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
   const shown = !compact ? deltas : payment && deltas.length
-    ? [deltas.find(d => d.kind === 'tags') ?? deltas[0]] : compactDeltas(deltas)
+    ? [deltas.find(isStatus) ?? deltas[0]] : compactDeltas(deltas)
   return <>
     {payment && <b className="changeDelta paymentAmount" data-loss>
       −{payment.total}₡
@@ -120,7 +121,9 @@ function Deltas({ row, compact, payment = paymentReceipt(row) }: {
     </b>}
     {shown.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
-        {signedResource(delta, compact)}
+        {compact && delta.kind === 'badPub'
+          ? <>{delta.amount > 0 ? '+' : '−'}{Math.abs(delta.amount)}<Glyph name="badPub" /></>
+          : signedResource(delta, compact)}
       </b>
     ))}
     {shown.length < deltas.length && <span>…</span>}
@@ -191,7 +194,9 @@ export function SeatChanges({ side, hint, changes, open }: {
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
   const faceArt = useFaceArt()
-  const faces = row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.faces
+  const award = inspect && row.award?.points !== undefined ? row.award : undefined
+  const faces = award ? [{ id: award.id, uid: award.uid ?? '' }] :
+    row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.faces
   const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{row.side}</small>
@@ -201,7 +206,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
           data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
           {cause.text}
         </button>
-      ) : <span>{richText(row.label)}</span>}
+      ) : <span>{award ? awardCaption(award) : richText(row.label)}</span>}
       {inspect && faces?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
           aria-label={'Inspect ' + title(f)} data-preview={faceArt(f)}

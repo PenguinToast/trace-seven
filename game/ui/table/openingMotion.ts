@@ -2,23 +2,12 @@ import type { Snapshot } from '../../protocol.ts'
 import type { BoundaryStyle } from './boundaryPolicy.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 
-// Planning uses public objectives, never the contents of a facedown server.
-// Evidence room allows multiple targets. In that case, meet on the turn rail.
-function openingTarget(snap: Snapshot) {
-  const h = snap.view.heist
-  if (h) {
-    if (h.project || h.job === 'relay' || h.job === 'exchange') return ['hq', 'rd']
-    if (h.job === 'warehouse') return ['archives']
-    if (h.job === 'vault') return ['remote1', 'remote2', 'remote3']
-    if (h.job === 'lab') return ['rd']
-    return []
-  }
-  switch (snap.view.mission?.id) {
-    case 'receipt': case 'license': case 'vault': return ['hq']
-    case 'terms': case 'clinic': return ['rd']
-    case 'photo': return ['archives']
-    default: return []
-  }
+// Follow the same public targets as the board. In Audit the project is a
+// bonus. Evidence suggests possible loot, but requires no particular server.
+function openingTargets({ heist, mission }: Snapshot['view']) {
+  if (!heist) return mission?.targets ?? []
+  if (heist.project) return heist.targets.filter(id => id === 'hq' || id === 'rd')
+  return heist.job === 'evidence' ? [] : heist.targets
 }
 
 export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: Snapshot, style: BoundaryStyle, ms: number) {
@@ -43,8 +32,8 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
     const rect = visibleBox(el)
     return el && rect ? [{ el, rect, side }] : []
   })
-  const servers = openingTarget(snap).flatMap(id => {
-    const el = table.querySelector<HTMLElement>('[data-site="' + id + '"]')
+  const servers = openingTargets(snap.view).flatMap(id => {
+    const el = table.querySelector<HTMLElement>('[data-site="' + CSS.escape(id) + '"]')
     const rect = visibleBox(el?.querySelector('.node')) ?? visibleBox(el)
     return el && rect ? [{ el, rect }] : []
   })

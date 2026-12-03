@@ -1,10 +1,14 @@
 import { glide, type Glide } from './glide.ts'
+import { cancelCardFlip } from './motionElements.ts'
 
 type Slot = {
   piece: HTMLElement
+  art: Element | null
   row: HTMLElement
   x: number
   y: number
+  width: number
+  height: number
   viewport: number
   glide?: Glide
 }
@@ -43,7 +47,14 @@ export class CardRows {
       // Discard targets stay put when switching to or from the picker.
       if (old?.row === row || row.matches('.discardHand') || old?.row.matches('.discardHand'))
         handled.add(id)
-      next.set(id, { piece, row, x: piece.offsetLeft, y: row.matches('.rig') ? piece.offsetTop : 0, viewport: row.clientWidth })
+      const rig = row.matches('.rig')
+      // Reordering a stack can detach and reinsert a surviving image.
+      // Browsers restart its CSS entrance, even though it never left play.
+      // Preserve flips for a genuinely new face and any already in progress.
+      const art = rig || el.closest('.roots') ? el.firstElementChild : null
+      if (art && art === old?.art) cancelCardFlip(art, true)
+      next.set(id, { piece, art, row, x: piece.offsetLeft, y: rig ? piece.offsetTop : 0, viewport: row.clientWidth,
+        width: rig ? piece.offsetWidth : 0, height: rig ? piece.offsetHeight : 0 })
       if (!scrolls.has(row)) scrolls.set(row, row.scrollLeft)
     }
 
@@ -57,8 +68,13 @@ export class CardRows {
         continue
       }
       const shift = scrolls.get(slot.row)! - this.scrolls.get(slot.row)!
-      // Keep the whole rig moving together as the first tuck arrives or the last leaves.
-      slot.glide = glide(slot.piece, old.glide, old.x - slot.x + shift, old.y - slot.y)
+      // The first or last hosted strip can also resize the entire rig.
+      // Scale around each card's center, keeping the leading edge of a
+      // duplicate in place even when its exposed strip changes width.
+      const zoom = slot.height && old.height ? old.height / slot.height : 1
+      const x = old.x - slot.x + shift + (zoom - 1) * slot.width / 2
+      const y = old.y - slot.y + (zoom - 1) * slot.height / 2
+      slot.glide = glide(slot.piece, old.glide, x, y, undefined, zoom)
     }
     this.slots = next
     this.scrolls = scrolls

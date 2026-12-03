@@ -426,6 +426,7 @@ export interface Game {
   rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow
   score(p: Piece): Flow
+  addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
   access(p: Piece): Flow
   breach(server: string): Flow

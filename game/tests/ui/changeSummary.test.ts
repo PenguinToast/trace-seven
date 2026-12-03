@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boardEvents } from '../../logEvents.ts'
-import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, seatSummary, summarizeChanges, tagChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, seatSummary, summarizeChanges, statusChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
@@ -274,7 +274,7 @@ test('Tag removal keeps the basic payment separate from a refund, even across a 
   step(g, 'remove-tag')
   const after = g.project('corp')
   assert.equal(after.runner.credits, before.runner.credits)
-  assert.equal(tagChange(before, after)?.label, 'Last tag cleared')
+  assert.equal(statusChange(before, after, 'tags')?.label, 'Last tag cleared')
   const { rows } = summarizeChanges(before, after)
   const { visible } = seatSummary([{ step: 2, turn: after.turn, rows, mode: 'live' }], 'runner')
   assert.equal(visible[0].label, 'Remove tag')
@@ -289,13 +289,13 @@ test('Tag totals distinguish partial removal from clearing and never attribute a
   const tag = { side: 'runner', kind: 'tags', amount: 1, source: 'Ping', sourceId: 'ping', sourceUid: 'inner' } as const
   const one = { ...base, runner: { ...base.runner, tags: 1 }, resources: [tag] }
   const two = { ...one, runner: { ...base.runner, tags: 2 } }
-  assert.equal(tagChange(one, two)?.source?.sourceUid, 'inner')
-  assert.deepEqual(tagChange(base, two), { amount: 2, label: '+2 tags', source: undefined })
+  assert.equal(statusChange(one, two, 'tags')?.source?.sourceUid, 'inner')
+  assert.deepEqual(statusChange(base, two, 'tags'), { amount: 2, label: '+2 tags', source: undefined })
   const both = { ...two, resources: [{ ...tag, sourceUid: 'outer' }, tag] }
-  assert.equal(tagChange(base, both)?.source, undefined)
-  assert.equal(tagChange(two, { ...one, resources: undefined })?.label, '−1 tag')
-  assert.equal(tagChange(two, base)?.label, '2 tags cleared')
-  assert.equal(tagChange(one, one), undefined)
+  assert.equal(statusChange(base, both, 'tags')?.source, undefined)
+  assert.equal(statusChange(two, { ...one, resources: undefined }, 'tags')?.label, '−1 tag')
+  assert.equal(statusChange(two, base, 'tags')?.label, '2 tags cleared')
+  assert.equal(statusChange(one, one, 'tags'), undefined)
 })
 
 test('A draw never inherits the credit change from an earlier action', () => {

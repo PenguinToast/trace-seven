@@ -103,6 +103,7 @@ const simple = event({ side })
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
   score: award, steal: award, mulligan: simple,
+  addToScore: event({ side, id: card, uid: token, from: opt(token), points: integer }),
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
   aside: event({ side, from: opt(oneOf('deck')) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
@@ -207,7 +208,7 @@ const view = shape({
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
-    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text,
+    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: text,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
