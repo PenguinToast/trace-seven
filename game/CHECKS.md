@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Fold opening hands · December 3, 2026
+
+Played 22 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. All 440 checks passed. Covered ordinary mulligans, the Heist lead and pin, a returned title drawn again, both players redrawing together, the Corp’s separate mandatory draw and custom sleeves. Opponents saw only backs. Checked the first frame after the decision panel closed and the new hand spread on short landscape screens.
+
+Checked interruption, reduced motion, completion, replay playback, seeking and rewinding. All 1,333 engine, UI, ruling, Heist and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Shred sabotage · December 2, 2026
 
 Played 30 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. All 600 checks passed. Covered every Chastushka split, short piles, five cards from R&D with Nga, a mandatory draw with Cacophony, and Time Bomb trashing itself separately. Ordinary trash effects kept their own animations.

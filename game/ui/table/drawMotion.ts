@@ -1,11 +1,13 @@
 import { spreadLayout } from './cardSpread.ts'
 import type { Draw } from './drawFeedback.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import type { Artwork } from '../cards/artwork.ts'
+import { settledCenter } from './glide.ts'
+import { afterBoardScroll, clearFlight, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { spec } from './presentation.ts'
 import './drawMotion.css'
 
-export function markHandArrivals(cards: ReadonlySet<string>) {
+export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false) {
   for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived]')) delete el.dataset.arrived
   if (!cards.size) return
   for (const el of document.querySelectorAll<HTMLElement>('.hand [data-uid]')) {
@@ -17,7 +19,7 @@ export function markHandArrivals(cards: ReadonlySet<string>) {
   // Make room at the landing site without moving the mat, an active
   // selection or a lesson target. Keep the first new card if some won't fit.
   const row = document.querySelector<HTMLElement>('.hand')
-  if (row && row.scrollWidth > row.clientWidth &&
+  if (!keepScroll && row && row.scrollWidth > row.clientWidth &&
       !row.querySelector('.picked, [data-guide], [data-hint], :focus-visible')) {
     const marked = [...row.querySelectorAll('[data-arrived]')]
     if (!marked.length) return
@@ -49,17 +51,18 @@ function deal(src: Point, via: Point, dst: Point, size: number, angle: number) {
   return { frames, path: `M${src.x} ${src.y} Q${cx} ${cy} ${dst.x} ${dst.y}` }
 }
 
-export function animateDraw(draw: Draw, delay = 0) {
+export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Point) {
   const table = document.querySelector<HTMLElement>('.table')!
-  return afterBoardScroll(table, () => fly(table, draw, delay))
+  return afterBoardScroll(table, () => fly(table, draw, art, delay, from))
 }
 
-function fly(table: HTMLElement, draw: Draw, wait: number) {
+function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Point) {
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const seat = table.querySelector('.pilot.' + draw.side)!
   const central = (name: string) => draw.side === 'corp'
     ? visibleBox(table.querySelector('[data-central="' + name + '"] .node svg')) : undefined
   const deck = central('rd') ?? visibleBox(seat.querySelector('[data-pile=deck]'))
+  const origin = from ?? (deck && point(deck))
   const count = central('hq') ?? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[data-pile=hand]'))
   const own = draw.cards.size > 0
   if (!own && !count) return
@@ -75,7 +78,11 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
   const hand = targets.find(t => t.box)?.box
   // Keep the preview on the mat even when the hand is scrolled away.
   const center = hand ? midY(hand) - 18 : midY(arena)
-  const preview = own && spread ? spreadLayout(arena, n, center) : undefined
+  let preview = own && spread ? spreadLayout(arena, n, center) : undefined
+  // In landscape the two seats can leave less than a card's height on
+  // the mat. Let the preview extend upward, clear of the action panel.
+  if (preview && preview.width < 54 && arena.top > 8)
+    preview = spreadLayout(new DOMRect(arena.x, 8, arena.width, arena.bottom - 8), n, center)
   const width = preview?.width ?? Math.min(own ? 150 : 68, (arena.width - 12) / n - 6, arena.height / 1.6)
   if (width < 38) return
   const y = Math.max(arena.top + width * .74, Math.min(arena.bottom - width * .74, center))
@@ -110,8 +117,8 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
   targets.forEach(({ face, el, box }, i) => {
     const stage = preview?.stages[i] ?? { x: midX(arena) + (i - (n - 1) / 2) * (width + 6), y }
     const end = box ?? count
-    const dst = end ? point(end) : stage
-    const src = deck ? point(deck) : { x: stage.x, y: arena.top + 12 }
+    const dst = el && box ? settledCenter(el, box) : end ? point(end) : stage
+    const src = origin ?? { x: stage.x, y: arena.top + 12 }
     const piece = document.createElement('div')
     const back = previousFace(draw.side)
     piece.append(back)
@@ -120,7 +127,7 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
       const { title, art } = spec(face)!
       const front = document.createElement('div')
       front.className = 'drawFront'
-      front.style.backgroundImage = 'url(' + art + ')'
+      front.style.backgroundImage = 'url(' + cardArt(art) + ')'
       piece.append(front)
       const edge = spread ? 113 : 130
       fx(back, [{ opacity: 1 }, { opacity: 1, transform: 'rotateY(-90deg)' }], 70, edge - 70)
@@ -138,7 +145,7 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
         fx(foil, [{ translate: '-95%' }, { opacity: .72, offset: .38 }, { translate: '95%', opacity: 0 }],
           185, edge + i * 18)
       }
-      if (el && box) fx(el.parentElement!, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
+      if (el) fx(el.parentElement!, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
     }
     const angle = el && box ? parseFloat(el.parentElement!.style.getPropertyValue('--angle')) : 0
     const size = el && box ? el.offsetWidth / width : .2
@@ -147,11 +154,11 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
       const via = own && !box ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
       via.y = Math.max(width * .8, via.y)
       const { path, frames } = deal(src, via, dst, size, angle)
-      if (deck) trace(svg, moves, path, wait, time)
+      if (origin) trace(svg, moves, path, wait, time)
       fx(piece, frames, time)
       return
     }
-    if (deck) trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
+    if (origin) trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
     const peak = place(stage, 1)
     fx(piece, [
       { transform: place(src, .2, -14), opacity: 0, easing: 'ease-out' },
@@ -162,9 +169,7 @@ function fly(table: HTMLElement, draw: Draw, wait: number) {
       { transform: place(dst, size, angle), opacity: 0 },
     ], time)
   })
-  for (const move of moves) move.id = 'boardMotion'
-  return clearOnInteraction(moves.at(-1)!, () => {
-    layer.remove()
-    for (const move of moves) move.cancel()
-  })
+  // A redraw shares Fold's screen coordinates. WebKit can deliver the
+  // prompt's final scroll event after we measured the settled hand.
+  return from ? clearFlight(layer, moves, table) : clearFlight(layer, moves)
 }

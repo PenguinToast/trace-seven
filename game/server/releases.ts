@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'shred-sabotage'
+const notesId = 'fold-opening-hand'
 const notes: ReleaseNotes = {
-  title: 'Sabotage, pile by pile',
+  title: 'A new opening hand',
   changes: [
-    'Watch cards fan out from HQ and R&D, split and fly to Archives. Each pile shows how many cards it lost.',
-    'Recent changes shows the split for each sabotage. As the Corp, open it to inspect the cards you lost.',
+    'When you take a mulligan, watch your cards fold back into the deck before your new hand spreads out.',
+    'In Heist, your lead and pinned card stay in place while the other three return to the stack.',
   ],
 }
 

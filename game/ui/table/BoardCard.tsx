@@ -1,6 +1,7 @@
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
+import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
@@ -67,7 +68,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const quote = rigDrop?.rigHosts?.find(h => h.uid === f.uid)
   const dragHint = canDrag && (runDrag ? 'Drag to a server to run'
     : host?.iceHosts ? 'Drag onto ice to install' : host?.rigHosts ? 'Drag onto a host to install' : undefined)
-  const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
+  const angle = i === undefined ? 0 : handAngle(i, our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || card?.side === 'runner'),
     unrezzed: !f.rezzed && !!art && card?.type !== 'agenda' && (f.facedown || !canRez) &&
