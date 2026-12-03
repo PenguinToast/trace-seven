@@ -24,7 +24,6 @@ jobs:
       - name: Run registry maintenance
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          TRACE7_BOOTSTRAP_DIGEST: ${{ vars.TRACE7_BOOTSTRAP_DIGEST }}
           TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
           TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
           TRACE7_RETENTION_OBSERVER_TOKEN: ${{ secrets.TRACE7_RETENTION_OBSERVER_TOKEN }}
