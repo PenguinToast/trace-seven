@@ -1,5 +1,5 @@
 import { districtArt, landscape } from './painting.ts'
-import './reflections.css'
+import * as styles from './reflections.module.css'
 
 // The foam and the boats are separate. This moves only the strips of
 // light already painted on a river, a wet street or a puddle.
@@ -9,7 +9,7 @@ function reflections({ width, height, box }: typeof landscape) {
       backgroundSize: 100 * width / w + '% ' + 100 * height / h + '%',
       backgroundPosition: 100 * x / (width - w) + '% ' + 100 * y / (height - h) + '%',
     }
-    return <div className="reflections" style={box(x, y, w, h)}>
+    return <div className={styles.reflections} style={box(x, y, w, h)}>
       <div style={sample} /><div style={sample} />
     </div>
   }

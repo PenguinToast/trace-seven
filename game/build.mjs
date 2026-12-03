@@ -1,14 +1,12 @@
 import { rulingChecks } from './rulingChecks.mjs'
-import { build } from 'esbuild-wasm'
+import { bundleBrowser } from './ui/bundle.ts'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { mediaEntries } from './server/mediaManifest.ts'
 import { mediaPaths } from './deploy/media-paths.mjs'
 import { rulesMedia } from './deploy/rules-media.mjs'
-import { browserPrintings, namedMediaUrls } from './browserPrintings.ts'
-import { advanceable, assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
+import { supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
-import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
@@ -90,59 +88,16 @@ console.log(
     missing.length +
     ' missing',
 )
-const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
 await writeFile('media-manifest.json', media)
-// Printed faces are rewritten in the browser's catalog at bundle time.
-const named = namedMediaUrls(entries)
-function namedMedia(path) {
-  if (!Object.hasOwn(named, path)) throw Error('Media URL outside the published manifest: ' + path)
-  return named[path]
-}
-await build({
-  entryPoints: ['main.tsx'],
-  bundle: true,
-  external: ['*.jpg', '*.webp', '*.ttf', '*.svg'],
-  outfile: 'public/game.js',
-  jsx: 'automatic',
-  format: 'esm',
-  platform: 'browser',
-  target: 'es2022',
-  minify: true,
-  define: {
-    'process.env.NODE_ENV': '"production"',
-    CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
-    MEDIA_URLS: JSON.stringify(named),
-  },
-  plugins: [
-    browserPrintings(entries),
-    {
-      name: 'catalog',
-      setup(b) {
-        b.onLoad({ filter: /\/registry\.ts$/ }, () => ({
-          contents: [
-            'export const supported=new Set(' + JSON.stringify([...supported]) + ')',
-            'export const assetTriggers=' + JSON.stringify(assetTriggers),
-            'export const advanceable=new Set(' + JSON.stringify([...advanceable]) + ')',
-            'export const icePreview=' + JSON.stringify(icePreview),
-            'export const breakerRates=' + JSON.stringify(breakerRates),
-          ].join('\n'),
-        }))
-      },
-    },
-  ],
-})
-
-const css = (await readFile('public/game.css', 'utf8')).replace(
-  /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
-)
+const { js, css, namedMedia } = await bundleBrowser(entries, { entryPoints: ['main.tsx'] })
+await writeFile('public/game.js', js)
 await writeFile('public/game.css', css)
 let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
   (_, path) => 'href="' + namedMedia(path) + '"')
 const webmanifest = JSON.parse(await readFile('public/trace-seven.webmanifest', 'utf8'))
 for (const icon of webmanifest.icons) icon.src = namedMedia(icon.src)
 await writeFile('public/site.webmanifest', JSON.stringify(webmanifest) + '\n')
-for (const extension of ['js', 'css']) {
-  const bundle = await readFile(`public/game.${extension}`)
+for (const [extension, bundle] of Object.entries({ js, css })) {
   const hash = createHash('sha256').update(bundle).digest()
   html = html.replace(`{{${extension}Hash}}`, hash.toString('hex'))
              .replace(`{{${extension}Integrity}}`, hash.toString('base64'))

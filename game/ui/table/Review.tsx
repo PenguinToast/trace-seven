@@ -14,7 +14,8 @@ import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
 // forward, restore a position and cancel flights from the abandoned one.
-type Selection = 'live' | 'final' | (ReplayFile & { index: number; segment: number; forward: boolean })
+export type Playback = ReplayFile & { index: number; segment: number; forward: boolean }
+type Selection = 'live' | 'final' | Playback
 
 function usePlayback(b: Brief, initial: Selection) {
   const [selection, select] = useState(initial)
@@ -203,7 +204,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
         : b.shared ? <Perspectives value={tape.perspective} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
         : <span title={b.heist ? 'Prep replays keep the Corp’s defenses hidden.' : 'Both players must agree to share other views'}><Glyph name="lock" /> {sideName(b.side)} view</span>}
-      {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}
+      {both && <button title="Flip board" aria-label="Flip board" onClick={() => { seek(index); flip(rival(near)) }}><Glyph name="swap" /></button>}
       {events}
     </div>
     {browse && <ReplayMoves moves={moves} index={index} seek={step} file={playback} close={() => showMoves(false)} />}

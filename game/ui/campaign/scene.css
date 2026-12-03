@@ -29,7 +29,7 @@
 @keyframes storyEntrance {
   from { opacity: 0; }
 }
-.firstBlink { opacity: 0; animation: tryLids 2.5s 1.2s linear; }
+.storyArt .firstBlink { opacity: 0; animation: tryLids 2.5s 1.2s linear; }
 @keyframes tryLids {
   0%, 11%, 42%, 50%, 71%, 81%, 100% { opacity: 0; }
   2%, 7%, 44%, 46%, 73%, 77% { opacity: 1; }

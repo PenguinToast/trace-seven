@@ -208,35 +208,6 @@
 .tools[hidden] {
   display: none;
 }
-@keyframes rain {
-  to {
-    transform: translate(-24px, 180px);
-  }
-}
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-@keyframes slide {
-  from {
-    opacity: 0.4;
-    translate: 7px;
-  }
-}
-@keyframes flip {
-  from {
-    opacity: 0.4;
-    transform: perspective(400px) rotateY(68deg);
-  }
-}
-.still *,
-.still *:after {
-  animation: none !important;
-  transition: none !important;
-}
-
 
 /* Stay mounted and steady through consecutive opponent decisions. */
 .task.opponentTask {

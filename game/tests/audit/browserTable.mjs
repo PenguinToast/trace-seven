@@ -1,22 +1,20 @@
-import { build, stop } from 'esbuild-wasm'
+import { stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
-import { cards } from '../../catalog.ts'
-import { browserPrintings, namedMediaUrls } from '../../browserPrintings.ts'
+import { bundleBrowser } from '../../ui/bundle.ts'
 import { heistArtPaths } from '../../heist/overdrive.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath } from '../../server/mediaManifest.ts'
-import { printedEmphasis } from '../../ui/cards/printedEmphasis.ts'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
-const prints = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json')).data
 const media = mediaEntries(await readFile('media-manifest.json', 'utf8'))
 const byFingerprint = new Map(media.map(entry => [mediaPath(entry), entry.path]))
-const named = namedMediaUrls(media)
-const js = await build({
+const { js, css } = await bundleBrowser(media, {
+  format: 'iife',
   stdin: {
     resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client'
       import { flushSync } from 'react-dom'
       import { CardPreview } from './ui/cards/cardPreview.tsx'
       import { Table } from './ui/table/Table.tsx'
+      import './ui/style.css'
       const root = createRoot(document.querySelector('main'))
       window.show = (view, match, revision = 0, lesson) => {
         window.moved = []
@@ -26,10 +24,6 @@ const js = await build({
           command={async (key, plan) => window.moved.push({key, plan})} /></>))
       }`
   },
-  loader: {'.css': 'empty'}, bundle: true, write: false, jsx: 'automatic', format: 'iife',
-  plugins: [browserPrintings(media)],
-  define: { 'process.env.NODE_ENV': '"production"', CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, prints)),
-    MEDIA_URLS: JSON.stringify(named) },
 })
 stop()
 export const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
@@ -46,6 +40,7 @@ export async function tablePage(width, height, motion = true) {
     const path = new URL(route.request().url()).pathname
     if (path === '/') return route.fulfill({ contentType: 'text/html', body:
       '<!doctype html><html class="' + (motion ? '' : 'still') + '"><link rel="stylesheet" href="/game.css"><main class="tablePage"></main></html>' })
+    if (path === '/game.css') return route.fulfill({ contentType: 'text/css', body: css })
     const logical = byFingerprint.get(path) ?? path
     if (heistArtPaths.has(logical)) {
       const bytes = (await import('../../server/systemArt.ts')).systemArt.get(logical)
@@ -54,7 +49,7 @@ export async function tablePage(width, height, motion = true) {
     return route.fulfill({ path: checkoutMediaPath(logical) })
   })
   await p.goto('http://localhost/')
-  await p.addScriptTag({content: js.outputFiles[0].text})
+  await p.addScriptTag({ content: js })
   const press = control => touch ? control.tap() : control.click()
   const sent = () => p.evaluate(() => window.moved)
   return { p, press, sent, touch, errors }

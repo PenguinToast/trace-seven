@@ -21,8 +21,6 @@
 .fundingLine { display: flex; gap: .45rem; }
 .fundingLine b { flex: none; }
 @keyframes fundingReveal { from { opacity: .55; transform: translateX(5px); } }
-.still .fundingSource, [data-seek] .fundingSource { animation: none; }
-.still .fundingMeter i, [data-seek] .fundingMeter i { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .fundingSource { animation: none; }
   .fundingMeter i { transition: none; }

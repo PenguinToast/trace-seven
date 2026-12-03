@@ -23,4 +23,3 @@
 .sceneMotion > * { position: absolute; }
 .sceneMotion:not([data-ready]) { visibility: hidden; }
 .sceneMotion:not([data-playing]) * { animation-play-state: paused !important; }
-.celFigures { inset: 0; width: 100%; height: 100%; }

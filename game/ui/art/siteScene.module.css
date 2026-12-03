@@ -10,11 +10,11 @@
   --y: 38%;
 }
 /* Keep the subject in frame when the caption makes a narrow card taller. */
-.siteScene:is([data-site=exchange], [data-site=lab], [data-site=evidence], [data-site=vault], [data-site=relay]) { --x: 78%; }
-.siteScene:is([data-site=switchyard], [data-site=sluice]) { --y: 49%; }
-.siteScene:is([data-site=headquarters], [data-site=homecoming]) { --x: 68%; --y: 42%; }
+.siteScene:is([data-site-art=exchange], [data-site-art=lab], [data-site-art=evidence], [data-site-art=vault], [data-site-art=relay]) { --x: 78%; }
+.siteScene:is([data-site-art=switchyard], [data-site-art=sluice]) { --y: 49%; }
+.siteScene:is([data-site-art=headquarters], [data-site-art=homecoming]) { --x: 68%; --y: 42%; }
 @container (max-aspect-ratio: 5/2) {
-  .siteScene[data-site=sluice] .sceneFit { --y: 4%; }
+  .siteScene[data-site-art=sluice] :global(.sceneFit) { --y: 4%; }
 }
 .sitePainting { display: block; width: 100%; height: 100%; }
 .siteRain { animation: siteRain .74s linear infinite; }
@@ -87,8 +87,8 @@
   39% { opacity: .85; transform: translate(-3px, -5px); }
   79% { opacity: .45; transform: translate(-5px, 1px); }
 }
-.siteRim { animation: siteRim 5.4s ease-in-out -1.7s infinite; }
-@keyframes siteRim {
+.sluiceGlint { animation: sluiceGlint 5.4s ease-in-out -1.7s infinite; }
+@keyframes sluiceGlint {
   0%, 100% { transform: translate(-23px, 23px); opacity: 0; }
   41% { transform: translate(0, 0); opacity: .92; }
   82%, 98% { transform: translate(31px, -8px); opacity: 0; }
@@ -108,7 +108,7 @@
 
 .siteBlink { animation: siteBlink 9.6s ease-in-out infinite; }
 .siteGlintOff { animation: siteGlintOff 9.6s ease-in-out infinite; }
-.siteScene[data-site=switchyard] :is(.siteBlink, .siteGlintOff) { animation-delay: -1.05s; }
+.siteScene[data-site-art=switchyard] :is(.siteBlink, .siteGlintOff) { animation-delay: -1.05s; }
 @keyframes siteBlink {
   0%, 19%, 21.6%, 62%, 64.9%, 100% { transform: translateY(-4.5px); }
   19.9%, 20.5%, 62.95%, 63.55% { transform: translateY(0); }

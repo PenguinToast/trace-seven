@@ -395,7 +395,12 @@ button[data-aimed] {
   border-radius: inherit;
   display: grid;
   place-items: center;
-  animation: flip calc(0.38s * var(--play-duration, 1));
+}
+:where(.face) > :is(.cardart, .cardback) {
+  animation: cardFlip calc(0.38s * var(--play-duration, 1));
+}
+@keyframes cardFlip {
+  from { opacity: .4; transform: perspective(400px) rotateY(68deg); }
 }
 .cardback {
   color: var(--ember);

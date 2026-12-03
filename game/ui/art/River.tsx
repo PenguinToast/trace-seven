@@ -3,7 +3,7 @@ import { cityArt } from './sources.ts'
 import { Projection } from './Projection.tsx'
 import { Wake } from './Wake.tsx'
 import { glow, traffic, water } from './cityArt.tsx'
-import './river.css'
+import * as styles from './river.module.css'
 
 // Lift only the painted silhouettes. The far shore, cables and wake are
 // separate so the water and rail stay still when the load passes in front.
@@ -26,13 +26,13 @@ function Crane({ dusk, art }: { dusk: boolean; art: string }) {
       </clipPath>
     </defs>
     <g clipPath={'url(#' + aperture + ')'}>
-      <g className={dusk ? 'riverSwing loaded' : 'riverSwing'}>
-        <g className="riverHoist">
+      <g className={styles.riverSwing} data-loaded={dusk || undefined}>
+        <g className={styles.riverHoist}>
           <path stroke={dusk ? '#221b2e' : '#251e1c'} strokeWidth={dusk ? 1 : 1.25}
             d={dusk ? 'M212 -60V169M214 -60V169M227 -60V169M229 -60V169' :
               'M167 -60V114M173 -60V113M175 -60V112M183 -60V113M187 -60V116'} />
           <use href={art} clipPath={'url(#' + load + ')'} />
-          {dusk ? <circle className="riverBeacon" cx="238" cy="191" r="1.2" fill="#ff9b5e" /> : <g className="riverChain">
+          {dusk ? <circle className={styles.riverBeacon} cx="238" cy="191" r="1.2" fill="#ff9b5e" /> : <g className={styles.riverChain}>
             <path stroke="#332621" strokeWidth="2.6" d="M177 156V191" />
             <path stroke="#ae6a35" strokeDasharray="1.5 2" d="M178 157V191" />
           </g>}
@@ -45,7 +45,7 @@ function Crane({ dusk, art }: { dusk: boolean; art: string }) {
 function Launch({ dusk, art }: { dusk: boolean; art: string }) {
   const hull = useId()
   const x = dusk ? 477 : 462, y = dusk ? 404 : 431
-  return <Wake boat="river" className="riverLaunch">
+  return <Wake boat="river" className={styles.riverLaunch}>
     <g transform={`rotate(${dusk ? -24 : -43}) translate(${-x} ${-y})`}>
       <clipPath id={hull}>
         <path d={dusk ? 'M467.5 399.5L471 400L473 399L484 403L486 405L485 409L480 409L470 404Z'
@@ -75,7 +75,7 @@ export function River({ dusk }: { dusk: boolean }) {
       {glow(620, 357, 31, 23, '#ffb054', 4.1)}
     </>}
     <Projection screen={dusk ? 'night' : 'day'} />
-    <svg className="riverScene" data-light={dusk ? 'dusk' : 'dawn'} viewBox="0 0 768 512" preserveAspectRatio="none">
+    <svg className={styles.riverScene} data-light={dusk ? 'dusk' : 'dawn'} viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
         <image id={painting} href={src.painting} width="768" height="512" />
         <filter id={soften}><feGaussianBlur stdDeviation="2.4" /></filter>

@@ -13,7 +13,6 @@ import { recommend } from '../../ai.ts'
 import { title } from '../shared.tsx'
 import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
-import type { LogReplay } from './matchLog.tsx'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusServer, followLesson, followPlay, reveal, runTarget } from './focus.ts'
@@ -24,7 +23,6 @@ export type TableProps = {
   viewingControls?: ReactNode
   navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls
-  logReplay?: LogReplay
   snap: Snapshot
   chapter?: Chapter
   opponentOnline?: boolean

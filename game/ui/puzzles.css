@@ -84,7 +84,10 @@
 }
 .puzzleAfter { flex-wrap: wrap; }
 .puzzleAfter .primary { flex-basis: 100%; font-size: 1.25rem; }
-.puzzleDesk.finished { margin-block: auto; gap: 17px; animation: slide .3s; overflow: auto; flex-shrink: 1; }
+.puzzleDesk.finished { margin-block: auto; gap: 17px; animation: puzzleFinish .3s; overflow: auto; flex-shrink: 1; }
+@keyframes puzzleFinish {
+  from { opacity: .4; translate: 7px; }
+}
 .puzzleResult { display: flex; align-items: center; justify-content: space-between; }
 .puzzleResult h2 { color: var(--c); margin: 0; }
 .puzzleNotes { display: grid; gap: 14px; }

@@ -1,8 +1,8 @@
 .riverScene { inset: 0; width: 100%; height: 100%; }
 .riverSwing { transform-origin: 177px 55px; animation: riverSwing 6.1s ease-in-out -.7s infinite; }
-.riverSwing.loaded { transform-origin: 220px 24px; animation-duration: 8.7s; }
+.riverSwing[data-loaded] { transform-origin: 220px 24px; animation-duration: 8.7s; }
 .riverHoist { --travel: 56px; animation: riverHoist 12s cubic-bezier(.32,0,.4,1) -3.4s infinite; }
-.riverSwing.loaded .riverHoist { --travel: 24px; animation-duration: 14s; }
+.riverSwing[data-loaded] .riverHoist { --travel: 24px; animation-duration: 14s; }
 .riverChain { transform-origin: 177px 156px; animation: riverSwing 2.2s ease-in-out -.5s infinite reverse; }
 .riverBeacon { animation: riverBeacon 2.4s ease-in-out -.3s infinite; }
 @keyframes riverBeacon { 0%, 42%, 100% { opacity: .2; } 15% { opacity: .95; } }

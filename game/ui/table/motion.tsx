@@ -30,6 +30,7 @@ import { holdGlides } from './glide.ts'
 // card rectangle across both steps so installs can fly from their actual seat.
 export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean) {
   const cardArt = useCardArt()
+  const table = useRef<HTMLDivElement>(null)
   const { view: v, brief: b } = snap
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
@@ -61,6 +62,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
   }, [rows, timeline])
   useLayoutEffect(() => {
+    if (!review) return
+    // A restored position can mount a whole hand and change every counter.
+    // Settle CSS once before measuring. Forward moves and hover stay on
+    // this timeline, so they still get their usual transitions.
+    for (const move of table.current!.getAnimations({ subtree: true })) {
+      if (move instanceof CSSAnimation || move instanceof CSSTransition) move.cancel()
+    }
     if (playback) return () => { stopPan(); stopBoardAnimations() }
   }, [timeline])
   function rememberPlay(a?: Action, trashInstalled?: string[], drop?: DOMRect) {
@@ -266,5 +274,5 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }, [v, timeline, stackCopies])
 
   useIceMotion(v, timeline)
-  return { timeline, rememberPlay, counters, plays, impact: damage.impact }
+  return { table, timeline, rememberPlay, counters, plays, impact: damage.impact }
 }

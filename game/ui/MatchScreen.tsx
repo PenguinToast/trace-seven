@@ -144,7 +144,6 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}
-        logReplay={playback && { views: playback.tape.views, index: playback.index }}
         command={review.active || (b.winner && !puzzle) ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import './atmosphere.css'
+import * as styles from './atmosphere.module.css'
 import { landscape } from './painting.ts'
 
 export const patch = landscape.box
@@ -15,7 +15,7 @@ export function lamp(
 ) {
   return (
     <div
-      className={'celLamp ' + light}
+      className={styles.celLamp} data-lamp={light}
       style={{
         ...patch(x - w / 2, y - h / 2, w, h),
         animationDuration: seconds + 's',
@@ -33,7 +33,7 @@ const drops = Array.from(
 ).join('')
 export function rain(x: number, y: number, w: number, h: number, seconds: number, angle: number) {
   return (
-    <div className="celRain" style={{ ...patch(x, y, w, h), transform: 'skewX(' + angle + 'deg)' }}>
+    <div className={styles.celRain} style={{ ...patch(x, y, w, h), transform: 'skewX(' + angle + 'deg)' }}>
       <div style={{ animationDuration: seconds + 's' }}>
         <svg viewBox="0 0 220 240" preserveAspectRatio="none" fill="none" stroke="#cdfafb" strokeWidth=".85">
           {[-120, 0, 120].map((y) => (
@@ -48,7 +48,7 @@ export function rain(x: number, y: number, w: number, h: number, seconds: number
 export function passing(x: number, y: number, dx: number, dy: number, seconds: number, delay: number) {
   return (
     <div
-      className="celHeadlight"
+      className={styles.celHeadlight}
       style={
         {
           ...patch(x - 4, y - 4, 8, 8),

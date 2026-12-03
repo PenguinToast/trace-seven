@@ -20,7 +20,6 @@ function Player({ frame, file }: Props) {
     shared: false, share: false, rematch: false,
   }
   const review = useFileReview(brief, file, back)
-  const { index } = review.playback!
   const snap: Snapshot = {
     brief, view: review.shown!, undo: false, perspective: tape.perspective,
     cardBacks: tape.cardBacks, spectator: { corp: '', runner: '' },
@@ -28,7 +27,7 @@ function Player({ frame, file }: Props) {
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [])
   useTableAudio(snap, review)
   return <Frame {...frame} title={title} back={back} shown={snap.view}>
-    <Table snap={snap} review={review} result={null} logReplay={{ views: tape.views, index }}
+    <Table snap={snap} review={review} result={null}
       navigation={{ render: (close, log) => <PlayNavigation
         {...{ frame, title, back, close, log }} side={snap.view.side} destination="Match history"
       /> }}

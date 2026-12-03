@@ -103,7 +103,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         {!intro && <div className="seatInfo">
           <SeatStats player={p} side={s} />
           <ExtraPiles side={s} controls={controls} />
-          <SeatChanges side={s} self={player} changes={changes} open={() => open('changes')} />
+          <SeatChanges side={s} hint={match.review ? undefined : player ? 'card' : 'identity'}
+            changes={changes} open={() => open('changes')} />
         </div>}
       </section>
     )

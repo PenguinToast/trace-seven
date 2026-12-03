@@ -3,7 +3,8 @@ import { cityArt } from './sources.ts'
 import { Projection } from './Projection.tsx'
 import { Wake } from './Wake.tsx'
 import { box, water } from './cityArt.tsx'
-import './floodplain.css'
+import * as styles from './floodplain.module.css'
+import * as city from './cityScene.module.css'
 
 // The background plate fills only the water occupied by the original ferry.
 // The near bank is a fixed matte. In particular the heron, mangroves and the
@@ -12,7 +13,7 @@ export function Floodplain() {
   const id = useId()
   const ref = (name: string) => 'url(#' + id + name + ')'
   return <>
-    <svg className="floodRiver" viewBox="0 0 768 512" preserveAspectRatio="none">
+    <svg className={styles.floodRiver} viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
         <image id={id} href={cityArt.floodplain.painting} width="768" height="512" />
         <radialGradient id={id + 'edge'}>
@@ -48,25 +49,25 @@ export function Floodplain() {
       ].map((d, i) => <g key={d}>
         <clipPath id={id + i}><path d={d} /></clipPath>
         <g clipPath={ref(String(i))}>
-          <use href={'#' + id} className="citySpill" style={{ animationDelay: -i * .49 + 's' }} />
+          <use href={'#' + id} className={styles.citySpill} style={{ animationDelay: -i * .49 + 's' }} />
         </g>
       </g>)}
       <g mask={ref('pool')}>
         <image href={cityArt.floodplain.empty} width="768" height="512" />
       </g>
       <g clipPath={ref('channel')}>
-        <Wake boat="foil" className="foilCrossing" clip={ref('water')}>
+        <Wake boat="foil" className={styles.foilCrossing} clip={ref('water')}>
           <ellipse cx="420" cy="343" rx="136" ry="12" transform="rotate(6 420 343)" fill={ref('shadow')} />
-          <g className="foilLift" data-waterline="">
+          <g className={styles.foilLift} data-waterline="">
             <use href={'#' + id} clipPath={ref('boat')} />
           </g>
         </Wake>
       </g>
     </svg>
     <Projection screen="dam" />
-    <div className="cityMist" style={box(172, 158, 426, 73)} />
+    <div className={city.cityMist} style={box(172, 158, 426, 73)} />
     {water(153, 353, 105, 114)}
     {water(363, 207, 80, 55)}
-    <div className="citySteam" style={box(169, 154, 33, 64)} />
+    <div className={city.citySteam} style={box(169, 154, 33, 64)} />
   </>
 }

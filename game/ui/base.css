@@ -1,3 +1,10 @@
+.still *,
+.still *::before,
+.still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 @font-face {
   font-family: cond;
   src: url(/barlowcondensed-BarlowCondensed-SemiBold.ttf);

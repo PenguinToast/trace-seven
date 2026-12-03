@@ -14,7 +14,6 @@
   min-height: 0;
   background: #081929;
 }
-.cityMap .cityScene { --x: 38%; --y: 50%; }
 .cityMap::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(#0616289e, transparent 14%, transparent 88%, #07152342);
@@ -22,11 +21,6 @@
 .cityMap .sceneBase { filter: saturate(.88) brightness(.92); }
 .cityBeacon { fill: none; stroke: #ffe3a5; stroke-width: 1.6; stroke-dasharray: 4 8; opacity: .9; }
 .cityBeacon circle + circle { stroke-width: 1; opacity: .65; stroke-dasharray: 1 6; }
-.cityLit {
-  position: absolute; inset: 0;
-  background: var(--scene-art) var(--x) var(--y) / cover;
-  filter: saturate(1.07);
-}
 .citySky {
   display: flex; align-items: baseline; justify-content: space-between; padding: 13px 16px;
   color: #fff; text-shadow: 0 1px 4px #071523; font: 1rem cond;

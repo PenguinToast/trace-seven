@@ -10,17 +10,17 @@ import type { District } from '../../heist/routes.ts'
 import { SceneFrame } from './SceneFrame.tsx'
 import { districtArt } from './painting.ts'
 import { cityArt } from './sources.ts'
-import './cityScene.css'
+import * as styles from './cityScene.module.css'
 
 // The crossing sits behind the reader, between the roof and the far shore.
 function Launch({ dusk }: { dusk: boolean }) {
   const hull = useId()
-  return <div className="cityCrossing" style={box(dusk ? 199 : 260, dusk ? 302 : 285, dusk ? 450 : 373, 36)}>
+  return <div className={styles.cityCrossing} style={box(dusk ? 199 : 260, dusk ? 302 : 285, dusk ? 450 : 373, 36)}>
     <svg viewBox="0 0 400 36" preserveAspectRatio="none">
       <clipPath id={hull}>
         <path d="M25 66L44 66V58H55V60L63 59V50L72 49V45H77V48L87 47L96 50L90 54V66H103L105 61H117L120 65L136 69L133 77L33 76Z" />
       </clipPath>
-      <Wake boat="harbor" className="harborPass">
+      <Wake boat="harbor" className={styles.harborPass}>
         <path d="M3 21H40L35 23H8ZM11 24H30V25H13Z" fill="#302238" opacity=".39" />
         <g transform="scale(.36 .42) translate(-22 -27)">
           <image clipPath={'url(#' + hull + ')'} x="-954" y="-464" width="1536" height="1024"
@@ -37,19 +37,19 @@ function Launch({ dusk }: { dusk: boolean }) {
 // then the glass. Confine the bright part to the perspective of each screen.
 function Terminal({ dusk }: { dusk: boolean }) {
   const id = useId()
-  return <svg className="cityTerminal" viewBox="0 0 768 512" preserveAspectRatio="none">
+  return <svg className={styles.cityTerminal} viewBox="0 0 768 512" preserveAspectRatio="none">
     <clipPath id={id}>
       <path d={dusk ? 'M277 362L327 367L313 398L263 394Z' : 'M326 378L361 378L345 410L311 410Z'} />
     </clipPath>
-    <path className="cityLink" pathLength="100" fill="none" stroke="#ffe49a" strokeWidth=".95"
+    <path className={styles.cityLink} pathLength="100" fill="none" stroke="#ffe49a" strokeWidth=".95"
       d={dusk ? 'M294 431Q338 439 327 402' : 'M258 324Q234 360 279 371Q299 377 307 403'} />
     <g clipPath={'url(#' + id + ')'}>
       <g transform={dusk ? 'matrix(.96 .08 -.45 1 277 361)' : 'matrix(.8 0 -.47 1 326 377)'}>
-        <g className="cityGlassSweep" fill={dusk ? '#ff9893' : '#ffd178'}>
+        <g className={styles.cityGlassSweep} fill={dusk ? '#ff9893' : '#ffd178'}>
           <rect width="58" height="16" opacity=".15" />
           <path d="M0 16H55V17H0Z" opacity=".63" />
         </g>
-        <path className="cityKeystroke" stroke="#ffdb94" strokeWidth="1.3" d="M3 5H18M3 8H30M3 11H10M3 14H18" />
+        <path className={styles.cityKeystroke} stroke="#ffdb94" strokeWidth="1.3" d="M3 5H18M3 8H30M3 11H10M3 14H18" />
       </g>
     </g>
   </svg>
@@ -67,7 +67,7 @@ function Safehouse({ dusk }: { dusk: boolean }) {
     <Rooftop dusk />
     <Terminal dusk />
     {glow(294, 387, 79, 58, '#e64532', 4.2)}
-    <div className="citySteam" style={box(91, 325, 33, 67)} />
+    <div className={styles.citySteam} style={box(91, 325, 33, 67)} />
   </> : <>
     <Clouds scene="dawn" />
     {traffic('M119 164 Q285 185 385 194', '#ffe2ae', 8.7, 11)}
@@ -88,8 +88,8 @@ function Beanstalk() {
     <Clouds scene="beanstalk" />
     {traffic('M373 7 C253 6 256 49 367 46', '#fff6c6', 6.2, 9)}
     {glow(437, 15, 70, 62, '#ffb445', 4.3)}
-    <div className="cityLift" style={box(384.6, 88, 0, 224)}><i /></div>
-    <svg className="skyCabin" viewBox="0 0 768 512" preserveAspectRatio="none">
+    <div className={styles.cityLift} style={box(384.6, 88, 0, 224)}><i /></div>
+    <svg className={styles.skyCabin} viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
         <linearGradient id={id + 'fade'}>
           <stop offset=".6" stopColor="white" stopOpacity="0" />
@@ -110,12 +110,12 @@ function Beanstalk() {
         </linearGradient>
       </defs>
       <image href={cityArt.beanstalk.empty} width="768" height="512" mask={'url(#' + id + 'sky)'} />
-      <g className="observationLift">
+      <g className={styles.observationLift}>
         <g clipPath={'url(#' + id + 'car)'}>
           <image href={cityArt.beanstalk.painting} width="768" height="512" />
         </g>
         <g clipPath={'url(#' + id + 'glass)'}>
-          <path className="cityGlint" d="M495 96H563L485 334H417Z" fill={'url(#' + id + 'sun)'} />
+          <path className={styles.cityGlint} d="M495 96H563L485 334H417Z" fill={'url(#' + id + 'sun)'} />
         </g>
       </g>
     </svg>
@@ -127,9 +127,9 @@ export function CityScene({ district, attempt, light }: { district: District | '
   const Scene = { safehouse: Safehouse, river: River, underway: Underway, beanstalk: Beanstalk, floodplain: Floodplain }[district]
   const phase = dusk ? 'dusk' : 'dawn'
   const art = district === 'safehouse' || district === 'river' ? cityArt[`${district}-${phase}`] : cityArt[district]
-  return <div className="cityScene">
+  return <div className={styles.cityScene}>
     <SceneFrame src={art.painting} size={districtArt} stretch={district !== 'safehouse'}
-      backlight={light && <div className="cityLit" style={{ maskImage: light }} />}>
+      backlight={light && <div className={styles.cityLit} style={{ maskImage: light }} />}>
       <Scene dusk={dusk} />
     </SceneFrame>
   </div>
