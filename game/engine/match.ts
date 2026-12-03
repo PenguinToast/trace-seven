@@ -911,7 +911,11 @@ export class Match implements Game {
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return lost
     const audience = source && this.sourceAudience(source)
-    const origin = source && { id: source.id, title: title(source), audience }
+    // Capture the installed copy before prevention can move it.
+    const origin = source && {
+      id: source.id, title: title(source), audience,
+      slot: source.zone === 'installed' ? source.uid : undefined,
+    }
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
     this.flags[key] = n

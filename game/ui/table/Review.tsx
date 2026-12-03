@@ -108,8 +108,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
     // finish. Ignore decorative loops and bound the wait for interrupted
     // effects. Pause and manual navigation never wait for an animation.
     const deadline = performance.now() + duration(1700) + 260
-    // Damage uses CSS for the cards lost from the grip. Leave time to
-    // see where they land and read the source before clearing the cue.
+    // Leave time to read the damage source and losses after the cards land.
     const views = playback?.tape.views
     const hit = playback?.forward && views && boardEvents(views[index - 1], views[index]).some(e => e.kind === 'damage')
     const hold = hit ? duration(1100) + 550 / speed : 1150 / speed

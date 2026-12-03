@@ -3,7 +3,7 @@ import type { Piece } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
-type Origin = { id: string; title: string; audience?: Side | 'omni' }
+type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
 // Keep a rolling window and every entry from the latest decision. Events
 // and their prose share a seat-local ordinal so a private entry leaves
@@ -122,6 +122,7 @@ export class Transcript {
         : {}
       history.push(text, {
         kind: 'damage', type, amount, ...attribution, lethal: !!fatal,
+        ...(attribution.source && origin?.slot && { sourceUid: origin.slot }),
         ...(formula && attribution.source && { formula }),
         lost: viewer === 'runner' || viewer === 'omni' ? losses : publicLosses,
       })

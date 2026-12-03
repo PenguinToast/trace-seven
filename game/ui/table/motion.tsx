@@ -8,6 +8,7 @@ import { PlayMotion } from './playMotion.ts'
 import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
+import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markDrawn } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
 import { animateTrash } from './trashFlight.ts'
@@ -124,7 +125,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         stopArc.current = () => cancelAnimationFrame(id)
       }
       if (hits.length) {
-        damage.show(playback?.index ?? b.revision, hits, p, v, positions.current)
+        damage.show(playback?.index ?? b.revision, hits)
         // The last card lost to damage wasn't a play. Don't flash it.
         plays.clear()
         flight.current = undefined
@@ -208,7 +209,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
     }))
     const movements: Animation[] = []
-    if (draw) stopPileFlight.current = animateDraw(draw)
+    if (hits.length && !v.winner) stopPileFlight.current = animateDamage(hits, p, v, positions.current, cardArt)
+    else if (draw) stopPileFlight.current = animateDraw(draw)
     else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current, cardArt)
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
