@@ -1,7 +1,8 @@
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
-import { sitePainting } from '../art/sources.ts'
+import { SiteScene } from '../art/SiteScene.tsx'
+import { StoryPainting } from '../campaign/scene.tsx'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { ended, jobNames, raid, type Collection } from '../../heist/model.ts'
@@ -21,7 +22,7 @@ import { TableTalk } from './tableTalk.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
-import { boundaryHeading, chapterArt } from './boundaryArt.ts'
+import { boundaryHeading, chapterShot } from './boundaryArt.ts'
 import './matchResult.css'
 
 // A flatline or concession in a side job can end the entire heist. Keep
@@ -29,13 +30,11 @@ import './matchResult.css'
 function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
-  const url = chapter ? chapterArt(chapter)
-    : sitePainting(site?.job ?? 'headquarters')
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
   const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
   return <div className="resultScene">
     <div className="resultFrame">
-      <img src={url} data-location={h?.job} alt="" />
+      {chapter ? <StoryPainting shot={chapterShot(chapter)} /> : <SiteScene job={site?.job ?? 'headquarters'} />}
       <div className="resultStamp">
         <small>{detail}</small>
         <strong>{location}</strong>

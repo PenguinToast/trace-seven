@@ -19,7 +19,6 @@ const local = {
   removed: '[data-pile=removed]',
   other: '[data-pile=other]',
   score: '.track',
-  badPub: '.seatStat[data-stat=badPub]',
   purge: '.seatChanges',
 }
 const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
@@ -39,7 +38,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   const seat = { runner: mat.querySelector('.pilot.runner'), corp: mat.querySelector('.pilot.corp') }
   // The agenda flight has its own arrival pulse. Avoid a competing
   // outline on the same score row and point meter.
-  const award = targets.findLast(t => t.award)?.award
+  const awards = targets.filter(t => t.award)
   if (targets.some(t => t.target === 'turn'))
     for (const el of mat.querySelectorAll('.divider > small')) active.get(el)?.cancel()
   let memory: BoardChange['memory']
@@ -52,7 +51,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
       memory = change.memory
       continue
     }
-    if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
+    if (awards.some(a => (target === 'score' && side === a.side) || (uid && uid === a.award!.uid))) continue
     if (target === 'card' && uid) {
       if (change.rootPower || change.strength) cardEffects.set(uid, change)
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
@@ -73,7 +72,8 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
       for (const el of seat[side]?.querySelectorAll('.money > *') ?? []) active.get(el)?.cancel()
     }
     for (const d of deltas) {
-      if (d.kind === 'tags') add(seat[side], '.seatStat[data-stat=tags]', d.amount > 0 ? '#ff9991' : '#72f3cc')
+      if (d.kind === 'tags' || d.kind === 'badPub')
+        add(seat[side], '.seatStat[data-stat=' + d.kind + ']', d.amount > 0 ? '#ff9991' : '#72f3cc')
       else if (d.kind === 'storedCredits') {
         // Installed cards have their own circuit. Resolving events can
         // pay from the ribbon even while the pool stays unchanged.

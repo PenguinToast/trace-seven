@@ -201,7 +201,7 @@ export class Resources {
       // can have one visible title and still represent several cards.
       const origin = singleCard(source)
       const identity = publicIdentity(origin)
-      const slot = kind === 'tags' ? origin?.slot : sourceUid
+      const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {
         side, kind, amount,
         source: causeLabel(source, viewer),

@@ -71,7 +71,7 @@ function list(parts: LogPart[], text: string) {
 // Restrict links to known card slots. E.g. "End the run." is an instruction,
 // and a capitalized verb like "Shred" may also be a card name.
 const object =
-  /^((?:Corp|Runner) (?:plays|uses|scores|steals|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ)?$/
+  /^((?:Corp|Runner) (?:plays|uses|scores|steals|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
 const subject =
   /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
 const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])
@@ -102,7 +102,7 @@ function segment(parts: LogPart[], text: string) {
 
 function classify(line: string, parts: LogPart[]): LogEvent['kind'] {
   if (/^(Corp|Runner) (wins|concedes)\b/.test(line)) return 'result'
-  if (/^(Corp|Runner) (scores|steals|forfeits) /.test(line)) return 'score'
+  if (/^(Corp|Runner) (scores |steals |forfeits |adds .+ to the score area\b)/.test(line)) return 'score'
   if (/^Runner suffers /.test(line)) return 'damage'
   if (/^(Access |Successful run |Run |Runner (runs |jacks out|redirects the run))/.test(line)) return 'run'
   if (/^Encounter | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'

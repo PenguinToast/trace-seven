@@ -83,7 +83,7 @@ export const assetCards: Record<string, Definition> = {
   roughneck_repair_squad: {
     abilities: ability('Gain 6 and remove bad publicity', 3, function* (g, p) {
       g.gain(C, 6)
-      if (g.corp.badPub && (yield* g.yes(C, 'Remove 1 bad publicity?', p))) g.corp.badPub--
+      if (g.corp.badPub && (yield* g.yes(C, 'Remove 1 bad publicity?', p))) yield* g.badPublicity(-1)
     }),
   },
   csr_campaign: { ...atStart(orderAs('optionalCorpDraw', mayDraw)), orderText: { turnStart: 'You may draw 1 card.' } },

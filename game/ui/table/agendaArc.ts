@@ -1,10 +1,11 @@
 import { type Artwork } from '../cards/artwork.ts'
-import type { View } from '../../types.ts'
+import type { BoardEvent, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
-import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardFlash, clearFlight, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { departureBox } from './pileAnchor.ts'
 import './agendaArc.css'
 
 // The face starts edge-on. Effects leaving it use its revealed position.
@@ -26,9 +27,53 @@ function destination(table: Element, award: Award) {
   if (box && track) return { box, track, row: thumb && row, result }
 }
 
-export function animateAgenda(award: Award, previous: View, positions: Map<string, DOMRect>, cardArt: Artwork, advance?: string) {
+type Play = Extract<BoardEvent, { kind: 'play' }>
+
+// Read the filled pips so negative totals and changes to the victory
+// threshold can't light points outside the visible part of the track.
+function pointLights(track: Element, before: number, delay = 0) {
+  const pips = [...track.querySelectorAll(':scope > span > i')]
+  const changed = pips.filter((pip, i) => pip.classList.contains('point') !== (i < before))
+  const loss = changed.length > 0 && !changed[0].classList.contains('point')
+  if (loss) changed.reverse()
+  return changed.map((pip, i) => pip.animate([
+    { opacity: .55 }, { opacity: 1, background: loss ? '#ff947d' : '#fffade', scale: '1 1.6', offset: .25 }, {},
+  ], { duration: duration(165), delay: duration(delay + Math.min(i, 4) * 34), easing: 'ease-out' }))
+}
+
+// Forfeits, delayed points and a score behind a damage receipt all
+// change the same track, without a flying card to time the lights to.
+export function animatePointChange(table: Element, side: View['side'], before: number) {
+  if (document.documentElement.classList.contains('still')) return
+  const track = table.querySelector('.pilot.' + side + ' .track')
+  if (!track || !visibleBox(track)) return
+  const moves = pointLights(track, before)
+  if (moves.length) return clearFlight([], moves, track)
+}
+
+// Stagger arrivals within one beat. Only the last arrival on each track
+// lights the change in the total. All entries stay in Recent changes.
+export function animateAgendas(awards: Award[], previous: View, events: BoardEvent[], positions: Map<string, DOMRect>,
+  cardArt: Artwork, advance?: string) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
+  const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  const limit = table.querySelector('dialog[open], .ending') ? 1 : mat.width < 366 ? 2 : 3
+  const group = awards.slice(-limit)
+  const stops = group.map((award, index) => {
+    const play = award.uid && events.find((e): e is Play => e.kind === 'play' && e.uid === award.uid)
+    const last = index === group.findLastIndex(a => a.side === award.side)
+    return animateAgenda(table, mat, award, previous, positions, cardArt, {
+      index, count: group.length, last, play: play || undefined, advance: award === awards.at(-1) ? advance : undefined,
+    })
+  })
+  return () => stops.forEach(stop => stop?.())
+}
+
+function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: View, positions: Map<string, DOMRect>,
+  cardArt: Artwork, { index, count, last, play, advance }: {
+    index: number; count: number; last: boolean; play?: Play; advance?: string
+  }) {
   const choice = table.querySelector('dialog[open] .choiceAward[data-agenda="' + CSS.escape(award.uid ?? award.id) + '"] img')
   if (choice) {
     const flip = choice.animate([
@@ -41,14 +86,14 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   const dest = destination(table, award)
   if (!dest) return
   const site = previous.servers.find(s => s.id === award.from)
-  const installed = site?.root.find(f => f.uid === award.uid)
+  const rig = previous.rig.find(f => f.uid === award.uid)
+  const installed = rig ?? site?.root.find(f => f.uid === award.uid)
   const server = site && table.querySelector('[data-site="' + CSS.escape(site.id) + '"]')
-  const mat = table.querySelector('.arena')!.getBoundingClientRect()
   const prior = installed && positions.get(installed.uid)
   // A remote can vanish on scoring. Central steals start at the server,
   // never at an individual card in the Corp's hand or deck.
-  const origin = prior && midX(prior) >= mat.left && midX(prior) <= mat.right &&
-    midY(prior) >= mat.top && midY(prior) <= mat.bottom ? prior :
+  const playBox = play && departureBox(table, previous.side, play, positions, mat)
+  const origin = playBox ?? (prior && visibleBox(table.querySelector('.arena'), prior)) ??
     visibleBox(server?.querySelector('.roots')) ?? visibleBox(server?.querySelector('.sitename'))
   const start = origin ?? mat
 
@@ -56,9 +101,25 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   layer.className = 'agendaArc ' + award.side
   layer.dataset.side = award.side
   layer.dataset.agenda = award.uid ?? award.id
+  if (!dest.result) {
+    const cell = Math.floor((mat.width - 12) / count) - 14
+    const preferred = count > 1 ? 146 : Math.max(116, Math.min(172, innerHeight * .19))
+    // On a short landscape mat, leave room for the title by cropping the
+    // art vertically. Shrinking a portrait card would break names mid-word.
+    const compact = mat.height < 205
+    const width = Math.min(cell, compact ? 142 : Math.min(mat.height * .56, preferred))
+    layer.style.setProperty('--size', Math.max(78, width) + 'px')
+    if (compact) {
+      layer.classList.add('arcCompact')
+      layer.style.setProperty('--height', Math.max(74, mat.height * .76) + 'px')
+    }
+  }
   layer.setAttribute('aria-hidden', 'true')
   const svg = document.createElementNS(svgNS, 'svg')
-  const back = previousFace('corp', installed, cardArt)
+  const owner = cards[award.id].side
+  const played = play?.zone === 'hand' && previous.side === owner ? previous[owner].hand :
+    play?.zone === 'discard' ? previous[owner].discard : undefined
+  const back = previousFace(owner, installed ?? played?.find(f => f.uid === award.uid), cardArt)
   back.classList.add('arcBack')
   const front = document.createElement('div')
   front.className = 'arcCard'
@@ -82,8 +143,13 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   const x = midX(start), y = midY(start)
   const tx = midX(dest.box), ty = midY(dest.box)
   const clamp = (x: number, margin: number, bound: number) => Math.max(margin, Math.min(x, bound - margin))
-  let hx = clamp(x + Math.sign(tx - x) * Math.min(70, Math.abs(tx - x) / 4), width * .58, innerWidth)
-  let hy = clamp(y + 8, height * .55, innerHeight)
+  const toward = x + Math.sign(tx - x) * Math.min(70, Math.abs(tx - x) / 4)
+  let hx = mat.left + clamp(toward - mat.left, width * .58, mat.width)
+  let hy = mat.top + clamp(y + 8 - mat.top, height * .55, mat.height)
+  if (count > 1) {
+    hx = midX(mat) + (index - (count - 1) / 2) * (width + 14)
+    hy = midY(mat)
+  }
   const result = dest.result?.closest('.panel')?.getBoundingClientRect()
   if (result) {
     // Stage the reveal beside the outcome where space permits.
@@ -128,34 +194,27 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   trace(svg, moves, `M${tx} ${ty}m-4 -6l-8 -12 m17 11l8 -14 M${tx} ${ty}m-4 6l-7 13 m15 -12l9 14`, 470, 155)
 
   const hue = getComputedStyle(layer).getPropertyValue('--c').trim()
-  const chips = [...dest.track.querySelectorAll('.point')].slice(Math.max(0, previous[award.side].points))
-  chips.forEach((chip, i) => fx(chip, [
-    { opacity: .55 }, { opacity: 1, background: '#fffade', scale: '1 1.6', offset: .25 }, {},
-  ], 165, 480 + Math.min(i, 4) * 34))
+  if (last) {
+    moves.push(...pointLights(dest.track, previous[award.side].points, 480))
+    moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480, peak: .23, easing: 'ease-out' }))
+  }
   if (dest.row) fx(dest.row, [
     { opacity: dest.result ? 1 : .55 }, { opacity: 1, borderColor: hue, offset: .24 }, {},
   ], 300, 450)
-  moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480, peak: .23, easing: 'ease-out' }))
   const total = installed?.counters?.advancement
-  let hold = 0
-  if (advance && total && prior && origin === prior) {
-    // Briefly finish the counter at its old slot. The new score and
-    // all controls are already live. The pause never scales past 164 ms.
-    hold = Math.min(164, duration(108))
-    for (const move of moves) {
-      const effect = move.effect!
-      effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + hold })
-    }
-    const tally = arcTally(advance, total)
+  // Briefly finish the counter at its old slot. Controls are already live.
+  const tally = advance && total && prior && origin === prior ? arcTally(advance, total) : undefined
+  const hold = Math.max(duration(index * 58), tally ? Math.min(164, duration(108)) : 0)
+  if (hold) for (const move of moves) {
+    const effect = move.effect!
+    effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + hold })
+  }
+  if (tally) {
     Object.assign(tally.style, { left: x + 'px', top: y + 'px',
       width: size * width + 'px', height: size * height + 'px' })
     layer.append(tally)
     moves.unshift(tally.animate([{ opacity: 1 }, { opacity: 1, offset: .78 }, { opacity: 0 }], hold + 25))
   }
   agendaOrigins.set(layer, { x: hx, y: hy, delay: 165 + hold / duration(1) })
-  for (const move of moves) move.id = 'boardMotion'
-  return clearOnInteraction(moves.at(-1)!, () => {
-    layer.remove()
-    for (const move of moves) if (move.playState === 'running') move.cancel()
-  }, dest.row || dest.track)
+  return clearFlight(layer, moves, dest.row || dest.track)
 }

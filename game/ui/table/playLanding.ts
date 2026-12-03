@@ -56,7 +56,8 @@ function fly(
   }
 }
 
-export function landCards(table: Element, side: Side, zone: 'discard' | 'removed', origins: Start[], cardArt: Artwork, hurry = false) {
+export function landCards(table: Element, side: Side, zone: 'discard' | 'removed', origins: Start[], cardArt: Artwork,
+  { hurry = false, delay = 0 } = {}) {
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const end = pileDestination(table, side, arena, zone)
   const removed = zone === 'removed'
@@ -68,25 +69,37 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
   layer.append(svg)
   table.append(layer)
   const moves: Animation[] = []
-  const shown = new Set<string>()
-  for (const { box, face } of origins) {
-    if (!box || shown.size >= 3) continue
-    const slot = box.x + ',' + box.y
-    if (shown.has(slot)) continue
-    shown.add(slot)
-    fly(layer, svg, moves, box, face, side, end, removed, cardArt)
+  const shown = origins.filter((item): item is Required<Start> => !!item.box).slice(0, 3)
+  // The innermost operation resolves first. Keep that face on top,
+  // offsetting its callers just enough to show the stack behind it.
+  for (let i = shown.length - 1; i >= 0; i--) {
+    const { box, face } = shown[i]
+    const overlap = shown.slice(0, i).filter(item => item.box.x === box.x && item.box.y === box.y).length
+    const dx = overlap * Math.min(23, box.width * .31) * (midX(box) > innerWidth / 2 ? -1 : 1)
+    const start = overlap ? new DOMRect(box.x + dx, box.y - overlap * 5, box.width, box.height) : box
+    fly(layer, svg, moves, start, face, side, end, removed, cardArt)
   }
-  const arrival = shown.size ? (removed ? 325 : 282) : 0
+  const arrival = shown.length ? (removed ? 325 : 282) : 0
   if (end.el) {
     const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
     moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
   }
-  const badge = pileCaption(layer, end, removed ? extraPiles.removed.title : discardName(side))
-  const delay = end.el ? arrival : 0
+  const title = removed ? extraPiles.removed.title : discardName(side)
+  const badge = pileCaption(layer, end, origins.length > 1 ? title + ' ×' + origins.length : title)
+  const labelStart = end.el ? arrival : 0
   moves.push(badge.animate([
     { opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, offset: .13 },
     { opacity: 1, offset: .73 }, { opacity: 0 },
-  ], { delay: duration(delay), duration: duration(arrival + 470 - delay) }))
+  ], { delay: duration(labelStart), duration: duration(arrival + 470 - labelStart) }))
+  // Give the hit or score the first beat, then move the operation. The
+  // same input that cancels a flight also cancels the pending landing.
+  if (delay) {
+    for (const move of moves) {
+      const effect = move.effect!
+      effect.updateTiming({ delay: effect.getTiming().delay! + duration(delay) })
+    }
+    moves.unshift(layer.animate([{ opacity: 0 }, { opacity: 0 }], duration(delay)))
+  }
   for (const move of moves) {
     move.id = 'boardMotion'
     if (hurry) move.playbackRate = 1.8

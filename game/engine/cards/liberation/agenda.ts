@@ -171,7 +171,7 @@ export const agendaCards: Record<string, Definition> = {
         true,
         p,
       )
-      if (t) g.move(t, 'scored')
+      if (t) g.addToScore(t)
     },
   },
   stoke_the_embers: {

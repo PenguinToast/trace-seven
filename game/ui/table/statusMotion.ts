@@ -1,14 +1,14 @@
 import { duration } from '../animationSpeed.ts'
 import { identityName } from '../cards/names.ts'
-import type { tagChange } from './changeSummary.ts'
+import type { statusChange } from './changeSummary.ts'
 import { boardFlash, midX, midY } from './motionElements.ts'
-import './tagMotion.css'
+import './statusMotion.css'
 
 type Anchor = { el: Element; box: DOMRect }
-type Change = NonNullable<ReturnType<typeof tagChange>>
+type Change = NonNullable<ReturnType<typeof statusChange>>
 
 // The train of sparks follows the same curve, a few frames behind.
-function trajectory(target: DOMRect, clearing: boolean, from?: DOMRect) {
+function trajectory(target: DOMRect, clearing: boolean, from: DOMRect | undefined, rotation: number) {
   const x = midX(target), y = midY(target)
   const dx = clearing ? (x > innerWidth - 48 ? -25 : 25) : from ? midX(from) - x : 0
   const dy = clearing ? -Math.min(62, y - 16) : from ? midY(from) - y : 0
@@ -19,18 +19,19 @@ function trajectory(target: DOMRect, clearing: boolean, from?: DOMRect) {
     const scale = clearing ? 1 - u * .8 : 1.3 - u * .65
     return {
       opacity: Math.min(1, t * 7, (1 - t) * 5),
-      transform: `translate(${dx * f}px, ${dy * f - lift * Math.sin(Math.PI * u)}px) scale(${scale}) rotate(${u * 90}deg)`,
+      transform: `translate(${dx * f}px, ${dy * f - lift * Math.sin(Math.PI * u)}px) scale(${scale}) rotate(${u * rotation}deg)`,
     }
   })
 }
 
-export function animateTags({ layer, moves }: { layer: HTMLElement; moves: Animation[] },
-  change: Change, target: Anchor, from?: Anchor) {
+export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Animation[] },
+  kind: 'tags' | 'badPub', change: Change, target: Anchor, from?: Anchor) {
   const clearing = change.amount < 0
-  const color = clearing ? '#72f3cc' : '#ff7892'
+  const color = clearing ? '#72f3cc' : kind === 'tags' ? '#ff7892' : '#ffc266'
+  layer.dataset.stat = kind
   const seat = target.el.closest('.pilot')!
   const space = seat.getBoundingClientRect().right - target.box.right
-  layer.style.setProperty('--tag-color', color)
+  layer.style.setProperty('--status-color', color)
   const x = midX(target.box), y = midY(target.box)
   function part(name: string) {
     const el = document.createElement('div')
@@ -46,22 +47,22 @@ export function animateTags({ layer, moves }: { layer: HTMLElement; moves: Anima
     return move
   }
 
-  // Fly from the exact public copy or form the reticle in place. On
-  // removal the reticle lifts off the count, even when other tags remain.
+  // Fly from the exact public copy or form in place. The crosshair can
+  // turn a quarter turn. Keep the warning triangle upright throughout.
   if (from && !change.source?.identity)
     moves.push(boardFlash(from.el, { color, style: 'rim', ms: 342, peak: .17 }))
-  const route = trajectory(target.box, clearing, from?.box)
+  const route = trajectory(target.box, clearing, from?.box, kind === 'tags' ? 90 : 0)
   const travel = clearing ? 315 : from ? 395 : 220
   if (from || clearing) for (let n = 1; n <= 6; n++) {
-    const spark = part('tagSpark')
+    const spark = part('statusSpark')
     spark.style.width = spark.style.height = (5 - .5 * n) + 'px'
     fx(spark, route, travel, n * 12)
   }
-  const reticle = part('tagReticle')
+  const reticle = part('statusIcon')
   reticle.append(target.el.querySelector('svg')!.cloneNode(true))
   fx(reticle, route, travel)
 
-  const lock = part('tagLock')
+  const lock = part('statusLock')
   lock.style.width = target.box.width + 6 + 'px'
   lock.style.height = target.box.height + 4 + 'px'
   for (let i = 0; i < 4; i++) lock.append(document.createElement('i'))
@@ -70,7 +71,7 @@ export function animateTags({ layer, moves }: { layer: HTMLElement; moves: Anima
     { opacity: 0, scale: 1.95 }, { opacity: 1, scale: .97, offset: .25 },
     { opacity: 1, scale: 1.05, offset: .7 }, { opacity: 0, scale: 1.1 },
   ], clearing ? 300 : 460, at)
-  const halo = fx(part('tagHalo'), [
+  const halo = fx(part('statusHalo'), [
     { opacity: 0, scale: .25 }, { opacity: .95, scale: .62, offset: .18 }, { opacity: 0, scale: 1.8 },
   ], 398, at + 35)
 
@@ -78,7 +79,7 @@ export function animateTags({ layer, moves }: { layer: HTMLElement; moves: Anima
   // a pile, a click or the first server with a second copy of the text.
   const delay = clearing ? 48 : travel - 10
   if (space > 60 && !seat.querySelector('.extraPiles')) {
-    const badge = part('tagResult')
+    const badge = part('statusResult')
     if (change.source) {
       const name = document.createElement('span')
       name.textContent = change.source.identity ? identityName(change.source.source) : change.source.source
@@ -97,7 +98,7 @@ export function animateTags({ layer, moves }: { layer: HTMLElement; moves: Anima
     }
     badge.remove()
   }
-  const line = seat.querySelector('.changeLine:has(.changeDelta[data-kind=tags])')
+  const line = seat.querySelector('.changeLine:has(.changeDelta[data-kind=' + kind + '])')
   if (!line) return clearing ? halo : brackets
   const pulse = boardFlash(line, { color, delay, ms: 640, peak: .18 })
   moves.push(pulse)

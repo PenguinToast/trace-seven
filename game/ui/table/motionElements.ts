@@ -10,6 +10,14 @@ export const midY = (r: DOMRect) => r.top + r.height / 2
 
 export { cardSurface as flightTile } from '../cards/cardArt.ts'
 
+// A flight or a rez can replace the generic CSS entrance. Leave all
+// other effects on the surface alone, including live hover transitions.
+export function cancelCardFlip(art: Element, pendingOnly = false) {
+  for (const move of art.getAnimations())
+    if (move instanceof CSSAnimation && move.animationName === 'cardFlip' && (!pendingOnly || move.pending))
+      move.cancel()
+}
+
 export function hostedSelector(uid: string) {
   return '.hostTab[data-hosting~="' + CSS.escape(uid) + '"]'
 }

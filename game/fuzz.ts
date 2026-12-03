@@ -131,7 +131,7 @@ function sample(v: View): Action {
 // Audit against the canonical board so credits on a resolving event
 // aren't counted twice as both stored and available during a run.
 type Balance = Record<ResourceChange['kind'], number>
-const receipts: Balance = { credits: 0, tags: 0, runCredits: 0, storedCredits: 0 }
+const receipts: Balance = { credits: 0, tags: 0, badPub: 0, runCredits: 0, storedCredits: 0 }
 const kinds = Object.keys(receipts) as (keyof Balance)[]
 function balance(g: Match, side: Side): Balance {
   const pl = g[side]
@@ -139,7 +139,7 @@ function balance(g: Match, side: Side): Balance {
   for (const zone of [g.installed(side), pl.scored, pl.other])
     for (const p of zone) storedCredits += p.counters.credit || 0
   return {
-    credits: pl.credits, tags: pl.tags, storedCredits,
+    credits: pl.credits, tags: pl.tags, badPub: pl.badPub, storedCredits,
     runCredits: side === 'runner' ? g.run?.credits ?? 0 : 0,
   }
 }

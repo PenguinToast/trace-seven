@@ -74,7 +74,7 @@ export const resourceCards: Record<string, Definition> = {
     },
     on: {
       beforeScore: function* (g, p) {
-        g.move(p, 'scored', C)
+        g.addToScore(p, C)
         p.marks.noForfeit = 1
       },
       score: function* (g, p) {

@@ -22,6 +22,7 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'sabotage': return { cue: 'trash' }
     case 'resolve': return e.destination === 'removed' ? { cue: 'remove' } : undefined
     case 'forfeit': return { cue: 'remove' }
+    case 'addToScore': return { cue: e.points < 0 ? 'counter' : 'score' }
     case 'mulligan': return { cue: 'shuffle' }
     case 'reveal': return { cue: 'access' }
     case 'psi': return { cue: e.corp === e.runner ? 'traceEvade' : 'traceHit' }

@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { InstallEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, boardFlash, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, cancelCardFlip, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { pileDestination } from './pileAnchor.ts'
 import './installMotion.css'
 
@@ -23,7 +23,7 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
   if (!art) return
   // The install replaces the ordinary new-card flip. The button and
   // its actions remain live even while the illustration is in transit.
-  for (const a of art.getAnimations()) a.cancel()
+  cancelCardFlip(art)
   return afterBoardScroll(card, () => {
     const end = visibleBox(flightTile(card))
     if (!end || art.parentElement !== card) return

@@ -368,6 +368,8 @@ export type PlayEvent =
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
+  // Adding a card directly does not trigger scoring or stealing abilities.
+  | { kind: 'addToScore'; side: Side; id: string; uid: string; from?: string; points: number }
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan'; side: Side }
   | RevealEvent
@@ -383,7 +385,7 @@ export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | Sabotag
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
 export type ResourceChange = {
   side: Side
-  kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
+  kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags' | 'badPub'
   amount: number
   source: string
   // Printed card ID only when this viewer is told the single source's name.
@@ -391,7 +393,7 @@ export type ResourceChange = {
   // Only published for a single, public identity. Do not infer a source
   // from a translated label or a combined payment.
   identity?: string
-  // Public installed copy responsible for a payout, withdrawal or tag change.
+  // Public installed copy responsible for a payout, withdrawal or status change.
   sourceUid?: string
   bank?: string
   reason?: 'paid' | 'expired'

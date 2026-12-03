@@ -3,7 +3,7 @@ import test from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
-import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { seatSummary, statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -23,6 +23,68 @@ function recording(perspective: Tape['perspective']): Tape {
   }
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('Word on the Street offsets a score without becoming a second scored agenda in either replay', async () => {
+  const g = fixture(true)
+  start(g)
+  const word = install(g, 'word_on_the_street')
+  const office = agenda(g, 'offworld_office')
+  const before = g.frame()
+  exercise(g.score(office))
+  assert.equal(g.flags.score, 1)
+  assert.equal(g.flags.scoredPoints, 2)
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
+    const [a, b] = tape.views
+    const { rows } = summarizeChanges(a, b)
+    assert.equal(b.corp.points - a.corp.points, 1)
+    const { visible } = seatSummary([{ step: 1, turn: b.turn, mode: 'replay', rows }], 'corp')
+    assert.deepEqual(visible.map(r => [r.award?.kind, r.award?.id, r.award?.points]), [
+      ['addToScore', word.id, -1], ['score', office.id, 2],
+    ])
+    assert.equal(rows.flatMap(r => r.deltas).find(d => d.sourceId === office.id)?.amount, 7)
+  }
+})
+
+test('A negative score from R&D publishes the chosen card without counting it as a steal', async () => {
+  const g = fixture(true)
+  start(g)
+  const trap = add(g, 'nightmare_archive', 'deck')
+  const before = g.project('runner')
+  assert.ok(!JSON.stringify(before).includes(trap.id))
+  exercise(g.access(trap), () => 0)
+  g.check()
+  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
+  const [a, b] = tape.views
+  const awards = summarizeChanges(a, b).rows.flatMap(row => row.award ?? [])
+  assert.deepEqual(awards.map(e => [e.kind, e.side, e.from, e.id, e.uid, e.points]), [
+    ['addToScore', 'runner', 'rd', trap.id, b.runner.scored[0].uid, -1],
+  ])
+  assert.equal(b.runner.points, -1)
+  assert.ok(!g.flags.steal)
+})
+
+test('Nihilo Agent gives and clears both statuses with one public source, including in replay', async () => {
+  for (const clear of [false, true]) {
+    const g = fixture(true)
+    start(g)
+    const agent = live(g, 'nihilo_agent')
+    if (clear) g.corp.badPub = g.runner.tags = 1
+    const before = g.frame()
+    exercise(g.emit(clear ? 'turnStart' : 'turnEnd'))
+    for (const seat of ['runner', 'corp'] as const) {
+      const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
+      const [a, b] = tape.views
+      for (const kind of ['tags', 'badPub'] as const) {
+        const change = statusChange(a, b, kind)
+        assert.equal(change?.amount, clear ? -1 : 1)
+        assert.equal(change?.source?.sourceId, agent.id)
+        assert.equal(change?.source?.sourceUid, agent.uid)
+        assert.equal(statusChange(a, { ...b, resources: undefined }, kind)?.source, undefined)
+      }
+    }
+  }
+})
 
 test('A Running Hot replay separates the action cost from three new clicks, even for the Corp', async () => {
   const g = fixture(true)

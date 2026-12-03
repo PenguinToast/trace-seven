@@ -5,14 +5,15 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'run-credit-pass'
+const notesId = 'follow-the-play'
 const notes: ReleaseNotes = {
-  title: 'Follow the credits',
+  title: 'Follow the play',
   changes: [
-    'A mint ticket tracks the Runner’s temporary credits. Follow the trail from bad publicity and see how many credits were spent or expired.',
-    'When cards like Daily Casts and Rezeki pay out together, their trails meet at one total beside your credit pool.',
-    'Watch assets and upgrades power down, strength changes roll into place, and hosted programs signal from their attachment tabs.',
-    'When both players draw, each hand gets its own deal. Draws after scoring, damage or a final payout follow the first effect.',
+    'Follow the card that stopped a run or fired another piece of ice’s subroutine. Watch ice and upgrades move between servers.',
+    'See what each card added to your score, even when one costs you points. Jump to gains and losses under Replay → Moves → Points.',
+    'Track bad publicity from its source to the Corp’s warning triangle. A mint ticket shows which run credits you spent and which expired.',
+    'Simultaneous payouts meet at one total. Chained operations land together, and each player gets a separate deal when both draw.',
+    'Heist openings highlight the servers you need. Campaign and Heist finales return to the animated scene.',
   ],
 }
 

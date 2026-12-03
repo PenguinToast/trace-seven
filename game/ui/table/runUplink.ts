@@ -1,7 +1,7 @@
 import type { RunStart, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, boardSource, midX, midY, visibleBox } from './motionElements.ts'
-import { runLight, runnerBox, serverFrame } from './runLight.ts'
+import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
+import { runCard, runLight, runnerBox, serverFrame } from './runLight.ts'
 import { animateDetour } from './runDetour.ts'
 
 // In a direct run the event arrives at the ribbon as the signal leaves it.
@@ -12,11 +12,8 @@ export function relayBox(table: Element, uid?: string) {
 }
 
 function origin(table: Element, start: RunStart) {
-  const card = start.sourceUid && boardSource(table, start.sourceUid)
-  if (card) {
-    const box = visibleBox(card.querySelector('.avatar')) ?? visibleBox(card)
-    if (box) return box
-  }
+  const card = runCard(table, start.sourceUid)
+  if (card) return card.box
   // The exact installed copy takes precedence. Events and cards that
   // left play or scrolled offscreen can launch from the ribbon instead.
   const relay = relayBox(table, start.sourceUid)

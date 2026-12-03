@@ -1,11 +1,23 @@
 import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
-import { clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
+import { boardSource, clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
 import { runRoute } from './runRoute.ts'
 
 export function runnerBox(table: Element) {
   const runner = table.querySelector('.pilot.runner :is(.ident, .introSeat)')
   return visibleBox(runner?.querySelector('.avatar')) ?? visibleBox(runner)
+}
+
+// Both ends of a run can belong to a specific card, even an identity.
+// Use its portrait where it fits, otherwise the exposed button or tab.
+export function runCard(table: Element, uid?: string) {
+  const card = uid && boardSource(table, uid)
+  if (!card) return
+  const portrait = card.querySelector('.avatar')
+  const face = visibleBox(portrait)
+  if (portrait && face) return { element: portrait, box: face }
+  const box = visibleBox(card)
+  if (box) return { element: card, box }
 }
 
 // An offer to rez can move a server. Opening access on a phone can

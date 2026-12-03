@@ -61,7 +61,7 @@ function resourceRows(previous: View | undefined, current: View) {
     // An old recording or a reconnect can skip receipts. Show only the
     // unaccounted-for difference, never attribute it to the last action.
     for (const side of sides) {
-      for (const kind of ['credits', 'tags'] as const) {
+      for (const kind of ['credits', side === 'corp' ? 'badPub' : 'tags'] as const) {
         const change = (current[side][kind] ?? 0) - (previous[side][kind] ?? 0)
         const recorded = receipts.reduce((sum, r) => sum + (r.side === side && r.kind === kind ? r.amount : 0), 0)
         if (change !== recorded) missing.push({ side, kind, amount: change - recorded, source: 'Balance change' })
@@ -172,13 +172,15 @@ function signedTags(amount: number) {
 
 // A reconnect can include several decisions but just the last receipt.
 // Point at a card only when it accounts for the entire change.
-export function tagChange(previous: View, current: View) {
-  const remaining = current.runner.tags ?? 0
-  const amount = remaining - (previous.runner.tags ?? 0)
+export function statusChange(previous: View, current: View, kind: 'tags' | 'badPub') {
+  const side = kind === 'badPub' ? 'corp' : 'runner'
+  const remaining = current[side][kind] ?? 0
+  const amount = remaining - (previous[side][kind] ?? 0)
   if (!amount) return
-  const tags = current.resources?.filter(d => d.kind === 'tags' && d.side === 'runner')
-  const source = tags?.length === 1 && tags[0].amount === amount && tags[0].sourceId ? tags[0] : undefined
-  const label = remaining ? signedTags(amount) : amount === -1 ? 'Last tag cleared' : -amount + ' tags cleared'
+  const changes = current.resources?.filter(d => d.kind === kind && d.side === side)
+  const source = changes?.length === 1 && changes[0].amount === amount && changes[0].sourceId ? changes[0] : undefined
+  const label = kind === 'badPub' ? remaining ? signedResource({ kind, amount }) : 'Bad publicity cleared'
+    : remaining ? signedTags(amount) : amount === -1 ? 'Last tag cleared' : -amount + ' tags cleared'
   return { amount, label, source }
 }
 
@@ -221,9 +223,10 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   return { rows, targets }
 }
 
-export function signedResource({ kind, amount, bank, reason }: ResourceChange, compact = false) {
+export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChange, 'kind' | 'amount' | 'bank' | 'reason'>, compact = false) {
   if (kind === 'tags') return signedTags(amount)
   const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
+  if (kind === 'badPub') return value + ' bad publicity'
   const unit = compact ? '₡' : Math.abs(amount) === 1 ? ' credit' : ' credits'
   if (reason === 'expired') return Math.abs(amount) + unit + ' expired'
   if (reason === 'paid' && !compact) return value + unit + ' from ' +
@@ -275,11 +278,13 @@ export function paymentTally(rows: ChangeRow[]) {
   return tally
 }
 
-// A payment can span several accounts before taking or removing a tag.
+export const isStatus = (d: ResourceChange) => d.kind === 'tags' || d.kind === 'badPub'
+
+// A payment can span several accounts before changing a status.
 export function compactDeltas(deltas: ResourceChange[]) {
   if (deltas.length <= 2) return deltas
-  const tag = deltas.findIndex(d => d.kind === 'tags')
-  return [deltas[0], deltas[Math.max(tag, 1)]]
+  const status = deltas.findIndex(isStatus)
+  return [deltas[0], deltas[Math.max(status, 1)]]
 }
 
 export function describeChange(row: ChangeRow) {
@@ -309,7 +314,11 @@ export function seatSummary(history: ChangeStep[], side: Side) {
     return { batch, rows, visible: [income, names], extra: 0 }
   }
   const named = rows.filter(r => !r.inferred)
-  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
+  // Two awards can offset each other. Show the individual values together
+  // so a payout doesn't conceal why the total changed by only one point.
+  const awards = named.filter(r => r.award)
+  const primary = (awards.length > 1 ? awards.at(-2) : undefined) ?? named.find(r => r.deltas.some(isStatus)) ??
+    named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.bypass || r.award) && r !== primary)
     ?? named.findLast(r => r.outcome && r !== primary)
     ?? named.findLast(r => r.revealed && r !== primary)

@@ -2,7 +2,7 @@ import type { RootPower } from './boardChanges.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { counterIcon } from '../cards/CardTokens.tsx'
-import { previousFace } from './motionElements.ts'
+import { cancelCardFlip, previousFace } from './motionElements.ts'
 import { showBlackout } from './cardBlackout.ts'
 import './rootPower.css'
 
@@ -74,8 +74,7 @@ export function showRootPower(card: Element, { from, viewer }: RootPower, cardAr
   const front = card.querySelector(':scope > :is(.cardart, .cardback)')
   if (!front) return
   // The Runner's newly mounted image can already have a generic flip.
-  for (const move of front.getAnimations())
-    if (move instanceof CSSAnimation && move.animationName === 'cardFlip') move.cancel()
+  cancelCardFlip(front)
   if (from.rezzed) return showBlackout(card, front, from, cardArt, 'root')
 
   const layer = document.createElement('span')

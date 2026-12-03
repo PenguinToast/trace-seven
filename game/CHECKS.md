@@ -1,5 +1,32 @@
 # Trace Seven · Beta test results
 
+## From the first table to Pass · December 3, 2026
+
+Reviewed the animation history back to the original game (`653cbc9`) through `8128035`. The references below locate the earlier designs. The browser runs focus on the interactions changed in this pass. They use both seats, simulated screen sizes and muted audio. This was a review by interaction, with representative cards played through each changed path.
+
+| Earlier designs | What carries across the game |
+| --- | --- |
+| Damage, balances, status, speed and Last change (`a363979`, `3d91b72`, `768d364`, `b041d13`) | Tags and bad publicity use their respective symbols and a shared trail from an identified source. Nihilo Agent can change both at once. Luana Campos returns hosted publicity on leaving play. Separate counter and balance changes stay distinct. Shockline keeps the stage during damage while point changes light on the track. |
+| Arc, scored cards, Circuit and rapid advances (`5dd62c0`, `20aa498`, `df583b9`, `fe72df5`) | Direct additions carry a public origin and their own value without firing a score or steal. Grouped awards share one arrival pulse per side. Delayed points and forfeits light the affected pips in order. Choices, results and very short mats use smaller presentations. Replays index gains and losses. |
+| Scan, Deal, Spread, Fragment, played cards and Removed (`a83b0f2`, `0376405`, `b8b0896`, `86e1eca`, `232a245`) | Public Corp access notices and forward replay share Scan. Private R&D stays private. Chained operations land in a counted stack for each destination, including after damage. Played art stays inside the mat. Draws, Sever and other intervening effects still get their own beat. |
+| Pulse, Signal, Slide, Build, Tracer, remote layouts and hosting (`cb87851`, `1ce452c`, `e88b392`, `623b8be`, `b2a0d95`, `5607553`) | Single ice and root relocations share Orbit’s visible slots without implying a swap. A move within one server keeps the short glide. A hosted strip can change rig size. Surviving cards keep their old position and size through that transition. Regrouping duplicates no longer flips them again. |
+| Uplink, Trace, Cascade, MARK, Shift and identity feedback (`96de6ee`, `8787e93`, `623b8be`, `0394783`, `161307c`, `897b998`) | Public upgrades, assets and identities can explain a stop. The run marker stays at the attacked server during an encounter elsewhere. Nested subroutines name the contributing ice. Shared portrait and marker effects fire once. A change of target, a redirect, a bypass and a change of active player keep distinct cues. |
+| Choices, trace bids, payment, prevention and order (`1633da3`, `7bd6c6e`, `085d24b`, `5278676`, `b791a2d`, `b8b3879`) | Retained the existing boundaries. A targeting preview is reversible. A trace, payment or prevention result requires a recorded outcome. A choice can interrupt a flight immediately. A persistent choice link can survive the animation. |
+| Lessons, match boundaries, Spotlight and scenery (`9e22b16`, `3136996`, `5d6a369`, `410d3b1`, `933f6f0`, `97060d2`) | Opening lights use visible mission targets, including later jobs. Audit’s optional project and Evidence’s suggested targets stay neutral. Crosscut results use the shared painting layers and the played location. The chapter’s scripted blink stays in its dialogue scene. Lessons and puzzles retain their own entrances. |
+| Replay, idle work and recent motion (`01510e0`, `f499e41`, `e50424c`, `8128035`) | Forward play uses live effects. A seek, rewind or perspective switch restores a position. Reduced motion keeps the recorded values. The pile, counter, click, strength and payment cases in the following sections still own their specific animations. |
+
+### Browser checks
+
+- **Runs and subroutines** · 626 Chromium and WebKit positions. Checked Anoetic Void, Manegarm, B-1001, The Red Room, LEO, prevented stops, Diviner damage and Konjin encountering ice elsewhere. Mycoweb firing Tithe or Whitespace names that ice. Unleash lights the installed copy, Nanisivik Grid can light Archives, and ZATO avoids a second pulse on the departing card.
+- **Access and plays** · 608 checks across 19 transitions. Covered repeated HQ accesses, hidden R&D and Ganked!, public remote and Archives notices, Sudden Commandment into another copy and Hedge Fund, faceup and facedown origins, a suspended Sprint, and damage before the operation lands.
+- **Board movement** · 748 checks of moves, swaps and hosting, 100 more for stacks, 27 lesson runs and 24 hosting scenarios. Reproduced jumps of 157 and 300 pixels on server changes and a 26-pixel shift on a phone when a hosted strip changed the rig. Checked both seats, scrolling and rapid interruption after the fixes.
+- **Scores and status** · 736 checks across 23 transitions. Both browsers, both seats, five live sizes from 320×568 and 568×320 through tablet to desktop, plus forward replay, seek and reduced motion. Covered Kingmaking, Regenesis, Backroom Machinations, Myōshu, Nightmare Archive, Word on the Street with Offworld Office, Jeitinho, Project Vacheron, forfeits, damage and simultaneous status changes. When Sudden Commandment plays Backroom Machinations or Myōshu, the second card adds points while Sudden Commandment itself lands in Archives. Checked the individual values, total and keyboard cancellation.
+- **Openings and results** · 132 checks using projected target lists on the table and result fixtures. All ten chapter paintings, Heist headquarters, an early raid flatline, an ordinary result, narrow portrait and landscape, and reduced motion. Only visible server anchors receive beams.
+
+### Engine and replay checks
+
+All 1,752 tests passed. TypeScript, 473 campaign clips and the production build passed. The 1,200-game simulation covered 217,009 decisions, 60 replay checks and 611 observed cards. All 420 bad publicity changes reconciled with the Corp balance. Added replay round trips for simultaneous awards, the negative R&D addition and both of Nihilo Agent’s status changes.
+
 ## Pass and shared table animations · December 3, 2026
 
 Reviewed the table animations by the game event or visible change they represent. The browser checks below use engine positions for the affected families. They are not an exhaustive playthrough of every card.

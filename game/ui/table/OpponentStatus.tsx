@@ -24,11 +24,14 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
   const resolving = v.reaction?.source
+  const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
+  const accessLabel = scanning && access.total && access.total > 1
+    ? 'Access ' + access.index + '/' + access.total + ' · ' : 'Accessing '
   const activity = v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
     : v.reaction?.ordering ? 'Choosing which ability resolves next'
     : resolving ? 'Resolving ' + reactionName(resolving)
     : card
-    ? (v.phase === 'access' ? 'Accessing ' : 'Access effect · ') + card.title
+    ? (v.phase === 'access' ? accessLabel : 'Access effect · ') + card.title
     : waitingOnRun(v) ?? (turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
     : turn ? 'After the last click'
     : v.phase === 'mulligan' ? 'Keep or redraw'
@@ -38,7 +41,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const detail = paused || (offline ? 'Offline · Seat reserved' : [server, activity].filter(Boolean).join(' · '))
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">
-      <span className="statusLight" aria-hidden="true">
+      <span className="statusLight" aria-hidden="true" data-access-notice={scanning && !watching && !paused && !offline || undefined}>
         {paused || offline ? (
           <Glyph name="pause" />
         ) : (
@@ -51,7 +54,9 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
       </span>
       <div>
         <strong>{heading}</strong>
-        {(!watching || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>}
+        {(!watching || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
+          {name && !paused && !offline && decision + ' · '}{detail}
+        </span>}
       </div>
     </div>
   )

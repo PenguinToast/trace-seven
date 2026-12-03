@@ -8,6 +8,7 @@ import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal, richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
+import { agendaPoints, isAward } from './agendaFeedback.ts'
 import type { ReplayFile } from './replayFile.ts'
 import { ReplayDownloads } from './replayExport.tsx'
 
@@ -29,7 +30,7 @@ function moveLabel(before: View, view: View, actor: Side, recorded: string) {
   if (hit?.kind === 'damage') {
     return [hit.source && cards[hit.source]?.title, hit.amount + ' ' + hit.type + ' damage'].filter(Boolean).join(' · ')
   }
-  const award = events.find(e => e.kind === 'score' || e.kind === 'steal')
+  const award = events.findLast(isAward)
   const event = (award && eventCaption(view, award)) || newEvents(before, view)[0]
   // Don't attribute the next turn's mandatory draw to the previous seat.
   if (event && !parseTurnHeader(event)) return capitalize(event)
@@ -44,9 +45,9 @@ export function replayMoves(tape: Tape, puzzle: boolean) {
     const label = actor ? moveLabel(before, view, actor, recorded) : puzzle ? 'Starting position' : 'Opening deal'
     const turn = (before ?? view).turn
     const group = puzzle ? 'Puzzle' : !turn ? 'Setup' : 'Turn ' + turn
-    const score = before && (['corp', 'runner'] as const).find(s => view[s].points > before[s].points)
-    const gain = score && view[score].points - before[score].points
-    return { index, group, actor, label, score, gain }
+    const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
+    const change = score ? view[score].points - before[score].points : 0
+    return { index, group, actor, label, score, change }
   })
 }
 
@@ -83,7 +84,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
           </Select>
         ) : <span>{group}</span>}
         {moves.some(m => m.score) && (
-          <button aria-pressed={points} title="Show agenda points gained across all turns"
+          <button aria-pressed={points} title="Show agenda point changes across all turns"
             onClick={() => showPoints(!points)}>
             <Glyph name="points" /> Points
           </button>
@@ -97,8 +98,8 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
               {m.actor && <small className={m.actor}>{points && groups.length > 1 && m.group + ' · '}{sideName(m.actor)}</small>}
               {richText(m.label)}
             </span>
-            {m.score && <small className={m.score} aria-label={sideName(m.score) + ' gains ' + m.gain + ' points'}>
-              +{m.gain} <Glyph name="points" />
+            {m.score && <small className={m.score} aria-label={sideName(m.score) + ' ' + agendaPoints(m.change)}>
+              {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />
             </small>}
           </button>)}
       </div>
