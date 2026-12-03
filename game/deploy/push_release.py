@@ -9,10 +9,6 @@ import ssl
 import time
 from urllib.parse import urlsplit
 
-from bundle_image import BundleError
-from media_store import PRIVATE, Store
-from ready_record import finish, prepare
-
 NAMESPACE = "/api/v1/namespaces/trace7"
 TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
 INTENT = NAMESPACE + "/configmaps/trace7-release-intent"
@@ -129,6 +125,10 @@ def release_client():
 
 
 def deploy(*, confirm_ready=False):
+    # The dashboard checkout imports the Kubernetes helpers above without the release tools.
+    from media_store import PRIVATE, Store
+    from ready_record import finish, prepare
+
     run = run_number(os.environ["GITHUB_RUN_NUMBER"])
     digest = os.environ["RELEASE_DIGEST"]
     image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
@@ -160,6 +160,8 @@ def deploy(*, confirm_ready=False):
 
 
 if __name__ == "__main__":
+    from bundle_image import BundleError
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-ready", action="store_true",
                         help="Verify the live rollout and finalize its private recovery record.")
