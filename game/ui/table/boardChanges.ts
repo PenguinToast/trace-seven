@@ -5,7 +5,7 @@ import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
+import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles } from './piles.ts'
@@ -32,6 +32,8 @@ export type BoardChange = {
   award?: Award
   drawn?: Face[]
   counters?: CounterDelta[]
+  purge?: VirusRemoval[]
+  swept?: boolean
   advanceFrom?: Advancement['source']
 }
 
@@ -112,6 +114,7 @@ function counterLabel({ kind, amount }: CounterDelta) {
 
 function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
   const old = locations(previous)
+  const purged = changes.some(c => c.purge?.length) ? changes.flatMap(c => c.purge ?? []) : undefined
   function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, label }
     // A hosted card can highlight its host, but its counters aren't the host's.
@@ -172,7 +175,12 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (moved || details.length || subsChanged || counters.length) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
       const name = title(face) || (site && !moved ? hidden + ' · ' + site.label : hidden)
-      const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, counters)
+      // Keep individual losses in history. The sweep replaces only the
+      // virus animation, so a simultaneous derez or other change still flashes.
+      const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
+      const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
+      const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount
         card.compactLabel = site.label + ' · ' + signed(amount) + (Math.abs(amount) === 1 ? ' counter' : ' counters')
@@ -293,7 +301,9 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
       }
       case 'shuffle': pulse('deck', eventCaption(current, event)); break
-      case 'purge': pulse('purge', eventCaption(current, event)); break
+      case 'purge':
+        changes.push({ side: event.side, target: 'purge', label: eventCaption(current, event), purge: event.removed })
+        break
       case 'remove':
         if (event.id) changes.push({
           side: event.side, target: 'removed', label: cards[event.id].title, destination: 'removed',

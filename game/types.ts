@@ -285,6 +285,7 @@ export type TraceBid = {
   corp?: number // credits already spent when the Runner decides
   consequence: string
 }
+export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
   | { kind: 'recover'; side: Side; source: string }
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
@@ -298,7 +299,8 @@ export type PlayEvent =
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle' | 'purge'; side: Side }
+  | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle'; side: Side }
+  | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
   | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent

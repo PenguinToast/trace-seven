@@ -1,0 +1,47 @@
+.purgeSweep {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 4;
+}
+.still .purgeSweep { display: none; }
+.purgeSweep > * {
+  position: absolute;
+  opacity: 0;
+}
+.purgeBar {
+  translate: -100% 0;
+  width: clamp(33px, 11vw, 73px);
+  background: linear-gradient(to left, #ffa26885, transparent);
+  mask-image: linear-gradient(transparent, black 11% 91%, transparent);
+}
+.purgeBar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2px;
+  background: #fffade;
+  box-shadow: 0 0 5px 1px #ffdda3, 0 0 14px 4px #ffa268;
+}
+.purgeSweep > i {
+  width: 3px;
+  height: 5px;
+  background: #cbffa2;
+  box-shadow: 0 0 6px #9fff66;
+}
+.purgeSweep .counterStamp {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: clamp(14px, 1.4vw, 19px);
+}
+.purgeSweep > b {
+  translate: -50% -50%;
+  padding: 5px 17px;
+  color: #ffcc98;
+  font: italic clamp(16px, 1.5vw, 20px)/1 cond;
+  white-space: nowrap;
+  background: #0c1a27;
+  border-block: 1px solid #ffa268;
+  clip-path: var(--clip);
+}

@@ -169,6 +169,8 @@ The Corp panel uses the same symbols and colors as the central servers. The oran
 
 **Purge** dims and shows 0 when no installed card has virus counters and no active ability would trigger. It stays selectable. The basic action still costs 3 clicks and counts as a purge that turn. The same cue applies when Mavirus or Cyberdex Sandbox offers a free purge.
 
+When a purge removes counters, an amber sweep crosses the rig and affected servers. Each loss appears on its card or shared hosting badge. The log shows the total, including cards outside the visible board. You can act immediately. Spending a virus counter uses the usual single-card animation.
+
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 
 When a credit balance or click count changes, the new number or diamonds briefly glow white. A green glow around the balance means you gained credits. A gold glow means you spent or lost them.

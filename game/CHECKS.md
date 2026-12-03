@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Sweep virus purges · December 2, 2026
+
+Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320 with snapshots from the engine. Covered the three-click purge, Mavirus, Cyberdex Sandbox and Knowledge Seeker. Two Botulus copies on one piece of ice shared one loss badge while the ice showed its own loss. Revolver kept its power counters. When the rig and divider were both offscreen in short landscape, the Corp’s change history showed the total without moving the board.
+
+Checked interruption, cleanup, a backward step, reduced motion, zero counters with and without a trash reaction, and ordinary counter loss without a purge event. All 793 focused engine, UI, ruling and spectator tests passed, including import of itemized and older purge recordings. TypeScript, 473 campaign clips and the production build passed. All 21 local saves checked unchanged.
+
 ## Homing tag feedback · December 2, 2026
 
 Checked both seats in Chromium and WebKit at 1300×800, 1120×850, 1024×768, 768×1024, 390×844, 320×568 and 568×320. Engine snapshots covered rezzing Ping on HQ for a first and second tag, then separate cases paying to remove one of two tags or the last tag. Verified the crosshair lands on the count, the caption fits or the receipt lights up, and a click interrupts the effect. Also checked a receipt with no public card handle, natural cleanup, loading a tagged position, stepping back and reduced motion.

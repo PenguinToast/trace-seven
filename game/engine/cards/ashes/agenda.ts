@@ -1,4 +1,5 @@
 import { printed } from '../../pieces.ts'
+import { purge } from '../../purge.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -163,10 +164,7 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Purge virus counters?', p, 'purge')) {
-        for (const t of all(g)) delete t.counters.virus
-        yield* g.emit('purge')
-      }
+      if (yield* g.yes('corp', 'Purge virus counters?', p, 'purge')) yield* purge(g, p)
     },
   },
   false_lead: {

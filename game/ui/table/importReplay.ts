@@ -102,7 +102,8 @@ const award = event({ side, id: card, uid: opt(token), from: opt(token), points:
 const simple = event({ side })
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
-  score: award, steal: award, mulligan: simple, reveal: simple, aside: simple, shuffle: simple, purge: simple,
+  score: award, steal: award, mulligan: simple, reveal: simple, aside: simple, shuffle: simple,
+  purge: event({ side, removed: opt(list(shape({ uid: token, amount: count }))) }),
   play: event({ ...movement, id: card }),
   resolve: event({ side, id: card, uid: token, destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token) }),

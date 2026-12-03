@@ -21,6 +21,32 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Replays attribute purge losses separately to ice and its hosted program, even on a shared socket', async () => {
+  const g = fixture()
+  const ice = live(g, 'palisade', 'hq')
+  const bot = install(g, 'botulus')
+  const gun = install(g, 'revolver')
+  ice.counters.virus = 2
+  bot.counters.virus = 3
+  start(g)
+  const before = g.project('runner')
+  step(g, 'purge')
+  const after = g.project('runner')
+  const replay = async () => {
+    const { tape } = await importReplay(json({ ...recording('runner'), views: [before, after] }))
+    return summarizeChanges(tape.views[0], tape.views[1]).targets
+  }
+  const targets = await replay()
+  assert.deepEqual(targets.find(t => t.purge)?.purge, [{ uid: ice.uid, amount: 2 }, { uid: bot.uid, amount: 3 }])
+  assert.equal(targets.filter(t => t.swept).length, 2)
+  assert.equal(gun.counters.power, 6)
+  after.events = after.events!.map(e => e.kind === 'purge' ? { ...e, removed: undefined } : e)
+  const legacy = await replay()
+  assert.ok(legacy.some(t => t.target === 'purge'))
+  assert.ok(!legacy.some(t => t.swept))
+  assert.deepEqual(legacy.find(t => t.uid === ice.uid && !t.hosted)?.counters, [{ kind: 'virus', amount: -2 }])
+})
+
 test('Replay receipts follow the played card across title changes without guessing a legacy payment source', async () => {
   const g = fixture()
   const hedge = add(g, 'hedge_fund')

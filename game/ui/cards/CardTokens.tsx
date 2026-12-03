@@ -28,6 +28,14 @@ export function counterIcon(kind: string) {
   return svg
 }
 
+export function counterStamp(kind: string, text: string) {
+  const el = document.createElement('span')
+  el.className = 'counterStamp'
+  el.dataset.stat = kind
+  el.append(counterIcon(kind), text)
+  return el
+}
+
 export function StatGlyph({ kind }: { kind: string }) {
   return (
     <svg

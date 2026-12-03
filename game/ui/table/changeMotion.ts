@@ -40,7 +40,8 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   if (shift) {
     for (const el of mat.querySelectorAll('.clicks, .divider > small')) active.get(el)?.cancel()
   }
-  for (const { side, target, server, uid, hosted } of targets) {
+  for (const { side, target, server, uid, hosted, swept } of targets) {
+    if (swept) continue
     if (target === 'turn' || (shift && target === 'clicks')) continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue

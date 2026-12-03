@@ -1,7 +1,7 @@
 import type { Definition, Effect, Game, Piece, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
-import { hasPurgeEffect } from '../../purge.ts'
+import { hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
@@ -19,11 +19,6 @@ import {
 } from '../shared/resources.ts'
 
 const offerPurge = (g: Game) => g.manualTiming(C) || hasPurgeEffect(g)
-
-const purge: Effect = function* (g) {
-  for (const q of [...g.rig, ...g.installed(C)]) delete q.counters.virus
-  yield* g.emit('purge')
-}
 
 const hitTurn = (g: Game, p: Piece, t?: Piece) =>
   !!t &&

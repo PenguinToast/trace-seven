@@ -1,5 +1,6 @@
 import { duration } from '../animationSpeed.ts'
-import { counterIcon } from '../cards/CardTokens.tsx'
+import { counterStamp } from '../cards/CardTokens.tsx'
+import { showPurge } from './purgeMotion.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './counterCircuit.css'
@@ -88,14 +89,6 @@ function advanceTrail(circuit: Circuit, source: Source) {
   circuit.stopTrail = () => cancelAnimationFrame(frame)
 }
 
-function badge(kind: string, text: string) {
-  const el = document.createElement('span')
-  el.className = 'counterStamp'
-  el.dataset.stat = kind
-  el.append(counterIcon(kind), text)
-  return el
-}
-
 function remove(el: Element) {
   for (const a of el.getAnimations({ subtree: true })) a.cancel()
   el.remove()
@@ -105,8 +98,11 @@ function remove(el: Element) {
 // from placing three at once. Never net an increase against a payment.
 export class CounterMotion {
   private active = new Map<string, Circuit>()
+  private stopPurge?: () => void
 
   clear() {
+    this.stopPurge?.()
+    this.stopPurge = undefined
     for (const { layer, stopTrail } of this.active.values()) {
       stopTrail?.()
       remove(layer)
@@ -121,6 +117,10 @@ export class CounterMotion {
   }
 
   show(targets: BoardChange[]) {
+    if (targets.length) {
+      this.stopPurge?.()
+      this.stopPurge = undefined
+    }
     for (const [uid, { layer, stopTrail }] of this.active) {
       if (!layer.isConnected) {
         stopTrail?.()
@@ -129,6 +129,7 @@ export class CounterMotion {
       }
     }
     if (document.documentElement.classList.contains('still')) return
+    if (targets.some(t => t.purge?.length)) this.stopPurge = showPurge(targets.flatMap(t => t.purge ?? []))
     for (const { counters, uid, advanceFrom } of targets) {
       if (!uid || !counters?.length) continue
       const key = CSS.escape(uid)
@@ -166,7 +167,7 @@ export class CounterMotion {
     const last = stamps.get(kind)
     const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
     if (last) remove(last.el)
-    const el = badge(kind, signed(amount, repeats))
+    const el = counterStamp(kind, signed(amount, repeats))
     stamps.set(kind, { amount, el, repeats, at })
     layer.append(el)
     const rise = el.animate([
@@ -194,6 +195,6 @@ export class CounterMotion {
 export function arcTally(change: string, total: number) {
   const el = document.createElement('span')
   el.className = 'arcTally'
-  el.append(badge('advancement', change), badge('advancement', String(total)))
+  el.append(counterStamp('advancement', change), counterStamp('advancement', String(total)))
   return el
 }
