@@ -11,10 +11,6 @@ import { createScore, type Scene } from './audio/score.ts'
 import { tableSounds } from './audio/table.ts'
 import { useStored } from './storage.ts'
 
-// Keep automated browsers quiet without changing the player's settings.
-// Both the synth and spoken lines still run on their real playback clocks.
-export const silentPlayback = typeof navigator !== 'undefined' && navigator.webdriver
-
 let scene: Scene = 'home'
 let replayScene: Scene | undefined
 let scoreLevel = 0, fxLevel = 0
@@ -38,7 +34,7 @@ export function useAlertUnlock() {
 const alertsEnabled = () => fxLevel > 0 && (!document.hidden || backgroundAlerts)
 
 function createEngine(ctx: AudioContext) {
-  const mix = createMix(ctx, silentPlayback)
+  const mix = createMix(ctx)
   const score = createScore(ctx, mix.music)
   const fx = createEffects(ctx, mix.effects)
   let timer: number | undefined

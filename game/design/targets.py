@@ -1,14 +1,13 @@
 """Exercise direct card play, board targeting, drag, manual priority and reconnect."""
 from playwright.sync_api import sync_playwright, expect
-from pathlib import Path
+from browser import launch_chromium, quiet_page
 import os, re
 
 with sync_playwright() as pw:
-    paths=list(Path.home().glob('Library/Caches/ms-playwright/*/*/chrome-headless-shell'))
-    browser=pw.chromium.launch(executable_path=str(paths[-1]) if paths else None)
+    browser=launch_chromium(pw)
     for w,h in [(1440,900),(390,844)]:
         touch = w == 390
-        t=browser.new_page(viewport=dict(width=w,height=h),has_touch=touch)
+        t=quiet_page(browser, viewport=dict(width=w,height=h),has_touch=touch)
         t.set_default_timeout(8000)
         errors=[]
         t.on("pageerror", lambda e: errors.append(e))

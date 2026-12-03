@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { duckForSpeech, silentPlayback } from '../audio.ts'
+import { duckForSpeech } from '../audio.ts'
 import { Icon } from '../icons.tsx'
 import type { Line } from '../../story/index.ts'
 import { voiceKey } from '../../story/voiceKey.ts'
@@ -141,7 +141,6 @@ export function Speech({
     <div className="speech" hidden={!level}>
       <audio
         ref={player}
-        muted={silentPlayback}
         preload="none"
         onTimeUpdate={({ currentTarget: audio }) => {
           const progress = audio.duration > 0 ? audio.currentTime / audio.duration : 0
