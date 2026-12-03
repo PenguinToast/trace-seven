@@ -124,14 +124,14 @@ export function previousFace(owner: Side, old?: Face, cardArt: Artwork = origina
 }
 
 // Staggered flights may have several destinations with different durations.
-export function clearFlight(layer: Element, moves: Animation[]) {
+export function clearFlight(layer: Element, moves: Animation[], ...anchors: Element[]) {
   for (const move of moves) move.id = 'boardMotion'
   const end = (a: Animation) => a.effect!.getComputedTiming().endTime!
   const last = moves.reduce((a, b) => end(a) > end(b) ? a : b)
   return clearOnInteraction(last, () => {
     for (const move of moves) move.cancel()
     layer.remove()
-  })
+  }, ...anchors)
 }
 
 // Screen coordinates expire as soon as the layout or decision changes.

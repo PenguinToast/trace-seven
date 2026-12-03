@@ -66,6 +66,7 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 type Mat = {
   key: string
   scroll: number
+  scrollTop: number
   sites: Map<HTMLElement, Server>
   rows: Map<HTMLElement, { x: number; y: number; width: number; glide?: Glide }>
 }
@@ -96,13 +97,18 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   const resized = gone.length || [...next.sites].some(([el, site]) =>
     site.width !== old.sites.get(el)?.width || site.cards !== old.sites.get(el)?.cards)
   const scroll = resized ? next.scroll - old.scroll : 0
+  // Closing a prompt can give a scrolled mat more room. The browser
+  // clamps its scroll offset immediately. Ease that displacement too,
+  // without undoing manual scrolling or a deliberate camera pan.
+  const arena = row.parentElement!
+  const clamp = Math.max(0, old.scrollTop - Math.max(0, arena.scrollHeight - arena.clientHeight))
   // On a compact mat the picker and the growing bank can shift the
   // whole row, hand, rig and turn divider. Keep their spacing in sync.
   for (const [el, part] of next.rows) {
     const prior = old.rows.get(el)
     // CardRows handles sideways movement within a row of unchanged width.
     // When the lesson splits into columns, move the whole fan instead.
-    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y, time, 1, 1,
+    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y - clamp, time, 1, 1,
       reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
   }
   for (const [, site] of gone)
@@ -147,9 +153,15 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
     const row = siteRow.current!
+    const arena = row.parentElement!
     const scrolled = () => { if (last.current) last.current.scroll = row.scrollLeft }
+    const panned = () => { if (last.current) last.current.scrollTop = arena.scrollTop }
     row.addEventListener('scroll', scrolled)
-    return () => row.removeEventListener('scroll', scrolled)
+    arena.addEventListener('scroll', panned)
+    return () => {
+      row.removeEventListener('scroll', scrolled)
+      arena.removeEventListener('scroll', panned)
+    }
   }, [siteRow])
   useLayoutEffect(() => {
     const row = siteRow.current!
@@ -163,7 +175,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
       const arena = row.parentElement!
       const key = timeline + '/' + arena.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
-      const next: Mat = { key, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }
+      const next: Mat = { key, scroll: row.scrollLeft, scrollTop: arena.scrollTop, sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
