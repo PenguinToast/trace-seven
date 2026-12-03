@@ -114,6 +114,22 @@ export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
   return [...payouts.values()]
 }
 
+function signedTags(amount: number) {
+  return (amount > 0 ? '+' : '−') + Math.abs(amount) + (Math.abs(amount) === 1 ? ' tag' : ' tags')
+}
+
+// A reconnect can include several decisions but just the last receipt.
+// Point at a card only when it accounts for the entire change.
+export function tagChange(previous: View, current: View) {
+  const remaining = current.runner.tags ?? 0
+  const amount = remaining - (previous.runner.tags ?? 0)
+  if (!amount) return
+  const tags = current.resources?.filter(d => d.kind === 'tags' && d.side === 'runner')
+  const source = tags?.length === 1 && tags[0].amount === amount && tags[0].sourceId ? tags[0] : undefined
+  const label = remaining ? signedTags(amount) : amount === -1 ? 'Last tag cleared' : -amount + ' tags cleared'
+  return { amount, label, source }
+}
+
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
@@ -152,8 +168,8 @@ export function summarizeChanges(previous: View | undefined, current: View) {
 }
 
 export function signedResource({ kind, amount, bank, reason }: ResourceChange, compact = false) {
+  if (kind === 'tags') return signedTags(amount)
   const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
-  if (kind === 'tags') return value + (Math.abs(amount) === 1 ? ' tag' : ' tags')
   const unit = compact ? '₡' : Math.abs(amount) === 1 ? ' credit' : ' credits'
   if (reason === 'expired') return Math.abs(amount) + unit + ' expired'
   if (reason === 'paid' && !compact) return value + unit + ' from ' +

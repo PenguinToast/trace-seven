@@ -12,11 +12,12 @@
   container: masthead / inline-size;
 }
 .seatRibbon .ident.bare {
+  --ident-inset: clamp(11px, .96vw, 15px);
   display: block;
   position: relative;
   isolation: isolate;
   width: 100%;
-  padding: 8px clamp(11px, .96vw, 15px);
+  padding: 8px var(--ident-inset);
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -48,6 +49,7 @@
 .seatRibbon .avatar[data-voice] { background-image: var(--face); }
 .seatRibbon .avatar[data-portrait] { background-size: cover; background-position: center 28%; }
 .seatCopy {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: 15px 21px;
@@ -66,8 +68,25 @@
   text-transform: none;
 }
 .seatRole { display: none; }
+.seatCopy .tagMarker { display: none; }
 @container masthead (min-width: 224px) {
   .seatRole { display: inline; text-transform: uppercase; color: var(--c); }
+  /* The existing right padding clears both text rows and identity counters.
+     The reminder below keeps the full width of the panel. */
+  .seatCopy .tagMarker {
+    display: grid;
+    position: absolute;
+    right: calc(7px - var(--ident-inset));
+    top: 50%;
+    translate: 0 -50%;
+    padding: 2px;
+    border-radius: 50%;
+    color: #ffb4c0;
+    background: #531e31;
+    box-shadow: 0 0 0 1px #f78ba0, 0 0 8px #ff50744a;
+    pointer-events: none;
+  }
+  .tagMarker svg { width: 15px; height: 15px; stroke-width: 2; }
 }
 .seatRibbon .seatPresence {
   display: inline-block;
@@ -141,6 +160,7 @@
   .seatRibbon .avatar { width: 88px; height: 42px; }
   .seatRibbon .identityReminder { margin-top: 1px; font: 14px/15px cond; }
   .seatRibbon .expandedSeatName { display: block; }
+  .seatCopy .tagMarker { display: none; }
   .seatRibbon .seatToggle.bare {
     position: absolute;
     top: 0;

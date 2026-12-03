@@ -26,7 +26,7 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
 test('Paying Funhouse from three accounts identifies the ice, the bank and GameNET separately', () => {
   const g = fixture()
   const id = identity(g, 'gamenet_where_dreams_are_real')
-  live(g, 'funhouse', 'rd')
+  const ice = live(g, 'funhouse', 'rd')
   const bank = install(g, 'cezve')
   g.active = 'runner'
   g.corp.badPub = 1
@@ -39,7 +39,7 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
   ])
   choose('Take 1 tag')
   assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'tags', amount: 1, source: 'Funhouse', sourceId: 'funhouse' },
+    { side: 'runner', kind: 'tags', amount: 1, source: 'Funhouse', sourceId: 'funhouse', sourceUid: ice.uid },
   ])
   step(g, 'continue')
   choose('Pay 4 credits')
