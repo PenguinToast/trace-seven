@@ -7,6 +7,7 @@ import { faceArt } from './presentation.ts'
 import type { BoardChange, RootRez } from './boardChanges.ts'
 import type { CardPayout, ChangeRow } from './changeSummary.ts'
 import { depositArrival } from './deposit.ts'
+import { showMemory } from './memoryMotion.ts'
 
 const local = {
   hand: '.seatHand, [data-pile=hand]',
@@ -18,7 +19,6 @@ const local = {
   other: '[data-pile=other]',
   score: '.track',
   badPub: '.seatStat[data-stat=badPub]',
-  memory: '.seatStat[data-stat=memory]',
   purge: '.seatChanges',
 }
 const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
@@ -41,10 +41,16 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   const award = targets.findLast(t => t.award)?.award
   if (targets.some(t => t.target === 'turn'))
     for (const el of mat.querySelectorAll('.divider > small')) active.get(el)?.cancel()
-  for (const { side, target, server, uid, hosted, swept, rootRez } of targets) {
+  let memory: BoardChange['memory']
+  for (const change of targets) {
+    const { side, target, server, uid, hosted, swept, rootRez } = change
     if (swept) continue
     if (target === 'turn' || target === 'clicks') continue
     if (target === 'mark') continue // The mark has its own reticle.
+    if (target === 'memory') {
+      memory = change.memory
+      continue
+    }
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) {
       if (rootRez) rezzes.set(uid, rootRez)
@@ -81,6 +87,13 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     active.set(el, pulse)
     pulse.onfinish = pulse.oncancel = () => {
       if (active.get(el) === pulse) active.delete(el)
+    }
+  }
+  if (memory && !mat.hasAttribute('data-seek')) {
+    const badge = seat.runner?.querySelector('.seatStat[data-stat=memory]')
+    if (badge) {
+      for (const [el, animation] of active) if (badge.contains(el)) animation.cancel()
+      showMemory(badge, memory, track)
     }
   }
   for (const [el, color] of visible) {

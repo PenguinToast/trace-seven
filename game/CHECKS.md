@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Banks · December 3, 2026
+
+Checked 24 game transitions from both seats in Chromium and WebKit at 1300×800, 1100×800, 950×680, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 768 layout checks passed. Covered hosted and inactive programs, console replacements, simultaneous capacity and usage changes, forced trashing, double-digit limits and tags, and room for pile actions.
+
+Installed Mayfly and Pantograph from hand, opened memory help by hover and click, and checked a rapid reversal, rewind, forward replay, seeking from both seats, reduced motion, resizing and cleanup. Kept the fraction visible during the cue and verified that recovering from excess memory does not announce a fresh fill. All 1,375 selected tests, TypeScript, 473 campaign clips and the production build passed.
+
 ## Deposit · December 3, 2026
 
 Checked 60 table positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 1,440 checks passed. Verified separate trails from stacked copies, a single total, final payouts from cards leaving play and large amounts on narrow screens. Direct spending, recurring refills, ordinary gains and refunds keep their own feedback.

@@ -15,6 +15,7 @@ type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' |
 export type CounterDelta = { kind: string; amount: number }
 export type RootRez = { from: Face; viewer: Side }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
+export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
 export type BoardChange = {
   side: Side
   target: Target
@@ -38,6 +39,7 @@ export type BoardChange = {
   counters?: CounterDelta[]
   rootRez?: RootRez
   clicks?: ClickMotion
+  memory?: MemoryMotion
   purge?: VirusRemoval[]
   swept?: boolean
   advanceFrom?: Advancement['source']
@@ -472,8 +474,15 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     else if (points) pulse('score', agendaPoints(points))
     if (before.goal !== after.goal) pulse('score', after.goal + (after.goal === 1 ? ' point to win' : ' points to win'))
     if (before.badPub !== after.badPub) pulse('badPub', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
-    if (before.memory !== after.memory || before.maxMemory !== after.maxMemory)
-      pulse('memory', before.maxMemory !== after.maxMemory ? 'Memory limit ' + after.maxMemory : undefined)
+    if (side === 'runner' && (before.memory !== after.memory || before.maxMemory !== after.maxMemory)) {
+      const { memory: from = 0, maxMemory: oldLimit = 0 } = before
+      const { memory: to = 0, maxMemory: limit = 0 } = after
+      // Losing a console can fill the last unit, or put the rig over its
+      // limit and force a trash. Only the first case just ran out of room.
+      const filled = from < oldLimit && to === limit && limit > 0
+      changes.push({ side, target: 'memory', memory: { from, to, oldLimit, limit, filled },
+        label: oldLimit !== limit ? 'Memory limit ' + limit : undefined })
+    }
   }
   if (nextTurn) changes.push({ side: current.active, target: 'turn' })
   const a = previous.run, b = current.run

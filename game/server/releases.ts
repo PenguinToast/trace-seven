@@ -5,10 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'card-income-deposit'
+const notesId = 'memory-banks-and-deposits'
 const notes: ReleaseNotes = {
-  title: 'Follow your credits',
+  title: 'Runner memory and card payouts',
   changes: [
+    'On roomier boards, blue cells inside the Runner’s memory chip fill as programs use memory. The diamonds still track clicks.',
+    'A brief “Memory full” cue tells you when the last unit fills. On small screens, look for “Full” beside the count.',
     'When you take credits from a card, a trail leads from its counter to your credit pool.',
     'When several cards pay out together, one total appears beside your balance. Check Recent changes for each card’s contribution.',
   ],

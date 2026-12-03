@@ -1,5 +1,6 @@
 .seatInfo {
   display: grid;
+  container: info / inline-size;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
 }
@@ -53,6 +54,72 @@
 }
 .seatStat svg { width: 17px; height: 17px; stroke-width: 2; }
 .seatStat[data-stat=memory] svg { color: #9bd8fd; }
+/* Keep the printed chip on narrow boards and leave room for pile actions.
+   Compact panels share their score row and set their own threshold. */
+@container info (min-width: 168px) {
+  .seatInfo:not(:has(.extraPiles)) .memoryChip { --bank-width: 70px; }
+}
+.memoryChip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
+.memoryChip:has(.memoryBanks) {
+  width: var(--bank-width, 17px);
+  container: chip / inline-size;
+}
+.memoryBanks { display: none; }
+.memoryFull {
+  position: absolute;
+  inset: 0 -2px;
+  background: #ffda92;
+  color: #122132;
+  font: 12px/18px cond;
+  border-radius: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+.memoryFull::before { content: "Full"; }
+.memoryValue[data-over] { color: #ffb6ba; }
+/* One long package with the five edge contacts and cut corner of the
+   printed MU icon. Only the recessed cells inside it light up. */
+@container chip (min-width: 64px) {
+  .memoryChip > svg { display: none; }
+  .memoryBanks {
+    display: flex;
+    width: 100%;
+    padding: 1px 5px 1px 1px;
+    height: 17px;
+    background:
+      repeating-linear-gradient(#bce5ff 0 1.5px, transparent 1.5px 3px) right top / 4px 14px no-repeat,
+      linear-gradient(#80bde0, #5795ba) left / calc(100% - 4px) 100% no-repeat;
+    clip-path: polygon(0 0, 100% 0, 100% 80%, 94% 80%, 89% 100%, 0 100%);
+  }
+  .memoryCells {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+    padding: 2px 4px 2px 2px;
+    background: #0a2031;
+    clip-path: polygon(0 0, 100% 0, 100% 78%, 95% 100%, 0 100%);
+  }
+  .memoryCells span { flex: 1; background: #233e51; }
+  .memoryCells i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(#fff4, transparent) #78c6f4;
+    transform-origin: bottom;
+    scale: 1 0;
+  }
+  .memoryCells [data-used] { scale: 1; }
+  .memoryFull {
+    inset: 0;
+    font-size: 14px;
+    clip-path: polygon(4px 0,100% 0,100% 75%,calc(100% - 4px) 100%,0 100%,0 4px);
+  }
+  .memoryFull::before { content: "Memory full"; }
+}
 .seatStat[data-warning] {
   background: #f6a63624;
   color: #ffd597;

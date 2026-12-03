@@ -181,7 +181,7 @@
   .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
   .pilot .zones { grid-row: 5; }
   .table .players .zones button { min-height: 35px; }
-  .pilot .seatInfo { display: contents; }
+  .pilot .seatInfo { display: contents; container-type: normal; }
   .extraPiles { grid-row: 6; grid-column: 1 / -1; }
   .pilot .extraPiles button { min-height: 32px; }
   /* A playable discard gets the temporary pile slot beside the receipt.
@@ -213,6 +213,9 @@
   .players[data-expanded] .extraPiles button span { display: inline; }
   .players[data-expanded] .seatHand { display: none; }
   .players .objectiveTrack { margin-top: 4px; min-height: 32px; }
+  @container (min-width: 540px) {
+    .pilot .seatStats { --bank-width: 70px; }
+  }
   @container (max-width: 448px) {
     .table .players .pilot .track {
       flex-direction: column-reverse;
