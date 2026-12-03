@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { CelFrame } from './art/CelFrame.tsx'
+import { SceneFrame } from './art/SceneFrame.tsx'
 import { CharacterLayers } from './art/CharacterLayers.tsx'
 import { homeFigures } from './art/homeFigures.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
@@ -28,13 +28,13 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
     {layers.map(({ mode, id, backward, settled }) =>
       <div className="homeLayer" key={id} data-switch={!!id} data-backward={backward}>
         <div className="homeScene" data-scene={mode}>
-          <CelFrame home src={painting(mode)} preview={mode !== 'welcome' ? tile(mode) : undefined}>
+          <SceneFrame src={painting(mode)} preview={mode !== 'welcome' ? tile(mode) : undefined}>
             {settled && <CharacterLayers src={painting(mode)} figures={homeFigures[mode]}>
               {homeAccessory(mode)}
             </CharacterLayers>}
             {mode === 'puzzles' && <PuzzleHand />}
             <HomeAtmosphere mode={mode} />
-          </CelFrame>
+          </SceneFrame>
         </div>
       </div>
     )}

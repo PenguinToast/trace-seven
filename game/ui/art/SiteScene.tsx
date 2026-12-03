@@ -1,5 +1,9 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { Prep } from '../../heist/model.ts'
+import { Character } from './CharacterLayers.tsx'
+import { siteFigures } from './siteFigures.ts'
+import { SceneFrame } from './SceneFrame.tsx'
+import { tallSiteArt, siteArt } from './painting.ts'
 import './siteScene.css'
 
 type Job = Prep | 'headquarters' | 'homecoming'
@@ -10,12 +14,14 @@ const colors = { white: '#fff', amber: '#ffaf3c', blue: '#61daff', jade: '#acffa
 export function SiteScene({ job }: { job: Job }) {
   const id = useId()
   const tall = job === 'switchyard' || job === 'sluice' || job === 'skyhook'
-  const height = tall ? 240 : 360 * 419 / 1152
+  const size = tall ? tallSiteArt : siteArt
+  const height = size.height
+  const src = '/heist-art/site-' + job + '.webp'
   return <div aria-hidden="true" className="siteScene" data-site={job}>
-    <div className="sitePainting" style={{ aspectRatio: '360 / ' + height, width: 'max(100%, ' + 36000 / height + 'cqh)' }}>
-      <svg viewBox={'0 0 360 ' + height}>
+    <SceneFrame src={src} size={size}>
+      <svg className="sitePainting" viewBox={size.viewBox} preserveAspectRatio="none">
         <defs>
-          <image id={id} href={'/heist-art/site-' + job + '.webp'} width="360" height={height} />
+          <image id={id} href={src} width="360" height={height} />
           {/* The original luminance preserves ink, silhouettes and surface texture under moving light. */}
           <mask id={id + 'ink'} maskUnits="userSpaceOnUse" x="0" y="0" width="360" height={height}>
             <use href={'#' + id} />
@@ -26,15 +32,12 @@ export function SiteScene({ job }: { job: Job }) {
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </radialGradient>)}
         </defs>
-        <use href={'#' + id} />
-        <g className="siteMotion">
-          {layers(job, id)}
-          {(job === 'warehouse' || job === 'headquarters') && <g transform="skewX(-14)">
-            <path className="siteRain" d={rain} stroke="#d5edff" strokeWidth=".3" opacity=".27" />
-          </g>}
-        </g>
+        {layers(job, id)}
+        {(job === 'warehouse' || job === 'headquarters') && <g transform="skewX(-14)">
+          <path className="siteRain" d={rain} stroke="#d5edff" strokeWidth=".3" opacity=".27" />
+        </g>}
       </svg>
-    </div>
+    </SceneFrame>
   </div>
 }
 
@@ -103,29 +106,32 @@ function layers(job: Job, id: string) {
             {glow(137, 123, 21, 11, 'amber')}{glow(117, 123, 14, 9, 'amber')}
             {glow(135, 148, 10, 22, 'amber')}{glow(116, 152, 7, 20, 'amber')}
           </g>
-          <g className="siteOptic">{glow(268.5, 108, 21, 2.2, 'blue')}{glow(269, 108, 6, 5, 'blue')}</g>
         </>)}
-        <filter id={id + 'lash'}><feGaussianBlur stdDeviation=".35" /></filter>
-        <g filter={'url(#' + id + 'lash)'}>
-          <path className="siteGlintOff" fill="#090e10" d="M256.2 110.25L266 107.15L266 109.4Z" />
-          {blink(id + 'optic', 'translate(265.2 108.8) rotate(-10) scale(1 1.18)', '#2b211e', '#604832')}
-          {blink(id + 'human', 'translate(280.9 105.3) rotate(-12) scale(1.05 1.05)', '#351d14', '#793f25')}
-        </g>
+        <Character art={'#' + id} figure={siteFigures.switchyard}>
+          {light(<g className="siteOptic">{glow(268.5, 108, 21, 2.2, 'blue')}{glow(269, 108, 6, 5, 'blue')}</g>)}
+          <filter id={id + 'lash'}><feGaussianBlur stdDeviation=".35" /></filter>
+          <g filter={'url(#' + id + 'lash)'}>
+            <path className="siteGlintOff" fill="#090e10" d="M256.2 110.25L266 107.15L266 109.4Z" />
+            {blink(id + 'optic', 'translate(265.2 108.8) rotate(-10) scale(1 1.18)', '#2b211e', '#604832')}
+            {blink(id + 'human', 'translate(280.9 105.3) rotate(-12) scale(1.05 1.05)', '#351d14', '#793f25')}
+          </g>
+        </Character>
       </>
     case 'skyhook':
       return <>
         {/* A single drift across both openings behind the grip and tether. */}
         {drift('clouds', <>{glow(311, 19, 43, 23)}{glow(266, 57, 9, 13)}{glow(173, 165, 22, 22)}</>, 'siteOrbit')}
-        {light(<>
-          {crop('glass', 'M278 95Q277 77 293 60Q312 44 333 61Q357 80 341 109Q331 125 295 116Q281 113 278 95Z',
+        <Character art={'#' + id} figure={siteFigures.skyhook}>
+          {light(crop('glass', 'M278 95Q277 77 293 60Q312 44 333 61Q357 80 341 109Q331 125 295 116Q281 113 278 95Z',
             <g className="siteVisor">
               <g transform="rotate(34 286 76)">{glow(286, 76, 10, 44, 'blue')}{glow(285, 80, 2, 38)}</g>
-            </g>)}
-          <g className="siteClasp">{glow(151, 46, 9, 21, 'amber')}{glow(179, 31, 14, 4)}{glow(202, 49, 6, 3)}</g>
-        </>)}
+            </g>))}
+        </Character>
+        {light(<g className="siteClasp">{glow(151, 46, 9, 21, 'amber')}{glow(179, 31, 14, 4)}{glow(202, 49, 6, 3)}</g>)}
       </>
     case 'sluice':
       return <>
+        <Character art={'#' + id} figure={siteFigures.sluice} />
         <filter id={id + 'lash'}><feGaussianBlur stdDeviation=".33" /></filter>
         <g filter={'url(#' + id + 'lash)'}>
           {blink(id + 'far', 'translate(252.6 12.3) rotate(-36) scale(.56 .75)', '#36535e', '#40707a')}
@@ -156,6 +162,7 @@ function layers(job: Job, id: string) {
       </>
     case 'evidence':
       return <>
+        <Character art={'#' + id} figure={siteFigures.evidence} />
         <g transform="translate(145 29) rotate(26)">{motes(125, 17, -12, 8.6)}</g>
         {light(<>
           {crop('cases', 'M192 32L204 28V51L191 53Z M207 25L219 22V43L207 47Z M224 20L240 16V43L224 47Z M259 11L279 4L280 36L259 41Z M285 18L305 11L306 41L285 45Z M295 0H328L330 25L298 32Z M333 0H359V24L335 32Z',

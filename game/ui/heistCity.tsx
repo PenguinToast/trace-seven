@@ -126,8 +126,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   )
   return <section className="city" aria-label="City network">
     <div className="cityMap" data-light={attempt % 2 ? 'dawn' : 'dusk'} role="group" aria-label="New Angeles districts">
-      <div className="cityLit" aria-hidden="true" style={{ maskImage: light.join(', ') }} />
-      <CityScene district="safehouse" attempt={attempt} />
+      <CityScene district="safehouse" attempt={attempt} light={light.join(', ')} />
       <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + lit + '/' + contactIds.length + ' beacons'}</span></div>
       <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">
         {contactIds.map(id => {

@@ -1,14 +1,15 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { Figure } from './figures.ts'
+import './cel.css'
 
 // Use the same pose under two masks. The moving mask carries the character.
 // The fixed mask fills just the edge it leaves behind (e.g. below a lifted
 // chin) from the adjacent paint. At rest both line up with the original.
-function Cutout({ figure, art, index, speaking, children }: {
+export function Character({ figure, art, index = 0, speaking, children }: {
   figure: Figure
   art: string
-  index: number
-  speaking: boolean
+  index?: number
+  speaking?: boolean
   children?: ReactNode
 }) {
   const id = useId()
@@ -48,7 +49,7 @@ export function CharacterLayers({ src, figures, speaker, children }: {
       <image id={id} href={src} width="1672" height="940" preserveAspectRatio="xMinYMin slice" />
     </defs>
     {figures.map((figure, index) =>
-      <Cutout key={index} figure={figure} index={index} art={'#' + id}
-        speaking={!!speaker && speaker === figure.speaker}>{index === figures.length - 1 && children}</Cutout>)}
+      <Character key={index} figure={figure} index={index} art={'#' + id}
+        speaking={!!speaker && speaker === figure.speaker}>{index === figures.length - 1 && children}</Character>)}
   </svg>
 }

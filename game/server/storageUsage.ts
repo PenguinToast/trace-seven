@@ -4,7 +4,7 @@ import type { Client } from 'pg'
 // indexes and TOAST, without scanning any private rows.
 export const storageTables = [
   'steps', 'decisions', 'matches', 'rooms', 'receipts', 'accounts', 'sessions', 'account_attempts',
-  'email_verifications', 'bug_reports', 'release_bundles', 'game_releases',
+  'email_verifications', 'bug_reports', 'release_bundles', 'game_releases', 'lobby_messages',
 ] as const
 
 export async function storageUsage(db: Client) {

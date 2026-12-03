@@ -4,7 +4,7 @@
   isolation: isolate;
   flex: 1;
   min-height: 316px;
-  background: var(--city-art) center / 100% 100%;
+  background: #081929;
   container-type: inline-size;
 }
 .raidMap::after {
@@ -12,11 +12,6 @@
   background: linear-gradient(#06152712, transparent 42%, #06152721 82%, #071724bc);
   box-shadow: inset 0 0 30px #03132152;
 }
-.raidMap[data-light=dawn] { --city-art: url(/heist-art/river-dawn.webp); }
-.raidMap[data-light=dusk] { --city-art: url(/heist-art/river-dusk.webp); }
-.raidMap[data-light=underway] { --city-art: url(/heist-art/underway.webp); }
-.raidMap[data-light=beanstalk] { --city-art: url(/heist-art/beanstalk.webp); }
-.raidMap[data-light=floodplain] { --city-art: url(/heist-art/floodplain.webp); }
 .raidMap[data-light=floodplain] .mapTower { top: 6%; }
 .cityTraces { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #0318279c; stroke-width: 4; }

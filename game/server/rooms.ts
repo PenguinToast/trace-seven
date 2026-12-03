@@ -3,7 +3,8 @@ import { rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { id, seat, type Match, type Room, type Seat } from './model.ts'
+import { id, roomChat, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
+import { appendChat } from './chat.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
@@ -60,15 +61,20 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
     'Your opponent needs to choose a legal deck again.',
   )
   await quota.start(us.owner, opponent.owner)
+  const chat = roomChat(room)?.lines
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
     room: room.id, spectators: room.spectators, listed: !room.private,
+    chat: chat?.length ? chat : undefined,
     fullKey: room.fullInfo ? id() : undefined,
   })
+  // The ID lets a reconnecting tab carry its read marker over to this
+  // match only. From here on the message text lives at the table.
+  delete room.chat
   room.match = match.id
   return match
 }
 
-type RoomChange = 'join' | 'leave' | 'deck' | 'ready' | 'switch'
+type RoomChange = 'join' | 'leave' | 'deck' | 'ready' | 'switch' | 'roomChat'
 
 export async function changeRoom(
   store: MatchStore, quota: Limits, room: Room, player: Seat, op: RoomChange, p: Fields,
@@ -81,10 +87,20 @@ export async function changeRoom(
     check(!side && !room.seats[free], 'Seat is occupied')
     await quota.table([player.owner], true)
     room.seats[free] = newSeat(player, free, room.format)
+    room.pairing = id()
+    delete room.chat
   } else {
     check(side)
     const us = room.seats[side]!
     switch (op) {
+      case 'roomChat': {
+        const chat = roomChat(room)
+        check(chat && chat.id === p.chatId, 'The seats changed. Check who joined before sending.')
+        const n = appendChat(chat.lines, side, p.text)
+        room.chat = chat
+        await store.saveRoom(room)
+        return { rooms: true, roomChat: seatOwners([room]), value: n }
+      }
       case 'deck':
         us.deck = cleanDeck(p.deck, side, room.format)
         us.ready = false
@@ -100,6 +116,8 @@ export async function changeRoom(
           room.seats[other] = newSeat({ ...player, name: player.account ? player.name : us.name }, other, room.format)
         }
         delete room.seats[side]
+        delete room.chat
+        delete room.pairing
         if (room.seats[other]) room.seats[other].ready = false
         break
       }
@@ -119,6 +137,8 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
     delete m.fullKey
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
+    delete room.chat
+    room.pairing = id()
     if (m.swapSides) {
       // Move the players, never the opposing player's private deck.
       room.seats = {

@@ -1,7 +1,7 @@
 import type { Line } from '../../story/index.ts'
 
-// Paths and pivots use the painting’s 1672 × 940 coordinate system. A
-// second contour cuts out a stationary object such as a hand or a radio.
+// Paths and pivots use the parent painting’s SVG coordinates. A second
+// contour cuts out a stationary object such as a hand or a radio.
 export type Figure = {
   path: string
   pivot: [x: number, y: number]

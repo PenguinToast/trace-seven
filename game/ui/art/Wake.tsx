@@ -1,4 +1,5 @@
-import { useCallback, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { ScenePlaying } from './SceneFrame.tsx'
 
 const boats = {
   river: { stern: [8, 0], size: 1, life: 4, bounds: [270, 146, 360, 366] },
@@ -54,20 +55,28 @@ export function Wake({ boat, className, clip, children }: {
   boat: Boat; className: string; clip?: string; children: ReactNode
 }) {
   const { stern, size, life, bounds: [left, top, width, height] } = boats[boat]
-  const trace = useCallback((root: SVGGElement | null) => {
-    if (!root) return
+  const playing = useContext(ScenePlaying)
+  const group = useRef<SVGGElement>(null)
+  // Keep the existing spray frozen with the boat. The hull's CSS clock
+  // stops with the scene, so a long pause does not age or erase the wake.
+  const trail = useRef<Crest[]>([])
+  useLayoutEffect(() => {
+    if (!playing) return
+    const root = group.current!
+    const clock = root.lastElementChild!.getAnimations()[0]
+    if (!clock) return
     const hull = root.querySelector<SVGGElement>('[data-waterline]') ?? root.lastElementChild as SVGGElement
     const water = root.querySelector('canvas')!.getContext('2d')
     if (!water) return
     const brush = spray()
-    const foam: Crest[] = []
-    let frame = 0, last = 0, seed = 0
+    const foam = trail.current
+    let frame = 0, last = 0, seed = foam.at(-1)?.seed ?? 0
     water.setTransform(2, 0, 0, 2, -left * 2, -top * 2)
     const tick = (ms: number) => {
       frame = requestAnimationFrame(tick)
       if (ms - last < 32) return
       last = ms
-      const t = ms / 1000
+      const t = Number(clock.currentTime) / 1000
       const from = root.getCTM(), to = hull.getCTM()
       if (!from || !to || !from.a) return
       const m = from.inverse().multiply(to)
@@ -104,15 +113,11 @@ export function Wake({ boat, className, clip, children }: {
         }
       }
     }
-    const watch = new ResizeObserver(([entry]) => {
-      cancelAnimationFrame(frame)
-      if (entry.contentRect.width) frame = requestAnimationFrame(tick)
-    })
-    watch.observe(root.ownerSVGElement!)
-    return () => { watch.disconnect(); cancelAnimationFrame(frame) }
-  }, [boat])
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, boat])
 
-  return <g ref={trace}>
+  return <g ref={group}>
     <foreignObject clipPath={clip} x={left} y={top} width={width} height={height}>
       <canvas width={width * 2} height={height * 2} style={{ width: '100%', height: '100%' }} />
     </foreignObject>

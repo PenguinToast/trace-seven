@@ -27,8 +27,8 @@
 .homeScene[data-scene="heist"] { --x: 76%; }
 .homeScene[data-scene="lobby"] { --x: 69%; --y: 30%; }
 .homeScene[data-scene="puzzles"] { --x: 62%; --y: 37%; }
-.homeUnderlay { filter: blur(4px); scale: 1.02; }
-.homePainting:not([data-ready]), .homePainting:not([data-ready]) ~ * { opacity: 0; }
+.homeScene .scenePreview { filter: blur(4px); scale: 1.02; }
+.homeScene .sceneBase:not([data-ready]), .homeScene .sceneMotion:not([data-ready]) { opacity: 0; }
 .homeScene::after {
   content: '';
   background:
@@ -200,7 +200,7 @@
     animation: homeEdge var(--wipe);
   }
   .homeLayer[data-backward=true]::after { transform: skewX(-10deg) scaleX(-1); }
-  .homePainting, .homePainting ~ * { transition: opacity .16s; }
+  .homeScene :is(.sceneBase, .sceneMotion) { transition: opacity .16s; }
   .homeMode::after { transition: box-shadow .18s; }
   .homeMode img { transition: transform .4s var(--arrive), opacity .18s; }
   :root:not(.still) .homeMode:is(:hover,:focus-visible) img { transform: scale(1.06); }

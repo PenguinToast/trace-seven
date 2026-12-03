@@ -3,12 +3,11 @@
   stroke-width: 5;
 }
 /* The pulse fades at both ends of a path with a measured length of 100. */
-.homeDetail:is(.homeMonorail, .homeArc, .homeReceiver, .homePuzzle) path {
+.homeDetail:is(.homeMonorail, .homeReceiver, .homePuzzle) path {
   stroke-dasharray: 12 126;
   animation: homeTraceLight 5.3s linear infinite;
 }
 .homeDetail.homeMonorail path { animation-duration: 9s; animation-delay: -2s; }
-.homeDetail.homeArc path { stroke: #dbffff; stroke-width: 3; animation-duration: 4.9s; }
 .homeDetail.homeReceiver path { stroke: #dcffed; animation-duration: 4.8s; animation-delay: -3.15s; }
 .homeDetail.homePuzzle path { stroke-width: 8; }
 .homeDetail.homePuzzle path + path { stroke-width: 6; animation-delay: -.2s; }

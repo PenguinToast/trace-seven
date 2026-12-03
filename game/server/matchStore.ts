@@ -23,7 +23,7 @@ import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
+  'room' | 'chat' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize

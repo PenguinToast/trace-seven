@@ -1,4 +1,6 @@
 import { memo, type ReactNode } from 'react'
+import { puddle } from './art/Reflections.tsx'
+import { Projection } from './art/Projection.tsx'
 import { lamp, passing, patch, rain } from './art/atmosphere.tsx'
 import type { HomeMode } from './homeActivity.ts'
 import './homeDetails.css'
@@ -46,9 +48,7 @@ function details(mode: HomeScene) {
       return <>
         {rain(317, -35, 300, 207, .96, -9)}
         {rain(524, 281, 231, 229, .82, -9)}
-        <Detail region={[1440, 77, 230, 420]} effect="homeArc">
-          <path pathLength="100" d="M1660 104 L1614 114 1586 137 1567 146 1542 148 1518 173 1494 193 1500 226 1501 280 1485 306 1465 326 1455 363 1473 378 1495 403 1527 420 1519 445 1500 470" />
-        </Detail>
+        <Projection screen="ice" />
         {lamp(655, 108, 71, 53, 'blue', 4.9, -.8)}
         {lamp(748, 97, 70, 64, 'blue', 4.9, -1.3)}
       </>
@@ -63,7 +63,7 @@ function details(mode: HomeScene) {
       return <>
         {rain(218, -30, 366, 323, .8, -11)}
         {rain(527, 213, 350, 278, .62, -11)}
-        {passing(287, 156, 104, 34, 5.5, -1.8)}
+        {puddle(267, 368, 146, 79)}
         {lamp(518, 189, 64, 85, 'mint', 4.8)}
         <Detail region={[999, 323, 76, 113]} effect="homeChip">
           <path d="M1018 405 L1051 407" />
@@ -80,7 +80,7 @@ function details(mode: HomeScene) {
           <path d="M1194 482 h3 m17 0 h14 M1173 528 h10 M1231 565 h9" />
           <path d="M1153 501 h1 m23 0 h5 M1215 512 h3 m6 0 h14 M1267 552 h7" />
         </Detail>
-        {passing(121, 332, 88, 22, 5.5, -3)}
+        {puddle(100, 357, 96, 72)}
         {lamp(393, 389, 56, 33, 'red', 4.6)}
       </>
     case 'puzzles':

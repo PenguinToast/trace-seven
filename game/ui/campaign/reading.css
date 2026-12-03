@@ -32,6 +32,7 @@
     margin-block: auto;
     --y: 45%;
   }
+  .scene2 { --x: 65%; }
   .storyArt::after {
     background: linear-gradient(#071526, transparent 12%, transparent 84%, #071526);
   }

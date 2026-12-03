@@ -7,6 +7,8 @@ import { Underway } from './Underway.tsx'
 import { glow, box, traffic, water } from './cityArt.tsx'
 import { Clouds, Rooftop } from './HarborAir.tsx'
 import type { District } from '../../heist/routes.ts'
+import { SceneFrame } from './SceneFrame.tsx'
+import { districtArt } from './painting.ts'
 import './cityScene.css'
 
 // The crossing sits behind the reader, between the roof and the far shore.
@@ -119,25 +121,15 @@ function Beanstalk() {
   </>
 }
 
-// WebKit may deliver SVG image load events before React attaches the
-// handler. Decode the same cached URLs before uncovering the animated copy.
-function stage(node: HTMLDivElement | null) {
-  if (!node) return
-  const paintings = Array.from(node.querySelectorAll('image'))
-  if (!paintings.length) return
-  node.style.visibility = 'hidden'
-  Promise.all(paintings.map(element => {
-    const image = new Image()
-    image.src = element.href.baseVal
-    return image.decode()
-  })).then(() => { node.style.visibility = '' }, () => {
-    // A missing plate must leave the original still painting intact.
-    node.hidden = true
-  })
-}
-
-export function CityScene({ district, attempt }: { district: District | 'safehouse', attempt: number }) {
+export function CityScene({ district, attempt, light }: { district: District | 'safehouse'; attempt: number; light?: string }) {
   const dusk = attempt % 2 === 0
   const Scene = { safehouse: Safehouse, river: River, underway: Underway, beanstalk: Beanstalk, floodplain: Floodplain }[district]
-  return <div className="cityScene" aria-hidden="true"><div className="cityStage" key={district + dusk} ref={stage}><Scene dusk={dusk} /></div></div>
+  const phase = dusk ? 'dusk' : 'dawn'
+  const name = district === 'safehouse' || district === 'river' ? district + '-' + phase : district
+  return <div className="cityScene">
+    <SceneFrame src={'/heist-art/' + name + '.webp'} size={districtArt} stretch={district !== 'safehouse'}
+      backlight={light && <div className="cityLit" style={{ maskImage: light }} />}>
+      <Scene dusk={dusk} />
+    </SceneFrame>
+  </div>
 }

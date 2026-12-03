@@ -32,6 +32,7 @@ export async function checkRuntimeRole(db: pg.Client, role: string) {
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
         OR (c.relname IN ('release_bundles','netrunner_migrations') AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
+        OR (c.relname = 'lobby_messages' AND has_any_column_privilege(m.oid, c.oid, 'UPDATE'))
         OR (c.relname = 'bug_reports' AND EXISTS (
           SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
             AND a.attname NOT IN ('reporter','created_at') AND has_column_privilege(m.oid, c.oid, a.attnum, 'SELECT')

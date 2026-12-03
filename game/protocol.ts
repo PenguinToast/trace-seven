@@ -52,6 +52,9 @@ export type RoomInfo = {
   format: string
   seats: Partial<Record<Side, SeatInfo>>
   side?: Side
+  /** Private to the two seats. Only the ID follows them into play here. */
+  chatId?: string
+  chat?: ChatLine[]
   deck?: Deck
   match?: string
 }
@@ -128,6 +131,7 @@ export type HistoryPoint = {
   event?: string
 }
 export type ChatLine = { side: Side; text: string; n: number }
+export type LobbyChatLine = { n: number; at: number; name: string; text: string; mine?: boolean }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
@@ -155,7 +159,7 @@ export type Snapshot = {
   rewind?: Rewind
   lastRewind?: RewindNotice
 }
-export type Lobby = { rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[] }
+export type Lobby = { rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[]; chat?: LobbyChatLine[] }
 
 export const matchPageSize = 30
 export const matchQueryLimit = 120

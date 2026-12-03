@@ -1,0 +1,19 @@
+.reflections {
+  overflow: hidden;
+  mask-image: radial-gradient(ellipse closest-side, #000 51%, transparent);
+}
+.reflections > div {
+  position: absolute;
+  inset: 0;
+  background-image: var(--scene-art);
+  --bands: repeating-linear-gradient(0deg, transparent 0 2%, #000 2.4% 3%, transparent 3.4% 5%);
+  mask-image: var(--bands);
+  animation: reflectionWave 2.55s ease-in-out infinite alternate;
+  filter: brightness(1.22) saturate(1.05);
+}
+.reflections > div + div {
+  --bands: repeating-linear-gradient(0deg, #000 0 .85%, transparent 1% 4.65%);
+  animation: reflectionWave 1.82s ease-in-out -1.4s infinite alternate-reverse;
+  filter: brightness(1.07);
+}
+@keyframes reflectionWave { from { transform: translate(-3%,.35%); opacity: .32; } to { transform: translate(4%,-.4%); opacity: .95; } }
