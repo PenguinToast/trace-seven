@@ -146,7 +146,7 @@ export function Lobby(props: Props) {
       if (current) setPreview(r)
     }).catch(e => {
       if (!current) return
-      report(e.message === 'Table unavailable' ? 'Room unavailable. It may have closed or started already.' : e.message)
+      report(e.message)
       nav.go('lobby')
     })
     return () => { current = false }

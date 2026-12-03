@@ -6,6 +6,7 @@ import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
 
 export class Invalid extends Error {}
+export const roomUnavailable = 'Table unavailable. The room may have closed or the match may have started.'
 export function report(error: unknown) {
   // PostgreSQL error details can contain complete rows, including private hands.
   if (error instanceof DatabaseError) console.error('PostgreSQL error', error.code, error.constraint || '')
