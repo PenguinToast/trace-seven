@@ -110,8 +110,18 @@ def shell_bundles(html):
     shell = Shell()
     shell.feed(html.decode("utf-8"))
     shell.close()
+    # Cloudflare may append its versioned Web Analytics beacon at the edge.
+    # Only the public response can contain it. The image verifier uses Shell
+    # directly and requires exactly the game's own script and stylesheet.
+    scripts = list(shell.scripts)
+    for ref in scripts:
+        url, sri = ref
+        if (re.fullmatch(r"https://static\.cloudflareinsights\.com/beacon\.min\.js/v[0-9a-f]{32}[0-9]{13}", url)
+                and re.fullmatch(r"sha512-[A-Za-z0-9+/]{85}[AQgw]==", sri or "")):
+            scripts.remove(ref)
+            break  # A second beacon, like any additional external script, fails below.
     found = {}
-    for name, refs in (("game.js", shell.scripts), ("game.css", shell.styles)):
+    for name, refs in (("game.js", scripts), ("game.css", shell.styles)):
         ext = name.rsplit(".", 1)[1]
         if len(refs) != 1:
             raise ValueError(f"Expected exactly one external {name} reference in the shell")

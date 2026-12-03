@@ -7,6 +7,7 @@ from email.message import Message
 from unittest.mock import patch
 
 import check_public_media as checker
+from bundle_image import BundleError, verify_files
 
 
 class CDN:
@@ -93,6 +94,23 @@ class AdmissionTest(unittest.TestCase):
         self.cdn.html = self.cdn.html.replace(self.cdn.integrity(0).encode(), self.cdn.integrity(1).encode())
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.check()
+
+    def test_only_the_live_shell_accepts_one_versioned_cloudflare_beacon(self):
+        origin = b"https://static.cloudflareinsights.com"
+        path = b"/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092"
+        good_sri = b"sha512-" + base64.b64encode(hashlib.sha512(b"analytics fixture").digest())
+        beacon = b'<script src="' + origin + path + b'" integrity="' + good_sri + b'"></script>'
+        baseline = self.cdn.html
+        self.cdn.html = baseline + beacon
+        self.check()
+        with self.assertRaisesRegex(BundleError, "Image HTML must reference game.js once"):
+            verify_files({"index.html": self.cdn.html, "game.js": b"game.js", "game.css": b"game.css"})
+        for extra in (beacon * 2, beacon.replace(origin, origin+b".example.org"), beacon.replace(path, b"/other.js"),
+                      beacon.replace(path, path+b"?src=other"), beacon.replace(good_sri, b"sha512-malformed")):
+            with self.subTest(extra=extra):
+                self.cdn.html = baseline + extra
+                with self.assertRaisesRegex(ValueError, "exactly one external game.js"):
+                    self.check()
 
     def test_cached_error_fails_even_if_known_objects_work(self):
         self.cdn.miss_policy = "max-age=86400"
