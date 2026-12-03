@@ -186,6 +186,9 @@ export type DamageHit = {
   amount: number
   lethal: boolean
   source?: string
+  // Only installed sources have a board slot. An accessed central card
+  // can have a public title without revealing its hand or deck handle.
+  sourceUid?: string
   // Public card IDs in loss order. Only the Runner and omniscient replay
   // get the original grip handles, including for cards that move again.
   lost: readonly { id: string; uid?: string }[]

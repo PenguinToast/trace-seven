@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { View } from '../../types.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
-import { add, exercise, fixture, live } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
 const hits = (a: View, b: View) => boardEvents(a, b).filter(e => e.kind === 'damage')
 
@@ -25,6 +25,7 @@ test('Report only damage that survived prevention, independently of the log word
   const [receipt] = hits(interrupt, after)
   assert.equal(receipt.amount, 1)
   assert.equal(receipt.source, ice.id)
+  assert.equal(receipt.sourceUid, ice.uid)
   assert.deepEqual(receipt.lost, [{ id: card.id, uid: card.uid }])
   assert.ok(boardChanges(interrupt, after).some(c => c.label === '1 net damage · Karunā'))
   exercise(g.damage(1, 'net', ice))
@@ -32,6 +33,26 @@ test('Report only damage that survived prevention, independently of the log word
   assert.equal(blocked.incomingDamage, undefined)
   assert.deepEqual(hits(after, blocked), [])
   assert.ok(boardEvents(after, blocked).some(e => e.kind === 'prevent' && e.id === 'prana_condenser'))
+})
+
+test('Damage singles out the installed copy without disclosing hidden sources or central handles', () => {
+  const g = fixture(true)
+  live(g, 'karuna', 'hq')
+  const ice = live(g, 'karuna', 'rd')
+  const trap = install(g, 'urtica_cipher', 'new')
+  const inHQ = add(g, 'neurospike')
+  exercise(g.damage(1, 'net', ice))
+  exercise(g.damage(1, 'net', trap))
+  exercise(g.damage(1, 'net', inHQ))
+  for (const viewer of ['runner', 'corp', 'spectator', 'omni'] as const) {
+    const [first, second, third] = g.project(viewer).events!.filter(e => e.kind === 'damage')
+    const privateView = viewer === 'corp' || viewer === 'omni'
+    assert.equal(first.sourceUid, ice.uid)
+    assert.equal(second.source, privateView ? trap.id : undefined)
+    assert.equal(second.sourceUid, privateView ? trap.uid : undefined)
+    assert.equal(third.source, privateView ? inHQ.id : undefined)
+    assert.equal(third.sourceUid, undefined)
+  }
 })
 
 test('Keep duplicate losses in order even after a separate trash, a return to hand and a redraw', () => {
