@@ -332,7 +332,7 @@ export class Match implements Game {
     if (!faceup) p.uid = this.uid()
     this.log(title(host) + ' hosts ' + (faceup ? title(p) : 'a facedown card'))
   }
-  private blankRoot(p: Piece) {
+  blankRoot(p: Piece) {
     return (
       !!this.run?.flags.blankRoot &&
       duringRun(this) &&

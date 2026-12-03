@@ -46,7 +46,7 @@ export function runStop(site: HTMLElement, fromTop: boolean, iceAhead: number, r
   return { frame, x: frame.left, y: at + dy, current, settled, roots }
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback' | 'runIntercept', parent: Element = document.body) {
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback' | 'runIntercept' | 'runBridge', parent: Element = document.body) {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)

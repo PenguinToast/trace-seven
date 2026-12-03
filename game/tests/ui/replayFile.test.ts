@@ -24,6 +24,37 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Direct Access disables both identities from server selection through the final shuffle choice in either replay', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const event = add(g, 'direct_access')
+  live(g, 'palisade', 'hq')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', event)
+  const choose = g.frame()
+  g.apply('runner', g.project('runner').actions.find(a => a.mode === 'hq')!.key)
+  const encounter = g.frame()
+  step(g, 'continue')
+  const shuffle = g.frame()
+  assert.equal(shuffle.runner.run, undefined)
+  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat),
+      decisions: ['Ready', 'Play', 'Run HQ', 'Resolve ice', 'Shuffle'],
+      views: [before[seat], choose[seat], encounter[seat], shuffle[seat], g.project(seat)],
+    }))
+    const views = tape.views
+    for (const side of ['runner', 'corp'] as const) {
+      const disabled = { source: event.id, until: 'event' }
+      assert.deepEqual(views.map(v => v[side].identity.suppressed), [undefined, disabled, disabled, disabled, undefined])
+    }
+    const changes = views.slice(1).map((v, i) => summarizeChanges(views[i], v).targets
+      .flatMap(t => t.suppression ?? []))
+    assert.deepEqual(changes, [['off', 'off'], [], [], ['on', 'on']])
+  }
+})
+
 test('Word on the Street offsets a score without becoming a second scored agenda in either replay', async () => {
   const g = fixture(true)
   start(g)
@@ -309,6 +340,48 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
     const blocked = [{ kind: 'damage', source: shield.id, type: 'net', amount: 1 }]
     assert.deepEqual(rows.map(r => r.prevented), [blocked, blocked, undefined])
     assert.deepEqual(rows.map(r => r.effects), [undefined, undefined, [{ kind: 'damage', type: 'net', amount: 1 }]])
+  }
+})
+
+test('Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  install(g, 'wake_implant_v2a_jrj')
+  const beatriz = install(g, 'beatriz_friere_gonzalez')
+  start(g)
+  add(g, 'palisade', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  step(g, 'ability', beatriz)
+  const before = g.frame()
+  step(g, 'continue')
+  const offer = g.frame()
+  g.apply('runner', offer.runner.actions.find(a => a.mode === 1)!.key)
+  const first = g.frame()
+  g.apply('runner', first.runner.actions.find(a => a.access === 'leave')!.key)
+  const second = g.frame()
+
+  const route = { server: 'hq', target: 'rd', source: { id: beatriz.id, uid: beatriz.uid } }
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat),
+      decisions: ['Approach HQ', 'Offer WAKE', 'Spend 1', 'Leave card'],
+      views: [before[seat], offer[seat], first[seat], second[seat]] }))
+    const [approach, pending, one, two] = tape.views
+    const success = boardEvents(approach, pending)
+    assert.ok(success.some(e => e.kind === 'successfulRun' && e.outcome?.server === 'hq'))
+    assert.deepEqual(success.flatMap(e => e.kind === 'run' && e.replacement ? [e.replacement] : []), [route])
+    assert.deepEqual(pending.run?.replacement, route)
+    for (const view of [one, two]) {
+      assert.equal(view.run?.server, 'hq')
+      assert.deepEqual(view.run?.replacement, { ...route, total: 3 })
+    }
+    const accesses = boardEvents(pending, two)
+    assert.ok(!accesses.some(e => e.kind === 'run' && (e.replacement || e.redirect)))
+    const expected = seat === 'runner' ? [
+      { id: 'hedge_fund', from: 'rd', index: 1, total: 3 },
+      { id: 'palisade', from: 'rd', index: 2, total: 3 },
+    ] : []
+    assert.deepEqual([one, two].flatMap(v => v.accessing ?? []), expected)
+    assert.deepEqual(accesses.flatMap(e => e.kind === 'run' && e.access ? [e.access] : []), expected)
   }
 })
 

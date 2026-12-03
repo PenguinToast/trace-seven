@@ -44,6 +44,15 @@ test('Klevetnik pays the Runner to suppress Daily Casts through the next Corp tu
   play(g.rez(ice), d => pick(d, card))
   assert.equal(g.runner.credits, 32)
   assert.equal(card.marks.muted, g.serial + 1)
+  g.move(ice, 'discard')
+  const status = () => g.project('runner').rig.find(f => f.uid === card.uid)?.suppressed
+  assert.deepEqual(status(), { source: ice.id, until: 'nextCorpTurn' })
+  g.serial++
+  g.active = 'corp'
+  assert.deepEqual(status(), { source: ice.id, until: 'corpTurn' })
+  g.move(card, 'hand')
+  play(g.install(card, undefined, Infinity))
+  assert.equal(status(), undefined)
 })
 
 test('Ansel and Trebuchet can trash installed hardware, and Trebuchet gives bad publicity on rez', () => {

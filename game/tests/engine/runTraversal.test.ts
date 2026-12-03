@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { add, exercise, fixture, install, live, pass, pick, run, scored, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pass, pick, run, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 import type { Decision } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
 
 const starts = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.start ? [e.start] : []) ?? []
 const redirects = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.redirect ? [e.redirect] : []) ?? []
+const replacements = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.replacement ? [e.replacement] : []) ?? []
 const outcomes = (v: View) => v.events?.flatMap(e =>
   (e.kind === 'run' || e.kind === 'successfulRun') && e.outcome ? [e.outcome] : []) ?? []
 
@@ -200,6 +201,55 @@ test('Passing ice, encountering it again and redirecting during that encounter p
   assert.ok(reached)
   assert.equal(g.project('runner').run, undefined)
   assert.deepEqual(starts(g.project('runner')), [{ server: 'rd' }])
+})
+
+test('Cataloguer replacing a Stargate breach is public only after acceptance, even on its last counter', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const cataloguer = install(g, 'cataloguer')
+  cataloguer.counters.power = 1
+  const gate = install(g, 'stargate')
+  start(g)
+  step(g, 'ability', gate)
+  step(g, 'continue')
+  step(g, 'choice', cataloguer)
+  const offer = g.frame()
+  g.apply('runner', offer.runner.actions.find(a => a.answer === true)!.key)
+  assert.equal(cataloguer.zone, 'discard')
+  const route = { server: 'rd', source: { id: cataloguer.id, uid: cataloguer.uid } }
+  for (const seat of ['corp', 'runner'] as const) {
+    assert.equal(offer[seat].run?.replacement, undefined)
+    assert.deepEqual(replacements(offer[seat]), [])
+    const view = g.project(seat)
+    assert.equal(view.runSource?.uid, gate.uid)
+    assert.deepEqual(view.run?.replacement, route)
+    assert.deepEqual(replacements(view), [route])
+    assert.equal(view.accessing, undefined)
+  }
+})
+
+test('Declining Cataloguer keeps the normal access and its later standalone breach has no replacement', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const cataloguer = install(g, 'cataloguer')
+  start(g)
+  add(g, 'hedge_fund', 'deck')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(g, 'continue')
+  g.apply('runner', g.project('runner').actions.find(a => a.answer === false)!.key)
+  const normal = g.frame()
+  g.apply('runner', normal.runner.actions.find(a => a.access === 'leave')!.key)
+  step(g, 'ability', cataloguer)
+  const standalone = g.frame()
+  assert.ok(normal.runner.run?.traversal?.reached)
+  assert.equal(standalone.runner.run?.traversal, null)
+  for (const frame of [normal, standalone]) {
+    assert.equal(frame.runner.accessing?.from, 'rd')
+    for (const view of [frame.runner, frame.corp]) {
+      assert.equal(view.run?.replacement, undefined)
+      assert.deepEqual(replacements(view), [])
+    }
+  }
 })
 
 test('A standalone breach or forced encounter outside a run has no traversal', () => {

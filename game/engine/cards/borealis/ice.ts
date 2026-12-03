@@ -225,7 +225,9 @@ export const iceCards: Record<string, Definition> = {
       if (t) {
         g.gain('runner', 2)
         t.marks.muted = g.serial + (g.active === 'runner' ? 1 : 2)
-        turnChoice(g, p, { card: t, effect: 'This resource has no abilities through the end of the next Corp turn.' }, t.marks.muted)
+        turnChoice(g, p, {
+          card: t, mutes: true, effect: 'This resource has no abilities through the end of Corp turn ' + (g.turn + 1) + '.',
+        }, t.marks.muted)
         g.log(t.card.title + ' loses its abilities until the end of the next Corp turn')
       }
     }),

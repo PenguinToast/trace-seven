@@ -12,6 +12,7 @@ const glyphs: Record<string, string> = {
   agenda: 'M5 21V4h15l-4 5 4 5H5',
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
   hosted: 'M9 7h11v14H9zM15 3H4v14',
+  suppressed: 'M12 2v7M5.6 6.6a9 9 0 0 0 12.7 12.7M17 5.5a9 9 0 0 1 3.5 9M2 2l20 20',
   unrezzed: 'M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3',
   facedown: 'M3 3l18 18M8 6q2-1 4-1 6 0 10 7l-3 4M16 18q-2 1-4 1-6 0-10-7l3-4M9 12a3 3 0 0 0 3 3m3-3a3 3 0 0 0-3-3',
 }

@@ -284,6 +284,7 @@ function Topics() {
           { kind: 'hosted', description: 'Cards on this card' },
           { kind: 'facedown', description: 'Facedown' },
           { kind: 'unrezzed', description: 'Switched off (unrezzed)' },
+          { kind: 'suppressed', description: 'Abilities disabled · Inspect to see why' },
         ]} />
         <p>
           Hover over a card or press and hold it on a touchscreen to see its values. Tap anywhere

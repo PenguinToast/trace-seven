@@ -80,6 +80,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
     <div className="seatRibbon">
       <button
         className="bare ident"
+        data-suppressed={identity.suppressed?.source}
         aria-current={active || undefined}
         data-ready={ready || undefined}
         data-action-note={choice ? note + ' · ' + choice : note}
@@ -88,7 +89,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-uid={identity.uid}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[choice, cue?.wide, ...stats.map(s => s.description)].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), choice, cue?.wide].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}

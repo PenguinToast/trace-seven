@@ -3,6 +3,7 @@ import type { Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { identityName, richText, text, title, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
+import { suppressionNote } from '../cards/cardStats.ts'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { HeistTracker } from '../heist.tsx'
 import { useFaceArt } from './presentation.ts'
@@ -36,12 +37,12 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   // into this control. Check the unfiltered menu too, even in a guided game.
   const offers = v.actions.filter(a => a.card === identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
   const eligible = offers.filter(a => !a.secondary && !a.trigger && !a.cardPick && actions.includes(a))
-  const available = !!eligible.length && !ability.used && !disabled && !breaks.picked.length &&
+  const available = !identity.suppressed && !!eligible.length && !ability.used && !disabled && !breaks.picked.length &&
     (!chosen || chosen.uid === identity.uid)
   const direct = quick && offers.length === 1 && available ? eligible[0] : undefined
   const review = available && !direct
   const message = ability.used ? 'Used this turn' : review ? 'Review ability' : ability.caption
-  const tooltip = ability.used ? message : review ? 'Review identity abilities' :
+  const tooltip = identity.suppressed ? suppressionNote(identity.suppressed) : ability.used ? message : review ? 'Review identity abilities' :
     text(identityMove(ability, direct)) + (available ? '' : ' · Unavailable now')
   return (
     <button className="identityAbility" data-used={ability.used || undefined}
@@ -87,7 +88,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     // A flip can replace a manual action with a trigger. Keep the score and
     // other controls still, without leaving a disabled action on the new face.
     const passiveRow = ownLiveSeat && !showAbility && identityReminder(p.identity)?.passiveRow
-    const ready = !showAbility && controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
+    const ready = !p.identity.suppressed && !showAbility && controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     return (
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}

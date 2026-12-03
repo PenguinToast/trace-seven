@@ -23,6 +23,26 @@ const local = {
 }
 const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
 
+// The badge belongs to the board state. Only the passing edge is transient,
+// so cancelling, seeking or skipping the animation never changes the cue.
+function muteSweep(el: Element, direction: 'on' | 'off') {
+  const layer = document.createElement('span')
+  layer.className = 'muteSweep'
+  layer.setAttribute('aria-hidden', 'true')
+  const line = document.createElement('span')
+  layer.append(line)
+  el.append(layer)
+  const move = line.animate([
+    { translate: '-72% 0', opacity: 0 }, { opacity: 1, offset: .22 },
+    { opacity: 1, offset: .7 }, { translate: '72% 0', opacity: 0 },
+  ], { duration: duration(290), direction: direction === 'off' ? 'normal' : 'reverse', easing: 'ease-in-out' })
+  move.id = 'boardMotion'
+  const remove = () => layer.remove()
+  move.addEventListener('finish', remove)
+  move.addEventListener('cancel', remove)
+  return move
+}
+
 // A single resolution can change a card, its host, a pile and both
 // balances. Pulse each visible surface once, without moving hit targets.
 export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>, cardArt: Artwork,
@@ -53,7 +73,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     }
     if (awards.some(a => (target === 'score' && side === a.side) || (uid && uid === a.award!.uid))) continue
     if (target === 'card' && uid) {
-      if (change.rootPower || change.strength) cardEffects.set(uid, change)
+      if (change.rootPower || change.strength || change.suppression) cardEffects.set(uid, change)
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
@@ -111,6 +131,10 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
         track(el, pulse)
         continue
       }
+    }
+    if (effect?.suppression && el.matches('.ident, .arena .face')) {
+      if (!mat.hasAttribute('data-seek')) track(el, muteSweep(el, effect.suppression))
+      continue
     }
     if (el.matches(':focus-visible')) continue
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue

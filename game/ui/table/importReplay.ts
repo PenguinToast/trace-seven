@@ -58,6 +58,7 @@ const face: Rule = shape({
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
+  suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
@@ -96,6 +97,7 @@ const run = { server: token, sourceUid: opt(token), sourceId: opt(card) }
 const cardAccess = opt(shape({ id: card, from: opt(token), index: count, total: opt(count) }))
 const outcome = opt(shape({ ...run, kind: oneOf('success', 'jack', 'stop', 'ice'), iceAhead: count }))
 const piece = shape({ id: card, uid: token })
+const replacement = opt(shape({ server: token, source: piece, target: opt(token), total: opt(count) }))
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
 const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), ...fields })
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
@@ -131,6 +133,7 @@ const events = {
   run: event({
     side, outcome, start: opt(shape({ ...run, badPub: opt(count) })), blockedSteal: opt(card), bypass: opt(bool),
     redirect: opt(shape({ from: token, fromIceAhead: count, server: token, iceAhead: count })),
+    replacement,
     boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer) })),
     break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
     access: cardAccess,
@@ -185,7 +188,7 @@ const view = shape({
     queued: opt(list(shape({ id: card, uid: token }))),
   })),
   runSource: opt(piece),
-  run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer),
+  run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer), replacement,
     ice: opt(token), preventedStop: opt(bool), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),

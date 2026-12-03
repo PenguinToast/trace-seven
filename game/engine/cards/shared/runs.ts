@@ -1,9 +1,25 @@
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
+import { publicCard } from '../../projection.ts'
 import { runCosts } from '../../run.ts'
 import { central } from '../../state.ts'
 
 type Filter = (site: Site, g: Game) => boolean
 const any = () => true
+
+// Record the public source only once its replacement is committed. An
+// optional offer (Cataloguer) and an off-run breach are separate actions.
+export function replaceBreach(g: Game, p: Piece, target?: string) {
+  const r = g.run!
+  r.flags.noBreach = 1
+  const source = r.source === p && r.publicSource
+    ? r.publicSource : publicCard(p) ? Object.freeze({ id: p.id, uid: p.uid }) : undefined
+  if (!source) return
+  r.replacement = Object.freeze({ server: r.server, source, ...(target && { target }) })
+  const name = (id: string) => g.servers.find(s => s.id === id)?.label ?? 'the server'
+  const effect = target ? 'Breach ' + name(target) + ' instead of ' + name(r.server)
+    : 'Replaces the breach of ' + name(r.server)
+  g.report({ kind: 'run', side: 'runner', replacement: r.replacement }, p.card.title + ' · ' + effect)
+}
 
 // Only account for public costs. makeRun still offers each payment.
 function affordableSites(

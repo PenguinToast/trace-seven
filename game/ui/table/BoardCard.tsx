@@ -79,7 +79,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const name = title(f)
   const copy = copyNumber ? 'Copy #' + copyNumber : undefined
   const group = controls.links.groups.get(f.uid)
-  const note = [copy, actionHint, dragHint, group?.note].filter(Boolean).join(' · ')
+  const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
+  const choiceNote = repeated ? undefined : group?.note
+  const note = [copy, actionHint, dragHint, choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
     if (picked) return open('detail')
@@ -107,11 +109,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       {quote && <span aria-hidden="true" className="rigDropLabel">{richText('Host · ' + quote.cost + '₡')}</span>}
       <button
         data-uid={f.uid}
+        data-suppressed={f.suppressed?.source}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, group?.note, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-description={[hostCaption, choiceNote, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}

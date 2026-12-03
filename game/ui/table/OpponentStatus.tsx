@@ -20,7 +20,10 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const turn = v.decision === v.active && !v.run && v.phase === 'action'
   const access = v.run?.phase === 'encounter-ice' ? undefined : v.accessing
   const card = access && cards[access.id]
-  const server = v.servers.find(s => s.id === (access?.from ?? v.run?.server))?.label
+  // A private R&D access can follow a successful run elsewhere. The
+  // replacement is public even when this seat cannot see the card.
+  const location = access?.from ?? (v.run?.replacement ? v.run.replacement.target : v.run?.server)
+  const server = v.servers.find(s => s.id === location)?.label
   const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
   const resolving = v.reaction?.source

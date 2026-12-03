@@ -3,6 +3,7 @@ import { optionalWhen, orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
+import { replaceBreach } from '../shared/runs.ts'
 import {
   at,
   click,
@@ -238,7 +239,7 @@ export const hardwareCards: Record<string, Definition> = {
           }, p))
         )
           return
-        g.run!.flags.noBreach = 1
+        replaceBreach(g, p)
         yield* expend(g, p)
         const top = g.corp.deck.slice(0, 4)
         g.log('Top of R&D · ' + top.map((t) => t.card.title).join(', '), 'runner')

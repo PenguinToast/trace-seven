@@ -42,6 +42,7 @@ export type BoardChange = {
   rootPower?: RootPower
   strength?: StrengthChange
   subroutines?: SubroutineChange
+  suppression?: 'off' | 'on'
   clicks?: ClickMotion
   memory?: MemoryMotion
   purge?: VirusRemoval[]
@@ -221,7 +222,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       details.push(edit.caption)
       if (edit.repeated) details.push(edit.repeated)
     }
-    if (moved || details.length || subsChanged || counters.length) {
+    const suppressionChanged = !moved && !host && !!a?.suppressed !== !!face.suppressed
+    if (moved || details.length || subsChanged || counters.length || suppressionChanged) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
       // Derezzing hides the new face, but the card that just powered down
       // was public. Don't transfer that name across a move or a later change.
@@ -232,6 +234,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      if (suppressionChanged) card.suppression = face.suppressed ? 'off' : 'on'
       if (edit) {
         card.subroutines = edit
         if (edit.source) card.label = edit.source + ' → ' + card.label
@@ -446,7 +449,12 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (event.outcome) changes.push({
           side: 'runner', target: 'run', label: runCaption(event.outcome, previous, current), outcome: event.outcome,
         })
-        else if (event.kind === 'run' && event.blockedSteal) {
+        else if (event.kind === 'run' && event.replacement) {
+          const { target, source } = event.replacement
+          const site = current.servers.find(s => s.id === target)
+          const compactLabel = site ? 'Breach ' + site.label + ' instead' : cards[source.id].title + ' · No breach'
+          changes.push({ side: 'runner', target: 'run', compactLabel, label: eventCaption(current, event) ?? compactLabel })
+        } else if (event.kind === 'run' && event.blockedSteal) {
           changes.push({ side: 'runner', target: 'run', blockedSteal: event.blockedSteal,
             label: eventCaption(current, event) ?? 'Can’t steal ' + cards[event.blockedSteal].title })
         } else if (event.kind === 'run' && event.break) {

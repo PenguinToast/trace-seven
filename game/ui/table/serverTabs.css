@@ -41,6 +41,43 @@
   transition: background-color .14s, color .14s;
 }
 .siteEdge .runningTab { color: var(--mint); border-color: var(--mint); pointer-events: none; }
+.site[data-replacement] { --stamp: var(--mint); }
+.site[data-replacement="breach"] { --stamp: #a3dafe; }
+.runStamp { display: none; }
+.site[data-replacement] .runningTab {
+  color: #06242c;
+  border-color: transparent;
+  background: var(--stamp);
+  white-space: nowrap;
+  transition: none;
+}
+.site[data-replacement] .runningTab span { display: flex; align-items: center; gap: 2px; }
+.site[data-replacement="breach"] .siteFrame {
+  border-color: var(--stamp);
+  box-shadow: inset 0 0 16px #7ecaff4d;
+}
+/* On short boards the far end of the ice can be a full screen away.
+   Use the existing title height and leave the ice and root untouched. */
+@media (max-height: 650px) {
+  .site[data-replacement] .runningTab { display: none; }
+  .table .sites .site[data-replacement] .sitename.bare {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 2px;
+    line-height: 1;
+    padding-block: 1px;
+    font-size: 14px;
+  }
+  .runStamp {
+    display: block;
+    grid-column: 1 / -1;
+    color: var(--stamp);
+    text-transform: none;
+    letter-spacing: 0;
+    font: 13px/1 cond;
+    text-align: left;
+  }
+}
 .site:is(.aimed, [data-aimed], .target, .pileReady) .siteVerb,
 .site.reachable:focus-within .siteVerb {
   color: #051723;
