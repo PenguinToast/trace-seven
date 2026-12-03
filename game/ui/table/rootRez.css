@@ -1,0 +1,50 @@
+/* The button can be a narrow strip. Match the art's full footprint,
+   including the lift and paint order of duplicate remote servers. */
+.rootRez {
+  --unit: clamp(19px, calc(var(--h) * .19), 27px);
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--card-width, var(--copy-art, 100%));
+  border-radius: inherit;
+  pointer-events: none;
+}
+.site[data-copy-group] .rootRez {
+  z-index: var(--copy-depth, 2);
+  translate: 0 var(--copy-lift, 0px);
+  transition: translate 135ms cubic-bezier(.2,.72,.3,1);
+}
+.rootRez > :is(.cardback, .cardart), .rootRezRim, .pivotGlint, .unlockBeam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+}
+.table .roots .rootRez > .cardart {
+  width: 100%;
+  position: absolute;
+  translate: none;
+  z-index: auto;
+  box-shadow: none;
+  outline: 0;
+}
+.rootRezRim { box-shadow: 0 0 0 2px #ffb269, 0 0 16px #ff954a, inset 0 0 10px #ff994366; }
+.pivotGlint {
+  background: linear-gradient(115deg, transparent 36%, #ffd59e44 46%, #fff5dcca 50%, #ffcf8b44 54%, transparent 64%) 0 0/300% 100%;
+}
+.unlockBeam::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) -2px auto;
+  height: 2px;
+  background: #fff9da;
+  box-shadow: 0 0 4px 1px #ffad61, 0 0 12px #ff9243;
+}
+.unlockEye {
+  position: absolute;
+  left: -1px;
+  bottom: -1px;
+  opacity: 0;
+}
+.unlockEye svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rootStack .rootRez { --unit: clamp(15px, calc(.33 * var(--strip)), 22px); }
+.still .rootRez { display: none; }

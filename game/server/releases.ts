@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'sync-breaker-strength'
+const notesId = 'root-rez'
 const notes: ReleaseNotes = {
-  title: 'Watch your icebreaker power up',
+  title: 'A closer look at the rez',
   changes: [
-    'The strength badges light up together when a boost makes your breaker strong enough to break the ice.',
-    'Fully break shows the strength gain before the break. You can take your next action right away.',
+    'When an asset or upgrade rezzes, the Runner sees the Corp’s sleeve turn over. The Corp sees the striped edges slide away.',
+    'New counters appear as the card opens. You can use the card or respond immediately.',
   ],
 }
 

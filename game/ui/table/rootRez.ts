@@ -1,0 +1,104 @@
+import type { RootRez } from './boardChanges.ts'
+import { duration } from '../animationSpeed.ts'
+import type { Artwork } from '../cards/artwork.ts'
+import { counterIcon } from '../cards/CardTokens.tsx'
+import { previousFace } from './motionElements.ts'
+import './rootRez.css'
+
+// Circuit starts as the face becomes legible, before the rim fades.
+export const rootRevealAt = 145
+
+function play(el: Element, frames: Keyframe[], ms: number, delay = 0) {
+  const move = el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'backwards' })
+  move.id = 'boardMotion'
+  return move
+}
+
+function part(layer: Element, name: string) {
+  const span = document.createElement('span')
+  span.className = name
+  layer.append(span)
+  return span
+}
+
+// Pivot turns both surfaces around the same axis. The card button,
+// inspection control and existing advancement tokens never rotate.
+function pivot(layer: Element, back: Element, front: Element) {
+  const turn = (angle: number, scale = 1) =>
+    'perspective(1100px) rotateY(' + angle + 'deg) scale(' + scale + ')'
+  const edge = 115
+  play(back, [
+    { transform: turn(0), opacity: 1, easing: 'ease-in' },
+    { transform: turn(-90, 1.038), opacity: 1 },
+  ], edge)
+  const reveal = play(front, [
+    { transform: turn(90, 1.038), easing: 'cubic-bezier(.17,.74,.41,1)' },
+    { transform: turn(-5, 1.02), offset: .72, easing: 'ease-in-out' },
+    { transform: turn(0) },
+  ], 179, edge)
+  play(part(layer, 'pivotGlint'), [
+    { opacity: 0, backgroundPosition: '100% 0' },
+    { opacity: .85, offset: .42 },
+    { opacity: 0, backgroundPosition: '0% 0' },
+  ], 155, rootRevealAt)
+  return reveal
+}
+
+// Unlock opens a slit in the original striped face. The two illuminated
+// edges follow the same easing as the opening, even as the card resizes.
+function unlock(layer: Element, back: Element, hadEye: boolean) {
+  const seam = (top: number, bottom: number) =>
+    `polygon(0 0,100% 0,100% ${top}%,0 ${top}%,0 ${bottom}%,100% ${bottom}%,100% 100%,0 100%)`
+  const easing = 'cubic-bezier(.23,.83,.36,1)'
+  play(back, [
+    { clipPath: seam(50, 50), opacity: 1, easing },
+    { clipPath: seam(0, 100), opacity: 1 },
+  ], 228, 44)
+  for (const direction of [-1, 1]) {
+    const beam = part(layer, 'unlockBeam')
+    play(beam, [
+      { scale: '0 1', opacity: 0 }, { scale: '1 1', opacity: 1, offset: .16 },
+      { opacity: 1, offset: .72 }, { opacity: 0 },
+    ], 272)
+    play(beam, [{ translate: '0 0', easing }, { translate: '0 ' + direction * 50 + '%' }], 228, 44)
+  }
+  if (!hadEye) return
+  const eye = part(layer, 'token unlockEye')
+  eye.dataset.stat = 'facedown'
+  eye.append(counterIcon('facedown'))
+  play(eye, [{ opacity: 1, scale: 1 }, { opacity: 0, translate: '0 9px', scale: .55 }], 118)
+}
+
+export function showRootRez(card: Element, { from, viewer }: RootRez, cardArt: Artwork) {
+  const front = card.querySelector(':scope > .cardart')
+  if (!front) return
+  // The Runner's newly mounted image can already have a generic flip.
+  for (const move of front.getAnimations())
+    if (move instanceof CSSAnimation && move.animationName === 'cardFlip') move.cancel()
+
+  const layer = document.createElement('span')
+  layer.className = 'rootRez'
+  layer.setAttribute('aria-hidden', 'true')
+  front.after(layer)
+  // The chosen perspective determines the motion. The previous projection
+  // determines the surface, including in full-information replays.
+  const back = previousFace('corp', from, cardArt)
+  layer.append(back)
+  const moves: Animation[] = []
+  if (viewer === 'corp') unlock(layer, back, !!from.facedown)
+  else moves.push(pivot(layer, back, front))
+  for (const token of card.querySelectorAll<HTMLElement>(':scope > .tokens > [data-stat]')) {
+    if (from.counters?.[token.dataset.stat!]) continue
+    moves.push(play(token, [{ opacity: 0, scale: .85 }, { opacity: 1, scale: 1 }], 84, rootRevealAt + 24))
+  }
+  const rim = play(part(layer, 'rootRezRim'), [
+    { opacity: 0 }, { opacity: .88, offset: .28 }, { opacity: 0 },
+  ], viewer === 'corp' ? 460 : 361, viewer === 'corp' ? 0 : rootRevealAt)
+  const clear = () => {
+    for (const move of moves) move.cancel()
+    layer.remove()
+  }
+  rim.addEventListener('finish', clear)
+  rim.addEventListener('cancel', clear)
+  return rim
+}
