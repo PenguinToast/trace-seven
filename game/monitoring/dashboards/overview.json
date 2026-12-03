@@ -1956,8 +1956,8 @@
     {
       "id": 112,
       "type": "timeseries",
-      "title": "Database size and write limit",
-      "description": "Total PostgreSQL allocation and the configured game write threshold. Samples every five minutes.",
+      "title": "Database size",
+      "description": "Space allocated to the game database, including its tables and indexes. Sampled every five minutes.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1971,8 +1971,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (component) (trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"database|write_limit\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=~\"database|write_limit\"}) < 90))",
-          "legendFormat": "{{component}}",
+          "expr": "max(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"}) < 90))",
+          "legendFormat": "Database",
           "instant": false,
           "range": true
         }

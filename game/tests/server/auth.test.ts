@@ -551,17 +551,13 @@ test('30-day sign-in keeps its socket open and a returning socket closes at the 
   assert.equal((await call('account', undefined, account.cookie)).value.user, null)
 })
 
-test('public storage limits block new saves and registrations without blocking account access', { timeout }, async (t) => {
-  const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', GAME_STORAGE_MIB: '4096' }
-  const { url, restart, db } = await localServer(t, env)
+test('public registration and profile saves work above a legacy storage limit', { timeout }, async t => {
+  const { url, db } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', GAME_STORAGE_MIB: '1' })
+  const size = await db.query('SELECT pg_database_size(current_database()) AS bytes')
+  assert.ok(Number(size.rows[0].bytes) > 1024 * 1024)
   const call = proxy(url)
   const account = await call('register', { ...await verifiedSignup(db, username), password })
   assert.equal(account.status, 200)
-  env.GAME_STORAGE_MIB = '1'
-  await restart()
-  assert.equal((await call('profile', { user: username, data, version: 1 }, account.cookie)).status, 507)
-  assert.equal((await call('register', { ...await verifiedSignup(db, 'pilot'), password })).status, 507)
-  assert.equal((await call('logout', { user: username }, account.cookie)).status, 200)
-  const signed = await call('login', { email, password })
-  assert.deepEqual(signed.value.data, {})
+  assert.equal((await call('profile', { user: username, data, version: 1 }, account.cookie)).status, 200)
+  assert.deepEqual((await call('account', undefined, account.cookie)).value.data, data)
 })

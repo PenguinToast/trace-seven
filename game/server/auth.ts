@@ -12,10 +12,9 @@ import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, send, socketActive } from './transport.ts'
-import { limits, takeAttempt } from './limits.ts'
+import { takeAttempt } from './limits.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
-import { Invalid as LimitError } from './validation.ts'
 
 const sessionSecs = 30 * 86400
 
@@ -121,7 +120,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   const { rows: [connection] } = await db.query('SELECT current_schema() AS schema, pg_backend_pid() AS pid')
   const channel = clusterChannel(connection.schema, 'account')
   if (publicOrigin) await db.query("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
-  const quota = limits(db)
   const saveBytes = budget(4 * 1024 * 1024, 256 * 1024)
   // Independent of game transactions. Serialize handshakes with session
   // revocation so an in-flight upgrade cannot resurrect a signed-out seat.
@@ -428,7 +426,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           if (data === signed.profile) return { version: signed.version }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
-          await quota.write()
           const version = signed.version + 1
           await db.query('UPDATE accounts SET profile=$2,version=$3 WHERE owner=$1', [signed.owner, data, version])
           await notify('profile', signed.owner)
@@ -480,10 +477,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         return signed
       }
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
-      if (register) {
-        await quota.write()
+      if (register)
         return (await db.query<Account>('SELECT * FROM accounts WHERE lower(username)=lower($1)', [displayName])).rows[0]
-      }
       if (emailSignIn && google) return googleAccount()
       return (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [emailSignIn ? identity : login])).rows[0]
     }
@@ -629,8 +624,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       res.end(JSON.stringify(await handle(req, res)))
     } catch (error) {
       if (!req.complete) res.setHeader('Connection', 'close')
-      if (error instanceof Invalid || error instanceof LimitError) {
-        res.statusCode = error instanceof Invalid ? error.status : 507
+      if (error instanceof Invalid) {
+        res.statusCode = error.status
         res.end(JSON.stringify({ error: error.message }))
       } else {
         console.error('Account request failed:', (error as { code?: string })?.code ?? 'internal error')

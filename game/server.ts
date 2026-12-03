@@ -187,7 +187,6 @@ async function playBot(scheduled: Match, side: Side) {
         return
       }
       if (state.frame[side].decision !== side) return
-      await quota.write()
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
       const tier = current.adaptive?.tier ?? current.level!
@@ -316,7 +315,6 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         'Could not confirm the previous request. Check the table before trying again.')
       check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
-      await quota.write()
       const reply = await handleCommand(commands, command.op, p, connection)
       // Only new solo boards consume a guest slot. Retries have already
       // returned their receipt and reopening a puzzle returns only its ID.
@@ -392,8 +390,7 @@ const stopListening = await listen(port, {
   },
 })
 
-// Share the serialized game connection but let live decisions run between
-// batches. Cleanup must also work when the public storage quota is full.
+// Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
   enqueue(async () => {
     const next = await store.write(() => sweepReplays(db, after))
@@ -403,7 +400,7 @@ function sweep(after?: string) {
 function sweepTemporary() {
   enqueue(async () => {
     if (await store.write(() => sweepTransient(db))) sweepTemporary()
-    else if (telemetry.storage) telemetry.storage(await storageUsage(db), quota.limitBytes)
+    else if (telemetry.storage) telemetry.storage(await storageUsage(db))
   })
 }
 sweepTemporary()
