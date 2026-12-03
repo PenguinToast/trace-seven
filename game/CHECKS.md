@@ -4,21 +4,35 @@
 
 Played Hard Anarch against Hard Jinteki on a disposable Bun server with the built client in Chromium. The viewport was 390×844 at 3× pixel density with touch input, 4× CPU throttling, Steady animations, muted output and 1.02 seconds between decisions. The Runner won 8–2 on turn six. All 89 revisions matched across the detailed traces, including the same four steals, one Corp score, damage, 17 draws and ten installs. The Runner used 48 direct taps and sent five other decisions through a second connection for the same seat.
 
-For a like-for-like comparison, both detailed traces kept ambient art off and the full board animations on. The browser recorded the match from opening hands through the result, with a CPU profile, per-revision motion samples and the Chrome timeline enabled.
+All three detailed traces kept ambient art off and the full board animations on. The browser recorded the match from opening hands through the result, with a CPU profile, per-revision motion samples and the Chrome timeline enabled. The original is `d51d196`. The first optimization in `e50424c` kept the background flash but lost the white glow on credits and clicks.
 
-| Browser work across the match | Before | After |
-| --- | ---: | ---: |
-| Main-thread task time | 71.79 s | 27.47 s |
-| Style recalculation and layout time | 44.40 s | 11.33 s |
-| Layouts | 10,441 | 2,131 |
-| Paint events | 49,842 | 17,320 |
-| Raster tasks | 50,900 | 24,315 |
-| Dropped-frame events | 1,819 | 593 |
-| Drawn frames | 10,859 | 11,382 |
+| Browser work across the match | Original | First optimization | Restored glow |
+| --- | ---: | ---: | ---: |
+| Main-thread task time | 71.79 s | 27.47 s | 30.45 s |
+| Style recalculation and layout time | 44.40 s | 11.33 s | 12.79 s |
+| Layouts | 10,441 | 2,131 | 2,126 |
+| Paint events | 49,842 | 17,320 | 17,277 |
+| Raster tasks | 50,900 | 24,315 | 24,172 |
+| Dropped-frame events | 1,819 | 593 | 656 |
+| Drawn frames | 10,859 | 11,382 | 11,399 |
+| Time to the second animation frame, 95th percentile | 104 ms | 104 ms | 116 ms |
 
-Resource counts, cards, turn banners and scores now flash by fading a painted layer. Recent changes update in the same render as the board. The flights, curved run trails, counter circuits and action timings are intact. The time from a snapshot to a second animation frame was similar in both runs (95th percentile 104 ms). The gain was in the work during the animation.
+The first optimization moved highlights on cards, turn banners, scores and resource counts to fading layers. It also let the board and recent changes render together. The flights, curved run trails, counter circuits and action timings stayed intact.
 
-The lighter profiler below recorded the same game in each mode. Each run lasted about 96 seconds and produced decision digest `3d930bacffc8df8a`. This fast pace leaves little time for the table to settle between plays.
+The restored effect paints the new credit amount or click diamonds in white on the highlight layer and fades its opacity. The underlying controls stay interactive. Paint count was 0.2% lower than the first optimization and 65% lower than the original. Each column represents one run. Small differences in timings and counts can vary between runs.
+
+To isolate the resource animation, each version of the table displayed the same four consecutive **Gain 1 credit** actions, 600 ms apart. Each series started with four clicks and five credits and ended with zero clicks and nine credits. The browser recorded 4.12 seconds per series with the same touch, CPU and motion settings. We rotated the build order across three rounds. These are the medians.
+
+| Four credit gains | Original | First optimization | Restored glow |
+| --- | ---: | ---: | ---: |
+| Main-thread task time | 1,187 ms | 276 ms | 253 ms |
+| Layouts | 388 | 13 | 13 |
+| Paint events | 1,409 | 229 | 223 |
+| Raster tasks | 1,329 | 155 | 153 |
+
+The isolated test showed no consistent cost for restoring the glow. The full match took longer on the main thread in the final run than in the first optimized run. A single comparison cannot attribute that difference to the glow.
+
+The lighter profiler below recorded the same game in each mode at the first optimization. Each run lasted about 96 seconds and produced decision digest `3d930bacffc8df8a`. This fast pace leaves little time for the table to settle between plays.
 
 | Motion setting | Main-thread task time | Paint events | Drawn frames |
 | --- | ---: | ---: | ---: |
@@ -29,6 +43,8 @@ The lighter profiler below recorded the same game in each mode. Each run lasted 
 Animated artwork stays on by default. The difference between the first two modes grows while waiting because rain and other ambient effects keep drawing frames. To stop these loops while retaining play animations, turn off **Animate backgrounds and card art**. For the lowest activity, use **Reduce motion**.
 
 Chromium and WebKit kept all 532 sampled flashes aligned with their controls. No flash intercepted taps or remained after the effects finished. Also verified saved artwork choices, device and game motion preferences, and 180 replay seeks across portrait, landscape and desktop views.
+
+On the paired boards, both browsers showed the updated amount and exactly one matching set of highlighted diamonds after rapid payments, gains, a turn change and the step from 9 to 10 credits. Checks included an install from hand, an R&D run and steal, and reduced motion. Payment sequences and all nine guided lessons passed at 390, 568 and 1440 CSS pixels wide.
 
 To repeat the match, use the [Chromium setup](CARD_AUDIT.md) and run the following from the game directory. The [profiler](tests/audit/mobileMatch.mjs) reports aggregate timeline counts without retaining a raw trace or sampling JavaScript stacks. Check the decision digest, tap count and score before comparing runs. These measurements depend on browser version, refresh rate and machine load. They cannot measure a phone’s battery drain.
 
