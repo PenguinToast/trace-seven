@@ -397,7 +397,7 @@ test('Complete Image lets the Corp name cards outside the opposing deck without 
 })
 
 test('Stargate offers each revealed position in order without tracking other R&D cards by UID', () => {
-  const g = fixture()
+  const g = fixture(true)
   const gate = install(g, 'stargate')
   const third = add(g, 'hedge_fund', 'deck')
   const second = add(g, 'offworld_office', 'deck')
@@ -406,8 +406,43 @@ test('Stargate offers each revealed position in order without tracking other R&D
     if (d.prompt !== 'Trash one of these cards') return pass(d)
     assert.deepEqual(d.options.map((a) => a.id), [first.id, second.id, third.id])
     assert.ok(d.options.every((a) => a.cardPick && !a.card))
+    for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
+      const reveal = g.project(seat).events!.find(e => e.kind === 'reveal')!
+      assert.deepEqual(reveal, {
+        kind: 'reveal', side: 'runner', ids: [first.id, second.id, third.id],
+        from: 'deck', source: gate.id, at: reveal.at,
+      })
+    }
     return 2
   })
   assert.equal(first.zone, 'deck')
   assert.equal(third.zone, 'discard')
+})
+
+test('Chrysopoeian Skimming’s private look does not broadcast a public reveal', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  add(g, 'bellona')
+  const top = add(g, 'offworld_office', 'deck')
+  exercise(g.operation(add(g, 'chrysopoeian_skimming'), 0), pass)
+  const runner = g.project('runner')
+  assert.ok(runner.log.some(line => line.startsWith('Top of R&D · ' + top.card.title)))
+  const peek = runner.events!.find(e => e.kind === 'reveal')!
+  assert.deepEqual(peek, { kind: 'reveal', side: 'runner', at: peek.at })
+  for (const seat of ['corp', 'spectator'] as const)
+    assert.ok(!g.project(seat).events?.some(e => e.kind === 'reveal'))
+})
+
+test('A public reveal cannot identify a different copy or a private selection from a group', () => {
+  for (const group of [false, true]) {
+    const g = fixture(true)
+    const a = add(g, 'cleaver', 'deck'), b = add(g, 'cleaver', 'deck')
+    g.revealCards('runner', group ? [a, b] : [a])
+    g.move(b, 'hand')
+    for (const seat of ['corp', 'spectator'] as const) {
+      const move = g.project(seat).events!.find(e => e.kind === 'transfer')!
+      assert.equal(move.revealed, undefined)
+      assert.equal(move.handUid, undefined)
+    }
+  }
 })

@@ -280,6 +280,16 @@ export type ShuffleEvent = {
   from?: 'hand' | 'discard'
   count?: number
 }
+// Only a public reveal carries card IDs. Older recordings and private
+// looks can have the same log cue, but cannot supply faces for the table.
+// The revealing side can be looking at cards owned by its opponent.
+export type RevealEvent = {
+  kind: 'reveal'
+  side: Side
+  ids?: readonly string[]
+  source?: string
+  from?: 'deck' | 'hand' | 'discard' | 'installed' | 'aside'
+}
 // Plain pile changes. A hand slot is meaningful only to its owner. Neither
 // a discard handle nor a position in a deck travels with a card into hiding.
 export type TransferEvent = {
@@ -289,6 +299,8 @@ export type TransferEvent = {
   destination: 'hand' | 'deck' | 'discard'
   handUid?: string
   source?: string
+  // The preceding public reveal showed exactly this card entering hand.
+  revealed?: true
 }
 // Only the source and stakes are public until both players commit.
 export type PsiBid = { id: string; uid: string; match: string; differ: string }
@@ -318,7 +330,7 @@ export type TraceBid = {
 }
 export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
-  | { kind: 'recover'; side: Side; source?: string; handUid?: string }
+  | { kind: 'recover'; side: Side; source?: string; handUid?: string; revealed?: true }
   | TransferEvent
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
@@ -331,7 +343,8 @@ export type PlayEvent =
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'reveal'; side: Side }
+  | { kind: 'mulligan'; side: Side }
+  | RevealEvent
   | { kind: 'aside'; side: Side; from?: 'deck' }
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }

@@ -7,7 +7,8 @@ import { settledCenter } from './glide.ts'
 import { afterBoardScroll, boardFlash, clearFlight, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
-import type { ZoneMove } from './zoneMoves.ts'
+import { flashReveals } from './revealMotion.ts'
+import type { RevealedCard, ZoneMove } from './zoneMoves.ts'
 import './zoneMotion.css'
 
 const flight = 437
@@ -71,21 +72,22 @@ function fly(layer: HTMLElement, moves: Animation[], box: DOMRect, end: Landing,
   }
 }
 
-export function animateZoneMoves(events: ZoneMove[], before: View, after: View, positions: Map<string, DOMRect>, art: Artwork) {
+export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], before: View, after: View,
+  positions: Map<string, DOMRect>, art: Artwork) {
   const arena = document.querySelector<HTMLElement>('.table .arena')!
   const table = arena.closest('.table')!
   const scrollTop = arena.scrollTop
   return afterBoardScroll(arena, () => {
     const mat = arena.getBoundingClientRect()
     const shift = scrollTop - arena.scrollTop
-    const old = cardLocations(before)
+    const old = events.some(e => e.uid) ? cardLocations(before) : undefined
     const layer = document.createElement('div')
     layer.className = 'recallFlight'
     layer.setAttribute('aria-hidden', 'true')
     table.append(layer)
     const moves: Animation[] = []
     const marked = new Set<string>()
-    let count = 0
+    const destinations = new Map<ZoneMove, Landing & { pile: ReturnType<typeof pileDestination> }>()
     for (const e of events) {
       // The copy can have a new handle or have left hand again already.
       // Never substitute another copy with the same title.
@@ -94,6 +96,13 @@ export function animateZoneMoves(events: ZoneMove[], before: View, after: View, 
       const target = visibleBox(card)
       const pile = pileDestination(table, e.side, mat, e.destination)
       const end = card && target ? { ...settledCenter(card, target), slot: card } : pile
+      destinations.set(e, { ...end, pile })
+    }
+    const flashed = flashReveals(layer, moves, mat, reveals, destinations, art)
+    let count = 0
+    for (const e of events) {
+      const end = destinations.get(e)!
+      const { slot: card, pile } = end
       // A follow-up install choice may pan down to the hand. Keep the
       // launch point on the rig, moving it with that same pan.
       const start = e.uid && positions.get(e.uid)
@@ -103,16 +112,16 @@ export function animateZoneMoves(events: ZoneMove[], before: View, after: View, 
       const size = innerWidth < 600 ? 46 : 58
       const box = slot || (source && Math.hypot(source.x - end.x, source.y - end.y) > 28
         ? new DOMRect(source.x - size / 2, source.y - size * .7, size, size * 1.4) : undefined)
-      const face = slot && e.uid ? old.get(e.uid)?.face :
-        (card && target ? after[e.side].hand.find(f => f.uid === e.handUid) : e.face)
+      const face = slot && e.uid ? old?.get(e.uid)?.face :
+        (card ? after[e.side].hand.find(f => f.uid === e.handUid) : e.face)
       const color = e.side === 'corp' ? '#ffb879' : '#73f5d7'
-      let arrival = 0
-      if (box && count < 4) {
+      let arrival = flashed.get(e) ?? 0
+      if (!arrival && box && count < 4) {
         const delay = count++ * 48
         fly(layer, moves, box, end, e, face, art, delay, !slot)
         arrival = delay + flight
       }
-      if (card && target) {
+      if (card) {
         if (arrival) moves.push(card.parentElement!.animate([{ opacity: 0, zIndex: 0 }, { opacity: 1 }],
           { fill: 'backwards', duration: duration(48), delay: duration(arrival - 48) }))
         moves.push(boardFlash(card, { color, style: 'rim', ms: 305, delay: Math.max(0, arrival - 24), peak: .18 }))
@@ -123,13 +132,14 @@ export function animateZoneMoves(events: ZoneMove[], before: View, after: View, 
         if (pile.el) moves.push(boardFlash(pile.el, { color, style: 'halo', ms: 263, delay: arrival, peak: .2 }))
         // Two collapsed piles can share a single anchor. Name both ends
         // instead of sending a card on a round trip to that same point.
-        const path = !box && e.from !== 'board' ? pileName(e.side, e.from) + ' → ' + zone : zone
+        const path = !arrival && !box && e.from !== 'board' ? pileName(e.side, e.from) + ' → ' + zone : zone
         const label = pileCaption(layer, pile, path)
         label.style.setProperty('--light', color)
         moves.push(label.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .76 }, { opacity: 0 }],
           { delay: duration(Math.max(0, arrival - 65)), duration: duration(405) }))
       }
     }
-    return clearFlight(layer, moves)
+    if (moves.length) return clearFlight(layer, moves)
+    layer.remove()
   })
 }

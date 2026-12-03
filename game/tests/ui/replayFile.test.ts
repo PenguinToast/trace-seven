@@ -73,12 +73,27 @@ test('Mutual Favor replays separate the search shuffle from the card added to th
     const [a, b] = tape.views
     const events = boardEvents(a, b)
     assert.equal(events.filter(e => e.kind === 'shuffle').length, 1)
-    const moves = zoneMoves(events, a, b)
+    const { transfers: moves, reveals } = zoneMoves(events, a, b)
+    assert.equal(reveals.length, 1)
+    assert.equal(reveals[0].move, moves[0])
+    assert.equal(reveals[0].id, 'cleaver')
     assert.equal(moves.length, 1)
     assert.equal(moves[0].from, 'deck')
     assert.equal(moves[0].destination, 'hand')
     assert.equal(moves[0].handUid, side === 'runner' ? found.uid : undefined)
   }
+})
+
+test('Earlier reveal logs remain readable without synthesizing public cards from a private peek', async () => {
+  const recordingBeforeReveals = recording('runner')
+  const view = recordingBeforeReveals.views[1]
+  view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount! }]
+  const { tape } = await importReplay(json(recordingBeforeReveals))
+  const [a, b] = tape.views
+  assert.deepEqual(b.events, view.events)
+  assert.deepEqual(zoneMoves(boardEvents(a, b), a, b).reveals, [])
+  view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount!, ids: ['not-a-card'] }]
+  await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
 })
 
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {

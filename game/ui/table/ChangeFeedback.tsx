@@ -2,7 +2,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Side, View } from '../../types.ts'
+import type { Face, Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
@@ -172,6 +172,7 @@ export function SeatChanges({ side, hint, changes, open }: {
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
   const faceArt = useFaceArt()
+  const faces = row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.drawn
   const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{row.side}</small>
@@ -182,7 +183,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
           {cause.text}
         </button>
       ) : <span>{richText(row.label)}</span>}
-      {inspect && row.drawn?.map(f => (
+      {inspect && faces?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
           aria-label={'Inspect ' + title(f)} data-preview={faceArt(f)}
           onClick={() => inspect({ kind: 'card', text: title(f), id: f.id, face: f.face })}>

@@ -1,4 +1,4 @@
-import type { BoardEvent, Face, Side, View } from '../../types.ts'
+import type { BoardEvent, Face, RevealEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { extraPile, type PileZone } from './piles.ts'
 
@@ -9,6 +9,12 @@ export type ZoneMove = {
   uid?: string
   handUid?: string
   face?: Face
+}
+
+export type RevealedCard = {
+  id: string
+  from: RevealEvent['from']
+  move?: ZoneMove
 }
 
 // A card can enter a score area without being scored or stolen. Only
@@ -33,9 +39,11 @@ function scoreMoves(events: BoardEvent[], before: View, after: View, moves: Zone
 // installs, plays and shuffles. Never pair a disappearing card with a new
 // one by title or pile size. A recovery can leave the discard count unchanged.
 export function zoneMoves(events: BoardEvent[], before: View, after: View) {
-  const moves: ZoneMove[] = []
-  for (const e of events) {
-    if (e.kind === 'return') {
+  const moves: ZoneMove[] = [], reveals: RevealedCard[] = []
+  for (const [index, e] of events.entries()) {
+    if (e.kind === 'reveal' && e.ids) {
+      for (const id of e.ids) reveals.push({ id, from: e.from })
+    } else if (e.kind === 'return') {
       moves.push({ side: e.side, from: 'board', destination: e.destination, uid: e.uid, handUid: e.handUid })
     } else if (e.kind === 'aside' && e.from) {
       // A batch can be reported by one line or by a line for each card.
@@ -47,11 +55,17 @@ export function zoneMoves(events: BoardEvent[], before: View, after: View) {
       const { side, handUid } = e
       const from = e.kind === 'recover' ? 'discard' : e.from
       const destination = e.kind === 'recover' ? 'hand' : e.destination
-      moves.push({ side, from, destination,
+      const move: ZoneMove = { side, from, destination,
         uid: from === 'hand' && side === before.side ? handUid : undefined,
-        handUid: destination === 'hand' && side === after.side ? handUid : undefined })
+        handUid: destination === 'hand' && side === after.side ? handUid : undefined }
+      moves.push(move)
+      // The server alone can identify the physical copy. A multi-card
+      // reveal followed by a private choice must stay two separate events.
+      const prior = events[index - 1]
+      if (e.revealed && destination === 'hand' && prior?.kind === 'reveal' && prior.ids?.length === 1)
+        reveals.at(-1)!.move = move
     }
   }
   if (before !== after) scoreMoves(events, before, after, moves)
-  return moves
+  return { transfers: moves, reveals }
 }
