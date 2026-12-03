@@ -12,16 +12,15 @@ export function rankPumps(g: Game, all: Option[], encounter: boolean) {
     if (!p) continue
     const ice = encounter ? g.run?.ice : undefined
     if (def(p).pumpBenefit?.(g, p, ice)) continue
-    if (!ice || !usefulPump(g, p)) o.secondary = true
+    if (!ice || g.strength(p) >= g.strength(ice) || !canPumpToBreak(g, p)) o.secondary = true
   }
 }
 
-function usefulPump(g: Game, p: Piece) {
+export function canPumpToBreak(g: Game, p: Piece) {
   const r = g.run!
   const ice = r.ice!
   if (
     !r.subs.some((s) => !s.broken && !s.fired) ||
-    g.strength(p) >= g.strength(ice) ||
     g.run?.flags['noBreak' + p.uid] ||
     g.mod('preventBreak', ice) ||
     !g.breakLimit(ice, p)

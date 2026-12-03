@@ -373,16 +373,19 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       }
       case 'successfulRun':
       case 'run':
+        // A standalone boost already appears in the live card deltas.
+        if (event.kind === 'run' && event.boost) break
         if (event.outcome) changes.push({
           side: 'runner', target: 'run', label: runCaption(event.outcome, previous, current), outcome: event.outcome,
         })
         else if (event.kind === 'run' && event.blockedSteal) {
           changes.push({ side: 'runner', target: 'run', blockedSteal: event.blockedSteal,
             label: eventCaption(current, event) ?? 'Can’t steal ' + cards[event.blockedSteal].title })
-        } else if (event.kind === 'run' && event.break) changes.push({
-          side: event.side, target: 'run', label: breakCaption(event.break), break: event.break,
-        })
-        else if (event.kind === 'run' && event.bypass)
+        } else if (event.kind === 'run' && event.break) {
+          const { boosts, break: hit } = event
+          const strength = boosts ? ' · Strength ' + boosts[0].from + ' → ' + boosts.at(-1)!.to : ''
+          changes.push({ side: event.side, target: 'run', label: breakCaption(hit) + strength, break: hit })
+        } else if (event.kind === 'run' && event.bypass)
           changes.push({ side: event.side, target: 'run', label: eventCaption(current, event), bypass: true })
         else pulse('run', eventCaption(current, event))
         break

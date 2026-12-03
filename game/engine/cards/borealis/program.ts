@@ -83,7 +83,7 @@ export const programCards: Record<string, Definition> = {
               creditCost: 2,
               exec: function* () {
                 yield* g.fund(side, 2, 'ability', p)
-                counter(p, 'power', 1)
+                g.boost(p, () => counter(p, 'power', 1))
               },
             },
           ]

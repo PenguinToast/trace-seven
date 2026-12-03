@@ -15,7 +15,7 @@ export function lightSubs(ice: string, delay: number, moves: Animation[]) {
   rows.forEach((row, i) => wash(row, delay + Math.min(i, 4) * 31, moves))
 }
 
-export function animateBreak(hit: SubroutineBreak, moves: Animation[]) {
+export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: number) {
   const card = (uid: string) => document.querySelector('.arena .face[data-uid="' + CSS.escape(uid) + '"]')
   const ice = card(hit.ice.uid)
   const source = hit.ice.uid !== hit.source.uid ? card(hit.source.uid) : null
@@ -31,18 +31,18 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[]) {
   })
   const edge = panel?.getBoundingClientRect().left ?? 0
 
-  if (start) animateHalo(source!, '#73f5d7', 0, moves)
-  if (target) animateHalo(ice!, '#73f5d7', start ? 82 : 0, moves)
+  if (start) animateHalo(source!, '#73f5d7', delay, moves)
+  if (target) animateHalo(ice!, '#73f5d7', delay + (start ? 82 : 0), moves)
   if (!(start && target) && !rows.length) return
 
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add('breakSignal')
   svg.setAttribute('aria-hidden', 'true')
   document.querySelector('.table')!.append(svg)
-  if (start && target) tether(svg, moves, start, target, 175)
+  if (start && target) tether(svg, moves, start, target, 175, delay)
   rows.forEach(({ row, mark, badge, box }, i) => {
     const x = midX(badge), y = midY(badge)
-    const offset = (start ? 86 : 0) + Math.min(i, 4) * 27
+    const offset = delay + (start ? 86 : 0) + Math.min(i, 4) * 27
     if (target) {
       const gutter = Math.max(4, edge - 6)
       // Run along the edge of the ice bank, clear of neighboring cards.

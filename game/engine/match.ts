@@ -54,7 +54,7 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
-import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
+import { canPumpToBreak, InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, priorityStop } from './priority.ts'
 import { semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
@@ -381,12 +381,24 @@ export class Match implements Game {
     }
     return total
   }
-  boost(p: Piece, n: number) {
+  boost(p: Piece, change: number | (() => void)) {
     const r = this.run
-    if (r?.phase === 'encounter-ice') r.boosts[p.uid] = (r.boosts[p.uid] || 0) + n
+    const ice = r?.phase === 'encounter-ice' ? r.ice : undefined
+    // Funding can suspend a shortcut. Measure each resolved activation
+    // while both cards are public, before temporary strength expires.
+    const from = ice?.rezzed && ice.zone === 'installed' && p.owner === 'runner' && p.zone === 'installed' && p.faceup
+      ? this.strength(p) : undefined
+    if (typeof change === 'function') change()
+    else if (r?.phase === 'encounter-ice') r.boosts[p.uid] = (r.boosts[p.uid] || 0) + change
     else if (r && this.mod('retainBoost', p)) {
       const key = 'retained:' + p.uid
-      r.flags[key] = (r.flags[key] || 0) + n
+      r.flags[key] = (r.flags[key] || 0) + change
+    }
+    if (ice && from !== undefined) {
+      const to = this.strength(p), target = this.strength(ice)
+      if (to <= from) return
+      const matched = from < target && to >= target && canPumpToBreak(this, p)
+      this.transcript.boost({ source: p.uid, ice: ice.uid, from, to, ...(matched && { matched: target }) })
     }
     // Otherwise the modifier expires at the next checkpoint (CR 3.9.5d).
   }

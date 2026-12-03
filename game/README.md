@@ -251,7 +251,9 @@ When you install a card, its action label and counters appear as it lands. With 
 
 When **Advance** and **Rez** are the two available plays, the default click advances the card facedown. Select ⓘ to see both options. With one-click plays off, select **Advance / Rez** to open the same panel. Rezzing an ambush asset always requires choosing **Rez** in the panel, even after the last click. An installed **Urtica Cipher** works while facedown. Each advance costs 1 click and 1 credit, and adds 1 to the 2 net damage it does on access.
 
-When the Corp rezzes ice, it flips in place and the live subroutines light up. Breaking sends a signal from the visible source to the ice and marks the broken rows with **×**. A **✓** on a resolved row means it fired. The Runner’s **Recent changes** lists the source, numbered targets and outcome, even after passing the ice. Reduce motion keeps the marks and readout. The next decision is available immediately.
+When the Corp rezzes ice, it flips in place and the live subroutines light up. During an encounter, **Sync** rolls the breaker’s strength as you boost it. Both badges flash when a compatible breaker reaches or exceeds the ice’s strength. If the rig is out of view, the breaker’s name and strength appear by the ice.
+
+**Fully break** and selected breaks show the boosts that resolved, even if the encounter has already ended. A signal travels from the breaker to the ice and marks the broken rows with **×**. A **✓** on a resolved row means it fired. Open the Runner’s **Recent changes** for the source, strength gain, numbered targets and outcome. Reduce motion keeps the marks and readout. You can take your next action immediately.
 
 When ice derezzes, **Blackout** collapses its image into a line of light. The ice stays installed. The Runner sees the Corp’s sleeve and the Corp sees the striped facedown card. Hosted cards remain accessible. **Recent changes** names each piece of ice that powered down, even when several derez together.
 

@@ -130,6 +130,7 @@ const events = {
   run: event({
     side, outcome, start: opt(shape(run)), blockedSteal: opt(card), bypass: opt(bool),
     redirect: opt(shape({ from: token, fromIceAhead: count, server: token, iceAhead: count })),
+    boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer) })),
     break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
     access: cardAccess,
   }),

@@ -1,0 +1,80 @@
+/* Live inside the upright token so the numbers follow both seats'
+   orientations, overlapping ice, hover and the tutorial's card lift. */
+.strengthSync, .syncShield, .syncGain {
+  position: absolute;
+  pointer-events: none;
+  font: inherit;
+  text-align: center;
+}
+.strengthSync { inset: 0; }
+.syncShield {
+  inset: -2px auto -2px 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  min-width: 100%;
+  padding: 0 .16em 2px;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  color: white;
+  --rim: #b2e9ff;
+  --plate: linear-gradient(#2c5577, #112a43 70%);
+}
+.syncShield::before, .syncShield::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--rim);
+  clip-path: var(--shield);
+}
+.syncShield::after { inset: 1px; background: var(--plate); }
+.syncMatch {
+  opacity: 0;
+  color: #061d28;
+  --rim: #e4fffb;
+  --plate: linear-gradient(145deg, #93ffe2, #44e2c5);
+  filter: drop-shadow(0 0 5px #56ffda);
+}
+.syncWindow, .syncRoll {
+  display: block;
+  font: inherit;
+  height: 1em;
+  white-space: pre;
+}
+.syncWindow { overflow: hidden; }
+.syncGain {
+  bottom: 8%;
+  left: calc(100% + 7px);
+  width: max-content;
+  color: #8fffe2;
+  background: #06232df7;
+  border: 1px solid #53daba;
+  border-radius: 4px;
+  font: clamp(15px, var(--unit), 24px)/1 slant;
+  text-shadow: 0 0 8px #2ee3c1;
+  padding: 2px 4px;
+  opacity: 0;
+}
+.syncGain.outside { left: auto; right: calc(100% + 10px); }
+.syncGain.above { left: 0; bottom: calc(100% + 6px); }
+.syncTool {
+  position: absolute;
+  left: -2px;
+  top: calc(100% + 7px);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px 3px 3px;
+  width: max-content;
+  max-width: calc(var(--h) + 9px);
+  border-radius: 4px;
+  background: #071f2ef7;
+  color: #a5ffed;
+  font: 13px/1 cond;
+  pointer-events: none;
+}
+.syncTool.above { top: auto; bottom: calc(100% + 6px); }
+.syncName { white-space: normal; overflow: hidden; text-overflow: ellipsis; font: inherit; }
+.syncBadge { flex: none; position: relative; width: 18px; height: 18px; font: 15px/1 cond; }
+.still :is(.strengthSync, .syncMatch, .syncTool) { display: none; }

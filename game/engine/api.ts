@@ -372,7 +372,9 @@ export interface Game {
   installed(side: Side): Piece[]
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
-  boost(p: Piece, n: number): void
+  // A number grants temporary strength. A card can instead pay for a
+  // lasting change to the counter its strength depends on.
+  boost(p: Piece, change: number | (() => void)): void
   manualTiming(side: Side): boolean
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
   choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>

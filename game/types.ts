@@ -216,6 +216,15 @@ export type RunOutcome = Readonly<{
   sourceUid?: string
   sourceId?: string
 }>
+// A strength increase can expire before the next decision. Only a
+// compatible breaker crossing the threshold gets a matching ice value.
+export type BreakerBoost = Readonly<{
+  source: string
+  ice: string
+  from: number
+  to: number
+  matched?: number
+}>
 // One resolved activation. Indices refer to the encounter at the time
 // of the break, even if a reaction changes the ice or ends the run.
 export type SubroutineBreak = Readonly<{
@@ -364,7 +373,7 @@ export type PlayEvent =
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
-  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent

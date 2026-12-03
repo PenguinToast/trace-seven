@@ -24,6 +24,30 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Both replay seats keep the right copy’s temporary strength after Fully break passes the ice', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const ice = live(g, 'palisade')
+  install(g, 'marjanah')
+  const tool = install(g, 'marjanah')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === ice.server)!.key)
+  const before = g.frame()
+  g.apply('runner', before.runner.actions.find(a => a.card === tool.uid && a.dynamic === 'auto-pump-and-break')!.key)
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
+    const [a, b] = tape.views
+    assert.equal(b.rig.find(f => f.uid === tool.uid)!.strength, 1)
+    const boosts = boardEvents(a, b).flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : [])
+    assert.deepEqual(boosts, [1, 2, 3].map(from => ({
+      source: tool.uid, ice: ice.uid, from, to: from + 1, ...(from === 3 && { matched: 4 }),
+    })))
+    const rows = summarizeChanges(a, b).rows.filter(row => row.break)
+    assert.equal(rows.length, 1)
+    assert.match(rows[0].label, /Strength 1 → 4/)
+  }
+})
+
 test('Magdalene’s discard resolves in pick order before the install, once per replay perspective', async () => {
   const g = fixture()
   identity(g, 'magdalene_keino_chemutai_cryptarchitect')
