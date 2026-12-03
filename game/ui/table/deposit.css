@@ -1,0 +1,34 @@
+.effectRelay.deposit > svg {
+  stroke: #7df9d2;
+  stroke-linejoin: round;
+  stroke-dasharray: 31 140;
+}
+.deposit .rail { stroke-dasharray: none; }
+.deposit .core { stroke: #e4fff7; }
+.depositGain {
+  position: absolute;
+  clip-path: var(--clip);
+  color: #08231f;
+  background: #79f5d4;
+  padding: 4px 8px 5px;
+  font: 21px/1 cond;
+  white-space: nowrap;
+  opacity: 0;
+}
+.depositGain[data-small] {
+  padding: 2px 3px 3px;
+  font-size: 15px;
+}
+.depositGain[data-strip] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  clip-path: none;
+  padding: 0 3px;
+  font: 14px/1 cond;
+}
+.depositGain span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

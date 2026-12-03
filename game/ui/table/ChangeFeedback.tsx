@@ -11,7 +11,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -19,7 +19,7 @@ import { showShift } from './turnShift.ts'
 import { showClicks } from './clickMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
-import type { CounterMotion } from './counterCircuit.ts'
+import type { useTableMotion } from './motion.tsx'
 import './changes.css'
 
 export type Feedback = { history: ChangeStep[]; replayMotion?: boolean }
@@ -43,7 +43,8 @@ function stepChanges(position: Position, before?: Position & Feedback) {
   return { ...position, advancing, targets, rows, cues, tags, history }
 }
 
-export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: Playback): Feedback {
+export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
+  const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
   const { brief: b, view } = snap
   const step = replay?.index ?? snap.step ?? b.revision
@@ -83,15 +84,16 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
       stopRelays.current = undefined
     }
     if (advancing) {
+      const payouts = cardPayouts(rows, view.cascades)
       counters.show(targets)
-      pulseChanges(targets, rows, pulses.current, cardArt)
+      pulseChanges(targets, rows, pulses.current, cardArt, payouts.deposits)
       if (!view.winner) for (const change of targets) {
         if (!change.clicks) continue
         const stop = showClicks(change.side, change.clicks)
         if (stop) clicks.current.push(stop)
       }
       if (!view.winner && (cues.length || rows.length))
-        stopRelays.current = showEffectRelays(cues, rows, tags, view.cascades)
+        stopRelays.current = showEffectRelays(cues, rows, tags, payouts, origins.current)
       if (targets.some(t => t.target === 'turn')) {
         const refreshed = targets.find(t => t.side === view.active && t.clicks)?.clicks?.from
         stopShift.current = showShift(view.active === view.side, refreshed)
@@ -133,7 +135,8 @@ function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
   const spareLine = sources && only && !row.destination && row.deltas.every(d => d.reason === 'paid')
   return <>
     <span className="changeLine">
-      <span className="changeCause" data-advance-source={row.advanceSource}>
+      <span className="changeCause" data-advance-source={row.advanceSource}
+        data-credit-source={row.deltas.find(d => d.kind === 'credits' && d.amount > 0)?.sourceUid}>
         {richText(row.compactLabel ?? row.label)}
         {sources && !spareLine && <span className="paidFrom" data-split={payment.shares.length > 1 || undefined}>
           <span> · {sources}</span>

@@ -183,6 +183,8 @@ Automatic payments use temporary run credits, the initiating run event, other el
 
 **Ripple** lights only the click diamonds you gain or spend. When a card gives or takes several clicks at once, **Transfer** shows them moving between that card and the tracker. If the card has left play or scrolled out of sight, look for its name beside the tracker. **Recent changes** separates costs from gains, so you can see the click you spent to play Running Hot and the three it gave you. You can make your next play immediately.
 
+**Deposit** follows credits you collect from a card into your pool. If two copies of Daily Casts pay out together, each loses 2₡ and you see a single +4₡ at your balance. Up to six visible cards send trails at once. The total includes every payout, even from cards offscreen. On a crowded phone the total can briefly take the place of the identity reminder. You can act immediately or check **Recent changes** for the breakdown.
+
 When several sources pay together, **Tally** briefly shows each contribution on the turn or run ribbon. For example, avoiding a tag from Funhouse can cost 4₡ while only 1₡ leaves your pool. Look for 1₡ from the run and 2₡ from Cezve. If the ribbon is offscreen, the split appears over **Recent changes**. You can act immediately or tap either player's readout for the full breakdown, including separate refunds and any sources grouped on the ribbon.
 
 Tap the stacked-card badge on a host to see its contents. The tray distinguishes installed cards from cards held for later and names the immediate host of each nested card. You can inspect or play a card where it sits. Matryoshka shows faceup copies out of the total. See the [hosting and payment walkthroughs](HOSTING_AUDIT.md).

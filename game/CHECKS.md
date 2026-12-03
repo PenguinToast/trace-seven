@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Deposit · December 3, 2026
+
+Checked 60 table positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 1,440 checks passed. Verified separate trails from stacked copies, a single total, final payouts from cards leaving play and large amounts on narrow screens. Direct spending, recurring refills, ordinary gains and refunds keep their own feedback.
+
+Collected from Telework Contract, Regolith Mining License and Pennyshaver and immediately took the next action. Checked keyboard interruption, camera movement, scrolling, resize, rewind, replay from either seat, seeking, reduced motion and cleanup. All 1,374 selected tests, TypeScript, 473 campaign clips and the production build passed.
+
 ## Ripple and Transfer · December 3, 2026
 
 Checked 32 table scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 768 checks passed. Covered ordinary actions, purges, discounted and full-price Doubles, Triples, multiple copies, score effects, run taxes, damage and the extra clicks from Otto Campaign after the turn refresh.
