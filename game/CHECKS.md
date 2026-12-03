@@ -1,5 +1,24 @@
 # Trace Seven · Beta test results
 
+## Pass and shared table animations · December 3, 2026
+
+Reviewed the table animations by the game event or visible change they represent. The browser checks below use engine positions for the affected families. They are not an exhaustive playthrough of every card.
+
+| Interaction | Shared behavior and boundaries |
+| --- | --- |
+| Run credits, payouts and payments | Pass shows the projected balance. Only bad publicity at run start launches Relay. Perimeter and eligible run events count toward the ticket. A final spend and an expiry have different receipts. Deposit combines simultaneous income by player. Tally keeps costs separate from refunds. |
+| Rezzing, derezzing and strength | Blackout now closes ice, assets and upgrades. Pivot, Unlock and the ice flip preserve each seat’s view. Sync rolls visible changes to strength on surviving cards. A boost already in the break sequence gets one roll, and temporary modifiers clearing at encounter end stay quiet. |
+| Runs, breaks and hosted cards | Uplink, Tether, Signal, choice links and Circuit can target a hosted card’s tab. Shared tabs combine only like amounts moving in the same direction. A purge keeps Sweep. Redirects, swaps, bypasses, access and run outcomes keep their own cues because each describes a different change to the run. |
+| Hands, piles and installs | Deal and Spread handle both seats drawing and follow a final trash, damage or an award. Draws, installs and ordinary transfers share pile locations. Fold, Slipstream, Riffle, Recall, Flash, Shred, Sever and played cards retain their own timing and visibility rules. Only owners and full-info viewers receive private hand handles. |
+| Identities and choices | Identity trails now follow searches, recovery, returns, shuffles and sabotage, even when a later choice resolves the ability. Prefer the search result over its shuffle. A public pile can be shown without identifying the private card. Persistent choices link through a shared socket or tab. |
+| Other cues | Clicks, memory, tags, damage, trace bids, prevention, priority, turn shifts and match transitions keep their specific meanings. A payment, loss and expiry can all reduce a number. A reveal, rez and access can all show a face. A change in appearance alone cannot identify the action. |
+
+Ran 1,800 checks with both perspectives in muted Chromium and WebKit. The 928 run-credit checks covered 1300×800, 1100×710, 950×680, 768×1024, 390×844, 320×568, 568×320 and 844×390. Checked bad publicity, Perimeter with and without bad publicity, Overclock, Conduit, Funhouse, three-digit pools, two-digit bonuses and stable hand and click controls. Another 128 checks followed Trick Shot through its extra 2₡, the second-run choice, reuse of the balance and final expiry.
+
+The 744 other checks covered 31 transitions at six sizes, including Nico Campaign’s last payout, simultaneous draws, draws after damage and scoring, installs from the heap, hosted abilities, mixed income, strength changes and derezzing overlapping root cards. Checked flights after the camera settled on short screens. Also clicked HQ, Cleaver and Jack out in sequence, opened the credit tooltip, interrupted the effects, rewound, stepped forward in both replay perspectives, sought directly to positions and checked reduced motion and cleanup.
+
+All 1,749 tests, TypeScript, the 473 campaign clip checks and the production build passed.
+
 ## Banks · December 3, 2026
 
 Checked 24 game transitions from both seats in Chromium and WebKit at 1300×800, 1100×800, 950×680, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 768 layout checks passed. Covered hosted and inactive programs, console replacements, simultaneous capacity and usage changes, forced trashing, double-digit limits and tags, and room for pile actions.

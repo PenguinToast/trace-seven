@@ -1,7 +1,7 @@
 import type { VirusRemoval } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
-import { afterBoardScroll, boardFlash, clearFlight, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardFlash, clearFlight, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
 import './purgeMotion.css'
 
 type Hit = { el: Element; box: DOMRect; amount: number }
@@ -12,8 +12,7 @@ const travel = 505
 function targets(mat: Element, removed: VirusRemoval[]) {
   const hits = new Map<Element, Hit>()
   for (const { uid, amount } of removed) {
-    const key = CSS.escape(uid)
-    const el = mat.querySelector('.arena .face[data-uid="' + key + '"], .arena .hostTab[data-hosting~="' + key + '"]')
+    const el = mat.querySelector('.arena ' + installedSelector(uid))
     if (!el || !amount) continue
     const hit = hits.get(el)
     if (hit) hit.amount += amount

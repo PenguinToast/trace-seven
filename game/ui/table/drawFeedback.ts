@@ -1,4 +1,5 @@
 import type { BoardEvent, DrawEvent, Face, Side, View } from '../../types.ts'
+import { isAward } from './agendaFeedback.ts'
 
 export const handAngle = (index: number, count: number) =>
   (index - (count - 1) / 2) * Math.min(3, 22 / count)
@@ -23,20 +24,26 @@ function batch(draws: DrawEvent[], view: View): Draw {
 // A single update can include both mulligans and the first mandatory draw.
 // Only the draw directly following each mulligan replaces the opening hand.
 export function drawBatches(events: BoardEvent[], before: View, view: View) {
-  const redraws: Redraw[] = [], draws: DrawEvent[] = []
+  const redraws: Redraw[] = [], regular = new Map<Side, DrawEvent[]>()
   const me = view.side
-  // Full-board recordings show both hands, but their draw events omit
-  // private handles. The opening deal appends new cards in draw order.
-  const opening = before.phase === 'mulligan' && view[me].deckOrder
+  // The hit or award takes the foreground first. Only queue a follow-up
+  // deal for cards drawn after it, never replay an earlier draw out of order.
+  const first = events.findLastIndex(e => e.kind === 'damage' || isAward(e)) + 1
+  // Older full-board recordings omit draw handles. Only the opening
+  // deal guarantees all new cards entered the hand in draw order.
+  const opening = before.phase === 'mulligan' && view[me].deckOrder &&
+    events.some(e => e.kind === 'draw' && e.side === me && !e.uids)
     ? view[me].hand.filter(f => !before[me].hand.some(old => old.uid === f.uid)).map(f => f.uid) : []
   const complete = opening.length > 0 &&
     opening.length === events.reduce((n, e) => n + (e.kind === 'draw' && e.side === me ? e.count : 0), 0)
   for (const [i, event] of events.entries()) {
-    if (event.kind !== 'draw') continue
+    if (i < first || event.kind !== 'draw' || !event.count) continue
     const { side, count } = event, prior = events[i - 1]
     const deal = complete && side === me ? { ...event, uids: opening.splice(0, count) } : event
-    if (prior?.kind !== 'mulligan' || prior.side !== side || !count || redraws.some(r => r.side === side)) {
-      draws.push(deal)
+    if (prior?.kind !== 'mulligan' || prior.side !== side || redraws.some(r => r.side === side)) {
+      const group = regular.get(side)
+      if (group) group.push(deal)
+      else regular.set(side, [deal])
       continue
     }
     const visible = side === view.side && before[side].hand.every(f => f.id)
@@ -46,10 +53,14 @@ export function drawBatches(events: BoardEvent[], before: View, view: View) {
     const replacement = batch([deal], view)
     redraws.push({ ...replacement, returned: returned.length === count ? returned : [] })
   }
-  // Outside the opening, show one deal and prefer our own hand. A hidden
-  // mandatory draw shouldn't compete with the player's new opening hand.
-  const ours = draws.filter(e => e.side === me)
-  const ordinary = ours.length || redraws.length ? ours : draws.filter(e => e.side === draws[0].side)
-  const draw = ordinary.length ? batch(ordinary, view) : undefined
-  return { redraws, draw: draw?.side === view.side && !draw.cards.size ? undefined : draw }
+  // Umbrella can deal to both sides at once. Each gets a separate flight,
+  // with faces only for the hand on the mat. Keep a hidden mandatory
+  // draw out of the opening fan, and never substitute for a departed copy.
+  const draws: Draw[] = []
+  for (const [side, group] of regular) {
+    if (redraws.length && side !== me) continue
+    const draw = batch(group, view)
+    if (side !== me || draw.cards.size || view[side].hand.some(f => !f.id)) draws.push(draw)
+  }
+  return { redraws, draws }
 }

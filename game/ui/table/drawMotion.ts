@@ -4,6 +4,8 @@ import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { settledCenter } from './glide.ts'
 import { afterBoardScroll, clearFlight, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { pileName } from './piles.ts'
 import { spec } from './presentation.ts'
 import './drawMotion.css'
 
@@ -31,7 +33,6 @@ export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false)
 }
 
 type Point = { x: number; y: number }
-const point = (r: DOMRect): Point => ({ x: midX(r), y: midY(r) })
 const place = (p: Point, scale: number, angle = 0) =>
   `translate(${p.x}px,${p.y}px) translate(-50%,-50%) rotate(${angle}deg) scale(${scale})`
 
@@ -58,14 +59,9 @@ export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Point) {
 
 function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Point) {
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
-  const seat = table.querySelector('.pilot.' + draw.side)!
-  const central = (name: string) => draw.side === 'corp'
-    ? visibleBox(table.querySelector('[data-central="' + name + '"] .node svg')) : undefined
-  const deck = central('rd') ?? visibleBox(seat.querySelector('[data-pile=deck]'))
-  const origin = from ?? (deck && point(deck))
-  const count = central('hq') ?? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[data-pile=hand]'))
+  const src = from ?? pileDestination(table, draw.side, arena, 'deck')
+  const count = pileDestination(table, draw.side, arena, 'hand')
   const own = draw.cards.size > 0
-  if (!own && !count) return
   const spread = draw.count > 1
   const n = Math.min(own ? draw.cards.size : draw.count, 6)
   const faces = [...draw.cards.values()]
@@ -99,6 +95,16 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
     moves.push(el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill: 'backwards' }))
   }
+  // Folded piles can occupy the same point on a phone. Name the draw
+  // at the seat instead of sending a sleeve on a zero-length flight.
+  if (!own && Math.hypot(src.x - count.x, src.y - count.y) < 26) {
+    const title = pileName(draw.side, 'deck') + ' → ' + pileName(draw.side, 'hand') + ' +' + draw.count
+    const badge = pileCaption(layer, count, title)
+    badge.style.setProperty('--light', 'var(--c)')
+    fx(badge, [{ opacity: 0, translate: '-50% -15%' }, { opacity: 1, translate: '-50% -50%', offset: .2 },
+      { opacity: 1, offset: .78 }, { opacity: 0 }], 515)
+    return clearFlight(layer, moves)
+  }
   const land = preview ? 675 : 485
   const time = spread ? land + 180 : 328
   if (preview) {
@@ -116,9 +122,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   }
   targets.forEach(({ face, el, box }, i) => {
     const stage = preview?.stages[i] ?? { x: midX(arena) + (i - (n - 1) / 2) * (width + 6), y }
-    const end = box ?? count
-    const dst = el && box ? settledCenter(el, box) : end ? point(end) : stage
-    const src = origin ?? { x: stage.x, y: arena.top + 12 }
+    const dst = el && box ? settledCenter(el, box) : count
     const piece = document.createElement('div')
     const back = previousFace(draw.side)
     piece.append(back)
@@ -154,11 +158,11 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       const via = own && !box ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
       via.y = Math.max(width * .8, via.y)
       const { path, frames } = deal(src, via, dst, size, angle)
-      if (origin) trace(svg, moves, path, wait, time)
+      trace(svg, moves, path, wait, time)
       fx(piece, frames, time)
       return
     }
-    if (origin) trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
+    trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
     const peak = place(stage, 1)
     fx(piece, [
       { transform: place(src, .2, -14), opacity: 0, easing: 'ease-out' },

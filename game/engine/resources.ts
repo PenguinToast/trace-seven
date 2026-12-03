@@ -146,8 +146,9 @@ export class Resources {
     { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {
     if (!amount) return
     const account = bank && this.card(bank, 'Facedown card')
-    // Capture the public payer before it can empty or move to a hidden zone.
-    const bankUid = reason === 'paid' && publicCard(bank) ? bank.uid : undefined
+    // Capture the payer before it can empty or move. Public run events
+    // also contribute to the temporary balance when loaded or cleared.
+    const bankUid = publicCard(bank) && (reason === 'paid' || bank.card.type === 'event') ? bank.uid : undefined
     const sourceUid = !reason && amount < 0 && typeof account === 'object' ? account.slot : undefined
     this.entries.push({
       side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',

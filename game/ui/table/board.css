@@ -117,11 +117,6 @@
   color: #ffda8e;
   font-variant-numeric: tabular-nums;
 }
-.pilot .money small {
-  margin-left: .25em;
-  font: .8em cond;
-  letter-spacing: 0;
-}
 .clicks {
   color: var(--c);
   font-size: 16px;

@@ -1,9 +1,10 @@
-import type { RootRez } from './boardChanges.ts'
+import type { RootPower } from './boardChanges.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { counterIcon } from '../cards/CardTokens.tsx'
 import { previousFace } from './motionElements.ts'
-import './rootRez.css'
+import { showBlackout } from './cardBlackout.ts'
+import './rootPower.css'
 
 // Circuit starts as the face becomes legible, before the rim fades.
 export const rootRevealAt = 145
@@ -69,15 +70,16 @@ function unlock(layer: Element, back: Element, hadEye: boolean) {
   play(eye, [{ opacity: 1, scale: 1 }, { opacity: 0, translate: '0 9px', scale: .55 }], 118)
 }
 
-export function showRootRez(card: Element, { from, viewer }: RootRez, cardArt: Artwork) {
-  const front = card.querySelector(':scope > .cardart')
+export function showRootPower(card: Element, { from, viewer }: RootPower, cardArt: Artwork) {
+  const front = card.querySelector(':scope > :is(.cardart, .cardback)')
   if (!front) return
   // The Runner's newly mounted image can already have a generic flip.
   for (const move of front.getAnimations())
     if (move instanceof CSSAnimation && move.animationName === 'cardFlip') move.cancel()
+  if (from.rezzed) return showBlackout(card, front, from, cardArt, 'root')
 
   const layer = document.createElement('span')
-  layer.className = 'rootRez'
+  layer.className = 'rootPower'
   layer.setAttribute('aria-hidden', 'true')
   front.after(layer)
   // The chosen perspective determines the motion. The previous projection
@@ -91,7 +93,7 @@ export function showRootRez(card: Element, { from, viewer }: RootRez, cardArt: A
     if (from.counters?.[token.dataset.stat!]) continue
     moves.push(play(token, [{ opacity: 0, scale: .85 }, { opacity: 1, scale: 1 }], 84, rootRevealAt + 24))
   }
-  const rim = play(part(layer, 'rootRezRim'), [
+  const rim = play(part(layer, 'rootPowerRim'), [
     { opacity: 0 }, { opacity: .88, offset: .28 }, { opacity: 0 },
   ], viewer === 'corp' ? 460 : 361, viewer === 'corp' ? 0 : rootRevealAt)
   const clear = () => {

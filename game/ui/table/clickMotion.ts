@@ -3,7 +3,7 @@ import type { Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { agendaOrigins } from './agendaArc.ts'
 import type { ClickMotion } from './boardChanges.ts'
-import { afterBoardScroll, clearFlight, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearFlight, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
 import './clickMotion.css'
 
 type Point = { x: number; y: number }
@@ -18,8 +18,8 @@ function cardCue(table: Element, uid: string, id: string): Cue | undefined {
   if (arc && origin) return { point: origin, el: arc, delay: origin.delay }
   const flash = table.querySelector<HTMLElement>('.flash[data-play-uid=' + key + ']')
   if (flash) return { point: { x: flash.offsetLeft, y: flash.offsetTop }, el: flash, delay: 208 }
-  for (const el of table.querySelectorAll('.arena .face[data-uid=' + key + '], .scoreTray [data-uid=' + key +
-      '], .hostTab[data-hosting~=' + key + '], .accessCard[data-uid=' + key + ']')) {
+  for (const el of table.querySelectorAll('.arena ' + installedSelector(uid) + ', .scoreTray [data-uid=' + key +
+      '], .accessCard[data-uid=' + key + ']')) {
     const box = visibleBox(el)
     if (!box) continue
     const x = midX(box), y = midY(box)

@@ -1,6 +1,7 @@
 import type { BreakerBoost, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
+import type { StrengthChange } from './boardChanges.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { clearOnInteraction, visibleBox } from './motionElements.ts'
 import './strengthSync.css'
@@ -15,12 +16,33 @@ function part(parent: Element, name: string) {
 
 // One row per activation, even for a +3 or +9 ability. The real strength
 // beneath the roll is already correct for the player's next action.
-function roll(parent: Element, values: string[], ms: number, moves: Animation[], delay = 0) {
+function roll(parent: Element, values: string[], ms: number, delay = 0, down = false) {
   const strip = part(part(parent, 'syncWindow'), 'syncRoll')
-  strip.textContent = values.join('\n')
-  moves.push(strip.animate(values.map((_, i) => ({
-    translate: '0 -' + i + 'em', easing: 'ease-in-out',
-  })), { duration: duration(ms), delay: duration(delay), fill: 'both' }))
+  strip.textContent = (down ? [...values].reverse() : values).join('\n')
+  const frames = values.map((_, i) => ({ translate: '0 -' + i + 'em', easing: 'ease-in-out' }))
+  return strip.animate(down ? frames.reverse() : frames, { duration: duration(ms), delay: duration(delay), fill: 'both' })
+}
+
+// Passive modifiers can affect several cards at once. Keep them local to
+// the shields, without a gain label or a claim that a breaker now matches.
+export function showStrengthChange(card: Element, { from, to }: StrengthChange) {
+  const badge = card.querySelector(':scope > .tokens > [data-stat=strength]')
+  if (!badge) return
+  const layer = part(badge, 'strengthSync')
+  const wheel = part(layer, 'syncShield ' + (to < from ? 'syncDown' : 'syncUp'))
+  const count = roll(wheel, [String(from), String(to)], 160, 0, to < from)
+  const pulse = wheel.animate([
+    { scale: 1 }, { scale: 1.24, offset: .29 }, { scale: 1.1, opacity: 1, offset: .72 },
+    { scale: 1, opacity: 0 },
+  ], { duration: duration(428), easing: 'ease-out' })
+  count.id = pulse.id = 'boardMotion'
+  const clear = () => {
+    count.cancel()
+    layer.remove()
+  }
+  pulse.addEventListener('finish', clear)
+  pulse.addEventListener('cancel', clear)
+  return pulse
 }
 
 function shield(uid: string) {
@@ -59,7 +81,7 @@ export function animateBoost(boosts: BreakerBoost[], view: View, moves: Animatio
   const hold = 248, settle = rise + hold
   const layer = part(badge, 'strengthSync')
   const wheel = part(layer, 'syncShield')
-  roll(wheel, [String(from), ...steps.map(b => String(b.to))], rise, moves)
+  moves.push(roll(wheel, [String(from), ...steps.map(b => String(b.to))], rise))
   const beat = rise / steps.length
   if (!dock) {
     const gain = part(layer, 'syncGain')
@@ -67,7 +89,7 @@ export function animateBoost(boosts: BreakerBoost[], view: View, moves: Animatio
     else if (badge.nextElementSibling) gain.classList.add('above')
     const deltas = steps.map(b => '+' + (b.to - from))
     if (steps.length === 1) gain.textContent = deltas[0]
-    else roll(gain, deltas, rise - beat, moves, beat)
+    else moves.push(roll(gain, deltas, rise - beat, beat))
     moves.push(gain.animate([{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0', offset: .19 },
       { opacity: 1, offset: .76 }, { opacity: 0, translate: '0 -7px' }], duration(settle + 65)))
   }

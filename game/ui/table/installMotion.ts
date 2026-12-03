@@ -2,23 +2,20 @@ import { cards } from '../../catalog.ts'
 import type { InstallEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, boardFlash, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { pileDestination } from './pileAnchor.ts'
 import './installMotion.css'
 
-// Only the installing seat receives a previous hand handle. Otherwise
-// use a public pile, never a guessed position inside either hand.
-function origin(table: Element, event: InstallEvent, hand?: DOMRect) {
+// Launch from a known slot on this mat or the same public pile anchor as
+// a return. A private swap can omit its source pile altogether.
+type Origin = { x: number; y: number; width?: number }
+
+function origin(table: Element, event: InstallEvent, hand?: DOMRect): Origin | undefined {
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
   if (hand?.width && midX(hand) >= mat.left && midX(hand) <= mat.right &&
-      midY(hand) >= mat.top && midY(hand) < Math.min(mat.bottom, innerHeight)) return hand
-  const seat = table.querySelector('.pilot.' + event.side)
-  const pile = (central: string, selector: string) => {
-    const site = event.side === 'corp' ? table.querySelector('[data-central="' + central + '"]') : null
-    return visibleBox(site?.querySelector('.node svg')) ?? visibleBox(site?.querySelector('.sitename')) ??
-      visibleBox(seat?.querySelector(selector))
-  }
-  if (event.zone === 'hand') return pile('hq', '.seatHand') ?? visibleBox(seat?.querySelector('[data-pile=hand]'))
-  if (event.zone === 'deck') return pile('rd', '[data-pile=deck]')
-  if (event.zone === 'discard') return pile('archives', '[data-discard]')
+      midY(hand) >= mat.top && midY(hand) < Math.min(mat.bottom, innerHeight))
+    return { x: midX(hand), y: midY(hand), width: hand.width }
+  if (event.zone === 'hand' || event.zone === 'deck' || event.zone === 'discard')
+    return pileDestination(table, event.side, mat, event.zone)
 }
 
 export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DOMRect) {
@@ -31,20 +28,19 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
     const end = visibleBox(flightTile(card))
     if (!end || art.parentElement !== card) return
     const table = card.closest('.table')!
-    const start = origin(table, event, hand)
-    return land(card, art, event, end, start, !!hand && hand === start)
+    return land(card, art, event, end, origin(table, event, hand))
   })
 }
 
-function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: DOMRect, fromHand = false) {
+function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: Origin) {
   // All Corp roots behave alike. Orientation follows the public board
   // slot, never a hidden card's identity or type.
   const ice = event.side === 'corp' && !!card.closest('.icebank')
   const build = event.side === 'runner' && event.id && cards[event.id].type === 'program'
   const width = ice ? end.height : end.width
   const tx = midX(end), ty = midY(end)
-  const x = start ? midX(start) : tx, y = start ? midY(start) : ty
-  const size = start && fromHand ? Math.min(2.2, start.width / width) : .45
+  const x = start?.x ?? tx, y = start?.y ?? ty
+  const size = start?.width ? Math.min(2.2, start.width / width) : .45
   const bend = -Math.min(60, Math.abs(tx - x) * .24)
   const moves: Animation[] = []
   const layer = document.createElement('div')
@@ -76,7 +72,7 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   let wire: HTMLElement | undefined
   let landing: number
   if (build) {
-    if (fromHand) fx(tile(), [
+    if (start?.width) fx(tile(), [
       { opacity: 1, transform: pose(x, y, size, -4) },
       { opacity: .9, filter: 'brightness(1.4)', offset: .5 },
       { opacity: 0, transform: pose(x, y - 16, size * .54, 0) },

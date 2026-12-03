@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { duration } from '../animationSpeed.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { ChoiceLink } from './choiceLinks.ts'
-import { afterBoardScroll, midX, svgNS, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, hostedSelector, midX, svgNS, visibleBox } from './motionElements.ts'
 
-function linkedKey(target: EventTarget | null) {
-  if (!(target instanceof Element) || target.closest('dialog, .hostTab')) return
+function linkedEnd(target: EventTarget | null) {
+  if (!(target instanceof Element) || target.closest('dialog')) return
   // A server choice lights up from the title or empty server. Its cards
   // can each have unrelated links of their own.
-  const end = target.closest<HTMLElement>('[data-choice], [data-choice-end], .cardWrap')
-  return end?.dataset.choice ?? end?.dataset.choiceEnd
+  const end = target.closest<HTMLElement>('[data-choice], [data-choice-end], .cardWrap, .hostTab')
+  return end?.dataset.choice ?? end?.dataset.choiceEnd ?? (end?.dataset.hosting ? end : undefined)
 }
 
 function echo(table: HTMLElement, links: ChoiceLink[], pulse: boolean) {
@@ -22,6 +22,7 @@ function echo(table: HTMLElement, links: ChoiceLink[], pulse: boolean) {
   function endpoint(key?: string, source = false) {
     if (!key) return
     const el = table.querySelector<HTMLElement>('[data-choice-end="' + CSS.escape(key) + '"]') ??
+      table.querySelector<HTMLElement>(hostedSelector(key)) ??
       (source ? table.querySelector<HTMLElement>('[data-choice="rail"]') : null)
     if (!el) return
     el.dataset.linked = ''
@@ -116,24 +117,27 @@ export function useChoiceEcho({ links, v, timeline, drag }: BoardControls, root:
         return () => { clearTimeout(timer); remove() }
       })
     }
-    let active: string | undefined
-    function highlight(key?: string) {
-      if (active === key) return
+    let active: string | HTMLElement | undefined
+    function highlight(end?: string | HTMLElement) {
+      if (active === end) return
       stop?.()
-      active = key
-      const group = key && links.groups.get(key)
-      stop = group ? echo(table!, group.links, false) : undefined
+      active = end
+      // Hovering a shared tab follows its attachments' choices, never
+      // the unrelated mark on the ice or program underneath it.
+      const group = typeof end === 'string' ? links.groups.get(end)?.links :
+        end?.dataset.hosting?.split(' ').flatMap(uid => links.groups.get(uid)?.links ?? [])
+      stop = group?.length ? echo(table!, group, false) : undefined
     }
     const listeners = new AbortController()
     const opts = { signal: listeners.signal }
     table.addEventListener('pointerover', e => {
-      if (e.pointerType === 'mouse' && !e.buttons) highlight(linkedKey(e.target))
+      if (e.pointerType === 'mouse' && !e.buttons) highlight(linkedEnd(e.target))
     }, opts)
     table.addEventListener('pointerout', e => {
-      if (e.pointerType === 'mouse') highlight(e.buttons ? undefined : linkedKey(e.relatedTarget))
+      if (e.pointerType === 'mouse') highlight(e.buttons ? undefined : linkedEnd(e.relatedTarget))
     }, opts)
     table.addEventListener('focusin', e => {
-      if (e.target instanceof Element && e.target.matches(':focus-visible')) highlight(linkedKey(e.target))
+      if (e.target instanceof Element && e.target.matches(':focus-visible')) highlight(linkedEnd(e.target))
     }, opts)
     table.addEventListener('focusout', () => highlight(), opts)
     table.addEventListener('pointerdown', () => highlight(), opts)

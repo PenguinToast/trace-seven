@@ -1,0 +1,93 @@
+/* Reserve the gap between the pool and the next readout. A run starting
+   or ending must not move the grip button or the click tracker. */
+.table:not([data-intro-board]) .pilot.runner .money {
+  flex: 1;
+  justify-content: flex-start;
+}
+.pilot .money .runSlot {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  container: pass / inline-size;
+  font: inherit;
+  height: 1em;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.runPass, .runPassEnd {
+  margin-left: clamp(3px, 6cqw, 9px);
+  display: flex;
+  align-items: center;
+  font: clamp(15px, .78em, 23px)/1 cond;
+  color: #09292b;
+  background: #8af7de;
+  white-space: nowrap;
+  transform-origin: left center;
+  clip-path: polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
+}
+.runPass::before {
+  content: 'RUN';
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  letter-spacing: .03em;
+  font-size: max(10px, .64em);
+  border-right: 1px dashed #0b514f9c;
+  padding-inline: .36em;
+  background: #3fe1bf;
+}
+.runPass b { font: inherit; color: inherit; padding: .12em .24em .16em; }
+.runDelta, .runPass.closing, .runPassEnd {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+.runPassEnd {
+  padding: .2em .25em;
+  font-size: clamp(12px, 17cqw, 18px);
+  transform-origin: center;
+}
+.identityReminder:has(> .runPassEnd) { position: relative; }
+.identityReminder > .runPassEnd {
+  inset: 0;
+  margin: 0;
+  justify-content: center;
+  text-shadow: none;
+  font-size: 13px;
+  clip-path: none;
+}
+.runPassEnd[data-reason=expired] { background: #ffc697; color: #351810; }
+.runDelta {
+  left: 1.95em;
+  bottom: 40%;
+  color: #cafdf2;
+  text-shadow: 0 1px 4px #051c25;
+  font: 18px/1 cond;
+}
+@container pass (max-width: 83px) {
+  .runPass { font-size: clamp(14px, 24cqw, min(1em, 20px)); }
+  .runPass::before { padding-inline: 2px; }
+  .runPass b { padding-inline: 3px; }
+  .runDelta { display: none; }
+}
+@container pass (max-width: 65px) {
+  .runPassEnd { max-width: calc(100% - 5px); padding: 0 1px; min-height: 17px; white-space: normal; justify-content: center; }
+}
+@container pass (max-width: 51px) {
+  .runPass::before { display: none; }
+}
+@container pass (max-width: 34px) {
+  .runPass { font-size: clamp(11px, 55cqw, 14px); margin-left: 2px; }
+  .runPass b { padding-inline: 1px; }
+}
+.runCreditTrail > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  offset-rotate: 0deg;
+  color: #f9fff3;
+  text-shadow: 0 0 5px #8affa6, 0 0 13px #62ffdf, 0 1px 3px #052238;
+  font: clamp(17px, 2vw, 26px)/1 cond;
+  opacity: 0;
+}

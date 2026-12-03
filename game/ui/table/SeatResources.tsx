@@ -52,10 +52,12 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
       <Readout className="money bare" icon="credits"
         label={count(p.credits, 'credit') + (runCredits ? ' + ' + count(runCredits, 'run credit') : '')}
         help={runCredits
-          ? 'The extra credits are spent first by default. Any left over expire when the run ends. The rest stay in the Runner’s credit pool.'
+          ? 'The mint ticket shows credits available during this run, including credits on the run event. Automatic payments spend these before the credit pool. Unused bad publicity credits expire at run end.'
           : 'Spend credits to pay for cards and abilities. Unspent credits carry over. A basic action trades 1 click for 1 credit.'}>
         <span>{p.credits}₡</span>
-        {!!runCredits && <small>+{runCredits}₡</small>}
+        {runner && <small className="runSlot" aria-hidden="true">
+          {!!runCredits && <span className="runPass"><b>{runCredits}₡</b></span>}
+        </small>}
       </Readout>
       {handButton(true)}
       <Readout className="clicks bare" icon="diamond" label={count(p.clicks, 'click') + ' remaining'}

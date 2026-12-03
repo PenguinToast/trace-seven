@@ -69,7 +69,7 @@
 }
 .counterStamp[data-stat=power] svg { fill: var(--accent); }
 /* Ice counters are on its exposed upper edge. */
-.icebank .counterCircuit {
+.icebank .face > .counterCircuit {
   inset: 100% auto auto 0;
   transform: rotate(-90deg);
   transform-origin: top left;
@@ -79,7 +79,25 @@
   justify-content: start;
   padding: 2px 0 0;
 }
-.icebank .counterCircuit > svg { scale: 1 -1; }
+.icebank .face > .counterCircuit > svg { scale: 1 -1; }
+/* Sockets sit upright even on rotated ice. Keep the temporary change
+   inside the exposed strip beside the attachment's permanent count. */
+.hostTab .counterCircuit {
+  justify-content: center;
+  align-items: start;
+  padding: 0;
+}
+.hostTab .counterStamp { font-size: 14px; padding: 1px 3px; }
+.hostTab[data-kind=socket] .counterCircuit { align-items: end; }
+.hostTab[data-kind=socket] .counterStamp { right: calc(100% - 3px); }
+/* Leave the right corner for the socket and its rear card. If both
+   surfaces gain counters together, use two lines in the open lane. */
+.icebank .face:has(~ .hostTab) > .counterCircuit .counterStamp {
+  right: 9%;
+  font-size: clamp(13px, .12 * var(--h), 18px);
+  padding: 1px 2px;
+}
+.icebank .face:has(> .counterCircuit) ~ .hostTab .counterStamp { top: 21px; }
 /* A compact card can have its action immediately above the permanent
    badge. Use the free upper corner, away from the inspect button. */
 @media (max-width: 850px), (max-height: 720px) {

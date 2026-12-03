@@ -1,10 +1,10 @@
 import { duration } from '../animationSpeed.ts'
 import type { CardPayout } from './changeSummary.ts'
-import { midX, midY, svgNS, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
+import { creditTrack, type CreditFlight } from './creditTrail.ts'
 import './deposit.css'
 
 type Anchor = { el: Element; box: DOMRect }
-type Flight = { layer: HTMLElement; svg: SVGSVGElement; moves: Animation[] }
 type Point = { x: number; y: number }
 
 export const depositArrival = 412
@@ -13,8 +13,7 @@ const merge = 210
 // A stacked copy's counter stays exposed even when its artwork is covered.
 // A final withdrawal can instead be leaving for the Heap, Archives or HQ.
 function origin(arena: Element, uid: string, prior?: DOMRect): Anchor | undefined {
-  const key = CSS.escape(uid)
-  const el = arena.querySelector('.face[data-uid="' + key + '"], .hostTab[data-hosting~="' + key + '"]')
+  const el = arena.querySelector(installedSelector(uid))
   if (!el) {
     const area = arena.getBoundingClientRect()
     if (prior && prior.width && midX(prior) >= area.left && midX(prior) < area.right &&
@@ -24,30 +23,6 @@ function origin(arena: Element, uid: string, prior?: DOMRect): Anchor | undefine
   for (const part of [el.querySelector('.token[data-stat="credit"]'), el]) {
     const box = part?.getBoundingClientRect()
     if (box?.width && el.contains(document.elementFromPoint(midX(box), midY(box)))) return { el, box }
-  }
-}
-
-// Each track has a faint fixed rail and a short bright packet. All the
-// branches arrive together regardless of their length or the payout size.
-function track({ svg, moves }: Flight, d: string, start: number, end: number) {
-  for (const [kind, width] of [['rail', 1], ['glow', 5], ['core', 1.7]] as const) {
-    const path = document.createElementNS(svgNS, 'path')
-    path.classList.add(kind)
-    path.setAttribute('d', d)
-    path.setAttribute('pathLength', '100')
-    path.setAttribute('stroke-width', String(width))
-    svg.append(path)
-    if (kind === 'rail') {
-      moves.push(path.animate([
-        { opacity: 0 }, { opacity: .46, offset: .21 }, { opacity: .46, offset: .72 }, { opacity: 0 },
-      ], duration(550)))
-    } else {
-      const opacity = kind === 'glow' ? .33 : 1
-      moves.push(path.animate([
-        { strokeDashoffset: 31, opacity: 0 }, { opacity, offset: .09 },
-        { opacity, offset: .89 }, { strokeDashoffset: -100, opacity: 0 },
-      ], { delay: duration(start), duration: duration(end - start) }))
-    }
   }
 }
 
@@ -71,7 +46,7 @@ function branch(box: DOMRect, to: Point, beside: boolean, lane: number) {
     ' L' + (x + dx + Math.sign(dx) * elbow) + ' ' + to.y + end
 }
 
-export function animateDeposit(flight: Flight, pool: Anchor, deposits: CardPayout[], origins: ReadonlyMap<string, DOMRect>) {
+export function animateDeposit(flight: CreditFlight, pool: Anchor, deposits: CardPayout[], origins: ReadonlyMap<string, DOMRect>) {
   const { layer, moves } = flight
   const arena = layer.parentElement!.querySelector('.arena')!
   const seat = pool.el.closest('.pilot')!
@@ -83,7 +58,7 @@ export function animateDeposit(flight: Flight, pool: Anchor, deposits: CardPayou
   const row = pool.el.closest('.row')!.getBoundingClientRect()
   const bounds = seat.getBoundingClientRect(), mat = arena.getBoundingClientRect()
   const beside = mat.left >= bounds.right
-  const money = pool.el.parentElement!.getBoundingClientRect()
+  const money = seat.querySelector('.runSlot > :is(.runPassEnd, .runPass)')?.getBoundingClientRect() ?? pool.box
   const next = visibleBox(seat.querySelector('.seatHand svg')) ?? visibleBox(seat.querySelector('.clicks'))
   const room = (next?.left ?? row.right) - money.right
   if (room < 52 || row.height < 30) badge.dataset.small = ''
@@ -111,7 +86,7 @@ export function animateDeposit(flight: Flight, pool: Anchor, deposits: CardPayou
     if (sources.length === 6) break
   }
   const anchors = sources.map(s => s.el)
-  for (const [i, { box }] of sources.entries()) track(flight, branch(box, join, beside, i), 42, merge + 20)
+  for (const [i, { box }] of sources.entries()) creditTrack(flight, branch(box, join, beside, i), 42, merge + 20)
   // Even a scrolled-away source has a public receipt. Start at its line
   // when possible and keep the total next to the actual credit pool.
   if (!anchors.length) {
@@ -127,7 +102,7 @@ export function animateDeposit(flight: Flight, pool: Anchor, deposits: CardPayou
   const elbow = beside ? { x: x + 12, y: floor } : { x: join.x, y: floor }
   const target = strip ? { x: midX(pool.box), y: midY(pool.box) } : { x, y }
   const bend = Math.sign(target.x - elbow.x) * Math.min(11, Math.abs(target.x - elbow.x))
-  track(flight, 'M' + join.x + ' ' + join.y + ' L' + elbow.x + ' ' + elbow.y +
+  creditTrack(flight, 'M' + join.x + ' ' + join.y + ' L' + elbow.x + ' ' + elbow.y +
     ' H' + (target.x - bend) + ' L' + target.x + ' ' + (floor - 10) + ' V' + target.y, merge - 26, depositArrival + 20)
   const offset = (a: number, b: number) => (a - x) + 'px ' + (b - y) + 'px'
   const travel = beside && !strip

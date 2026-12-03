@@ -10,6 +10,21 @@ export const midY = (r: DOMRect) => r.top + r.height / 2
 
 export { cardSurface as flightTile } from '../cards/cardArt.ts'
 
+export function hostedSelector(uid: string) {
+  return '.hostTab[data-hosting~="' + CSS.escape(uid) + '"]'
+}
+
+// A given public handle has either its own face or an attachment tab.
+// Keep the pair scoped together when qualifying it with a board region.
+export function installedSelector(uid: string) {
+  return ':is(.face[data-uid="' + CSS.escape(uid) + '"], ' + hostedSelector(uid) + ')'
+}
+
+// Identities and scored cards can also start runs or place counters.
+export function boardSource(table: Element, uid: string) {
+  return table.querySelector(':is(.arena, .pilot) [data-uid="' + CSS.escape(uid) + '"], .arena ' + hostedSelector(uid))
+}
+
 type Flash = {
   color: string
   style?: 'wash' | 'readout' | 'ring' | 'rim' | 'halo' | 'portrait'

@@ -16,6 +16,13 @@
 }
 .effectRelay > svg > path { opacity: 0; }
 .effectRelay > svg > path[stroke-width="2"] { stroke: #ecfffa; }
+.effectRelay:is(.deposit, .runCreditTrail) > svg {
+  stroke: #7df9d2;
+  stroke-linejoin: round;
+  stroke-dasharray: 31 140;
+}
+.effectRelay .rail { stroke-dasharray: none; }
+.effectRelay .core { stroke: #e4fff7; }
 .effectRelay .relayRing {
   position: absolute;
   border: 1.5px solid var(--c);

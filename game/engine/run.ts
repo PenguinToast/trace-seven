@@ -83,7 +83,11 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   const publicSource = publicCard(source)
   if (publicSource) r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
-  const start = Object.freeze(publicSource ? { server, sourceUid: source.uid, sourceId: source.id } : { server })
+  const start = Object.freeze({
+    server,
+    ...(g.corp.badPub && { badPub: g.corp.badPub }),
+    ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
+  })
   const via = publicSource ? ' · ' + title(source) : ''
   g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)
   g.flags.runs = (g.flags.runs || 0) + 1

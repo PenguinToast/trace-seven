@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { add, agenda, exercise, fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { identityCues } from '../../ui/table/identityFeedback.ts'
 
@@ -84,6 +84,42 @@ test('An Archives recovery points to HQ only when accepted and never links a hid
       assert.ok(!JSON.stringify(after).includes(old))
       assert.ok(!JSON.stringify(after).includes(archive.uid))
     }
+  }
+})
+
+test('Editorial Division follows the selected card to HQ without linking a private slot or repeating the shuffle', () => {
+  for (const search of [true, false]) {
+    const g = fixture(true)
+    const id = identity(g, 'editorial_division_ad_nihilum')
+    const op = add(g, 'public_trail', 'deck')
+    const before = g.frame()
+    exercise(g.badPublicity(1), d => search ? pick(d, 'Yes', op) : pass(d))
+    const after = g.frame()
+    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+      const result = cues(before[seat]!, after[seat]!)
+      assert.deepEqual(result.map(c => [c.id, c.landings]), search ? [
+        [id.id, [{ side: 'corp', zone: 'hand', label: 'R&D → HQ' }]],
+      ] : [])
+    }
+  }
+})
+
+test('Esa’s sabotage still points to Archives after the draw and Corp decision', () => {
+  const g = fixture(true)
+  const id = identity(g, 'esa_afontov_eco_insurrectionist')
+  g.flags.coreDamage = 1
+  let waiting = g.frame()
+  exercise(g.emit('damage'), d => {
+    if (d.side === 'runner') return pick(d, 'Yes')
+    waiting = g.frame()
+    return pass(d)
+  })
+  const done = g.frame()
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    const result = cues(waiting[seat]!, done[seat]!)
+    assert.deepEqual(result.map(c => [c.id, c.landings]), [
+      [id.id, [{ side: 'corp', zone: 'discard', label: 'Sabotage 2' }]],
+    ])
   }
 })
 

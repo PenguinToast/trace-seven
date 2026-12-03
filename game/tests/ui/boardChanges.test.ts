@@ -92,17 +92,68 @@ test('Rezzing a second Nico keeps its prior face private and its loaded credits 
   const installed = g.frame()
   activate(g, nico)
   const active = g.frame()
+  exercise(derez(g, nico))
+  const offline = g.frame()
   for (const side of ['corp', 'runner'] as const) {
-    const rezzes = boardChanges(installed[side], active[side]).filter(c => c.rootRez)
+    const rezzes = boardChanges(installed[side], active[side]).filter(c => c.rootPower)
     assert.equal(rezzes.length, 1)
     const [change] = rezzes
     assert.equal(change.uid, nico.uid)
-    assert.equal(change.rootRez?.viewer, side)
-    assert.deepEqual(change.rootRez?.from, side === 'corp'
+    assert.equal(change.rootPower?.viewer, side)
+    assert.deepEqual(change.rootPower?.from, side === 'corp'
       ? { uid: nico.uid, id: nico.id, facedown: true } : { uid: nico.uid })
     assert.deepEqual(change.counters, [{ kind: 'credit', amount: 9 }])
     // A single update containing the install and rez has no previous card to turn over.
-    assert.ok(!boardChanges(initial[side], active[side]).some(c => c.rootRez))
+    assert.ok(!boardChanges(initial[side], active[side]).some(c => c.rootPower))
+    const down = boardChanges(active[side], offline[side]).filter(c => c.rootPower)
+    assert.deepEqual(down.map(c => [c.uid, c.rootPower?.from.id, c.rootPower?.from.rezzed]),
+      [[nico.uid, nico.id, true]])
+    assert.ok(!boardChanges(installed[side], offline[side]).some(c => c.rootPower))
+  }
+  nico.counters.credit--
+  const later = boardChanges(offline.runner, g.project('runner'))
+  assert.ok(!later.some(c => c.rootPower || c.label?.includes(nico.card.title)))
+})
+
+test('Leech weakens the ice once, while a pump and the end of the encounter keep their own feedback', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const ice = live(g, 'palisade')
+  const tool = install(g, 'marjanah')
+  const leech = install(g, 'leech')
+  leech.counters.virus = 1
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === ice.server)!.key)
+  const encounter = g.frame()
+  step(g, 'ability', leech)
+  const weakened = g.frame()
+  g.apply('runner', weakened.runner.actions.find(a => a.card === tool.uid && a.dynamic === 'pump')!.key)
+  const pumped = g.frame()
+  g.apply('runner', pumped.runner.actions.find(a => a.card === tool.uid && a.dynamic === 'auto-pump-and-break')!.key)
+  const passed = g.frame()
+  for (const side of ['runner', 'corp'] as const) {
+    const rolls = (a: typeof encounter, b: typeof encounter) =>
+      boardChanges(a[side], b[side]).filter(c => c.strength).map(c => [c.uid, c.strength])
+    assert.deepEqual(rolls(encounter, weakened), [[ice.uid, { from: 4, to: 3 }]])
+    assert.deepEqual(rolls(weakened, pumped), [])
+    assert.deepEqual(rolls(pumped, passed), [])
+  }
+})
+
+test('Advancing Pharos can change both its strength and its counters, but only while rezzed', () => {
+  const g = fixture()
+  const ice = install(g, 'pharos', 'rd')
+  ice.counters.advancement = 2
+  const facedown = g.frame()
+  activate(g, ice)
+  const active = g.frame()
+  ice.counters.advancement++
+  const stronger = g.frame()
+  for (const side of ['runner', 'corp'] as const) {
+    const change = boardChanges(active[side], stronger[side]).find(c => c.uid === ice.uid)
+    assert.deepEqual(change?.strength, { from: 5, to: 10 })
+    assert.deepEqual(change?.counters, [{ kind: 'advancement', amount: 1 }])
+    assert.ok(!boardChanges(facedown[side], stronger[side]).some(c => c.strength))
   }
 })
 
@@ -140,7 +191,7 @@ test('A simultaneous derez names each public ice without identifying later chang
   assert.equal(later?.label, 'Ice · HQ · +1 virus')
 })
 
-test('Virus spending on Botulus pulses its host and belongs to the Runner', () => {
+test('Virus spending on Botulus pulses its socket, separately from the ice', () => {
   const g = fixture()
   const ice = live(g, 'karuna', 'rd')
   const botulus = install(g, 'botulus')
@@ -153,8 +204,32 @@ test('Virus spending on Botulus pulses its host and belongs to the Runner', () =
   for (const side of ['corp', 'runner'] as const) {
     const changes = boardChanges(before[side], g.project(side))
     assert.ok(changes.some(c => c.side === 'runner' && c.uid === ice.uid && c.label === 'Botulus · −1 virus'))
-    assert.ok(!changes.some(c => c.uid === ice.uid && c.counters))
+    assert.deepEqual(changes.filter(c => c.uid === ice.uid && c.counters).map(c => [c.hosted, c.counters]),
+      [[true, [{ kind: 'virus', amount: -1 }]]])
     assert.ok(changes.some(c => c.label === 'Broke #1 · 1 live · Botulus → Karunā'))
+  }
+})
+
+test('A shared socket combines parallel gains but keeps distinct receipts and never nets a spend', () => {
+  const g = fixture()
+  const ice = live(g, 'karuna', 'rd')
+  const a = install(g, 'botulus'), b = install(g, 'botulus')
+  const before = g.frame()
+  a.counters.virus++
+  b.counters.virus++
+  ice.counters.advancement = 1
+  const gained = g.frame()
+  a.counters.virus++
+  b.counters.virus--
+  const mixed = g.frame()
+  for (const side of ['corp', 'runner'] as const) {
+    const changes = boardChanges(before[side], gained[side]).filter(c => c.uid === ice.uid)
+    assert.deepEqual(changes.filter(c => c.hosted).flatMap(c => c.counters ?? []), [{ kind: 'virus', amount: 2 }])
+    assert.deepEqual(changes.find(c => !c.hosted)?.counters, [{ kind: 'advancement', amount: 1 }])
+    assert.equal(changes.filter(c => c.label === 'Botulus · +1 virus').length, 2)
+    const both = boardChanges(gained[side], mixed[side]).filter(c => c.hosted)
+    assert.deepEqual(both.map(c => c.label).sort(), ['Botulus · +1 virus', 'Botulus · −1 virus'])
+    assert.ok(!both.some(c => c.counters))
   }
 })
 
