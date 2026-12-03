@@ -30,6 +30,9 @@ if (policy && (!bot || !policy.choose || policy.choose === choose))
 function compare(actual: Match, expected: Match) {
   assert.deepEqual(actual.menu(), expected.menu())
   assert.deepEqual(actual.frame(), expected.frame())
+  // References predating private recovery checks only expose views and menus.
+  if (typeof expected.recoveryDigest === 'function')
+    assert.ok(actual.matchesDigest(expected.recoveryDigest()), 'Private state diverged from reference')
 }
 
 const pool = Object.values(cards).filter((c) => supported.has(c.id) && c.formats.includes('open'))
@@ -187,6 +190,7 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
+    const digests = i % 20 === 0 ? [m.recoveryDigest()] : undefined
     const totals = { corp: balance(m, 'corp'), runner: balance(m, 'runner') }
     const before = reference && restore(reference)
     if (before) compare(m, before)
@@ -233,6 +237,7 @@ for (let i = first; i < first + count; i++) {
       if (v.focus?.id) used.add(v.focus.id)
       const input = m.record(v.side, a.key)
       history.push({ side: v.side, action: a, input })
+      digests?.push(m.recoveryDigest())
       checkResources(m, totals)
       if (before) {
         assert.deepEqual(input, before.record(v.side, a.key))
@@ -240,12 +245,14 @@ for (let i = first; i < first + count; i++) {
       }
       decisions++
     }
-    if (i % 20 === 0) {
+    if (digests) {
       const reloaded = restore()
-      for (const { side, input } of history) {
+      assert.equal(reloaded.recoveryDigest(), digests[0])
+      for (const [j, { side, input }] of history.entries()) {
         // A different pending menu order must still resolve the same moves.
         reloaded.restoreMenu(reloaded.menu().reverse())
         reloaded.resume(side, input)
+        assert.equal(reloaded.recoveryDigest(), digests[j + 1], 'Private state diverged after input ' + (j + 1))
       }
       assert.deepEqual(reloaded.frame(), m.frame())
       replays++

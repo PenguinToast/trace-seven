@@ -114,8 +114,8 @@ export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>
     return yield* g.choose(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
       focus, 'psiBid', { psiBid })
   }
-  // A bid can outlive several prompts, including manual payments. Keep
-  // the sealed answers on the private game until both costs resolve.
+  // Schema 3 recorded this private field until both payments resolved.
+  // Keep those saves verifiable. New effects can use ordinary locals.
   const previous = g.sealedBids
   g.sealedBids = { corp: yield* spend(C) }
   try {

@@ -1,6 +1,6 @@
 /** The canonical match lives only on the server. A seeded input transcript is
  * its portable continuation, including suspended nested ability programs. */
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { turnHeader } from '../logEvents.ts'
 import { winLabels, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
@@ -53,7 +53,7 @@ import { accessOrigin, prevented, def, printed, sub, title, action, modifierSour
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, priorityStop } from './priority.ts'
-import { semanticIds } from './choices.ts'
+import { semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
 import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
@@ -99,10 +99,14 @@ export class Match implements Game {
   private responsePass = ''
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
+  // A generator can hold an earlier choice through arbitrarily nested
+  // effects. Commit its inputs here, without storing another transcript.
+  private readonly answers = createHash('sha256')
   private program: Flow
   private current!: Decision
   private route?: TimingRoute
   private order?: number[]
+  private reissued?: string
   private accessing?: { piece: Piece; access: CardAccess; audience?: 'runner' }
   private get reveal() { return this.accessing?.piece }
   private mission?: Mission
@@ -177,6 +181,7 @@ export class Match implements Game {
         .readUInt32LE(0)
     } while (v >= 4294967296 - (4294967296 % n))
     if (visible) this.disclose()
+    this.answers.update(JSON.stringify(['random', n, v % n]))
     return v % n
   }
   shuffle(side: Side) {
@@ -590,7 +595,11 @@ export class Match implements Game {
   }
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
     const choose = () => this.manualTiming(side) ? undefined : smart()
-    return this.route ? this.route.order(choose, () => semanticIds(menu())) : choose()
+    let ids: string[] | undefined
+    const identities = () => ids ??= semanticIds(menu())
+    const selected = this.route ? this.route.order(choose, identities) : choose()
+    if (selected !== undefined) this.answers.update(identities()[selected])
+    return selected
   }
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
@@ -1563,10 +1572,15 @@ export class Match implements Game {
     this.accessing = previous
     return result
   }
+  private advance(d: Decision | undefined, input: number) {
+    // The initial next() and -1 (refresh priority) don't answer a prompt.
+    if (d && input >= 0) this.answers.update(semanticId(d, d.options[input]))
+    return this.program.next(input)
+  }
   private next(input = 0) {
     try {
       this.transitions = 0
-      let n = this.program.next(input)
+      let n = this.advance(this.current, input)
       // Auto-select only a lone forced card. Access, revealing information,
       // optional choices, jack out and ordered subroutines retain their UI.
       while (
@@ -1583,7 +1597,7 @@ export class Match implements Game {
           !this.manualTiming(d.side)
         if (!(this.route?.decide('select/' + semanticIds(d)[0], auto) ?? auto())) break
         this.logSelection(d.side, (d.prompt ?? 'Select') + ' · ' + d.options[0].label)
-        n = this.program.next(0)
+        n = this.advance(d, 0)
       }
       if (n.done || !n.value.options.length) throw Error('Invalid rules continuation')
       // Some abilities show the top card only on the decision itself.
@@ -1600,7 +1614,7 @@ export class Match implements Game {
   /** At an input boundary all own fields, including TypeScript-private
    * ones, are rule state by default. Keep new mutable state on the match
    * or its components. A generator's local variables cannot be inspected. */
-  recoveryDigest() {
+  recoveryDigest(format: 1 | 2 = 2) {
     const {
       // Playback, UI receipts and the prior turn's ordering suggestions.
       spectators, transcript, resources, cascades, turnOrders, reason, agendaWin, failedDraw,
@@ -1608,13 +1622,16 @@ export class Match implements Game {
       transitions, disclosure, reversible,
       // Suspended code, transient input and the wire permutation. Rebuild
       // these from the semantic transcript and saved menu.
-      program, route, selectedBreak, order,
+      program, route, selectedBreak, order, reissued, answers,
       current, run, servers, objective, payments, ...state
     } = this
     return stateDigest({
       ...state, current: pendingState(current), run: run && runState(run),
       servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
-    })
+    }, format === 2 ? answers.copy().digest('hex') : undefined)
+  }
+  matchesDigest(saved: string) {
+    return typeof saved === 'string' && saved === this.recoveryDigest(saved.startsWith('1:') ? 1 : 2)
   }
   /** Private identities of the pending actions, in the order sent to players. */
   menu(): string[] {
@@ -1624,9 +1641,19 @@ export class Match implements Game {
   restoreMenu(saved: string[]) {
     this.order = wireOrder(saved, semanticIds(this.current))
   }
+  // A refreshed offer must never interpret a click from an older tab.
+  // Reserve leading zeroes for these temporary keys. Keep the logical
+  // generation unchanged so replay needs no synthetic move.
+  reissueMenu(build: string) {
+    const tag = createHash('sha256').update(build + '/' + this.generation).digest('hex').slice(0, 24)
+    this.reissued = '0' + BigInt('0x' + tag)
+  }
+  get reissuedMenu() { return this.reissued !== undefined }
+  private get wireGeneration() { return this.reissued ?? this.generation }
+  wireKey(index: number) { return this.wireGeneration + '.' + index }
   private wireIndex(side: Side, key: string) {
     const i = Number(key.slice(key.indexOf('.') + 1))
-    if (side !== this.current.side || !this.current.options[i] || key !== this.generation + '.' + i)
+    if (side !== this.current.side || !this.current.options[i] || key !== this.wireKey(i))
       throw new InvalidPick('Invalid or stale input')
     return i
   }
@@ -1680,14 +1707,14 @@ export class Match implements Game {
           this.current.options[this.order?.[index] ?? index].serverInstall?.zone !== 'ice')
       )
         throw new InvalidInstall('Invalid saved ice install')
-      key = this.generation + '.' + index
+      key = this.wireKey(index)
     }
     this.route = new TimingRoute(input.route)
     try {
       const keys = (ids?: string[]) => {
         if (!ids) return
         const menu = this.menu()
-        return ids.map(id => this.generation + '.' + menu.indexOf(id))
+        return ids.map(id => this.wireKey(menu.indexOf(id)))
       }
       this.apply(side, key, {
         pickKeys: 'picks' in input ? keys(input.picks) : undefined,
@@ -1717,6 +1744,7 @@ export class Match implements Game {
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
     const barrier = this.disclosure
     if (control(key)) {
+      this.answers.update(JSON.stringify(['control', side, key]))
       this.resources.reset()
       this.cascades.reset(key === 'concede')
     }
@@ -1754,6 +1782,11 @@ export class Match implements Game {
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       this.resources.reset()
       this.cascades.reset()
+      // These plans can bypass individual prompts. Other grouped picks
+      // and discards feed the ordinary generator answers below.
+      if (orderKeys) this.answers.update(JSON.stringify(['order', orderKeys.map(k => semanticId(d, selected(k)))]))
+      if (breakPlan) this.answers.update(JSON.stringify(['break', breakPlan.ice, breakPlan.subs]))
+      if (trashInstalled) this.answers.update(JSON.stringify(['trash', trashInstalled]))
       if (picks) {
         for (let step = 0; ; step++) {
           const target = picks(this.current, step)
@@ -1791,6 +1824,7 @@ export class Match implements Game {
     this.reversible = !this.winner && barrier === this.disclosure
     this.transcript.endStep()
     this.generation++
+    this.reissued = undefined
     this.order = undefined
   }
   get actingSeat(): Side {
@@ -1851,7 +1885,7 @@ export class Match implements Game {
       // cannot widen the audience for a hidden R&D access.
       ...(this.accessing && (!this.accessing.audience || viewer === 'runner' || viewer === 'omni') &&
         { accessing: this.accessing.access }),
-      ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.generation, this.order)),
+      ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.wireGeneration, this.order)),
     }
   }
   frame(): Frame {
