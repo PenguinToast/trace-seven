@@ -45,6 +45,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
+  // A final payout can remove its own source before the balance renders.
+  const origins = useRef(positions.current)
   const [rows] = useState(() => new CardRows())
   const timeline = [b.id, b.branch, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
   const branch = useRef(timeline)
@@ -114,6 +116,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
 
   useLayoutEffect(() => {
     const p = prev.current
+    if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
     const events = rewound || p.winner ? [] : boardEvents(p, v)
     const runEvent = events.findLast(e =>
@@ -348,5 +351,5 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   }, [v, timeline, stackCopies])
 
   useIceMotion(v, timeline)
-  return { table, timeline, rememberPlay, counters, plays, impact: damage.impact }
+  return { table, timeline, rememberPlay, counters, origins, plays, impact: damage.impact }
 }

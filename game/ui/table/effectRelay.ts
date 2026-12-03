@@ -1,8 +1,9 @@
 import { duration } from '../animationSpeed.ts'
-import type { View } from '../../types.ts'
+import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { cardPayouts, paymentTally, type ChangeRow, type tagChange } from './changeSummary.ts'
+import { paymentTally, type cardPayouts, type ChangeRow, type tagChange } from './changeSummary.ts'
+import { animateDeposit } from './deposit.ts'
 import { showPaymentTally } from './paymentTally.ts'
 import { animateTags } from './tagMotion.ts'
 import './effectRelay.css'
@@ -79,11 +80,11 @@ function relay(mat: Element, style: string) {
 
 // Transient paint only. A second click, a scroll or a timeline jump can
 // interrupt the entire effect without touching the pending game action.
-export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: ReturnType<typeof tagChange>, cascades: View['cascades']) {
+export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: ReturnType<typeof tagChange>,
+  { gains, deposits }: ReturnType<typeof cardPayouts>, prior: ReadonlyMap<string, DOMRect>) {
   if (document.documentElement.classList.contains('still')) return
-  const payouts = cardPayouts(rows, cascades)
   const tally = paymentTally(rows)
-  if (!cues.length && !payouts.length && !tags && !tally) return
+  if (!cues.length && !gains.length && !deposits.length && !tags && !tally) return
   const mat = document.querySelector('.table')
   if (!mat || mat.matches('[data-intro-board],[data-seek]')) return
   const players = mat.querySelector<HTMLElement>('.players')
@@ -154,11 +155,19 @@ export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: R
       stops.push(finish(last, origin.el, ...anchors))
     }
 
-    for (const side of new Set(payouts.map(p => p.side))) {
-      const income = payouts.filter(p => p.side === side)
+    for (const side of sides) {
+      const income = gains.filter(p => p.side === side)
+      const collected = deposits.filter(p => p.side === side)
+      if (!income.length && !collected.length) continue
       const seat = mat.querySelector('.pilot.' + side)
       const pool = seat && anchor(seat, '.money > span')
       if (!seat || !pool) continue
+      if (collected.length) {
+        const flight = relay(mat, 'deposit')
+        const { last, anchors } = animateDeposit(flight, pool, collected, prior)
+        stops.push(flight.finish(last, pool.el, ...anchors))
+      }
+      if (!income.length) continue
       const { svg, moves, caption, finish } = relay(mat, 'cardPayout')
       const origins: Element[] = []
       // Follow the break signal with a short return to the pool.

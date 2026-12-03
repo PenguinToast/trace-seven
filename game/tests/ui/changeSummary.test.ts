@@ -24,7 +24,9 @@ test('The full-break reward names the exact breaker and stays separate from ever
       const { rows } = summarizeChanges(before[seat], view)
       assert.equal(view.runner.credits, before.runner.runner.credits - cost + reward)
       assert.deepEqual(rows[0].deltas.map(r => r.amount), [-cost, reward])
-      assert.deepEqual(cardPayouts(rows), [{ side: 'runner', source: chosen.card.title, uid: chosen.uid, amount: reward }])
+      assert.deepEqual(cardPayouts(rows), {
+        gains: [{ side: 'runner', source: chosen.card.title, uid: chosen.uid, amount: reward }], deposits: [],
+      })
       assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
         'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
       ])
@@ -36,15 +38,17 @@ test('The full-break reward names the exact breaker and stays separate from ever
   }
 })
 
-test('Two copies earning start-of-turn income retain separate anchors, and withdrawals keep their counter motion', () => {
+test('Each installed copy pays once even when withdrawals and other income resolve together', () => {
   const g = fixture()
   g.active = 'runner'
   const copies = [install(g, 'rezeki'), install(g, 'rezeki')]
-  install(g, 'daily_casts')
+  const daily = install(g, 'daily_casts')
   start(g)
   const view = g.project('corp')
   const { rows } = summarizeChanges(undefined, view)
-  assert.deepEqual(cardPayouts(rows).map(p => p.uid), copies.map(p => p.uid))
+  const { gains, deposits } = cardPayouts(rows)
+  assert.deepEqual(gains.map(p => p.uid), copies.map(p => p.uid))
+  assert.deepEqual(deposits, [{ side: 'runner', source: daily.card.title, uid: daily.uid, amount: 2 }])
   assert.equal(rows.filter(r => r.label === 'Daily Casts').length, 1)
 
   const corp = fixture()
@@ -53,7 +57,31 @@ test('Two copies earning start-of-turn income retain separate anchors, and withd
   const payouts = summarizeChanges(undefined, corp.project('runner')).rows
   assert.deepEqual(payouts.flatMap(row => row.deltas).filter(d => d.kind === 'credits').map(d => d.sourceUid),
     campaigns.map(p => p.uid))
-  assert.deepEqual(cardPayouts(payouts), [])
+  assert.deepEqual(cardPayouts(payouts), {
+    gains: [], deposits: campaigns.map(p => ({ side: 'corp', source: p.card.title, uid: p.uid, amount: 3 })),
+  })
+})
+
+test('A withdrawal is the amount actually taken, even if counters did not change or the source left play', () => {
+  for (const [id, held, amount] of [['pennyshaver', 0, 1], ['pennyshaver', 5, 6], ['telework_contract', 3, 3]] as const) {
+    const g = fixture(true)
+    g.active = 'runner'
+    const card = install(g, id)
+    const uid = card.uid
+    start(g)
+    card.counters.credit = held
+    const before = g.frame()
+    step(g, 'ability', card)
+    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+      const after = g.project(seat)
+      const { rows } = summarizeChanges(before[seat], after)
+      assert.deepEqual(cardPayouts(rows), {
+        gains: [], deposits: [{ side: 'runner', source: card.card.title, uid, amount }],
+      })
+      const legacy = after.resources!.map(r => ({ ...r, sourceUid: undefined }))
+      assert.deepEqual(cardPayouts(summarizeChanges(before[seat], { ...after, resources: legacy }).rows).deposits, [])
+    }
+  }
 })
 
 test('Both seats can account for a split Funhouse payment, including two Cezves', () => {
@@ -125,7 +153,9 @@ test('A fully broken Karuna shows the split cost before Bukhgalter refunds credi
   assert.deepEqual(paymentTally(rows), {
     side: 'runner', shares: [{ name: 'Cezve', amount: 2 }, { name: 'Pool', amount: 2 }],
   })
-  assert.equal(cardPayouts(rows)[0].amount, 2)
+  const { gains, deposits } = cardPayouts(rows)
+  assert.equal(gains[0].amount, 2)
+  assert.deepEqual(deposits, [])
 })
 
 test('A pending play shows its payment now and its destination only after the choice', () => {

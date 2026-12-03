@@ -5,14 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'table-shortcuts-and-clicks'
+const notesId = 'card-income-deposit'
 const notes: ReleaseNotes = {
-  title: 'Click tracking and keyboard shortcuts',
+  title: 'Follow your credits',
   changes: [
-    'Watch each click light up or go dark. When a card gives or takes several clicks, follow the diamonds between the card and the tracker.',
-    'Press ? at the table to see keys on cards, servers and actions. Select Edit keys to change them.',
-    'Press C for a credit, D to draw or a number to review a card in hand.',
-    'Press R, then H for HQ, D for R&D, A for Archives or a remote’s number. Use N for a new remote when installing.',
+    'When you take credits from a card, a trail leads from its counter to your credit pool.',
+    'When several cards pay out together, one total appears beside your balance. Check Recent changes for each card’s contribution.',
   ],
 }
 

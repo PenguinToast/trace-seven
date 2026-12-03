@@ -5,7 +5,8 @@ import { boardFlash } from './motionElements.ts'
 import { showRootRez } from './rootRez.ts'
 import { faceArt } from './presentation.ts'
 import type { BoardChange, RootRez } from './boardChanges.ts'
-import type { ChangeRow } from './changeSummary.ts'
+import type { CardPayout, ChangeRow } from './changeSummary.ts'
+import { depositArrival } from './deposit.ts'
 
 const local = {
   hand: '.seatHand, [data-pile=hand]',
@@ -24,7 +25,8 @@ const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
 
 // A single resolution can change a card, its host, a pile and both
 // balances. Pulse each visible surface once, without moving hit targets.
-export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>, cardArt: Artwork) {
+export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>, cardArt: Artwork,
+  deposits: CardPayout[]) {
   if (document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   if (!mat) return
@@ -93,7 +95,10 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
     const style = el.matches('.money > *') ? 'readout'
       : el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
-    track(el, boardFlash(el, { color, style, ms: 840, easing: 'ease-out' }))
+    const incoming = deposits.length && el.matches('.money > span') && deposits.some(d => seat[d.side]?.contains(el))
+    track(el, boardFlash(el, incoming
+      ? { color, style, delay: depositArrival - 74, ms: 422, peak: .18 }
+      : { color, style, ms: 840, easing: 'ease-out' }))
   }
 }
 

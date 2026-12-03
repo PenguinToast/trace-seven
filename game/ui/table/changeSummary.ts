@@ -98,22 +98,26 @@ function resourceRows(previous: View | undefined, current: View) {
   return rows
 }
 
-// Use actual pool receipts. Paying first can leave the balance unchanged,
-// and several copies with the same title can each have earned credits.
-// Withdrawals and fired ice already narrate their transfer or subroutine.
+export type CardPayout = { side: Side; source: string; uid: string; amount: number }
+
+// A withdrawal can be recorded in either order. Pair the two accounts by
+// public slot, never by title or by the net change in counters (Pennyshaver
+// loads one first). Direct payments and expiring credits have a reason.
 export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
-  const payouts = new Map<string, { side: Side; source: string; uid: string; amount: number }>()
+  const deposits = new Map<string, CardPayout>(), gains = new Map<string, CardPayout>()
   for (const { deltas } of rows) {
-    if (deltas.some(d => d.kind === 'storedCredits' && d.amount < 0 && !d.reason)) continue
-    for (const { side, kind, amount, source, sourceUid: uid } of deltas) {
-      if (!uid || kind !== 'credits' || amount <= 0 || cascades?.some(c => c.ice.uid === uid)) continue
+    for (const { side, kind, amount, source, sourceUid: uid, reason } of deltas) {
+      if (!uid || kind !== 'credits' || amount <= 0 || reason || cascades?.some(c => c.ice.uid === uid)) continue
+      const withdrawal = deltas.some(d => d.side === side && d.kind === 'storedCredits' &&
+        d.sourceUid === uid && d.amount === -amount && !d.reason)
+      const payouts = withdrawal ? deposits : gains
       const key = side + '/' + uid
       const payout = payouts.get(key)
       if (payout) payout.amount += amount
       else payouts.set(key, { side, source, uid, amount })
     }
   }
-  return [...payouts.values()]
+  return { deposits: [...deposits.values()], gains: [...gains.values()] }
 }
 
 function signedTags(amount: number) {
