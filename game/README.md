@@ -62,7 +62,7 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 ### Publishing a release
 
-Follow the [repository workflow](../AGENTS.md). After checks pass, commit tested changes and push the current branch to `origin` with Git security hooks enabled. Pushes to `main` that change the game trigger the production workflow.
+Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and pushes automatically by default. To handle pushes yourself on a particular Mac, run `git config --global --bool traceseven.manualPush true` on that Mac. This setting only guides Codex in this project. Pushes to `main` that change the game trigger the production workflow.
 
 - Give each new set of highlights a fresh `notesId` in [server/releases.ts](server/releases.ts). Replace the title and bullets with all player-visible changes shipping together. Keep the ID for infrastructure-only rebuilds. The first build that serves an ID publishes its notes verbatim. Subsequent builds with that ID get a timestamp and commit with no notes. Local builds show the authored list directly.
 - The [production workflow](../.github/workflows/production.yml) supplies `GAME_RELEASE_NUMBER` and `GAME_COMMIT_SHA` to the tested and shipped image. The commit identifies the recovery build. The release number orders deployments independently of the browser bundle.
