@@ -1,5 +1,6 @@
 """Push a tested digest from the home runner to the Trace Seven cluster."""
 
+import argparse
 import http.client
 import json
 import os
@@ -8,6 +9,9 @@ import ssl
 import time
 from urllib.parse import urlsplit
 
+from bundle_image import BundleError
+from media_store import PRIVATE, Store
+from ready_record import finish, prepare
 
 NAMESPACE = "/api/v1/namespaces/trace7"
 TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
@@ -67,15 +71,19 @@ def run_number(value):
     return int(value)
 
 
-def record(request, token, run, digest):
+def record(request, token, run, digest, prepare_receipt):
     for _ in range(8):
         current = request("GET", INTENT, token)
         previous = run_number(current["data"]["run"])
         if previous > run:
             return False
+        if previous == run and current["data"]["digest"] != digest:
+            raise ValueError("This run already selected a different digest.")
+        if prepare_receipt is not None:
+            if not prepare_receipt():
+                return False
+            prepare_receipt = None
         if previous == run:
-            if current["data"]["digest"] != digest:
-                raise ValueError("This run already selected a different digest.")
             return True
         patch = {
             "metadata": {"resourceVersion": current["metadata"]["resourceVersion"]},
@@ -120,19 +128,31 @@ def release_client():
     return request, reply["status"]["token"]
 
 
-def deploy():
+def deploy(*, confirm_ready=False):
     run = run_number(os.environ["GITHUB_RUN_NUMBER"])
     digest = os.environ["RELEASE_DIGEST"]
     image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
     if not run:
         raise ValueError("Expected a positive workflow run number.")
+    candidate = {"run": run, "commit": os.environ["GITHUB_SHA"], "digest": digest}
+    controls = Store(PRIVATE)
     request, token = release_client()
-    # Never put either credential or any server-provided message in Actions logs.
-    if not record(request, token, run, digest):
+    if not confirm_ready and not record(request, token, run, digest, lambda: prepare(controls, candidate)):
         return "superseded"
     deadline = time.monotonic() + 480
     while time.monotonic() < deadline:
+        if confirm_ready:
+            intent = request("GET", INTENT, token)["data"]
+            selected = run_number(intent["run"])
+            if selected > run:
+                return "superseded"
+            if selected != run or intent["digest"] != digest:
+                raise ValueError("Recovery receipt differs from the selected release.")
         result = receipt(request("GET", DEPLOYMENT, token), run, image)
+        if confirm_ready and result == "ready":
+            if request("GET", INTENT, token)["data"] != intent:
+                continue
+            return "ready" if finish(controls, candidate) else "superseded"
         if result:
             return result
         time.sleep(3)
@@ -140,13 +160,17 @@ def deploy():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--confirm-ready", action="store_true",
+                        help="Verify the live rollout and finalize its private recovery record.")
+    args = parser.parse_args()
     try:
-        outcome = deploy()
-        print("Trace Seven release:", outcome)
+        outcome = deploy(confirm_ready=args.confirm_ready)
+        print("Recovery record:" if args.confirm_ready else "Trace Seven release:", outcome)
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as file:
                 print(f"outcome={outcome}", file=file)
-    except (ApiError, TimeoutError) as error:
+    except (ApiError, TimeoutError, BundleError) as error:
         raise SystemExit(str(error)) from None
     except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
         raise SystemExit("Unable to verify the release. Check the cluster, credentials and intent.") from None

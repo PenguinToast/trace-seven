@@ -287,14 +287,44 @@ jobs:
           TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
           TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
           TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
         run: python3 -B game/deploy/push_release.py
 
-  registry-retention:
+  record-ready:
     needs: [release, deploy-trace7]
+    if: needs.deploy-trace7.outputs.outcome == 'ready'
+    runs-on: netrunner-k3s
+    environment: trace7-production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.confirm.outputs.outcome }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /game/deploy/
+      - name: Confirm the deployed image and save its recovery receipt
+        id: confirm
+        env:
+          TRACE7_IMAGE_REPOSITORY: ${{ vars.TRACE7_IMAGE_REPOSITORY }}
+          RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B game/deploy/push_release.py --confirm-ready
+
+  registry-retention:
+    needs: [release, deploy-trace7, record-ready]
     if: >-
       github.repository == 'PenguinToast/netrunner' &&
       github.ref == 'refs/heads/main' && vars.TRACE7_DEPLOY_ENABLED == 'true' &&
-      !inputs.mirror_only && needs.deploy-trace7.outputs.outcome == 'ready'
+      !inputs.mirror_only && needs.record-ready.outputs.outcome == 'ready'
     runs-on: netrunner-k3s
     environment: trace7-registry-retention
     timeout-minutes: 35
@@ -313,7 +343,6 @@ jobs:
         id: policy
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          TRACE7_BOOTSTRAP_DIGEST: ${{ vars.TRACE7_BOOTSTRAP_DIGEST }}
           TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
           TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
           TRACE7_RETENTION_OBSERVER_TOKEN: ${{ secrets.TRACE7_RETENTION_OBSERVER_TOKEN }}
