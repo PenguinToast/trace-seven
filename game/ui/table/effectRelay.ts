@@ -1,7 +1,8 @@
 import { duration } from '../animationSpeed.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import type { cardPayouts } from './changeSummary.ts'
+import type { cardPayouts, tagChange } from './changeSummary.ts'
+import { animateTags } from './tagMotion.ts'
 import './effectRelay.css'
 
 function anchor(parent: Element, selector: string) {
@@ -24,7 +25,7 @@ function landing(mat: Element, target: Landing) {
   }
 }
 
-function payoutOrigin(mat: Element, uid: string) {
+function installedOrigin(mat: Element, uid: string) {
   const key = CSS.escape(uid)
   const from = anchor(mat, '.arena :is(.face[data-uid="' + key + '"], .hostTab[data-hosting~="' + key + '"])')
   // A different copy can cover the midpoint of an overlapped card.
@@ -76,8 +77,8 @@ function relay(mat: Element, style: string) {
 
 // Transient paint only. A second click, a scroll or a timeline jump can
 // interrupt the entire effect without touching the pending game action.
-export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof cardPayouts>) {
-  if ((!cues.length && !payouts.length) || document.documentElement.classList.contains('still')) return
+export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof cardPayouts>, tags: ReturnType<typeof tagChange>) {
+  if ((!cues.length && !payouts.length && !tags) || document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   if (!mat || mat.matches('[data-intro-board],[data-seek]')) return
   const players = mat.querySelector<HTMLElement>('.players')
@@ -87,6 +88,16 @@ export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof
   return afterBoardScroll(players, () => {
     if (document.querySelector('dialog[open]')) return
     const stops: (() => void)[] = []
+    const readout = tags && anchor(players, '.pilot.runner [data-stat=tags]')
+    if (tags && readout) {
+      const { sourceUid, identity } = tags.source ?? {}
+      const cue = identity && cues.find(c => c.id === identity)
+      const from = sourceUid ? installedOrigin(mat, sourceUid)
+        : cue ? anchor(players, '.pilot.' + cue.side + ' .avatar') : undefined
+      const flight = relay(mat, 'tagFlight')
+      const last = animateTags(flight, tags, readout, from)
+      stops.push(flight.finish(last, readout.el, ...(from ? [from.el] : [])))
+    }
     for (const cue of cues) {
       const seat = mat.querySelector('.pilot.' + cue.side)
       if (!seat || mat.querySelector('[data-identity-signature="' + CSS.escape(cue.id) + '"]')) continue
@@ -111,6 +122,7 @@ export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof
       // receipts, including aggregate payments, stay in Recent changes.
       const anchors = new Set<Element>()
       for (const target of cue.landings) {
+        if (target.zone === 'tags' && readout) continue
         const dest = landing(mat, target)
         if (!dest || anchors.has(dest.el)) continue
         const first = !anchors.size
@@ -141,7 +153,7 @@ export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof
       const { svg, moves, caption, finish } = relay(mat, 'cardPayout')
       const origins: Element[] = []
       // Follow the break signal with a short return to the pool.
-      const from = income.length === 1 && payoutOrigin(mat, income[0].uid)
+      const from = income.length === 1 && installedOrigin(mat, income[0].uid)
       let source: DOMRect | undefined
       if (from) {
         const x = midX(from.box), y = midY(from.box)

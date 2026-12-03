@@ -11,7 +11,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -36,8 +36,10 @@ function stepChanges(position: Position, before?: Position & Feedback) {
   const cascades = view.cascades?.filter(c => c.complete)
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
   const history = changeHistory(before?.history ?? [], { step, turn: view.turn, rows, cascades, mode })
-  const cues = advancing && previous && !view.winner ? identityCues(previous, view, boardEvents(previous, view), rows) : []
-  return { ...position, advancing, targets, rows, cues, history }
+  const from = advancing && !view.winner ? previous : undefined
+  const cues = from ? identityCues(from, view, boardEvents(from, view), rows) : []
+  const tags = from && tagChange(from, view)
+  return { ...position, advancing, targets, rows, cues, tags, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: Playback): Feedback {
@@ -68,7 +70,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     pulses.current.clear()
   }, [scope, tape])
   useLayoutEffect(() => {
-    const { advancing, targets, rows, cues, view, tape } = frame
+    const { advancing, targets, rows, cues, tags, view, tape } = frame
     // A silent priority pass can arrive while the credit trail is in flight.
     if (!advancing || rows.length || cues.length || view.winner) {
       stopRelays.current?.()
@@ -78,7 +80,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
       if (!view.winner && (cues.length || rows.length))
-        stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades))
+        stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades), tags)
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)

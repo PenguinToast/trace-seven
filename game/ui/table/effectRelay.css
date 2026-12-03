@@ -14,8 +14,8 @@
   stroke-linecap: round;
   stroke-dasharray: 40 170;
 }
-.effectRelay path { opacity: 0; }
-.effectRelay path[stroke-width="2"] { stroke: #ecfffa; }
+.effectRelay > svg > path { opacity: 0; }
+.effectRelay > svg > path[stroke-width="2"] { stroke: #ecfffa; }
 .effectRelay .relayRing {
   position: absolute;
   border: 1.5px solid var(--c);

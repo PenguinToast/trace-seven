@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Homing tag feedback · December 2, 2026
+
+Checked both seats in Chromium and WebKit at 1300×800, 1120×850, 1024×768, 768×1024, 390×844, 320×568 and 568×320. Engine snapshots covered rezzing Ping on HQ for a first and second tag, then separate cases paying to remove one of two tags or the last tag. Verified the crosshair lands on the count, the caption fits or the receipt lights up, and a click interrupts the effect. Also checked a receipt with no public card handle, natural cleanup, loading a tagged position, stepping back and reduced motion.
+
+In Chromium, compared all 22 Runner identity headers before and after a tag at seven panel sizes, with a long player name and two counters. The marker stayed at least 7 px inside the edge. No name, reminder, counter or score moved. Panels under 224 px and panels with the expand button omitted it.
+
+All 234 focused tests passed, including public and private tag sources, missed changes, prevention, identity effects and replay coverage. TypeScript, 473 campaign clips and the production build passed. All 21 local saves checked unchanged.
+
 ## Shockline damage · December 2, 2026
 
 In Chromium and WebKit, checked both seats at 1300×800, 390×844, 568×320 and 320×568 using game snapshots. Karunā hit once, twice in quick succession, and twice within one update. Hypoxia reduced the grip limit and End of the Line trashed four cards. On the Runner’s phone the jack-out prompt left only the tops of the grip cards visible. Those cards still lifted into view with separate names. The Corp and boards with the grip offscreen used the grip counter. Checked immediate input, completed flights, reduced motion and the combined two-hit summary.

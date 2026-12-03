@@ -315,7 +315,7 @@ export type ResourceChange = {
   // Only published for a single, public identity. Do not infer a source
   // from a translated label or a combined payment.
   identity?: string
-  // Public installed copy responsible for a payout or withdrawal.
+  // Public installed copy responsible for a payout, withdrawal or tag change.
   sourceUid?: string
   bank?: string
   reason?: 'paid' | 'expired'

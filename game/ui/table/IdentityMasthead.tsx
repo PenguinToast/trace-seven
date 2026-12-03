@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
+import { Icon } from '../icons.tsx'
 import { identityName, title } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
@@ -105,6 +106,8 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
           </small>
           <CardTokens stats={stats} />
           <h3><FittedLabel wide={display} short={aliases[display]} /></h3>
+          {side === 'runner' && !!match.snap.view.runner.tags &&
+            <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>
         {cue && <span className="identityReminder">
           <FittedLabel wide={ownerReminder ?? cue.wide} short={ownerReminder ? cue.ownerShort : cue.short} />
