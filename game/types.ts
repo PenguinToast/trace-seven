@@ -354,6 +354,7 @@ export type PlayEvent =
   | { kind: 'aside'; side: Side; from?: 'deck' }
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
+  | { kind: 'iceSwap'; side: Side; first: string; second: string }
   | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent | ReturnEvent

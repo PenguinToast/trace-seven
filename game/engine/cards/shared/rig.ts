@@ -97,29 +97,6 @@ export const expend: Effect = function* (g, p) {
 
 export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
 
-export const swap = (g: Game, p: Piece, q: Piece) => {
-  if (q.host) {
-    const list = g.servers.find((s) => s.id === p.server)!.ice
-    list[list.indexOf(p)] = q
-    g.corp.other[g.corp.other.indexOf(q)] = p
-    p.host = q.host
-    q.host = undefined
-    q.server = p.server
-    p.server = undefined
-    g.log('Runner swaps a piece of ice with hosted ice')
-    return
-  }
-  const a = g.servers.find((s) => s.id === p.server)!,
-    b = g.servers.find((s) => s.id === q.server)!
-  const i = a.ice.indexOf(p),
-    j = b.ice.indexOf(q)
-  a.ice[i] = q
-  b.ice[j] = p
-  q.server = a.id
-  p.server = b.id
-  g.log('Runner swaps ice between ' + a.label + ' and ' + b.label)
-}
-
 export const firstTrash = (g: Game, p: Piece, t?: Piece) => t?.marks.runnerTrash === 1
 
 export const program = (q: Piece) => is(q, 'program')

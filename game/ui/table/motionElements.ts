@@ -46,16 +46,17 @@ export function boardFlash(target: Element, { color, style = 'wash', ms, delay =
 
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
-export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | undefined) {
+export function afterBoardScroll(target: HTMLElement | HTMLElement[], start: () => (() => void) | undefined) {
   const still = () => document.documentElement.classList.contains('still')
   if (still()) return
-  el.dataset.preparing = ''
+  const elements = Array.isArray(target) ? target : [target]
+  for (const el of elements) el.dataset.preparing = ''
   let clear: (() => void) | undefined
   const preparing = new AbortController()
   const stop = () => {
     preparing.abort()
     cancelAnimationFrame(frame)
-    delete el.dataset.preparing
+    for (const el of elements) delete el.dataset.preparing
     clear?.()
   }
   for (const name of ['pointerdown', 'keydown'])
@@ -68,8 +69,8 @@ export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | un
     frame = requestAnimationFrame(() => {
       if (boardPanning()) return settled()
       preparing.abort()
-      delete el.dataset.preparing
-      if (!still() && el.isConnected) clear = start()
+      for (const el of elements) delete el.dataset.preparing
+      if (!still() && elements.every(el => el.isConnected)) clear = start()
     })
   }
   let frame = requestAnimationFrame(settled)

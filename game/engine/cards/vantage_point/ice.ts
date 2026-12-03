@@ -25,6 +25,7 @@ import {
   payOr,
   purge,
   selfTrash,
+  swapIce,
   tag,
   trash,
   upAll,
@@ -68,17 +69,6 @@ const searchIce: Effect = function* (g, p) {
 const moveBottom = (g: Game, q: Piece) => {
   g.move(q, 'deck')
   g.corp.deck.push(g.corp.deck.shift()!)
-}
-
-const swap = (g: Game, p: Piece, q: Piece) => {
-  const a = g.servers.find((s) => s.id === p.server)!,
-    b = g.servers.find((s) => s.id === q.server)!
-  const i = a.ice.indexOf(p),
-    j = b.ice.indexOf(q)
-  a.ice[i] = q
-  b.ice[j] = p
-  q.server = a.id
-  p.server = b.id
 }
 
 export const iceCards: Record<string, Definition> = {
@@ -125,7 +115,7 @@ export const iceCards: Record<string, Definition> = {
                 )
                 if (q) {
                   g.corp.clicks--
-                  swap(g, p, q)
+                  swapIce(g, p, q, 'corp')
                 }
               },
             },

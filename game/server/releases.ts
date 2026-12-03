@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'switchback'
+const notesId = 'orbit-ice'
 const notes: ReleaseNotes = {
-  title: 'Follow the redirect',
+  title: 'Trading places',
   changes: [
-    'Follow the run arrow from Archives past the ice on HQ or R&D when Baker changes course. The run banner shows where you came from.',
-    'When Proprionegation sends you back outside Archives, the arrow shows which ice you still have to face.',
+    'Follow both pieces of ice as they swap servers or trade places in a stack. Counters and hosted cards travel with them.',
+    'New replays show the same swap from either seat. Unrezzed ice stays facedown for the Runner.',
   ],
 }
 

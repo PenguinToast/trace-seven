@@ -1,8 +1,8 @@
 import { creditText } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
-import { breaker, stealthPump } from '../shared/ice.ts'
-import { alone, at, click, earn, ice, money, paid, pay, place, swap, turn } from '../shared/rig.ts'
+import { breaker, stealthPump, swapIce } from '../shared/ice.ts'
+import { alone, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
 import { redirectRun } from '../../run.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -118,7 +118,7 @@ export const programCards: Record<string, Definition> = {
           p,
         )
         if (t && q) {
-          swap(g, t, q)
+          swapIce(g, t, q, 'runner')
           g.run!.flags.keepPosition = 1
         }
       }),

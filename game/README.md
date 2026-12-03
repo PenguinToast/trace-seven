@@ -249,6 +249,8 @@ When the Corp rezzes ice, it flips in place and the live subroutines light up. B
 
 When ice derezzes, **Blackout** collapses its image into a line of light. The ice stays installed. The Runner sees the Corp’s sleeve and the Corp sees the striped facedown card. Hosted cards remain accessible. **Recent changes** names each piece of ice that powered down, even when several derez together.
 
+When Tāo, Cordyceps, Sipa or Ezam swaps two pieces of ice, **Orbit** carries them along opposite arcs. Ice trading places on one server swings out to the sides. Counters and hosted cards travel with their ice. Unrezzed ice stays hidden from the Runner. You can act before the cards land. With reduced motion, both cards appear immediately in their new slots.
+
 When unbroken subroutines fire, **Cascade** shows their order and distinguishes broken, pending and skipped instructions. It shows actual damage, tags, changes to the main credit pool and whether a subroutine ended the run. A choice pauses the resolution on the current row. The panel shows the innermost active or latest completed resolution. Open **Recent changes** to review completed ones, including effects that fire other ice. With Reduce motion the same rows appear without the sweep.
 
 The engine resolves each activation separately. If the encounter changes, the shortcut may stop early. Use another ability or choose **Let subroutines fire** when ready. The selected rows resolve in their displayed order. For a different order, unusual boosts or a split between sources, use separate selections or inspect a card to activate it manually. Specialty abilities with mixed or counter costs offer one activation at a time and may require raising strength manually first.

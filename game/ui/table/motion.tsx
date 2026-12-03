@@ -28,7 +28,7 @@ import { followPlay, followReplay, runTarget, stopPan } from './focus.ts'
 import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
-import { flightTile } from './motionElements.ts'
+import { flightTile, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
@@ -177,6 +177,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       stopTrace.current = undefined
       const contest = resolved ?? (bidding ? v.traceBid : undefined)
       if (contest && !rewound && !v.winner) stopTrace.current = animateTrace(contest, resolved?.success)
+    }
+    // A replay has no selection to bring the two pieces into view. Leave
+    // the camera alone if either end of the swap is already on screen.
+    const swap = events.findLast(e => e.kind === 'iceSwap')
+    if (swap && review?.playback?.forward && !v.run && !v.winner) {
+      const slots = [swap.first, swap.second].map(uid =>
+        table.current!.querySelector<HTMLElement>('.arena .icebank .face[data-uid="' + CSS.escape(uid) + '"]'))
+      if (slots[0] && !slots.some(el => visibleBox(el))) followReplay(slots[0], review.speed)
     }
     const installs = events.filter(e => e.kind === 'install')
     const installed = installs.findLast(e => playback || e.side === v.side)

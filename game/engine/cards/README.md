@@ -36,6 +36,8 @@ For an uninterrupted choice of targets, use [selectCards](shared/selection.ts) w
 
 Distinguish a printed subroutine from one added by an effect. Keep the selected subroutine objects across changes to the ice. For a lasting effect, test both removal of the source and reinstallation of the target. See the [coverage report and commands](../../CARD_AUDIT.md).
 
+Use [swapIce](shared/ice.ts) when two installed pieces of ice exchange positions. The card chooses legal partners. The helper moves them and reports the two public slots for live play and replays. Moving one piece of ice past another is a different effect, even if the stack ends up in the same order.
+
 ## Legal plays and Smart timing
 
 A single answer can explain a consequence. Keep a decision for bids, declaring a subroutine, an unaffordable toll or a newly revealed card. Use the `run` purpose only when the player has already chosen to run and a sole destination is safe to select. The Runner still chooses whether to pay a toll. For a single paid install, set `installQuoted` only when the player already saw the exact card and price on the host. Mandatory replacements, trashing and forfeits still show the card at stake unless the player already submitted the selection.

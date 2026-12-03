@@ -7,7 +7,7 @@ import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { add, agenda, exercise, fixture, identity, install, live, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 function recording(perspective: Tape['perspective']): Tape {
   const g = fixture()
@@ -94,6 +94,25 @@ test('Earlier reveal logs remain readable without synthesizing public cards from
   assert.deepEqual(zoneMoves(boardEvents(a, b), a, b).reveals, [])
   view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount!, ids: ['not-a-card'] }]
   await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
+})
+
+test('Ezam swaps two slots on the same server without revealing the other ice in a Runner replay', async () => {
+  const g = fixture()
+  const ezam = live(g, 'ezam', 'rd'), hidden = install(g, 'akhet', 'rd')
+  hidden.counters.advancement = 2
+  g.corp.clicks = 3
+  const before = g.project('runner')
+  use(g, ezam, d => pick(d, hidden))
+  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
+  const [a, b] = tape.views
+  const ice = b.servers.find(s => s.id === 'rd')!.ice
+  assert.equal(b.corp.clicks, 2)
+  assert.deepEqual(ice.map(f => f.uid), [hidden.uid, ezam.uid])
+  assert.equal(ice[0].counters?.advancement, 2)
+  assert.equal(ice[0].id, undefined)
+  assert.deepEqual(boardEvents(a, b), [
+    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount },
+  ])
 })
 
 test('Maintenance Access replays retain the redirect past ice even when the empty HQ breach ends immediately', async () => {
