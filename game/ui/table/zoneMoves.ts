@@ -39,7 +39,7 @@ function scoreMoves(events: BoardEvent[], before: View, after: View, moves: Zone
 // installs, plays and shuffles. Never pair a disappearing card with a new
 // one by title or pile size. A recovery can leave the discard count unchanged.
 export function zoneMoves(events: BoardEvent[], before: View, after: View) {
-  const moves: ZoneMove[] = [], reveals: RevealedCard[] = []
+  const moves: ZoneMove[] = [], discards: ZoneMove[] = [], reveals: RevealedCard[] = []
   for (const [index, e] of events.entries()) {
     if (e.kind === 'reveal' && e.ids) {
       for (const id of e.ids) reveals.push({ id, from: e.from })
@@ -58,6 +58,12 @@ export function zoneMoves(events: BoardEvent[], before: View, after: View) {
       const move: ZoneMove = { side, from, destination,
         uid: from === 'hand' && side === before.side ? handUid : undefined,
         handUid: destination === 'hand' && side === after.side ? handUid : undefined }
+      // Magdalene can pause for an install before the discard count
+      // reaches the log. Follow the actual moves once, in selection order.
+      if (from === 'hand' && destination === 'discard') {
+        discards.push(move)
+        continue
+      }
       moves.push(move)
       // The server alone can identify the physical copy. A multi-card
       // reveal followed by a private choice must stay two separate events.
@@ -67,5 +73,5 @@ export function zoneMoves(events: BoardEvent[], before: View, after: View) {
     }
   }
   if (before !== after) scoreMoves(events, before, after, moves)
-  return { transfers: moves, reveals }
+  return { transfers: moves, discards, reveals }
 }

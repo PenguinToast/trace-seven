@@ -12,6 +12,7 @@ import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatches } from './drawFeedback.ts'
 import { animateRedraw } from './foldMotion.ts'
+import { animateDiscards, discardGrid } from './discardMotion.ts'
 import { zoneMoves } from './zoneMoves.ts'
 import { animateZoneMoves } from './zoneMotion.ts'
 import { animateShuffle } from './shuffleMotion.ts'
@@ -41,6 +42,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
   const flight = useRef<{ uid: string; box: DOMRect } | undefined>(undefined)
+  const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
   const [rows] = useState(() => new CardRows())
@@ -80,10 +82,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }
     if (playback) return () => { stopPan(); stopBoardAnimations() }
   }, [timeline])
-  // Initial framing and scrolling can move the opening hand after mount,
-  // including when following a seat in a replay with no local click.
+  // A redraw or discard can start from a scrolled fan in a replay.
+  // Follow it even when there is no local click to update the origins.
+  const watchHand = v.phase === 'mulligan' || v[v.side].hand.length > v[v.side].handSize
   useLayoutEffect(() => {
-    if (v.phase !== 'mulligan') return
+    if (!watchHand) return
     const arena = table.current!.querySelector('.arena')!
     const locate = () => {
       for (const el of arena.querySelectorAll<HTMLElement>('.hand [data-uid]'))
@@ -95,8 +98,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       arena.removeEventListener('scroll', locate, true)
       window.removeEventListener('resize', locate)
     }
-  }, [v.phase])
+  }, [watchHand])
   function rememberPlay(a?: Action, trashInstalled?: string[], drop?: DOMRect) {
+    if (a?.discardCount) grid.current = discardGrid(table.current!)
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
@@ -128,7 +132,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const dealing = !!draw || !!redraws.length
     const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
       .filter(e => e.kind === 'sabotage' || (showPile && !dealing && e.zone && !e.removed))
-    const { transfers, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], reveals: [] }
+    const { transfers, discards, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
+    const picker = grid.current
+    if (v !== p || rewound) grid.current = undefined
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set(draw?.cards.keys())
     for (const redraw of redraws) for (const uid of redraw.cards.keys()) handArrivals.add(uid)
@@ -249,7 +255,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (showPile) {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      const busy = !!(dealing || trash.length || transfers.length || shuffles.length || reveals.length)
+      const busy = !!(dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
       plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
@@ -263,13 +269,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
     if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
     if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
+    if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     if (draw) {
-      // The mandatory draw can follow both opening hands or sabotage.
-      // Let the player see their five replacements together first.
+      // Give the preceding flight time to clear before the mandatory draw.
       const first = events.find(e => e.kind === 'sabotage' || (e.kind === 'draw' && e.side === 'corp'))
       const delay = redraws.some(r => r.side === draw.side) ? 1020 :
-        redraws.length || (draw.side === 'corp' && first?.kind === 'sabotage') ? 455 : 0
+        redraws.length || (draw.side === 'corp' && first?.kind === 'sabotage') ? 455 :
+        discards.some(d => d.side !== draw.side) ? 305 : 0
       track(animateDraw(draw, cardArt, delay))
     }
     // A returning piece of ice can trash its hosted cards in the same step.

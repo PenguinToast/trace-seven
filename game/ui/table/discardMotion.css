@@ -1,0 +1,43 @@
+.slipstream {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+  --discard: #ffbd82;
+}
+.still .slipstream { display: none; }
+.slipFan { position: absolute; inset: 0; }
+.slipTrail {
+  position: absolute;
+  top: -1.5px;
+  left: -100px;
+  width: 100px;
+  height: 3px;
+  transform-origin: right;
+  background: linear-gradient(90deg, transparent, var(--c) 65%, white);
+  box-shadow: 0 0 8px var(--c);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.slipCard {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  border-radius: 6%;
+  aspect-ratio: .715;
+  perspective: 620px;
+}
+.slipCard > :is(.cardart, .cardback, .markDiscard) {
+  position: absolute;
+  inset: 0;
+  animation: none;
+  border-radius: inherit;
+  backface-visibility: hidden;
+  box-shadow: 0 6px 11px #030918a8;
+}
+.slipCard .markDiscard { overflow: hidden; }
+.slipCard .markDiscard:has(.discardMark) {
+  background: #030c1970;
+  box-shadow: 0 0 0 2px var(--discard);
+}
