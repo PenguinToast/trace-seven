@@ -5,13 +5,18 @@ import { title } from './pieces.ts'
 
 type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
 type Seat = Side | 'omni'
-type Name = string | { card: Piece; title: string; audience?: Seat; fallback: string; slot?: string }
+type CardName = { card: Piece; title: string; audience?: Seat; fallback: string; slot?: string }
+type Name = string | CardName
 type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
 
+function disclosed(name: CardName, viewer: Viewer) {
+  return viewer === 'omni' || !name.audience || name.audience === viewer
+}
+
 function label(name: Name, viewer: Viewer) {
   if (typeof name === 'string') return name
-  return viewer === 'omni' || !name.audience || name.audience === viewer ? name.title : name.fallback
+  return disclosed(name, viewer) ? name.title : name.fallback
 }
 
 function causeLabel(source: Cause, viewer: Viewer) {
@@ -20,9 +25,13 @@ function causeLabel(source: Cause, viewer: Viewer) {
     : label(source, viewer)
 }
 
-function publicIdentity(cause?: Cause) {
+function singleCard(cause?: Cause) {
   const source = Array.isArray(cause) ? (cause.length === 1 ? cause[0] : undefined) : cause
-  if (typeof source === 'object' && !source.audience && source.card.zone === 'identity') return source.card.id
+  if (typeof source === 'object') return source
+}
+
+function publicIdentity(source?: CardName) {
+  if (source && !source.audience && source.card.zone === 'identity') return source.card.id
 }
 
 // One input can pay a cost, yield to nested reactions, then resume the
@@ -80,7 +89,7 @@ export class Resources {
   }
 
   get identitySource() {
-    return publicIdentity(this.current)
+    return publicIdentity(singleCard(this.current))
   }
 
   cause(p: Piece): Name {
@@ -165,10 +174,14 @@ export class Resources {
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
     return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid }) => {
-      const identity = publicIdentity(source)
+      // Use the same disclosure snapshot as the caption. A combined fee
+      // can have one visible title and still represent several cards.
+      const origin = singleCard(source)
+      const identity = publicIdentity(origin)
       return {
         side, kind, amount,
         source: causeLabel(source, viewer),
+        ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),
         ...(identity && { identity }),
         ...(sourceUid && { sourceUid }),
         ...(bank ? { bank: label(bank, viewer) } : {}),

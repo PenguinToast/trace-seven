@@ -193,7 +193,8 @@ const view = shape({
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
-    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, sourceUid: opt(token), bank: opt(text),
+    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text,
+    sourceId: opt(card), sourceUid: opt(token), bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),

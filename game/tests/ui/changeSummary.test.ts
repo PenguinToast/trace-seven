@@ -28,6 +28,10 @@ test('The full-break reward names the exact breaker and stays separate from ever
       assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
         'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
       ])
+      const renamed = rows.map(row => row.deltas.length ? { ...row, label: 'Previous printing' } : row)
+      const summary = seatSummary([{ step: 1, turn: view.turn, rows: renamed, mode: 'live' }], 'runner')
+      assert.ok(summary.visible[1].break)
+      assert.ok(!summary.visible[1].label.includes(chosen.card.title))
     }
   }
 })

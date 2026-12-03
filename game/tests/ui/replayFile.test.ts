@@ -3,6 +3,7 @@ import test from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
+import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 import { add, agenda, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
@@ -19,6 +20,36 @@ function recording(perspective: Tape['perspective']): Tape {
   }
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('Replay receipts follow the played card across title changes without guessing a legacy payment source', async () => {
+  const g = fixture()
+  const hedge = add(g, 'hedge_fund')
+  start(g)
+  const before = g.project('runner')
+  step(g, 'play', hedge)
+  const after = g.project('runner')
+  const rows = async () => {
+    const { tape } = await importReplay(json({
+      formatVersion: replayFormatVersion, version: 'earlier-rules', branch: 0, perspective: 'runner',
+      views: [before, after], decisions: ['Opening deal', 'corp decision'],
+    }))
+    return summarizeChanges(tape.views[0], tape.views[1]).rows
+  }
+  for (const receipt of after.resources!) receipt.source = 'Previous printing'
+  const renamed = await rows()
+  assert.equal(renamed.length, 1)
+  assert.equal(renamed[0].label, 'Previous printing')
+  assert.equal(renamed[0].destination, 'discard')
+  assert.deepEqual(renamed[0].deltas.map(d => d.amount), [-5, 9])
+
+  for (const receipt of after.resources!) {
+    delete receipt.sourceId
+    receipt.source = hedge.card.title
+  }
+  const legacy = await rows()
+  assert.deepEqual(legacy.flatMap(r => r.deltas.map(d => d.amount)), [-5, 9])
+  assert.deepEqual(legacy.find(r => r.destination === 'discard')?.deltas, [])
+})
 
 test('A replay preserves an identity return from Archives without linking the facedown card to its new HQ handle', async () => {
   const g = fixture()

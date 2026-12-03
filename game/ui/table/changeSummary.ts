@@ -14,6 +14,7 @@ export type ChangeRow = {
   label: string
   compactLabel?: string
   deltas: ResourceChange[]
+  inferred?: boolean
   break?: SubroutineBreak
   award?: Award
   outcome?: RunOutcome
@@ -66,12 +67,14 @@ function resourceRows(previous: View | undefined, current: View) {
     }
   }
   const rows: ChangeRow[] = []
-  for (const r of [...missing, ...receipts]) {
+  function append(r: ResourceChange, inferred = false) {
     let row = rows.at(-1)
-    if (!row || row.side !== r.side || row.label !== r.source || row.deltas[0]?.identity !== r.identity ||
+    if (!row || !!row.inferred !== inferred || row.side !== r.side || row.label !== r.source ||
+        row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid') ||
         (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid))) {
       row = { side: r.side, label: r.source, deltas: [] }
+      if (inferred) row.inferred = true
       if (r.identity) row.compactLabel = identityName(r.source)
       rows.push(row)
     }
@@ -81,6 +84,8 @@ function resourceRows(previous: View | undefined, current: View) {
       last.amount += r.amount
     else row.deltas.push({ ...r })
   }
+  for (const r of missing) append(r, true)
+  for (const r of receipts) append(r)
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
@@ -112,14 +117,15 @@ export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  // Payments identify a source by title. When a skipped decision or
-  // nested play repeats it, keep the individual destinations separate.
+  // A printed ID doesn't disambiguate copies. If a skipped decision or
+  // nested play repeats it, keep their destinations separate. Older
+  // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
   for (const { side, label, compactLabel, played, break: hit, award, outcome, prevention, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
-      rows.find(r => r.side === side && r.deltas.length && r.label === cards[played].title)
+      rows.find(r => r.side === side && r.deltas[0]?.sourceId === played)
     if (paid) {
       if (destination) paid.destination = destination
       continue
@@ -199,7 +205,7 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const rows = batch?.rows.filter(r => r.side === side) ?? []
   // Several payouts can arrive in one update. Total only credits entering
   // the pool. Preserve every transfer and card name in the expanded receipt.
-  if (rows.length > 2 && rows.every(r => r.deltas.some(d => d.kind === 'credits') &&
+  if (rows.length > 2 && rows.every(r => !r.inferred && r.deltas.some(d => d.kind === 'credits') &&
       r.deltas.every(d => !d.reason && ((d.kind === 'credits' && d.amount > 0) ||
         (d.kind === 'storedCredits' && d.amount < 0))))) {
     const amount = rows.flatMap(r => r.deltas).reduce((sum, d) => sum + (d.kind === 'credits' ? d.amount : 0), 0)
@@ -208,7 +214,7 @@ export function seatSummary(history: ChangeStep[], side: Side) {
     const names: ChangeRow = { side, label: sources.join(' · '), deltas: [] }
     return { batch, rows, visible: [income, names], extra: 0 }
   }
-  const named = rows.filter(r => r.label !== 'Balance change')
+  const named = rows.filter(r => !r.inferred)
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
     ?? named.findLast(r => r.outcome && r !== primary)
@@ -216,13 +222,13 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   // Give the blocked agenda and its cost both lines instead of repeating the access.
   const second = primary?.blockedSteal ? undefined : resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
   const visible = second ? [primary, second] : primary ? [primary] : []
-  if (second?.break && primary.label === cards[second.break.source.id].title)
+  if (second?.break && primary.deltas[0]?.sourceId === second.break.source.id)
     visible[1] = { ...second, label: breakCaption(second.break, true) }
   for (const [i, row] of visible.entries()) {
     if (row.award?.points === undefined) continue
-    const title = cards[row.award.id].title
-    const paid = visible.some(r => r.deltas.length && r.label === title)
-    visible[i] = { ...row, label: awardCaption(row.award) + (paid ? '' : ' · ' + title) }
+    const { id } = row.award
+    const paid = visible.some(r => r.deltas[0]?.sourceId === id)
+    visible[i] = { ...row, label: awardCaption(row.award) + (paid ? '' : ' · ' + cards[id].title) }
   }
   return { batch, rows, visible, extra: rows.length - visible.length }
 }
