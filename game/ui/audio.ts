@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import type { Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
+import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alerts.ts'
 import { createEffects, type Cue } from './audio/effects.ts'
 import type { MatchSound } from './audio/match.ts'
 import { createMix } from './audio/mix.ts'
@@ -13,8 +14,24 @@ import { useStored } from './storage.ts'
 let scene: Scene = 'home'
 let replayScene: Scene | undefined
 let scoreLevel = 0, fxLevel = 0
-let clicks = true, speaking = false
+let clicks = true, speaking = false, backgroundAlerts = true
 let engine: ReturnType<typeof createEngine> | undefined
+const changes = new EventTarget()
+
+function subscribe(listener: () => void) {
+  changes.addEventListener('change', listener)
+  return () => changes.removeEventListener('change', listener)
+}
+
+// Following an invite or refreshing a waiting room can bypass the first
+// gesture that normally unlocks audio. Offer an explicit tap in that case.
+export function useAlertUnlock() {
+  const locked = useSyncExternalStore(subscribe, () =>
+    !!(window.AudioContext && fxLevel && backgroundAlerts && engine?.ctx.state !== 'running'))
+  return locked ? activate : undefined
+}
+
+const alertsEnabled = () => fxLevel > 0 && (!document.hidden || backgroundAlerts)
 
 function createEngine(ctx: AudioContext) {
   const mix = createMix(ctx)
@@ -23,8 +40,10 @@ function createEngine(ctx: AudioContext) {
   let timer: number | undefined
   const tick = () => score.tick(replayScene ?? scene)
   function sync() {
-    const live = !document.hidden && ctx.state === 'running'
-    mix.levels(live ? scoreLevel : 0, live ? fxLevel : 0)
+    const running = ctx.state === 'running'
+    const live = !document.hidden && running
+    const alerts = running && alertsEnabled()
+    mix.levels(live ? scoreLevel : 0, alerts ? fxLevel : 0)
     if (live && scoreLevel) {
       if (timer === undefined) {
         tick()
@@ -35,9 +54,14 @@ function createEngine(ctx: AudioContext) {
       timer = undefined
       score.stop()
     }
-    if (!live || !fxLevel) fx.stop()
+    // Hide the board immediately, including already-scheduled notes.
+    // Only playAlert() can schedule anything else in a background tab.
+    if (!live || !fxLevel) fx.stop(alerts)
   }
-  ctx.onstatechange = sync
+  ctx.onstatechange = () => {
+    sync()
+    changes.dispatchEvent(new Event('change'))
+  }
   if (speaking) mix.speaking(true)
   sync()
   return { ctx, mix, fx, sync }
@@ -50,6 +74,7 @@ function activate() {
   if (!engine) {
     try {
       engine = createEngine(new AudioContext())
+      changes.dispatchEvent(new Event('change'))
     } catch {
       return
     }
@@ -66,6 +91,21 @@ function select(e: MouseEvent) {
 }
 export function cue(key: Cue, count?: number, delay?: number) {
   if (fxLevel && !document.hidden && engine?.ctx.state === 'running') engine.fx.play(key, count, delay)
+}
+
+let allowAlert = alertLimiter()
+export async function playAlert(signal: MultiplayerAlert) {
+  if (!engine || !alertsEnabled()) return
+  const now = performance.now()
+  const session = allowAlert
+  if (!session(signal, now)) return
+  if (engine.ctx.state !== 'running') {
+    // The device may have interrupted an unlocked context. Never play a
+    // queue of stale notifications if a later gesture is required.
+    try { await engine.ctx.resume() } catch { return }
+    if (session !== allowAlert || performance.now() - now > 1500 || !alertsEnabled()) return
+  }
+  if (engine.ctx.state === 'running') engine.fx.play(signal)
 }
 
 // The returned cleanup owns only this transition, so skipping it never
@@ -102,13 +142,16 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
   const [music, setMusic] = useStored('music', 0.27)
   const [effects, setEffects] = useStored('effects', 0.55)
   const [buttons, setButtons] = useStored('buttonSounds', true)
+  const [alerts, setAlerts] = useStored('backgroundAlerts', true)
   useLayoutEffect(() => { scene = currentScene }, [currentScene])
   useLayoutEffect(() => {
     clicks = buttons
+    backgroundAlerts = alerts
     scoreLevel = muted ? 0 : music
     fxLevel = muted ? 0 : effects
     engine?.sync()
-  }, [muted, music, effects, buttons])
+    changes.dispatchEvent(new Event('change'))
+  }, [muted, music, effects, buttons, alerts])
   useLayoutEffect(() => {
     const controls = new AbortController()
     const { signal } = controls
@@ -119,11 +162,12 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
     document.addEventListener('visibilitychange', visibility, { signal })
     return () => {
       controls.abort()
+      allowAlert = alertLimiter()
       scoreLevel = fxLevel = 0
       engine?.sync()
     }
   }, [])
-  return { muted, mute, music, setMusic, effects, setEffects, buttons, setButtons,
+  return { muted, mute, music, setMusic, effects, setEffects, buttons, setButtons, alerts, setAlerts,
     voices, setVoices, voiceLevel: muted ? 0 : voices }
 }
 
@@ -141,6 +185,9 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
     previous.current = { snap, view, playback }
     replayScene = playback ? tableScene(view) : undefined
     const { brief: b, rewind } = snap
+    if (b.room && !snap.spectator && !reviewing && incomingChat(old.snap.chat, snap.chat, b.side)) {
+      void playAlert('chat')
+    }
     if (b.branch !== old.snap.brief.branch) {
       engine?.fx.stop()
       cue('rewind')

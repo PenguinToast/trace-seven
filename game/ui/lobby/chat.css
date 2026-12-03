@@ -1,0 +1,117 @@
+.mpLead, .mpContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: inherit;
+}
+.mpAccess { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.mp .mpSoundStart { flex: none; color: var(--mint); gap: 6px; font-size: .9rem; }
+.mpAccess .mpSoundStart { margin-block: -6px; }
+.mpChat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 14px;
+}
+.mpChatHead h2 { display: flex; align-items: center; gap: 10px; font-size: 1.65rem; }
+.mpChatHead svg, .mpChatToggle > svg:first-child { color: var(--mint); }
+.mpChatHead span { display: block; color: var(--dim); font-size: .89rem; line-height: 1.35; }
+.mpChat .chatScroll {
+  min-height: 0;
+  flex: 1;
+  border-block: 1px solid var(--line);
+}
+.mpChat .chatLines {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  margin: 0;
+  padding: 14px 6px 14px 0;
+  gap: 14px;
+}
+.mpChatEmpty {
+  place-self: center;
+  text-align: center;
+  max-width: 23ch;
+  margin: auto;
+  color: var(--dim);
+  line-height: 1.35;
+}
+.mpMessage:first-child { margin-top: auto; }
+.mpMessage > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.mpMessage bdi { color: var(--mint); font-size: .92rem; }
+.mpMessage[data-mine] bdi { color: var(--ember); }
+.mpMessage time {
+  flex: none;
+  color: var(--dim);
+  font: .72rem Menlo, monospace;
+}
+.mpMessage p { white-space: pre-wrap; line-height: 1.35; margin: 2px 0 0; color: #f0f6f3; }
+.mpChat form { display: flex; gap: 8px; }
+.mpChat form input { font-size: 16px; }
+.mpChat form button { padding-inline: 11px; flex: none; min-width: 64px; color: var(--mint); }
+.mpChatToggle {
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 11px;
+  text-align: left;
+  background: #08172380;
+}
+.mpChatToggle strong { font-size: 1.09rem; flex: none; }
+.mpChatToggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: right;
+  font-size: .9rem;
+  color: var(--dim);
+}
+.mpChatToggle b {
+  flex: none;
+  background: var(--mint);
+  color: #06232c;
+  font: .88rem cond;
+  padding: 3px 8px;
+  border-radius: 1em;
+}
+.mp > .mpChat { display: none; }
+@media (min-width: 1000px) and (min-height: 570px) {
+  .mp.sheet:has(> .mpChat) {
+    width: min(94%, 1180px);
+    grid-template-columns: minmax(0, 1fr) clamp(306px, 32vw, 380px);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--inset);
+  }
+  .mp > .mpChat {
+    display: flex;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    position: sticky;
+    top: 16px;
+    height: clamp(340px, 100%, min(625px, 94dvh - var(--nav) - 2 * var(--inset)));
+    border-left: 1px solid var(--line);
+    padding-left: var(--inset);
+  }
+  .mpChatToggle { display: none; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .mp.sheet:has(> .mpChat) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .mp > .mpChat { display: none; }
+  .mpChatToggle { display: inline-flex; }
+}
+dialog[open]:has(.mpChat) {
+  width: min(95%, 520px);
+  padding: 18px;
+}
+dialog .mpChat { height: min(480px, 90dvh - 40px, var(--dialog-height) - 40px); }
+dialog .mpChatHead { padding-right: 28px; }
+@media (max-height: 480px) {
+  dialog .mpChat { gap: 8px; }
+  dialog .mpChatHead h2 { margin-bottom: 2px; }
+  dialog .mpChatHead span { font-size: .8rem; }
+  dialog .mpChatHead { display: flex; align-items: center; gap: 12px; }
+  dialog .mpChatHead h2 { flex: none; }
+}

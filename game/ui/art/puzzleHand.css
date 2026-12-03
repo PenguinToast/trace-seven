@@ -5,7 +5,7 @@
   right: 0;
   top: 0;
   width: calc(500 / 1672 * 100%);
-  height: calc(670 / 941 * 100%);
+  height: calc(670 / 940 * 100%);
   transform-origin: right center;
   animation: puzzleReach 5.3s ease-in-out infinite;
   pointer-events: none;

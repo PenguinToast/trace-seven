@@ -36,6 +36,10 @@ export function AudioSettings({ audio }: { audio: ReturnType<typeof useAudioSett
         <input type="checkbox" checked={buttons} onChange={e => setButtons(e.target.checked)} />
         Button sounds
       </label>
+      <label>
+        <input type="checkbox" checked={audio.alerts} onChange={e => audio.setAlerts(e.target.checked)} />
+        Multiplayer alerts in background
+      </label>
       <p>{muted ? 'All audio is muted. Your levels are saved.' : 'Music and effects soften during dialogue.'} Campaign voices are AI-generated.</p>
     </section>
   )

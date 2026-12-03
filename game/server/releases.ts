@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'second-shift-character-layers'
+const notesId = 'multiplayer-lobby-chat'
 const notes: ReleaseNotes = {
-  title: 'A quieter home screen and campaign',
+  title: 'Meet in the lobby',
   changes: [
-    'Characters breathe independently of the scenery. In Second Shift, watch for a small movement when someone speaks.',
-    'Home screen portraits no longer blink. Turn on Reduce motion in Settings for still illustrations.',
+    'Find an opponent in lobby chat. Once you both sit down, your private room chat continues into the match.',
+    'Hear when someone joins, messages you or gets ready, even in a background tab. Adjust alerts in Audio settings.',
+    'Look for new movement in Heist portraits, Skirmish’s ice and the rain-soaked streets of Second Shift.',
   ],
 }
 

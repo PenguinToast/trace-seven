@@ -35,6 +35,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.email_verifications TO netrunner;
 GRANT SELECT ON public.netrunner_migrations TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases TO netrunner;
+GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 ```
 
@@ -67,6 +68,8 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 - `GAME_STORAGE_MIB` defaults to 4096 in public mode. The app checks database size periodically and pauses new game writes, registration and profile growth at this threshold. New guest matches expire in full after 30 days without a move. Pre-policy games retain their previous deadlines. For accounts, finished recordings expire after 90 days and unfinished matches and result metadata remain. Expired matches stop counting toward the per-player limit at the deadline, even before cleanup. PostgreSQL may reuse space after vacuum without returning it to the filesystem. See [retention and exports](REPLAY.md). This is a soft limit. Use disk quotas and monitor free space separately, including PostgreSQL logs, transaction logs, and backups.
 
 ### Temporary state and rolling upgrades
+
+Run the usual database initializer before deploying a build with lobby chat. Migration 8 adds the shared lobby_messages table and grants the runtime SELECT, INSERT and DELETE. Older writers can stay online during the upgrade. Public chat is for signed-in players subscribed to the directory. It is limited to six messages per account and 32 overall in ten seconds. Only the latest 32 messages under 24 hours old are returned. The transient-data sweep removes expired rows. Room chat is restricted to the current pair and becomes table chat at the deal.
 
 Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat indexes, and an allocation pool to the attempt counters. Run the standard initializer before starting replicas. The new columns accept the prior writer’s inserts. Existing receipts age from the upgrade. The indexes are built inside the migration transaction, so plan for a brief write lock on the receipt table.
 

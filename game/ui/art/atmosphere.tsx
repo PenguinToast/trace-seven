@@ -1,11 +1,8 @@
 import type { CSSProperties } from 'react'
 import './atmosphere.css'
+import { landscape } from './painting.ts'
 
-// Plot on the paintings at half resolution. These local patches track the crop
-// of the parent cel, and don't need per-frame canvas or full-screen blending.
-export function patch(x: number, y: number, w: number, h: number): CSSProperties {
-  return { left: x / 8.36 + '%', top: y / 4.7 + '%', width: w / 8.36 + '%', height: h / 4.7 + '%' }
-}
+export const patch = landscape.box
 
 export function lamp(
   x: number,

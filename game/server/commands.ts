@@ -8,6 +8,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, voteRematch } from './rooms.ts'
+import { appendChat } from './chat.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -23,6 +24,7 @@ const operations = {
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
+  followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
   spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
@@ -197,16 +199,21 @@ async function decide(
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
-type Reply = { privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape }
+type Reply = {
+  privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape
+  lobbyChat?: boolean; roomChat?: string[]
+}
 export type PlayerConnection = {
   connectionId?: string
   owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
+  inLobby?: boolean
 }
 type CommandContext = {
   store: MatchStore
   quota: Limits
   reportBug: (owner: string, fields: Fields) => Promise<string>
+  postLobbyChat: (owner: string, value: unknown) => Promise<number>
   schedule: (m: Match, head: Head) => void
   present: (owners: string[]) => Promise<Set<string>>
 }
@@ -273,7 +280,15 @@ export async function handleCommand(
     }
     case 'room':
       return openRoom(store, quota, player, p)
+    case 'followLobby':
+      check(typeof p.watch === 'boolean')
+      connection.inLobby = p.watch
+      return { lobbyChat: p.watch }
+    case 'lobbyChat':
+      check(connection.inLobby, 'Open Multiplayer to chat in the lobby.')
+      return { value: await context.postLobbyChat(owner, p.text), lobbyChat: true }
     case 'inspect':
+    case 'roomChat':
     case 'join':
     case 'leave':
     case 'deck':
@@ -336,13 +351,7 @@ export async function handleCommand(
       return { value: await store.history(m, side) }
     case 'chat': {
       check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
-      check(typeof p.text === 'string')
-      const text = p.text.trim()
-      check(text.length && plain(text, 500, true), 'Enter a message of 1 to 500 characters')
-      const chat = (m.chat ??= [])
-      const n = 1 + (chat.at(-1)?.n ?? 0)
-      chat.push({ side, text, n })
-      if (chat.length > 64) chat.shift()
+      const n = appendChat(m.chat ??= [], side, p.text)
       await store.save(m)
       return { match: m, value: n }
     }

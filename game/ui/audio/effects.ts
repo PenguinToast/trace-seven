@@ -1,4 +1,5 @@
 import { matchSound, type MatchSound } from './match.ts'
+import type { MultiplayerAlert } from './alerts.ts'
 
 // Each cue occupies a single mixer channel. Its layers share a clock so a
 // fast repeat can fade the entire gesture, including notes yet to sound.
@@ -9,7 +10,7 @@ export type Cue =
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
 
-type Voice = { cue: Cue | 'match'; start: number; end: number; mute: (at: number) => void }
+type Voice = { cue: Cue | MultiplayerAlert | 'match'; start: number; end: number; mute: (at: number) => void }
 
 export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
   const voices = new Set<Voice>()
@@ -20,7 +21,7 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
   const warm = ctx.createPeriodicWave([0, 0, 0, 0, 0, 0], [0, 1, .26, .08, .036, .018])
 
-  function play(sound: Cue | MatchSound, count = 1, delay = 0) {
+  function play(sound: Cue | MatchSound | MultiplayerAlert, count = 1, delay = 0) {
     const cue = typeof sound === 'string' ? sound : 'match'
     const start = ctx.currentTime + delay
     // Count queued notes too. A second board update can arrive before the
@@ -303,6 +304,21 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
         glass(0, 440, .158, .37)
         glass(.199, 587, .141, .51)
         break
+      // A low welcome, a rising triad and a short descending reply share
+      // the same timbre but stay distinct away from the screen.
+      case 'join':
+        glass(0, 330, .17, .46)
+        glass(.14, 494, .18, .62)
+        break
+      case 'ready':
+        glass(0, 440, .16, .34)
+        glass(.105, 554, .16, .38)
+        glass(.21, 660, .19, .71)
+        break
+      case 'chat':
+        glass(0, 880, .126, .18)
+        glass(.084, 660, .143, .34)
+        break
       default:
         sound satisfies never
     }
@@ -313,8 +329,11 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
     return () => voice.mute(ctx.currentTime)
   }
 
-  function stop() {
-    for (const v of voices) v.mute(ctx.currentTime)
+  function stop(keepAlerts = false) {
+    for (const v of voices) {
+      if (keepAlerts && (v.cue === 'join' || v.cue === 'ready' || v.cue === 'chat')) continue
+      v.mute(ctx.currentTime)
+    }
   }
   return { play, stop }
 }

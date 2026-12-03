@@ -1,3 +1,4 @@
+import { puddle } from '../art/Reflections.tsx'
 import { memo } from 'react'
 import { illustrations } from '../../story/index.ts'
 import { lamp, passing, patch, rain } from '../art/atmosphere.tsx'
@@ -79,6 +80,8 @@ function details(art: number) {
           {rain(325, 112, 352, 160, 0.81, -7)}
           {rain(152, 181, 336, 144, 0.69, -7)}
           {lamp(184, 38, 229, 160, 'storm', 11, -1)}
+          {puddle(528, 357, 162, 109)}
+          {puddle(779, 366, 53, 101)}
           {lamp(810, 31, 63, 64, 'red', 3.4)}
           {lamp(808, 268, 42, 36, 'red', 4.7)}
           {passing(196, 292, 92, 24, 5, -3)}
@@ -114,7 +117,9 @@ function details(art: number) {
           {lamp(730, 69, 255, 187, 'storm', 9.3)}
           {lamp(511, 233, 55, 43, 'red', 2, -1)}
           {lamp(531, 233, 52, 43, 'red', 2)}
-          {lamp(533, 343, 36, 120, 'red', 2)}
+          {puddle(496, 304, 50, 162)}
+          {puddle(637, 412, 94, 54)}
+          {lamp(533, 380, 36, 118, 'red', 2)}
         </>
       )
     case illustrations.bench:
@@ -128,6 +133,8 @@ function details(art: number) {
     case illustrations.stop:
       return (
         <>
+          {puddle(612, 295, 151, 65)}
+          {puddle(157, 321, 72, 44)}
           {steam(353, 252, 0)}
           {steam(433, 253, -2)}
           {lamp(301, 96, 178, 152, 'amber', 8)}
@@ -152,6 +159,7 @@ function details(art: number) {
     case illustrations.live:
       return (
         <>
+          {puddle(610, 390, 113, 79)}
           {lamp(592, 338, 71, 53, 'red', 6.5)}
           {lamp(524, 271, 35, 30, 'red', 6.5, -1)}
         </>

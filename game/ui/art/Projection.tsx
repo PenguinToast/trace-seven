@@ -1,9 +1,14 @@
 import { useId } from 'react'
 import './projection.css'
 
-// These are murals on buildings. Work in the original pixels of the east
-// side of the painting, so the panel seams never move with the expression.
+// Trace the rightmost 568 pixels of each painting. The display refresh
+// and the current in its seams stay inside the glass, independent of eyes.
 const screens = {
+  ice: {
+    glass: 'M-24 0H568V441Q425 493 304 655Q282 691 257 658L239 596Q185 559 194 528Q154 523 151 466Q92 460 69 431L107 252Q-15 151 -24 0Z',
+    seam: 'M556 104L510 114 482 137 463 146 438 148 414 173 390 193 396 226 397 280 381 306 361 326 351 363 369 378 391 403 423 420 415 445 396 470',
+    color: '#bcffff',
+  },
   morning: {
     glass: 'M188 237V112L211 75Q236 32 279 36Q314 40 333 112L340 131L354 148Q363 160 338 171L344 191L342 211L335 226Q343 277 313 277L288 255Z',
     seam: 'M182 239Q195 204 222 182L251 168V210Q287 146 253 140Q237 133 211 133L211 75',
@@ -117,7 +122,8 @@ function Glance({ evening }: { evening: boolean }) {
 export function Projection({ screen }: { screen: keyof typeof screens }) {
   const id = useId()
   const { glass, color, seam } = screens[screen]
-  return <svg className={'cityProjection ' + screen} viewBox="-968 0 1536 1024" preserveAspectRatio="none" style={{ color }}>
+  const viewBox = screen === 'ice' ? '-1104 0 1672 940' : '-968 0 1536 1024'
+  return <svg className={'cityProjection ' + screen} viewBox={viewBox} preserveAspectRatio="none" style={{ color }}>
     <defs>
       <clipPath id={id}><path d={glass} /></clipPath>
       <linearGradient id={id + 'light'} x1="0" x2="0" y1="0" y2="1">

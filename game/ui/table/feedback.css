@@ -109,16 +109,6 @@ dialog.touchPreview[open] {
   color: #c6e3e4;
 }
 @media (max-width: 850px) {
-  .storyArt {
-    height: 56.25vw;
-    top: min(26vh, 185px);
-  }
-  .scene2 {
-    --x: 65%;
-  }
-  .storyArt:after {
-    background: linear-gradient(#071526, transparent 18%, transparent 75%, #071526);
-  }
   .sitename.bare {
     font-size: 0.94rem;
     letter-spacing: 0;

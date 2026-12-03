@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
+import { passRoomRead } from './chatRead.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
@@ -34,9 +35,15 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
+  const previousRooms = useRef(lobby.rooms)
+  useLayoutEffect(() => {
+    passRoomRead(previousRooms.current, lobby.rooms)
+    previousRooms.current = lobby.rooms
+  }, [lobby.rooms])
   // The connection handshake precedes the first archive read. An empty
   // placeholder says nothing about whether this player is new.
-  const [lobbyReady, setLobbyReady] = useState(false)
+  const [lobbySession, startLobby] = useState(0)
+  const followingLobby = useRef(false)
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   const [observed, observe] = useState<Snapshot>()
   const [closed, close] = useState<string>()
@@ -131,8 +138,9 @@ export function useConnection({ session, check: changed }: SessionControl) {
         }
         if (msg.lobby) {
           setLobby(msg.lobby)
-          setLobbyReady(true)
+          startLobby(n => n + 1)
         }
+        if (msg.lobbyChat && followingLobby.current) setLobby(l => ({ ...l, chat: msg.lobbyChat }))
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -167,7 +175,24 @@ export function useConnection({ session, check: changed }: SessionControl) {
     release,
     heistProblem: online ? heistProblem : undefined,
     lobby,
-    lobbyReady,
+    lobbyReady: lobbySession > 0,
+    lobbySession,
+    // A subscription belongs to this socket. Don't put it in the command
+    // retry queue or a reconnect could reopen chat outside the directory.
+    followLobby: () => {
+      if (!lobbySession || !user || !ready) return
+      const ws = socket
+      const subscribe = (watch: boolean) => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ op: 'followLobby', watch, id: uid() }))
+      }
+      followingLobby.current = true
+      subscribe(true)
+      return () => {
+        followingLobby.current = false
+        subscribe(false)
+        setLobby(l => ({ ...l, chat: undefined }))
+      }
+    },
     snaps,
     error,
     report,

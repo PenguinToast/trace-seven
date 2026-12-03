@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { bugReportSchema, originalGameSchema, storageUpgradeSchema } from './schema.ts'
+import { bugReportSchema, lobbyChatSchema, originalGameSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
@@ -58,12 +58,13 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     if (!initialized) await db.query(originalGameSchema)
     if (!(await db.query("SELECT to_regclass('receipts_recent') AS ready")).rows[0].ready)
       await db.query(storageUpgradeSchema)
-    if (!(await db.query("SELECT to_regclass('bug_reports') AS reports")).rows[0].reports) {
+    for (const [table, sql] of [['bug_reports', bugReportSchema], ['lobby_messages', lobbyChatSchema]]) {
+      if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {
-        await db.query(bugReportSchema)
+        await db.query(sql)
       } catch (error) {
         if ((error as pg.DatabaseError).code === '42501')
-          throw Error('Run server/initDatabase.ts as the database owner to install the bug report schema.')
+          throw Error('Run server/initDatabase.ts as the database owner to install ' + table + '.')
         throw error
       }
     }

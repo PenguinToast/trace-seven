@@ -6,23 +6,17 @@
   z-index: -2;
   pointer-events: none;
   background: #081927;
-  --anchor-x: 50%;
-  --anchor-y: 38%;
+  --x: 50%;
+  --y: 38%;
 }
 /* Keep the subject in frame when the caption makes a narrow card taller. */
-.siteScene:is([data-site=exchange], [data-site=lab], [data-site=evidence], [data-site=vault], [data-site=relay]) { --anchor-x: 78%; }
-.siteScene:is([data-site=switchyard], [data-site=sluice]) { --anchor-y: 49%; }
-.siteScene:is([data-site=headquarters], [data-site=homecoming]) { --anchor-x: 68%; --anchor-y: 42%; }
-.sitePainting {
-  position: absolute;
-  left: var(--anchor-x);
-  top: var(--anchor-y);
-  transform: translate(calc(-1 * var(--anchor-x)), calc(-1 * var(--anchor-y)));
-}
+.siteScene:is([data-site=exchange], [data-site=lab], [data-site=evidence], [data-site=vault], [data-site=relay]) { --x: 78%; }
+.siteScene:is([data-site=switchyard], [data-site=sluice]) { --y: 49%; }
+.siteScene:is([data-site=headquarters], [data-site=homecoming]) { --x: 68%; --y: 42%; }
 @container (max-aspect-ratio: 5/2) {
-  .siteScene[data-site=sluice] .sitePainting { --anchor-y: 4%; }
+  .siteScene[data-site=sluice] .sceneFit { --y: 4%; }
 }
-.sitePainting > svg { display: block; width: 100%; height: 100%; }
+.sitePainting { display: block; width: 100%; height: 100%; }
 .siteRain { animation: siteRain .74s linear infinite; }
 .siteLight { mix-blend-mode: screen; }
 .siteSteam { animation: siteSteam 6.8s ease-in-out -2.2s infinite; }
@@ -183,11 +177,4 @@
   0%, 65%, 100% { opacity: 0; }
   17%, 44% { opacity: .95; }
   69%, 100% { transform: translate(4px, -21px); }
-}
-
-:root.still .siteMotion { display: none; }
-:root.still .siteMotion * { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .siteMotion { display: none; }
-  .siteMotion * { animation: none; }
 }

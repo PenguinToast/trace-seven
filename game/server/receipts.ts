@@ -24,6 +24,7 @@ export async function writeReceipt(db: Client, owner: string, id: string, hash: 
 // Run one small batch at a time, even when the game storage quota is full.
 // A second pod can assist without waiting on a selected row.
 export async function sweepTransient(db: Client) {
+  await db.query("DELETE FROM lobby_messages WHERE created_at <= now() - interval '24 hours'")
   let more = false
   for (const table of ['receipts', 'sessions', 'email_verifications', 'account_attempts']) {
     const expired = table === 'receipts' ? "created_at <= now() - interval '1 hour'" : 'expires <= now()'

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { decks, fixedList, validate } from '../../catalog.ts'
 import { defaultCardBack, rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
-import { cue } from '../audio.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { rpc, type Connection } from '../client.ts'
@@ -12,6 +11,8 @@ import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
+import { LobbySound } from '../audio/LobbySound.tsx'
+import { LobbyChat } from './chat.tsx'
 import { RoomDeck } from './decks.tsx'
 import { formatNote, usePlayer, viewingNotice } from './setup.tsx'
 
@@ -87,14 +88,9 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, refresh }: Props) 
   const other = rival(first)
   const ready = !!r.seats[first]?.ready
   const opponent = r.seats[other]
-  const previous = useRef(r)
   useEffect(() => {
-    const last = previous.current
-    previous.current = r
-    if (!r.side || last.side !== r.side || !opponent) return
-    if (!last.seats[other] || (opponent.ready && !last.seats[other]?.ready)) cue('request')
-    confirmClose(false)
-  }, [r])
+    if (opponent) confirmClose(false)
+  }, [opponent])
   const fixed = fixedList(r.format)
   const deck = r.deck ?? (r.side && fixed ? decks[r.format + '-' + r.side] : undefined)
   const issues = deck ? validate({ ...deck, format: r.format }) : []
@@ -122,54 +118,62 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, refresh }: Props) 
     : 'Play starts when both players are ready.'
 
   return <main className="mp mpRoom sheet">
-    <header>
-      <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}</small>
-      <h1>{r.title}</h1>
-      <div className="mpMeta"><FormatLabel format={r.format} /> · {points(r.format)}</div>
-    </header>
-    <section className="mpPair" aria-label="Players" aria-live="polite">
-      <Seat side={first} seat={r.seats[first]} mine={r.side ? backs : undefined} />
-      <Seat side={other} seat={opponent} />
-    </section>
-    {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
-      <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
-    {error && <p role="alert">{error}</p>}
-    {r.side ? <>
-      {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
-      {issues.length > 0 && <p role="alert">Choose a new deck. {issues.join(' ')}</p>}
-      <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
-        disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
-      {(valid || ready) && <div className={'mpReady ' + first}>
-        <span role="status">{status}</span>
-        <button className={ready ? '' : 'primary'} disabled={disabled}
-          onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
-          {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
-        </button>
+    <div className="mpLead">
+      <header>
+        <div className="mpAccess">
+          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}</small>
+          <LobbySound />
+        </div>
+        <h1>{r.title}</h1>
+        <div className="mpMeta"><FormatLabel format={r.format} /> · {points(r.format)}</div>
+      </header>
+      <section className="mpPair" aria-label="Players" aria-live="polite">
+        <Seat side={first} seat={r.seats[first]} mine={r.side ? backs : undefined} />
+        <Seat side={other} seat={opponent} />
+      </section>
+    </div>
+    {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
+    <div className="mpContent">
+      {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
+        <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
+      {error && <p role="alert">{error}</p>}
+      {r.side ? <>
+        {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
+        {issues.length > 0 && <p role="alert">Choose a new deck. {issues.join(' ')}</p>}
+        <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
+          disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
+        {(valid || ready) && <div className={'mpReady ' + first}>
+          <span role="status">{status}</span>
+          <button className={ready ? '' : 'primary'} disabled={disabled}
+            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
+            {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
+          </button>
+        </div>}
+      </> : r.seats[first] ? (
+        <p role="status">Both seats are taken. {conn.user ? 'Check that you’re using the same account.' : 'If you already joined, return with the same account or browser profile.'}</p>
+      ) : (
+        <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
+          {field}
+          <button className="primary" disabled={disabled}>Join as {sideName(first)} <Glyph name="arrow" /></button>
+          <span>{formatNote(r.format)}</span>
+        </form>
+      )}
+      <footer>
+        <button className="bare" onClick={back}><Glyph name="back" />All rooms</button>
+        {r.side && !opponent && <button className="bare" disabled={disabled}
+          title="Change sides and choose a deck for the new side"
+          onClick={() => send('switch')}><Glyph name="swap" />Switch to {sideName(other)}</button>}
+        {r.side && <button className="bare mpLeave" disabled={disabled}
+          onClick={() => opponent ? send('leave') : confirmClose(true)}>
+          {opponent ? 'Leave seat' : 'Close room'}
+        </button>}
+        {!r.side && r.seats[first] && r.private && <button className="bare" disabled={disabled} onClick={refresh}>Refresh</button>}
+      </footer>
+      {r.side && <div className="mpFootnote">
+        {conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.'}
+        {!fixed && !r.fullInfo && ' Decklists stay private.'}
       </div>}
-    </> : r.seats[first] ? (
-      <p role="status">Both seats are taken. {conn.user ? 'Check that you’re using the same account.' : 'If you already joined, return with the same account or browser profile.'}</p>
-    ) : (
-      <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
-        {field}
-        <button className="primary" disabled={disabled}>Join as {sideName(first)} <Glyph name="arrow" /></button>
-        <span>{formatNote(r.format)}</span>
-      </form>
-    )}
-    <footer>
-      <button className="bare" onClick={back}><Glyph name="back" />All rooms</button>
-      {r.side && !opponent && <button className="bare" disabled={disabled}
-        title="Change sides and choose a deck for the new side"
-        onClick={() => send('switch')}><Glyph name="swap" />Switch to {sideName(other)}</button>}
-      {r.side && <button className="bare mpLeave" disabled={disabled}
-        onClick={() => opponent ? send('leave') : confirmClose(true)}>
-        {opponent ? 'Leave seat' : 'Close room'}
-      </button>}
-      {!r.side && r.seats[first] && r.private && <button className="bare" disabled={disabled} onClick={refresh}>Refresh</button>}
-    </footer>
-    {r.side && <div className="mpFootnote">
-      {conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.'}
-      {!fixed && !r.fullInfo && ' Decklists stay private.'}
-    </div>}
+    </div>
     {closing && !opponent && <Modal label="Close room" close={() => confirmClose(false)}>
       <h2>Close this room?</h2>
       <p>You’re the only player here. Leaving will close the room and invalidate its invite.</p>

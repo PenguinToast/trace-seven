@@ -1,0 +1,26 @@
+.sceneFrame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+
+/* Apply the same focal point to still art, motion and the loading preview.
+   Some 1672 × 940 paintings have a 941st row. Crop it on every layer. */
+.sceneFit {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  translate: calc(0% - var(--x, 50%)) calc(0% - var(--y, 50%));
+  width: max(100%, calc(100cqh * var(--scene-width) / var(--scene-height)));
+  height: auto;
+  aspect-ratio: var(--scene-width) / var(--scene-height);
+  object-fit: cover;
+  object-position: left top;
+}
+.sceneFrame[data-stretch] > .sceneFit { width: 100%; height: 100%; object-fit: fill; }
+.sceneMotion > * { position: absolute; }
+.sceneMotion:not([data-ready]) { visibility: hidden; }
+.sceneMotion:not([data-playing]) * { animation-play-state: paused !important; }
+.celFigures { inset: 0; width: 100%; height: 100%; }

@@ -1,30 +1,3 @@
-/* Keep the image, actors and weather on the same plane at every crop. */
-.celFrame {
-  position: absolute;
-  width: max(100cqw, calc(100cqh * 1672 / 940));
-  aspect-ratio: 1672 / 940;
-  left: var(--x);
-  top: var(--y);
-  translate: calc(0% - var(--x)) calc(0% - var(--y));
-}
-.celFrame > img,
-.celFigures {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-/* Some originals have a 941st row. Crop it on both the base and cutouts. */
-.celFrame > img { object-fit: cover; object-position: left top; }
-
-.still .celFrame > :not(img) {
-  display: none;
-}
-.celFrame > img:last-of-type:not([data-ready]) ~ * { visibility: hidden; }
-.celFrame:has(> img:last-of-type:not([data-ready])) *,
-.celFrame.frozen *, body:has(dialog[open]) .celFrame * {
-  animation-play-state: paused !important;
-}
 .celBreath, .celAccent { transform-origin: var(--hinge); }
 .celBreath { animation: celInhale var(--cycle) var(--offset) ease-in-out infinite; }
 .celAccent { transition: transform .82s cubic-bezier(.4,0,.3,1); }
@@ -32,7 +5,4 @@
 @keyframes celInhale {
   0%, 92%, 100% { transform: scale(1); }
   40% { transform: var(--inhale); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .celFrame > :not(img) { display: none; }
 }

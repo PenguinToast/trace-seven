@@ -5,21 +5,7 @@ import type { Line } from '../../story/index.ts'
 import { voiceKey } from '../../story/voiceKey.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import './speech.css'
-
-// A journal or settings dialog can be removed without firing a close event.
-function obscured(player: HTMLAudioElement | null) {
-  const dialogs = document.querySelectorAll('dialog[open]')
-  return document.hidden || (dialogs.length > 0 && !dialogs[dialogs.length - 1].contains(player))
-}
-function watchVisibility(update: () => void) {
-  const watch = new MutationObserver(update)
-  watch.observe(document.body, { childList: true, subtree: true, attributeFilter: ['open'] })
-  document.addEventListener('visibilitychange', update)
-  return () => {
-    watch.disconnect()
-    document.removeEventListener('visibilitychange', update)
-  }
-}
+import { obscured, watchVisibility } from '../visibility.ts'
 
 type State = 'play' | 'pause' | 'ended' | 'blocked' | 'missing'
 

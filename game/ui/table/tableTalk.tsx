@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
+import { chatReadKey } from '../chatRead.ts'
 import { rewindBlock, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { Modal } from '../shared.tsx'
@@ -66,7 +67,7 @@ export function TableTalk({ snap, offline, opponentOnline }: {
   const blocked = rewindBlock(b)
   const [page, open] = useState<'chat' | 'history' | ''>('')
   const [draft, edit] = useState('')
-  const readKey = 'read.' + b.id + '.' + b.side
+  const readKey = chatReadKey(b.id, b.side)
   const [read, seen] = useState(() => b.room ? Number(tab.get(readKey)) : 0)
   const [error, report] = useState('')
   const [sending, send] = useState(false)

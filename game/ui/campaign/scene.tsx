@@ -1,5 +1,5 @@
 import { illustrations, type Line } from '../../story/index.ts'
-import { CelFrame } from '../art/CelFrame.tsx'
+import { SceneFrame } from '../art/SceneFrame.tsx'
 import { CharacterLayers } from '../art/CharacterLayers.tsx'
 import { earlyFigures } from '../art/earlyFigures.ts'
 import { lateFigures } from '../art/lateFigures.ts'
@@ -24,12 +24,12 @@ export function Scene({ shot, speaker }: { shot: keyof typeof illustrations; spe
   const src = sceneArt(shot)
   return (
     <div aria-hidden="true" key={shot} className={'storyArt scene' + art}>
-      <CelFrame src={src}>
+      <SceneFrame src={src}>
         <CharacterLayers src={src} figures={figures[shot]} speaker={speaker}>
           {shot === 'blink' && <FirstBlink />}
         </CharacterLayers>
         <Atmosphere art={art} />
-      </CelFrame>
+      </SceneFrame>
     </div>
   )
 }

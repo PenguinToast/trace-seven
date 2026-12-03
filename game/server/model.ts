@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
@@ -28,6 +28,8 @@ export type Room = {
   format: string
   seats: Partial<Record<Side, Seat>>
   match?: string
+  pairing?: string
+  chat?: { id: string; lines: ChatLine[] }
 }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
@@ -215,8 +217,18 @@ export function brief(m: Match, s: Side): Brief {
     swapSides: m.swapSides,
   }
 }
+// Key the conversation to this pairing and both current seats. A waiting
+// room may predate chat, or an older replica may have changed its seats.
+export function roomChat(r: Room) {
+  const { corp, runner } = r.seats
+  if (!corp || !runner) return
+  const id = createHash('sha256').update(JSON.stringify([r.id, r.pairing, corp.owner, runner.owner])).digest('base64url')
+  return r.chat?.id === id ? r.chat : { id, lines: [] }
+}
+
 export function roomInfo(r: Room, o: string, online: (owner: string) => boolean): RoomInfo {
   const side = seat(r, o)
+  const chat = side && roomChat(r)
   const seats = Object.fromEntries(
     sides
       .filter((s) => r.seats[s])
@@ -235,6 +247,8 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
     fullInfo: r.fullInfo,
     side,
     seats,
+    chatId: chat?.id,
+    chat: r.match ? undefined : chat?.lines,
     match: side || r.spectators ? r.match : undefined,
     // In play, the seat already receives its decklist on the match snapshot.
     deck: side && !r.match ? r.seats[side]?.deck : undefined,

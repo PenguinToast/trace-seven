@@ -97,6 +97,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
       if (msg.lobby) lobby = msg.lobby
       if (msg.games) lobby = { ...lobby, games: msg.games }
       if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
+      if (msg.lobbyChat) lobby = { ...lobby, chat: msg.lobbyChat }
       if (msg.id) replies.get(msg.id)?.(msg)
     })
     ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: user ? undefined : token.repeat(64) }))
