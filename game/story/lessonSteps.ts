@@ -1,8 +1,7 @@
 import type { Action, Side } from '../types.ts'
-import type { Lesson, LessonFeature, LessonTopic } from './lessons.ts'
+import type { LessonStep as Step, LessonFeature, LessonTopic } from './lessons.ts'
 import type { Reading } from './cardReadings.ts'
 
-type Step = Lesson['steps'][number]
 type Pick = Step['pick']
 
 // Cumulative for the open-hand lessons only. The server derives the table
@@ -52,12 +51,12 @@ export function accept(id: string): Pick {
 export function stepsFor(side: Side) {
   function teach(title: string, text: string, move: string | Pick, id?: string, server?: string): Step {
     const find = action(move, id, server)
-    return { title, text, pick: v => v.side === side ? find(v) : undefined }
+    return { actor: 'learner', title, text, pick: v => v.side === side ? find(v) : undefined }
   }
 
   function opponent(move: string | Pick, id?: string, server?: string): Step {
     const find = action(move, id, server)
-    return { pick: v => v.side !== side ? find(v) : undefined }
+    return { actor: 'opponent', pick: v => v.side !== side ? find(v) : undefined }
   }
 
   return { teach, opponent }

@@ -270,7 +270,7 @@ export function lessonStep(m: Match, v: View) {
   const steps = lesson.steps,
     pos = m.lessonPos ?? 0
   const cue = steps[pos]
-  if (!cue || !!cue.title !== (m.seats[v.side].owner !== 'AI')) return
+  if (cue?.actor !== (m.seats[v.side].owner === 'AI' ? 'opponent' : 'learner')) return
   const action = cue.pick(v)
   if (!action) return
   return {
@@ -280,8 +280,8 @@ export function lessonStep(m: Match, v: View) {
     topic: cue.topic,
     reading: cue.reading,
     keep: cue.keep,
-    number: steps.slice(0, pos + 1).filter((step) => step.title).length,
-    total: steps.filter((step) => step.title).length,
+    number: steps.slice(0, pos + 1).filter(step => step.actor === 'learner').length,
+    total: steps.filter(step => step.actor === 'learner').length,
   }
 }
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snapshot {
