@@ -87,7 +87,7 @@ test('Swapping private cards and renaming a hidden piece leaves the same simulat
   assert.equal(information(observeDecision(g.project('omni'), 2, {})), undefined)
 })
 
-test('Commander branches keep the granted agenda, public score and real turn progression without touching the original', () => {
+test('Commander branches preserve the score and turn progression without touching the original', () => {
   for (const faction of ['jinteki', 'weyland', 'nbn', 'hb'] as const) {
     const { g, m } = firstAction(faction, 4)
     const view = g.project('runner'), immutable = structuredClone(view)
@@ -96,7 +96,7 @@ test('Commander branches keep the granted agenda, public score and real turn pro
     const world = sample(x, info, 0)!
     const a = branch(x, world)!, b = branch(x, world)!
     assert.ok(a && b)
-    assert.equal(a.synthetic.corp.scored[0].id, 'superconducting_hub')
+    assert.deepEqual(a.synthetic.corp.scored, view.corp.scored)
     assert.equal(a.synthetic.corp.points, view.corp.points)
     assert.equal(a.synthetic.corp.identity.id, view.corp.identity.id)
     assert.deepEqual(a.synthetic.heist?.systems, view.heist?.systems)

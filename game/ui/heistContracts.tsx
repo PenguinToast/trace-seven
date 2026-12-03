@@ -26,7 +26,7 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
     : central + ' breaches · ' + (r.first ? '1/2' : '0/2') + ' raids'
   return <div className="raidWatch" data-triggered={r.triggered || undefined}>
     <Glyph name="corp" /><span><b>{status}</b> · {r.triggered
-      ? 'Server 1’s guard moves outside ' + central + ' in the finale.'
+      ? 'Server 1 starts open. Its guard moves to the outside of ' + central + '.'
       : status === 'No response' ? 'Server 1 keeps its guard.'
       : 'At 2, Server 1’s guard moves here.'}</span>
   </div>

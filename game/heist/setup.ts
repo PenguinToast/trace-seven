@@ -176,7 +176,8 @@ export function heistDeal(h: Heist, seed: string) {
   const boss = bossFor(h)
   if (boss && h.job === 'hq') {
     corp.identity = boss.identity
-    setup.corp = { scoredAgenda: 'superconducting_hub', readyIce: boss.ready }
+    setup.corp = { readyIce: boss.ready }
+    if (boss.scoredAgenda) setup.corp.scoredAgenda = boss.scoredAgenda
   }
   if ((h.edition ?? 1) >= 7 && h.job === 'hq') {
     setup.corp = { ...setup.corp, credits: finaleBudget(h) }
@@ -198,8 +199,7 @@ export function heistDeal(h: Heist, seed: string) {
     }
   }
   if (boardRaid(h)) {
-    // Scenario pieces never enter the shuffled list. Each has a physical
-    // copy on the board, like the commander's starting scored agenda.
+    // Each scenario piece gets a physical copy outside the shuffled list.
     const active = control(h)
     setup.systemCards = [
       ...active.runner.map(id => ({ id: systemId(id, 'hardware'), lane: 'rig' })),

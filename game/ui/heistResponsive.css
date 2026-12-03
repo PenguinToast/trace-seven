@@ -86,7 +86,7 @@
   .heistSheet[data-raid]:has(.raidLayout):has(.raidCrew) {
     > header { grid-area: 1 / 2; }
     .heistRunInfo { display: none; }
-    .raidCrew { grid-area: 2 / 2; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); padding-inline: 4px; }
+    .raidCrew { grid-area: 2 / 2; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 4px; }
     .raidCrew .heistSide { padding-inline: 4px; }
     .raidCrew .loadoutArt, .raidCrew .heistSide svg { display: none; }
     .raidCrew .raidFixedLevel { display: flex; }

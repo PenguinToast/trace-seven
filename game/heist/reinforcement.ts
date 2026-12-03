@@ -22,7 +22,9 @@ export function raidGuard(h: Heist, site?: Site) {
 }
 
 export function theftGuard(h: Heist, lane: Central) {
-  if ((h.edition ?? 1) < 9 || h.security > 2 || (h.edition ?? 0) >= 15 && h.security === 1) return
+  // Old deals could fill an empty central when the Runner stole hardware.
+  const edition = h.edition ?? 1
+  if (edition < 9 || edition >= 22 || h.security > 2 || (edition >= 15 && h.security === 1)) return
   const type = lane === 'hq' ? 'barrier' : 'code gate'
   return { lane, type, id: commonIce[h.corp ?? 'jinteki'][type] }
 }

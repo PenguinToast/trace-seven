@@ -2,7 +2,8 @@ import { raidCount, type Central, type Heist } from './model.ts'
 
 export function finaleBudget(h: Heist) {
   if ((h.edition ?? 1) < 15) return (h.edition ?? 1) >= 7 ? 11 : 5
-  return h.security === 1 ? 3 : h.security === 2 ? 8 : 11
+  if ((h.edition ?? 1) < 22) return h.security === 1 ? 3 : h.security === 2 ? 8 : 11
+  return h.security === 1 ? 3 : h.security === 2 ? 5 : 8
 }
 
 // Announced on the public map. Live breaches count only for this raid.

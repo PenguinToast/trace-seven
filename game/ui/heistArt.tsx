@@ -81,7 +81,7 @@ export function CardGallery({ choice }: { choice: ArtChoice }) {
             <button key={f} onClick={() => change(f)} aria-pressed={form === f}>{forms[f]}</button>)}
         </div>
         <div className="printStatus" aria-live="polite">
-          {!unlocked ? <><Glyph name="lock" /><span>Win at Headquarters with <b>{name}</b> installed as hardware to unlock all four Overdrive cards.</span></>
+          {!unlocked ? <><Glyph name="lock" /><span>Win Security IV with <b>{name}</b> hardware. No hardware? Earn art for the final site you skipped.</span></>
             : <><span>All four forms.<br />Same card effects.</span>
               <button className={active ? 'bare' : 'primary'} disabled={active}
                 onClick={() => setCardStyles(equipStyles(cardStyles, [id], alternate))}>
@@ -98,7 +98,7 @@ export function ArtReward({ ids, choice, close }: { ids: string[]; choice: ArtCh
   if (!systemsWon.length) return null
   return <Modal wide label="Overdrive unlocked" close={close}>
     <div className="artReward">
-      <small>New card art · Headquarters cleared</small>
+      <small>New card art · Security IV cleared</small>
       <h2>Overdrive unlocked</h2>
       <div className="rewardPrints">
         {systemsWon.map(s => <Print key={s} system={s} form="hardware" alternate />)}

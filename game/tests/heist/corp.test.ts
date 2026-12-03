@@ -77,7 +77,7 @@ test('Files remember losses and best clears per identity, mastery counts distinc
   assert.ok(validCollection(rival))
 })
 
-test('Security IV changes only the headquarters commander, a scored Hub and one guard', () => {
+test('Security IV changes the commander and rezzes one guard without a head start on points', () => {
   for (const { corp: faction, division } of rivals) {
     const h = { ...planHeist('docklands_pass', 4, 4), corp: faction, division }
     const seed = 'rematch/' + faction
@@ -100,10 +100,16 @@ test('Security IV changes only the headquarters commander, a scored Hub and one 
     const original = new Match(seed, normal.corp, runner, { heist: third, setup: normal.setup })
     assert.deepEqual(g.corp.hand.map(p => p.id), original.corp.hand.map(p => p.id))
     assert.equal(g.corp.hand.length, 5)
-    assert.equal(g.corp.points, 1)
-    assert.equal(g.handSize('corp'), 7)
+    assert.equal(g.corp.points, 0)
+    assert.equal(g.handSize('corp'), 5)
     const view = g.project('runner')
-    assert.equal(view.corp.scored[0].id, 'superconducting_hub')
+    assert.deepEqual(view.corp.scored, [])
+    const legacy = { ...finale, edition: 21 as const }
+    const old = heistDeal(legacy, seed)
+    const previous = new Match(seed, old.corp, runner, { heist: legacy, setup: old.setup })
+    assert.equal(previous.corp.points, 1)
+    assert.equal(previous.handSize('corp'), 7)
+    assert.equal(previous.corp.scored[0].id, 'superconducting_hub')
     const active = view.servers.filter(s => s.ice.some(p => p.id && p.rezzed))
     assert.deepEqual(active.map(s => s.id), [faction === 'weyland' ? 'rd' : 'remote1'])
     assert.equal(view.servers.find(s => s.id === 'remote1')!.root[0].id, undefined)
@@ -130,7 +136,7 @@ test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals
   assert.equal(wipe.nightmare_archive, 3)
   assert(!wipe.nico_campaign)
   assert.deepEqual(heistDeal(toHeadquarters(hb), 'core/2').corp.cards, wipe)
-  for (const earlier of [{ ...hb, security: 2 }, { ...hb, edition: 5 }] as const)
+  for (const earlier of [{ ...hb, edition: 21, security: 2 }, { ...hb, edition: 5 }] as const)
     assert(!heistDeal(earlier, 'core/2').corp.cards.nightmare_archive)
   assert.deepEqual(report({ ...h, edition: 5 }, 'keep/0', ['hq', 'rd']).scouts, { hq: 'akhet', rd: 'flywheel' })
   const lower = report({ ...h, security: 2 }, 'keep/0', ['hq', 'rd'])
@@ -168,6 +174,7 @@ test('Each central reveals only its own briefing. Both reports describe the same
     const { corp, setup } = heistDeal(finale, seed)
     const prep = heistDeal(h, seed)
     assert.deepEqual(corp.cards, prep.corp.cards)
+    assert.deepEqual(prep.corp, heistDeal({ ...h, security: 1 }, seed).corp)
     assert.deepEqual(prep.corp, heistDeal(lab, seed).corp)
     assert.deepEqual(prep.corp, heistDeal(third, seed).corp)
     assert.ok(divisions[division].plans.some(p => p === plan))

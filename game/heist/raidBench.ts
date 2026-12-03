@@ -33,12 +33,15 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
   const firstCard = g.runner.hand[0]
   let firstInstalled = false
   let firstRun = ''
-  let moves = 0, actions = 0, forkable = false, targetFirst = false
+  let moves = 0, actions = 0, runnerTurns = 0, forkable = false, targetFirst = false
   while (!g.winner) {
     if (++moves > 4000) throw Error('Possible stall on ' + seed + ' ' + JSON.stringify(h))
     const side = g.actingSeat, v = g.project(side)
     if (!firstRun && v.run) firstRun = v.run.server
-    if (side === 'runner' && v.phase === 'action' && v.active === 'runner') actions++
+    if (side === 'runner' && v.phase === 'action' && v.active === 'runner') {
+      actions++
+      runnerTurns = g.turn
+    }
     // Mask alternate first targets only for the matched Audit opening trials.
     // After the first run begins the same pilot sees every available target.
     if (!firstRun && auditOpening && side === 'runner' && v.heist?.project &&
@@ -78,7 +81,8 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
   const heist = { ...h, ...learned, bonus: end.bonus,
     ...(scored && { systemScored: true }), ...(end.payload && { payload: end.payload }),
     intel: [...new Set([...h.intel, ...end.intel])] }
-  return { winner: g.winner, winCondition: g.winCondition, reason: g.reason, heist, turns: g.turn, actions, forkable, targetFirst, firstRun, firstInstalled }
+  return { winner: g.winner, winCondition: g.winCondition, reason: g.reason, heist, turns: g.turn,
+    runnerTurns, runnerPoints: g.runner.points, actions, forkable, targetFirst, firstRun, firstInstalled }
 }
 
 // The three historical experiments below use the two-raid layout.

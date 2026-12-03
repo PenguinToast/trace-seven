@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import type { Collection, Heist } from './model.ts'
 import { commonIce } from './reinforcement.ts'
-import { corps, divisionFor, divisions, lineups, pairedCentrals, type Division, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
+import { corps, divisionFor, divisions, lineups, nightmareArchives, pairedCentrals, type Division, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 
@@ -228,7 +228,7 @@ export function corpDeal(h: Heist, draw: Buffer) {
   const list = lists[plan]
   // All jobs in an existing heist must keep the deck that was scouted.
   const cards = { ...(h.edition === 3 ? list.original : list.cards) }
-  if ((h.edition ?? 0) >= 6 && h.security >= 3 && plan === 'overwrite') {
+  if (plan === 'overwrite' && nightmareArchives(h)) {
     delete cards.nico_campaign
     cards.nightmare_archive = 3
   }

@@ -1,6 +1,8 @@
 import type { Brief } from '../protocol.ts'
+import type { Heist } from './model.ts'
 import type { CardStyle } from '../cardStyles.ts'
 import { systemArtPaths, systemPrintings } from './physical.ts'
+import { headquartersSites } from './routes.ts'
 import { control, systemIds, type System } from './systems.ts'
 
 export const overdriveArt = (id: string, motion = false) =>
@@ -24,9 +26,18 @@ export const heistArtPaths = new Set([...systemArtPaths,
 
 type Result = Pick<Brief, 'heist' | 'winner' | 'heistAbandoned'>
 
+export function overdriveTargets(heist: Heist) {
+  if (!heist.sites || heist.security !== 4 || heist.job !== 'hq') return []
+  const { runner } = control(heist)
+  if (runner.length) return runner
+  // Without hardware, take the print of the one skipped system that fed HQ.
+  const skipped = headquartersSites(heist).filter(site => !site.result)
+  return skipped.length === 1 ? [skipped[0].system] : []
+}
+
 export function overdriveRewards({ heist, winner, heistAbandoned }: Result) {
-  if (!heist?.sites || heist.job !== 'hq' || winner !== 'runner' || heistAbandoned) return []
-  return control(heist).runner.map(overdriveId)
+  if (!heist || winner !== 'runner' || heistAbandoned) return []
+  return overdriveTargets(heist).map(overdriveId)
 }
 
 // Old collections tracked clears by signature, not the hardware on the

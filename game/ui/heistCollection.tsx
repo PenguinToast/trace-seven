@@ -33,7 +33,7 @@ function Guide() {
     <section>
       <h3><Glyph name="heist" /> What you keep</h3>
       <p>Raid loot replaces cards in your deck. Steal the optional system before finishing the job for its hardware, or leave it for finale credits.</p>
-      <p>At debrief, keep one new loot kit for future heists. Recruits and contact progress stay. Hardware, credits and intel reset. Win at Headquarters with a system’s hardware to unlock its Overdrive card art.</p>
+      <p>At debrief, keep one new loot kit for future heists. Recruits and contact progress stay. Hardware, credits and intel reset. Win Security IV to earn Overdrive art for stolen hardware. Bring none and you earn art for the final site you skipped.</p>
     </section>
   </div>
 }

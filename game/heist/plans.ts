@@ -143,7 +143,9 @@ const bosses = {
 } as const
 
 export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
-  return (h.edition ?? 0) >= 6 && h.security === 4 ? bosses[h.corp ?? 'jinteki'] : undefined
+  if (!h.edition || h.edition < 6 || h.security !== 4) return
+  const scoredAgenda = h.edition < 22 ? 'superconducting_hub' : undefined
+  return { ...bosses[h.corp ?? 'jinteki'], scoredAgenda }
 }
 
 export const corpPlans: Record<CorpPlan, { title: string; focus: string; summary: string; identity: string }> = {
@@ -199,6 +201,12 @@ export function pairedCentrals(h: Heist, plan = h.dossier?.plan) {
   return (h.edition ?? 0) >= 6 && h.security >= 3 && (plan === 'fortress' || plan === 'overwrite')
 }
 
+// Older Memory wipe lists substituted Nico Campaign at lower Security.
+export function nightmareArchives(h: Heist) {
+  const edition = h.edition ?? 0
+  return edition >= 22 || (edition >= 6 && h.security >= 3)
+}
+
 export function planFor(h: Heist) {
   const id = h.dossier?.plan
   if (!id) return
@@ -206,14 +214,11 @@ export function planFor(h: Heist) {
   if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return legacyPlans[id]
   const plan = corpPlans[id]
   const identity = boss?.identity ?? (h.division ? opponent(h).identity : plan.identity)
-  if (pairedCentrals(h)) {
-    const threat = id === 'overwrite'
-      ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'
-      : plan.summary
-    return { ...plan, identity,
-      summary: 'HQ and R&D start behind matching ice outside the main class. ' + threat }
-  }
-  return { ...plan, identity }
+  const threat = id === 'overwrite' && nightmareArchives(h)
+    ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'
+    : plan.summary
+  const guards = pairedCentrals(h) ? 'HQ and R&D start behind matching ice outside the main class. ' : ''
+  return { ...plan, identity, summary: guards + threat }
 }
 
 // At III and IV these plans trade HQ ice for Archives protection. Knowing the plan
