@@ -64,7 +64,7 @@ export type Run = {
   position: number
   // Movement keeps the old position until the Runner continues inward.
   // A forced encounter can replace phase and ice while still at this gap.
-  pastIce?: boolean
+  pastIce?: { uid: string; bypassed: boolean }
   ice?: Piece
   replacementIce?: Piece
   // Zone changes replace marks. Only the same installation counts on a retry.

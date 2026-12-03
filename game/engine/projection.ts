@@ -1,7 +1,7 @@
 import { def } from './pieces.ts'
 import { describeSub, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
-import type { Action, Face, Player, Side, View } from '../types.ts'
+import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
 export type Viewer = Side | 'omni' | 'spectator'
@@ -138,12 +138,17 @@ export function boardView(g: Board, viewer: Viewer) {
   return { face, pile, player }
 }
 
-export function iceAhead(g: Game, r: Run) {
+export function runTraversal(g: Game, r: Run): RunTraversal {
   // Redirection changes the target and position even if a nested
   // encounter at the old server still has instructions left to resolve.
-  const past = r.pastIce && !r.flags.redirected && !r.flags.redirectAfterEncounter
-  const depth = g.servers.find(s => s.id === r.server)?.ice.length ?? 0
-  return Math.max(0, Math.min(depth, r.position - (past ? 1 : 0)))
+  const past = r.flags.redirected || r.flags.redirectAfterEncounter ? undefined : r.pastIce
+  const ice = g.servers.find(s => s.id === r.server)?.ice
+  const iceAhead = Math.max(0, Math.min(ice?.length ?? 0, r.position - (past ? 1 : 0)))
+  return {
+    iceAhead,
+    reached: !!r.flags.reachedServer,
+    ...(past?.bypassed && ice?.[iceAhead]?.uid === past.uid && { bypassed: past.uid }),
+  }
 }
 
 export function runView(g: Game, r: Run): View['run'] {
@@ -155,10 +160,7 @@ export function runView(g: Game, r: Run): View['run'] {
     server: r.server, position: r.position, ice: r.ice?.uid,
     ...(r.flags.preventedStop && { preventedStop: true }),
     phase: r.phase, credits: r.credits + eventCredits,
-    traversal: r.flags.offRun ? null : {
-      iceAhead: iceAhead(g, r),
-      reached: !!r.flags.reachedServer,
-    },
+    traversal: r.flags.offRun ? null : runTraversal(g, r),
   }
 }
 

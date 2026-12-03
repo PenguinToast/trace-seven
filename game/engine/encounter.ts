@@ -158,8 +158,11 @@ export function* encounterIce(g: Match, ice: Piece): Flow {
   r.flags.preventEncounter = 0
   yield* g.triggers({ event: 'encounter', target: ice, extra: encounterAbility(g, ice) })
   yield* g.window('encounter-ice')
-  if (r.flags.bypass) yield* g.emit('bypass', ice)
-  else {
+  if (r.flags.bypass) {
+    // Reactions to bypassing happen before the Runner passes this ice.
+    g.report({ kind: 'run', side: 'runner', bypass: true }, 'Bypassed ' + (isVisible('runner', ice) ? title(ice) : 'ice'))
+    yield* g.emit('bypass', ice)
+  } else {
     let cascade: Resolution | undefined
     try {
       while (!r.ended && !r.flags.redirected && ice.rezzed && !r.flags.bypass) {

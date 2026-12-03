@@ -2,7 +2,7 @@ import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { RunOutcome } from '../types.ts'
 import { action, creditText, def, title } from './pieces.ts'
-import { iceAhead, publicCard } from './projection.ts'
+import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
 
 // Preserve the actual stopping point before a forced encounter unwinds
@@ -13,7 +13,7 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
   const source = cause !== 'jack' && publicCard(cause) ? cause : undefined
   const kind = cause === 'jack' ? 'jack' : source?.card.type === 'ice' ? 'ice' : 'stop'
   const outcome: RunOutcome = Object.freeze({
-    kind, server: r.server, iceAhead: iceAhead(g, r),
+    kind, server: r.server, iceAhead: runTraversal(g, r).iceAhead,
     ...(source && { sourceUid: source.uid, sourceId: source.id }),
   })
   let text = 'Run ends'
@@ -91,7 +91,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
 
 function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
   while (!r.ended) {
-    r.pastIce = false
+    r.pastIce = undefined
     if (r.flags.redirected) {
       r.ice = undefined
       r.flags.redirected = 0
@@ -123,7 +123,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
       if (r.ended) break
       if (r.flags.redirected) continue
       r.phase = 'movement'
-      r.pastIce = true
+      const bypassed = r.flags.bypass ? ice : undefined
       // CR 6.2.7c, 6.6.2: a swap to HQ ends the encounter with
       // the old ice, but the Runner passes the new ice in its position.
       if (r.replacementIce && site.ice[r.position - 1] === r.replacementIce) {
@@ -131,6 +131,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
         r.flags.lastFullyBroken = 0
       }
       delete r.replacementIce
+      r.pastIce = { uid: ice.uid, bypassed: ice === bypassed }
       if (ice.zone === 'installed') {
         r.flags.passed = (r.flags.passed || 0) + 1
         r.flags['passed:' + ice.uid] = 1
@@ -164,7 +165,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
     }
     r.ice = undefined
     r.subs = []
-    r.pastIce = false
+    r.pastIce = undefined
     r.position = Math.max(0, r.position - 1)
     r.phase = r.position ? 'movement' : 'approach-server'
     yield* g.window(r.position ? 'inward' : 'approach-server')

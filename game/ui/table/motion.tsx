@@ -15,7 +15,7 @@ import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
-import { animateRunStart } from './runUplink.ts'
+import { animateRunStep } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
@@ -45,13 +45,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<(() => void) | undefined>(undefined)
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
-  const stopUplink = useRef<(() => void) | undefined>(undefined)
+  const stopRunStep = useRef<(() => void) | undefined>(undefined)
   const stopOutcome = useRef<(() => void) | undefined>(undefined)
   const stopTrace = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => plays.clear(), [timeline, plays])
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
-  useLayoutEffect(() => () => stopUplink.current?.(), [timeline])
+  useLayoutEffect(() => () => stopRunStep.current?.(), [timeline])
   useLayoutEffect(() => () => stopOutcome.current?.(), [timeline])
   useLayoutEffect(() => () => stopTrace.current?.(), [timeline])
   useLayoutEffect(holdGlides, [])
@@ -143,9 +143,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         else if (playback.forward && !rewound) followReplay(target, review.speed)
       }
     }
-    if (runEvent || moved || v.run?.phase === 'run-end' || v.winner) {
-      stopUplink.current?.()
-      stopUplink.current = undefined
+    const bypassed = v.run?.traversal?.bypassed
+    if (runEvent || moved || bypassed !== p.run?.traversal?.bypassed || v.run?.phase === 'run-end' || v.winner) {
+      stopRunStep.current?.()
+      stopRunStep.current = undefined
     }
     if (runEvent || v.winner || hits.length || awards.length || v.turn !== p.turn ||
         (v.run && moved) || events.some(e => e.kind === 'play' || e.kind === 'install')) {
@@ -190,8 +191,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       positions.current = m
       return
     }
-    if (start && v.run?.traversal && start.server === v.run.server && v.run.phase !== 'run-end' && !v.winner)
-      stopUplink.current = animateRunStart(start, v.side)
+    if (v.run?.traversal && v.run.phase !== 'run-end' && !v.winner && !outcome) {
+      const launch = start?.server === v.run.server ? start : undefined
+      const passed = moved && p.run?.server === v.run.server && p.run.traversal?.iceAhead === v.run.traversal.iceAhead + 1
+      if (launch || (passed && bypassed)) stopRunStep.current = animateRunStep(v.side, launch, bypassed)
+    }
     if (outcome && !v.winner && !hits.length && !awards.length)
       stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side)
     const pending = flight.current

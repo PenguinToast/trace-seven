@@ -200,6 +200,7 @@ export type RunStart = Readonly<{
   sourceUid?: string
   sourceId?: string
 }>
+export type RunTraversal = { iceAhead: number; reached: boolean; bypassed?: string }
 // Snapshot at declaration or a resolved stop. A redirected run can
 // finish on a different server from its original target.
 export type RunOutcome = Readonly<{
@@ -301,7 +302,7 @@ export type PlayEvent =
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle'; side: Side }
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
-  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
@@ -422,7 +423,7 @@ export type View = {
     ice?: string
     // Position on the run path, independent of any forced encounter.
     // Off-run encounters and breaches have no path. Older frames omit it.
-    traversal?: { iceAhead: number; reached: boolean } | null
+    traversal?: RunTraversal | null
   }
   // Only the deciding seat sees which policy or legal play opened a run window.
   pause?: { reason: 'held' | 'always' | 'able' | 'board' | 'ability'; key?: string }

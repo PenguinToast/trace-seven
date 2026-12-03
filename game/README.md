@@ -255,7 +255,9 @@ From the Corp seat, Archives, R&D and HQ run left to right. From either seat the
 
 When you install in **New remote**, the frame grows from the target you selected. The neighboring servers and hand glide into place. When the last card leaves a remote, its empty outline briefly fades. You can choose another install before the board settles.
 
-During a run, follow the mint arrow along the attacked server. It points toward the root from either seat. The next ice is outlined and ice behind the Runner fades. When you can continue or jack out, the arrow is already past the ice you just passed. It moves to the root when the Runner reaches the server. With reduced motion, the arrow steps straight to each position.
+During a run, follow the mint arrow along the attacked server. It points toward the root from either seat. The next ice is outlined and ice behind the Runner fades. The arrow moves to the root when the Runner reaches the server.
+
+When the Runner bypasses ice, **Detour** takes the arrow around it. Breaking subroutines or passing unrezzed ice keeps the arrow on the straight path. **Recent changes** names the bypassed ice immediately. If a card such as Capybara offers a reaction, the arrow waits until the Runner passes the ice. You can take the next action during the animation. With reduced motion, the arrow steps straight to each position.
 
 Ice makes a quarter-turn as it slides into position. Cards in the root, hardware and resources slide in upright. The Runner sees the same back and motion for every hidden root card. Programs assemble in the rig, with their strength and counters appearing as they land. You can inspect a card or make your next play immediately. If your new card is offscreen, the board brings it into view unless a run, lesson or pending choice takes priority. **Recent changes** also describes offscreen and hosted installs.
 

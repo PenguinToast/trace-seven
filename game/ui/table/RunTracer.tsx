@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
+import type { RunTraversal } from '../../types.ts'
 import { runRoute } from './runRoute.ts'
 import './runTracer.css'
 
-type Props = { count: number; progress: { iceAhead: number; reached: boolean }; fromTop: boolean }
+type Props = { count: number; progress: RunTraversal; fromTop: boolean }
 
 export function RunTracer({ count, progress, fromTop }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -22,8 +23,13 @@ export function RunTracer({ count, progress, fromTop }: Props) {
       const y = stops[step]
       rail.style.setProperty('--track-top', Math.min(start, end) - top + 'px')
       rail.style.setProperty('--track-length', Math.abs(end - start) + 'px')
-      rail.style.setProperty('--run-fill', String(end === start ? 0 : (y - start) / (end - start)))
+      const fill = (at: number) => String(end === start ? 0 : (at - start) / (end - start))
+      rail.style.setProperty('--run-fill', fill(y))
       rail.style.setProperty('--marker-y', y - top + 'px')
+      if (progress.bypassed && step > 0) {
+        rail.style.setProperty('--from-y', stops[step - 1] - top + 'px')
+        rail.style.setProperty('--from-fill', fill(stops[step - 1]))
+      }
       rail.querySelectorAll('b').forEach((mark, i) => { mark.style.top = stops[i] - top + 'px' })
     }
     layout()

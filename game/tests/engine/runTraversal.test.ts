@@ -31,6 +31,37 @@ test('Lucky Charm either lets Palisade end the run or gives the Runner a chance 
   }
 })
 
+test('Capybara sees the bypass before movement and either answer passes the same ice once', () => {
+  for (const derez of [true, false]) {
+    const g = fixture()
+    g.active = 'runner'
+    const ice = live(g, 'palisade', 'hq')
+    install(g, 'malandragem')
+    const cap = install(g, 'capybara')
+    const stops: number[] = []
+    exercise(g.makeRun('hq'), d => {
+      const reaction = d.focus === cap
+      if (reaction || d.options.some(a => a.kind === 'jack-out')) {
+        const step = g.project('runner').run!.traversal
+        assert.deepEqual(step, g.project('corp').run!.traversal)
+        assert.deepEqual(step, reaction ? { iceAhead: 1, reached: false } :
+          { iceAhead: 0, reached: false, bypassed: ice.uid })
+        stops.push(step.iceAhead)
+        if (reaction) return d.options.findIndex(a => a.answer === derez)
+        return pick(d, 'Jack out')
+      }
+      return pick(d, 'Spend 1 power counter', 'Pass priority')
+    })
+    assert.deepEqual(stops, [1, 0])
+    assert.equal(ice.rezzed, !derez)
+    for (const seat of ['runner', 'corp'] as const) {
+      const view = g.project(seat)
+      assert.equal(view.events!.filter(e => e.kind === 'run' && e.bypass).length, 1)
+      assert.ok(view.log.includes('Bypassed Palisade'))
+    }
+  }
+})
+
 test('An upgrade stopping the run is distinct from the ice the Runner passed', () => {
   const g = fixture()
   g.active = 'runner'

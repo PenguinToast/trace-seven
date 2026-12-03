@@ -3,9 +3,9 @@ import test from 'node:test'
 import { gzipSync } from 'node:zlib'
 import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
-import { summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
-import { add, agenda, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function recording(perspective: Tape['perspective']): Tape {
   const g = fixture()
@@ -20,6 +20,25 @@ function recording(perspective: Tape['perspective']): Tape {
   }
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {
+  const g = fixture()
+  g.active = 'runner'
+  const ice = live(g, 'palisade', 'hq')
+  const event = add(g, 's_dobrado')
+  const views: Tape['views'] = []
+  exercise(g.operation(event, 0), d => {
+    views.push(g.project('runner'))
+    return pick(d, 'HQ', 'Jack out')
+  })
+  const { tape } = await importReplay(json({ ...recording('runner'), views }))
+  const [before, after] = tape.views
+  assert.equal(before.run, undefined)
+  assert.equal(after.run?.traversal?.bypassed, ice.uid)
+  const { rows } = summarizeChanges(before, after)
+  const summary = seatSummary([{ step: 1, turn: after.turn, rows, mode: 'replay' }], 'runner')
+  assert.ok(summary.visible.some(row => row.label === 'Bypassed Palisade'))
+})
 
 test('Replays attribute purge losses separately to ice and its hosted program, even on a shared socket', async () => {
   const g = fixture()

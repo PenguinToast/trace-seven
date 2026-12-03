@@ -2,6 +2,7 @@ import type { RunStart, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { runLight, runnerBox, serverFrame } from './runLight.ts'
+import { animateDetour } from './runDetour.ts'
 
 // In a direct run the event arrives at the ribbon as the signal leaves it.
 export const relayArrival = 265
@@ -26,18 +27,23 @@ function origin(table: Element, start: RunStart) {
   return (play && visibleBox(play)) || runnerBox(table)
 }
 
-// The marker is already at the real position. Only the light travels.
-// Wait for the table to reveal the right server before measuring endpoints.
-export function animateRunStart(start: RunStart, viewer: Side) {
-  const site = document.querySelector<HTMLElement>('.site[data-site="' + CSS.escape(start.server) + '"]')
-  if (!site) return
-  return afterBoardScroll(site, () => {
+// An event can start a run and bypass the first ice in one decision.
+// Land Uplink at the approach stop, then take the marker around the ice.
+export function animateRunStep(viewer: Side, start?: RunStart, bypassed?: string) {
+  const rail = document.querySelector<HTMLElement>('.site.invasion .runTracer')
+  if (!rail) return
+  const site = rail.parentElement!
+  return afterBoardScroll(bypassed ? rail : site, () => {
+    if (!start) return bypassed ? animateDetour(rail, bypassed) : undefined
     const table = site.closest('.table')
-    const target = site.querySelector<HTMLElement>('.runTracer [data-current]')
+    const target = rail.querySelector<HTMLElement>(bypassed ? 'b:has(+ [data-current])' : '[data-current]')
     if (!table || !site.offsetParent || !target) return
     const { left: x, top, right } = serverFrame(site)
     const y = top + target.offsetTop
-    if (!visibleBox(target, new DOMRect(x - 1, y - 1, 2, 2))) return
+    // On short landscape boards the approach stop may be just offscreen
+    // while the bypassed ice and the landing stop are still in view.
+    if (!visibleBox(target, new DOMRect(x - 1, y - 1, 2, 2)))
+      return bypassed ? animateDetour(rail, bypassed) : undefined
     const from = origin(table, start)
     const { path, ring, streak, moves, finish } = runLight('runUplink')
     const arriving = table.querySelector<HTMLElement>('.flash[data-relay]')?.dataset.playUid
@@ -58,6 +64,11 @@ export function animateRunStart(start: RunStart, viewer: Side) {
     const sweep = path(`M${x} ${y}H${right}`, 1.7, true)
     sweep.style.strokeDasharray = '100 102'
     moves.push(sweep.animate([{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, opacity: 0 }], impact))
-    return finish()
+    const stop = finish()
+    const detour = bypassed && animateDetour(rail, bypassed, delay)
+    return () => {
+      stop()
+      if (detour) detour()
+    }
   })
 }

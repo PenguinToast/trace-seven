@@ -120,7 +120,7 @@ const events = {
   trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
   successfulRun: event({ remote: bool, outcome }),
   run: event({
-    side, outcome, start: opt(shape(run)), blockedSteal: opt(card),
+    side, outcome, start: opt(shape(run)), blockedSteal: opt(card), bypass: opt(bool),
     break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
     access: cardAccess,
   }),
@@ -141,7 +141,7 @@ const cascade = shape({
   })),
 })
 const placement = shape({ uid: token, id: opt(card) })
-const traversal = shape({ iceAhead: count, reached: bool })
+const traversal = shape({ iceAhead: count, reached: bool, bypassed: opt(token) })
 const view = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),

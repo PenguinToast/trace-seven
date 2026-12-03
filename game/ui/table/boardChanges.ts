@@ -24,6 +24,7 @@ export type BoardChange = {
   played?: string
   destination?: 'discard' | 'removed'
   break?: SubroutineBreak
+  bypass?: boolean
   outcome?: RunOutcome
   bidResult?: boolean
   prevention?: boolean
@@ -326,6 +327,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         } else if (event.kind === 'run' && event.break) changes.push({
           side: event.side, target: 'run', label: breakCaption(event.break), break: event.break,
         })
+        else if (event.kind === 'run' && event.bypass)
+          changes.push({ side: event.side, target: 'run', label: eventCaption(current, event), bypass: true })
         else pulse('run', eventCaption(current, event))
         break
     }
