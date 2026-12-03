@@ -1,0 +1,169 @@
+.lootGallery {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  column-gap: clamp(16px, 3.4cqw, 32px);
+  align-items: center;
+}
+.lootGallery > header, .lootGallery > footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.lootGallery > header { margin-bottom: 8px; }
+@media (min-width: 581px) and (not (horizontal-viewport-segments: 2)) {
+  .lootGallery header small span { display: none; }
+}
+.lootGallery header .bare {
+  min-height: 34px; padding: 4px 0 4px 6px; gap: 6px; color: #c1e6ec; font: 1.08rem cond;
+}
+.lootGallery header svg { width: 17px; height: 17px; color: var(--mint); }
+.lootShelf {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.lootShelf button {
+  position: relative; overflow: hidden; isolation: isolate;
+  height: clamp(74px, min(13.5cqw, 16dvh), 116px); padding: 0;
+  align-items: end; border: 1px solid #487083;
+}
+.lootCrop, .lootShelf button::before {
+  position: absolute; inset: 0; z-index: -2;
+}
+.lootCrop {
+  /* Frame the illustration around the top third of a printed card. */
+  inset: -28% -26% -132% -43%;
+  background: center 30% / cover;
+}
+.lootShelf button::before {
+  content: ''; z-index: -1;
+  background: linear-gradient(transparent 32%, #06141f30 52%, #05101bec 94%);
+}
+.lootShelf [data-locked] .lootCrop { filter: saturate(.53) brightness(.74); }
+.lootShelf button:is(:hover, [aria-pressed=true]) .lootCrop { filter: none; }
+.lootShelf button[aria-pressed=true] { border-color: var(--mint); outline: 2px solid var(--mint); outline-offset: -2px; }
+.lootShelf button strong {
+  width: 100%; padding: 4px 0 8px; font: clamp(.88rem, 2.18cqw, 1.15rem)/1.1 cond;
+  text-shadow: 0 1px 4px #00121e;
+}
+.lootMark {
+  position: absolute; top: 4px; right: 4px; padding: 3px 5px;
+  display: flex; gap: 3px; font: .8rem/1.2 credit; align-items: center;
+  color: #ffe09b; background: #051727ec;
+}
+.lootMark svg { width: 14px; height: 14px; }
+.lootShelf [data-locked] .lootMark { color: #daebf6; }
+button.bare.lootStage {
+  grid-area: 1 / 1 / 5 / 2; align-self: stretch; position: relative; isolation: isolate;
+  display: flex; flex-direction: column; padding: 0; gap: 14px;
+  border: 0; cursor: zoom-in;
+}
+.lootStage::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background:
+    linear-gradient(#59d8e41c 1px, transparent 1px) center / 24px 24px,
+    linear-gradient(90deg, #59d8e41c 1px, transparent 1px) center / 24px 24px,
+    radial-gradient(ellipse at center, #268886a6, transparent 73%);
+  mask-image: radial-gradient(ellipse, black 35%, transparent 77%);
+}
+.lootStage img {
+  display: block; width: min(94%, 41dvh); aspect-ratio: 5 / 7;
+  border-radius: 5%; filter: drop-shadow(0 10px 10px #0007);
+}
+.lootStage > span { display: flex; align-items: center; gap: 7px; font: 1.07rem cond; color: #bfe2eb; }
+.lootStage svg { width: 17px; height: 17px; color: var(--mint); }
+.lootInfo { margin: 20px 0 16px; align-self: start; }
+.lootInfo > div { min-height: 116px; }
+.lootInfo small { color: #ffda8e; }
+.lootInfo h2 { margin: 4px 0 7px; color: white; }
+.lootInfo p, .lootContact p { margin: 0; line-height: 1.36; text-wrap: pretty; }
+.lootGallery > footer {
+  min-height: 62px; align-self: end; padding-top: 14px; border-top: 1px solid var(--line);
+  color: #b9d2dd;
+}
+.lootGallery .primary { font-size: 1.1rem; flex: none; }
+.lootGallery > p { grid-column: 1 / -1; margin: 10px 0 0; }
+.lootPeople, .lootPair { display: grid; gap: 7px; }
+.lootPeople { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 18px 0 24px; }
+.lootPeople button { flex-direction: column; padding: 10px 0; gap: 6px; font: 1.08rem cond; }
+.lootPeople [data-joined] svg { color: var(--mint); }
+.lootPeople [aria-pressed=true] { box-shadow: inset 0 -3px var(--mint); }
+.lootPair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lootPair button { font: 1.06rem cond; padding: 8px 10px; gap: 6px; text-align: left; justify-content: start; }
+.lootPair svg { width: 17px; height: 17px; flex: none; color: var(--mint); }
+.lootPair svg:last-child { margin-left: auto; }
+.lootContact p { margin: 15px 0; }
+.lootBonus { margin: 15px 0; line-height: 1.35; }
+.lootBonus small { display: block; margin-bottom: 4px; color: #ffda8e; }
+.lootPair .heistLink { flex-direction: column; align-items: start; gap: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) :is(.lootStage img, .lootInfo > div) { animation: artPick .22s ease-out; }
+  :root:not(.still) .lootCrop { transition: filter .2s, scale .2s; }
+  :root:not(.still) .lootShelf button:hover .lootCrop { scale: 1.05; }
+}
+@container (max-width: 680px) {
+  .lootShelf { gap: 5px; }
+  .lootShelf button strong { padding-bottom: 5px; }
+  .lootInfo { margin: 12px 0; }
+  .lootInfo h2 { font-size: 1.56rem; }
+  .lootInfo > div { min-height: 112px; }
+  .lootGallery .primary { padding: 9px 14px; }
+  .lootGallery > footer { padding-top: 10px; min-height: 53px; }
+}
+@media (min-height: 521px) {
+  @container (max-width: 530px) {
+    .collectionTabs:has(+ .lootGallery) { margin-right: 38px; }
+    .lootGallery { column-gap: 14px; grid-template-columns: 41% minmax(0, 1fr); }
+    .lootGallery > header, .lootShelf, .lootGallery > footer { grid-column: 1 / -1; }
+    .lootGallery > header { margin-bottom: 4px; }
+    .lootGallery header .bare { font-size: 1rem; }
+    .lootGallery header small { letter-spacing: .04em; }
+    .lootShelf button { height: clamp(66px, min(23cqw, 12dvh), 108px); }
+    .lootShelf button strong { font-size: clamp(11px, 3.93cqw, 16px); }
+    .lootMark { top: 2px; right: 2px; padding: 2px 3px; }
+    .lootMark svg { width: 13px; height: 13px; }
+    button.bare.lootStage { grid-area: 3 / 1; padding: 16px 0; gap: 8px; }
+    .lootStage img { width: min(100%, clamp(97px, calc(45dvh - 154px), 203px)); }
+    .lootInfo { align-self: center; }
+    .lootInfo small { letter-spacing: .025em; text-wrap: balance; }
+    .lootInfo > div { min-height: 0; }
+    .lootInfo p { line-height: 1.26; }
+    .lootGallery > footer { font-size: .96rem; }
+  }
+}
+@media (min-height: 521px) and (max-height: 650px) {
+  .collectionTabs:has(+ .lootGallery) { margin-bottom: 6px; }
+  .lootGallery > header { margin-bottom: 4px; }
+  .lootInfo { margin-block: 10px; }
+  button.bare.lootStage { padding-block: 8px; }
+  .lootInfo p { font: 1.03rem/1.19 cond; }
+}
+@media (max-height: 520px), (vertical-viewport-segments: 2) {
+  .lootGallery { grid-template-columns: 29% minmax(0, 1fr); column-gap: 14px; }
+  .lootGallery > header { grid-area: 3 / 1; justify-content: center; margin: 0; align-self: end; }
+  .lootGallery header small { display: none; }
+  .lootGallery header .bare { min-height: 32px; font-size: .98rem; padding: 2px 0; gap: 4px; }
+  .lootShelf button { height: clamp(42px, calc((min(94dvh, var(--dialog-height)) - 202px) / 2), 88px); }
+  .lootShelf button strong { font-size: clamp(12px, 2.7cqw, .99rem); padding-block: 0 4px; }
+  .lootMark { top: 2px; right: 2px; padding: 1px 3px; font-size: .72rem; }
+  .lootMark svg { width: 12px; height: 12px; }
+  .lootInfo { margin: 6px 0; }
+  .lootInfo > div { min-height: 0; }
+  .lootInfo small { float: right; letter-spacing: .03em; padding-top: 3px; }
+  .lootInfo h2 { font-size: 1.27rem; margin: 0 0 4px; }
+  .lootInfo p, .lootGallery > footer { font: 1rem/1.13 cond; }
+  .lootGallery > footer { padding-top: 5px; min-height: 39px; }
+  .lootGallery .primary { min-height: 32px; padding: 4px 12px; font-size: 1rem; }
+  button.bare.lootStage { grid-area: 1 / 1 / 3 / 2; gap: 6px; }
+  .lootStage img { width: min(100%, calc((min(94dvh, var(--dialog-height)) - 135px) * .71)); }
+  .lootStage > span { font-size: .96rem; }
+  .lootPeople { margin: 8px 36px 5px 0; }
+  .lootPeople button { flex-direction: row; min-height: 34px; padding: 4px 0; }
+  .lootContact h2 { font-size: 1.35rem; margin: 3px 0 7px; }
+  .lootContact p, .lootBonus { font: 1rem/1.2 cond; margin: 5px 0; }
+  .lootBonus small { display: inline; margin-right: 8px; }
+  .lootPair button { min-height: 34px; padding-block: 4px; font-size: 1rem; }
+  dialog[open]:has(> div > .lootPeople) { padding: 8px 16px; }
+}

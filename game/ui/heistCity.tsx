@@ -13,7 +13,7 @@ import './heistCity.css'
 
 // Coordinates use the artwork's 900 × 600 viewBox. The contact, route and
 // outpost are one place, from the first lead through permanent support.
-const districts = {
+export const districts = {
   courier: { x: 149, y: 144, path: 'M450 270 L351 225 L265 225 L149 144',
     district: 'Central Station', person: 'Nico', facility: 'Dispatch office', glyph: 'runner',
     voice: 'The night train takes parcels. It doesn’t ask who sent them.' },
@@ -31,8 +31,10 @@ const districts = {
     voice: 'Give me something I can put on the air. The city will hear it.' },
 } as const
 
-function districtInfo(c: Collection, id: Contact) {
-  const pair = signatures.filter(card => contacts[card] === network[id].name)
+export const districtKits = (id: Contact) => signatures.filter(card => contacts[card] === network[id].name)
+
+export function districtInfo(c: Collection, id: Contact) {
+  const pair = districtKits(id)
   const missing = pair.filter(card => !c.unlocked.includes(card))
   const loan = c.favors?.[id] !== undefined
   const live = outpost(c, id)

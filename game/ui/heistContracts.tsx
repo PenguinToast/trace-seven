@@ -32,7 +32,7 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
   </div>
 }
 
-function contractGoal(id: Contact) {
+export function contractGoal(id: Contact) {
   const spec = network[id]
   return id === 'journalist' ? 'Audit trail · Steal the project and breach both centrals.'
     : jobNames[spec.job] + ' · Trash the upgrade in ' + serverName(spec.target) + '.'
@@ -60,22 +60,6 @@ export function Invite({ c, contact, lender, set, setLender }: {
       </Select>
     </label>}
     {contact && (!earned || !hasOutpost) && <span>{earned ? 'Loan' : 'Bonus unlocks'} · <b>{title(network[contact].card)}</b></span>}
-  </div>
-}
-
-export function ContactStatus({ c, id }: { c: Collection; id: Contact }) {
-  const ready = recruited(c, id), grade = c.favors?.[id]
-  const spec = network[id]
-  return <div className="raidContact">
-    <span>{!ready ? id === 'journalist' ? 'Publish the Audit trail to recruit.' : 'Collect both kits to invite.'
-      : grade === undefined ? 'Invited · Earn the bonus to unlock this loan.'
-      : grade === 0 ? 'Loan unlocked · Win with the bonus to earn a clear.'
-      : 'Loan unlocked · Cleared ' + levels[grade - 1]}</span>
-    <span>{contractGoal(id)}</span>
-    {grade !== undefined && <span>{outpost(c, id) ? 'Outpost open · Borrow on any route.' :
-      'Outpost · ' + (c.crews?.[id]?.length ?? 0) + '/2 different Runners earned the bonus.'}</span>}
-    <CardLink id={spec.stock} note={ready ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
-    <CardLink id={spec.card} note={grade !== undefined ? 'Loan' : 'Locked loan'} />
   </div>
 }
 

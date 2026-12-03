@@ -135,14 +135,20 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
     {select && <button className="heistRead" data-preview={art} aria-label={'Inspect ' + c.title} aria-haspopup="dialog" onClick={read}>
       <Glyph name="info" />
     </button>}
-    {inspect && <Modal wide label={c.title} close={() => show(false)}>
-      <Details card={c}>
-        {id === 'cacophony' && sabotageTip}
-        {unlock && <section className="futureKit">
-          <small>{unlock === id ? 'As your signature' : 'Future signature · ' + title(unlock)}</small>
-          <Kit id={unlock} h={h} />
-        </section>}
-      </Details>
-    </Modal>}
+    {inspect && <HeistDetails id={id} unlock={unlock} h={h} close={() => show(false)} />}
   </div>
+}
+
+export function HeistDetails({ id, unlock, h, close }: {
+  id: string; unlock?: string; h?: Heist; close: () => void
+}) {
+  return <Modal wide label={cards[id].title} close={close}>
+    <Details card={cards[id]}>
+      {id === 'cacophony' && sabotageTip}
+      {unlock && <section className="futureKit">
+        <small>{unlock === id ? 'As your signature' : 'Future signature · ' + title(unlock)}</small>
+        <Kit id={unlock} h={h} />
+      </section>}
+    </Details>
+  </Modal>
 }

@@ -1,14 +1,13 @@
 import { CardGallery, collectedArt, type ArtChoice } from './heistArt.tsx'
 import { systemIds } from '../heist/systems.ts'
 import { useState } from 'react'
-import { contactIds, network } from '../heist/contacts.ts'
-import { contacts, maxSecurity, recruited, signatures, type Collection, type RunnerKey } from '../heist/model.ts'
+import { contactIds } from '../heist/contacts.ts'
+import { maxSecurity, signatures, type Collection, type Prep, type RunnerKey } from '../heist/model.ts'
 import { defeated, factionOf, factions, mastery, masteryGoal, runnerIds, teams } from '../heist/roster.ts'
 import { factions as factionNames } from './deckPicker.tsx'
 import { HeistCard } from './heistCards.tsx'
-import { ContactStatus } from './heistContracts.tsx'
+import { LootGallery } from './heistLoot.tsx'
 import { runnerName } from './heistRunners.tsx'
-import { levels } from './heistSymbols.ts'
 import { Glyph } from './icons.tsx'
 import { Modal } from './shared.tsx'
 
@@ -42,15 +41,16 @@ export const totalKits = signatures.length + runnerIds.length
 const mastered = (c: Collection) => runnerIds.filter(r => defeated(c, r) >= masteryGoal)
 export const kitCount = (c: Collection) => c.unlocked.length + mastered(c).length
 
-export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, guide }: {
+export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, guide, track }: {
   choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey; guide?: boolean
+  track?: (job: Prep) => void
   choose?: (id: string, as?: RunnerKey) => void; migrated: boolean; close: () => void
 }) {
   const { unlocked, clears } = collection
   const earned = mastered(collection)
   const [tab, show] = useState(guide ? 'guide' : signatures.includes(signature) ? 'loot' : 'mastery')
   return <Modal wide close={close} label={tab === 'guide' ? 'Heist guide' : 'Collection'}>
-    {tab !== 'art' && <><small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
+    {tab !== 'art' && tab !== 'loot' && <><small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
       {maxSecurity(collection) === 4 && <> · {Object.values(clears).filter(level => level === 4).length}/{totalKits} cleared IV</>}
     </small>
     <h2>{tab === 'guide' ? 'Heist guide' : 'Collection'}</h2></>}
@@ -73,25 +73,7 @@ export function CollectionBook({ choice, collection, signature, choose, migrated
             select={choose && owned ? () => { choose(id, as); close() } : undefined} />
         })}
       </section>)}
-    </> : <>
-      <p>Keep one new loot card at debrief, even after a loss. Its kit becomes a starting option for every Runner. One support card changes with your faction.</p>
-      {migrated && <p>Your unlocks and records carry over to these kits.</p>}
-      <p>Invite one contact before your first raid. Earn the bonus to borrow their card. Do it with a second Runner to open an outpost and borrow on any route.</p>
-      {contactIds.map(contact => {
-        const name = network[contact].name
-        const ids = signatures.filter(id => contacts[id] === name)
-        return <section className="contactCards" key={name}>
-          <h3><Glyph name={recruited(collection, contact) ? 'account' : 'lock'} /> {name}</h3>
-          <ContactStatus id={contact} c={collection} />
-          {ids.map(id => {
-            const owned = unlocked.includes(id), clear = clears[id]
-            return <HeistCard key={id} id={id} unlock={id} selected={id === signature}
-              note={clear ? 'Cleared ' + levels[clear - 1] + (collection.perfect.includes(id) ? ' · Perfect heist' : '') :
-                owned ? 'Available' : 'Locked'}
-              select={choose && owned ? () => { choose(id); close() } : undefined} />
-          })}
-        </section>
-      })}
-    </>}
+    </> : <LootGallery c={collection} signature={signature} migrated={migrated} planning={!!runner} track={track}
+      choose={choose && (id => { choose(id); close() })} />}
   </Modal>
 }

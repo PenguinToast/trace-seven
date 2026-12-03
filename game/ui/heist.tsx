@@ -105,6 +105,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     : match ? heistNext(match, c) : 'Plan a heist'
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
   const featured = active?.runner ?? (c.attempts === 1 ? 'anarch' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
+  const signature = active?.signature ?? featuredSignature(c)
   return <main className="safehouse">
     <header className="hideout">
       <div>
@@ -150,7 +151,8 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         </section> : <NextLead c={c} />}
       </RecordBook>
     </Modal>}
-    {book && <CollectionBook choice={profile} collection={c} signature={active?.signature ?? featuredSignature(c)}
+    {book && <CollectionBook choice={profile} collection={c} signature={signature}
+      track={active ? undefined : job => nav.planWith(signature, undefined, job)}
       choose={active ? undefined : (id, as) => as ? nav.planAs(as, id) : nav.planWith(id)}
       migrated={!!profile.data.heist && !profile.data.heist.edition} close={() => showBook(false)} />}
     {abandon && match && !completed && <AbandonHeist match={match} close={() => askAbandon(false)}
