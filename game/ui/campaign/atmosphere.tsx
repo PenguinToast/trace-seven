@@ -2,6 +2,7 @@ import { puddle } from '../art/Reflections.tsx'
 import { memo } from 'react'
 import { illustrations } from '../../story/index.ts'
 import { lamp, passing, patch, rain } from '../art/atmosphere.tsx'
+import * as styles from '../art/atmosphere.module.css'
 
 // Moving traces run in a small, stationary, feathered aperture. Tile the
 // signal twice and move by exactly one period for a continuous loop.
@@ -24,10 +25,10 @@ function scope(
   const d = type === 'pulse' ? pulse : voice
   return (
     <div
-      className={'celScope ' + type}
+      className={styles.celScope} data-signal={type}
       style={{ ...patch(x, y, w, h), transform: 'rotate(' + tilt + 'deg)' }}
     >
-      <div className="celSweep" style={{ animationDelay: phase + 's' }}>
+      <div className={styles.celSweep} style={{ animationDelay: phase + 's' }}>
         <svg viewBox="0 0 240 56" preserveAspectRatio="none" fill="none" strokeLinejoin="round">
           {[0, 120].map((x) => (
             <g key={x} transform={'translate(' + x + ')'}>
@@ -44,7 +45,7 @@ function scope(
 
 function steam(x: number, y: number, delay: number) {
   return (
-    <div className="celSteam" style={{ ...patch(x - 11, y - 40, 22, 40), animationDelay: delay + 's' }}>
+    <div className={styles.celSteam} style={{ ...patch(x - 11, y - 40, 22, 40), animationDelay: delay + 's' }}>
       <svg viewBox="0 0 22 40" preserveAspectRatio="none" fill="#fffad9">
         <path d="M11 40 C17 28 0 28 6 19 S24 14 17 1 C27 13 10 17 8 21 C5 28 17 30 11 40 Z" />
       </svg>
@@ -179,7 +180,7 @@ function details(art: number) {
 export const Atmosphere = memo(function Atmosphere({ art }: { art: number }) {
   const scene = details(art)
   return scene ? (
-    <div aria-hidden="true" className="atmosphere">
+    <div aria-hidden="true" className={styles.atmosphere}>
       {scene}
     </div>
   ) : null

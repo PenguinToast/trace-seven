@@ -22,7 +22,6 @@
 .cardWrap > .hostTab[data-aimed] { outline: 2px solid white; outline-offset: 2px; }
 .hostArt { display: block; position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
 .hostArt img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.hostArt .cardback { animation: none; }
 .hostArt img[data-facedown] { filter: brightness(.7) saturate(.6); border: 2px dashed #ffc494; }
 .hostBadge {
   position: absolute;

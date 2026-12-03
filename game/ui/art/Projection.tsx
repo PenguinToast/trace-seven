@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { cityArt } from './sources.ts'
-import './projection.css'
+import * as styles from './projection.module.css'
 
 // Trace the rightmost 568 pixels of each painting. The display refresh
 // and the current in its seams stay inside the glass, independent of eyes.
@@ -57,14 +57,14 @@ function Blink({ night }: { night: boolean }) {
         <path d={socket} fill="white" filter={'url(#' + id + 'blur)'} />
       </mask>
     </defs>
-    <g className="portraitBlink" mask={'url(#' + id + 'edge)'}>
+    <g className={styles.portraitBlink} mask={'url(#' + id + 'edge)'}>
       <rect x="-12" y="-65" width="116" height="74" fill={'url(#' + id + ')'} />
       <path d="M15 -46L6 5M39 -40L31 5M58 -32L51 5M78 -28L72 4" stroke="#4a273b" opacity=".26" />
-      <g className="portraitLash" mask={'url(#' + id + 'edge)'}>
+      <g className={styles.portraitLash} mask={'url(#' + id + 'edge)'}>
         <image href={cityArt[night ? 'river-dusk' : 'river-dawn'].painting}
           x="-968" width="1536" height="1024" transform={`skewY(32) translate(${-x} ${-y})`} />
       </g>
-      <path className="portraitRim" fill={night ? '#492440' : '#40314d'}
+      <path className={styles.portraitRim} fill={night ? '#492440' : '#40314d'}
         d="M-9 -2Q11 1 33 -4C48 -7 66 -9 87 -7Q71 -6 59 -2C33 5 17 6 -9 -2Z" />
     </g>
   </g>
@@ -74,13 +74,13 @@ function Blink({ night }: { night: boolean }) {
 function Watcher() {
   const id = useId()
   return <>
-    <circle className="portraitSignal" cx="292" cy="122" r="15" fill="none" stroke="currentColor" strokeWidth="2" />
+    <circle className={styles.portraitSignal} cx="292" cy="122" r="15" fill="none" stroke="currentColor" strokeWidth="2" />
     <g transform="translate(212 60) skewY(6) scale(1 .82)">
       <clipPath id={id}><path d="M0 0Q11 -25 42 -1Q14 7 0 0" /></clipPath>
-      <g className="portraitWake">
+      <g className={styles.portraitWake}>
         <g clipPath={'url(#' + id + ')'}>
           <path fill="#74bfc3" d="M0 -25H42V6H0Z" />
-          <g className="portraitLook">
+          <g className={styles.portraitLook}>
             <circle cx="13" cy="-5" r="9" fill="#083c4d" />
             <circle cx="13" cy="-5" r="6.8" fill="#146273" stroke="#6fd1d2" strokeWidth=".9" />
             <circle cx="13" cy="-5" r="4.2" fill="#092d3c" />
@@ -106,10 +106,10 @@ function Glance({ evening }: { evening: boolean }) {
         <stop offset="1" stopColor={evening ? '#ffb18a' : '#d0d3da'} />
       </linearGradient>
     </defs>
-    <g className="portraitWake">
+    <g className={styles.portraitWake}>
       <g clipPath={'url(#' + eye + ')'}>
         <path fill={'url(#' + eye + 'glass)'} d="M0 -11H53V5H0Z" />
-        <g className="portraitLook">
+        <g className={styles.portraitLook}>
           <circle cx="16" cy="-3" r="9" fill={evening ? '#82324e' : '#302f3d'} />
           <circle cx="16" cy="-3" r="5" fill="#271f36" />
           <circle cx="13" cy="-4" r="2.6" fill="#fff4cb" />
@@ -124,7 +124,7 @@ export function Projection({ screen }: { screen: keyof typeof screens }) {
   const id = useId()
   const { glass, color, seam } = screens[screen]
   const viewBox = screen === 'ice' ? '-1104 0 1672 940' : '-968 0 1536 1024'
-  return <svg className={'cityProjection ' + screen} viewBox={viewBox} preserveAspectRatio="none" style={{ color }}>
+  return <svg className={styles.cityProjection} data-screen={screen} viewBox={viewBox} preserveAspectRatio="none" style={{ color }}>
     <defs>
       <clipPath id={id}><path d={glass} /></clipPath>
       <linearGradient id={id + 'light'} x1="0" x2="0" y1="0" y2="1">
@@ -138,11 +138,11 @@ export function Projection({ screen }: { screen: keyof typeof screens }) {
     {screen === 'dam' && <Watcher />}
     {(screen === 'morning' || screen === 'evening') && <Glance evening={screen === 'evening'} />}
     <g clipPath={'url(#' + id + ')'}>
-      <g className="portraitRefresh">
+      <g className={styles.portraitRefresh}>
         <path fill={'url(#' + id + 'light)'} d="M50 -225H570V0H50Z" />
         <path d="M50 -60H570M50 -63H570M50 -81H570" stroke="currentColor" strokeWidth="1.5" opacity=".32" />
       </g>
-      <path className="portraitSeam" d={seam} stroke="currentColor" strokeWidth="2" fill="none" pathLength="100" />
+      <path className={styles.portraitSeam} d={seam} stroke="currentColor" strokeWidth="2" fill="none" pathLength="100" />
     </g>
   </svg>
 }

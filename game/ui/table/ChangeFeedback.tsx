@@ -1,10 +1,10 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
-import type { LogReplay } from './matchLog.tsx'
+import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { namedCard, type LogPart } from './logText.ts'
@@ -23,7 +23,13 @@ import './changes.css'
 
 export type Feedback = { history: ChangeStep[]; replayMotion?: boolean }
 
-export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: LogReplay) {
+function stepChanges(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode']) {
+  const { rows, targets } = summarizeChanges(previous, view)
+  const cascades = view.cascades?.filter(c => c.complete)
+  return { previous, targets, batch: { step, turn: view.turn, rows, cascades, mode } }
+}
+
+export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: Playback): Feedback {
   const { brief: b, view } = snap
   const step = replay?.index ?? snap.step ?? b.revision
   const last = useRef<{ step: number; view: View } | undefined>(undefined)
@@ -31,8 +37,17 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
   const stopRelays = useRef<(() => void) | undefined>(undefined)
-  const [feedback, setFeedback] = useState<Feedback>({ history: [] })
-  const tape = replay?.views
+  const [history, setHistory] = useState<ChangeStep[]>([])
+  const tape = replay?.tape
+  // A recording already has both positions. Render the receipt with the
+  // board so a seek never paints or transitions from the previous receipt.
+  const recorded = useMemo(() => {
+    if (!tape) return
+    let previous = tape.views[step - 1]
+    if (previous && tape.perspective === 'omni' && previous.side !== view.side)
+      previous = { ...previous, side: view.side }
+    return stepChanges(previous, view, step, 'replay')
+  }, [tape, step, view])
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
@@ -55,10 +70,9 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     if (before?.step === step) return
     last.current = { step, view }
     const advancing = before && step > before.step
-    let previous = advancing ? before.view : tape?.[step - 1]
-    if (previous && snap.perspective === 'omni' && previous.side !== view.side)
-      previous = { ...previous, side: view.side }
-    const { rows, targets } = summarizeChanges(previous, view)
+    const { previous, targets, batch } = recorded ?? stepChanges(advancing ? before.view : undefined,
+      view, step, advancing ? 'live' : 'history')
+    const { rows } = batch
     const cues = advancing && previous && !view.winner ? identityCues(previous, view, boardEvents(previous, view), rows) : []
     // A silent priority pass can arrive while the credit trail is in flight.
     if (!advancing || rows.length || cues.length || view.winner) {
@@ -72,20 +86,11 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
         stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades))
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
-      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !replay && !view.run && !view.prompt)
+      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !recorded && !view.run && !view.prompt)
     } else counters.clear()
-    const cascades = view.cascades?.filter(c => c.complete)
-    const batch: ChangeStep = {
-      cascades,
-      step, turn: view.turn, rows,
-      mode: replay ? 'replay' : advancing ? 'live' : 'history',
-    }
-    setFeedback(old => {
-      const history = changeHistory(old.history, batch)
-      return history === old.history ? old : { history, replayMotion: !!(replay && advancing) }
-    })
-  }, [scope, step, tape, view])
-  return feedback
+    if (!recorded) setHistory(old => changeHistory(old, batch))
+  }, [scope, step, recorded, view])
+  return recorded ? { history: changeHistory([], recorded.batch), replayMotion: replay?.forward } : { history }
 }
 
 function Deltas({ row, compact, payment = paymentReceipt(row) }: {
@@ -134,7 +139,9 @@ function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
   </>
 }
 
-export function SeatChanges({ side, self, changes, open }: { side: Side; self: boolean; changes: Feedback; open: () => void }) {
+export function SeatChanges({ side, hint, changes, open }: {
+  side: Side; hint?: 'card' | 'identity'; changes: Feedback; open: () => void
+}) {
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
   const live = batch?.mode === 'live'
   const label = batch?.mode === 'replay' ? 'This step' : 'Last change'
@@ -157,9 +164,9 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
             <span className="changeMore">{extra ? '+' + extra : <Glyph name="archive" />}</span>
           </span> : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}
         </button>
-      ) : (
+      ) : hint && (
         <span className="seatHint">
-          {self ? <><span>Hover over a card to read it</span><span>Hold a card to read it</span></>
+          {hint === 'card' ? <><span>Hover over a card to read it</span><span>Hold a card to read it</span></>
             : 'Select an identity for details'}
         </span>
       )}

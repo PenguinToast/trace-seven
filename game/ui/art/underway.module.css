@@ -52,7 +52,6 @@
   from { opacity: .12; transform: rotate(-3deg); }
   to { opacity: .78; transform: rotate(4deg); }
 }
-.koiEye { transform-origin: 165px 364px; animation: cityPulse 2.4s ease-in-out infinite alternate; }
 .underwayVapor {
   background:
     radial-gradient(ellipse 32% 40% at 44% 69%, #ffca829c, transparent),
@@ -60,7 +59,7 @@
     radial-gradient(ellipse 17% 16% at 47% 19%, #ffd29977, transparent);
   animation: stallSteam 3.2s ease-out infinite;
 }
-.underwayWisp { animation-delay: -1.6s; }
+.underwayVapor[data-wisp] { animation-delay: -1.6s; }
 @keyframes stallSteam {
   from { transform: translate(0, 17%) scale(.74); opacity: 0; }
   36% { opacity: .95; }

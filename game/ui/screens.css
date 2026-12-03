@@ -82,6 +82,12 @@ nav {
   opacity: 0.26;
   animation: rain 0.93s linear infinite;
 }
+@keyframes rain {
+  to { transform: translate(-24px, 180px); }
+}
+@keyframes enter {
+  from { opacity: 0; transform: translateY(12px); }
+}
 .panel,
 .sheet,
 dialog,

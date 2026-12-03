@@ -23,7 +23,7 @@ import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'logReplay' | 'waiting' | 'navigation'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation'>
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
@@ -191,7 +191,7 @@ function SettingsDialog({ match, controls }: Props) {
 }
 
 export function TableDialogs({ match, controls, changes }: Props & { changes: Feedback }) {
-  const { snap, chapter, logReplay, waiting } = match
+  const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
   const { popup, replace, setReplace, busy, covered } = controls
@@ -318,7 +318,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
         </Modal>
       )}
       {popup === 'log' && (
-        <MatchLog key={b.branch} snap={snap} replay={logReplay} close={() => open('')} />
+        <MatchLog key={b.branch} snap={snap} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
         <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}

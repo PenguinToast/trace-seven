@@ -1,6 +1,6 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { Figure } from './figures.ts'
-import './cel.css'
+import * as styles from './cel.module.css'
 
 // Use the same pose under two masks. The moving mask carries the character.
 // The fixed mask fills just the edge it leaves behind (e.g. below a lifted
@@ -25,10 +25,10 @@ export function Character({ figure, art, index = 0, speaking, children }: {
     '--offset': index * .85 + 's',
   } as CSSProperties
   const clip = 'url(#' + id + ')'
-  const pose = (content: ReactNode) => <g className="celBreath">
-    <g className="celAccent" data-speaking={speaking || undefined}>{content}</g>
+  const pose = (content: ReactNode) => <g className={styles.celBreath}>
+    <g className={styles.celAccent} data-speaking={speaking || undefined}>{content}</g>
   </g>
-  return <g className="celActor" style={style}>
+  return <g style={style}>
     <clipPath id={id}><path d={path} clipRule="evenodd" /></clipPath>
     <g clipPath={clip}>{pose(<use href={art} />)}</g>
     {pose(<g clipPath={clip}><use href={art} />{children}</g>)}
@@ -44,7 +44,7 @@ export function CharacterLayers({ src, figures, speaker, children }: {
 }) {
   const id = useId()
   if (!figures?.length) return null
-  return <svg className="celFigures" viewBox="0 0 1672 940" preserveAspectRatio="none" aria-hidden="true">
+  return <svg className={styles.celFigures} viewBox="0 0 1672 940" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <image id={id} href={src} width="1672" height="940" preserveAspectRatio="xMinYMin slice" />
     </defs>

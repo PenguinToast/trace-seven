@@ -1,7 +1,8 @@
 import { useId } from 'react'
 import { cityArt } from './sources.ts'
 import { box, glow, water } from './cityArt.tsx'
-import './underway.css'
+import * as styles from './underway.module.css'
+import * as city from './cityScene.module.css'
 
 // Slots under the handrail let the carriages pass behind the original
 // paint, including each post and the narrow strip of reflected sunlight.
@@ -26,7 +27,7 @@ function Metro() {
   const ref = (name: string) => 'url(#' + key + name + ')'
   const art = '#' + key + 'paint'
   const empty = '#' + key + 'empty'
-  return <svg className="underwayRail" viewBox="0 0 768 512" preserveAspectRatio="none">
+  return <svg className={styles.underwayRail} viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
       <image id={key + 'paint'} href={cityArt.underway.painting} width="768" height="512" />
       <image id={key + 'empty'} href={cityArt.underway.empty} width="768" height="512" />
@@ -88,7 +89,7 @@ function Metro() {
     <use href={empty} mask={ref('strip')} />
     <g clipPath={ref('bridge')}>
       {['cab', 'car', 'rear', 'car', 'rear', 'car', 'cab'].map((part, i) =>
-        <g className="underwayCoach" style={{ animationDelay: i - 4.2 + 's' }} key={i}>
+        <g className={styles.underwayCoach} style={{ animationDelay: i - 4.2 + 's' }} key={i}>
           <g transform={i === 6 ? 'translate(100) scale(-1 1)' : undefined}>
             <path d="M-.4 -24H83L99 -9V10H-.4Z" fill={ref('skirt')} />
             <use href={'#' + key + part} />
@@ -107,7 +108,7 @@ function Metro() {
 // that plane still. Only the light inside the scales and fin rays moves.
 function Koi() {
   const id = useId()
-  return <svg className="underwayKoi" style={box(570, 0, 198, 232)}
+  return <svg style={box(570, 0, 198, 232)}
     viewBox="0 0 396 464" preserveAspectRatio="none">
     <defs>
       <clipPath id={id + 'outline'}>
@@ -126,10 +127,10 @@ function Koi() {
       </radialGradient>
     </defs>
     <g clipPath={'url(#' + id + 'outline)'}>
-      <ellipse className="koiGleam" rx="73" ry="91" fill={'url(#' + id + 'shine)'} />
-      <path className="koiFin" d="M219 380Q306 376 341 370M221 382Q306 398 353 388M224 384Q309 411 365 400" />
-      <path className="koiTail" d="M291 123Q277 60 331 -10M285 117Q254 91 201 148M288 118Q249 109 186 185" />
-      <circle className="koiEye" cx="165" cy="364" r="3.4" fill="#fffde1" />
+      <ellipse className={styles.koiGleam} rx="73" ry="91" fill={'url(#' + id + 'shine)'} />
+      <path className={styles.koiFin} d="M219 380Q306 376 341 370M221 382Q306 398 353 388M224 384Q309 411 365 400" />
+      <path className={styles.koiTail} d="M291 123Q277 60 331 -10M285 117Q254 91 201 148M288 118Q249 109 186 185" />
+      <circle className={city.koiEye} cx="165" cy="364" r="3.4" fill="#fffde1" />
     </g>
   </svg>
 }
@@ -137,12 +138,12 @@ function Koi() {
 export function Underway() {
   return <>
     <Metro />
-    <div className="underwayShaft" style={box(169, 0, 95, 247)} />
-    <div className="underwayShaft" style={box(484, 0, 128, 308)} />
+    <div className={styles.underwayShaft} style={box(169, 0, 95, 247)} />
+    <div className={styles.underwayShaft} style={box(484, 0, 128, 308)} />
     <Koi />
     {glow(386, 51, 60, 39, '#ffd86e', 5.4)}
-    <div className="underwayVapor" style={box(681, 283, 30, 34)} />
-    <div className="underwayVapor underwayWisp" style={box(680, 285, 28, 33)} />
+    <div className={styles.underwayVapor} style={box(681, 283, 30, 34)} />
+    <div className={styles.underwayVapor} data-wisp="" style={box(680, 285, 28, 33)} />
     {water(685, 441, 83, 70)}
   </>
 }

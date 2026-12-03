@@ -14,22 +14,22 @@
 .celLamp {
   animation: cel-lamp ease-in-out infinite;
 }
-.celLamp.red {
+.celLamp[data-lamp=red] {
   background: radial-gradient(ellipse closest-side, #fff9be, #ff5546a0 20%, #fc293748 49%, transparent);
 }
-.celLamp.amber {
+.celLamp[data-lamp=amber] {
   background: radial-gradient(ellipse closest-side, #ffffa781, #ffcb5627 58%, transparent);
 }
-.celLamp.blue {
+.celLamp[data-lamp=blue] {
   background: radial-gradient(ellipse closest-side, #c6ffffae, #11cde262 25%, transparent);
 }
-.celLamp.mint {
+.celLamp[data-lamp=mint] {
   background: radial-gradient(ellipse closest-side, #caffda91, #28ffa55e 28%, transparent);
 }
-.celLamp.rose {
+.celLamp[data-lamp=rose] {
   background: radial-gradient(ellipse closest-side, #fff1cb9e, #ff80b464 30%, transparent);
 }
-.celLamp.storm {
+.celLamp[data-lamp=storm] {
   animation-name: cel-storm;
   background: radial-gradient(ellipse closest-side, #defdeb99, #95f1db4a 38%, transparent);
 }
@@ -64,11 +64,11 @@
   background: linear-gradient(transparent, #001d2d 10%, #03435a 50%, #001d2d 90%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 7% 93%, transparent);
 }
-.celScope.ice {
+.celScope[data-signal=ice] {
   background: linear-gradient(transparent, #011824 7%, #05445b 50%, #011824 92%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
 }
-.celScope.pulse {
+.celScope[data-signal=pulse] {
   background: linear-gradient(transparent, #071d25 18% 82%, transparent);
   color: #45ffa0;
 }
@@ -79,10 +79,10 @@
     cel-sweep 2.8s linear infinite,
     cel-voice 4.3s ease-in-out infinite;
 }
-.celScope.ice .celSweep {
+.celScope[data-signal=ice] .celSweep {
   animation-duration: 3.8s, 7.2s;
 }
-.celScope.pulse .celSweep {
+.celScope[data-signal=pulse] .celSweep {
   animation: cel-sweep 2.7s linear infinite;
 }
 @keyframes cel-sweep {

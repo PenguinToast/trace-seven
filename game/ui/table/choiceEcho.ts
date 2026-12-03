@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { duration } from '../animationSpeed.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { ChoiceLink } from './choiceLinks.ts'
@@ -94,8 +94,7 @@ function echo(table: HTMLElement, links: ChoiceLink[], pulse: boolean) {
   }
 }
 
-export function useChoiceEcho({ links, v, timeline, drag }: BoardControls) {
-  const root = useRef<HTMLDivElement>(null)
+export function useChoiceEcho({ links, v, timeline, drag }: BoardControls, root: RefObject<HTMLDivElement | null>) {
   const encounter = v.run?.phase === 'encounter-ice' ? v.run.ice : undefined
   const server = v.run && 'server:' + v.run.server
   const last = useRef({ links, timeline, encounter, server })
@@ -140,5 +139,4 @@ export function useChoiceEcho({ links, v, timeline, drag }: BoardControls) {
     table.addEventListener('pointerdown', () => highlight(), opts)
     return () => { listeners.abort(); stop?.() }
   }, [links, timeline, encounter, server, drag])
-  return root
 }

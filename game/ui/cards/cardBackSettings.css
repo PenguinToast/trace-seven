@@ -17,7 +17,6 @@
   height: auto;
   aspect-ratio: 5/7;
   border-radius: 6%;
-  animation: none;
 }
 .backSettings summary .cardback { width: 30px; transform: rotate(-6deg); }
 .backSettings summary .cardback::before { border-width: 1px; outline: none; }

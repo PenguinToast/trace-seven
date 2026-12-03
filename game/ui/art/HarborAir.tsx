@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { cityArt } from './sources.ts'
-import './harborAir.css'
+import * as styles from './harborAir.module.css'
 
 const sky = {
   dawn: 'M277 -20H461V89Q444 115 369 104L343 57L278 48Z',
@@ -13,23 +13,23 @@ const sky = {
 export function Clouds({ scene }: { scene: keyof typeof sky }) {
   const id = useId()
   const art = scene === 'beanstalk' ? cityArt.beanstalk : cityArt[`safehouse-${scene}`]
-  const bank = (d: string, name: string) => <>
-    <mask id={id + name}>
+  const bank = (d: string, depth: 'far' | 'near') => <>
+    <mask id={id + depth}>
       <path d={d} fill="white" filter={'url(#' + id + 'feather)'} />
     </mask>
-    <g mask={'url(#' + id + name + ')'}>
-      <use href={'#' + id} className={name} />
+    <g mask={'url(#' + id + depth + ')'}>
+      <use href={'#' + id} className={depth === 'far' ? styles.farDrift : styles.nearDrift} />
     </g>
   </>
-  return <svg className="harborAir" viewBox="0 0 768 512" preserveAspectRatio="none">
+  return <svg className={styles.harborAir} viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
       <image id={id} href={art.painting} width="768" height="512" />
       <filter id={id + 'feather'} x="-30%" y="-50%" width="160%" height="200%">
         <feGaussianBlur stdDeviation={scene === 'beanstalk' ? 8 : 5} />
       </filter>
     </defs>
-    {bank(sky[scene], 'farDrift')}
-    {scene === 'beanstalk' && bank('M192 349Q289 309 389 347L526 308L540 473L283 508L234 411Z', 'nearDrift')}
+    {bank(sky[scene], 'far')}
+    {scene === 'beanstalk' && bank('M192 349Q289 309 389 347L526 308L540 473L283 508L234 411Z', 'near')}
   </svg>
 }
 
@@ -45,7 +45,7 @@ function Tip({ art, d, clear, origin, water, frond }: {
       <path d={clear} stroke="white" strokeWidth="2.6" fill="white" filter={'url(' + art + 'edge)'} />
     </mask>
     <g mask={'url(#' + id + 'gap)'}><use href={art} transform={water} /></g>
-    <g className={frond ? 'harborFrond' : 'harborCurl'} style={{ transformOrigin: origin }}>
+    <g className={frond ? styles.harborFrond : styles.harborCurl} style={{ transformOrigin: origin }}>
       <use href={art} clipPath={'url(#' + id + ')'} />
     </g>
   </>
@@ -53,7 +53,7 @@ function Tip({ art, d, clear, origin, water, frond }: {
 
 export function Rooftop({ dusk }: { dusk: boolean }) {
   const id = useId(), art = '#' + id
-  return <svg className="harborAir" viewBox="0 0 768 512" preserveAspectRatio="none">
+  return <svg className={styles.harborAir} viewBox="0 0 768 512" preserveAspectRatio="none">
     <defs>
       <image id={id} href={cityArt[dusk ? 'safehouse-dusk' : 'safehouse-dawn'].painting} width="768" height="512" />
       <filter id={id + 'edge'} x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="1.2" /></filter>
@@ -77,7 +77,7 @@ export function Rooftop({ dusk }: { dusk: boolean }) {
         'M625 311Q610 318 601 338L609 335L611 351Q619 340 624 334L631 331Z'}
       d={dusk ? 'M565 383Q552 383 548 386L542 396L536.5 408Q542 399 548 398L557 395L565 396Z' :
         'M631 309Q611 320 602 339L613 332L611.5 349Q619 340 624 333L636 330Z'} />
-    <path className="harborLight" fill="none" stroke={dusk ? '#ff8459' : '#ffc166'} strokeWidth="6"
+    <path className={styles.harborLight} fill="none" stroke={dusk ? '#ff8459' : '#ffc166'} strokeWidth="6"
       filter={'url(#' + id + 'rim)'} d={dusk
         ? 'M230 332Q253 332 261 364M253 377Q251 392 264 400'
         : 'M277 365Q299 374 307 394L301 404M284 344Q300 350 297 370'} />

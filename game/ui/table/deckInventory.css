@@ -14,7 +14,6 @@
   flex: none;
   aspect-ratio: 5/7;
   border-radius: 6%;
-  animation: none;
   box-shadow: 0 7px 16px #0008;
 }
 @media (max-width: 480px) {

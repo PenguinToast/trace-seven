@@ -8,6 +8,7 @@ import { rpc } from '../client.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
 import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
+import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
@@ -155,7 +156,7 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: LogReplay; open: () => void }) {
+export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: Playback; open: () => void }) {
   const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
@@ -168,16 +169,16 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
     if (!replay) return { groups: groupsOf(view.log.slice(-12), true, heist), more: false }
-    const tail = replayLogTail(replay.views, replay.index, rows)
+    const tail = replayLogTail(replay.tape.views, replay.index, rows)
     return { groups: groupsOf(tail.lines, true, heist), more: tail.more }
-  }, [view.log, replay?.views, replay?.index, rows, heist])
+  }, [view.log, replay?.tape.views, replay?.index, rows, heist])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
     if (!replay) return
     stream.current!.scrollTop = 0
     setExtra(0)
-  }, [replay?.views, replay?.index])
+  }, [replay?.tape.views, replay?.index])
   useEffect(() => {
     if (!earlier.current) return
     // Also fills tall or resized panels without a scroll gesture.
@@ -208,18 +209,16 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   )
 }
 
-export type LogReplay = { views: View[]; index: number }
-
 // History is loaded only when opened. During play use the seat's event count
 // to append new messages without fetching the entire match on each action.
-function useEvents({ brief, view, perspective }: Snapshot, replay?: LogReplay) {
+function useEvents({ brief, view, perspective }: Snapshot, replay?: Playback) {
   const { id: match, branch, revision } = brief
   const [history, save] = useState<{ lines: string[]; revision: number }>()
   const [failed, fail] = useState(false)
   const [retry, again] = useState(0)
   const tape = useMemo(
-    () => replay && collectLog(replay.views.slice(0, replay.index + 1)),
-    [replay?.views, replay?.index],
+    () => replay && collectLog(replay.tape.views.slice(0, replay.index + 1)),
+    [replay?.tape.views, replay?.index],
   )
   useEffect(() => {
     if (tape || history?.revision === revision) return
@@ -247,7 +246,7 @@ function useEvents({ brief, view, perspective }: Snapshot, replay?: LogReplay) {
   return { lines: full ?? view.log, partial: !full, failed, retry: () => again((n) => n + 1) }
 }
 
-export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: LogReplay; close: () => void }) {
+export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
   const { lines, partial, failed, retry } = useEvents(snap, replay)
   const [chosenTurn, select] = useState('')
   const [query, search] = useState('')

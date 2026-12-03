@@ -25,10 +25,10 @@ export function Table(match: TableProps) {
   const controls = useTableControls(match)
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel } = board
-  const table = useChoiceEcho(board)
+  useChoiceEcho(board, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
   const side = v.side
-  const changes = useChangeFeedback(match.snap, motion.counters, motion.timeline, match.logReplay)
+  const changes = useChangeFeedback(match.snap, motion.counters, motion.timeline, review?.playback)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
   const impact = motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
@@ -38,7 +38,7 @@ export function Table(match: TableProps) {
   }, [b.id])
   return (
     <div
-      ref={table}
+      ref={motion.table}
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-intro-board={lessonBoard?.join(" ")}

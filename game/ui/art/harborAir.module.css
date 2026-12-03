@@ -1,5 +1,5 @@
 .harborAir { inset: 0; width: 100%; height: 100%; }
-.cityMap .harborAir { filter: saturate(.88) brightness(.92); }
+:global(.cityMap) .harborAir { filter: saturate(.88) brightness(.92); }
 .farDrift { animation: harborDrift 12s ease-in-out -4s infinite alternate; }
 .nearDrift { animation: harborDrift 8.8s ease-in-out -10s infinite alternate-reverse; }
 @keyframes harborDrift {

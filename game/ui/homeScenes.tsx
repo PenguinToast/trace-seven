@@ -3,7 +3,8 @@ import { puddle } from './art/Reflections.tsx'
 import { Projection } from './art/Projection.tsx'
 import { lamp, passing, patch, rain } from './art/atmosphere.tsx'
 import type { HomeScene } from './art/sources.ts'
-import './homeDetails.css'
+import * as styles from './homeDetails.module.css'
+import * as scene from './art/atmosphere.module.css'
 
 // Trace highlights on the original 1672 × 940 illustration. Keep each
 // animated region small and aligned with the painting at every crop.
@@ -13,17 +14,17 @@ function Detail({ region, effect, children }: {
   children: ReactNode
 }) {
   const [x, y, width, height] = region
-  return <div className={'homeDetail ' + effect} style={patch(x / 2, y / 2, width / 2, height / 2)}>
+  return <div className={styles.homeDetail + ' ' + effect} style={patch(x / 2, y / 2, width / 2, height / 2)}>
     <svg viewBox={region.join(' ')} fill="none" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
   </div>
 }
 
 // These lights ride on the nearest character, in the same coordinates.
 export function homeAccessory(mode: HomeScene) {
-  if (mode === 'lobby') return <g className="homeImplant" transform="translate(1411 219) rotate(-32)">
+  if (mode === 'lobby') return <g className={styles.homeImplant} transform="translate(1411 219) rotate(-32)">
     {[0, 13, 26].map(x => <rect key={x} x={x - 4} y="-4" width="8" height="8" rx="1" />)}
   </g>
-  if (mode === 'heist') return <g className="homeDetail homeReceiver" fill="none" strokeLinecap="round">
+  if (mode === 'heist') return <g className={styles.homeDetail + ' ' + styles.homeReceiver} fill="none" strokeLinecap="round">
     <path pathLength="100" d="M1517 269 L1521 251 M1525 246 L1547 225" />
   </g>
 }
@@ -34,7 +35,7 @@ function details(mode: HomeScene) {
       return <>
         {lamp(255, 195, 144, 105, 'amber', 9, -2)}
         {passing(441, 190, 0, -184, 11, -3)}
-        <Detail region={[510, 500, 300, 130]} effect="homeMonorail">
+        <Detail region={[510, 500, 300, 130]} effect={styles.homeMonorail}>
           <path pathLength="100" d="M666 600 C845 572 810 558 604 546 S667 514 777 512" />
         </Detail>
         {lamp(435, 212, 39, 28, 'amber', 5.8)}
@@ -60,7 +61,7 @@ function details(mode: HomeScene) {
         {rain(527, 213, 350, 278, .62, -11)}
         {puddle(267, 368, 146, 79)}
         {lamp(518, 189, 64, 85, 'mint', 4.8)}
-        <Detail region={[999, 323, 76, 113]} effect="homeChip">
+        <Detail region={[999, 323, 76, 113]} effect={styles.homeChip}>
           <path d="M1018 405 L1051 407" />
         </Detail>
       </>
@@ -71,7 +72,7 @@ function details(mode: HomeScene) {
         {lamp(84, 148, 218, 170, 'storm', 12, -2)}
         {lamp(569, 28, 31, 31, 'red', 4.1, -1)}
         {lamp(582, 8, 24, 24, 'red', 4.1)}
-        <Detail region={[1134, 460, 148, 140]} effect="homeWindows">
+        <Detail region={[1134, 460, 148, 140]} effect={styles.homeWindows}>
           <path d="M1194 482 h3 m17 0 h14 M1173 528 h10 M1231 565 h9" />
           <path d="M1153 501 h1 m23 0 h5 M1215 512 h3 m6 0 h14 M1267 552 h7" />
         </Detail>
@@ -80,7 +81,7 @@ function details(mode: HomeScene) {
       </>
     case 'puzzles':
       return <>
-        <Detail region={[600, 0, 660, 680]} effect="homePuzzle">
+        <Detail region={[600, 0, 660, 680]} effect={styles.homePuzzle}>
           <path pathLength="100" d="M783 605 L892 633 881 504 978 522 971 410 780 376 769 263 815 230 719 213 811 152 961 179 1012 137 968 130 1027 88" />
           <path pathLength="100" d="M1238 418 L1170 483 1174 528 1121 582 1115 423 1162 379 1159 294 1126 286" />
         </Detail>
@@ -91,5 +92,5 @@ function details(mode: HomeScene) {
 }
 
 export const HomeAtmosphere = memo(function HomeAtmosphere({ mode }: { mode: HomeScene }) {
-  return <div className="atmosphere">{details(mode)}</div>
+  return <div className={scene.atmosphere}>{details(mode)}</div>
 })

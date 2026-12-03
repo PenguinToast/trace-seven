@@ -2,11 +2,11 @@
   position: absolute; inset: 0; width: 100%; height: 100%;
   --scan: 785px; --period: 11.2s; --delay: -3.7s;
 }
-.cityProjection.night { --period: 9s; --delay: -1.1s; }
-.cityProjection.ice { --scan: 930px; --period: 7.2s; --delay: -1.2s; }
-.cityProjection.dam { --period: 8.4s; --delay: -.5s; --scan: 478px; }
-.cityProjection.morning { --period: 11s; --delay: -1s; --scan: 572px; }
-.cityProjection.evening { --period: 8.5s; --delay: -3s; --scan: 680px; }
+.cityProjection[data-screen=night] { --period: 9s; --delay: -1.1s; }
+.cityProjection[data-screen=ice] { --scan: 930px; --period: 7.2s; --delay: -1.2s; }
+.cityProjection[data-screen=dam] { --period: 8.4s; --delay: -.5s; --scan: 478px; }
+.cityProjection[data-screen=morning] { --period: 11s; --delay: -1s; --scan: 572px; }
+.cityProjection[data-screen=evening] { --period: 8.5s; --delay: -3s; --scan: 680px; }
 .portraitRefresh { animation: portraitRefresh var(--period) linear var(--delay) infinite; }
 .portraitSeam {
   stroke-dasharray: 14 110;
