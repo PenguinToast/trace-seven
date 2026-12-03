@@ -1,0 +1,34 @@
+import { duration } from '../animationSpeed.ts'
+import { settledCenter } from './glide.ts'
+import { visibleBox } from './motionElements.ts'
+
+// Build the overlay off the board. Attach after measuring the real slots,
+// before laying out any captions that need to avoid other flights.
+export function cardFlight(name: string, options: { wait?: number; fill?: FillMode; easing?: string } = {}) {
+  const { wait = 0, fill = 'both', easing } = options
+  const layer = document.createElement('div')
+  layer.className = name
+  layer.setAttribute('aria-hidden', 'true')
+  const moves: Animation[] = []
+  function fx(el: Element, frames: Keyframe[], ms: number, delay = 0, curve = easing) {
+    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill, easing: curve }))
+  }
+  return { layer, moves, fx }
+}
+
+export type CardFlight = ReturnType<typeof cardFlight>
+
+export const pose = (x: number, y: number, angle: number, scale: number, opacity = 1) => ({
+  transform: `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${scale})`, opacity,
+})
+
+// Capture the entire landing before starting any animation. The rotated
+// bounding box gives the center, but the printed card needs its flat width.
+export function handLanding(el: HTMLElement) {
+  const box = visibleBox(el)
+  if (!box) return
+  const angle = parseFloat(el.parentElement!.style.getPropertyValue('--angle')) || 0
+  return { ...settledCenter(el, box), slot: { el, angle, width: el.offsetWidth } }
+}
+
+export type Landing = { x: number; y: number; slot?: { el: HTMLElement; angle: number; width: number } }

@@ -1,8 +1,9 @@
 import type { Face, Side, View } from '../../types.ts'
-import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
+import { cardFlight, pose } from './cardFlight.ts'
 import { handAngle } from './drawFeedback.ts'
-import { boardFlash, clearFlight, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
@@ -26,10 +27,6 @@ export function discardGrid(table: HTMLElement) {
   }
   return { cells, mat: scroll.closest('.arena')!.getBoundingClientRect(), bounds }
 }
-
-const pose = (x: number, y: number, angle: number, size: number, opacity = 1) => ({
-  transform: `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${size})`, opacity,
-})
 
 // Lift first, then peel away along the same curve as the light trail.
 function slip(box: DOMRect, angle: number, end: { x: number; y: number }) {
@@ -64,14 +61,7 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
   const table = document.querySelector<HTMLElement>('.table')!
   const arena = table.querySelector<HTMLElement>('.arena')!
   const mat = arena.getBoundingClientRect()
-  const layer = document.createElement('div')
-  layer.className = 'slipstream'
-  layer.setAttribute('aria-hidden', 'true')
-  table.append(layer)
-  const moves: Animation[] = []
-  function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'both' }))
-  }
+  const { layer, moves, fx } = cardFlight('slipstream')
 
   function card(parent: Element, side: Side, face: Face | undefined, width: number, cell?: Cell, delay = 0) {
     const el = document.createElement('div')
@@ -111,21 +101,27 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
       `inset(${mat.top}px ${innerWidth - mat.right}px ${innerHeight - bottom}px ${mat.left}px)`
     const bottom = hand?.bottom ?? mat.bottom
     fx(fan, [{ clipPath: clip(Math.max(grid.mat.bottom, bottom)) }, { clipPath: clip(bottom) }], 320, 55)
-    const own = before[before.side].hand
-    for (const target of arena.querySelectorAll<HTMLElement>('.hand .face[data-uid]')) {
+    // Read the entire fan before fading any of the real cards back in.
+    const own = new Map(before[before.side].hand.map(face => [face.uid, face]))
+    const targets = [...arena.querySelectorAll<HTMLElement>('.hand .face[data-uid]')].map(target => {
       const uid = target.dataset.uid!, cell = grid.cells.get(uid)
-      const face = own.find(f => f.uid === uid)
-      if (!face) continue
       const wrap = target.parentElement!
-      if (!cell) {
+      const face = own.get(uid)
+      if (!cell || !face) return { wrap, face }
+      const final = target.getBoundingClientRect()
+      const angle = parseFloat(wrap.style.getPropertyValue('--angle'))
+      const end = pose(midX(final), midY(final), angle, target.offsetWidth / cell.box.width)
+      return { wrap, face, flight: { cell, end, wait: 28 + Math.abs(angle) * 4 } }
+    })
+    for (const { wrap, face, flight } of targets) {
+      if (!face) continue
+      if (!flight) {
         fx(wrap, [{ opacity: 0 }, { opacity: 1 }], 174, 110)
         continue
       }
-      const { box } = cell, final = target.getBoundingClientRect()
+      const { cell, end, wait } = flight
+      const { box } = cell
       const { el } = card(fan, before.side, face, box.width, cell)
-      const angle = parseFloat(wrap.style.getPropertyValue('--angle'))
-      const wait = 28 + Math.abs(angle) * 4
-      const end = pose(midX(final), midY(final), angle, target.offsetWidth / box.width)
       fx(el, [
         { ...pose(midX(box), midY(box), 0, 1), easing: 'ease-in-out' },
         { ...end, offset: .96 }, { ...end, opacity: 0 },
@@ -171,6 +167,7 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
     }
     const color = side === 'corp' ? '#ffb879' : '#73f5d7'
     if (pile.el) moves.push(boardFlash(pile.el, { color, style: 'halo', ms: 263, delay: arrival, peak: .24 }))
+    if (!layer.isConnected) table.append(layer)
     const label = pileCaption(layer, pile, discardName(side) + ' +' + group.length)
     label.style.setProperty('--light', color)
     fx(label, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .76 }, { opacity: 0 }],

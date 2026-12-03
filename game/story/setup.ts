@@ -1,6 +1,8 @@
 import type { MissionId, MissionSetup } from '../types.ts'
 import type { Deck } from '../catalog.ts'
 
+export const receiptRoute = ['hq', 'archives'] as const
+
 export const goal = {
   terms: 3,
   license: 2,

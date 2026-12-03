@@ -1,7 +1,8 @@
 import { duration } from '../animationSpeed.ts'
 import type { RunCreditCue } from './changeSummary.ts'
 import { creditTrack, type CreditFlight } from './creditTrail.ts'
-import { boardFlash, clearFlight, midX, midY } from './motionElements.ts'
+import { boardFlash, midX, midY } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import './runCreditMotion.css'
 
 type Anchor = { el: Element; box: DOMRect }

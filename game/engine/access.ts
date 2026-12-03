@@ -221,10 +221,10 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
   }
   const d = g.abilitiesOf(p)
   const sources: Piece[] = []
-  const grip = g.mod('stealGrip', p, undefined, sources)
+  const grip = g.mod('stealGrip', p, undefined, card => sources.push(card))
   const printed = d.stealFee?.(g, p) ?? 0
   const fees = printed ? [p] : []
-  const fee = printed + g.mod('stealCost', p, undefined, fees)
+  const fee = printed + g.mod('stealCost', p, undefined, card => fees.push(card))
   if (grip) notes.push(gripHint(g, 'steal', grip, sources))
   const extraFees = fees.filter(t => t !== p)
   if (extraFees.length) notes.push(extraFees.map(title).join(', ') + ' · +' + (fee - printed) + '₡ to steal.')
@@ -250,7 +250,7 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
 function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: string[]) {
   const r = g.run
   const sources: Piece[] = []
-  const grip = g.mod('trashGrip', p, undefined, sources)
+  const grip = g.mod('trashGrip', p, undefined, card => sources.push(card))
   const prohibited = !!g.mod('cannotTrash', p)
   const canTrash = p.zone !== 'discard' && grip <= g.runner.hand.length && !prohibited
   if (p.zone !== 'discard' && p.card.trash != null) {
@@ -259,7 +259,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
   }
   if (canTrash && p.card.trash != null) {
     const fees: Piece[] = []
-    const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, fees))
+    const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, card => fees.push(card)))
     const change = cost - p.card.trash
     if (change) {
       const discounts = fees.map(title)

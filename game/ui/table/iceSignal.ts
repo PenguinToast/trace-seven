@@ -2,7 +2,8 @@ import type { SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
 import { tether } from './runTether.ts'
-import { clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { clearOnInteraction } from './motionLifecycle.ts'
 
 function wash(row: Element, delay: number, moves: Animation[]) {
   moves.push(row.querySelector('.subSheen')!.animate([

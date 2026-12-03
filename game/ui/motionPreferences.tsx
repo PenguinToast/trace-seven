@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { stopBoardAnimations } from './animationSpeed.ts'
+import { stopBoardAnimations } from './table/motionLifecycle.ts'
 import { useStored } from './storage.ts'
 
 const systemMotion = () => matchMedia('(prefers-reduced-motion: reduce)')

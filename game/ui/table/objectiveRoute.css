@@ -1,0 +1,59 @@
+.objectiveRoute {
+  display: inline-flex;
+  align-items: center;
+  font: 1.03rem/1 cond;
+  color: white;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.routeStep {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.routeStep:first-child { margin-left: .45em; flex: none; }
+.routeLink {
+  transform-origin: left;
+  flex: 0 1 1.45em;
+  width: 1.45em;
+  min-width: .36em;
+  height: 2px;
+  background: #3b5364;
+}
+.routeLink::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.routeStep[data-step=later] .routeLink::before { transform: scaleX(0); }
+.routeStep[data-step=done] .routeLink::before { background: var(--mint); }
+.routeStop {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 3.12em;
+  padding: .26em .72em;
+  font-size: .93em;
+  text-align: center;
+  color: #bed0df;
+  background: #24394a;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.routeStep[data-step=current] .routeStop { color: #271c0c; background: var(--gold); }
+.routeStep[data-step=done] .routeStop { color: var(--mint); background: #194645; }
+.routeStop svg { position: absolute; left: .12em; top: 50%; translate: 0 -50%; font-size: .83em; }
+.routeStep[data-step=done] .routeStop span { position: relative; left: .39em; }
+.objectiveBody .objectiveRoute { margin-block: .3em; }
+.raidStatus:has(.objectiveRoute) {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+}
+@container (max-width: 248px) {
+  .raidStatus .objectiveRoute { font-size: clamp(12px, 6.9cqi, 16px); }
+  .raidStatus .routeStop { min-width: 2.94em; padding-inline: .68em; }
+  .raidStatus .routeLink { width: 1.2em; flex-basis: 1.2em; }
+}

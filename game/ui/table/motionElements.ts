@@ -1,7 +1,6 @@
 import { originalArt, type Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Face, Side } from '../../types.ts'
-import { boardPanning } from './focus.ts'
 import { faceArt } from './presentation.ts'
 
 export const svgNS = 'http://www.w3.org/2000/svg'
@@ -62,39 +61,6 @@ export function boardFlash(target: Element, { color, style = 'wash', ms, delay =
   return move
 }
 
-// A new decision can shrink the mat or scroll a guided target into view.
-// Wait for that scroll, but handle early input just as during flight.
-export function afterBoardScroll(target: HTMLElement | HTMLElement[], start: () => (() => void) | undefined) {
-  const still = () => document.documentElement.classList.contains('still')
-  if (still()) return
-  const elements = Array.isArray(target) ? target : [target]
-  for (const el of elements) el.dataset.preparing = ''
-  let clear: (() => void) | undefined
-  const preparing = new AbortController()
-  const stop = () => {
-    preparing.abort()
-    cancelAnimationFrame(frame)
-    for (const el of elements) delete el.dataset.preparing
-    clear?.()
-  }
-  for (const name of ['pointerdown', 'keydown'])
-    window.addEventListener(name, stop, { capture: true, signal: preparing.signal })
-  function settled() {
-    if (boardPanning()) {
-      frame = requestAnimationFrame(settled)
-      return
-    }
-    frame = requestAnimationFrame(() => {
-      if (boardPanning()) return settled()
-      preparing.abort()
-      for (const el of elements) delete el.dataset.preparing
-      if (!still() && elements.every(el => el.isConnected)) clear = start()
-    })
-  }
-  let frame = requestAnimationFrame(settled)
-  return stop
-}
-
 // On small boards either end can be in a scrolled-away part of the
 // rig, server or decision panel. Never draw a line to a different card.
 export function visibleBox(el: Element | null | undefined, box = el?.getBoundingClientRect()) {
@@ -139,36 +105,4 @@ export function previousFace(owner: Side, old?: Face, cardArt: Artwork = origina
   }
   const sleeve = document.querySelector(`[data-motion-backs] [data-side="${owner}"]`)!
   return sleeve.cloneNode(true) as HTMLElement
-}
-
-// Staggered flights may have several destinations with different durations.
-export function clearFlight(layer: Element | Element[], moves: Animation[], ...anchors: Element[]) {
-  for (const move of moves) move.id = 'boardMotion'
-  const end = (a: Animation) => a.effect!.getComputedTiming().endTime!
-  const last = moves.reduce((a, b) => end(a) > end(b) ? a : b)
-  return clearOnInteraction(last, () => {
-    for (const move of moves) move.cancel()
-    if (Array.isArray(layer)) layer.forEach(node => node.remove())
-    else layer.remove()
-  }, ...anchors)
-}
-
-// Screen coordinates expire as soon as the layout or decision changes.
-export function clearOnInteraction(last: Animation, remove: () => void, ...anchors: Element[]) {
-  const listeners = new AbortController()
-  const clear = () => {
-    if (listeners.signal.aborted) return
-    listeners.abort()
-    remove()
-  }
-  last.oncancel = last.onfinish = clear
-  // A result can scroll the inert mat underneath it. For a flight
-  // only the landing anchor still depends on scrolling.
-  window.addEventListener('scroll', event => {
-    const el = event.target
-    if (!anchors.length || !(el instanceof Element) || anchors.some(anchor => el.contains(anchor))) clear()
-  }, { signal: listeners.signal, capture: true })
-  for (const name of ['resize', 'pointerdown', 'keydown'])
-    window.addEventListener(name, clear, { signal: listeners.signal, capture: true })
-  return clear
 }

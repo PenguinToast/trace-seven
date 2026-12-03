@@ -64,7 +64,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   let memory: BoardChange['memory']
   for (const change of targets) {
     const { side, target, server, uid, hosted, swept } = change
-    if (swept) continue
+    if (swept || change.handLimit) continue
     if (target === 'turn' || target === 'clicks') continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (target === 'memory') {
@@ -78,7 +78,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
     else if (target === 'run') add(mat, '.divider > small')
-    else if (target === 'mission') add(mat, '.objectiveTrack')
+    else if (target === 'mission') add(mat, '.objectiveTrack:not(:has(.objectiveRoute))')
     else if (target !== 'card' && target !== 'server') {
       add(seat[side], local[target], target === 'removed' ? '#d0b1ff' : undefined)
       if (side === 'corp' && (target === 'hand' || target === 'deck' || target === 'discard'))
@@ -105,6 +105,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // readouts. Check the whole batch before adding any animation layers.
   const visible = [...elements].filter(([el]) => el.checkVisibility?.() !== false)
   function track(el: Element, pulse: Animation) {
+    pulse.id ||= 'boardFeedback'
     active.set(el, pulse)
     pulse.onfinish = pulse.oncancel = () => {
       if (active.get(el) === pulse) active.delete(el)

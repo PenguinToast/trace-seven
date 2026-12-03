@@ -3,7 +3,8 @@ import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
-import { afterBoardScroll, boardFlash, cancelCardFlip, clearFlight, flightTile, midX, midY } from './motionElements.ts'
+import { boardFlash, cancelCardFlip, flightTile, midX, midY } from './motionElements.ts'
+import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import './serverFlights.css'
 
 type Props = { row: RefObject<HTMLElement | null>; view: View }
@@ -95,7 +96,7 @@ function animateFlight(row: HTMLElement, { kind, origins }: Flight) {
   }
   const mat = row.closest('.arena')!
   const left = row.scrollLeft, top = mat.scrollTop + row.scrollTop
-  return afterBoardScroll(pieces.map(p => p.wrap), () => {
+  return prepareFlight(pieces.map(p => p.wrap), () => {
     const arena = mat.getBoundingClientRect()
     const visible = (p: Point) => p.x >= arena.left && p.x < arena.right && p.y >= arena.top && p.y < arena.bottom
     // Keep the player's last visible positions when a choice closes. If

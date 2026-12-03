@@ -1,5 +1,6 @@
 import { duration } from '../animationSpeed.ts'
-import { boardFlash, clearOnInteraction } from './motionElements.ts'
+import { boardFlash } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 
 // Each rail runs from the edge of the mat to the caption. Keeping the
 // lights on the rails lets the caption grow, e.g. for a start-of-turn choice.
@@ -41,9 +42,5 @@ export function showShift(ownTurn: boolean, refreshed?: number) {
   const last = boardFlash(portrait ? avatar : seat.querySelector('.introSeat, .ident h3') ?? seat,
     { color: 'var(--c)', style: portrait ? 'portrait' : 'wash', ms: 292, delay: 100, peak: .17 })
   moves.push(last)
-  for (const move of moves) move.id = 'boardMotion'
-  return clearOnInteraction(last, () => {
-    moves.forEach(move => move.cancel())
-    lights.forEach(light => light.remove())
-  }, mat)
+  return clearFlight(lights, moves, mat)
 }

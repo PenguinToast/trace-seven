@@ -1,7 +1,8 @@
 import { cards } from '../../catalog.ts'
 import type { InstallEvent } from '../../types.ts'
-import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, boardFlash, cancelCardFlip, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { cardFlight } from './cardFlight.ts'
+import { boardFlash, cancelCardFlip, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { pileDestination } from './pileAnchor.ts'
 import './installMotion.css'
 
@@ -24,7 +25,7 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
   // The install replaces the ordinary new-card flip. The button and
   // its actions remain live even while the illustration is in transit.
   cancelCardFlip(art)
-  return afterBoardScroll(card, () => {
+  return prepareFlight(card, () => {
     const end = visibleBox(flightTile(card))
     if (!end || art.parentElement !== card) return
     const table = card.closest('.table')!
@@ -42,15 +43,8 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   const x = start?.x ?? tx, y = start?.y ?? ty
   const size = start?.width ? Math.min(2.2, start.width / width) : .45
   const bend = -Math.min(60, Math.abs(tx - x) * .24)
-  const moves: Animation[] = []
-  const layer = document.createElement('div')
-  layer.className = 'installFlight ' + (build ? '' : 'installSlide ') + event.side
-  layer.setAttribute('aria-hidden', 'true')
-  card.closest('.table')!.append(layer)
-
-  function fx(el: Element, frames: Keyframe[], ms: number, delay = 0, easing = 'ease-out') {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), easing, fill: 'backwards' }))
-  }
+  const name = 'installFlight ' + (build ? '' : 'installSlide ') + event.side
+  const { layer, moves, fx } = cardFlight(name, { fill: 'backwards', easing: 'ease-out' })
   function tile() {
     // Clone exactly what is on this viewer's mat, including the Corp
     // back. Never look up the art of an unrevealed installation.
@@ -109,17 +103,17 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   }
   // Include controls that a later snapshot mounts while the art is
   // travelling. The landing button itself always accepts input.
+  card.closest('.table')!.append(layer)
   card.dataset.installing = ''
   const arrival = moves.at(-1)!
   arrival.onfinish = () => { delete card.dataset.installing }
   const color = event.side === 'corp' ? '#ffb879' : '#73f5d7'
-  moves.push(boardFlash(card, { color, style: 'rim', ms: 230, delay: landing - 36, peak: .24, easing: 'ease-out' }))
-  for (const a of moves) a.id = 'boardMotion'
-  return clearOnInteraction(moves.at(-1)!, () => {
+  const glow = boardFlash(card, { color, style: 'rim', ms: 230, delay: landing - 36, peak: .24, easing: 'ease-out' })
+  moves.push(glow)
+  return trackFlight(moves, () => {
     arrival.onfinish = null
     delete card.dataset.installing
     layer.remove()
     wire?.remove()
-    for (const move of moves) move.cancel()
-  }, card)
+  }, [card], glow)
 }

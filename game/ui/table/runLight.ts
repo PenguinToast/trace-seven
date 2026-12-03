@@ -1,6 +1,7 @@
 import { duration } from '../animationSpeed.ts'
 import { settledCenter } from './glide.ts'
-import { boardSource, clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
+import { boardSource, svgNS, visibleBox } from './motionElements.ts'
+import { trackFlight } from './motionLifecycle.ts'
 import { runRoute } from './runRoute.ts'
 
 export function runnerBox(table: Element) {
@@ -46,7 +47,7 @@ export function runStop(site: HTMLElement, fromTop: boolean, iceAhead: number, r
   return { frame, x: frame.left, y: at + dy, current, settled, roots }
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback' | 'runIntercept' | 'runBridge', parent: Element = document.body) {
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback' | 'runIntercept' | 'runBridge' | 'objectiveHandoff', parent: Element = document.body) {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)
@@ -56,6 +57,7 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
   // can lose the whole drawing. Group the strokes so the glow follows
   // their actual bounds, including either side of the rail.
   const table = parent.closest('.table')
+  if (!table) svg.classList.add('runOverlay')
   const strokes = table ? svg.appendChild(document.createElementNS(svgNS, 'g')) : svg
 
   function path(d: string, width: number, bright = false) {
@@ -102,14 +104,12 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
   }
 
   function finish(cleanup?: () => void) {
-    for (const move of moves) move.id = 'boardMotion'
     // A rail-mounted light scrolls with its server as the board follows
     // play. Only viewport overlays go stale when a row or panel scrolls.
-    return clearOnInteraction(moves.at(-1)!, () => {
-      moves.forEach(move => move.cancel())
+    return trackFlight(moves, () => {
       svg.remove()
       cleanup?.()
-    }, ...(table ? [table] : []))
+    }, table ? [table] : [])
   }
   return { svg, moves, path, ring, streak, finish }
 }

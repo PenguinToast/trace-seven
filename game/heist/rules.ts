@@ -10,7 +10,7 @@ import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { freightCredits, localLift } from './routes.ts'
 import { systems } from './systems.ts'
-import { deadline, pushBy, raceRaid, raidGoal } from './timing.ts'
+import { breachRoutes, deadline, pushBy, raceRaid, raidGoal } from './timing.ts'
 import { leadFor, offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
@@ -254,8 +254,8 @@ export class HeistRules {
     if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : [theftTarget(this.site?.contract)]
     if (this.progress >= raidGoal(this.job)) return []
     if (this.job === 'switchyard') return [...this.missingCentrals(), ...(this.archivesHit ? [] : ['archives'])]
-    if (this.job === 'skyhook') return [this.progress === 1 ? 'hq' : 'rd']
-    if (this.job === 'sluice') return this.progress ? ['archives'] : g.servers.map(s => s.id).filter(id => !central(id))
+    const next = breachRoutes[this.job]?.[this.progress]
+    if (next) return next === 'remote' ? g.servers.map(s => s.id).filter(id => !central(id)) : [next]
     if (this.job === 'exchange') return ['hq', 'rd']
     if (this.job === 'vault') return g.servers.map(s => s.id).filter(id => !central(id) && id !== this.firstBreach)
     if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
@@ -265,7 +265,7 @@ export class HeistRules {
       return g.servers.filter(s => s.id === 'hq' || s.id === 'rd' || s.root.length ||
         (s.id === 'archives' && g.corp.discard.some(p => !p.faceup || p.card.type === 'agenda'))).map(s => s.id)
     }
-    return [this.progress === 0 ? 'archives' : 'hq']
+    return []
   }
   accessed(server: string) {
     if (this.job === 'exchange' && (server === 'hq' || server === 'rd') && this.progress < raidGoal(this.job))
@@ -302,8 +302,9 @@ export class HeistRules {
       this.progress = this.scouted!.size + Number(this.archivesHit)
       return
     }
-    if (this.job === 'sluice') {
-      if (this.progress === 0 ? !central(server) : this.progress === 1 && server === 'archives') this.progress++
+    // Compare with the actual breach, even if access emptied the remote.
+    if (breachRoutes[this.job]?.[this.progress] === 'remote') {
+      if (!central(server)) this.progress++
       return
     }
     // A steal or trash can remove the remote during access. Credit the

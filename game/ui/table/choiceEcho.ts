@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { duration } from '../animationSpeed.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { ChoiceLink } from './choiceLinks.ts'
-import { afterBoardScroll, hostedSelector, midX, svgNS, visibleBox } from './motionElements.ts'
+import { hostedSelector, midX, svgNS, visibleBox } from './motionElements.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 
 function linkedEnd(target: EventTarget | null) {
   if (!(target instanceof Element) || target.closest('dialog')) return

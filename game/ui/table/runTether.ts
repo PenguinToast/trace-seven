@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { duration } from '../animationSpeed.ts'
-import { clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import './runTether.css'
 
 // Meet the facing edges. Both seats see the light travel from tool to ice.
@@ -49,11 +50,7 @@ export function useRunTether(source: string | undefined, ice: string | undefined
       card.closest('.table')!.append(svg)
       const moves: Animation[] = []
       tether(svg, moves, start, end, 230)
-      moves.forEach(a => { a.id = 'boardMotion' })
-      clear = clearOnInteraction(moves.at(-1)!, () => {
-        moves.forEach(a => a.cancel())
-        svg.remove()
-      })
+      clear = clearFlight(svg, moves)
     }
     const arrival = new MutationObserver(show)
     const frame = requestAnimationFrame(show)

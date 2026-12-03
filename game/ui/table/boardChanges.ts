@@ -5,7 +5,7 @@ import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
+import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
@@ -18,6 +18,7 @@ export type RootPower = { from: Face; viewer: Side }
 export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
+export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string } }
 export type BoardChange = {
   side: Side
   target: Target
@@ -45,6 +46,7 @@ export type BoardChange = {
   suppression?: 'off' | 'on'
   clicks?: ClickMotion
   memory?: MemoryMotion
+  handLimit?: HandLimitMotion
   purge?: VirusRemoval[]
   swept?: boolean
   advanceFrom?: Advancement['source']
@@ -467,7 +469,41 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
     }
   }
-  return { toHand, toDeck, boosted }
+  return { toHand, toDeck, boosted, events }
+}
+
+function handLimitFeedback(previous: View, current: View, side: Side, events: BoardEvent[]): BoardChange {
+  const { handSize: from, handSizeSources: before } = previous[side]
+  const { handSize: to, handSizeSources: after } = current[side]
+  // A counter can grow on an existing card, or a modifier can disappear
+  // entirely. Match the copy, not its title or the timing of a nearby play.
+  const effects = new Map<string, { id: string; uid: string; amount: number }>()
+  for (const m of before ?? []) effects.set(m.uid, { ...m, amount: -m.amount })
+  for (const m of after ?? []) effects.set(m.uid, { ...m, amount: m.amount + (effects.get(m.uid)?.amount ?? 0) })
+  const changes = [...effects.values()].filter(m => m.amount)
+  const damage: DamageHit[] = []
+  if (side === 'runner') for (const e of events) if (e.kind === 'damage' && e.type === 'core') damage.push(e)
+  const core = damage.reduce((sum, hit) => sum + hit.amount, 0)
+  const handLimit: HandLimitMotion = { from, to }
+  const causes: string[] = []
+  // Old or skipped frames can be missing causes. Only send a trail when
+  // a single public source explains the entire change.
+  if (changes.reduce((sum, m) => sum + m.amount, -core) === to - from) {
+    const combined = changes.length + Number(!!core) > 1
+    for (const { id, uid, amount } of changes) {
+      const card = cards[id]
+      const name = card.type === 'identity' ? identityName(card.title) : card.title
+      causes.push(name + (combined ? ' ' + signed(amount) : ''))
+      if (!combined) handLimit.source = { id, uid }
+    }
+    if (core) {
+      causes.push('Core damage' + (combined ? ' ' + signed(-core) : ''))
+      if (!combined && damage.length === 1 && damage[0].source)
+        handLimit.source = { id: damage[0].source, uid: damage[0].sourceUid }
+    }
+  }
+  const cause = causes.length ? ' · ' + causes.join(' · ') : ''
+  return { side, target: 'hand', handLimit, label: 'Hand limit ' + to + cause, compactLabel: 'Limit ' + to + cause }
 }
 
 function clickFeedback(previous: View, current: View, side: Side, nextTurn: boolean): BoardChange | undefined {
@@ -509,7 +545,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
-  const { toHand, toDeck, boosted } = resolvedChanges(previous, current, changes, now)
+  const { toHand, toDeck, boosted, events } = resolvedChanges(previous, current, changes, now)
   cardChanges(previous, current, changes, now, boosted)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
@@ -524,7 +560,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     const deck = after.deck - before.deck
     if (hand) pulse('hand', hand > toHand[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
     if (deck) pulse('deck', deck > toDeck[side] ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
-    if (before.handSize !== after.handSize) pulse('hand', 'Hand limit ' + after.handSize)
+    if (before.handSize !== after.handSize) changes.push(handLimitFeedback(previous, current, side, events))
     let points = after.points - before.points
     const scores = changes.filter(c => c.side === side && c.target === 'score' && c.label)
     // A card's value on entry can differ from the net change after

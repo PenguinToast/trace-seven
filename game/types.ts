@@ -79,6 +79,8 @@ export type Player = {
   goal: number
   clicks: number
   handSize: number
+  // Public modifiers only. Core damage has its own resolution event.
+  handSizeSources?: { id: string; uid: string; amount: number }[]
   memory?: number
   maxMemory?: number
   tags?: number

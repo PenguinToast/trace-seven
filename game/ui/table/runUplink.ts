@@ -1,6 +1,7 @@
 import type { RunStart, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, prepareFlight } from './motionLifecycle.ts'
 import { runCard, runLight, runnerBox, serverFrame } from './runLight.ts'
 import { animateDetour } from './runDetour.ts'
 
@@ -29,7 +30,8 @@ export function animateRunStep(viewer: Side, start?: RunStart, bypassed?: string
   const rail = document.querySelector<HTMLElement>('.site.invasion .runTracer')
   if (!rail) return
   const site = rail.parentElement!
-  return afterBoardScroll(bypassed ? rail : site, () => {
+  const schedule = bypassed ? prepareFlight : afterBoardScroll
+  return schedule(rail, () => {
     if (!start) return bypassed ? animateDetour(rail, bypassed) : undefined
     const table = site.closest('.table')
     const target = rail.querySelector<HTMLElement>(bypassed ? 'b:has(+ [data-current])' : '[data-current]')

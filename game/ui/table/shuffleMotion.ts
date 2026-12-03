@@ -1,18 +1,16 @@
 import type { ShuffleEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, boardFlash, clearFlight, previousFace } from './motionElements.ts'
+import { cardFlight, pose, type CardFlight } from './cardFlight.ts'
+import { boardFlash, previousFace } from './motionElements.ts'
+import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './shuffleMotion.css'
 
-const pose = (x: number, y: number, angle: number, scale: number, opacity = 1) => ({
-  transform: `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${scale})`, opacity,
-})
-
 // Keep the two halves in alternating paint order. Only the incoming half
 // leaves the source. A search or a private origin cuts the deck in place.
-function riffle(layer: HTMLElement, moves: Animation[], table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[]) {
+function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, event: ShuffleEvent, transfers: ZoneMove[]) {
   const { side, from, count } = event
   const delay = transfers.some(e => e.destination === 'deck') ? 360 : 0
   const deck = pileDestination(table, side, mat, 'deck')
@@ -63,10 +61,7 @@ function riffle(layer: HTMLElement, moves: Animation[], table: Element, mat: DOM
         { ...fan, offset: .73 }, { ...square, offset: .89 }, settle,
       ]
     }
-    moves.push(back.animate(frames, {
-      duration: duration(span - wait), delay: duration(delay + wait), fill: 'both',
-      easing: incoming && half < 0 ? 'linear' : 'ease-in-out',
-    }))
+    fx(back, frames, span - wait, delay + wait, incoming && half < 0 ? 'linear' : 'ease-in-out')
   }
   const arrival = delay + span - 98
   if (deck.el) moves.push(boardFlash(deck.el, { color: '#a6e8ff', style: 'halo', ms: 295, delay: arrival, peak: .3 }))
@@ -84,15 +79,12 @@ export function animateShuffle(events: ShuffleEvent[], transfers: ZoneMove[]) {
   const arena = table.querySelector<HTMLElement>('.arena')!
   return afterBoardScroll(arena, () => {
     const mat = arena.getBoundingClientRect()
-    const layer = document.createElement('div')
-    layer.className = 'riffle'
-    layer.setAttribute('aria-hidden', 'true')
-    table.append(layer)
-    const moves: Animation[] = []
+    const flight = cardFlight('riffle')
+    table.append(flight.layer)
     // One shuffle per deck even when a replay advances several steps.
     for (const event of new Map(events.map(e => [e.side, e])).values()) {
-      riffle(layer, moves, table, mat, event, transfers.filter(e => e.side === event.side))
+      riffle(flight, table, mat, event, transfers.filter(e => e.side === event.side))
     }
-    return clearFlight(layer, moves)
+    return clearFlight(flight.layer, flight.moves)
   })
 }

@@ -18,6 +18,7 @@ export type Piece = {
   installed: number
   marks: Record<string, number>
 }
+export type ModifierObserver = (source: Piece, amount: number) => void
 export type PlayerState = {
   identity: Piece
   hand: Piece[]
@@ -364,7 +365,7 @@ export interface Game {
   finish(side: Side, condition: WinCondition, detail?: string): never
   memory(): number
   maxMemory(): number
-  handSize(side: Side): number
+  handSize(side: Side, contribute?: ModifierObserver): number
   destinations(p: Piece): { id: string; label: string }[]
   runFee(server: string): number
   mod(key: string, target?: Piece, side?: Side): number

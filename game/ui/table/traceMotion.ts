@@ -1,6 +1,7 @@
 import type { TraceBid } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 import { runLight, runnerBox } from './runLight.ts'
 
 function source(table: Element, uid: string) {

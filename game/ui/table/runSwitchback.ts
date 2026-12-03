@@ -1,6 +1,7 @@
 import type { RunRedirect, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, svgNS, visibleBox } from './motionElements.ts'
+import { svgNS, visibleBox } from './motionElements.ts'
+import { prepareFlight } from './motionLifecycle.ts'
 import { runLight, runStop } from './runLight.ts'
 
 export const switchbackTime = 361
@@ -12,7 +13,7 @@ export function animateSwitchback(redirect: RunRedirect, viewer: Side, reached: 
   const target = site(redirect.server)
   if (!target) return
   const marker = target.querySelector<HTMLElement>('.runMarker')
-  return afterBoardScroll(marker ?? target, () => {
+  return prepareFlight(marker ?? target, () => {
     if (!target.offsetParent) return
     const corp = viewer === 'corp'
     const end = runStop(target, corp, redirect.iceAhead, reached)

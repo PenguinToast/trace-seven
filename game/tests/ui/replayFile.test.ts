@@ -26,6 +26,7 @@ const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
 test('Direct Access disables both identities from server selection through the final shuffle choice in either replay', async () => {
   const g = fixture(true)
+  const corp = identity(g, 'haas_bioroid_precision_design')
   g.active = 'runner'
   const event = add(g, 'direct_access')
   live(g, 'palisade', 'hq')
@@ -52,6 +53,9 @@ test('Direct Access disables both identities from server selection through the f
     const changes = views.slice(1).map((v, i) => summarizeChanges(views[i], v).targets
       .flatMap(t => t.suppression ?? []))
     assert.deepEqual(changes, [['off', 'off'], [], [], ['on', 'on']])
+    const source = { uid: corp.uid, id: corp.id }
+    const limits = views.slice(1).flatMap((v, i) => summarizeChanges(views[i], v).targets.flatMap(t => t.handLimit ?? []))
+    assert.deepEqual(limits, [{ from: 6, to: 5, source }, { from: 5, to: 6, source }])
   }
 })
 

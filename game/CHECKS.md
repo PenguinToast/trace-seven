@@ -1,5 +1,20 @@
 # Trace Seven · Beta test results
 
+## Route, Ratchet and board motion · December 3, 2026
+
+- **Route** · Checked both Skyhook handoffs in live play, forward replay, a seek, reduced motion and immediate input. Also checked Warehouse, Sluice and the campaign’s HQ to Archives sequence. The visit labels keep their positions as checkmarks appear. A gone or ambiguous source leaves the new marker at its destination.
+- **Ratchet** · Checked both seats, including Dr. Vientiane Keeling, T400 Memory Diamond, Superconducting Hub, Hypoxia and Running Hot. Marrow’s +3 and core damage’s −1 explain a single +2 change. Older recordings can lack the public source and still show the correct limit. Compact seats keep the count in place and shorten the temporary label.
+- **Rendering** · Replayed 23 movement transitions, 24 event and operation transitions, and eight damage transitions in desktop Chromium and phone-sized WebKit. Checked early input, natural finishes, hidden hands and the fallback when the grip is offscreen. Measured the first five frames separately from full-match costs.
+- **Layout** · In desktop Chromium, a ten-card discard went from 18 layout passes to 8 over the first five frames. Redrawing the Corp hand went from 15 to 10, the Runner hand from 16 to 11 and both hands together from 18 to 14.
+- **Full match** · Repeated the same 89-step Hard Anarch vs. Hard Jinteki match (seed `power-2`) at 390 × 844, 3× pixel density and 4× CPU slowdown in Chromium with full motion. Both runs ended 8–2 for the Runner with identical decisions. Main-thread work fell from 30.94 s to 29.92 s and dropped frames from 705 to 621. Paint events rose from 19,937 to 20,308 and raster tasks from 24,746 to 25,117. This single pair of emulated runs gives no direct measure of battery life.
+- **Checks** · Type checking, production build and all 1,765 tests passed. Browser walkthroughs resolved the choices at 1440 × 900, 390 × 844 and 568 × 320.
+
+### Adding a board effect
+
+Read public view changes and events before deciding what to show. Use [run motion](ui/table/runMotion.ts) to coordinate the run marker, outcome and alternate breach. Take measurements before adding overlays. [Card flights](ui/table/cardFlight.ts) share timing, landing geometry and transforms. [Effect trails](ui/table/effectTrail.ts) can start at a played card, a scoring agenda or an installed copy.
+
+[Motion lifecycle](ui/table/motionLifecycle.ts) handles input, scrolling and cancellation. Use `afterBoardScroll` for a stable anchor and `prepareFlight` when CSS also needs to hide an incoming copy until launch. Return the stop function from `clearFlight` for temporary layers or `trackFlight` for special teardown. Pass the anchors whose scrolling would invalidate the path. A replay waits for `boardMotion`, while `boardFeedback` flashes can finish in parallel. Both stop on a seek or a switch to reduced motion.
+
 ## Mute and Bridge · December 3, 2026
 
 - **Abilities** · Checked Direct Access from server selection through the final shuffle decision, Light the Fire! on a hidden root, and Klevetnik after its ice leaves play. Reinstalling the resource clears its old link. Hush keeps printed subroutines. Checked source details on hover and in the touch inspector.

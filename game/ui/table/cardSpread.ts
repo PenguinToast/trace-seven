@@ -1,5 +1,21 @@
 import { midX } from './motionElements.ts'
 
+// Draws and reveals share their backdrop and title margins, even when
+// they choose different limits for the number and size of the cards.
+export function spreadShade(layer: HTMLElement, mat: DOMRect, layout: ReturnType<typeof spreadLayout>) {
+  const { cell, caption, font, span, top, height } = layout
+  layer.style.setProperty('--caption-width', cell + 'px')
+  layer.style.setProperty('--caption-height', caption + 'px')
+  layer.style.setProperty('--caption-font', font + 'px')
+  const shade = document.createElement('i')
+  shade.className = 'spreadShade'
+  Object.assign(shade.style, {
+    left: midX(mat) - span / 2 + 'px', top: top + 'px', width: span + 'px', height: height + 'px',
+  })
+  layer.prepend(shade)
+  return shade
+}
+
 // Only spread into more rows if the extra height buys larger cards.
 // Reserve title space separately so the flight rotates about the card.
 export function spreadLayout(mat: DOMRect, n: number, center: number, limit = 162, maxRows = 2) {

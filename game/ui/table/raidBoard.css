@@ -134,7 +134,7 @@
 }
 .overlay .milestone:has(+ .raidReceipt) { font-size: clamp(1.65rem, 6vw, 2.5rem); text-wrap: balance; }
 .raidClue.gripWarning { color: #ffa499; border-color: #ffa49988; }
-.raidTargetLine { font: .98rem/1.17 cond; color: #ffdc87; }
+.raidTargetLine { grid-column: 1/-1; font: .98rem/1.17 cond; color: #ffdc87; }
 .raidTargetLine[data-claimed] { color: var(--mint); }
 .raidTargetLine[data-scored] { color: #ffa499; }
 @media (min-width: 1081px) and (min-height: 850px) and (orientation: landscape) {
@@ -159,6 +159,14 @@
 @media (max-height: 420px) and (orientation: landscape) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .53); }
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
+  /* Keep the route in reach above the scrolled mat. More detailed
+     scouting reports can still scroll inside the player panel. */
+  .tablePage .table .players:not([data-expanded]):has(.objectiveRoute) {
+    max-height: clamp(calc(var(--mat-height) * .53), 181px, calc(var(--mat-height) * .68));
+    .objectiveTrack { margin-top: 1px; padding-block: 2px; }
+    .raidHead { font: 14px/1.05 cond; }
+    .objectiveBody .objectiveRoute { margin-block: 0; }
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) :is(.raidClue > svg, .raidChips [data-used] span svg, .raidReceipt .raidEffect > svg) {

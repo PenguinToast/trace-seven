@@ -1,7 +1,8 @@
 import { duration } from '../animationSpeed.ts'
 
 export type Glide = { move: Animation; x: number; y: number; zoom: number; zoomY: number }
-const glides = new WeakMap<Element, Glide>()
+// Pointerdown only needs the pieces still moving, even on a crowded mat.
+const glides = new Map<Element, Glide>()
 
 function remaining({ move }: Glide) {
   return 1 - (move.effect?.getComputedTiming().progress ?? 1)
@@ -27,6 +28,7 @@ export function glide(
   el: HTMLElement, previous: Glide | undefined, x: number, y = 0,
   ms = duration(155), zoom = 1, zoomY = zoom, easing = 'cubic-bezier(.2,.72,.3,1)',
 ): Glide | undefined {
+  if (previous && glides.get(el) !== previous) previous = undefined
   if (!x && !y && zoom === 1 && zoomY === 1) return previous
   if (previous) {
     const left = remaining(previous)
@@ -47,6 +49,9 @@ export function glide(
   move.id = 'boardMotion'
   const motion = { move, x, y, zoom, zoomY }
   glides.set(el, motion)
+  move.onfinish = move.oncancel = () => {
+    if (glides.get(el) === motion) glides.delete(el)
+  }
   return motion
 }
 
@@ -71,11 +76,9 @@ export function holdGlides() {
     const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow)')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
-    held = row.getAnimations({ subtree: true }).filter(a => {
-      const target = a.effect instanceof KeyframeEffect && a.effect.target
-      return target && glides.get(target)?.move === a && a.playState === 'running'
-    })
-    for (const move of held) {
+    for (const [target, { move }] of glides) {
+      if (!row.contains(target) || move.playState !== 'running') continue
+      held.push(move)
       const time = move.currentTime
       move.pause()
       // Do not advance another compositor frame before pausing.

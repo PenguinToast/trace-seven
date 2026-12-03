@@ -8,7 +8,8 @@ import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
-import { afterBoardScroll, boardFlash, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardFlash, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
 import './accessCard.css'
@@ -54,7 +55,6 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     beam = document.createElementNS(svgNS, 'svg')
     beam.classList.add('accessBeam')
     beam.setAttribute('aria-hidden', 'true')
-    table.append(beam)
     const gutter = Math.max(4, target.left - 24)
     const x = midX(origin), y = midY(origin)
     // Leave the server row before turning toward the panel so the beam
@@ -93,11 +93,8 @@ function scan(card: Element, uid: string | undefined, from: string | undefined, 
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
     { opacity: .72, offset: .72 }, { opacity: 0, translate: target.width + 'px' },
   ], { ...timing, delay: duration(origin ? delay + 98 : 0) }))
-  for (const move of moves) move.id = 'boardMotion'
-  return clearOnInteraction(moves.at(-1)!, () => {
-    beam?.remove()
-    for (const move of moves) move.cancel()
-  })
+  if (beam) table.append(beam)
+  return clearFlight(beam ?? [], moves)
 }
 
 // Track the actual access independently of panel remounts or selected
@@ -127,7 +124,7 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
       (access.from && document.querySelector<HTMLElement>('.table[data-playback]:not([data-seek]) [data-site="' + CSS.escape(access.from) + '"] .sitename'))
       : document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
-    if (card) return afterBoardScroll(card, () => scan(card, view.focus?.uid, access.from, direct, bridge))
+    if (card) return prepareFlight(card, () => scan(card, view.focus?.uid, access.from, direct, bridge))
   }, [access?.at, timeline, shown, notice, target])
   return access
 }

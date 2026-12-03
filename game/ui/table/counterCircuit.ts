@@ -3,7 +3,8 @@ import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
-import { boardSource, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardSource, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
@@ -86,8 +87,7 @@ function advanceTrail(circuit: Circuit, source: Source) {
     table.append(svg)
     const moves: Animation[] = []
     trace(svg, moves, path, 0, 207)
-    for (const move of moves) move.id = 'boardMotion'
-    circuit.stopTrail = clearOnInteraction(moves.at(-1)!, () => remove(svg))
+    circuit.stopTrail = clearFlight(svg, moves)
     edges(layer, 'advancement', 136, right ? 'right' : 'left')
   })
   circuit.stopTrail = () => cancelAnimationFrame(frame)
