@@ -211,7 +211,7 @@ button.raidNextRunner {
 .masterMarks { display: flex; flex-wrap: wrap; gap: 14px; margin: 24px 0 12px; font: 1rem cond; color: #c5d9e4; }
 .masterMarks b { display: block; color: #ffdc87; font: 1.42rem cond; }
 
-.raidInvite, .raidWatch, .raidContact, .raidNewContact {
+.raidInvite, .raidWatch, .raidNewContact {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font: 1rem/1.25 cond; color: #ccdde6;
 }
@@ -224,8 +224,6 @@ button.raidNextRunner {
 .raidWatch svg { flex: none; color: #ffdc87; }
 .raidWatch b { color: #ffdc87; }
 .raidWatch[data-triggered] b { color: var(--mint); }
-.raidContact { grid-column: 1 / -1; padding-bottom: 8px; }
-.raidContact > span:first-child { color: var(--mint); }
 .raidNewContact { padding: 10px 12px; margin: 8px 0; border-left: 2px solid var(--mint); background: #0f3038; }
 .raidNewContact b { color: var(--mint); }
 

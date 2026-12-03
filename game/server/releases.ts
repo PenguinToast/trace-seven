@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'follow-the-cards'
+const notesId = 'follow-the-loot'
 const notes: ReleaseNotes = {
-  title: 'Follow the cards',
+  title: 'Follow the loot',
   changes: [
+    'Browse all eight kits in Safehouse → Collection → Loot. Preview each kit and its contact, or choose Show route to find a missing card on your next map.',
     'Watch cards travel between piles, slip back into your hand or shuffle into the deck. Hidden cards stay facedown.',
     'Follow the run arrow around bypassed ice. Watch ice go dark when derezzed and turn upright on its way back to HQ.',
     'See which cards you lost to damage, where a tag came from and which cards lost virus counters in a purge.',

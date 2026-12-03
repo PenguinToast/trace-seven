@@ -1,6 +1,6 @@
 .collectionTabs button { gap: 3px; }
 .kitTabs.collectionTabs { grid-template-columns: 1fr 1.25fr 1.14fr .68fr; }
-dialog.wide[open]:has(.cardGallery), dialog.wide[open]:has(.artReward) {
+dialog.wide[open]:has(.cardGallery, .artReward, .lootGallery) {
   width: min(94vw, 912px);
   padding: clamp(14px, 2vw, 24px);
   background:
@@ -8,7 +8,7 @@ dialog.wide[open]:has(.cardGallery), dialog.wide[open]:has(.artReward) {
     linear-gradient(125deg, #091923, #0a1721);
   container-type: inline-size;
 }
-.collectionTabs:has(+ .cardGallery) { margin: 0 40px 20px 0; }
+.collectionTabs:has(+ .cardGallery, + .lootGallery) { margin: 0 40px 20px 0; }
 .cardGallery {
   display: grid;
   grid-template-columns: 34% 1fr;
@@ -109,7 +109,7 @@ html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24
 }
 @media (min-height: 521px) {
   @container (max-width: 506px) {
-    .collectionTabs:has(+ .cardGallery) { margin-right: 32px; margin-bottom: 12px; }
+    .collectionTabs:has(+ .cardGallery, + .lootGallery) { margin-right: 32px; margin-bottom: 12px; }
     .cardGallery { grid-template-columns: 45% 1fr; gap: 8px 10px; align-items: start; }
     .printStage { gap: 8px; align-self: center; }
     .printStage .printCard { max-width: clamp(110px, calc(33dvh - 74px), 100%); }
@@ -143,8 +143,8 @@ html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24
   }
 }
 @media (max-height: 520px), (vertical-viewport-segments: 2) {
-  dialog.wide[open]:has(.cardGallery), dialog.wide[open]:has(.artReward) { padding: 10px 14px; }
-  .collectionTabs:has(+ .cardGallery) { margin-bottom: 8px; }
+  dialog.wide[open]:has(.cardGallery, .artReward, .lootGallery) { padding: 10px 14px; }
+  .collectionTabs:has(+ .cardGallery, + .lootGallery) { margin-bottom: 8px; }
   .collectionTabs button, .printSelector header .bare, .printSwitch button, .printForms button { min-height: 32px; padding-block: 3px; }
   .printSelector header { min-height: 26px; margin: 0 0 4px; }
   .printSelector header .bare { min-height: 26px; }
