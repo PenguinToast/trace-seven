@@ -170,6 +170,12 @@ export class Payments {
   private emptied = new Set<Piece>()
   private playCost?: Occurrence[]
 
+  recoveryState() {
+    // These sets are queues. Their insertion order determines the next
+    // batch of effects, unlike sets used only for membership.
+    return { ...this, events: [...this.events], emptied: [...this.emptied] }
+  }
+
   note(event: PendingEvent) {
     this.events.add(event)
   }

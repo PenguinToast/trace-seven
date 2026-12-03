@@ -8,9 +8,9 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 
 | Layer | Contents | Used for |
 | --- | --- | --- |
-| PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, rules fingerprint and sharing votes | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility and a private pending menu | Display and verification at the opening and after each accepted input |
-| `steps.key`, `decisions` | Wire key, semantic input, selected targets and timing route where applicable, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
+| PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID and sharing votes | Finding a match, authorizing access and setting up recovery |
+| `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu and the engine state digest | Display and verification at the opening and after each accepted input |
+| `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
 | Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisions, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
@@ -21,24 +21,20 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 The live match stores the seat and earliest eligible parent for an instant rewind. Each decision either extends that seat’s window, starts a new one for the other seat or closes it when information is revealed. The server checks the selected parent against the active branch. Reversing an opponent’s response by agreement or seeing them undo it cannot reopen your earlier window. The multiplayer notice contains only the initiating side, number of decisions, restored turn and branch. Neither the window nor the notice is part of an exported replay.
 
-[Recovery](server/recording.ts) reconstructs the coroutine from the deal and recorded choices or a verified live checkpoint. A changed [rules fingerprint](version.ts) requires checking every board along the active path and the pending menu. Divergence blocks continuation. The displayed board is insufficient to reconstruct queued effects, private variables and random state. Matching projected states also cannot prove all future rules behavior is identical.
+## Resuming a live match
 
-## Proposed change to live recovery
+[Recovery](server/recording.ts) replays [semantic inputs and timing decisions](engine/replay.ts) from the original deal or a verified checkpoint. That rebuilds the suspended rules program. An exported replay only needs the recorded views.
 
-Leave playback on the recorded views. The viewer can apply the player's current card art to a visible face without changing the recording. Resuming a match poses a different question. Can today's engine reproduce the decisions already made and safely accept the next input?
+Schema 3 stores a private, versioned SHA-256 digest with each new board. The next move copies the original parent digest into its private input record. This lets the server verify the whole active branch after a [build change](version.ts) while loading only the final board and any older positions without a digest. A same-build restart verifies the final position. Every published button at the head must still map to exactly one legal action, even if the order changed.
 
-Two experiments with the starter decks and seed `compat-01` show why comparing filtered views is unreliable. Both used an opening recorded under a different fingerprint.
+A build change requests verification. The first incompatible revision blocks continuation and leaves the recording intact. After a successful check, play continues under the current rules. Future effects can still differ from the previous release. A rewind can land on a step written before schema 3. Those steps keep their original view and menu checks, even when the match has since changed versions. Recovery never creates missing digests from the new engine.
 
-| Change to the older game | Result with schema 2 | Desired result |
-| --- | --- | --- |
-| Add a purely visual `animationCue` to the Corp view | Recovery rejects the save because the field is absent from the display exclusion list. | Resume normally. |
-| Call `random(1, false)` once after the deal | The views and menus match. Recovery succeeds, then the same Corp mulligan produces a different hand. | Detect the changed random cursor before accepting another move. |
+### Adding rule state
 
-Keep replaying [semantic choices and timing decisions](engine/replay.ts) from the original deal. The suspended generator can hold work that a board snapshot cannot restore. For new steps, have the engine produce a versioned, server-private digest at each decision. Give it an explicit input type covering ordered zones and hidden cards, counters and flags, pending effects, run and scenario state, decision owner and timing, and the random and card ID cursors. Use stable IDs for references, preserve meaningful order and sort unordered collections. Keep rendering, logs, cosmetics and spectator settings out of this type. Keep the separate pending-menu check so a button already sent to a player still selects the same action.
-
-Use a build identifier to decide when to recheck the whole branch. The current hand-maintained list includes presentation code and misses inputs such as the puzzle definitions used by `deal`. A conservative check on a new server build is acceptable if it compares small digests without inflating the recorded views. Keep the release ordering guard during rolling deployments. A successful check means the history agrees and play can continue under the current rules. It cannot guarantee that every future card will behave as it did in the earlier release.
-
-Start by writing the digest alongside the existing private step input and comparing both methods on a small collection of saved matches. Include a mid-run response, a random access, a Heist reward, a pending payment and a rewind across a release. Keep the existing verifier for steps written before the new field, including older ancestors reached by rewind. Never manufacture evidence for those steps by replaying them on today's engine. On divergence, preserve the recording and report the first incompatible revision without exposing private data. No digest or seed belongs in a replay download.
+- Keep mutable data that must survive a prompt on the [match](engine/match.ts) or a component it owns. The [digest](engine/recovery.ts) includes enumerable data fields by default, including TypeScript-private fields. New counters, hidden zones and nested rule fields need no registration. Keep optional, inactive state undefined when it has no effect.
+- Stored choices recreate executable code. A closure, generator local or JavaScript private slot cannot be inspected reliably. If two identical boards can resolve differently after the same next input, make the distinguishing value part of engine state. For example, the [sealed Corp bid](engine/cards/shared/events.ts) stays private through the Runner response and both payments.
+- Keep presentation data in projections. Mixed objects such as prompts separate captions from commitments at their source. TypeScript checks new structured decision fields. Card definitions use their stable IDs. Key order is canonical, deck and payment order matter, and a reference to a past installation stays distinct from a live one.
+- [Engine regression tests](tests/engine/recovery.test.ts) include a fixed recording from the first digest format. Investigate a failure before changing the expected bytes. If the representation must change, version the digest and retain a verifier for older records that should resume. [Database tests](tests/server/concurrentMatches.test.ts) exercise a presentation-only change, a shifted random cursor, a mixed-format rewind and the privacy of exported replays.
 
 ## Retention
 
@@ -65,7 +61,7 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 **Match history → Import replay** opens a file locally with the same board, sounds, controls and log. The recording stays in memory while open. It is never uploaded, added to account history or executed as engine inputs. Flip a Both recording to see the table from the opposite seat. A one-seat file cannot reveal the other seat’s private view. Files are editable and cannot prove a match result.
 
 - `formatVersion: 1` identifies the snapshot and caption layout independently of the game rules. Gzip and plain JSON use the same version.
-- `version` remains the rules fingerprint and recovery schema at the match head. A different fingerprint does not prevent playback.
+- `version` identifies the recovery schema and build at the match head. A different build does not prevent playback.
 - [The file reader](ui/table/importReplay.ts) accepts older exports without `formatVersion` when they match the original layout. It checks the uncompressed size and board structure before playback. Unsupported format versions, missing catalog cards and invalid board positions are rejected. Re-exporting an imported file produces validated JSON and omits unknown fields. For a future breaking change, increment the format version, add a reader that maps previous versions to the new display model, and keep a round-trip test for the previous layout.
 
 ## Compression
@@ -88,7 +84,7 @@ If an operation paid out five credits in the recording and now pays four, the re
 
 Keep canonical card IDs stable across renames, errata and format rotation. Removing an ID entirely is a separate compatibility risk. Some [change summaries](ui/table/changeSummary.ts) and [animations](ui/table/installMotion.ts) assume a lookup succeeds. Before removing IDs, support a generic unavailable-card display and skip effects that require the missing metadata. Preserve recorded captions, outcomes and privacy. A hidden card must still appear hidden.
 
-The match-level version combines recovery schema 2 and a rules fingerprint. It can change after a compatible move or rewind. Earlier snapshots remain intact. When changing required fields in the recorded views, adapt old records on read and test playback against a prior recording.
+The match-level version combines recovery schema 3 and a build ID. It can change after a compatible move or rewind. Earlier snapshots remain intact. When changing required fields in the recorded views, adapt old records on read and test playback against a prior recording.
 
 Identity feedback is optional. Source IDs on resource receipts and install events identify a public ability. A silent `recover` event names the source and destination seat without including a card name or a hand handle. The player's `identityAbility` descriptor supplies costs and once-per-turn status for the owner’s live controls. Older recordings lacking these fields still play with their existing receipts. The viewer does not infer a missing source from the prose, and recovery checks continue to compare balances, cards and legal moves.
 

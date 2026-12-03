@@ -49,6 +49,7 @@ test('Different secret Corp bids produce identical Runner and public views until
     spend('corp', amount)
     assert.equal(g.frame().reversible, true)
     const sealed = [g.project('runner'), g.project('spectator')]
+    const digest = g.recoveryDigest()
     assert.equal(sealed[0].psiBid?.id, adrian.id)
     spend('runner', 0)
     assert.equal(g.frame().reversible, false)
@@ -58,9 +59,11 @@ test('Different secret Corp bids produce identical Runner and public views until
       assert.equal(result.runner, 0)
       assert.equal(result.effect, amount ? sealed[0].psiBid!.differ : sealed[0].psiBid!.match)
     }
-    return sealed
+    return { sealed, digest }
   }
-  assert.deepEqual(bid(0), bid(2))
+  const zero = bid(0), two = bid(2)
+  assert.deepEqual(zero.sealed, two.sealed)
+  assert.notEqual(zero.digest, two.digest)
 })
 
 test('A mulligan records a fresh hand without disclosing either set of handles to the opponent', () => {

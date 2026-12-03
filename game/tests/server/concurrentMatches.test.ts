@@ -6,7 +6,7 @@ import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Seat } from '../../server/model.ts'
-import { decode, encode } from '../../server/recording.ts'
+import { deal, decode, encode, restoreGame } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -151,4 +151,107 @@ test('an older release cannot downgrade a newer match whose history it could rep
   const runner = (await older.head(resumed)).frame.runner.actions.find(a => a.kind === 'keep')!.key
   await older.write(() => older.move(resumed, 'runner', runner))
   assert.equal((await newer.get('matches', match.id)).rulesRelease, 5)
+})
+
+test('a new visual cue on a saved board survives a build change without affecting play or leaking recovery data', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const first = matchStore(db)
+  const m = await first.write(() => first.create(seats(), 'Fresh art', { seed: 'compat-01' }))
+  const { frame, menu, digest } = decode((await db.query('SELECT * FROM steps WHERE id=$1', [m.id])).rows[0])
+  assert.ok(digest)
+  Object.assign(frame.corp, { animationCue: 'dealComplete' })
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, encode(frame, menu!, digest)])
+  m.version = 'earlier-engine'
+  await first.save(m)
+
+  const next = matchStore(db)
+  const play = (side: Side, key: string) => next.write(async () => {
+    const game = await next.get('matches', m.id)
+    await next.move(game, side, key)
+    return game
+  })
+  const resumed = await play('corp', frame.corp.actions.find(a => a.kind === 'keep')!.key)
+  assert.equal((await next.head(resumed)).frame.corp.decision, 'runner')
+  assert.notEqual(resumed.version, m.version)
+  const ended = await play('runner', 'concede')
+  const replay = await next.replay(ended, 'corp', 'corp')
+  assert.equal(Reflect.get(replay.views[0], 'animationCue'), 'dealComplete')
+  assert.ok(!JSON.stringify(replay).includes(digest))
+  assert.doesNotMatch(JSON.stringify(replay), /"(parentDigest|digest|menu|input)":/)
+})
+
+test('identical opening boards with different random cursors cannot accept a mulligan after recovery', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const first = matchStore(db)
+  const m = await first.write(() => first.create(seats(), 'Different shuffle', { seed: 'compat-01' }))
+  const old = deal(m), current = deal(m)
+  old.random(1, false)
+  assert.deepEqual(old.frame(), current.frame())
+  assert.deepEqual(old.menu(), current.menu())
+  const recorded = encode(old.frame(), old.menu(), old.recoveryDigest())
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, recorded])
+  const key = old.project('corp').actions.find(a => a.kind === 'mulligan')!.key
+  // Reproduce the consequence of letting the same button through.
+  old.apply('corp', key)
+  current.apply('corp', key)
+  assert.notDeepEqual(old.corp.hand.map(p => p.id), current.corp.hand.map(p => p.id))
+
+  for (const build of [m.version, 'earlier-engine']) {
+    m.version = build
+    await first.save(m)
+    const next = matchStore(db)
+    await assert.rejects(next.write(async () => {
+      await next.move(await next.get('matches', m.id), 'corp', key)
+    }), /revision 0/)
+    assert.equal((await next.get('matches', m.id)).head, 0)
+    const { rows } = await db.query('SELECT frame FROM steps WHERE id=$1', [m.id])
+    assert.equal(rows.length, 1)
+    assert.deepEqual(rows[0].frame, recorded)
+  }
+})
+
+test('upgrading a mixed branch checks legacy ancestors and detects the first divergent digest without loading newer views', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const writer = matchStore(db)
+  const m = await writer.write(() => writer.create(seats(), 'Mixed saves', { seed: 'legacy-opening' }))
+  const opening = decode((await db.query('SELECT * FROM steps WHERE id=$1', [m.id])).rows[0])
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, encode(opening.frame, opening.menu!)])
+  m.version = 'schema-2'
+  await writer.save(m)
+  const next = matchStore(db)
+  const play = async () => next.write(async () => {
+    await next.move(await next.get('matches', m.id), 'corp', 'hold')
+  })
+  await play()
+  await play()
+  await next.write(async () => {
+    await next.requestRewind(await next.get('matches', m.id), 'corp', 0)
+  })
+  await play()
+  await play()
+  const game = await next.get('matches', m.id)
+  game.version = 'later-build'
+  const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND octet_length(frame)>0 ORDER BY rev', [m.id])
+  const [first, middle, last] = rows
+  assert.equal(rows.length, 3)
+  assert.equal(middle.parent, 0)
+  assert.equal(JSON.parse(middle.key).parentDigest, undefined)
+  assert.equal(JSON.parse(last.key).parentDigest, decode(middle).digest)
+  const loaded: number[] = []
+  const restore = () => restoreGame(game, rows, async revisions => {
+    loaded.push(...revisions)
+    return new Map(revisions.map(rev => [rev, rows.find(row => row.rev === rev)]))
+  })
+  await restore()
+  assert.deepEqual(loaded, [0, last.rev])
+  const previous = last.key
+  last.key = JSON.stringify({ ...JSON.parse(previous), parentDigest: decode(last).digest })
+  await assert.rejects(restore(), new RegExp('revision ' + middle.rev + '\\b'))
+  last.key = previous
+  opening.frame.corp.corp.credits++
+  first.frame = encode(opening.frame, opening.menu!)
+  await assert.rejects(restore(), /revision 0/)
 })

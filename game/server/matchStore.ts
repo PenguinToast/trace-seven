@@ -100,7 +100,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
-  const heads = new WeakMap<Match, Head>()
+  const heads = new WeakMap<Match, Head & { digest?: string }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -123,11 +123,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
     }
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
-    await append(m, f, game.menu(), side, move)
+    await append(m, f, game.menu(), game.recoveryDigest(), side, move)
     cache(m, game)
     return f
   }
-  async function append(m: Match, f: Frame, menu: string[], side?: Side, move?: Move) {
+  async function append(m: Match, f: Frame, menu: string[], digest?: string, side?: Side, move?: Move) {
     const parent = m.head
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
@@ -140,9 +140,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       parent,
       side || null,
       move ? JSON.stringify(move) : null,
-      encode(f, menu),
+      encode(f, menu, digest),
     ])
-    heads.set(m, { rev: m.head, parent, side, frame: f })
+    heads.set(m, { rev: m.head, parent, side, frame: f, digest })
     await save(m)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
@@ -159,7 +159,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       omni: frame.omni && end(frame.omni) }
     summarize(m, finished.runner)
     m.revision++
-    await append(m, finished, [], 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
+    await append(m, finished, [], undefined, 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
     release(m.id)
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
@@ -169,7 +169,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (cached?.rev === m.head) return cached
     const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
-    const current = { rev, parent, side, frame: decode(rows[0]).frame }
+    const { frame, digest } = decode(rows[0])
+    const current = { rev, parent, side, frame, digest }
     heads.set(m, current)
     return current
   }
@@ -368,7 +369,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       check(canRewindFree(m, s, prev.parent), 'Undo locked')
       await rewind(m, prev.parent, s)
     } else {
-      const v = (await head(m)).frame[s]
+      const parent = await head(m)
+      const v = parent.frame[s]
       check(
         key === 'concede' ||
           (key === 'cancel-order' && !!v.reaction?.queued?.length) ||
@@ -444,7 +446,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         checkpoint(m),
         m.head,
       ])
-      const frame = await add(m, game, s, { key, input })
+      // Copy only evidence made when the parent was played. An older
+      // position reached by rewind must keep its original verification.
+      const frame = await add(m, game, s, { key, input, parentDigest: parent.digest })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
     }
   }

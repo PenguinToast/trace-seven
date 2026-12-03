@@ -114,18 +114,25 @@ export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>
     return yield* g.choose(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
       focus, 'psiBid', { psiBid })
   }
-  const corp = yield* spend(C)
-  const runner = yield* spend(R)
-  // Payment can pause for a credit source before the result is logged.
-  g.disclose()
-  yield* g.fund(C, corp)
-  yield* g.fund(R, runner)
-  const outcome = corp === runner ? 'match' : 'differ'
-  g.report(
-    { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: stakes[outcome] },
-    p.card.title + ' · Psi bids ' + outcome + ' · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner),
-  )
-  return corp !== runner
+  // A bid can outlive several prompts, including manual payments. Keep
+  // the sealed answers on the private game until both costs resolve.
+  const previous = g.sealedBids
+  g.sealedBids = { corp: yield* spend(C) }
+  try {
+    g.sealedBids.runner = yield* spend(R)
+    const { corp, runner } = g.sealedBids
+    g.disclose()
+    yield* g.fund(C, corp)
+    yield* g.fund(R, runner)
+    const outcome = corp === runner ? 'match' : 'differ'
+    g.report(
+      { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: stakes[outcome] },
+      p.card.title + ' · Psi bids ' + outcome + ' · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner),
+    )
+    return corp !== runner
+  } finally {
+    g.sealedBids = previous
+  }
 }
 
 type PickCopy = Pick<PickDetails, 'hint' | 'verb' | 'declineLabel'> & { prompt?: string }

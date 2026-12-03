@@ -338,6 +338,7 @@ export type Definition = {
 export interface Game {
   corp: PlayerState
   runner: PlayerState
+  sealedBids?: { corp: number; runner?: number }
   active: Side
   turn: number
   serial: number

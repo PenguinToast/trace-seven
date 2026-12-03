@@ -2,6 +2,7 @@ import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
 import type { Policy, Stop } from './timing.ts'
 import { sourcePiece } from './api.ts'
+import { semanticIds } from './choices.ts'
 import { def } from './pieces.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
@@ -57,6 +58,6 @@ function smartStop(game: Game, side: Side, option: Option, window: Stop) {
 export function responseKey(g: Game, side: Side, options: Option[]) {
   const useful = options.filter((a) => smartStop(g, side, a, 'response'))
   return useful.length
-    ? g.serial + '/' + side + '/' + useful.map((a) => a.card + '/' + a.label).join('|')
+    ? JSON.stringify([g.serial, semanticIds({ side, phase: 'response', options: useful }).sort()])
     : ''
 }

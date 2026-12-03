@@ -96,6 +96,11 @@ COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
+# Stamp the packaged server after the cacheable browser build. Integration
+# and production inherit the same manifest, even for unnumbered local images.
+RUN bun --no-env-file --no-install -e 'import { version } from "./version.ts"; \
+    const path = "public/manifest.json"; const manifest = await Bun.file(path).json(); \
+    await Bun.write(path, JSON.stringify({ ...manifest, version }, null, 2))'
 USER 1000:1000
 EXPOSE 4310
 CMD ["bun", "--no-env-file", "--no-install", "server.ts"]

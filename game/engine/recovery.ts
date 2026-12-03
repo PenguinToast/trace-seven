@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto'
+import { cards } from '../catalog.ts'
+import type { Decision, Run, Site, Subroutine } from './api.ts'
+import { TurnOrder } from './turnOrder.ts'
+
+// Most decision fields are instructions for drawing a prompt. Keep the
+// actual selections and costs, independent of their captions. New scalar
+// state travels automatically. New structured prompts need a decision here.
+export function pendingState(decision: Decision) {
+  const {
+    options, prompt, pickHint, pickSteps, priorAccess, pause, pickGroup, effectChoices,
+    focus, turnOrder, funding, traceBid, psiBid, pickProgress, ...state
+  } = decision
+  state satisfies Record<string, string | number | boolean | undefined>
+  const { reason, ...payment } = funding ?? {}
+  const { consequence, ...trace } = traceBid ?? {}
+  const { match, differ, ...psi } = psiBid ?? {}
+  // Validate the selected semantic input on replay and the complete
+  // published menu at the head. Unchosen historical options may change.
+  return { ...state, focus: focus?.uid, turnOrder, pickProgress, payment, trace, psi }
+}
+
+function instruction({ label, settled, ...rule }: Subroutine & { settled?: unknown }) {
+  return rule
+}
+
+function pendingEnd({ row, ...state }: NonNullable<Run['wouldEnd']>) { return state }
+
+export function runState(run: Run) {
+  const { publicSource, wouldEnd, subs, beforeSubs, gainedSubs, ...state } = run
+  return {
+    ...state,
+    wouldEnd: wouldEnd && pendingEnd(wouldEnd),
+    subs: subs.map(instruction),
+    beforeSubs: beforeSubs?.map(instruction),
+    gainedSubs: gainedSubs && Object.fromEntries(Object.entries(gainedSubs).map(([id, rows]) => [id, rows.map(instruction)])),
+  }
+}
+
+export function siteState({ label, ...site }: Site) { return site }
+
+// Only the digest crosses the storage boundary. Order object keys before
+// assigning references so a card, its host and marks shared with an active
+// effect have a deterministic identity. Equal but detached marks mean a
+// different installation. Callbacks come from the running rules. Only
+// their presence is data. Captured choices must live on the engine too.
+export function stateDigest(state: object) {
+  const refs = new Map<object, number>()
+  function encode(value: unknown): unknown {
+    if (value === undefined) return ['absent']
+    if (typeof value === 'function') return ['code']
+    if (typeof value === 'number' && !Number.isFinite(value)) return ['number', String(value)]
+    if (typeof value === 'symbol' || typeof value === 'bigint') throw Error('Unsupported recovery value')
+    if (value === null || typeof value !== 'object') return value
+    if ('id' in value && typeof value.id === 'string' && cards[value.id] === value) return ['print', value.id]
+    if (value instanceof TurnOrder) return ['order', ...value.queued]
+    const ref = refs.get(value)
+    if (ref !== undefined) return ['ref', ref]
+    refs.set(value, refs.size)
+    if (Array.isArray(value)) return ['list', ...value.map(encode)]
+    if (value instanceof Set) {
+      const items = [...value]
+      if (items.every(item => typeof item === 'string')) items.sort()
+      return ['set', ...items.map(encode)]
+    }
+    if (value instanceof Map) {
+      const keys = [...value.keys()]
+      if (!keys.every(k => typeof k === 'string')) throw Error('Unsupported recovery map key')
+      return ['map', ...keys.sort().map(k => [k, encode(value.get(k))])]
+    }
+    if (Object.prototype.toString.call(value) !== '[object Object]' || Object.getOwnPropertySymbols(value).length)
+      throw Error('Unsupported recovery object')
+    const data = value as Record<string, unknown>
+    const entries: unknown[] = ['record']
+    for (const key of Object.keys(data).sort()) {
+      if (data[key] !== undefined) entries.push(key, encode(data[key]))
+    }
+    return entries
+  }
+  return '1:' + createHash('sha256').update(JSON.stringify(encode(state))).digest('hex')
+}
