@@ -16,6 +16,7 @@ import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
+import { showClicks } from './clickMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
 import type { CounterMotion } from './counterCircuit.ts'
@@ -49,6 +50,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
   const pulses = useRef(new Map<Element, Animation>())
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
+  const clicks = useRef<(() => void)[]>([])
   const stopRelays = useRef<(() => void) | undefined>(undefined)
   const tape = replay?.tape
   // Commit receipts with the board. A vote or chat update at the same
@@ -70,6 +72,9 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     for (const pulse of pulses.current.values()) pulse.cancel()
     pulses.current.clear()
   }, [scope, tape])
+  useLayoutEffect(() => () => {
+    for (const stop of clicks.current.splice(0)) stop()
+  }, [scope, tape, view.active, view.turn, view.winner, view.runner.clicks, view.corp.clicks])
   useLayoutEffect(() => {
     const { advancing, targets, rows, cues, tags, view, tape } = frame
     // A silent priority pass can arrive while the credit trail is in flight.
@@ -80,9 +85,17 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     if (advancing) {
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current, cardArt)
+      if (!view.winner) for (const change of targets) {
+        if (!change.clicks) continue
+        const stop = showClicks(change.side, change.clicks)
+        if (stop) clicks.current.push(stop)
+      }
       if (!view.winner && (cues.length || rows.length))
         stopRelays.current = showEffectRelays(cues, rows, tags, view.cascades)
-      if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
+      if (targets.some(t => t.target === 'turn')) {
+        const refreshed = targets.find(t => t.side === view.active && t.clicks)?.clicks?.from
+        stopShift.current = showShift(view.active === view.side, refreshed)
+      }
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
     } else counters.clear()

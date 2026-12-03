@@ -18,8 +18,8 @@ const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', fun
 
 export const agendaCards: Record<string, Definition> = {
   luminal_transubstantiation: {
-    score: orderAs('fixed', function* (g) {
-      g.corp.clicks += 3
+    score: orderAs('fixed', function* (g, p) {
+      g.changeClicks('corp', 3, p)
       g.flags.noScore = 1
     }),
   },

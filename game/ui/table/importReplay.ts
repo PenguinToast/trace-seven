@@ -211,6 +211,7 @@ const view = shape({
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
+  clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
   failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),

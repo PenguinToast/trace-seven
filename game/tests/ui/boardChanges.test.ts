@@ -5,6 +5,25 @@ import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+test('Otto Campaign transfers only its final two clicks after the normal turn refresh', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const otto = live(g, 'otto_campaign')
+  otto.counters.credit = 2
+  start(g)
+  for (let i = 0; i < 4; i++) step(g, 'credit')
+  const before = g.frame()
+  step(g, 'end-turn')
+  for (const seat of ['corp', 'runner'] as const) {
+    const changes = boardChanges(before[seat], g.project(seat))
+    assert.ok(changes.some(c => c.target === 'turn'))
+    assert.deepEqual(changes.find(c => c.clicks)?.clicks, {
+      from: 3, to: 5,
+      effects: [{ side: 'corp', before: 3, amount: 2, source: { uid: otto.uid, id: otto.id } }],
+    })
+  }
+})
+
 test('Both seats see the same mark once per turn even if they miss the intervening Corp turn', () => {
   const g = fixture()
   g.active = 'runner'

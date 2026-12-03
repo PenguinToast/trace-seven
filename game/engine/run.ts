@@ -43,21 +43,24 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
 // recalculates both costs after the event or ability has been paid for.
 export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), fees?: Piece[]) {
   let total = 0, clicks = 0
+  let clickSource: Piece | null = null
   for (const p of sources) {
     const rule = def(p)
     const cost = rule.runCost?.(g, p, server) ?? 0
     if (cost) fees?.push(p)
     total += cost
-    clicks += rule.runClicks?.(g, p, server) ?? 0
+    const toll = rule.runClicks?.(g, p, server) ?? 0
+    if (toll) clickSource = clicks ? null : p
+    clicks += toll
   }
-  return { fee: Math.max(0, total), clicks }
+  return { fee: Math.max(0, total), clicks, clickSource }
 }
 export function* makeRun(g: Match, server: string, source?: Piece, props?: Partial<Run>): Flow {
   const site = g.servers.find((s) => s.id === server)
   if (!site) return
   if (!props?.flags?.freeRun) {
     const fees: Piece[] = []
-    const { fee: cost, clicks } = runCosts(g, server, undefined, fees)
+    const { fee: cost, clicks, clickSource } = runCosts(g, server, undefined, fees)
     if (cost || clicks) {
       const price = [cost && creditText(cost), clicks && (clicks === 1 ? '1 click' : clicks + ' clicks')]
         .filter(Boolean).join(' and ')
@@ -71,7 +74,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
       if (source && !(yield* g.yes('runner', 'Pay ' + price + ' to run ' + site.label + '?', source))) return
     }
     if (cost) yield* g.payFee(cost, fees, 'run')
-    g.runner.clicks -= clicks
+    if (clicks) g.changeClicks('runner', -clicks, clickSource)
   }
   const r = createRun(server, { source, position: site.ice.length, ...props })
   const previousRun = g.run

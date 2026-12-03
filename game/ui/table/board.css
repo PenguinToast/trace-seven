@@ -584,11 +584,6 @@ button[data-aimed] {
   text-shadow: 0 0 7px var(--flash-color);
 }
 .boardFlash[data-value]::before { content: attr(data-value); }
-.clickPips > .boardFlash {
-  display: flex;
-  flex-wrap: inherit;
-  align-items: inherit;
-}
 .boardFlash[data-light=wash] {
   background: color-mix(in srgb, currentColor 24%, transparent);
   box-shadow: 0 0 8px color-mix(in srgb, currentColor 32%, transparent);

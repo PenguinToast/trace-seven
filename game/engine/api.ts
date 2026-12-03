@@ -404,6 +404,7 @@ export interface Game {
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string): void
+  changeClicks(side: Side, amount: number, source?: Piece): void
   store(card: Piece, amount: number): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number

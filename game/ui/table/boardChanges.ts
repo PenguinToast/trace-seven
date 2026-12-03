@@ -5,7 +5,7 @@ import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
+import type { Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
@@ -14,6 +14,7 @@ type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
 export type RootRez = { from: Face; viewer: Side }
+export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type BoardChange = {
   side: Side
   target: Target
@@ -36,6 +37,7 @@ export type BoardChange = {
   revealed?: readonly string[]
   counters?: CounterDelta[]
   rootRez?: RootRez
+  clicks?: ClickMotion
   purge?: VirusRemoval[]
   swept?: boolean
   advanceFrom?: Advancement['source']
@@ -400,6 +402,40 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   return { toHand, toDeck }
 }
 
+function clickFeedback(previous: View, current: View, side: Side, nextTurn: boolean): BoardChange | undefined {
+  const from = previous[side].clicks, to = current[side].clicks
+  const steps = current.clickChanges?.filter(c => c.side === side)
+  // The refresh belongs to Shift. Start-of-turn effects such as Otto
+  // Campaign begin at the refreshed balance, including any modifiers.
+  if (nextTurn && current.active !== side) return
+  if (steps?.some(c => c.source)) {
+    const start = nextTurn ? steps[0].before : from
+    let count = start
+    const complete = steps.every(change => {
+      if (count !== change.before || !change.amount) return false
+      count += change.amount
+      return count >= 0
+    })
+    // A skipped decision can have the right net delta by coincidence.
+    // Show a card route only for a continuous history of this balance.
+    if (complete && count === to) {
+      const label = steps.map(c => signed(c.amount) + (Math.abs(c.amount) === 1 ? ' click' : ' clicks') +
+        (c.source ? ' · ' + cards[c.source.id].title : '')).join(' → ')
+      const compactLabel = steps.map(c => signed(c.amount)).join(' → ') + ' clicks'
+      return { side, target: 'clicks', clicks: { from: start, to, effects: steps }, label, compactLabel }
+    }
+  }
+  if (nextTurn) {
+    const usual = side === 'runner' ? 4 : 3
+    return { side, target: 'clicks', label: to === usual ? undefined : to + (to === 1 ? ' click left' : ' clicks left') }
+  }
+  if (from === to) return
+  const delta = to - from
+  const routine = delta === -1 && previous.phase === 'action' && previous.active === side
+  return { side, target: 'clicks', clicks: { from, to },
+    label: routine ? undefined : signed(delta) + (Math.abs(delta) === 1 ? ' click' : ' clicks') }
+}
+
 export function boardChanges(previous: View, current: View): BoardChange[] {
   if (previous === current || previous.side !== current.side ||
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
@@ -412,14 +448,8 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     const before = previous[side]
     const after = current[side]
     const pulse = (target: Target, label?: string) => changes.push({ side, target, label })
-    const clicks = after.clicks - before.clicks
-    if (nextTurn && current.active === side) {
-      const usual = side === 'runner' ? 4 : 3
-      pulse('clicks', after.clicks === usual ? undefined : after.clicks + (after.clicks === 1 ? ' click left' : ' clicks left'))
-    } else if (clicks) {
-      const routine = nextTurn || (clicks === -1 && previous.phase === 'action' && previous.active === side)
-      pulse('clicks', routine ? undefined : signed(clicks) + (Math.abs(clicks) === 1 ? ' click' : ' clicks'))
-    }
+    const clicks = clickFeedback(previous, current, side, nextTurn)
+    if (clicks) changes.push(clicks)
     // Card searches and older recordings can change counts without a receipt.
     // Report the net changes without guessing the card or its origin.
     const hand = after.hand.length - before.hand.length

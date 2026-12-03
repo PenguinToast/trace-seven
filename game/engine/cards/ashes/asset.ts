@@ -90,7 +90,7 @@ export const assetCards: Record<string, Definition> = {
   bass_ch1r180g4: {
     abilities: ability('Trash · gain 2 clicks', 1, function* (g, p) {
       yield* g.trash(p)
-      g.corp.clicks += 2
+      g.changeClicks('corp', 2, p)
     }),
   },
   cerebral_overwriter: {

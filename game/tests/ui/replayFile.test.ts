@@ -24,6 +24,34 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('A Running Hot replay separates the action cost from three new clicks, even for the Corp', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const event = add(g, 'running_hot')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', event)
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
+    const [a, b] = tape.views
+    const clicks = summarizeChanges(a, b).targets.find(t => t.clicks)
+    assert.deepEqual(clicks?.clicks, {
+      from: 4, to: 6, effects: [
+        { side: 'runner', before: 4, amount: -1 },
+        { side: 'runner', before: 3, amount: 3, source: { uid: event.uid, id: event.id } },
+      ],
+    })
+    assert.match(clicks!.label!, /Running Hot/)
+    // Old recordings and skipped decisions can still show the net
+    // balance change but cannot attribute it to that last event.
+    for (const after of [{ ...b, clickChanges: undefined }, { ...b, runner: { ...b.runner, clicks: 5 } }]) {
+      const fallback = summarizeChanges(a, after).targets.find(t => t.clicks)
+      assert.equal(fallback?.clicks?.to, after.runner.clicks)
+      assert.equal(fallback?.clicks?.effects, undefined)
+    }
+  }
+})
+
 test('Both replay seats keep the right copy’s temporary strength after Fully break passes the ice', async () => {
   const g = fixture(true)
   g.active = 'runner'

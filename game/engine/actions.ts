@@ -49,7 +49,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     options.push({
       ...o,
       exec: function* () {
-        pl.clicks -= cost
+        g.changeClicks(side, -cost)
         yield* o.exec!()
       },
     })

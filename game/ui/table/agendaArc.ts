@@ -7,6 +7,9 @@ import { arcTally } from './counterCircuit.ts'
 import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import './agendaArc.css'
 
+// The face starts edge-on. Effects leaving it use its revealed position.
+export const agendaOrigins = new WeakMap<Element, { x: number; y: number; delay: number }>()
+
 // The score tray is optional and may omit this particular copy. The score
 // button opens the whole pile. A match result has its own visible target.
 function destination(table: Element, award: Award) {
@@ -134,10 +137,11 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   ], 300, 450)
   moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480, peak: .23, easing: 'ease-out' }))
   const total = installed?.counters?.advancement
+  let hold = 0
   if (advance && total && prior && origin === prior) {
     // Briefly finish the counter at its old slot. The new score and
     // all controls are already live. The pause never scales past 164 ms.
-    const hold = Math.min(164, duration(108))
+    hold = Math.min(164, duration(108))
     for (const move of moves) {
       const effect = move.effect!
       effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + hold })
@@ -148,6 +152,7 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
     layer.append(tally)
     moves.unshift(tally.animate([{ opacity: 1 }, { opacity: 1, offset: .78 }, { opacity: 0 }], hold + 25))
   }
+  agendaOrigins.set(layer, { x: hx, y: hy, delay: 165 + hold / duration(1) })
   for (const move of moves) move.id = 'boardMotion'
   return clearOnInteraction(moves.at(-1)!, () => {
     layer.remove()

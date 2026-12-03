@@ -4,6 +4,38 @@ import {
   add, exercise, fixture, identity, idx, install, live, pass, run, standIn, start, step,
 } from '../rulings/corpRulingsHelpers.ts'
 
+test('Run taxes belong to the charging copy even when a different card started the run', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'cold_site_server', 'rd').counters.power = 2
+  const toll = live(g, 'cold_site_server', 'hq')
+  toll.counters.power = 2
+  const run = install(g, 'beatriz_friere_gonzalez')
+  start(g)
+  step(g, 'ability', run)
+  const source = ({ uid, id }: typeof run) => ({ uid, id })
+  const first = g.project('spectator')
+  assert.deepEqual(first.clickChanges, [{ side: 'runner', before: 4, amount: -2, source: source(run) }])
+  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
+  for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
+    const view = g.project(seat)
+    assert.equal(view.runner.clicks, 0)
+    assert.equal(view.runSource?.uid, run.uid)
+    assert.deepEqual(view.clickChanges, [{ side: 'runner', before: 2, amount: -2, source: source(toll) }])
+  }
+  assert.equal(first.clickChanges![0].source?.uid, run.uid)
+})
+
+test('Hidden cards cannot disclose a handle through a multi-click cost', () => {
+  const g = fixture(true)
+  const hidden = add(g, 'kakurenbo')
+  g.changeClicks('corp', -3, hidden)
+  assert.equal(g.project('runner').clickChanges, undefined)
+  g.move(hidden, 'deck')
+  g.move(hidden, 'other')
+  assert.equal(g.project('spectator').clickChanges, undefined)
+})
+
 test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   const g = fixture()
   const hedge = add(g, 'hedge_fund')

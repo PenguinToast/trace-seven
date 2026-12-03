@@ -54,7 +54,7 @@ export const assetCards: Record<string, Definition> = {
       g.gain(C, Math.min(2, p.counters.credit))
       if (g.store(p, -2) <= 0) {
         yield* g.trash(p)
-        g.corp.clicks += 2
+        g.changeClicks('corp', 2, p)
       }
     })),
   },

@@ -402,6 +402,9 @@ export type Advancement = {
   amount: number
   source?: 'pool' | { uid: string; id?: string }
 }
+// Ordered costs and gains for a decision with a multi-click card effect.
+// Unattributed entries include ordinary action costs paid in the same step.
+export type ClickChange = { side: Side; before: number; amount: number; source?: { uid: string; id: string } }
 // Only resolved, public consequences of an instruction. Pool balances
 // exclude temporary or hosted credits and other cards' trigger effects.
 export type CascadeEffect =
@@ -434,6 +437,7 @@ export type View = {
   choices?: PersistentChoice[]
   // Signed changes from this decision, with seat-visible causes only.
   resources?: ResourceChange[]
+  clickChanges?: ClickChange[]
   advancements?: Advancement[]
   cascades?: Cascade[]
   side: Side

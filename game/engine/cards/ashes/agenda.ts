@@ -184,7 +184,7 @@ export const agendaCards: Record<string, Definition> = {
               label: 'Forfeit False Lead',
               exec: function* () {
                 yield* forfeit(g, p)
-                if (g.runner.clicks >= 2) g.runner.clicks -= 2
+                if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)
               },
             },
           ]

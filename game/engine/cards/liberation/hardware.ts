@@ -181,7 +181,7 @@ export const hardwareCards: Record<string, Definition> = {
       }),
       encounter: optionalWhen(g => g.runner.clicks >= 2, function* (g, p) {
         if (yield* g.yes('runner', 'Spend 2 clicks to bypass ' + g.run!.ice!.card.title + '?', p)) {
-          g.runner.clicks -= 2
+          g.changeClicks('runner', -2, p)
           g.run!.flags.bypass = 1
         }
       }),

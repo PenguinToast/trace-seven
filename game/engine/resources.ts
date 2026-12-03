@@ -1,4 +1,4 @@
-import type { Advancement, ResourceChange, Side } from '../types.ts'
+import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
 import { publicCard, type Viewer } from './projection.ts'
 import { title } from './pieces.ts'
@@ -9,6 +9,7 @@ type CardName = { card: Piece; title: string; audience?: Seat; fallback: string;
 type Name = string | CardName
 type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
+type ClickEntry = ClickChange & { pending?: Piece }
 
 function disclosed(name: CardName, viewer: Viewer) {
   return viewer === 'omni' || !name.audience || name.audience === viewer
@@ -40,6 +41,7 @@ function publicIdentity(source?: CardName) {
 export class Resources {
   private entries: Entry[] = []
   private placements: (Advancement & { audience?: Seat })[] = []
+  private clicks: ClickEntry[] = []
   private current?: Name
   private audience: (p: Piece) => Seat | undefined
 
@@ -50,6 +52,26 @@ export class Resources {
   reset() {
     this.entries.length = 0
     this.placements.length = 0
+    this.clicks.length = 0
+  }
+
+  click(side: Side, before: number, amount: number, card: Piece | null) {
+    const change: ClickEntry = { side, before, amount }
+    if (card && Math.abs(amount) > 1) {
+      change.source = { uid: card.uid, id: card.id }
+      // A Double can pay before it leaves the hand. Never expose that
+      // card unless this very copy has become public by projection time.
+      if (!publicCard(card)) change.pending = card
+    }
+    this.clicks.push(change)
+  }
+
+  clickChanges(): ClickChange[] | undefined {
+    if (!this.clicks.some(c => c.source)) return
+    const changes = this.clicks.map(({ side, before, amount, source, pending }) =>
+      source && (!pending || (pending.uid === source.uid && publicCard(pending)))
+        ? { side, before, amount, source } : { side, before, amount })
+    return changes.some(c => c.source) ? changes : undefined
   }
 
   // Snapshot the source at placement. Moving it later can change its
