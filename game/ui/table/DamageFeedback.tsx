@@ -68,7 +68,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
   const lost = burst.flatMap(h => h.lost.map(loss => cards[loss.id].title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
-    <div className="hitLabel">
+    <div className="hitLabel" data-hit-source={last.source}>
       <span>{last.source ? cards[last.source].title : 'Runner hit'}</span>
       <strong>{amount} {last.type} damage{burst.length > 1 && ' · ' + burst.length + ' hits'}</strong>
     </div>

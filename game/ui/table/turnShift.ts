@@ -11,7 +11,7 @@ const sweep: Keyframe[] = [
   { transform: 'translateX(100%) scaleX(0)', opacity: 0 },
 ]
 
-export function showShift(ownTurn: boolean) {
+export function showShift(ownTurn: boolean, refreshed?: number) {
   if (document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   const title = mat?.querySelector('.divider .turnTitle')
@@ -33,7 +33,8 @@ export function showShift(ownTurn: boolean) {
   })
   play(title, [{ translate: ownTurn ? '0 5px' : '0 -5px', opacity: .7, easing: 'ease-out' }, {}], 208)
   moves.push(boardFlash(title.parentElement!, { color: 'var(--c)', ms: 316, delay: 75, peak: .25 }))
-  for (const pip of seat.querySelectorAll('.clickPips > svg[fill=currentColor]')) {
+  const full = seat.querySelectorAll('.clickSlot > svg[fill=currentColor]')
+  for (const pip of Array.from(full).slice(0, refreshed)) {
     // Both seat colors reach white at the peak without animating the SVG fill.
     play(pip, [{}, { scale: '1.09', filter: 'drop-shadow(0 0 6px currentColor) brightness(2.4)', offset: .26 }, {}], 245, 100)
   }

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Ripple and Transfer · December 3, 2026
+
+Checked 32 table scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 768 checks passed. Covered ordinary actions, purges, discounted and full-price Doubles, Triples, multiple copies, score effects, run taxes, damage and the extra clicks from Otto Campaign after the turn refresh.
+
+Spent clicks to pass Manegarm Skunkworks and immediately chose to leave it in the server. Checked rapid credit actions, silent steps, interruption, rewind, both replay perspectives, seeking, reduced motion and cleanup at normal speed. Verified that Running Hot shares its damage notice on phones and that a right-edge remote keeps the trail on the board. Engine and replay checks cover hidden sources, the charging copy, separate costs and gains, and playback without source records.
+
 ## Keyboard shortcuts · December 3, 2026
 
 Played both seats in Chromium at 1380×830, 390×844 and 568×320. Ran and installed at HQ, R&D, Archives and a numbered remote, installed in a new remote and aimed a run event. Verified that an unavailable R&D destination never draws a card. Checked hand review, board abilities, prompt choices, passing, jacking out and discard confirmation against the engine.

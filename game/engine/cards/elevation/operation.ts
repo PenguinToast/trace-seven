@@ -22,8 +22,8 @@ import {
 
 export const operationCards: Record<string, Definition> = {
   nanomanagement: {
-    play: function* (g) {
-      g.corp.clicks += 2
+    play: function* (g, p) {
+      g.changeClicks('corp', 2, p)
     },
   },
   top_down_solutions: {

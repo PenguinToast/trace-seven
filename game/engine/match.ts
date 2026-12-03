@@ -280,6 +280,11 @@ export class Match implements Game {
   gain(side: Side, n: number, source?: Piece | string) {
     gain(this, side, n, this.effectSide, source)
   }
+  changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null) {
+    if (!amount) return
+    this.resources.click(side, this[side].clicks, amount, source)
+    this[side].clicks += amount
+  }
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
   }
@@ -1106,7 +1111,7 @@ export class Match implements Game {
   }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    this[p.owner].clicks -= this.extraClicks(p)
+    this.changeClicks(p.owner, -this.extraClicks(p), p)
     yield* this.operation(p, this.playCost(p), removeAfter)
   }
   *operation(p: Piece, cost: number, removeAfter = false): Flow {
@@ -1143,7 +1148,7 @@ export class Match implements Game {
     yield* this.emit('play', p)
     if (sub(p, 'terminal') && p.owner === this.active && this.flags.actionPhase !== 0) {
       this.flags.terminal = 1
-      this[p.owner].clicks = 0
+      this.changeClicks(p.owner, -this[p.owner].clicks, p)
     }
   }
   private basics(side: Side) {
@@ -1866,12 +1871,14 @@ export class Match implements Game {
     const choices = choiceView(this, viewer)
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
+    const clickChanges = this.resources.clickChanges()
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project()
     return {
       side,
       ...(choices && { choices }),
       ...(resources ? { resources } : {}),
+      ...(clickChanges && { clickChanges }),
       ...(advancements ? { advancements } : {}),
       ...(cascades ? { cascades } : {}),
       ...(flatline ? { flatline } : {}),

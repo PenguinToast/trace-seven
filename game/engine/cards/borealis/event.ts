@@ -41,8 +41,8 @@ export const eventCards: Record<string, Definition> = {
   },
   running_hot: {
     payExtra: coreCost,
-    play: function* (g) {
-      g.runner.clicks += 3
+    play: function* (g, p) {
+      g.changeClicks('runner', 3, p)
     },
   },
   steelskin_scarring: {

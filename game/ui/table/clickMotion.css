@@ -1,0 +1,59 @@
+.clickSlot { display: inline-flex; position: relative; }
+.clickRipple, .clickRipple > i, .clickTransfer, .clickTransfer > * {
+  position: absolute;
+  pointer-events: none;
+}
+.clickRipple {
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.clickRipple > i, .clickTransfer > i {
+  width: 57%;
+  height: 57%;
+  rotate: 45deg;
+  background: #f4ffff;
+  box-shadow: 0 0 5px var(--c), 0 0 10px var(--c);
+  opacity: 0;
+}
+.clickRipple > i + i {
+  background: transparent;
+  border: 1px solid #f3ffff;
+  box-shadow: 0 0 4px var(--c), inset 0 0 3px var(--c);
+}
+.clickTransfer { position: fixed; inset: 0; overflow: hidden; z-index: 9; }
+.clickTransfer > i {
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  left: -5px;
+}
+.clickTransfer > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c);
+  background: #081d2df5;
+  border-bottom: 2px solid;
+  clip-path: var(--clip);
+  padding: 2px 8px 3px;
+  font: 21px/1.05 cond;
+  white-space: nowrap;
+  opacity: 0;
+}
+.clickTransfer b {
+  font: 16px cond;
+  color: #f0f8ff;
+  max-width: min(44vw, 190px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clickTransfer > span::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  rotate: 45deg;
+  margin-right: 2px;
+}
+.still :is(.clickRipple,.clickTransfer) { display: none; }

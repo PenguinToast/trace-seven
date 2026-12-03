@@ -27,12 +27,7 @@ export function boardFlash(target: Element, { color, style = 'wash', ms, delay =
   light.setAttribute('aria-hidden', 'true')
   light.dataset.light = style
   light.style.setProperty('--flash-color', color)
-  if (style === 'readout') {
-    // Generated text stays out of the live balance. Only copy direct
-    // glyphs, since a cancelled flash can linger until the next frame.
-    if (target.textContent) light.dataset.value = target.textContent
-    for (const glyph of target.querySelectorAll(':scope > svg')) light.append(glyph.cloneNode(true))
-  }
+  if (style === 'readout' && target.textContent) light.dataset.value = target.textContent
   target.append(light)
   const frames = peak === undefined ? [{ opacity: 1 }, { opacity: 0 }]
     : [{ opacity: 0 }, { opacity: 1, offset: peak }, { opacity: 0 }]
@@ -124,13 +119,14 @@ export function previousFace(owner: Side, old?: Face, cardArt: Artwork = origina
 }
 
 // Staggered flights may have several destinations with different durations.
-export function clearFlight(layer: Element, moves: Animation[], ...anchors: Element[]) {
+export function clearFlight(layer: Element | Element[], moves: Animation[], ...anchors: Element[]) {
   for (const move of moves) move.id = 'boardMotion'
   const end = (a: Animation) => a.effect!.getComputedTiming().endTime!
   const last = moves.reduce((a, b) => end(a) > end(b) ? a : b)
   return clearOnInteraction(last, () => {
     for (const move of moves) move.cancel()
-    layer.remove()
+    if (Array.isArray(layer)) layer.forEach(node => node.remove())
+    else layer.remove()
   }, ...anchors)
 }
 

@@ -113,7 +113,7 @@ export const upgradeCards: Record<string, Definition> = {
         yes: 'Lose ' + g.runner.clicks + (g.runner.clicks === 1 ? ' click' : ' clicks'),
         no: g.runner.hand.length ? 'Take 1 core damage' : 'Take 1 · flatline',
       }, p))) {
-        g.runner.clicks = 0
+        g.changeClicks('runner', -g.runner.clicks, p)
         prevented(g, p, 'Prevented 1 core damage', R)
       } else yield* g.damage(1, 'core', p)
     },

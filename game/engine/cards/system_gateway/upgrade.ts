@@ -18,7 +18,7 @@ export const upgradeCards: Record<string, Definition> = {
           : 'Pay to pass Manegarm Skunkworks?'
         const chosen = labels[yield* g.choose('runner', prompt, labels, p, 'mode')]
         if (chosen.value === 'pay') yield* g.fund('runner', toll)
-        else if (chosen.value === 'click') g.runner.clicks -= 2
+        else if (chosen.value === 'click') g.changeClicks('runner', -2, p)
         else g.endRun()
       },
     },

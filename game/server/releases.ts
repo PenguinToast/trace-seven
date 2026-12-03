@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'table-shortcuts'
+const notesId = 'table-shortcuts-and-clicks'
 const notes: ReleaseNotes = {
-  title: 'Play from the keyboard',
+  title: 'Click tracking and keyboard shortcuts',
   changes: [
+    'Watch each click light up or go dark. When a card gives or takes several clicks, follow the diamonds between the card and the tracker.',
     'Press ? at the table to see keys on cards, servers and actions. Select Edit keys to change them.',
     'Press C for a credit, D to draw or a number to review a card in hand.',
     'Press R, then H for HQ, D for R&D, A for Archives or a remote’s number. Use N for a new remote when installing.',

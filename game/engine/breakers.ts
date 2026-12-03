@@ -165,7 +165,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
     const use = function* (batch?: Run['subs']) {
       if (self < 0) {
-        g.runner.clicks += self
+        g.changeClicks('runner', self, ice)
         yield* g.emit('iceBreakClick', ice)
       } else yield* payIceCost(self)
       if (!batch || available(g, ice, ice, batch)) yield* g.breakSubs(ice, per, batch)

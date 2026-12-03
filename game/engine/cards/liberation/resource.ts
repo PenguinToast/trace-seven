@@ -83,7 +83,7 @@ export const resourceCards: Record<string, Definition> = {
           'Spend 1 click and trash to gain 2 clicks and remove 1 tag',
           function* (g, p) {
             yield* g.trash(p)
-            g.runner.clicks += 2
+            g.changeClicks('runner', 2, p)
             yield* g.removeTags(1, p)
           },
           1,

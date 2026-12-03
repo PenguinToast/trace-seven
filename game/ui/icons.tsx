@@ -112,7 +112,7 @@ export function ClickPips({ remaining, total }: { remaining: number; total: numb
   return (
     <span className="clickPips" aria-hidden="true">
       {Array.from({ length: Math.max(total, remaining) }, (_, i) =>
-        <Glyph name={i < remaining ? 'diamond' : 'outlineDiamond'} key={i} />
+        <span className="clickSlot" key={i}><Glyph name={i < remaining ? 'diamond' : 'outlineDiamond'} /></span>
       )}
     </span>
   )

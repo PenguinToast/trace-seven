@@ -16,7 +16,6 @@ const local = {
   removed: '[data-pile=removed]',
   other: '[data-pile=other]',
   score: '.track',
-  clicks: '.clicks',
   badPub: '.seatStat[data-stat=badPub]',
   memory: '.seatStat[data-stat=memory]',
   purge: '.seatChanges',
@@ -38,13 +37,11 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // The agenda flight has its own arrival pulse. Avoid a competing
   // outline on the same score row and point meter.
   const award = targets.findLast(t => t.award)?.award
-  const shift = targets.some(t => t.target === 'turn')
-  if (shift) {
-    for (const el of mat.querySelectorAll('.clicks, .divider > small')) active.get(el)?.cancel()
-  }
+  if (targets.some(t => t.target === 'turn'))
+    for (const el of mat.querySelectorAll('.divider > small')) active.get(el)?.cancel()
   for (const { side, target, server, uid, hosted, swept, rootRez } of targets) {
     if (swept) continue
-    if (target === 'turn' || (shift && target === 'clicks')) continue
+    if (target === 'turn' || target === 'clicks') continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) {
@@ -94,12 +91,9 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     }
     if (el.matches(':focus-visible')) continue
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
-    // Keep focus and cancellation on the button, but light just the
-    // diamonds, even when a lesson puts a label alongside them.
-    const pips = el.matches('.clicks') ? el.querySelector('.clickPips') : null
-    const style = pips || el.matches('.money > *') ? 'readout'
+    const style = el.matches('.money > *') ? 'readout'
       : el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
-    track(el, boardFlash(pips ?? el, { color, style, ms: 840, easing: 'ease-out' }))
+    track(el, boardFlash(el, { color, style, ms: 840, easing: 'ease-out' }))
   }
 }
 
