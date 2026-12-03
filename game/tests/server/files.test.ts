@@ -67,7 +67,7 @@ test('The online rules reuse same-origin immutable symbol images', async t => {
   const html = await res.text()
   assert.match(res.headers.get('content-security-policy')!, /img-src 'self'/)
   assert.doesNotMatch(html, /data:image\//i)
-  const refs = [...html.matchAll(/src="(\/media\/([a-f0-9]{64})\.svg)"/g)]
+  const refs = [...html.matchAll(/src="(\/static\/([a-f0-9]{64})\.svg)"/g)]
   const symbols = new Map(refs.map(([, url, digest]) => [url, digest]))
   assert.ok(symbols.size > 0 && refs.length > symbols.size)
   for (const [url, digest] of symbols) {
@@ -86,7 +86,11 @@ test('Current bundles cache under the exact content hash and unknown versions re
     const bytes = Buffer.from(await raw.arrayBuffer())
     const digest = createHash('sha256').update(bytes).digest()
     const hash = digest.toString('hex')
-    const current = '/' + name + '?v=' + hash
+    const extension = name.split('.')[1]
+    const current = '/static/' + hash + '.' + extension
+    const noncanonical = await get(current + '?v=other')
+    assert.equal(noncanonical.status, 404)
+    assert.equal(noncanonical.headers.get('cache-control'), 'no-store')
     const tags = name === 'game.js' ? shell.match(/<script\b[^>]*>/gi) : shell.match(/<link\b[^>]*>/gi)
     const links = (tags ?? []).map(tag => Object.fromEntries(
       [...tag.matchAll(/\s([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
@@ -106,7 +110,7 @@ test('Current bundles cache under the exact content hash and unknown versions re
     const cached = await get(current, { headers: { 'If-None-Match': `W/"${hash}"` } })
     assert.equal(cached.status, 304)
     assert.equal(cached.headers.get('cache-control'), fresh.headers.get('cache-control'))
-    const stale = await get('/' + name + '?v=' + '0'.repeat(64), {
+    const stale = await get('/static/' + '0'.repeat(64) + '.' + extension, {
       redirect: 'manual', headers: { 'If-None-Match': '*' },
     })
     assert.equal(stale.status, 404)
@@ -124,7 +128,7 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
   assert.equal(whole.headers.get('content-type'), 'audio/mpeg')
   const bytes = Buffer.from(await whole.arrayBuffer())
   const sha = createHash('sha256').update(bytes).digest('hex')
-  const immutable = await get('/media/' + sha + '.mp3', { headers: { Range: 'bytes=0-1' } })
+  const immutable = await get('/static/' + sha + '.mp3', { headers: { Range: 'bytes=0-1' } })
   assert.equal(immutable.status, 206)
   assert.match(immutable.headers.get('cache-control')!, /immutable/)
   assert.equal(immutable.headers.get('etag'), `W/"${sha}"`)
@@ -148,7 +152,7 @@ test('Only published media names redirect at the production origin, and storage 
     assert.equal(response.status, 200)
     const body = Buffer.from(await response.arrayBuffer())
     const hash = createHash('sha256').update(body).digest('hex')
-    const object = '/media/' + hash + path.slice(path.lastIndexOf('.'))
+    const object = '/static/' + hash + path.slice(path.lastIndexOf('.'))
     const canonical = await local(object)
     assert.deepEqual(Buffer.from(await canonical.arrayBuffer()), body)
     assert.match(canonical.headers.get('cache-control')!, /immutable/)

@@ -1,0 +1,109 @@
+"""Release admission must couple candidate and live HTML integrity to the bytes a browser receives."""
+import base64
+import hashlib
+import json
+import unittest
+from email.message import Message
+from unittest.mock import patch
+
+import check_public_media as checker
+
+
+class CDN:
+    def __init__(self):
+        self.assets, self.objects = [], {}
+        for name in ("game.js", "game.css", "art/objects/00/printed.jpg", "back-runner.webp", "cel-city.png",
+                     "rules-symbols/icon.svg", "heist-art/face.svg", "favicon.ico", "type.ttf", "OFL.txt", "voice/line.mp3"):
+            body = name.encode()
+            ext = name.split(".")[-1]
+            sha = hashlib.sha256(body).hexdigest()
+            self.assets.append(dict(path="/"+name, size=len(body), sha256=sha))
+            self.objects["/static/"+sha+"."+ext] = (next(iter(checker.MIME.get(name) or checker.TYPES[ext])), body)
+        self.paths = list(self.objects)
+        self.html = '<script src="{}" integrity="{}"></script><link rel="stylesheet" href="{}" integrity="{}">'.format(
+            self.paths[0], self.integrity(0), self.paths[1], self.integrity(1)).encode()
+        self.shell_reads = 0
+        self.miss_policy = "no-store"
+
+    def integrity(self, i):
+        return "sha256-" + base64.b64encode(bytes.fromhex(self.assets[i]["sha256"])).decode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def fetch(self, path, *, status=200, method="GET", limit=65536, headers=None):
+        res = Message()
+        if path == "/":
+            self.shell_reads += 1
+            return res, self.html
+        if path == "/rules":
+            return res, ('<img src="%s">' % self.paths[5]).encode()
+        if path == "/trace-seven.webmanifest":
+            return res, json.dumps({"icons": [{"src": self.paths[7]}]}).encode()
+        if path not in self.objects:
+            assert status == 404
+            res["Cache-Control"] = self.miss_policy
+            return res, b""
+        mime, body = self.objects[path]
+        res["Content-Type"] = mime
+        res["Content-Length"] = str(len(body))
+        res["Cache-Control"] = "public, max-age=31536000, immutable"
+        res["CF-Cache-Status"] = "HIT"
+        res["ETag"] = '"opaque-cache-validator"'
+        if mime == "image/svg+xml":
+            res["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; img-src data:"
+        if headers and "If-None-Match" in headers:
+            assert status == 304 and res["ETag"] == headers["If-None-Match"]
+            return res, b""
+        if headers and "Range" in headers:
+            assert status == 206
+            start = 0 if headers["Range"] == "bytes=0-1" else len(body)-2
+            res["Content-Range"] = f"bytes {start}-{start+1}/{len(body)}"
+            return res, body[start:start+2]
+        assert status == 200
+        return res, body if method == "GET" else b""
+
+
+class AdmissionTest(unittest.TestCase):
+    def setUp(self):
+        self.cdn = CDN()
+        stub = patch.object(checker, "Site", return_value=self.cdn)
+        stub.start()
+        self.addCleanup(stub.stop)
+
+    def check(self, **kwargs):
+        return checker.check_site(checker.SITES[0], self.cdn.assets, **kwargs)
+
+    def test_before_rollout_uses_exact_candidate_while_previous_shell_serves(self):
+        self.cdn.html = b"previous version"
+        self.assertGreaterEqual(self.check(pre_cutover=True), 8)
+        self.assertEqual(0, self.cdn.shell_reads)
+        with self.assertRaisesRegex(ValueError, "external game.js"):
+            self.check()
+        path = self.cdn.paths[0]
+        self.cdn.objects[path] = ("application/javascript", b"game.jS")
+        with self.assertRaisesRegex(ValueError, "differs from its SHA-256"):
+            self.check(pre_cutover=True)
+
+    def test_live_shell_must_use_integrity_for_exact_native_content(self):
+        self.assertGreaterEqual(self.check(), 8)
+        self.cdn.html = self.cdn.html.replace(self.cdn.integrity(0).encode(), self.cdn.integrity(1).encode())
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.check()
+
+    def test_cached_error_fails_even_if_known_objects_work(self):
+        self.cdn.miss_policy = "max-age=86400"
+        with self.assertRaisesRegex(ValueError, "missing asset"):
+            self.check(pre_cutover=True)
+
+    def test_svg_does_not_execute_even_if_rule_allows_embedded_paintings(self):
+        hdr = {"Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; img-src data:; script-src 'self'"}
+        with self.assertRaisesRegex(ValueError, "executable"):
+            checker.check_svg(hdr, "/static/test.svg", True)
+
+
+if __name__ == "__main__":
+    unittest.main()

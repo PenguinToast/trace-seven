@@ -23,7 +23,7 @@ const mime: Record<string, string> = {
 }
 
 // The application reads immutable metadata only. In a release container the
-// Worker serves the bytes; a legacy URL can redirect without any network or
+// CDN serves the bytes; a named URL can redirect without any network or
 // storage authority in the game. Local and test builds still play offline.
 const root = resolve(import.meta.dirname, '..')
 const mode = process.env.TRACE7_MEDIA_MODE ?? 'local'
@@ -41,8 +41,9 @@ const assets = new Map(Object.entries({
   '/trace-seven.webmanifest': 'public/site.webmanifest',
   '/game.js': 'public/game.js', '/game.css': 'public/game.css',
 }).map(([url, file]) => [url, resolve(root, file)]))
+const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
 export function isAssetPath(path: string) {
-  return assets.has(path) || media.has(path) || objects.has(path)
+  return assets.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path)
 }
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -76,10 +77,15 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
 export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, external = mode === 'r2') {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+  // Cloud Connector handles only canonical, query-free asset paths. Keep
+  // every other /static/ request a non-cacheable miss at the game origin.
+  if (url.startsWith('/static/') && req.url !== url) return void res.writeHead(404).end()
   const canonical = objects.get(url)
   const entry = canonical ?? media.get(url)
+  const bundle = staticBundle.exec(url)
+  if (external && bundle) return void res.writeHead(404).end()
   if (entry && external) {
-    if (canonical) return void res.writeHead(404).end() // never redirect the Worker back to itself
+    if (canonical) return void res.writeHead(404).end()
     return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
   }
   const logical = entry?.path ?? url
@@ -99,7 +105,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return
   }
   const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
-    : resolve(root, (logical.startsWith('/art/') ? '../library' : 'public') + logical) : assets.get(url)
+    : resolve(root, (logical.startsWith('/art/') ? '../library' : 'public') + logical)
+    : assets.get(bundle ? '/game.' + bundle[2] : url)
   if (!path) return void res.writeHead(404).end()
 
   let file: FileHandle | undefined
@@ -124,10 +131,11 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const voice = logical.startsWith('/voice/')
     const art = logical.startsWith('/art/')
     const hash = await contentHash(path, file, stat)
-    const versioned = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
-    if ((versioned && req.url !== url + '?v=' + hash) || ((art || canonical) && hash !== entry?.sha256))
+    const oldBundle = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
+    if ((oldBundle && req.url !== url + '?v=' + hash) || (bundle && bundle[1] !== hash) ||
+        ((art || canonical) && hash !== entry?.sha256))
       return void res.writeHead(404).end()
-    const cache = art || canonical || versioned ? 'public,max-age=31536000,immutable' : 'no-cache'
+    const cache = art || canonical || bundle ? 'public,max-age=31536000,immutable' : 'no-cache'
     const tag = `W/"${hash}"`
     if (matchesETag(req, tag))
       return void res.writeHead(304, { ETag: tag, 'Cache-Control': cache }).end()

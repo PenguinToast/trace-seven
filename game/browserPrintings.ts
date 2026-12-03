@@ -1,0 +1,23 @@
+import { readFile } from 'node:fs/promises'
+import type { Plugin } from 'esbuild-wasm'
+import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
+
+// Only the browser copy uses CDN URLs. The server's logical card catalog
+// is part of the replay fingerprint and must remain identical across builds.
+export function browserPrintings(media: MediaEntry[]): Plugin {
+  const paths = new Map(media.map(entry => [entry.path, mediaPath(entry)]))
+  return {
+    name: 'browser-printed-art',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]data[\\/]cards\.json$/ }, async ({ path }) => {
+        const cards = JSON.parse(await readFile(path, 'utf8'))
+        for (const card of cards) for (const face of [card, ...card.faces]) {
+          const url = paths.get(face.art)
+          if (!url) throw Error('Unpublished printed card art: ' + face.art)
+          face.art = url
+        }
+        return { contents: JSON.stringify(cards), loader: 'json' }
+      })
+    },
+  }
+}

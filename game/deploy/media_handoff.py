@@ -11,13 +11,14 @@ from bundle_image import BundleError
 
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml",
         "ico": "image/vnd.microsoft.icon", "mp3": "audio/mpeg", "ttf": "font/ttf", "txt": "text/plain"}
+STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 MAX_FILE = 8 * 1024**2
 MAX_MANIFEST = 4 * 1024**2
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 
 
-def manifest(raw):
+def manifest(raw, *, bundles=False):
     if not 0 < len(raw) <= MAX_MANIFEST:
         raise BundleError("Invalid media manifest size.")
     value = json.loads(raw)
@@ -33,13 +34,16 @@ def manifest(raw):
             raise BundleError("Unsafe or duplicate media URL.")
         found.add(route)
         ext = route.rsplit(".", 1)[-1]
-        if (ext not in MIME or not isinstance(digest, str) or not HEX.fullmatch(digest)
+        if ((ext not in MIME and not (bundles and route in ("/game.js", "/game.css")))
+                or not isinstance(digest, str) or not HEX.fullmatch(digest)
                 or type(size) is not int or not 0 < size <= MAX_FILE):
             raise BundleError("Invalid media file identity.")
         key = digest + "." + ext
         if key in assets and assets[key]["size"] != size:
             raise BundleError("Inconsistent content length for a media digest.")
         assets.setdefault(key, item)
+    if bundles and not {"/game.js", "/game.css"} <= found:
+        raise BundleError("Static manifest must identify both browser bundles.")
     return assets
 
 

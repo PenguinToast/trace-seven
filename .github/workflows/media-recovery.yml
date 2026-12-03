@@ -35,8 +35,6 @@ jobs:
       media_authority: ${{ steps.prove.outputs.media_authority }}
       media_live_run: ${{ steps.prove.outputs.media_live_run }}
       media_live_digest: ${{ steps.prove.outputs.media_live_digest }}
-      media_rollback_run: ${{ steps.prove.outputs.media_rollback_run }}
-      media_rollback_digest: ${{ steps.prove.outputs.media_rollback_digest }}
       media_terminal_run: ${{ steps.prove.outputs.media_terminal_run }}
       media_terminal_attempt: ${{ steps.prove.outputs.media_terminal_attempt }}
     steps:
@@ -61,8 +59,6 @@ jobs:
         env:
           MEDIA_LIVE_RUN: ${{ needs.authority.outputs.media_live_run }}
           MEDIA_LIVE_DIGEST: ${{ needs.authority.outputs.media_live_digest }}
-          MEDIA_ROLLBACK_RUN: ${{ needs.authority.outputs.media_rollback_run }}
-          MEDIA_ROLLBACK_DIGEST: ${{ needs.authority.outputs.media_rollback_digest }}
           MEDIA_TERMINAL_RUN: ${{ needs.authority.outputs.media_terminal_run }}
           MEDIA_TERMINAL_ATTEMPT: ${{ needs.authority.outputs.media_terminal_attempt }}
           TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
@@ -70,4 +66,6 @@ jobs:
           TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
           TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
           TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
-        run: python3 -B /etc/trace7-retention/media_retire.py --recover --apply
+          TRACE7_STATIC_ACCESS_KEY_ID: ${{ secrets.TRACE7_STATIC_ACCESS_KEY_ID }}
+          TRACE7_STATIC_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_STATIC_SECRET_ACCESS_KEY }}
+        run: python3 -B /etc/trace7-retention/native_retire.py --recover --apply

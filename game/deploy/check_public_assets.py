@@ -1,14 +1,16 @@
-"""Check both production sites against game.js and game.css from the tested image.
+"""Check both public domains against the JS/CSS bytes from the exact release image.
 
-Run after the cutover with python -B game/deploy/check_public_assets.py --require-sri --require-r2 PUBLIC_DIR.
-The directory must contain the two shipped files. No credentials are required.
+python -B game/deploy/check_public_assets.py <release-public-directory>
+The combined media and bundle check lives in check_public_media.py.
 """
 
 import argparse
 import base64
 import hashlib
 import http.client
+import re
 import sys
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,6 +18,7 @@ from urllib.parse import urlsplit
 
 SITES = ("https://traceseven.net", "https://netrunner.penguintoast.net")
 MIME = {"game.js": {"text/javascript", "application/javascript"}, "game.css": {"text/css"}}
+MAX_OBJECT = 8 * 1024 * 1024
 
 
 class Shell(HTMLParser):
@@ -32,80 +35,130 @@ class Shell(HTMLParser):
             self.styles.append((attrs.get("href"), attrs.get("integrity")))
 
 
-def check_site(origin, assets, require_sri=False, require_r2=False):
-    url = urlsplit(origin)
-    connection = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+class Site:
+    """Reuse one TLS connection per exact public origin. No cookies or redirects."""
+    def __init__(self, origin):
+        url = urlsplit(origin)
+        self.connection = http.client.HTTPSConnection(url.hostname, url.port, timeout=12)
+        self.deadline = time.monotonic() + 90
 
-    def request(method, path, expected, limit=0, validator=None):
-        conn = connection(url.hostname, url.port, timeout=15)
-        headers = {"Accept-Encoding": "identity", "User-Agent": "TraceSeven-ReleaseCheck/1"}
-        if validator:
-            headers["If-None-Match"] = validator
-        try:
-            conn.request(method, path, headers=headers)
-            response = conn.getresponse()
-            if response.status != expected:
-                raise ValueError(f"{method} {path} returned {response.status}, expected {expected}")
-            if method == "HEAD" or expected == 304:
-                limit = 0
-            body = response.read(limit + 1)
-            if len(body) > limit:
-                raise ValueError(f"{method} {path} response exceeds {limit} bytes")
-            return response.headers, body
-        finally:
-            conn.close()
+    def __enter__(self):
+        return self
 
-    _, html = request("GET", "/", 200, 256 * 1024)
+    def __exit__(self, *exc):
+        self.connection.close()
+
+    def fetch(self, path, *, status=200, method="GET", limit=65536, headers=None):
+        for attempt in range(3):
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Public asset checks exceeded the time budget")
+            timeout = min(12, remaining)
+            self.connection.timeout = timeout
+            if self.connection.sock:
+                self.connection.sock.settimeout(timeout)
+            try:
+                self.connection.request(method, path, headers={
+                    "Accept-Encoding": "identity", "User-Agent": "TraceSeven-ReleaseCheck/2", **(headers or {})})
+                res = self.connection.getresponse()
+                if res.status in {429, 502, 503, 504} and attempt < 2:
+                    self.connection.close()
+                else:
+                    if res.status != status:
+                        raise ValueError(f"{method} {path} returned HTTP {res.status}, expected {status}")
+                    body = res.read(limit + 1)
+                    if len(body) > limit:
+                        raise ValueError(f"{method} {path} exceeded {limit} bytes")
+                    return res.headers, body
+            except (TimeoutError, ConnectionError, http.client.IncompleteRead):
+                self.connection.close()
+                if attempt == 2:
+                    raise
+            time.sleep(0.3 * 2**attempt)
+
+
+def check_immutable(headers, path):
+    flags = {x.strip().lower() for x in headers.get("Cache-Control", "").split(",")}
+    if not {"public", "max-age=31536000", "immutable"} <= flags or {"private", "no-cache", "no-store"} & flags:
+        raise ValueError(f"{path} lacks one-year public immutable caching")
+    etag = headers.get("ETag", "")
+    if not re.fullmatch(r'(?:W/)?"[!#-~]+"', etag):
+        raise ValueError(f"{path} has no quoted HTTP cache validator")
+    return etag
+
+
+def check_object(site, path, size, sha, types, *, conditional=False):
+    # R2 and the CDN choose an opaque ETag. Validate the actual body with SHA-256.
+    headers, body = site.fetch(path, limit=size if size is not None else MAX_OBJECT)
+    if (size is not None and len(body) != size) or hashlib.sha256(body).hexdigest() != sha:
+        raise ValueError(f"{path} body differs from its SHA-256 URL or release length")
+    if not headers.get("Content-Type") or headers.get_content_type() not in types:
+        raise ValueError(f"{path} returned unexpected Content-Type {headers.get('Content-Type')}")
+    tag = check_immutable(headers, path)
+    if conditional:
+        head, _ = site.fetch(path, method="HEAD", limit=0)
+        if (check_immutable(head, path) != tag or head.get_content_type() not in types
+                or head.get("Content-Length") != str(len(body))):
+            raise ValueError(f"{path} HEAD did not describe the same bytes")
+        cached, _ = site.fetch(path, status=304, limit=0, headers={"If-None-Match": tag})
+        if cached.get("ETag") != tag:
+            raise ValueError(f"{path} revalidation returned a different validator")
+    return headers, body
+
+
+def shell_bundles(html):
     shell = Shell()
     shell.feed(html.decode("utf-8"))
     shell.close()
-    for name, (sha, size) in assets.items():
-        path = f"/{name}?v={sha}"
-        refs = shell.scripts if name == "game.js" else shell.styles
-        integrities = [integrity for ref, integrity in refs if ref == path]
-        if len(integrities) != 1:
-            raise ValueError(f"HTML does not load {path} exactly once at this origin")
-        if require_sri or integrities[0] is not None:
-            expected_sri = "sha256-" + base64.b64encode(bytes.fromhex(sha)).decode("ascii")
-            if integrities[0] != expected_sri:
-                raise ValueError(f"HTML integrity for {path} differs from the tested build")
-        for method, expected, validator in (
-            ("GET", 200, None), ("HEAD", 200, None),
-            ("GET", 304, f'W/"{sha}"'), ("HEAD", 304, f'"{sha}"'),
-        ):
-            headers, body = request(method, path, expected, size, validator)
-            directives = {d.strip().lower() for d in headers.get("Cache-Control", "").split(",")}
-            if (not {"public", "max-age=31536000", "immutable"} <= directives
-                    or directives & {"no-store", "no-cache", "private"}):
-                raise ValueError(f"{method} {path} lacks the immutable public cache policy")
-            if headers.get("ETag") not in (f'"{sha}"', f'W/"{sha}"'):
-                raise ValueError(f"{method} {path} ETag differs from the fingerprint")
-            if expected == 200 and headers.get_content_type() not in MIME[name]:
-                raise ValueError(f"{method} {path} returned the wrong MIME type")
-            if expected == 200 and require_r2 and headers.get("X-Trace7-Asset-Source") != "r2":
-                raise ValueError(f"{method} {path} lacks the R2 source receipt")
-            if method == "GET" and expected == 200 and hashlib.sha256(body).hexdigest() != sha:
-                raise ValueError(f"{path} differs from the tested build")
-        unknown = f"/{name}?v=" + "0" * 64
-        missing, _ = request("GET", unknown, 404, 64 * 1024)
-        if "no-store" not in {d.strip().lower() for d in missing.get("Cache-Control", "").split(",")}:
-            raise ValueError(f"{unknown} must return a non-cacheable 404")
+    found = {}
+    for name, refs in (("game.js", shell.scripts), ("game.css", shell.styles)):
+        ext = name.rsplit(".", 1)[1]
+        if len(refs) != 1:
+            raise ValueError(f"Expected exactly one external {name} reference in the shell")
+        path, integrity = refs[0]
+        match = re.fullmatch(r"/static/([0-9a-f]{64})\." + ext, path or "")
+        if not match:
+            raise ValueError(f"{name} URL in the live HTML is not a same-origin static fingerprint")
+        sha = match[1]
+        if integrity != "sha256-" + base64.b64encode(bytes.fromhex(sha)).decode("ascii"):
+            raise ValueError(f"{name} integrity in the live HTML differs from its URL")
+        found[name] = sha
+    return found
+
+
+def check_bundles(site, bundles=None, *, pre_cutover=False):
+    if not pre_cutover:
+        _, html = site.fetch("/", limit=256 * 1024)
+        referenced = shell_bundles(html)
+        if bundles is None:
+            bundles = {name: (sha, None) for name, sha in referenced.items()}
+        elif referenced != {name: details[0] for name, details in bundles.items()}:
+            raise ValueError("The live HTML references different bundles from the supplied build")
+    if not bundles or bundles.keys() != MIME.keys():
+        raise ValueError("The candidate must include both /game.js and /game.css")
+    for name, (sha, size) in bundles.items():
+        path = f"/static/{sha}.{name.rsplit('.', 1)[1]}"
+        check_object(site, path, size, sha, MIME[name], conditional=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("public_dir", type=Path)
+    args = parser.parse_args()
+    assets = {}
+    for name in MIME:
+        body = (args.public_dir / name).read_bytes()
+        if not 0 < len(body) <= MAX_OBJECT:
+            raise ValueError(f"Invalid bundle length for {name}")
+        assets[name] = (hashlib.sha256(body).hexdigest(), len(body))
+    for origin in SITES:
+        with Site(origin) as site:
+            check_bundles(site, assets)
+        print(origin, "verified both exact release bundles and live HTML integrity attributes.")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("public_dir", type=Path, help="directory extracted from the tested release")
-    parser.add_argument("--require-sri", action="store_true", help="require subresource integrity on both links")
-    parser.add_argument("--require-r2", action="store_true", help="require the R2 source header on GET and HEAD")
-    args = parser.parse_args()
-    target = str(args.public_dir)
     try:
-        assets = {}
-        for name in MIME:
-            body = (args.public_dir / name).read_bytes()
-            assets[name] = (hashlib.sha256(body).hexdigest(), len(body))
-        for target in SITES:
-            check_site(target, assets, args.require_sri, args.require_r2)
-            print(target, "verified", " ".join(f"{k}={v[0]}" for k, v in assets.items()))
-    except (ValueError, OSError, http.client.HTTPException) as error:
-        sys.exit(f"Public asset verification failed on {target}: {error}")
+        main()
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as error:
+        sys.exit(f"Public bundle verification failed: {error}")
