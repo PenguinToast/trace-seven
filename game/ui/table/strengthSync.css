@@ -29,6 +29,14 @@
   clip-path: var(--shield);
 }
 .syncShield::after { inset: 1px; background: var(--plate); }
+.syncUp {
+  --rim: #afffe6;
+  --plate: linear-gradient(#187b6d, #083836);
+}
+.syncDown {
+  --rim: #ffba9b;
+  --plate: linear-gradient(#ac513d, #4e1c2a);
+}
 .syncMatch {
   opacity: 0;
   color: #061d28;

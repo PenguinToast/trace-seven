@@ -30,7 +30,7 @@ import { followPlay, followReplay, runTarget, stopPan } from './focus.ts'
 import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
-import { flightTile, visibleBox } from './motionElements.ts'
+import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
@@ -131,16 +131,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
-    const { redraws, draw } = showPile ? drawBatches(events, p, v) : { redraws: [], draw: undefined }
-    const dealing = !!draw || !!redraws.length
+    const { redraws, draws } = v.winner ? { redraws: [], draws: [] } : drawBatches(events, p, v)
+    const dealing = !!draws.length || !!redraws.length
+    // A final payout can trash its own source and draw in one decision.
+    // Damage already reports its losses separately from ordinary trashes.
     const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
-      .filter(e => e.kind === 'sabotage' || (showPile && !dealing && e.zone && !e.removed))
+      .filter(e => e.kind === 'sabotage' || (showPile && e.zone && !e.removed))
     const { transfers, discards, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
     const picker = grid.current
     if (v !== p || rewound) grid.current = undefined
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
-    const handArrivals = new Set(draw?.cards.keys())
-    for (const redraw of redraws) for (const uid of redraw.cards.keys()) handArrivals.add(uid)
+    const handArrivals = new Set<string>()
+    for (const deal of [...redraws, ...draws]) for (const uid of deal.cards.keys()) handArrivals.add(uid)
     for (const e of transfers) if (e.side === v.side && e.handUid) handArrivals.add(e.handUid)
     if (rewound || events.length || transfers.length || v.winner || v.turn !== p.turn) {
       stopPileFlights()
@@ -219,9 +221,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const installed = installs.findLast(e => playback || e.side === v.side)
     if (installed?.uid && !v.prompt && !v.run && !v.winner &&
         !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
-      const uid = CSS.escape(installed.uid)
-      const slot = document.querySelector<HTMLElement>(
-        `.arena :is(.serverrow, .rig) :is([data-uid="${uid}"], .hostTab[data-hosting~="${uid}"])`)
+      const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) ' + installedSelector(installed.uid))
       if (slot) {
         if (playback) followReplay(slot, review.speed)
         else followPlay(slot)
@@ -274,12 +274,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
-    if (draw) {
-      // Give the preceding flight time to clear before the mandatory draw.
-      const first = events.find(e => e.kind === 'sabotage' || (e.kind === 'draw' && e.side === 'corp'))
+    for (const draw of draws) {
+      // Stagger the artwork only. Input is already live and clears the
+      // whole sequence, including draws still waiting for a loss to land.
+      const first = events.find(e => (e.kind === 'sabotage' || e.kind === 'trash' || e.kind === 'draw') && e.side === draw.side)
       const delay = redraws.some(r => r.side === draw.side) ? 1020 :
-        redraws.length || (draw.side === 'corp' && first?.kind === 'sabotage') ? 455 :
-        discards.some(d => d.side !== draw.side) ? 305 : 0
+        hits.length ? 635 : awards.length || redraws.length || first?.kind === 'sabotage' ? 455 :
+        first?.kind === 'trash' || discards.some(d => d.side !== draw.side) ? 305 : 0
       track(animateDraw(draw, cardArt, delay))
     }
     // A returning piece of ice can trash its hosted cards in the same step.

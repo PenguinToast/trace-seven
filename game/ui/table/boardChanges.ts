@@ -13,7 +13,8 @@ import { extraPile, type extraPiles, pileName } from './piles.ts'
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
-export type RootRez = { from: Face; viewer: Side }
+export type RootPower = { from: Face; viewer: Side }
+export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
 export type BoardChange = {
@@ -37,7 +38,8 @@ export type BoardChange = {
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
-  rootRez?: RootRez
+  rootPower?: RootPower
+  strength?: StrengthChange
   clicks?: ClickMotion
   memory?: MemoryMotion
   purge?: VirusRemoval[]
@@ -120,14 +122,32 @@ function counterLabel({ kind, amount }: CounterDelta) {
   return signed(amount) + ' ' + unit
 }
 
-function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
+function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>, boosted?: string) {
   const old = locations(previous)
+  const leavingEncounter = previous.run?.phase === 'encounter-ice' &&
+    (current.run?.phase !== 'encounter-ice' || current.run.ice !== previous.run.ice)
   const purged = changes.some(c => c.purge?.length) ? changes.flatMap(c => c.purge ?? []) : undefined
+  const sockets = new Map<string, BoardChange>()
   function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, label }
-    // A hosted card can highlight its host, but its counters aren't the host's.
-    if (surface !== face.uid) card.hosted = true
-    else if (counters?.length) {
+    if (surface !== face.uid) {
+      card.hosted = true
+      // One tab per host. Docking shows the initial count. For subsequent
+      // changes, combine like deltas, never net a spend against a gain.
+      // Mixed changes keep their individual receipts and a plain pulse.
+      if (!moved && counters?.length) {
+        const tab = sockets.get(surface)
+        if (!tab) {
+          sockets.set(surface, card)
+          if (counters.length === 1) card.counters = counters
+        } else {
+          const first = tab.counters?.[0], next = counters[0]
+          if (first && counters.length === 1 && first.kind === next.kind && first.amount * next.amount > 0)
+            first.amount += next.amount
+          else delete tab.counters
+        }
+      }
+    } else if (counters?.length) {
       card.counters = counters
       const delta = counters.find(c => c.kind === 'advancement' && c.amount > 0)
       // The net change can span several effects or a missed decision.
@@ -153,6 +173,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (moved && before) pulse(before, undefined, true)
     const a = before?.face
     const details: string[] = []
+    let strength: StrengthChange | undefined
     if (moved && !host && site) {
       const verb = before?.site ? 'Moved to ' : 'Installed · '
       details.push(verb + site.label)
@@ -164,8 +185,14 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       else if ((a.face ?? 0) !== (face.face ?? 0)) details.push('Flipped')
       else if (a.rezzed === face.rezzed && (a.id !== face.id || a.facedown !== face.facedown))
         details.push(!face.id || face.facedown ? 'Facedown' : 'Faceup')
-      if (a.strength !== undefined && face.strength !== undefined && a.strength !== face.strength)
+      if (a.strength !== undefined && face.strength !== undefined && a.strength !== face.strength) {
         details.push(signed(face.strength - a.strength) + ' strength')
+        // A breaker activation has its own step-by-step roll. Expiring
+        // temporary modifiers as we pass the ice isn't another activation.
+        if (!host && !leavingEncounter && uid !== boosted && a.id && a.id === face.id &&
+            (area === 'ice' ? a.rezzed && face.rezzed : area === 'rig' && !a.facedown && !face.facedown))
+          strength = { from: a.strength, to: face.strength }
+      }
       if (site && a.advancement !== undefined && face.advancement !== undefined && a.advancement !== face.advancement)
         details.push('Needs ' + face.advancement + ' advancements')
       if (face.iceTypes && a.iceTypes && differs(a.iceTypes, face.iceTypes))
@@ -191,10 +218,11 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      if (strength) card.strength = strength
       // A reveal can show the same art without rezzing. Cards entering
       // play already rezzed have their own install motion.
-      if (!moved && !host && area === 'root' && a && !a.rezzed && face.rezzed)
-        card.rootRez = { from: a, viewer: current.side }
+      if (!moved && !host && area === 'root' && a && !!a.rezzed !== !!face.rezzed)
+        card.rootPower = { from: a, viewer: current.side }
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount
@@ -228,7 +256,9 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   const toHand = { corp: 0, runner: 0 }
   const toDeck = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
+  let boosted: string | undefined
   for (const event of groupBreaks(boardEvents(previous, current))) {
+    if (event.boosts) boosted = event.boosts[0].source
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
     switch (event.kind) {
@@ -401,7 +431,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
     }
   }
-  return { toHand, toDeck }
+  return { toHand, toDeck, boosted }
 }
 
 function clickFeedback(previous: View, current: View, side: Side, nextTurn: boolean): BoardChange | undefined {
@@ -443,8 +473,8 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
-  const { toHand, toDeck } = resolvedChanges(previous, current, changes, now)
-  cardChanges(previous, current, changes, now)
+  const { toHand, toDeck, boosted } = resolvedChanges(previous, current, changes, now)
+  cardChanges(previous, current, changes, now, boosted)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
     const before = previous[side]

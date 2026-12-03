@@ -2,7 +2,7 @@ import type { SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
 import { tether } from './runTether.ts'
-import { svgNS, midX, midY, visibleBox, trace, clearOnInteraction } from './motionElements.ts'
+import { clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 
 function wash(row: Element, delay: number, moves: Animation[]) {
   moves.push(row.querySelector('.subSheen')!.animate([
@@ -16,9 +16,12 @@ export function lightSubs(ice: string, delay: number, moves: Animation[]) {
 }
 
 export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: number) {
-  const card = (uid: string) => document.querySelector('.arena .face[data-uid="' + CSS.escape(uid) + '"]')
-  const ice = card(hit.ice.uid)
-  const source = hit.ice.uid !== hit.source.uid ? card(hit.source.uid) : null
+  const ice = document.querySelector('.arena .icebank .face[data-uid="' + CSS.escape(hit.ice.uid) + '"]')
+  // Hosted breakers fire from their tab. A trojan on this very ice
+  // already lights its socket and needs no trail back onto its own host.
+  const tool = hit.ice.uid !== hit.source.uid
+    ? document.querySelector('.arena ' + installedSelector(hit.source.uid)) : null
+  const source = tool?.parentElement?.contains(ice) ? null : tool
   const panel = document.querySelector('.task[data-ice="' + CSS.escape(hit.ice.uid) + '"]')
   const target = visibleBox(ice)
   const start = visibleBox(source)

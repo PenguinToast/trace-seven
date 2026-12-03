@@ -172,6 +172,7 @@
     display: grid;
     grid-template-columns: minmax(max-content, 1.3fr) max-content minmax(0, 1fr);
     .money { justify-self: start; }
+    .money:has(.runSlot) { justify-self: stretch; }
     .seatHand { min-width: 42px; }
     .clicks { justify-self: end; }
   }

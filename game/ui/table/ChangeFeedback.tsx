@@ -11,7 +11,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, runCreditChange, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -38,9 +38,11 @@ function stepChanges(position: Position, before?: Position & Feedback) {
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
   const history = changeHistory(before?.history ?? [], { step, turn: view.turn, rows, cascades, mode })
   const from = advancing && !view.winner ? previous : undefined
-  const cues = from ? identityCues(from, view, boardEvents(from, view), rows) : []
+  const events = from ? boardEvents(from, view) : []
+  const cues = from ? identityCues(from, view, events, rows) : []
   const tags = from && tagChange(from, view)
-  return { ...position, advancing, targets, rows, cues, tags, history }
+  const pass = from && runCreditChange(from, view, events)
+  return { ...position, advancing, targets, rows, cues, tags, pass, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
@@ -77,7 +79,7 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
     for (const stop of clicks.current.splice(0)) stop()
   }, [scope, tape, view.active, view.turn, view.winner, view.runner.clicks, view.corp.clicks])
   useLayoutEffect(() => {
-    const { advancing, targets, rows, cues, tags, view, tape } = frame
+    const { advancing, targets, rows, cues, view, tape } = frame
     // A silent priority pass can arrive while the credit trail is in flight.
     if (!advancing || rows.length || cues.length || view.winner) {
       stopRelays.current?.()
@@ -93,7 +95,7 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
         if (stop) clicks.current.push(stop)
       }
       if (!view.winner && (cues.length || rows.length))
-        stopRelays.current = showEffectRelays(cues, rows, tags, payouts, origins.current)
+        stopRelays.current = showEffectRelays(frame, payouts, origins.current)
       if (targets.some(t => t.target === 'turn')) {
         const refreshed = targets.find(t => t.side === view.active && t.clicks)?.clicks?.from
         stopShift.current = showShift(view.active === view.side, refreshed)

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPayouts, changeHistory, paymentReceipt, paymentTally, seatSummary, summarizeChanges, tagChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { boardEvents } from '../../logEvents.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, seatSummary, summarizeChanges, tagChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
@@ -47,8 +48,11 @@ test('Each installed copy pays once even when withdrawals and other income resol
   const view = g.project('corp')
   const { rows } = summarizeChanges(undefined, view)
   const { gains, deposits } = cardPayouts(rows)
-  assert.deepEqual(gains.map(p => p.uid), copies.map(p => p.uid))
-  assert.deepEqual(deposits, [{ side: 'runner', source: daily.card.title, uid: daily.uid, amount: 2 }])
+  assert.deepEqual(gains, [])
+  assert.deepEqual(deposits, [
+    ...copies.map(p => ({ side: 'runner', source: p.card.title, uid: p.uid, amount: 1 })),
+    { side: 'runner', source: daily.card.title, uid: daily.uid, amount: 2 },
+  ])
   assert.equal(rows.filter(r => r.label === 'Daily Casts').length, 1)
 
   const corp = fixture()
@@ -84,6 +88,83 @@ test('A withdrawal is the amount actually taken, even if counters did not change
   }
 })
 
+test('Run credits identify only the bad publicity grant and distinguish spending from expiry', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  g.corp.badPub = 2
+  live(g, 'palisade', 'hq')
+  install(g, 'cleaver')
+  start(g)
+  const initial = g.frame()
+  g.apply('runner', initial.runner.actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const opening = g.frame()
+  g.apply('runner', opening.runner.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const broken = g.frame()
+  step(g, 'jack-out')
+  for (const side of ['runner', 'corp', 'spectator'] as const) {
+    const before = initial[side], opened = opening[side], after = broken[side], done = g.project(side)
+    assert.ok(before && opened && after)
+    const starts = boardEvents(before, opened)
+    assert.deepEqual(runCreditChange(before, opened, starts), { kind: 'open', badPub: 2 })
+    // An old tape or a different bonus with the same amount must not
+    // draw a trail from the current value of the Corp's badge.
+    assert.deepEqual(runCreditChange(before, opened, []), { kind: 'open', badPub: 0 })
+    assert.deepEqual(runCreditChange(opened, after, boardEvents(opened, after)), { kind: 'change', amount: -1 })
+    assert.deepEqual(runCreditChange(after, done, boardEvents(after, done)), { kind: 'close', reason: 'expired', amount: 1 })
+    assert.equal(runCreditChange(opened, done, boardEvents(opened, done)), undefined)
+    assert.equal(done.runner.credits, before.runner.credits)
+  }
+})
+
+test('The run balance includes Overclock but only bad publicity sends a trail from the Corp', () => {
+  for (const badPub of [0, 2]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    g.corp.badPub = badPub
+    const event = add(g, 'overclock')
+    live(g, 'palisade', 'hq')
+    install(g, 'cleaver')
+    start(g)
+    step(g, 'play', event)
+    const before = g.project('corp')
+    g.apply('runner', g.project('runner').actions.find(a => a.label === 'HQ')!.key)
+    const opened = g.project('corp')
+    assert.equal(opened.run?.credits, badPub + 5)
+    assert.deepEqual(runCreditChange(before, opened, boardEvents(before, opened)), { kind: 'open', badPub })
+    g.apply('runner', g.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+    const after = g.project('corp')
+    assert.deepEqual(runCreditChange(opened, after, boardEvents(opened, after)), { kind: 'change', amount: -1 })
+    step(g, 'jack-out')
+    const done = g.project('corp')
+    assert.deepEqual(runCreditChange(after, done, boardEvents(after, done)), { kind: 'close', reason: 'expired', amount: badPub + 4 })
+  }
+})
+
+test('Trick Shot loads on success and carries its credits through the second-run decision without an expiry', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const event = add(g, 'trick_shot')
+  install(g, 'nico_campaign', 'new')
+  add(g, 'hedge_fund', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  start(g)
+  step(g, 'play', event)
+  const starting = g.project('runner')
+  assert.equal(starting.run?.credits, 4)
+  step(g, 'continue')
+  const success = g.project('runner')
+  assert.deepEqual(runCreditChange(starting, success, boardEvents(starting, success)), { kind: 'change', amount: 2 })
+  step(g, 'choice')
+  step(g, 'choice')
+  const between = g.project('runner')
+  assert.equal(between.run?.credits, 0)
+  assert.equal(runCreditChange(success, between, boardEvents(success, between)), undefined)
+  g.apply('runner', between.actions.find(a => a.answer)!.key)
+  const next = g.project('runner')
+  assert.equal(next.run?.credits, 6)
+  assert.deepEqual(runCreditChange(between, next, boardEvents(between, next)), { kind: 'open', badPub: 0 })
+})
+
 test('Both seats can account for a split Funhouse payment, including two Cezves', () => {
   const g = fixture()
   g.active = 'runner'
@@ -102,6 +183,7 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
   for (const side of ['corp', 'runner'] as const) {
     const after = g.project(side)
     const row = summarizeChanges(before[side], after).rows.find(r => r.label === 'Funhouse')!
+    assert.deepEqual(runCreditChange(before[side], after, boardEvents(before[side], after)), { kind: 'close', reason: 'spent', amount: 1 })
     assert.deepEqual(paymentReceipt(row), {
       total: 4,
       shares: ['Run', 'Cezve #1', 'Cezve #2', 'Pool'].map(name => ({name, amount: 1})),

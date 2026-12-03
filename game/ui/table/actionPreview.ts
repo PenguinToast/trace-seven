@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type SyntheticEvent } from 'react'
 import type { board } from './board.ts'
-import { midX, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, visibleBox } from './motionElements.ts'
 
 // Only the card marker needs :has() to lift an overlapping card. Sharing
 // it with servers would invalidate styles across the stacks on every hover.
@@ -46,7 +46,7 @@ export function useActionPreview(menu: ReturnType<typeof board>, drag: string) {
       const id = CSS.escape(aimSite)
       selectors.push(`.site[data-site="${id}"], .commands [data-aim-site="${id}"], [data-run-target="${id}"]`)
     }
-    if (aimCard) selectors.push(`.face[data-uid="${CSS.escape(aimCard)}"], .hostTab[data-hosting~="${CSS.escape(aimCard)}"]`)
+    if (aimCard) selectors.push(installedSelector(aimCard))
     if (!selectors.length) return
     const table = source.closest('.table')!
     const targets = table.querySelectorAll<HTMLElement>(selectors.join(','))

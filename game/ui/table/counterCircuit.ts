@@ -1,9 +1,9 @@
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
-import { rootRevealAt } from './rootRez.ts'
+import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
-import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { boardSource, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
@@ -25,7 +25,10 @@ function edges(layer: HTMLElement, kind: string, delay = 0, incoming?: 'left' | 
   const left = incoming ? 'M0 30 ' : 'M0 6 '
   const start = incoming === 'right' ? 'M100 30 V6 Q100 0 94 0 H6 Q0 0 0 6 ' : left
   const upper = incoming === 'right' ? 'M100 30 V94' : left + 'V6 Q0 0 6 0 H94 Q100 0 100 6 V94'
-  for (const d of [upper, start + 'V94 Q0 100 6 100 H94 Q100 100 100 94']) {
+  const paths = layer.parentElement?.matches('[data-kind=socket]')
+    ? ['M50 0 A50 50 0 0 0 50 100', 'M50 0 A50 50 0 0 1 50 100']
+    : [upper, start + 'V94 Q0 100 6 100 H94 Q100 100 100 94']
+  for (const d of paths) {
     const path = document.createElementNS(svgNS, 'path')
     path.setAttribute('pathLength', '100')
     path.setAttribute('d', d)
@@ -47,9 +50,9 @@ type Source = NonNullable<BoardChange['advanceFrom']>
 function sourceBox(table: Element, source: Source) {
   if (source === 'pool') return visibleBox(table.querySelector('.pilot.corp .money'))
   const uid = CSS.escape(source.uid)
-  const slot = visibleBox(table.querySelector(':is(.pilot, .arena) [data-uid="' + uid + '"]'))
+  const slot = visibleBox(boardSource(table, source.uid))
   if (slot) return slot
-  const play = source.id && table.querySelector('.flash[data-play-id="' + CSS.escape(source.id) + '"]')
+  const play = table.querySelector('.flash[data-play-uid="' + uid + '"]')
   if (play && Number(getComputedStyle(play).opacity) > .95) return visibleBox(play)
   return visibleBox(table.querySelector('[data-advance-source="' + uid + '"]'))
 }
@@ -131,13 +134,16 @@ export class CounterMotion {
     }
     if (document.documentElement.classList.contains('still')) return
     if (targets.some(t => t.purge?.length)) this.stopPurge = showPurge(targets.flatMap(t => t.purge ?? []))
-    for (const { counters, uid, advanceFrom, rootRez } of targets) {
-      if (!uid || !counters?.length) continue
-      const key = CSS.escape(uid)
+    for (const { counters, uid: surface, hosted, advanceFrom, rootPower } of targets) {
+      if (!surface || !counters?.length) continue
+      const key = CSS.escape(surface)
+      // Attachments share a tab, independent of the host's own counters.
+      const uid = hosted ? 'tab:' + surface : surface
       // A resolving run event has a portrait on the ribbon instead
       // of a slot in the rig. Show its credit changes there.
-      const card = document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
-        document.querySelector('.table [data-run-source="' + key + '"] .relayArt')
+      const card = hosted ? document.querySelector('.table .arena .face[data-uid="' + key + '"] ~ .hostTab')
+        : document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
+          document.querySelector('.table [data-run-source="' + key + '"] .relayArt')
       let circuit = this.active.get(uid)
       if (!card || !visibleBox(card)) {
         // A quick second payment can arrive while the mat pans away.
@@ -157,7 +163,7 @@ export class CounterMotion {
         circuit = { layer, stamps: new Map() }
         this.active.set(uid, circuit)
       }
-      const delay = rootRez ? rootRevealAt : 0
+      const delay = rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
       if (advanceFrom) advanceTrail(circuit, advanceFrom)
       else edges(circuit.layer, counters[0].kind, delay)
       for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)

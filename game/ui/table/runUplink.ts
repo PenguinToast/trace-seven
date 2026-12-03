@@ -1,6 +1,6 @@
 import type { RunStart, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, boardSource, midX, midY, visibleBox } from './motionElements.ts'
 import { runLight, runnerBox, serverFrame } from './runLight.ts'
 import { animateDetour } from './runDetour.ts'
 
@@ -12,8 +12,7 @@ export function relayBox(table: Element, uid?: string) {
 }
 
 function origin(table: Element, start: RunStart) {
-  const card = start.sourceUid && table.querySelector(
-    ':is(.arena, .pilot) [data-uid="' + CSS.escape(start.sourceUid) + '"]')
+  const card = start.sourceUid && boardSource(table, start.sourceUid)
   if (card) {
     const box = visibleBox(card.querySelector('.avatar')) ?? visibleBox(card)
     if (box) return box
@@ -22,8 +21,8 @@ function origin(table: Element, start: RunStart) {
   // left play or scrolled offscreen can launch from the ribbon instead.
   const relay = relayBox(table, start.sourceUid)
   if (relay) return relay
-  const play = start.sourceId && table.querySelector(
-    '.flash[data-compact][data-play-id="' + CSS.escape(start.sourceId) + '"]')
+  const play = start.sourceUid && table.querySelector(
+    '.flash[data-compact][data-play-uid="' + CSS.escape(start.sourceUid) + '"]')
   return (play && visibleBox(play)) || runnerBox(table)
 }
 

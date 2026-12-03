@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { duration } from '../animationSpeed.ts'
-import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './runTether.css'
 
 // Meet the facing edges. Both seats see the light travel from tool to ice.
@@ -30,7 +30,7 @@ export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to
 export function useRunTether(source: string | undefined, ice: string | undefined, reviewing: boolean, timeline: string) {
   useLayoutEffect(() => {
     if (!source || !ice || source === ice || document.documentElement.classList.contains('still')) return
-    const card = document.querySelector<HTMLElement>('.arena .rig .face[data-uid="' + CSS.escape(source) + '"]')
+    const card = document.querySelector<HTMLElement>('.arena .rig ' + installedSelector(source))
     const target = document.querySelector('.icebank .face.encounter[data-uid="' + CSS.escape(ice) + '"]')
     if (!card || !target) return
     let clear: (() => void) | undefined

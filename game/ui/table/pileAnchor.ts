@@ -9,7 +9,7 @@ function centralFor(zone?: string) {
   return zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined
 }
 
-function anchor(table: Element, side: Side, zone?: string, from?: string) {
+export function pileAnchor(table: Element, side: Side, zone?: string, from?: string) {
   const seat = table.querySelector('.pilot.' + side)!
   const central = centralFor(zone)
   const site = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]')
@@ -24,7 +24,7 @@ function anchor(table: Element, side: Side, zone?: string, from?: string) {
 }
 
 export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: PileZone | 'removed') {
-  const target = anchor(table, side, zone)
+  const target = pileAnchor(table, side, zone)
   if (target) {
     const { x, y } = settledCenter(target.el, target.box)
     return { el: target.el, x, y, top: y - target.box.height / 2 }
@@ -80,6 +80,6 @@ export function departureBox(table: Element, viewer: Side, e: Source, positions:
   const old = ownSlot && e.uid && positions.get(e.uid)
   if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
     return old
-  const origin = anchor(table, e.side, e.zone, e.from)
+  const origin = pileAnchor(table, e.side, e.zone, e.from)
   if (origin) return smallCard(origin.box)
 }

@@ -22,23 +22,24 @@ function layered() {
   return { g, inner, middle, outer, hosted, incoming }
 }
 
-test('Facedown installs link only the Corp’s own HQ copy to its new slot, even after a later rez', () => {
+test('Facedown installs keep the link between HQ and the installed card private, even after a later rez', () => {
   for (const zone of ['hand', 'discard', 'deck'] as const) {
-    const g = fixture()
+    const g = fixture(true)
     const ice = add(g, 'palisade', zone)
     if (zone === 'discard') ice.faceup = true
     const old = ice.uid
     exercise(g.install(ice, 'rd', Infinity))
     exercise(g.rez(ice, Infinity))
     assert.notEqual(ice.uid, old)
-    for (const side of ['corp', 'runner'] as const) {
+    for (const side of ['corp', 'runner', 'omni', 'spectator'] as const) {
       const view = g.project(side)
+      const full = side === 'corp' || side === 'omni'
       const event = view.events!.filter(e => e.kind === 'install').at(-1)!
       assert.equal(view.log.at(event.at - view.logCount! - 1), 'Corp installs ice protecting R&D')
       assert.equal(event.uid, ice.uid)
       assert.equal(event.zone, zone)
-      assert.equal(event.id, side === 'corp' ? ice.id : undefined)
-      assert.equal(event.handUid, side === 'corp' && zone === 'hand' ? old : undefined)
+      assert.equal(event.id, full ? ice.id : undefined)
+      assert.equal(event.handUid, full && zone === 'hand' ? old : undefined)
     }
   }
 })

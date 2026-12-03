@@ -79,8 +79,8 @@ test('A mulligan records a fresh hand without disclosing either set of handles t
   }
 })
 
-test('Simultaneous draws identify only your own card, after The Class Act changes the top of the stack', () => {
-  const g = fixture()
+test('Simultaneous draws only identify visible hands after The Class Act changes the top of the stack', () => {
+  const g = fixture(true)
   start(g)
   install(g, 'the_class_act')
   const picked = add(g, 'cleaver', 'deck')
@@ -91,29 +91,30 @@ test('Simultaneous draws identify only your own card, after The Class Act change
   const handUid = picked.uid
   g.move(picked, 'deck')
   assert.notEqual(picked.uid, handUid)
-  for (const seat of ['corp', 'runner'] as const) {
+  for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
     const v = g.project(seat)
     const draws = v.events!.filter(e => e.kind === 'draw').slice(-2)
     assert.deepEqual(draws.map(({ at, ...event }) => event), [
-      { kind: 'draw', side: 'corp', count: 1, ...(seat === 'corp' ? { uids: [corp.uid] } : {}) },
-      { kind: 'draw', side: 'runner', count: 1, ...(seat === 'runner' ? { uids: [handUid] } : {}) },
+      { kind: 'draw', side: 'corp', count: 1, ...(seat === 'corp' || seat === 'omni' ? { uids: [corp.uid] } : {}) },
+      { kind: 'draw', side: 'runner', count: 1, ...(seat === 'runner' || seat === 'omni' ? { uids: [handUid] } : {}) },
     ])
   }
 })
 
 test('Trashing facedown cards preserves an installed slot but keeps the HQ handle and both titles private', () => {
-  const g = fixture()
+  const g = fixture(true)
   const installed = install(g, 'spin_doctor', 'new')
   const held = add(g, 'hedge_fund')
   const slot = installed.uid, hand = held.uid, server = installed.server
   exercise(g.trashMany([installed, held], 'corp'))
   assert.notEqual(installed.uid, slot)
   assert.notEqual(held.uid, hand)
-  for (const seat of ['corp', 'runner'] as const) {
+  for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const full = seat === 'corp' || seat === 'omni'
     const events = g.project(seat).events!.filter(e => e.kind === 'trash')
     assert.deepEqual(events.map(e => [e.side, e.zone, e.from, e.uid, e.id]), [
-      ['corp', 'installed', server, slot, seat === 'corp' ? installed.id : undefined],
-      ['corp', 'hand', 'hq', seat === 'corp' ? hand : undefined, seat === 'corp' ? held.id : undefined],
+      ['corp', 'installed', server, slot, full ? installed.id : undefined],
+      ['corp', 'hand', 'hq', full ? hand : undefined, full ? held.id : undefined],
     ])
   }
 })

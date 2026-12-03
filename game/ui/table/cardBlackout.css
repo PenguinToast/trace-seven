@@ -1,3 +1,7 @@
+.iceBlackout, .rootBlackout {
+  color: #83eafa;
+  pointer-events: none;
+}
 .iceBlackout {
   /* Only the top strip of an overlapped card is visible. Put the line
      inside that strip without changing which card can be clicked. */
@@ -5,8 +9,6 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  color: #83eafa;
-  pointer-events: none;
 }
 .blackoutScreen,
 .blackoutArt,
@@ -17,10 +19,8 @@
   height: 100%;
   border-radius: inherit;
 }
-.blackoutScreen {
-  transform-origin: var(--line-at) center;
-  opacity: 0;
-}
+.blackoutScreen { opacity: 0; }
+.iceBlackout .blackoutScreen { transform-origin: var(--line-at) center; }
 .blackoutStrength {
   display: flex;
   position: absolute;
@@ -31,7 +31,7 @@
   opacity: 0;
 }
 .blackoutScreen > span {
-  background: repeating-linear-gradient(90deg, #032e45bf 0 1px, transparent 1px 4px),
+  background: repeating-linear-gradient(var(--scan-angle, 90deg), #032e45bf 0 1px, transparent 1px 4px),
     linear-gradient(45deg, #15599c44, currentColor);
   mix-blend-mode: hard-light;
 }
@@ -39,7 +39,7 @@
 .blackoutDot,
 .blackoutCaption {
   position: absolute;
-  left: var(--line-at);
+  left: var(--line-at, 50%);
   top: 50%;
   translate: -50% -50%;
   opacity: 0;
@@ -54,7 +54,6 @@
 }
 .blackoutDot { width: 7px; height: 7px; }
 .blackoutCaption {
-  rotate: -90deg;
   padding: 3px 9px;
   width: max-content;
   background: #061a29f7;
@@ -62,6 +61,16 @@
   border-block: 1px solid;
   font: italic clamp(14px, .135 * var(--h), 20px)/1 cond;
 }
+.iceBlackout .blackoutCaption { rotate: -90deg; }
+.rootBlackout { --scan-angle: 0deg; }
+.rootBlackout .blackoutBeam { width: 112%; height: 2px; }
+/* Keep the caption between the inspect control and the counters. A
+   newly available action or a narrow root strip takes precedence. */
+.rootBlackout .blackoutCaption { padding-inline: 5px; }
+.face:has(> .cardChip) .rootBlackout .blackoutCaption,
+.rootStack .cardWrap:not(:last-child) .blackoutCaption { visibility: hidden; }
+.rootStack .cardWrap:not(:last-child) .blackoutDot { left: calc(var(--strip) / 2); }
+.still .iceBlackout { display: none; }
 .icebank > div:last-child .face:not(:has(.cardChip)) .blackoutCaption { left: 78%; }
 /* A socket or action may already occupy the only exposed strip. */
 .icebank > div:not(:last-child) .cardWrap:has(.hostTab, .tokens, .choiceBadge) .blackoutCaption { visibility: hidden; }

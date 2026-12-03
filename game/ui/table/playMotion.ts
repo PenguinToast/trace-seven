@@ -49,7 +49,6 @@ function fitFlash(flash: HTMLElement) {
 function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork) {
   const tile = document.createElement('div')
   tile.className = 'flash'
-  tile.dataset.playId = play.id
   if (play.uid) tile.dataset.playUid = play.uid
   tile.setAttribute('aria-hidden', 'true')
   const card = document.createElement('div')

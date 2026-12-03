@@ -1,4 +1,4 @@
-import type { Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
+import type { BoardEvent, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
@@ -104,20 +104,66 @@ export type CardPayout = { side: Side; source: string; uid: string; amount: numb
 // public slot, never by title or by the net change in counters (Pennyshaver
 // loads one first). Direct payments and expiring credits have a reason.
 export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
-  const deposits = new Map<string, CardPayout>(), gains = new Map<string, CardPayout>()
+  const payouts = new Map<string, CardPayout>()
+  const withdrawals = new Set<Side>()
   for (const { deltas } of rows) {
     for (const { side, kind, amount, source, sourceUid: uid, reason } of deltas) {
       if (!uid || kind !== 'credits' || amount <= 0 || reason || cascades?.some(c => c.ice.uid === uid)) continue
       const withdrawal = deltas.some(d => d.side === side && d.kind === 'storedCredits' &&
         d.sourceUid === uid && d.amount === -amount && !d.reason)
-      const payouts = withdrawal ? deposits : gains
+      if (withdrawal) withdrawals.add(side)
       const key = side + '/' + uid
       const payout = payouts.get(key)
       if (payout) payout.amount += amount
       else payouts.set(key, { side, source, uid, amount })
     }
   }
-  return { deposits: [...deposits.values()], gains: [...gains.values()] }
+  // A single refund follows the break signal. Concurrent income shares
+  // one route into each pool, including mixtures of withdrawals and gains.
+  const deposits: CardPayout[] = [], gains: CardPayout[] = []
+  if (!payouts.size) return { deposits, gains }
+  const all = [...payouts.values()]
+  for (const side of sides) {
+    const income = all.filter(p => p.side === side)
+    if (income.length > 1 || withdrawals.has(side)) deposits.push(...income)
+    else if (income.length) gains.push(income[0])
+  }
+  return { deposits, gains }
+}
+
+export type RunCreditCue =
+  | { kind: 'open'; badPub: number }
+  | { kind: 'change'; amount: number }
+  | { kind: 'close'; reason: 'expired' | 'spent'; amount: number }
+
+// The displayed balance includes general-purpose credits on the run
+// event. A recurring card or a trash-only discount isn't part of it.
+export function runCreditChange(previous: View, current: View, events: readonly BoardEvent[]): RunCreditCue | undefined {
+  const before = previous.run?.credits ?? 0, remaining = current.run?.credits ?? 0
+  if (!before && !remaining) return
+  // A run event can load before the server is chosen, or carry credits
+  // into a second run. Only the actual start can attribute a trail.
+  if (remaining) {
+    const starts = events.flatMap(e => e.kind === 'run' && e.start ? [e.start] : [])
+    if (starts.length) return { kind: 'open', badPub: starts.length === 1 ? starts[0].badPub ?? 0 : 0 }
+  }
+  if (before === remaining) return
+  const source = previous.runSource ?? current.runSource
+  const event = source && cards[source.id].type === 'event' ? source.uid : undefined
+  let granted = 0, paid = 0, expired = 0
+  for (const r of current.resources ?? []) {
+    if (r.side !== 'runner' || !(r.kind === 'runCredits' ||
+        (r.kind === 'storedCredits' && event && r.bankUid === event))) continue
+    if (r.amount > 0) granted += r.amount
+    else if (r.reason === 'paid') paid -= r.amount
+    else if (r.reason === 'expired') expired -= r.amount
+  }
+  // A missed step, a suspended run or an older recording may not have
+  // all the receipts. Never describe a disappearing balance as a cost.
+  if (before + granted - paid - expired !== remaining) return
+  if (!remaining) return { kind: 'close', reason: expired ? 'expired' : 'spent', amount: expired || paid }
+  if (!before) return { kind: 'open', badPub: 0 }
+  if (!expired && !(paid && granted)) return { kind: 'change', amount: granted || -paid }
 }
 
 function signedTags(amount: number) {

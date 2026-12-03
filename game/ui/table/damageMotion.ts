@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearOnInteraction, installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
 
@@ -49,8 +49,7 @@ function lift(losses: Loss[], mat: DOMRect) {
 function source(table: Element, hit: DamageHit, last: DamageHit) {
   if (!hit.source) return
   if (hit.sourceUid) {
-    const key = CSS.escape(hit.sourceUid)
-    const el = table.querySelector(`.arena :is(.face[data-uid="${key}"], .hostTab[data-hosting~="${key}"])`)
+    const el = table.querySelector('.arena ' + installedSelector(hit.sourceUid))
     const box = visibleBox(el)
     if (box) return center(box)
   }

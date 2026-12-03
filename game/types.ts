@@ -197,6 +197,8 @@ export type DamageHit = {
 // changes the run view without starting another run.
 export type RunStart = Readonly<{
   server: string
+  // Credits granted at initiation, before any card or Heist bonuses.
+  badPub?: number
   sourceUid?: string
   sourceId?: string
 }>
@@ -247,8 +249,8 @@ export type DrawEvent = {
   kind: 'draw'
   side: Side
   count: number
-  // New hand handles in draw order, only for the drawing seat. If a
-  // card leaves the hand before the next decision, it may no longer match.
+  // New hand handles in draw order for the drawing seat and full-info
+  // viewers. An intervening move can invalidate a handle before rendering.
   uids?: readonly string[]
 }
 export type TrashEvent = {
@@ -257,7 +259,7 @@ export type TrashEvent = {
   // Source zone and server before moving. Older recordings only have side.
   zone?: string
   from?: string
-  // The previous board slot, or a private hand handle for its owner only.
+  // The previous board slot, or a hand handle for viewers of that hand.
   uid?: string
   id?: string
   removed?: boolean

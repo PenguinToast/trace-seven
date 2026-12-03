@@ -21,6 +21,10 @@ class History {
   private offset = 0
   fatal?: View['flatline']
 
+  hasSeatView(side: Side) {
+    return this.viewer === side || this.viewer === 'omni'
+  }
+
   push(text: string, event?: SeatEvent) {
     this.log.push(text)
     this.offset = 0
@@ -83,8 +87,9 @@ export class Transcript {
     const count = uids.length
     const text = side + ' draws ' + count + (count === 1 ? ' card' : ' cards')
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
+    const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
-      history.push(text, history.viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
+      history.push(text, history.hasSeatView(side) ? visible : event)
   }
 
   // A search may park the chosen card outside the deck just long enough
@@ -113,8 +118,7 @@ export class Transcript {
           ...(move.revealed && { revealed: move.revealed }) }
       : publicMove
     for (const history of this.histories) {
-      const own = history.viewer === move.side || history.viewer === 'omni'
-      history.silent(own && handUid ? { ...event, handUid } : event)
+      history.silent(history.hasSeatView(move.side) && handUid ? { ...event, handUid } : event)
     }
   }
 
@@ -172,8 +176,8 @@ export class Transcript {
       const event: InstallEvent = { kind: 'install', side, uid }
       if (origin.source) event.source = origin.source
       if (isVisible(viewer, card)) event.id = card.id
-      if (publicZone || viewer === side || viewer === 'omni') event.zone = origin.zone
-      if (viewer === side && origin.handUid) event.handUid = origin.handUid
+      if (publicZone || history.hasSeatView(side)) event.zone = origin.zone
+      if (history.hasSeatView(side) && origin.handUid) event.handUid = origin.handUid
       history.push(text, event)
     }
   }
@@ -183,12 +187,12 @@ export class Transcript {
     const pile = destination === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'R&D' : 'the stack')
     for (const history of this.histories) {
       const { viewer } = history
-      const owner = viewer === side || viewer === 'omni'
-      if (context === 'privateSwap' && !owner) continue
+      const privateView = history.hasSeatView(side)
+      if (context === 'privateSwap' && !privateView) continue
       const event: ReturnEvent = { kind: 'return', side, uid, destination }
       if (source) event.source = source
       if (isVisible(viewer, card)) event.id = card.id
-      if (destination === 'hand' && owner) event.handUid = nextUid
+      if (destination === 'hand' && privateView) event.handUid = nextUid
       // The swap or batch shuffle already has a log entry.
       if (context) history.silent(event)
       else {
@@ -210,7 +214,7 @@ export class Transcript {
     const text = 'Sabotage ' + lost.length + (hq ? ' · ' + hq + ' from HQ' : '') +
       (rd ? ' · ' + rd + ' from R&D' : '') + (source ? ' · ' + cards[source].title : '')
     for (const history of this.histories)
-      history.push(text, history.viewer === 'corp' || history.viewer === 'omni' ? { ...event, ids } : event)
+      history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }
 
   trash(text: string, before: Piece, after: Piece) {
@@ -222,7 +226,7 @@ export class Transcript {
       if (from) event.from = from
       if (after.zone === 'other') event.removed = true
       if (isVisible(viewer, after)) event.id = before.id
-      if (zone === 'installed' || zone === 'hosted' || (zone === 'hand' && viewer === side))
+      if (zone === 'installed' || zone === 'hosted' || (zone === 'hand' && history.hasSeatView(side)))
         event.uid = before.uid
       history.push(text, event)
     }
@@ -243,7 +247,7 @@ export class Transcript {
         kind: 'damage', type, amount, ...attribution, lethal: !!fatal,
         ...(attribution.source && origin?.slot && { sourceUid: origin.slot }),
         ...(formula && attribution.source && { formula }),
-        lost: viewer === 'runner' || viewer === 'omni' ? losses : publicLosses,
+        lost: history.hasSeatView('runner') ? losses : publicLosses,
       })
       if (fatal) history.fatal = { kind: 'damage', ...attribution, amount, type, ...fatal }
     }

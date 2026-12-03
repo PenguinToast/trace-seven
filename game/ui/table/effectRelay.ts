@@ -1,9 +1,11 @@
 import { duration } from '../animationSpeed.ts'
 import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { paymentTally, type cardPayouts, type ChangeRow, type tagChange } from './changeSummary.ts'
+import { afterBoardScroll, clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { paymentTally, type cardPayouts, type ChangeRow, type RunCreditCue, type tagChange } from './changeSummary.ts'
+import { pileAnchor } from './pileAnchor.ts'
 import { animateDeposit } from './deposit.ts'
+import { animateRunPass, trailToPass } from './runCreditMotion.ts'
 import { showPaymentTally } from './paymentTally.ts'
 import { animateTags } from './tagMotion.ts'
 import './effectRelay.css'
@@ -20,17 +22,18 @@ function landing(mat: Element, target: Landing) {
   if (!seat) return
   switch (target.zone) {
     case 'credits': return anchor(seat, '.money > span')
-    case 'runCredits': return anchor(seat, '.money > small')
-    case 'hand': return anchor(seat, '.seatHand, [data-pile=hand]')
+    case 'runCredits': return anchor(seat, '.runPass')
+    case 'hand':
+    case 'deck':
+    case 'discard': return pileAnchor(mat, target.side, target.zone)
     case 'tags': return anchor(seat, '[data-stat=tags]')
-    case 'card': return anchor(mat, '.arena .face[data-uid="' + CSS.escape(target.slot) + '"]')
+    case 'card': return anchor(mat, '.arena ' + installedSelector(target.slot))
     case 'server': return anchor(mat, '.arena [data-site="' + CSS.escape(target.slot) + '"] .sitename')
   }
 }
 
 function installedOrigin(mat: Element, uid: string) {
-  const key = CSS.escape(uid)
-  const from = anchor(mat, '.arena :is(.face[data-uid="' + key + '"], .hostTab[data-hosting~="' + key + '"])')
+  const from = anchor(mat, '.arena ' + installedSelector(uid))
   // A different copy can cover the midpoint of an overlapped card.
   if (from && from.el.contains(document.elementFromPoint(midX(from.box), midY(from.box)))) return from
 }
@@ -80,18 +83,42 @@ function relay(mat: Element, style: string) {
 
 // Transient paint only. A second click, a scroll or a timeline jump can
 // interrupt the entire effect without touching the pending game action.
-export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: ReturnType<typeof tagChange>,
+type Effects = {
+  cues: IdentityCue[]
+  rows: ChangeRow[]
+  tags: ReturnType<typeof tagChange>
+  pass?: RunCreditCue
+}
+
+export function showEffectRelays({ cues, rows, tags, pass }: Effects,
   { gains, deposits }: ReturnType<typeof cardPayouts>, prior: ReadonlyMap<string, DOMRect>) {
   if (document.documentElement.classList.contains('still')) return
   const tally = paymentTally(rows)
-  if (!cues.length && !gains.length && !deposits.length && !tags && !tally) return
+  const other = cues.length || gains.length || deposits.length || tags || tally
+  if (!other && !pass) return
   const mat = document.querySelector('.table')
   if (!mat || mat.matches('[data-intro-board],[data-seek]')) return
   const players = mat.querySelector<HTMLElement>('.players')
   if (!players) return
+  // The ticket lives entirely in the player panel. Start its flip before
+  // paint, even when the board underneath is still panning to the server.
+  let stopTrail: (() => void) | undefined
+  if (pass?.kind === 'open' && pass.badPub && !document.querySelector('dialog[open]')) {
+    const from = anchor(players, '.pilot.corp [data-stat=badPub]')
+    const to = anchor(players, '.runPass')
+    if (from && to) {
+      const flight = relay(mat, 'runCreditTrail')
+      const last = trailToPass(flight, from, to, pass.badPub)
+      stopTrail = flight.finish(last, from.el, to.el)
+    }
+  }
+  const slot = pass && players.querySelector<HTMLElement>('.runSlot')
+  const stopPass = slot && pass ? animateRunPass(slot, pass) : undefined
+  const stopTicket = () => { stopTrail?.(); stopPass?.() }
+  if (!other) return stopTicket
   // Collapsing an encounter panel can enqueue a scroll even without a pan.
   // Wait until both endpoints settle before arming scroll cancellation.
-  return afterBoardScroll(players, () => {
+  const stopRoutes = afterBoardScroll(players, () => {
     if (document.querySelector('dialog[open]')) return
     const stops: (() => void)[] = []
     if (tally) {
@@ -156,9 +183,9 @@ export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: R
     }
 
     for (const side of sides) {
-      const income = gains.filter(p => p.side === side)
+      const income = gains.find(p => p.side === side)
       const collected = deposits.filter(p => p.side === side)
-      if (!income.length && !collected.length) continue
+      if (!income && !collected.length) continue
       const seat = mat.querySelector('.pilot.' + side)
       const pool = seat && anchor(seat, '.money > span')
       if (!seat || !pool) continue
@@ -167,11 +194,11 @@ export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: R
         const { last, anchors } = animateDeposit(flight, pool, collected, prior)
         stops.push(flight.finish(last, pool.el, ...anchors))
       }
-      if (!income.length) continue
+      if (!income) continue
       const { svg, moves, caption, finish } = relay(mat, 'cardPayout')
       const origins: Element[] = []
       // Follow the break signal with a short return to the pool.
-      const from = income.length === 1 && installedOrigin(mat, income[0].uid)
+      const from = installedOrigin(mat, income.uid)
       let source: DOMRect | undefined
       if (from) {
         const x = midX(from.box), y = midY(from.box)
@@ -180,16 +207,13 @@ export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: R
         origins.push(from.el)
         source = new DOMRect(x, y, 0, 0)
       }
-      // A burst of income gets one total. Offscreen cards use the reminder
-      // strip so the score and credit counters remain visible throughout.
+      // Offscreen cards use the reminder strip to keep the score visible.
       const inline = !source && !mat.querySelector('.identityRelay.' + side + ' .inReminder')
         ? anchor(seat, '.identityReminder')?.box : undefined
-      const name = income.length === 1 ? income[0].source :
-        income.every(p => p.source === income[0].source) ? income.length + ' × ' + income[0].source : income.length + ' cards'
-      const amount = income.reduce((sum, p) => sum + p.amount, 0)
-      const badge = caption(name, '+' + amount + '₡', source ?? pool.box, inline, 112)
+      const badge = caption(income.source, '+' + income.amount + '₡', source ?? pool.box, inline, 112)
       stops.push(finish(badge, pool.el, ...origins))
     }
     return () => { for (const stop of stops) stop() }
   })
+  return () => { stopTicket(); stopRoutes?.() }
 }

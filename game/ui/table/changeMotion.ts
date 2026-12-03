@@ -2,9 +2,10 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash } from './motionElements.ts'
-import { showRootRez } from './rootRez.ts'
+import { showRootPower } from './rootPower.ts'
+import { showStrengthChange } from './strengthSync.ts'
 import { faceArt } from './presentation.ts'
-import type { BoardChange, RootRez } from './boardChanges.ts'
+import type { BoardChange } from './boardChanges.ts'
 import type { CardPayout, ChangeRow } from './changeSummary.ts'
 import { depositArrival } from './deposit.ts'
 import { showMemory } from './memoryMotion.ts'
@@ -31,7 +32,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   const mat = document.querySelector('.table')
   if (!mat) return
   const elements = new Map<Element, string>()
-  const rezzes = new Map<string, RootRez>()
+  const cardEffects = new Map<string, BoardChange>()
   const add = (root: Element | null, selector: string, color = '#91e2ff') => {
     for (const el of root?.querySelectorAll(selector) ?? []) elements.set(el, color)
   }
@@ -43,7 +44,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     for (const el of mat.querySelectorAll('.divider > small')) active.get(el)?.cancel()
   let memory: BoardChange['memory']
   for (const change of targets) {
-    const { side, target, server, uid, hosted, swept, rootRez } = change
+    const { side, target, server, uid, hosted, swept } = change
     if (swept) continue
     if (target === 'turn' || target === 'clicks') continue
     if (target === 'mark') continue // The mark has its own reticle.
@@ -53,7 +54,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     }
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) {
-      if (rootRez) rezzes.set(uid, rootRez)
+      if (change.rootPower || change.strength) cardEffects.set(uid, change)
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
@@ -77,7 +78,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
         // Installed cards have their own circuit. Resolving events can
         // pay from the ribbon even while the pool stays unchanged.
         if (d.bankUid) add(mat, '[data-run-source="' + CSS.escape(d.bankUid) + '"] .relayEffect', '#ffc081')
-      } else add(seat[side], d.kind === 'runCredits' ? '.money > small' : '.money > span', d.amount > 0 ? '#72f3cc' : '#ffc081')
+      } else if (d.kind === 'credits') add(seat[side], '.money > span', d.amount > 0 ? '#72f3cc' : '#ffc081')
     }
   }
   // Compact and expanded boards share a snapshot but hide different
@@ -98,11 +99,18 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   }
   for (const [el, color] of visible) {
     active.get(el)?.cancel()
-    const rez = rezzes.size && rezzes.get(el.getAttribute('data-uid') ?? '')
-    if (rez && el.matches('.arena .roots .face')) {
-      const pulse = showRootRez(el, rez, cardArt)
+    const effect = cardEffects.size ? cardEffects.get(el.getAttribute('data-uid') ?? '') : undefined
+    if (effect?.rootPower && el.matches('.arena .roots .face')) {
+      const pulse = showRootPower(el, effect.rootPower, cardArt)
       if (pulse) track(el, pulse)
       continue
+    }
+    if (effect?.strength && el.matches('.arena .face')) {
+      const pulse = showStrengthChange(el, effect.strength)
+      if (pulse) {
+        track(el, pulse)
+        continue
+      }
     }
     if (el.matches(':focus-visible')) continue
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
