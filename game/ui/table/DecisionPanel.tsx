@@ -222,6 +222,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
   )
   const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
+    runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const compactLog = !review && (

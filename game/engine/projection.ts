@@ -72,6 +72,7 @@ export function boardView(g: Board, viewer: Viewer) {
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
+      if (p.host && p.zone === 'installed' && def(p).suppressHost) f.suppressesHost = true
       if (!p.faceup && !p.rezzed && (p.zone === 'hosted' || p.owner === 'corp' && (p.zone === 'installed' || p.zone === 'discard')))
         f.facedown = true
       if (p.marks.face) {

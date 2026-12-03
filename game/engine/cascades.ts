@@ -74,6 +74,10 @@ export class Cascades {
     if (row) (row.effects ??= []).push(effect)
   }
 
+  prevent(effect: NonNullable<CascadeRow['prevented']>[number], row = this.current) {
+    if (row) (row.prevented ??= []).push(effect)
+  }
+
   balance(kind: 'credits' | 'tags', side: Side, before: number, after: number) {
     if (this.current && before !== after) this.effect({ kind, side, before, after })
   }
@@ -88,9 +92,11 @@ export class Cascades {
     return [...this.closed, ...this.open].map(c => ({
       ...c,
       ice: { ...c.ice },
-      rows: c.rows.map(row => row.effects
-        ? { ...row, effects: row.effects.map(effect => ({ ...effect })) }
-        : { ...row }),
+      rows: c.rows.map(row => ({
+        ...row,
+        ...(row.effects && { effects: row.effects.map(effect => ({ ...effect })) }),
+        ...(row.prevented && { prevented: row.prevented.map(effect => ({ ...effect })) }),
+      })),
     }))
   }
 }

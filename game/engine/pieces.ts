@@ -28,8 +28,12 @@ export function hasPrintedType(p: Piece | undefined, type: string) {
 export const sub = (p: Piece, t: string) => !!printed(p)?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
 // Resolved prevention by a public card may leave no balance or zone change.
-export function prevented(g: Game, p: Piece, effect: string, side = p.owner) {
-  g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect }, title(p) + ' · ' + effect)
+export function prevented(g: Game, p: Piece, effect: string, side = p.owner, intercept?: 'endRun' | 'encounter') {
+  g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect, ...(intercept && { intercept }) }, title(p) + ' · ' + effect)
+}
+export function preventRunEnd(g: Game, p: Piece) {
+  g.run!.preventEnd = p.id
+  prevented(g, p, 'Prevented one end the run effect', p.owner, 'endRun')
 }
 export function accessOrigin(p: Piece) {
   if (p.zone === 'installed') return p.server

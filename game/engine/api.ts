@@ -77,6 +77,7 @@ export type Run = {
   successful: boolean
   ended: boolean
   wouldEnd?: { source?: Piece; row?: CascadeRow }
+  preventEnd?: string // Public print that prevented this attempt
   accessed: number
   stolen: number
   extra: number

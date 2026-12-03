@@ -103,7 +103,7 @@
 }
 .runTracer:has(.runDetour) .runMarker { transition: none; }
 .runTracer:has(.runDetour) .runMarker::after { visibility: hidden; }
-.runDetour {
+.runDetour, .runIntercept {
   position: absolute;
   inset: 0;
   width: 1px;
@@ -114,7 +114,8 @@
   stroke-linecap: round;
   filter: drop-shadow(0 0 4px currentColor);
 }
-.runDetour path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.runDetour path, .runIntercept path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.runIntercept { stroke-linejoin: round; filter: drop-shadow(0 0 3px #67ffe1ba); }
 /* Keep the bypassed ice above the next one while the arrow goes around it.
    Hover and keyboard focus still lift any other card above both. */
 .runner .iceStack .cardWrap:where(:has(.bypassCaption)) { z-index: 2; }

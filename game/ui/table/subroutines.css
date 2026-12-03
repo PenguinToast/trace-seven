@@ -40,6 +40,53 @@
 .subExplain + .statTip { max-height: min(320px, 68dvh); overflow-y: auto; }
 .subDefinition { display: block; margin-top: 7px; }
 .subDefinition b { color: #a7d7ff; margin-right: .15em; }
+.spliceNote, .spliceClip {
+  pointer-events: none;
+  z-index: 5;
+}
+.spliceNote { position: fixed; font: 1rem/1.12 cond; }
+.spliceRows, .spliceTag {
+  position: absolute;
+  inset: auto 0 0;
+  border-left: 2px solid var(--mint);
+  border-radius: 3px;
+  background: linear-gradient(110deg, #113445, #0b1c29);
+  box-shadow: 0 3px 8px #0006;
+  transform-origin: bottom;
+}
+.spliceOld, .spliceTag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 9px;
+  overflow: hidden;
+}
+.spliceOld { position: relative; height: 27px; color: #cee6ef; }
+.spliceNumber {
+  flex: none;
+  width: 21px;
+  text-align: center;
+  border: 1px solid #845f43;
+  border-radius: 3px;
+  color: var(--ember);
+}
+.spliceClip { position: absolute; inset: 0; overflow: hidden; }
+.spliceBeam {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent 15%, #65ffcf55 49%, #e8fffe 49.6%, #8fffe6aa 50.5%, transparent 53%);
+}
+.spliceTag {
+  height: 30px;
+  color: #e7dcff;
+  background: linear-gradient(95deg, #433763, #1a2741);
+  border-color: #ccbbff;
+}
+.spliceLine, .spliceName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spliceName { margin-left: auto; max-width: 45%; flex: none; color: #cebcff; }
+.spliceCount + .spliceLine { text-decoration: line-through; }
+.still :is(.spliceNote, .spliceBeam) { display: none; }
 .task [aria-live] .subRow { margin-block: 4px; }
 .subSheen {
   position: absolute;

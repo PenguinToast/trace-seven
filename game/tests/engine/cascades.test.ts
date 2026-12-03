@@ -80,6 +80,10 @@ test('Prāna Condenser interrupts Tithe without reporting prevented damage or it
   assert.deepEqual(done.rows.map(r => r.effects), [
     undefined, [{ kind: 'credits', side: 'corp', before: 8, after: 9 }],
   ])
+  assert.deepEqual(done.rows.map(r => r.prevented), [
+    [{ kind: 'damage', source: 'prana_condenser', amount: 1, type: 'net' }], undefined,
+  ])
+  assert.equal(waiting.rows[0].prevented, undefined)
   assert.equal(waiting.rows[0].status, 'resolving')
 })
 
@@ -131,7 +135,26 @@ test('Lucky Charm prevents the first end-the-run effect but cannot prevent the n
   const rows = result(g).rows
   assert.equal(rows[1].status, 'fired')
   assert.equal(rows[1].effects, undefined)
+  assert.deepEqual(rows[1].prevented, [{ kind: 'endRun', source: 'lucky_charm' }])
+  assert.equal(pending.rows[1].prevented, undefined)
+  assert.equal(rows[2].prevented, undefined)
   assert.deepEqual(rows[2].effects, [{ kind: 'endRun' }])
+})
+
+test('AirbladeX reduces a Karunā hit without preventing the subsequent jack-out', () => {
+  const g = fixture()
+  live(g, 'karuna', 'rd')
+  install(g, 'airbladex_jsrf_ed')
+  faceIce(g)
+  step(g, 'continue')
+  g.apply('runner', g.project('runner').actions.find(a => a.mode === 1)!.key)
+  const pending = result(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
+  const [hit, skipped] = result(g).rows
+  assert.deepEqual(hit.prevented, [{ kind: 'damage', source: 'airbladex_jsrf_ed', amount: 1, type: 'net' }])
+  assert.deepEqual(hit.effects, [{ kind: 'damage', type: 'net', amount: 1 }, { kind: 'endRun' }])
+  assert.deepEqual(pending.rows[0].effects, [hit.effects![0]])
+  assert.equal(skipped.prevented, undefined)
 })
 
 test('Karunā reports damage before the jack-out decision, then skips the next hit', () => {

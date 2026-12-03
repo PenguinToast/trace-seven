@@ -285,6 +285,33 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
   ])
 })
 
+test('AirbladeX replays distinguish an interrupted encounter from later damage prevention on the same ice', async () => {
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'saisentan', 'rd')
+  const shield = install(g, 'airbladex_jsrf_ed')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  const before = g.frame()
+  g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
+  const encounter = g.frame()
+  step(g, 'continue')
+  for (let i = 0; i < 2; i++) g.apply('runner', g.project('runner').actions.find(a => a.mode === 1)!.key)
+  assert.equal(shield.zone, 'discard')
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), decisions: ['Approach', 'Prevent encounter', 'Resolve ice'],
+      views: [before[seat], encounter[seat], g.project(seat)] }))
+    const [a, b, c] = tape.views
+    assert.ok(boardEvents(a, b).some(e => e.kind === 'prevent' && e.intercept === 'encounter'))
+    assert.equal(b.cascades, undefined)
+    assert.ok(!boardEvents(b, c).some(e => e.kind === 'prevent' && e.intercept))
+    const rows = c.cascades![0].rows
+    const blocked = [{ kind: 'damage', source: shield.id, type: 'net', amount: 1 }]
+    assert.deepEqual(rows.map(r => r.prevented), [blocked, blocked, undefined])
+    assert.deepEqual(rows.map(r => r.effects), [undefined, undefined, [{ kind: 'damage', type: 'net', amount: 1 }]])
+  }
+})
+
 test('Maintenance Access replays retain the redirect past ice even when the empty HQ breach ends immediately', async () => {
   const g = fixture()
   g.active = 'runner'

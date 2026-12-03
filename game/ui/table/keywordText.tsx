@@ -12,9 +12,11 @@ const Keyword = memo(function Keyword({ text, term, passive }: { text: string; t
 
 // In a selectable row, a passive span can show help without nesting
 // buttons or taking over the row’s ordinary action.
-export function keywordText(s: string, seen?: Set<Term>, passive = false) {
-  return lessonTerms(s, seen).map(({ text, term }, i) =>
-    <Keyword key={i + text} text={text} term={term} passive={passive} />)
+export function keywordText(s: string, seen?: Set<Term>, passive = false, strike?: Term) {
+  return lessonTerms(s, seen).map(({ text, term }, i) => {
+    const word = <Keyword key={i + text} text={text} term={term} passive={passive} />
+    return strike && term === strike ? <s key={i + text}>{word}</s> : word
+  })
 }
 
 export function statText(text: string, name: string) {

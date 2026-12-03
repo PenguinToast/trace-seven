@@ -5,15 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'follow-the-play'
+const notesId = 'changing-the-encounter'
 const notes: ReleaseNotes = {
-  title: 'Follow the play',
+  title: 'Reading the ice',
   changes: [
-    'Follow the card that stopped a run or fired another piece of ice’s subroutine. Watch ice and upgrades move between servers.',
-    'See what each card added to your score, even when one costs you points. Jump to gains and losses under Replay → Moves → Points.',
-    'Track bad publicity from its source to the Corp’s warning triangle. A mint ticket shows which run credits you spent and which expired.',
-    'Simultaneous payouts meet at one total. Chained operations land together, and each player gets a separate deal when both draw.',
-    'Heist openings highlight the servers you need. Campaign and Heist finales return to the animated scene.',
+    'See which subroutines ice gains, loses or changes. When identical lines disappear together, one count shows how many you cleared.',
+    'Watch a shield catch an effect that would stop your run. If you prevent damage, see how much each card blocked on the subroutine that fired.',
   ],
 }
 

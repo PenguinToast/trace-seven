@@ -134,7 +134,7 @@ function windowClosed(g: Match, event: string) {
   const r = g.run
   if (!r) return false
   if (event === 'replaceBreach') return !!r.flags.noBreach
-  if (event === 'wouldEndRun') return !!r.flags.preventEnd
+  if (event === 'wouldEndRun') return !!r.preventEnd
   if (event === 'encounter' && (r.flags.bypass || !r.ice?.rezzed)) return true
   return (r.ended || !!r.flags.redirected) &&
     (event === 'encounter' || event === 'approachIce' || event === 'approachServer' || event === 'runStart')

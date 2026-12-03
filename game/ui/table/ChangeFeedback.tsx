@@ -17,6 +17,7 @@ import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
 import { showClicks } from './clickMotion.ts'
+import { showSplice } from './subroutineMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
 import type { useTableMotion } from './motion.tsx'
@@ -55,6 +56,7 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
   const clicks = useRef<(() => void)[]>([])
+  const splices = useRef<(() => void)[]>([])
   const stopRelays = useRef<(() => void) | undefined>(undefined)
   const tape = replay?.tape
   // Commit receipts with the board. A vote or chat update at the same
@@ -79,6 +81,9 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
   useLayoutEffect(() => () => {
     for (const stop of clicks.current.splice(0)) stop()
   }, [scope, tape, view.active, view.turn, view.winner, view.runner.clicks, view.corp.clicks])
+  useLayoutEffect(() => () => {
+    for (const stop of splices.current.splice(0)) stop()
+  }, [scope, tape, view.run?.ice, view.winner])
   useLayoutEffect(() => {
     const { advancing, targets, rows, cues, view, tape } = frame
     // A silent priority pass can arrive while the credit trail is in flight.
@@ -87,6 +92,12 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
       stopRelays.current = undefined
     }
     if (advancing) {
+      if (rows.length || view.cascades?.length) for (const stop of splices.current.splice(0)) stop()
+      if (!view.winner) for (const change of targets) {
+        if (!change.uid || !change.subroutines) continue
+        const stop = showSplice(change.uid, change.subroutines, view.run?.ice === change.uid)
+        if (stop) splices.current.push(stop)
+      }
       const payouts = cardPayouts(rows, view.cascades)
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current, cardArt, payouts.deposits)

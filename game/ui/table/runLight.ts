@@ -46,7 +46,7 @@ export function runStop(site: HTMLElement, fromTop: boolean, iceAhead: number, r
   return { frame, x: frame.left, y: at + dy, current, settled, roots }
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback', parent: Element = document.body) {
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback' | 'runIntercept', parent: Element = document.body) {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)
@@ -98,11 +98,14 @@ export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDe
 
   function finish(cleanup?: () => void) {
     for (const move of moves) move.id = 'boardMotion'
+    // A rail-mounted light scrolls with its server as the board follows
+    // play. Only viewport overlays go stale when a row or panel scrolls.
+    const table = parent.closest('.table')
     return clearOnInteraction(moves.at(-1)!, () => {
       moves.forEach(move => move.cancel())
       svg.remove()
       cleanup?.()
-    })
+    }, ...(table ? [table] : []))
   }
   return { svg, moves, path, ring, streak, finish }
 }

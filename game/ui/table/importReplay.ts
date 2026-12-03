@@ -57,7 +57,7 @@ const face: Rule = shape({
   uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
-  hostedState: opt(oneOf('installed', 'held')), scoreEffect: opt(bool),
+  hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
@@ -124,7 +124,7 @@ const events = {
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),
     lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
-  prevent: event({ side, id: card, uid: token, effect: text }),
+  prevent: event({ side, id: card, uid: token, effect: text, intercept: opt(oneOf('endRun', 'encounter')) }),
   psi: event({ id: card, uid: token, corp: psiBid, runner: psiBid, effect: opt(text) }),
   trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
   successfulRun: event({ remote: bool, outcome }),
@@ -145,6 +145,10 @@ const cascade = shape({
   seq: count, ice: piece, complete: bool, standalone: opt(bool),
   rows: list(shape({
     label: text, status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
+    prevented: opt(list(byKind({
+      endRun: shape({ kind: token, source: card }),
+      damage: shape({ kind: token, source: card, amount: count, type: damageType }),
+    }))),
     effects: opt(list(byKind({
       credits: balance, tags: balance, endRun: shape({ kind: token }),
       damage: shape({ kind: token, type: damageType, amount: count }),

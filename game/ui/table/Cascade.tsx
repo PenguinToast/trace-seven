@@ -4,6 +4,8 @@ import type { Cascade, CascadeEffect, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { SubroutineNumber } from './Subroutines.tsx'
 import { keywordText } from './keywordText.tsx'
+import { glossaryEntry } from './lessonTerms.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { Glyph } from '../icons.tsx'
 import { boardFlash } from './motionElements.ts'
 import { pileAnchor } from './pileAnchor.ts'
@@ -20,38 +22,53 @@ function outcome(effect: CascadeEffect) {
 
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
-function rows(c: Cascade, named = false) {
+function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
+  const art = useCardArt()
   const card = cards[c.ice.id]
-  return <div key={c.seq} data-cascade={c.seq}>
-    {c.rows.map(({ status, label, effects }, i) => (
-      <div key={i} data-status={status}>
+  return <div data-cascade={c.seq}>
+    {c.rows.map(({ status, label, effects, prevented }, i) => {
+      const stop = prevented?.some(p => p.kind === 'endRun')
+      const result = effects?.length ? keywordText(effects.map(outcome).join(' · '))
+        : prevented?.length && status === 'fired' ? 'Prevented' : statuses[status]
+      return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}>
         <i aria-hidden="true" />
         <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
         <span className="subText">
-          {named && <b data-preview={card.art}>{card.title} · </b>}
-          {keywordText(label)}
+          {named && <b data-preview={art(card.art)}>{card.title} · </b>}
+          {keywordText(label, undefined, false, stop ? glossaryEntry('End the run') : undefined)}
         </span>
-        <strong>{effects?.length ? keywordText(effects.map(outcome).join(' · ')) : statuses[status]}</strong>
+        <strong>{result}</strong>
+        {prevented?.map((p, j) => {
+          const source = cards[p.source]
+          const detail = p.kind === 'damage' ? p.amount + ' ' + p.type + ' damage prevented'
+            : runContinues && c.complete ? 'Run continues'
+            : effects?.length || status !== 'fired' ? 'Stop prevented' : undefined
+          return <span className="preventionSource" key={j}>
+            <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{source.title}</b>
+            {detail && <span>{detail}</span>}
+          </span>
+        })}
       </div>
-    ))}
+    })}
   </div>
 }
 
-export function IceCascade({ cascade: c, inspect, alsoFired }: {
-  cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]
+export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
+  cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
 }) {
   const card = cards[c.ice.id]
+  const preview = useCardArt()(card.art)
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
   const recap = c.complete && !c.standalone && fired.length ? 'Fired ' + fired.join(' → ') : ''
   return <section className="cascade" aria-label={card.title + ' subroutines'}>
     <header>
       {inspect
-        ? <button className="bare" data-preview={card.art} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
-        : <span data-preview={card.art}>{card.title}</span>}
+        ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
+        : <span data-preview={preview}>{card.title}</span>}
       <small>{recap || (c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>
-    {alsoFired?.map(other => rows(other, true))}
-    {rows(c)}
+    {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}
+    <CascadeRows cascade={c} runContinues={runContinues} />
   </section>
 }
 
@@ -79,8 +96,12 @@ export function useIceCascade(view: View, timeline: string) {
       const old = before.view.cascades?.find(x => x.seq === c.seq)
       const rows = desk.current?.querySelectorAll('[data-cascade="' + c.seq + '"] [data-status] > i')
       rows?.forEach((light, i) => {
-        const { status, effects } = c.rows[i]
-        if (status !== 'fired' || status === old?.rows[i]?.status) return
+        const { status, effects, prevented } = c.rows[i]
+        const previous = old?.rows[i]
+        // Damage can be reduced by several cards across separate decisions.
+        // A later click finishing the same instruction must not repeat it.
+        if (prevented?.length ? prevented.length === previous?.prevented?.length
+          : status !== 'fired' || status === previous?.status) return
         const delay = Math.min(480, step++ * 155)
         if (c.standalone && !view.winner) {
           const source = firingSource(light.closest('.table')!, c.ice, before.view)

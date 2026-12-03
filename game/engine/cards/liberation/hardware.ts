@@ -112,7 +112,7 @@ export const hardwareCards: Record<string, Definition> = {
             no: 'Let it resolve',
           }, p))
         ) {
-          prevented(g, p, 'Prevented encounter ability on ' + t!.card.title)
+          prevented(g, p, 'Prevented encounter ability on ' + t!.card.title, p.owner, 'encounter')
           yield* expend(g, p)
           g.run!.flags.preventEncounter = 1
         }
