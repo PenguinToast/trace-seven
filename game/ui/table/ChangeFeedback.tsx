@@ -1,7 +1,7 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
@@ -23,31 +23,36 @@ import './changes.css'
 
 export type Feedback = { history: ChangeStep[]; replayMotion?: boolean }
 
-function stepChanges(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode']) {
+type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
+
+function stepChanges(position: Position, before?: Position & Feedback) {
+  const { scope, tape, step, view } = position
+  const advancing = before && before.scope === scope && before.tape === tape && step > before.step
+  // A seek still explains the selected move, but only forward play animates it.
+  let previous = tape ? tape.views[step - 1] : advancing ? before.view : undefined
+  if (previous && tape?.perspective === 'omni' && previous.side !== view.side)
+    previous = { ...previous, side: view.side }
   const { rows, targets } = summarizeChanges(previous, view)
   const cascades = view.cascades?.filter(c => c.complete)
-  return { previous, targets, batch: { step, turn: view.turn, rows, cascades, mode } }
+  const mode = tape ? 'replay' : advancing ? 'live' : 'history'
+  const history = changeHistory(before?.history ?? [], { step, turn: view.turn, rows, cascades, mode })
+  const cues = advancing && previous && !view.winner ? identityCues(previous, view, boardEvents(previous, view), rows) : []
+  return { ...position, advancing, targets, rows, cues, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: Playback): Feedback {
   const { brief: b, view } = snap
   const step = replay?.index ?? snap.step ?? b.revision
-  const last = useRef<{ step: number; view: View } | undefined>(undefined)
   const pulses = useRef(new Map<Element, Animation>())
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
   const stopRelays = useRef<(() => void) | undefined>(undefined)
-  const [history, setHistory] = useState<ChangeStep[]>([])
   const tape = replay?.tape
-  // A recording already has both positions. Render the receipt with the
-  // board so a seek never paints or transitions from the previous receipt.
-  const recorded = useMemo(() => {
-    if (!tape) return
-    let previous = tape.views[step - 1]
-    if (previous && tape.perspective === 'omni' && previous.side !== view.side)
-      previous = { ...previous, side: view.side }
-    return stepChanges(previous, view, step, 'replay')
-  }, [tape, step, view])
+  // Commit receipts with the board. A vote or chat update at the same
+  // step must neither replay a cue nor replace the previous position.
+  const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view }))
+  if (frame.scope !== scope || frame.tape !== tape || frame.step !== step)
+    setFrame(stepChanges({ scope, tape, step, view }, frame))
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
@@ -56,24 +61,14 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     stopShift.current?.()
     stopShift.current = undefined
   }, [scope, tape, view.active, view.turn, view.winner, !!view.run, view[view.active].clicks])
-  useLayoutEffect(() => {
-    last.current = undefined
-    return () => {
-      stopRelays.current?.()
-      counters.clear()
-      for (const pulse of pulses.current.values()) pulse.cancel()
-      pulses.current.clear()
-    }
+  useLayoutEffect(() => () => {
+    stopRelays.current?.()
+    counters.clear()
+    for (const pulse of pulses.current.values()) pulse.cancel()
+    pulses.current.clear()
   }, [scope, tape])
   useLayoutEffect(() => {
-    const before = last.current
-    if (before?.step === step) return
-    last.current = { step, view }
-    const advancing = before && step > before.step
-    const { previous, targets, batch } = recorded ?? stepChanges(advancing ? before.view : undefined,
-      view, step, advancing ? 'live' : 'history')
-    const { rows } = batch
-    const cues = advancing && previous && !view.winner ? identityCues(previous, view, boardEvents(previous, view), rows) : []
+    const { advancing, targets, rows, cues, view, tape } = frame
     // A silent priority pass can arrive while the credit trail is in flight.
     if (!advancing || rows.length || cues.length || view.winner) {
       stopRelays.current?.()
@@ -86,11 +81,10 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
         stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades))
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
-      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !recorded && !view.run && !view.prompt)
+      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
     } else counters.clear()
-    if (!recorded) setHistory(old => changeHistory(old, batch))
-  }, [scope, step, recorded, view])
-  return recorded ? { history: changeHistory([], recorded.batch), replayMotion: replay?.forward } : { history }
+  }, [frame])
+  return { history: frame.history, replayMotion: replay?.forward }
 }
 
 function Deltas({ row, compact, payment = paymentReceipt(row) }: {

@@ -1,7 +1,7 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearOnInteraction, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
+import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { discardName, extraPiles } from './piles.ts'
 
@@ -79,9 +79,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
   const arrival = shown.size ? (removed ? 325 : 282) : 0
   if (end.el) {
     const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
-    moves.push(end.el.animate([
-      {}, { color: 'white', boxShadow: `0 0 16px ${color}99, inset 0 0 15px ${color}66`, offset: .18 }, {},
-    ], { delay: duration(arrival), duration: duration(365) }))
+    moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
   }
   // Name the actual destination, even when its count is folded away.
   const badge = document.createElement('span')

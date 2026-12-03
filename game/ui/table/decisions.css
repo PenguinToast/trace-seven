@@ -255,7 +255,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .statusLight i {
-    animation: waitingDot 1.5s ease-in-out var(--cue-repeats, 1);
+    animation: waitingDot 1.5s ease-in-out var(--cue-repeats, 3);
   }
   .statusLight i:nth-child(2) { animation-delay: 0.18s; }
   .statusLight i:nth-child(3) { animation-delay: 0.36s; }

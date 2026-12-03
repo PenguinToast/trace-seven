@@ -33,7 +33,6 @@
 .ident[data-ready] h3 { text-decoration: underline; text-underline-offset: 2px; }
 
 .seatRibbon .avatar {
-  --turn-ring: inset 0 0 0 1px var(--c);
   display: block;
   position: absolute;
   inset: 0 0 auto auto;

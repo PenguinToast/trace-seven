@@ -171,6 +171,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [selectionView, setSelectionView] = useState(v)
   if (selectionView !== v) {
     setSelectionView(v)
+    if (pending && pending !== decisionId) setPending(undefined)
     setReplace(undefined)
     cancel()
     inspect(undefined)

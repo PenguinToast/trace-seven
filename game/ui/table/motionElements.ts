@@ -10,6 +10,34 @@ export const midY = (r: DOMRect) => r.top + r.height / 2
 
 export { cardSurface as flightTile } from '../cards/cardArt.ts'
 
+type Flash = {
+  color: string
+  style?: 'wash' | 'ring' | 'rim' | 'halo' | 'portrait'
+  ms: number
+  delay?: number
+  peak?: number
+  easing?: string
+}
+
+// Keep the light on its moving target. Fading a single painted layer
+// avoids animating inherited shadows through a whole card or readout.
+export function boardFlash(target: Element, { color, style = 'wash', ms, delay = 0, peak, easing }: Flash) {
+  const light = document.createElement('mark')
+  light.className = 'boardFlash'
+  light.setAttribute('aria-hidden', 'true')
+  light.dataset.light = style
+  light.style.color = color
+  target.append(light)
+  const frames = peak === undefined ? [{ opacity: 1 }, { opacity: 0 }]
+    : [{ opacity: 0 }, { opacity: 1, offset: peak }, { opacity: 0 }]
+  const move = light.animate(frames, { duration: duration(ms), delay: duration(delay), easing })
+  // A flight may also own onfinish to clean up the rest of its layers.
+  const remove = () => light.remove()
+  move.addEventListener('finish', remove)
+  move.addEventListener('cancel', remove)
+  return move
+}
+
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
 export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | undefined) {

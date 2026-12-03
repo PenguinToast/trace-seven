@@ -46,6 +46,7 @@
 .changeBatch {
   /* The label and the light occupy the same space for either one or
      two lines. Center only the outcome, never the whole receipt. */
+  position: relative;
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -96,14 +97,23 @@
 }
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
 .changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
-.changeBatch[data-animate] { animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out; }
+.changeBatch[data-animate]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: #a2e5ff24;
+  opacity: 0;
+  animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out;
+}
 .changeBatch[data-animate] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration, 1)) ease-out; }
 .changeBatch[data-animate] .changeDelta[data-loss] { --offset: -5px; }
 @keyframes change-arrives {
-  0%, 20% { background-color: #a2e5ff24; color: white; }
+  0%, 20% { opacity: 1; }
 }
 @keyframes amount-arrives {
-  from { translate: 0 var(--offset, 5px); color: white; }
+  from { translate: 0 var(--offset, 5px); }
 }
 .changeHistory { max-height: 65dvh; overflow: auto; }
 .changeStep { padding: 7px 3px; border-bottom: 1px solid #b9dfff26; }

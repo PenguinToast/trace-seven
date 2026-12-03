@@ -74,7 +74,21 @@
   /* The hand is a scrollport. Keep its edge visible even at full width. */
   &.hand { outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) {
-    &.hand { animation: guideReadout 3s ease-in-out var(--cue-repeats, 1); }
+    /* Fade an inset edge so the hand only needs painting once.
+       Cancel its flex width so the cards stay centered and scroll underneath. */
+    &.hand::before {
+      content: '';
+      position: sticky;
+      left: 0;
+      align-self: stretch;
+      flex: 0 0 100%;
+      margin-right: -100%;
+      z-index: 2;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 2px #ceebff;
+      opacity: 0;
+      animation: guideGlow 3s ease-in-out var(--cue-repeats, 2);
+    }
     &:where(button) {
       position: relative;
       outline-color: #75baffad;
@@ -87,13 +101,9 @@
       border-radius: inherit;
       box-shadow: 0 0 0 2px #ceebff, 0 0 10px 2px #7acaff;
       opacity: 0;
-      animation: lessonOutline var(--cue-time, 450ms) ease-out, guideGlow 3s var(--cue-time, 450ms) ease-in-out var(--cue-repeats, 1);
+      animation: lessonOutline var(--cue-time, 450ms) ease-out, guideGlow 3s var(--cue-time, 450ms) ease-in-out var(--cue-repeats, 2);
     }
   }
-}
-@keyframes guideReadout {
-  0%, 100% { outline-color: #75baff9e; }
-  33% { outline-color: #ceebff; }
 }
 .lessonBadge svg { color: #92cdff; margin-right: 5px; vertical-align: -.12em; }
 .openHand {
@@ -212,7 +222,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   box-shadow: 0 0 0 2px #fff3ce, inset 0 0 0 2px #fff9e8, 0 0 18px 4px #ffd17b;
   opacity: 0;
   @media (prefers-reduced-motion: no-preference) {
-    animation: guideGlow 3s ease-in-out var(--cue-repeats, 1);
+    animation: guideGlow 3s ease-in-out var(--cue-repeats, 2);
   }
 }
 @keyframes guideGlow {
@@ -223,7 +233,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
    slow pulse. The underlying outline is always readable at rest. */
 @media (prefers-reduced-motion: no-preference) {
   .table.guided[data-lesson] :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
-    animation: lessonOutline var(--cue-time) ease-out, guideGlow 3s var(--cue-time) ease-in-out var(--cue-repeats, 1);
+    animation: lessonOutline var(--cue-time) ease-out, guideGlow 3s var(--cue-time) ease-in-out var(--cue-repeats, 2);
   }
   .table.guided[data-lesson] .site:has(.siteFrame > .serverScan)::after { animation: none; }
   .table[data-intro-board~=clicks] .pilot:last-child .clickPips,
