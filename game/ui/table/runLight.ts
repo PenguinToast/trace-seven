@@ -16,12 +16,12 @@ export function serverFrame(site: HTMLElement) {
   return new DOMRect(left + site.clientLeft, top + site.clientTop, site.clientWidth, site.clientHeight)
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock') {
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour', parent: Element = document.body) {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)
   svg.setAttribute('aria-hidden', 'true')
-  document.body.append(svg)
+  parent.append(svg)
 
   function path(d: string, width: number, bright = false) {
     const el = document.createElementNS(svgNS, 'path')

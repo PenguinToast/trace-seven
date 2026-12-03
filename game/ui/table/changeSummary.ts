@@ -16,6 +16,7 @@ export type ChangeRow = {
   deltas: ResourceChange[]
   inferred?: boolean
   break?: SubroutineBreak
+  bypass?: boolean
   award?: Award
   outcome?: RunOutcome
   bidResult?: boolean
@@ -137,7 +138,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, award, outcome, prevention, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -152,6 +153,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       if (played) row.label = cards[played].title
     }
     if (outcome) row.outcome = outcome
+    if (bypass) row.bypass = true
     if (prevention) row.prevention = true
     if (bidResult) row.bidResult = true
     if (psi) row.psi = psi
@@ -232,7 +234,7 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   }
   const named = rows.filter(r => !r.inferred)
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
-  const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
+  const resolved = named.findLast(r => (r.break || r.bypass || r.award) && r !== primary)
     ?? named.findLast(r => r.outcome && r !== primary)
     ?? named.findLast(r => r.advanceSource && r !== primary)
   // Give the blocked agenda and its cost both lines instead of repeating the access.

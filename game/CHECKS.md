@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Detour ice bypass · December 2, 2026
+
+Checked the Runner and Corp seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Engine positions covered Malandragem, bypassing the middle of three ice, S-Dobrado starting and bypassing in one decision, and both Capybara answers. The marker waited for Capybara and followed the rail in either direction. Blackout kept its own caption. Breaking with Cleaver and passing unrezzed ice kept the straight path.
+
+Checked interruption, quiet updates, normal completion, rewind, restore and reduced motion. All 870 focused tests passed, including the delayed pass and imported S-Dobrado replay. TypeScript, 473 campaign clips and the production build of the isolated changes passed. All 21 local saves checked unchanged.
+
 ## Blackout ice derez · December 2, 2026
 
 Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Five engine scenarios covered Tranquilizer gaining its third counter, the same effect in a three-ice stack with two hosted programs, Élivágar Bifurcation, Knowledge Seeker purging and derezzing, and Lightning Laboratory derezzing two ice together. The light stayed within each exposed strip. Crowded strips omitted the caption.

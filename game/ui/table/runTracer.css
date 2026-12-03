@@ -90,6 +90,54 @@
 }
 :is(.still, [data-seek]) .runTracer { --run-time: 0ms; }
 
+.runTracer[data-preparing] .runMarker {
+  transform: translate(-50%, -50%) translateY(var(--from-y));
+  transition: none;
+}
+.runTracer[data-preparing] .runTrack::after {
+  transform: scaleY(var(--from-fill));
+  transition: none;
+}
+.runTracer:has(.runDetour) .runTrack::after {
+  transition: transform calc(105ms * var(--play-duration, 1)) ease-out var(--detour-arrival);
+}
+.runTracer:has(.runDetour) .runMarker { transition: none; }
+.runTracer:has(.runDetour) .runMarker::after { visibility: hidden; }
+.runDetour {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.runDetour path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+/* Keep the bypassed ice above the next one while the arrow goes around it.
+   Hover and keyboard focus still lift any other card above both. */
+.runner .iceStack .cardWrap:where(:has(.bypassCaption)) { z-index: 2; }
+.bypassCaption {
+  position: absolute;
+  left: calc((100% - max(0px, var(--ice-overlap, 0px))) / 2);
+  top: 50%;
+  translate: -50% -50%;
+  rotate: -90deg;
+  pointer-events: none;
+  padding: 3px 9px;
+  width: max-content;
+  color: #73f5d7;
+  background: #062027f7;
+  clip-path: var(--clip);
+  border-block: 1px solid;
+  font: italic clamp(14px, .135 * var(--h), 20px)/1 cond;
+  opacity: 0;
+}
+.icebank > div:not(:last-child) .bypassCaption { top: 40%; padding-inline: 5px; }
+.face:has(.iceBlackout) .bypassCaption,
+.icebank > div:not(:last-child) .cardWrap:has(.hostTab, .choiceBadge) .bypassCaption { visibility: hidden; }
+
 .runUplink, .runOutcome, .traceLock {
   position: fixed;
   inset: 0;
