@@ -1,5 +1,9 @@
 # Trace Seven · Beta test results
 
+## Sever trash animation · December 2, 2026
+
+Checked the table in Chromium and WebKit at 1300×800 and 390×844 with engine snapshots for Fermenter, a paid Regolith trash that closed a remote, Game Over trashing three programs, and a facedown ice replacement from both seats. The Runner saw two halves of a card back and no face art. The Archives pulse landed within one CSS pixel of the settled icon. The folded Heap label stayed by the Runner. Verified cleanup after a tap and after a complete flight, and no flight with reduced motion.
+
 ## Mobile gameplay · December 2, 2026
 
 Played Hard Anarch against Hard Jinteki on a disposable Bun server with the built client in Chromium. The viewport was 390×844 at 3× pixel density with touch input, 4× CPU throttling, Steady animations, muted output and 1.02 seconds between decisions. The Runner won 8–2 on turn six. All 89 revisions matched across the detailed traces, including the same four steals, one Corp score, damage, 17 draws and ten installs. The Runner used 48 direct taps and sent five other decisions through a second connection for the same seat.

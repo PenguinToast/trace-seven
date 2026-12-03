@@ -1,4 +1,5 @@
 import type { Side } from '../../types.ts'
+import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
@@ -13,13 +14,22 @@ function anchor(table: Element, side: Side, zone?: string, from?: string) {
   for (const el of [site?.querySelector('.node span'), site?.querySelector('.sitename'),
     ...(selector ? seat.querySelectorAll(selector) : [])]) {
     const box = visibleBox(el)
-    if (box) return { el, box }
+    if (el && box) return { el, box }
   }
 }
 
 export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 'discard' | 'removed') {
   const target = anchor(table, side, zone)
-  if (target) return { el: target.el, x: midX(target.box), y: midY(target.box), top: target.box.top }
+  if (target) {
+    const { x, y } = settledCenter(target.el, target.box)
+    return { el: target.el, x, y, top: y - target.box.height / 2 }
+  }
+  // The folded Heap belongs to the Runner's seat. A label in the arena
+  // can land on top of Archives on a narrow board.
+  if (side === 'runner' && zone === 'discard') {
+    const seat = table.querySelector('.pilot.runner')!.getBoundingClientRect()
+    return { el: undefined, x: seat.right - 49, y: seat.bottom - 2, top: seat.bottom }
+  }
   // Compact seats fold their piles away. Aim the transient label toward
   // the scrolled-away Archives or underneath the appropriate seat.
   const archives = zone === 'discard' && side === 'corp' ? table.querySelector('[data-central=archives]') : null
