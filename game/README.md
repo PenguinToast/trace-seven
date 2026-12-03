@@ -171,6 +171,8 @@ The Corp panel uses the same symbols and colors as the central servers. The oran
 
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 
+When a credit balance or click count changes, the new number or diamonds briefly glow white. A green glow around the balance means you gained credits. A gold glow means you spent or lost them.
+
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.
 
 Automatic payments use temporary run credits, the initiating run event, other eligible cards and finally your pool. **Match → Choose credit sources manually** lets you divide a cost differently. See how much each choice assigns, what remains and whether emptying a source trashes it. The game pays a forced remainder automatically. On a small screen, tap **Recent changes** to see the full split.

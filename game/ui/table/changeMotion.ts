@@ -68,7 +68,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
         // Installed cards have their own circuit. Resolving events can
         // pay from the ribbon even while the pool stays unchanged.
         if (d.bankUid) add(mat, '[data-run-source="' + CSS.escape(d.bankUid) + '"] .relayEffect', '#ffc081')
-      } else add(seat[side], d.kind === 'runCredits' ? '.money small' : '.money span', d.amount > 0 ? '#72f3cc' : '#ffc081')
+      } else add(seat[side], d.kind === 'runCredits' ? '.money > small' : '.money > span', d.amount > 0 ? '#72f3cc' : '#ffc081')
     }
   }
   // Compact and expanded boards share a snapshot but hide different
@@ -78,8 +78,12 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .counterCircuit')) continue
-    const style = el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
-    const pulse = boardFlash(el, { color, style, ms: 840, easing: 'ease-out' })
+    // Keep focus and cancellation on the button, but light just the
+    // diamonds, even when a lesson puts a label alongside them.
+    const pips = el.matches('.clicks') ? el.querySelector('.clickPips') : null
+    const style = pips || el.matches('.money > *') ? 'readout'
+      : el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
+    const pulse = boardFlash(pips ?? el, { color, style, ms: 840, easing: 'ease-out' })
     active.set(el, pulse)
     pulse.onfinish = pulse.oncancel = () => {
       if (active.get(el) === pulse) active.delete(el)

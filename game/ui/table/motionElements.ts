@@ -12,7 +12,7 @@ export { cardSurface as flightTile } from '../cards/cardArt.ts'
 
 type Flash = {
   color: string
-  style?: 'wash' | 'ring' | 'rim' | 'halo' | 'portrait'
+  style?: 'wash' | 'readout' | 'ring' | 'rim' | 'halo' | 'portrait'
   ms: number
   delay?: number
   peak?: number
@@ -26,7 +26,13 @@ export function boardFlash(target: Element, { color, style = 'wash', ms, delay =
   light.className = 'boardFlash'
   light.setAttribute('aria-hidden', 'true')
   light.dataset.light = style
-  light.style.color = color
+  light.style.setProperty('--flash-color', color)
+  if (style === 'readout') {
+    // Generated text stays out of the live balance. Only copy direct
+    // glyphs, since a cancelled flash can linger until the next frame.
+    if (target.textContent) light.dataset.value = target.textContent
+    for (const glyph of target.querySelectorAll(':scope > svg')) light.append(glyph.cloneNode(true))
+  }
   target.append(light)
   const frames = peak === undefined ? [{ opacity: 1 }, { opacity: 0 }]
     : [{ opacity: 0 }, { opacity: 1, offset: peak }, { opacity: 0 }]
