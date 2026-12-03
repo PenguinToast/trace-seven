@@ -183,11 +183,14 @@ export function signedResource({ kind, amount, bank, reason }: ResourceChange, c
   return value + unit
 }
 
+type PaymentShare = { name: string; amount: number }
+export type PaymentTally = { side: Side; shares: PaymentShare[] }
+
 // Only consecutive, settled payments share a total. A refund, loss
 // or withdrawal after paying remains its own signed change.
 export function paymentReceipt({ deltas }: ChangeRow) {
   if (!deltas.some(d => d.reason === 'paid' && d.kind !== 'credits')) return
-  const shares = new Map<string, { name: string; amount: number }>()
+  const shares = new Map<string, PaymentShare>()
   let total = 0
   for (const d of deltas) {
     if (d.reason !== 'paid') break
@@ -199,6 +202,27 @@ export function paymentReceipt({ deltas }: ChangeRow) {
     shares.set(key, share)
   }
   return { total, shares: [...shares.values()] }
+}
+
+// The ribbon can explain one split at a time. Keep distinct costs in
+// Recent changes instead of making them look like one larger payment.
+export function paymentTally(rows: ChangeRow[]) {
+  let tally: PaymentTally | undefined
+  for (const row of rows) {
+    if (row.outcome) return // The run result owns the ribbon.
+    const receipt = paymentReceipt(row)
+    if (!receipt || receipt.shares.length < 2) continue
+    if (tally) return
+    const { shares } = receipt
+    // Run credits come first and the pool comes last. Preserve both
+    // ends of a large payment and account for every credit in between.
+    if (shares.length > 6) {
+      const middle = shares.slice(2, -2)
+      shares.splice(2, middle.length, { name: middle.length + ' others', amount: middle.reduce((sum, s) => sum + s.amount, 0) })
+    }
+    tally = { side: row.side, shares }
+  }
+  return tally
 }
 
 // A payment can span several accounts before taking or removing a tag.

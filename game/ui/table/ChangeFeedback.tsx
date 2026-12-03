@@ -11,7 +11,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, tagChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -80,7 +80,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
       if (!view.winner && (cues.length || rows.length))
-        stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades), tags)
+        stopRelays.current = showEffectRelays(cues, rows, tags, view.cascades)
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)

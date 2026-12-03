@@ -1,7 +1,9 @@
 import { duration } from '../animationSpeed.ts'
+import type { View } from '../../types.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import type { cardPayouts, tagChange } from './changeSummary.ts'
+import { cardPayouts, paymentTally, type ChangeRow, type tagChange } from './changeSummary.ts'
+import { showPaymentTally } from './paymentTally.ts'
 import { animateTags } from './tagMotion.ts'
 import './effectRelay.css'
 
@@ -77,8 +79,11 @@ function relay(mat: Element, style: string) {
 
 // Transient paint only. A second click, a scroll or a timeline jump can
 // interrupt the entire effect without touching the pending game action.
-export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof cardPayouts>, tags: ReturnType<typeof tagChange>) {
-  if ((!cues.length && !payouts.length && !tags) || document.documentElement.classList.contains('still')) return
+export function showEffectRelays(cues: IdentityCue[], rows: ChangeRow[], tags: ReturnType<typeof tagChange>, cascades: View['cascades']) {
+  if (document.documentElement.classList.contains('still')) return
+  const payouts = cardPayouts(rows, cascades)
+  const tally = paymentTally(rows)
+  if (!cues.length && !payouts.length && !tags && !tally) return
   const mat = document.querySelector('.table')
   if (!mat || mat.matches('[data-intro-board],[data-seek]')) return
   const players = mat.querySelector<HTMLElement>('.players')
@@ -88,6 +93,10 @@ export function showEffectRelays(cues: IdentityCue[], payouts: ReturnType<typeof
   return afterBoardScroll(players, () => {
     if (document.querySelector('dialog[open]')) return
     const stops: (() => void)[] = []
+    if (tally) {
+      const stop = showPaymentTally(mat, players, tally)
+      if (stop) stops.push(stop)
+    }
     const readout = tags && anchor(players, '.pilot.runner [data-stat=tags]')
     if (tags && readout) {
       const { sourceUid, identity } = tags.source ?? {}

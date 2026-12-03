@@ -1,0 +1,70 @@
+.divider:has(> .paymentTally) { position: relative; }
+.paymentTally {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+  container: tally / inline-size;
+}
+.divider > .choiceBadge ~ .paymentTally { right: min(32%, 188px); }
+.paymentTally.docked {
+  position: fixed;
+  z-index: 9;
+  inset: auto;
+  height: 38px;
+  background: #081926;
+}
+.paymentTally > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: min(76px, 17cqw);
+  height: 42px;
+  gap: 10px;
+  padding: 0 clamp(9px, 3cqw, 24px);
+  background: linear-gradient(125deg, #1e3442, #0b2130);
+  border-block: 1px solid color-mix(in srgb, var(--c) 52%, #34485c);
+  font: 18px/1 cond;
+  color: #e3edf3;
+}
+.paymentTally > span:first-child { clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%, 0 9px); }
+.paymentTally > span:last-child { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
+/* Keep the copy number or server location at the end of a long name.
+   The isolated title inside the clipping box keeps its own direction. */
+.paymentTally > span > span { min-width: 0; direction: rtl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paymentTally b { font: 21px/1 cond; color: #ffda8e; }
+@container tally (max-width: 595px) {
+  .paymentTally > span {
+    flex-direction: column;
+    gap: 1px;
+    height: 38px;
+    padding: 0 clamp(5px, 2cqw, 11px);
+    font-size: 15px;
+  }
+  .paymentTally > span > span { max-width: 100%; }
+  .paymentTally b { font-size: 17px; }
+}
+/* Keep four to six contributions within the same ribbon height. */
+.paymentTally.dense {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-content: center;
+  row-gap: 1px;
+}
+.paymentTally.dense > span {
+  grid-column: span 3;
+  flex-direction: row;
+  height: 20px;
+  padding-inline: 5px;
+  gap: 4px;
+  font-size: clamp(13px, 3.5cqw, 16px);
+}
+.paymentTally.dense:has(> :nth-child(5)) > span:nth-child(-n+3),
+.paymentTally.dense:has(> :nth-child(6)) > span { grid-column: span 2; }
+.paymentTally.dense b { font-size: 16px; }
+.still .paymentTally, .divider:has(.outcomeCaption) > .paymentTally { display: none; }

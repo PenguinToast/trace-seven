@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Tally split payments · December 3, 2026
+
+Played 26 payment scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 624 checks passed. In each browser, 157 splits appeared on the ribbon, 89 over Recent changes and six in the next choice dialog. The other 60 were single-source or unsettled payments. Checked the amounts and order against the receipts, including six payers, duplicate Cezves, a facedown Corp install, automatic and manual funding, locked pools, Overclock, expired credits and Bukhgalter’s refund.
+
+Verified payment and follow-up clicks, interruption, receipt inspection on a short phone, silent steps, completion without moving the ribbon, reduced motion, both replay seats, seeking and rewinding. Older views with no receipt never inferred a split. All 1,336 engine, ruling, UI, Heist and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed.
+
 ## Slipstream discards · December 3, 2026
 
 Played 20 end-of-turn positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 480 checks passed. Covered one to ten discards, duplicate titles, reversed pick order, a six-card hand limit, scrolled selections, custom sleeves and the next Corp draw. Checked that the other seat sees no private faces or slots and that Recall does not repeat the discard.
