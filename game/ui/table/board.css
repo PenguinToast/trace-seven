@@ -494,8 +494,8 @@ button[data-aimed] {
 .icebank .face {
   transform: rotate(90deg);
 }
-/* The table animates newly rezzed ice from the viewer's previous face. */
-.arena .icebank .cardart,
+/* Slide, rez and derez each own the incoming ice surface. */
+.arena .icebank :is(.cardart, .cardback),
 .icebank .iceReverse {
   animation: none;
 }

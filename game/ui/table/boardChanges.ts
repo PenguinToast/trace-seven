@@ -174,7 +174,10 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     })
     if (moved || details.length || subsChanged || counters.length) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
-      const name = title(face) || (site && !moved ? hidden + ' · ' + site.label : hidden)
+      // Derezzing hides the new face, but the card that just powered down
+      // was public. Don't transfer that name across a move or a later change.
+      const known = title(face) || (!moved && a?.rezzed && !face.rezzed && title(a))
+      const name = known || (site && !moved ? hidden + ' · ' + site.label : hidden)
       // Keep individual losses in history. The sweep replaces only the
       // virus animation, so a simultaneous derez or other change still flashes.
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)

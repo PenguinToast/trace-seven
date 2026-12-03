@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Blackout ice derez · December 2, 2026
+
+Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Five engine scenarios covered Tranquilizer gaining its third counter, the same effect in a three-ice stack with two hosted programs, Élivágar Bifurcation, Knowledge Seeker purging and derezzing, and Lightning Laboratory derezzing two ice together. The light stayed within each exposed strip. Crowded strips omitted the caption.
+
+Checked the Runner’s sleeve view and the Corp’s striped face, access to hosted cards mid-animation, a quiet priority pass, immediate re-rez, restoring a position, normal completion and reduced motion. All 794 focused tests passed, including a check that derez history names the previously public cards without naming subsequent changes to hidden cards. TypeScript, 473 campaign clips and the production build passed.
+
 ## Sweep virus purges · December 2, 2026
 
 Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320 with snapshots from the engine. Covered the three-click purge, Mavirus, Cyberdex Sandbox and Knowledge Seeker. Two Botulus copies on one piece of ice shared one loss badge while the ice showed its own loss. Revolver kept its power counters. When the rig and divider were both offscreen in short landscape, the Corp’s change history showed the total without moving the board.

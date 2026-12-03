@@ -28,8 +28,10 @@
   --accent: #94d4ff;
 }
 
-.tokens {
+.tokens, .blackoutStrength {
   --unit: clamp(19px, calc(var(--h, 150px) * 0.19), 27px);
+}
+.tokens {
   display: flex;
   flex-wrap: wrap-reverse;
   justify-content: flex-end;
