@@ -2,11 +2,13 @@ import type { Client } from 'pg'
 import { clusterChannel } from './clusterEvents.ts'
 import { seat, type Match, type Room } from './model.ts'
 
+export const tableName = (name: string) => name + '’s table'
+
 function rename(table: Room | Match, owner: string, name: string) {
   const side = seat(table, owner)
   if (!side) return
   const player = table.seats[side]!
-  if (table.title === player.name + '’s table') table.title = name + '’s table'
+  if (player.namesTable) table.title = tableName(name)
   player.name = name
 }
 

@@ -17,7 +17,7 @@ import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
-import { check, Invalid } from './validation.ts'
+import { check, Invalid, roomUnavailable } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
@@ -40,7 +40,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
     check(typeof key === 'string')
     const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
-    check(rows[0], 'Table unavailable')
+    check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
     const entry = JSON.parse(rows[0].data)
     if (table === 'matches') check(!guestExpired(entry), 'Table unavailable')
     else await refreshSeatNames(db, entry)

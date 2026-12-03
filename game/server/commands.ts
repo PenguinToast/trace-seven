@@ -11,7 +11,7 @@ import { changeRoom, openRoom, voteRematch } from './rooms.ts'
 import { appendChat } from './chat.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
-import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
+import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
 // The dispatch below must handle every operation in this allowlist.
@@ -296,7 +296,7 @@ export async function handleCommand(
     case 'switch': {
       check(identifier(p.room))
       const room = await store.get('rooms', p.room)
-      check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), 'Table unavailable')
+      check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
         return { value: roomInfo(room, owner, who => online.has(who)) }

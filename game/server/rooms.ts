@@ -5,6 +5,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, roomChat, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
+import { tableName } from './seatNames.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
@@ -21,10 +22,13 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
   check(!p.fullInfo || p.spectators)
   await quota.table([player.owner])
   const side = selectSide(p.side)
+  const title = p.title?.trim()
+  const host = newSeat(player, side, p.format)
+  if (!title) host.namesTable = true
   const room: Room = {
     id: id(),
-    seats: { [side]: newSeat(player, side, p.format) },
-    title: p.title?.trim() || player.name + '’s table',
+    seats: { [side]: host },
+    title: title || tableName(player.name),
     format: p.format,
     private: p.private ?? true,
     spectators: p.spectators === true,
@@ -113,7 +117,10 @@ export async function changeRoom(
         const other = rival(side)
         if (op === 'switch') {
           check(!room.seats[other])
-          room.seats[other] = newSeat({ ...player, name: player.account ? player.name : us.name }, other, room.format)
+          room.seats[other] = newSeat({ ...player, namesTable: us.namesTable, name: player.account ? player.name : us.name }, other, room.format)
+        } else if (us.namesTable && room.seats[other]) {
+          room.seats[other].namesTable = true
+          room.title = tableName(room.seats[other].name)
         }
         delete room.seats[side]
         delete room.chat

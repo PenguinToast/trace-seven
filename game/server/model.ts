@@ -16,6 +16,7 @@ import { check } from './validation.ts'
 export const id = () => randomBytes(18).toString('base64url')
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
+  namesTable?: true
   cardBack?: CardBack
   viewingConsent?: 'board' | 'full'
 }
