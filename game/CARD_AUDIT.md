@@ -33,6 +33,8 @@ Before the new tests, 895 of 985 handler omissions caused an assertion failure. 
 
 ### Reproduce the checks
 
+Browsers that report automation through `navigator.webdriver` run silently. Music, effects and lobby alerts still run through the mixer. Campaign clips still decode, play and advance. Audio settings stay unchanged. Use a regular browser for listening checks.
+
 Run from this directory after installing the normal build dependencies. The browser sweep also requires Playwright and Chromium. Use `PLAYWRIGHT_MODULE` and `CHROMIUM` to point at external installations. Pass individual catalog IDs to the browser command for a focused check.
 
 ```sh
