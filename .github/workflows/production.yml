@@ -320,10 +320,18 @@ jobs:
           TRACE7_REGISTRY_RETENTION_TOKEN: ${{ secrets.TRACE7_REGISTRY_RETENTION_TOKEN }}
           RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
         run: python3 -B /etc/trace7-retention/ci.py --phase postdeploy --apply
-      - name: Check media retention authority
+      - name: Verify registry outcome and static asset retention authority
         env:
+          REGISTRY_STATUS: ${{ steps.policy.outputs.registry_status }}
           MEDIA_AUTHORITY: ${{ steps.policy.outputs.media_authority }}
-        run: test "$MEDIA_AUTHORITY" = ready || test "$MEDIA_AUTHORITY" = superseded
+        run: |
+          case "$REGISTRY_STATUS/$MEDIA_AUTHORITY" in
+            expired/ready|nothing-to-expire/ready|cleanup-pending/ready|superseded/superseded) ;;
+            *)
+              echo "::error::Registry cleanup returned an unexpected status or static asset retention authority."
+              exit 1
+              ;;
+          esac
 
   media-retention:
     needs: [release, registry-retention]
