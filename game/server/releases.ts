@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'slipstream-discards'
+const notesId = 'tally-payments'
 const notes: ReleaseNotes = {
-  title: 'Discarding down to hand size',
+  title: 'See where the credits came from',
   changes: [
-    'Watch your discards peel away in order as the cards you keep slide back together. The Heap or Archives shows how many arrived.',
-    'On short landscape screens, swipe through one row of cards while the confirm button stays in reach.',
+    'When several sources pay a cost, the ribbon shows how much came from each card, run credits and the pool.',
+    'If the ribbon is offscreen, the split appears over Recent changes. Tap there to review the full payment.',
   ],
 }
 

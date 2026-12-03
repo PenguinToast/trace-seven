@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPayouts, changeHistory, paymentReceipt, seatSummary, summarizeChanges, tagChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, seatSummary, summarizeChanges, tagChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
@@ -81,6 +81,51 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
     assert.equal(after.runner.credits, before[side].runner.credits - 1)
   }
   assert.deepEqual(banks.map(bank => bank.counters.credit), [0, 0])
+})
+
+test('Manual installation funding stays private until settlement and never identifies the hidden ice to the Runner', () => {
+  const g = fixture(true)
+  install(g, 'palisade', 'rd')
+  install(g, 'ping', 'rd')
+  live(g, 'cybersand_harvester').counters.credit = 2
+  const ice = add(g, 'whitespace')
+  start(g)
+  g.apply('corp', 'funding')
+  const before = g.frame()
+  const action = before.corp.actions.find(a => a.card === ice.uid && a.server === 'rd')!
+  g.apply('corp', action.key, { trashInstalled: [] })
+  const choosing = g.frame()
+  assert.ok(choosing.corp.funding)
+  g.apply('corp', choosing.corp.actions.find(a => a.mode === 1)!.key)
+  for (const side of ['corp', 'runner', 'spectator'] as const) {
+    const pending = choosing[side]
+    assert.ok(pending)
+    assert.equal(paymentTally(summarizeChanges(before[side], pending).rows), undefined)
+    const { rows } = summarizeChanges(pending, g.project(side))
+    assert.equal(rows.find(r => r.deltas.length)?.label, side === 'corp' ? 'Whitespace' : 'Install')
+    assert.deepEqual(paymentTally(rows), {
+      side: 'corp', shares: [{ name: 'Cybersand Harvester', amount: 1 }, { name: 'Pool', amount: 1 }],
+    })
+  }
+})
+
+test('A fully broken Karuna shows the split cost before Bukhgalter refunds credits', () => {
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'karuna', 'hq')
+  install(g, 'bukhgalter')
+  install(g, 'cezve')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.project('runner')
+  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const after = g.project('runner')
+  assert.equal(after.runner.credits, before.runner.credits)
+  const { rows } = summarizeChanges(before, after)
+  assert.deepEqual(paymentTally(rows), {
+    side: 'runner', shares: [{ name: 'Cezve', amount: 2 }, { name: 'Pool', amount: 2 }],
+  })
+  assert.equal(cardPayouts(rows)[0].amount, 2)
 })
 
 test('A pending play shows its payment now and its destination only after the choice', () => {

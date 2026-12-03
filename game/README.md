@@ -179,7 +179,9 @@ When the Runner takes a tag, a pink crosshair flies from the card that gave it t
 
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.
 
-Automatic payments use temporary run credits, the initiating run event, other eligible cards and finally your pool. **Match → Choose credit sources manually** lets you divide a cost differently. See how much each choice assigns, what remains and whether emptying a source trashes it. The game pays a forced remainder automatically. On a small screen, tap **Recent changes** to see the full split.
+Automatic payments use temporary run credits, the initiating run event, other eligible cards and finally your pool. **Match → Choose credit sources manually** lets you divide a cost differently. See how much each choice assigns, what remains and whether emptying a source trashes it. The game pays a forced remainder automatically.
+
+When several sources pay together, **Tally** briefly shows each contribution on the turn or run ribbon. For example, avoiding a tag from Funhouse can cost 4₡ while only 1₡ leaves your pool. Look for 1₡ from the run and 2₡ from Cezve. If the ribbon is offscreen, the split appears over **Recent changes**. You can act immediately or tap either player's readout for the full breakdown, including separate refunds and any sources grouped on the ribbon.
 
 Tap the stacked-card badge on a host to see its contents. The tray distinguishes installed cards from cards held for later and names the immediate host of each nested card. You can inspect or play a card where it sits. Matryoshka shows faceup copies out of the total. See the [hosting and payment walkthroughs](HOSTING_AUDIT.md).
 
