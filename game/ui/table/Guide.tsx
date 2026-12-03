@@ -317,9 +317,13 @@ function Topics() {
           On small screens, <b>Menu</b> includes navigation, settings and match controls.
         </p>
         <p>
-          <b>Pause next (H)</b> stops once at your next chance to act. <b>Timing</b> lets you choose when to pause,
-          even on the other player’s turn. L opens the match log. R focuses a server. Arrow keys
-          move between servers or commands. Escape cancels a selection.
+          <b>Pause next</b> stops once at your next chance to act. <b>Timing</b> lets you choose when to pause,
+          even on the other player’s turn.
+        </p>
+        <p>
+          Select <b>Keys</b> or press <b>?</b> by default to see shortcuts on the table.
+          Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out.
+          Change or disable shortcuts in <b>Match → Keyboard shortcuts</b> or in <b>Menu</b> on small screens.
         </p>
         <p>
           <b>Undo</b> takes back your last eligible decision. In <b>Rewind</b>, choose the first decision to

@@ -45,15 +45,27 @@ import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
 import { capitalize, useFaceArt, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
+import { ShortcutTools } from './Shortcuts.tsx'
+import type { Shortcut } from './shortcuts.ts'
+import type { TableShortcuts } from './useTableShortcuts.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
+function actionShortcut(a: Action): Shortcut | undefined {
+  if (a.kind === 'credit' || a.kind === 'draw') return a.kind
+  if (a.kind === 'end-turn') return 'end'
+  if (a.kind === 'continue') return 'pass'
+  if (a.kind === 'jack-out') return 'jack'
+  if (a.pickPurpose === 'jackOut' && a.answer != null) return a.answer ? 'jack' : 'pass'
+}
+
 type Props = {
+  keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
-export function DecisionPanel({ match, controls, changes }: Props) {
+export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const faceArt = useFaceArt()
   const cardArt = useCardArt()
   const { snap, waiting, command, retry, review } = match
@@ -145,9 +157,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
     ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
-  const holdHint = v.holding
-    ? 'A pause is set for your next chance to act. Select again to cancel (H).'
-    : 'Pause once at your next chance to act, even if Smart would skip it (H).'
+  const holdHint = (v.holding
+    ? 'A pause is set for your next chance to act. Select again to cancel.'
+    : 'Pause once at your next chance to act, even if Smart would skip it.') +
+    (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
   function btn(a: Action) {
     const toggle = draft && isCardPick(a)
     const override = toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
@@ -178,6 +191,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         }
         key={a.key}
         {...control(a)}
+        {...keyboard.button(actionShortcut(a))}
         data-kind={a.kind}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
@@ -211,7 +225,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
     inspect={cascadeFocus ? () => open('detail') : undefined} />
   const compactLog = !review && (
     <button className="bare compactLog" aria-haspopup="dialog" aria-label="Match log"
-      title="Match log (L)" onClick={() => open('log')}>
+      title="Match log" aria-keyshortcuts={keyboard.binding('log')} onClick={() => open('log')}>
       <Icon name="log" />
     </button>
   )
@@ -449,7 +463,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             ),
           )}
           {!guide && !selecting && !!menu.extra.length && (
-            <button aria-expanded={more} onClick={() => setMore(!more)}>
+            <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? 'Fewer options' : 'More options'}
             </button>
           )}
@@ -498,19 +512,20 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             {!scripted && (
               <>
                 <button
-                  disabled={!!snap.rewind}
+                  disabled={disabled}
                   aria-pressed={!!v.holding}
                   title={holdHint}
                   aria-description={holdHint}
-                  aria-keyshortcuts="H"
+                  {...keyboard.button('hold')}
                   onClick={() => pressed('hold')}
                 >
                   {v.holding && <Glyph name="check" />} Pause next
                 </button>
                 {v.stops && (
                   <button
+                    {...keyboard.button('timing')}
                     title="Choose when play pauses for abilities"
-                    disabled={!!snap.rewind}
+                    disabled={disabled}
                     onClick={() => open('timing')}
                   >
                     Timing
@@ -525,6 +540,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             )}
           </>
         )}
+        {keyboard.live && <ShortcutTools keyboard={keyboard} edit={() => open('shortcuts')} />}
         {match.navigation && (
           <button className="playMenu" aria-haspopup="dialog" title={match.navigation.warning}
             aria-description={match.navigation.warning} onClick={() => open('menu')}>

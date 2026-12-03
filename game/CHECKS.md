@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Keyboard shortcuts · December 3, 2026
+
+Played both seats in Chromium at 1380×830, 390×844 and 568×320. Ran and installed at HQ, R&D, Archives and a numbered remote, installed in a new remote and aimed a run event. Verified that an unavailable R&D destination never draws a card. Checked hand review, board abilities, prompt choices, passing, jacking out and discard confirmation against the engine.
+
+Checked live key labels, rebinding, swapping, clearing, persistence, disabling and restoring defaults. Tested browser modifiers, typing, repeated keys, dialogs, lessons, spectating, pending rewinds and the opponent’s turn. Mouse and touch walkthroughs passed at 1440×900, 390×844 and 568×320. All 1,733 tests, TypeScript, 473 campaign clips and the production build passed.
+
 ## Pivot and Unlock · December 3, 2026
 
 Played 27 root scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 648 checks passed with artwork from the checkout’s media manifest. Checked all four sleeves, overlapping roots, duplicate remotes, central upgrades, a unique replacement, two simultaneous reveals and counters loaded on rez. Accessing, exposing, installing and derezzing a card did not trigger the effect.

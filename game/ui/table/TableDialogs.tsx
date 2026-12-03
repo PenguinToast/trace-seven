@@ -41,7 +41,7 @@ function TimingDialog({ match, controls }: Props) {
       <h2><LessonText>Paid ability windows</LessonText></h2>
       <p>
         Smart waits until a play is likely to matter, such as before an <LessonText>encounter or access</LessonText>.
-        To stop once at your next chance to act, select <b>Pause next (H)</b>.
+        To stop once at your next chance to act, select <b>Pause next</b>.
         When another player is choosing, your changes take effect after their current choice.
       </p>
       <p>
@@ -130,6 +130,7 @@ function SettingsDialog({ match, controls }: Props) {
         </>
       )}
       <h3>{navigation ? 'Match controls' : 'Controls'}</h3>
+      <button aria-haspopup="dialog" onClick={() => open('shortcuts')}>Keyboard shortcuts</button>
       <label>
         <input
           type="checkbox"

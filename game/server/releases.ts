@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'root-rez'
+const notesId = 'table-shortcuts'
 const notes: ReleaseNotes = {
-  title: 'A closer look at the rez',
+  title: 'Play from the keyboard',
   changes: [
-    'When an asset or upgrade rezzes, the Runner sees the Corp’s sleeve turn over. The Corp sees the striped edges slide away.',
-    'New counters appear as the card opens. You can use the card or respond immediately.',
+    'Press ? at the table to see keys on cards, servers and actions. Select Edit keys to change them.',
+    'Press C for a credit, D to draw or a number to review a card in hand.',
+    'Press R, then H for HQ, D for R&D, A for Archives or a remote’s number. Use N for a new remote when installing.',
   ],
 }
 

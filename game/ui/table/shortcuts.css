@@ -1,0 +1,157 @@
+/* Keep the keys attached to their targets as the hand fans, servers scroll
+   and cards move. Decorative labels must not change a button's spoken name. */
+.table .keyToggle kbd, .table [data-keycap]::before, .keySettings kbd {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  padding-inline: 4px;
+  background: #0a1825;
+  color: #ffdf91;
+  border: 1px solid #e9bc6d;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 #030b12b3;
+  font: bold 13px/1 Menlo, monospace;
+  letter-spacing: 0;
+  white-space: pre;
+  pointer-events: none;
+}
+.table [data-keycap]::before {
+  content: attr(data-keycap) / '';
+  flex: none;
+  z-index: 8;
+}
+.table .keyToggle { gap: 6px; }
+.table .keyToggle kbd { border-color: #90aebb85; color: var(--dim); }
+.table .keyToggle[aria-pressed=true] kbd { color: var(--c); border-color: currentColor; }
+.table .keyGuide {
+  order: -1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 4px;
+  color: var(--dim);
+  font: .98rem/1.1 cond;
+  border-bottom: 1px solid var(--line);
+}
+.keyGuide strong { color: #ffdf91; }
+.table .tools .keyGuide button {
+  flex: none;
+  white-space: nowrap;
+  color: var(--c);
+  min-height: 28px;
+  padding: 4px;
+  font: inherit;
+}
+.table .desk button[data-keycap] { gap: 6px; }
+.table .commands button[data-keycap] { padding-inline: 8px; }
+.table .tools > button[data-keycap] { font-family: cond; font-size: 15px; padding-inline: 2px; gap: 4px; }
+.table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] svg { display: none; }
+.table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] { padding-inline: 2px; }
+.table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap] {
+  position: relative;
+  padding-left: 49px;
+}
+.table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap]::before {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  translate: 0 -50%;
+}
+.table :is(.cardWrap, .markDiscard, .sitename, .addSite)[data-keycap]::before {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  box-shadow: 0 1px 3px 2px #07121dd9;
+}
+.table .hand .cardWrap[data-keycap]::before {
+  top: -14px;
+  left: 39%;
+  translate: -50%;
+}
+.table :is(.rig, .roots, .scoreTray) .cardWrap[data-keycap]::before {
+  top: 1px;
+  left: auto;
+  right: 1px;
+}
+.table .scoreTray .cardWrap[data-keycap]::before { top: 6px; right: auto; left: 6px; }
+.table .addSite[data-keycap]::before { inset: auto auto 24px 50%; translate: -50%; }
+.table .icebank .cardWrap[data-keycap]::before {
+  top: 16%;
+  left: calc(50% - var(--h) / 2 + 3px);
+}
+.table .sitename[data-keycap]::before {
+  top: calc(100% + 3px);
+  left: 50%;
+  translate: -50%;
+}
+.table.corp .sitename[data-keycap]::before { top: auto; bottom: calc(100% + 3px); }
+
+.table .desk .fundingOffers button[data-keycap] { gap: 2px; justify-items: center; }
+.table .desk .commands[data-secret] button[data-keycap] { flex-direction: column; gap: 3px; padding-inline: 1px; }
+.table .desk .commands [data-access][data-keycap] { flex-wrap: wrap; gap: 3px; }
+dialog[open]:has(> div > .keySettings) {
+  width: min(94%, 720px);
+  border-top: 2px solid var(--c);
+  padding: clamp(14px, 3vw, 22px);
+}
+.keySettings h2 { margin: 4px 0 10px; }
+.keySettings h3 { margin: 11px 0 4px; font-size: 1.16rem; }
+.keySettings p, .keyFooter > span { margin: 4px 0 10px; font-size: .9rem; line-height: 1.3; color: var(--dim); }
+.keyPreferences, .keyCapture, .keyFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.keyPreferences label { margin: 0; }
+.keyPreferences input { margin: 0; }
+.keySettings button { padding: 6px 9px; min-height: 34px; font-size: .9rem; }
+.keySettings button.bare { color: var(--c); }
+.keyCapture {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #102736;
+  color: #c6dce7;
+  line-height: 1.3;
+  font-size: .91rem;
+  border-left: 2px solid #588498;
+}
+.keyCapture[data-editing] { border-color: #ffdf91; }
+.keyCapture span { flex: 1 1 175px; }
+.keyGroups { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.keySettings :is(.keyGroups, .keyHelp, .keyPositions, .keyServers) button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 34px;
+  padding: 5px 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.keySettings :is(.keyGroups, .keyHelp, .keyPositions, .keyServers) button:is(:hover, [aria-pressed=true]) {
+  background: #92cdff12;
+  color: var(--c);
+}
+.keySettings kbd { min-width: 30px; height: 23px; color: #e1f2fb; border-color: #6f95a7; }
+.keySettings [aria-pressed=true] kbd { border-color: #ffdf91; color: #ffdf91; }
+.keyHelp { margin-top: 8px; background: #91c5da0d; }
+.keyServers { display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.keyPositions { display: grid; gap: 4px; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.keySettings .keyPositions button { flex-direction: column; gap: 5px; padding: 4px 0 7px; color: var(--dim); font-size: .8rem; }
+.keyFooter { margin-top: 14px; }
+.keyFooter > span { flex: 1 1 165px; margin: 0; }
+.keyFooter button.primary { min-width: 92px; min-height: 38px; font-size: 1.1rem; }
+@media (max-width: 580px) {
+  .keyServers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keyGroups { grid-template-columns: 1fr; gap: 0; }
+  .keyPositions { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
