@@ -1,10 +1,11 @@
 import { duration } from '../animationSpeed.ts'
 import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
-import { afterBoardScroll, clearOnInteraction, installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, trackFlight } from './motionLifecycle.ts'
 import { paymentTally, type cardPayouts, type ChangeRow, type RunCreditCue, type statusChange } from './changeSummary.ts'
 import { pileAnchor } from './pileAnchor.ts'
-import { animateDeposit } from './deposit.ts'
+import { animateDeposit, depositLayout } from './deposit.ts'
 import { animateRunPass, trailToPass } from './runCreditMotion.ts'
 import { showPaymentTally } from './paymentTally.ts'
 import { animateStatus } from './statusMotion.ts'
@@ -61,8 +62,9 @@ function relay(mat: Element, style: string) {
       badge.style.left = inline.left + 'px'
       badge.style.top = inline.top + 'px'
     } else {
-      badge.style.left = Math.max(4, Math.min(innerWidth - badge.offsetWidth - 4, midX(target) - badge.offsetWidth / 2)) + 'px'
-      badge.style.top = Math.max(4, Math.min(innerHeight - badge.offsetHeight - 4, target.top - badge.offsetHeight - 4)) + 'px'
+      const width = badge.offsetWidth, height = badge.offsetHeight
+      badge.style.left = Math.max(4, Math.min(innerWidth - width - 4, midX(target) - width / 2)) + 'px'
+      badge.style.top = Math.max(4, Math.min(innerHeight - height - 4, target.top - height - 4)) + 'px'
     }
     const flash = badge.animate([
       { opacity: 0, translate: inline ? '0' : '0 4px' }, { opacity: 1, translate: '0', offset: .14 },
@@ -72,11 +74,7 @@ function relay(mat: Element, style: string) {
     return flash
   }
   function finish(last: Animation, ...anchors: Element[]) {
-    for (const a of moves) a.id = 'boardMotion'
-    return clearOnInteraction(last, () => {
-      for (const a of moves) a.cancel()
-      layer.remove()
-    }, ...anchors)
+    return trackFlight(moves, () => layer.remove(), anchors, last)
   }
   return { layer, svg, moves, caption, finish }
 }
@@ -144,11 +142,22 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
       if (!seat || mat.querySelector('[data-identity-signature="' + CSS.escape(cue.id) + '"]')) continue
       const origin = anchor(seat, '.ident .avatar') ?? anchor(seat, '.ident h3')
       if (!origin) continue
-      const { layer, svg, moves, caption, finish } = relay(mat, 'identityRelay ' + cue.side)
+      // Measure both routes before drawing either one. The caption shares
+      // the first visible destination, even if two effects go to one pile.
+      const destinations: { el: Element; box: DOMRect; label: string }[] = []
+      for (const target of cue.landings) {
+        if ((target.zone === 'tags' || target.zone === 'badPub') && statuses[target.zone]) continue
+        const dest = landing(mat, target)
+        if (!dest || destinations.some(d => d.el === dest.el)) continue
+        destinations.push({ ...dest, label: target.label })
+        if (destinations.length === 2) break
+      }
+      const inline = destinations.length && anchor(seat, '.seatToggle') ? anchor(seat, '.identityReminder')?.box : undefined
       const from = origin.box, x = midX(from), y = midY(from)
-      const ring = document.createElement('i')
       // Outline the strip, but keep the travel path anchored to its artwork.
       const strip = anchor(seat, '.ident')?.box ?? from
+      const { layer, svg, moves, caption, finish } = relay(mat, 'identityRelay ' + cue.side)
+      const ring = document.createElement('i')
       ring.className = 'relayRing'
       Object.assign(ring.style, { left: strip.left + 'px', top: strip.top + 'px', width: strip.width + 'px', height: strip.height + 'px' })
       layer.append(ring)
@@ -161,29 +170,21 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
 
       // One caption and at most two routes per identity. All individual
       // receipts, including aggregate payments, stay in Recent changes.
-      const anchors = new Set<Element>()
-      for (const target of cue.landings) {
-        if ((target.zone === 'tags' || target.zone === 'badPub') && statuses[target.zone]) continue
-        const dest = landing(mat, target)
-        if (!dest || anchors.has(dest.el)) continue
-        const first = !anchors.size
-        anchors.add(dest.el)
-        const tx = midX(dest.box), ty = midY(dest.box)
+      for (const [i, { box, label }] of destinations.entries()) {
+        const tx = midX(box), ty = midY(box)
         const dx = tx - x, dy = ty - y
         const r = Math.max(Math.hypot(dx, dy), 1)
         const bend = Math.min(26, r * .23)
         const mx = (x + tx) / 2 + dy / r * bend
         const my = (y + ty) / 2 - dx / r * bend
-        trace(svg, moves, `M${x} ${y} Q${mx} ${my} ${tx} ${ty}`, first ? 55 : 105, 285)
-        if (first) {
+        trace(svg, moves, `M${x} ${y} Q${mx} ${my} ${tx} ${ty}`, i ? 105 : 55, 285)
+        if (!i) {
           // On compact boards temporarily replace the reminder. The player
           // name, identity title, counters and the playmat all stay readable.
-          const inline = anchor(seat, '.seatToggle') && anchor(seat, '.identityReminder')?.box
-          last = caption(cue.name, target.label, dest.box, inline)
+          last = caption(cue.name, label, box, inline)
         }
-        if (anchors.size === 2) break
       }
-      stops.push(finish(last, origin.el, ...anchors))
+      stops.push(finish(last, origin.el, ...destinations.map(d => d.el)))
     }
 
     for (const side of sides) {
@@ -194,15 +195,19 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
       const pool = seat && anchor(seat, '.money > span')
       if (!seat || !pool) continue
       if (collected.length) {
+        const layout = depositLayout(mat, pool, collected, prior)
         const flight = relay(mat, 'deposit')
-        const { last, anchors } = animateDeposit(flight, pool, collected, prior)
+        const { last, anchors } = animateDeposit(flight, layout)
         stops.push(flight.finish(last, pool.el, ...anchors))
       }
       if (!income) continue
+      const from = installedOrigin(mat, income.uid)
+      // Offscreen cards use the reminder strip to keep the score visible.
+      const inline = !from && !mat.querySelector('.identityRelay.' + side + ' .inReminder')
+        ? anchor(seat, '.identityReminder')?.box : undefined
       const { svg, moves, caption, finish } = relay(mat, 'cardPayout')
       const origins: Element[] = []
       // Follow the break signal with a short return to the pool.
-      const from = installedOrigin(mat, income.uid)
       let source: DOMRect | undefined
       if (from) {
         const x = midX(from.box), y = midY(from.box)
@@ -211,9 +216,6 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
         origins.push(from.el)
         source = new DOMRect(x, y, 0, 0)
       }
-      // Offscreen cards use the reminder strip to keep the score visible.
-      const inline = !source && !mat.querySelector('.identityRelay.' + side + ' .inReminder')
-        ? anchor(seat, '.identityReminder')?.box : undefined
       const badge = caption(income.source, '+' + income.amount + '₡', source ?? pool.box, inline, 112)
       stops.push(finish(badge, pool.el, ...origins))
     }

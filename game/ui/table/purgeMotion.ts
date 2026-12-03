@@ -1,7 +1,8 @@
 import type { VirusRemoval } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
-import { afterBoardScroll, boardFlash, clearFlight, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
+import { boardFlash, installedSelector, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import './purgeMotion.css'
 
 type Hit = { el: Element; box: DOMRect; amount: number }

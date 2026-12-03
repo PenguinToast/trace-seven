@@ -1,6 +1,6 @@
-import { theftTarget } from '../../heist/contacts.ts'
+import { serverName, theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
-import { deadline, raidGoal } from '../../heist/timing.ts'
+import { breachRoutes, deadline, raidGoal } from '../../heist/timing.ts'
 import { warehouseGuards } from '../../heist/plans.ts'
 import { central, centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
@@ -18,6 +18,12 @@ export function bonusGoal(view: View) {
   const names = bonusTargets(view.heist!).map(id => view.servers.find(s => s.id === id)?.label ?? 'Server 1')
   if (view.heist!.project) return names.length ? 'Steal the project from ' + names[0] : 'Find and steal the project'
   return names.length ? 'Breach ' + names.join(' and ') : 'Both centrals breached'
+}
+
+export function warehouseHint(view: View) {
+  const { job, edition, progress, pushing } = view.heist!
+  if (job === 'warehouse' && (edition ?? 0) >= 15 && view.turn <= 1 && !pushing && progress < raidGoal(job))
+    return 'HQ · ' + warehouseGuards(edition, view.corp.identity.id).hq
 }
 
 export function liveGoal(view: View, jeitinho: boolean) {
@@ -55,20 +61,18 @@ export function liveGoal(view: View, jeitinho: boolean) {
   if (progress === raidGoal(job)) return 'Objective met'
   if (job === 'exchange') return 'HQ or R&D · ' + progress + '/' + raidGoal(job) + ' accesses'
   if (job === 'switchyard') return 'Breach ' + targets.map(server => server === 'archives' ? 'Archives' : server === 'rd' ? 'R&D' : 'HQ').join(' + ')
-  if (job === 'skyhook') return ['Breach R&D → HQ → R&D', 'Breach HQ → R&D', 'Breach R&D again'][progress]
-  if (job === 'sluice') return progress ? 'Breach Archives' : 'Breach a remote'
+  const route = breachRoutes[job]
+  if (route) {
+    const remaining = route.slice(progress).map(id => id === 'remote' ? 'a remote' : serverName(id))
+    const repeat = route.slice(0, progress).includes(route[progress])
+    return ['Breach ' + remaining.join(' → ') + (repeat ? ' again' : ''), warehouseHint(view)].filter(Boolean).join(' · ')
+  }
   if (job === 'vault') {
     if (!progress) return 'Breach 2 different remotes'
     const hit = view.servers.find(s => !central(s.id) && !targets.includes(s.id))
     return hit ? hit.label + ' ✓ · One more remote' : 'Breach another remote'
   }
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'
-  if (job === 'warehouse') {
-    const goal = progress ? 'Breach HQ' : 'Breach Archives → HQ'
-    const edition = view.heist!.edition
-    if ((edition ?? 0) < 15 || view.turn > 1) return goal
-    return goal + ' · ' + warehouseGuards(edition, view.corp.identity.id).hq
-  }
   if (job === 'relay') return progress
     ? 'Breach ' + (targets.includes('hq') ? 'HQ' : 'R&D') + ' this turn'
     : 'Breach HQ + R&D in one turn'

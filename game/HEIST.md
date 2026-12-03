@@ -141,6 +141,8 @@ The solid line leads to your selection. Dashed lines show later options and gold
 
 Each landmark appears only on its own map. Two ice guard Server 1. At **Switchyard**, repeat visits to one central count once. At **Skyhook**, the sequence can span turns and unrelated runs leave your progress intact. At **Sluice**, the cargo office in Server 2 has one guard. Both remotes count even if access empties the server.
 
+Warehouse, Skyhook and Sluice show the full breach order on the gold panel. Checkmarks stay beside completed visits, even when a server appears twice. The next stop lights up in gold and the diamond on the board moves with it. Tap the panel for details. Switchyard and Relay let you choose the order, so look for all the highlighted servers.
+
 At **Exchange**, extra accesses and repeat visits to the same card count. Accessing two cards from HQ and four from R&D finishes the job. All six can also come from one central. At **Vault**, Server 1 holds the public system behind two pieces of ice. Servers 2 and 3 each have one guard. One holds an agenda and the other a facedown asset or upgrade. Only the first breach of each remote counts, even if you leave its contents in place.
 
 Finish your last required action and the raid closes. If you want its optional card, include that run in your route before finishing. The Corp can still win through ordinary Netrunner conditions.

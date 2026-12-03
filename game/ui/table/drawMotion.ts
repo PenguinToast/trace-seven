@@ -1,9 +1,9 @@
-import { spreadLayout } from './cardSpread.ts'
+import { cardFlight, handLanding } from './cardFlight.ts'
+import { spreadLayout, spreadShade } from './cardSpread.ts'
 import type { Draw } from './drawFeedback.ts'
-import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import { settledCenter } from './glide.ts'
-import { afterBoardScroll, clearFlight, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { cancelCardFlip, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
+import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName } from './piles.ts'
 import { spec } from './presentation.ts'
@@ -12,19 +12,20 @@ import './drawMotion.css'
 export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false) {
   for (const el of document.querySelectorAll<HTMLElement>('.hand .cardWrap[data-arrived]')) delete el.dataset.arrived
   if (!cards.size) return
-  for (const el of document.querySelectorAll<HTMLElement>('.hand [data-uid]')) {
-    if (!cards.has(el.dataset.uid!)) continue
-    el.parentElement!.dataset.arrived = ''
-    // The flight supplies the flip. Keep the real card upright on landing.
-    for (const a of el.querySelector('.cardart')?.getAnimations() ?? []) a.cancel()
+  const marked = [...document.querySelectorAll<HTMLElement>('.hand [data-uid]')]
+    .filter(el => cards.has(el.dataset.uid!)).map(el => el.parentElement!)
+  if (!marked.length) return
+  for (const wrap of marked) wrap.dataset.arrived = ''
+  // The flight supplies the flip. Leave hover and other effects alone.
+  for (const wrap of marked) {
+    const art = wrap.querySelector('.cardart')
+    if (art) cancelCardFlip(art)
   }
   // Make room at the landing site without moving the mat, an active
   // selection or a lesson target. Keep the first new card if some won't fit.
   const row = document.querySelector<HTMLElement>('.hand')
   if (!keepScroll && row && row.scrollWidth > row.clientWidth &&
       !row.querySelector('.picked, [data-guide], [data-hint], :focus-visible')) {
-    const marked = [...row.querySelectorAll('[data-arrived]')]
-    if (!marked.length) return
     const bounds = row.getBoundingClientRect()
     const left = marked[0].getBoundingClientRect().left - bounds.left - 8
     const right = marked.at(-1)!.getBoundingClientRect().right - bounds.right + 8
@@ -54,7 +55,7 @@ function deal(src: Point, via: Point, dst: Point, size: number, angle: number) {
 
 export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Point) {
   const table = document.querySelector<HTMLElement>('.table')!
-  return afterBoardScroll(table, () => fly(table, draw, art, delay, from))
+  return prepareFlight(table, () => fly(table, draw, art, delay, from))
 }
 
 function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Point) {
@@ -68,12 +69,11 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   const targets = Array.from({ length: n }, (_, i) => {
     const face = faces[i]
     const el = face && table.querySelector<HTMLElement>('.hand [data-uid="' + CSS.escape(face.uid) + '"]')
-    const box = visibleBox(el)
-    return { face, el, box }
+    return { face, el, end: el && handLanding(el) }
   })
-  const hand = targets.find(t => t.box)?.box
+  const hand = targets.find(t => t.end)?.end
   // Keep the preview on the mat even when the hand is scrolled away.
-  const center = hand ? midY(hand) - 18 : midY(arena)
+  const center = hand ? hand.y - 18 : midY(arena)
   let preview = own && spread ? spreadLayout(arena, n, center) : undefined
   // In landscape the two seats can leave less than a card's height on
   // the mat. Let the preview extend upward, clear of the action panel.
@@ -82,22 +82,15 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   const width = preview?.width ?? Math.min(own ? 150 : 68, (arena.width - 12) / n - 6, arena.height / 1.6)
   if (width < 38) return
   const y = Math.max(arena.top + width * .74, Math.min(arena.bottom - width * .74, center))
-  const layer = document.createElement('div')
-  layer.className = 'drawFlight ' + draw.side
+  const { layer, moves, fx } = cardFlight('drawFlight ' + draw.side, { wait, fill: 'backwards' })
   layer.dataset.mode = spread ? 'spread' : 'deal'
-  layer.setAttribute('aria-hidden', 'true')
   layer.style.setProperty('--size', width + 'px')
   const svg = document.createElementNS(svgNS, 'svg')
   layer.append(svg)
-  table.append(layer)
-
-  const moves: Animation[] = []
-  function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill: 'backwards' }))
-  }
   // Folded piles can occupy the same point on a phone. Name the draw
   // at the seat instead of sending a sleeve on a zero-length flight.
   if (!own && Math.hypot(src.x - count.x, src.y - count.y) < 26) {
+    table.append(layer)
     const title = pileName(draw.side, 'deck') + ' → ' + pileName(draw.side, 'hand') + ' +' + draw.count
     const badge = pileCaption(layer, count, title)
     badge.style.setProperty('--light', 'var(--c)')
@@ -108,21 +101,12 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   const land = preview ? 675 : 485
   const time = spread ? land + 180 : 328
   if (preview) {
-    layer.style.setProperty('--caption-width', preview.cell + 'px')
-    layer.style.setProperty('--caption-height', preview.caption + 'px')
-    layer.style.setProperty('--caption-font', preview.font + 'px')
-    const shade = document.createElement('i')
-    shade.className = 'spreadShade'
-    Object.assign(shade.style, {
-      left: midX(arena) - preview.span / 2 + 'px', top: preview.top + 'px',
-      width: preview.span + 'px', height: preview.height + 'px',
-    })
-    layer.prepend(shade)
+    const shade = spreadShade(layer, arena, preview)
     fx(shade, [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .77 }, { opacity: 0 }], time)
   }
-  targets.forEach(({ face, el, box }, i) => {
+  targets.forEach(({ face, el, end }, i) => {
     const stage = preview?.stages[i] ?? { x: midX(arena) + (i - (n - 1) / 2) * (width + 6), y }
-    const dst = el && box ? settledCenter(el, box) : count
+    const dst = end ?? count
     const piece = document.createElement('div')
     const back = previousFace(draw.side)
     piece.append(back)
@@ -151,11 +135,11 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       }
       if (el) fx(el.parentElement!, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
     }
-    const angle = el && box ? parseFloat(el.parentElement!.style.getPropertyValue('--angle')) : 0
-    const size = el && box ? el.offsetWidth / width : .2
+    const angle = end?.slot.angle ?? 0
+    const size = end ? end.slot.width / width : .2
     if (!spread) {
       const bend = Math.min(80, Math.abs(src.x - dst.x) * .26)
-      const via = own && !box ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
+      const via = own && !end ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
       via.y = Math.max(width * .8, via.y)
       const { path, frames } = deal(src, via, dst, size, angle)
       trace(svg, moves, path, wait, time)
@@ -173,6 +157,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       { transform: place(dst, size, angle), opacity: 0 },
     ], time)
   })
+  table.append(layer)
   // A redraw shares Fold's screen coordinates. WebKit can deliver the
   // prompt's final scroll event after we measured the settled hand.
   return from ? clearFlight(layer, moves, table) : clearFlight(layer, moves)

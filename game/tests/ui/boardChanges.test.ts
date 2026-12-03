@@ -30,6 +30,38 @@ test('Using the last free unit or losing it to a lower limit fills memory only o
   }
 })
 
+test('Changing and removing a hand modifier follow its exact public copy even with another in play', () => {
+  const g = fixture(true)
+  const doc = live(g, 'dr_vientiane_keeling')
+  doc.counters.power = 1
+  const diamond = install(g, 't400_memory_diamond')
+  const even = g.frame()
+  doc.counters.power++
+  const reduced = g.frame()
+  g.move(diamond, 'discard')
+  const smaller = g.frame()
+  for (const side of ['corp', 'runner'] as const) {
+    const limit = (a: typeof even, b: typeof even) => boardChanges(a[side], b[side]).find(c => c.handLimit)?.handLimit
+    assert.deepEqual(limit(even, reduced), { from: 5, to: 4, source: { id: doc.id, uid: doc.uid } })
+    assert.deepEqual(limit(reduced, smaller), { from: 4, to: 3, source: { id: diamond.id, uid: diamond.uid } })
+    assert.deepEqual(limit(even, smaller), { from: 5, to: 3 })
+  }
+})
+
+test('Marrow increases the limit by two after core damage, without attributing the net effect to just one modifier', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const card = add(g, 'marrow')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', card)
+  for (const side of ['corp', 'runner'] as const) {
+    const change = boardChanges(before[side], g.project(side)).find(c => c.handLimit)
+    assert.deepEqual(change?.handLimit, { from: 5, to: 7 })
+    assert.equal(change?.label, 'Hand limit 7 · Marrow +3 · Core damage −1')
+  }
+})
+
 test('Otto Campaign transfers only its final two clicks after the normal turn refresh', () => {
   const g = fixture(true)
   g.active = 'runner'
@@ -377,7 +409,9 @@ test('One batch can deal damage, trash a different card, and refill the grip wit
     const changes = boardChanges(before[side], after)
     const draw = changes.find(c => c.label === 'Draws 2 cards')
     assert.deepEqual(draw?.faces, side === 'runner' ? after.runner.hand.slice(-2) : [])
-    assert.ok(changes.some(c => c.label === 'Hand limit 4'))
+    const limit = changes.find(c => c.handLimit)
+    assert.equal(limit?.label, 'Hand limit 4 · Core damage')
+    assert.deepEqual(limit?.handLimit, { from: 5, to: 4 })
     assert.deepEqual(changes.filter(c => c.label?.startsWith('Trashed')).map(c => c.label), ['Trashed ' + extra.card.title])
     assert.deepEqual(boardChanges(after, g.project(side)), [])
   }

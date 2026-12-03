@@ -1,5 +1,5 @@
 .clickSlot { display: inline-flex; position: relative; }
-.clickRipple, .clickRipple > i, .clickTransfer, .clickTransfer > * {
+.clickRipple, .clickRipple > i {
   position: absolute;
   pointer-events: none;
 }
@@ -8,7 +8,7 @@
   display: grid;
   place-items: center;
 }
-.clickRipple > i, .clickTransfer > i {
+.clickRipple > i {
   width: 57%;
   height: 57%;
   rotate: 45deg;
@@ -20,13 +20,6 @@
   background: transparent;
   border: 1px solid #f3ffff;
   box-shadow: 0 0 4px var(--c), inset 0 0 3px var(--c);
-}
-.clickTransfer { position: fixed; inset: 0; overflow: hidden; z-index: 9; }
-.clickTransfer > i {
-  width: 10px;
-  height: 10px;
-  top: -5px;
-  left: -5px;
 }
 .clickTransfer > span {
   display: flex;
@@ -56,4 +49,4 @@
   rotate: 45deg;
   margin-right: 2px;
 }
-.still :is(.clickRipple,.clickTransfer) { display: none; }
+.still .clickRipple { display: none; }

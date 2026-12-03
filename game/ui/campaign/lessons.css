@@ -56,8 +56,7 @@
 .site[data-objective] .sitename.bare {
   color: #ffda8e;
 }
-.site[data-objective] .sitename:before {
-  content: '';
+.objectivePin {
   width: 9px;
   height: 9px;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
@@ -65,7 +64,9 @@
   position: absolute;
   left: -4px;
   top: calc(50% - 4.5px);
+  pointer-events: none;
 }
+.objectivePin[data-preparing] { opacity: 0; }
 .orders {
   padding: 13px 16px;
   border-left: 2px solid #ffda8e;

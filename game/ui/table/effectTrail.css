@@ -1,0 +1,16 @@
+.effectTrail, .effectTrail > * {
+  position: absolute;
+  pointer-events: none;
+}
+.effectTrail { position: fixed; inset: 0; overflow: hidden; z-index: 9; }
+.effectTrail > i {
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  left: -5px;
+  rotate: 45deg;
+  background: #f4ffff;
+  box-shadow: 0 0 5px var(--c), 0 0 10px var(--c);
+  opacity: 0;
+}
+.still .effectTrail { display: none; }

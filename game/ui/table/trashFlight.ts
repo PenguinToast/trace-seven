@@ -1,7 +1,9 @@
 import type { Artwork } from '../cards/artwork.ts'
 import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
-import { fx, part, sever, shred } from './trashCut.ts'
-import { afterBoardScroll, boardFlash, clearOnInteraction, midX, previousFace } from './motionElements.ts'
+import { cardFlight, type CardFlight } from './cardFlight.ts'
+import { part, sever, shred } from './trashCut.ts'
+import { boardFlash, midX, previousFace } from './motionElements.ts'
+import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
 import { discardName } from './presentation.ts'
 import { departureBox, pileDestination } from './pileAnchor.ts'
@@ -36,7 +38,7 @@ function sabotageSites(table: Element, mat: DOMRect, end: Pile) {
 
 // Put the loss in the open space facing the Runner, away from the server
 // title. Temporarily replace "No ice" where it's close to the root.
-function labelY(pile: Pile, room: number, mat: DOMRect, moves: Animation[]) {
+function labelY(pile: Pile, room: number, mat: DOMRect, { fx }: CardFlight) {
   const site = pile.el?.closest('.site')
   const gap = Math.min(66, room * .57)
   const toward = site?.closest('.table.corp') ? -1 : 1
@@ -44,9 +46,9 @@ function labelY(pile: Pile, room: number, mat: DOMRect, moves: Animation[]) {
   const center = empty && settledCenter(empty, empty.getBoundingClientRect()).y
   const near = center != null && Math.abs(center - pile.y) < gap + 42
   const y = pile.y + toward * (near ? Math.max(gap, toward * (center - pile.y)) : gap)
-  if (empty && near) fx(moves, empty, [{ opacity: 0 }, { opacity: 0, offset: .91 }, { opacity: 1 }], 935)
+  if (empty && near) fx(empty, [{ opacity: 0 }, { opacity: 0, offset: .91 }, { opacity: 1 }], 935)
   const legend = site?.querySelector('.node small')
-  if (legend) fx(moves, legend, [{ opacity: 0 }, { opacity: 0, offset: .72 }, { opacity: 1 }], 495)
+  if (legend) fx(legend, [{ opacity: 0 }, { opacity: 0, offset: .72 }, { opacity: 1 }], 495)
   return Math.max(mat.top + 16, Math.min(mat.bottom - 16, y))
 }
 
@@ -54,13 +56,10 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
   const table = document.querySelector<HTMLElement>('.table')!
   return afterBoardScroll(table, () => {
     const mat = table.querySelector('.arena')!.getBoundingClientRect()
-    const layer = document.createElement('div')
-    layer.className = 'trashFlight'
-    layer.setAttribute('aria-hidden', 'true')
-    const moves: Animation[] = []
+    const overlay = cardFlight('trashFlight')
+    const { layer, moves, fx } = overlay
     const anchors = [table.querySelector('.arena')!]
     const shown = new Set<string>()
-    let last: { arrival: number; badge: Animation } | undefined
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
       const pile = pileDestination(table, side, mat, 'discard')
@@ -83,11 +82,11 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
           const source = sites[key]
           if (source.el) anchors.push(source.el)
           const arc = losses.hq && losses.rd ? (key === 'hq' ? -18 : 18) : 0
-          arrival = shred(layer, moves, source, end, amount, sites.room, count++ * stagger, arc)
-          const label = part(layer, 'trashLoss', source.x, labelY(source, sites.room, mat, moves))
+          arrival = shred(overlay, source, end, amount, sites.room, count++ * stagger, arc)
+          const label = part(layer, 'trashLoss', source.x, labelY(source, sites.room, mat, overlay))
           label.dataset.from = key
           label.textContent = (key === 'hq' ? 'HQ' : 'R&D') + ' −' + amount
-          fx(moves, label, [
+          fx(label, [
             { opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none', offset: .11 },
             { opacity: 1, offset: .82 }, { opacity: 0 },
           ], 825)
@@ -104,7 +103,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         // A facedown replacement has no ID for the Runner. A paid trash
         // during access, by contrast, can reveal the face to both players.
         const face = e.id && prior?.id === e.id ? prior : { id: e.id, uid: e.uid ?? '' }
-        arrival = Math.max(arrival, sever(layer, moves, box, end, previousFace(side, face, cardArt), side, count * stagger, batch.length > 1))
+        arrival = Math.max(arrival, sever(overlay, box, end, previousFace(side, face, cardArt), side, count * stagger, batch.length > 1))
         count++
         // The centrals may fill the vacated slot when a remote vanishes.
         const gone = e.from && !after.servers.some(s => s.id === e.from)
@@ -116,10 +115,10 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
           label.style.left = midX(box) + 'px'
           label.style.top = Math.max(mat.top + 12, box.top - 14) + 'px'
           layer.append(label)
-          fx(moves, label, [{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }], 410)
+          fx(label, [{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }], 410)
         }
       }
-      if (arrival) fx(moves, part(layer, 'trashImpact', end.x, end.y), [
+      if (arrival) fx(part(layer, 'trashImpact', end.x, end.y), [
         { opacity: 0, scale: '.32' }, { opacity: .95, scale: '.49', offset: .18 }, { opacity: 0, scale: '1.28' },
       ], 233, arrival - 48)
       if (end.el) moves.push(boardFlash(end.el, { color: '#c6adff', style: 'halo', ms: 315, delay: arrival, peak: .26 }))
@@ -130,23 +129,17 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
       badge.textContent = discardName(side) + (delta === batch.length + lost ? ' +' + delta : '')
       badge.style.left = Math.max(55, Math.min(innerWidth - 55, end.x)) + 'px'
       const belowIcon = end.el?.matches('.node span')
-      const y = sites ? labelY(end, sites.room, mat, moves) :
+      const y = sites ? labelY(end, sites.room, mat, overlay) :
         belowIcon ? end.y + 24 : end.el ? Math.max(20, end.top - 14) : end.y
       badge.style.top = y + 'px'
       layer.append(badge)
-      const fade = fx(moves, badge, [
+      fx(badge, [
         { opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none', offset: .17 },
         { opacity: 1, transform: 'none', offset: .78 }, { opacity: 0, transform: 'translateY(-2px)' },
       ], 365, arrival)
-      // Both sides can lose cards together, with different flight counts.
-      if (!last || arrival >= last.arrival) last = { arrival, badge: fade }
     }
-    if (!last) return
+    if (!moves.length) return
     table.append(layer)
-    for (const move of moves) move.id = 'boardMotion'
-    return clearOnInteraction(last.badge, () => {
-      layer.remove()
-      for (const move of moves) move.cancel()
-    }, ...anchors)
+    return clearFlight(layer, moves, ...anchors)
   })
 }

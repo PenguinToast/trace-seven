@@ -130,6 +130,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 }
                 aria-description={[installHint, group?.note, status?.label, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
               >
+                {missionTarget && <i className="objectivePin" aria-hidden="true" />}
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
                 {status?.role && <span className="runStamp" aria-hidden="true">{status.label}</span>}

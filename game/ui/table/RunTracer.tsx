@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { RunTraversal } from '../../types.ts'
 import { runRoute } from './runRoute.ts'
 import './runTracer.css'
@@ -10,33 +10,37 @@ export function RunTracer({ count, progress, fromTop }: Props) {
   const { reached, iceAhead } = progress
   const step = reached ? count + 1 : count - iceAhead
 
-  // Each new decision can spread out selectable ice within a fixed bank.
-  useLayoutEffect(() => {
+  const layout = useEffectEvent(() => {
     const rail = ref.current!
     const site = rail.parentElement!
     const bank = site.querySelector('.icebank')!
     const roots = site.querySelector('.roots')!
-    function layout() {
-      const { top, height } = rail.getBoundingClientRect()
-      const { stops, end } = runRoute(bank, roots, fromTop)
-      const start = fromTop ? top + 4 : top + height - 4
-      const y = stops[step]
-      rail.style.setProperty('--track-top', Math.min(start, end) - top + 'px')
-      rail.style.setProperty('--track-length', Math.abs(end - start) + 'px')
-      const fill = (at: number) => String(end === start ? 0 : (at - start) / (end - start))
-      rail.style.setProperty('--run-fill', fill(y))
-      rail.style.setProperty('--marker-y', y - top + 'px')
-      if (progress.bypassed && step > 0) {
-        rail.style.setProperty('--from-y', stops[step - 1] - top + 'px')
-        rail.style.setProperty('--from-fill', fill(stops[step - 1]))
-      }
-      rail.querySelectorAll('b').forEach((mark, i) => { mark.style.top = stops[i] - top + 'px' })
+    const { top, height } = rail.getBoundingClientRect()
+    const { stops, end } = runRoute(bank, roots, fromTop)
+    const start = fromTop ? top + 4 : top + height - 4
+    const y = stops[step]
+    rail.style.setProperty('--track-top', Math.min(start, end) - top + 'px')
+    rail.style.setProperty('--track-length', Math.abs(end - start) + 'px')
+    const fill = (at: number) => String(end === start ? 0 : (at - start) / (end - start))
+    rail.style.setProperty('--run-fill', fill(y))
+    rail.style.setProperty('--marker-y', y - top + 'px')
+    if (progress.bypassed && step > 0) {
+      rail.style.setProperty('--from-y', stops[step - 1] - top + 'px')
+      rail.style.setProperty('--from-fill', fill(stops[step - 1]))
     }
-    layout()
+    rail.querySelectorAll('b').forEach((mark, i) => { mark.style.top = stops[i] - top + 'px' })
+  })
+
+  // A decision can spread out selectable ice within a fixed bank. Measure
+  // it before paint without restarting observation of the same server.
+  useLayoutEffect(() => { layout() }, [progress, count, fromTop, step])
+  useLayoutEffect(() => {
+    const site = ref.current!.parentElement!
     const observer = new ResizeObserver(layout)
-    for (const el of [site, roots, bank]) observer.observe(el)
+    observer.observe(site)
+    for (const el of site.querySelectorAll(':scope > :is(.roots, .icebank)')) observer.observe(el)
     return () => observer.disconnect()
-  }, [progress, count, fromTop, step])
+  }, [])
 
   return (
     <div ref={ref} className="runTracer" role="img"

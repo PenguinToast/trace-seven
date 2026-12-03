@@ -1,9 +1,10 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
-import { duration } from '../animationSpeed.ts'
+import { cardFlight } from './cardFlight.ts'
 import { hostedRows } from './HostedCards.tsx'
-import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { smallCard } from './pileAnchor.ts'
 import { settledCenter } from './glide.ts'
 
@@ -35,7 +36,7 @@ export function hostArrivals(before: View, after: View, cardArt: Artwork, from: 
     if (!tab) continue
     const origin = from(row.face.uid)
     const side = row.face.id ? cards[row.face.id].side : 'runner'
-    const stop = afterBoardScroll(tab, () => dock(tab, row.face, side, cardArt, origin))
+    const stop = prepareFlight(tab, () => dock(tab, row.face, side, cardArt, origin))
     if (stop) stops.push(stop)
   }
   return stops
@@ -62,20 +63,13 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   }
   if (!visibleBox(tab, end)) return
   const table = tab.closest('.table')!
-  const layer = document.createElement('div')
-  layer.className = 'installFlight hostFlight ' + side
-  layer.setAttribute('aria-hidden', 'true')
+  const { layer, moves, fx: animate } = cardFlight('installFlight hostFlight ' + side, { fill: 'backwards', easing: 'ease-out' })
   const tile = previousFace(side, face, cardArt)
   const x = midX(end), y = midY(end)
   const width = tuck ? end.width : Math.min(106, end.width * 2.4)
   const height = width / .715
   Object.assign(tile.style, { width: width + 'px', height: height + 'px' })
   layer.append(tile)
-  table.append(layer)
-  const moves: Animation[] = []
-  function animate(el: Element, frames: Keyframe[], ms: number, delay = 0, easing = 'ease-out') {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), easing, fill: 'backwards' }))
-  }
   const pose = (a: number, b: number, scale = 1, degrees = 0) =>
     `translate(${a}px, ${b}px) translate(-50%, -50%) rotate(${degrees}deg) scale(${scale})`
   // A concealed hand slot can change handles. Only fly in from a
@@ -117,9 +111,6 @@ function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin
   }
   animate(tab, [{}, { boxShadow: '0 0 0 2px white, 0 0 17px #73f5d7', offset: .26 }, {}],
     232, tuck ? 482 : 387)
-  for (const move of moves) move.id = 'boardMotion'
-  return clearOnInteraction(moves.at(-1)!, () => {
-    layer.remove()
-    for (const move of moves) move.cancel()
-  }, tab)
+  table.append(layer)
+  return clearFlight(layer, moves, tab)
 }

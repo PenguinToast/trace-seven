@@ -189,6 +189,8 @@ Automatic payments use temporary run credits, the initiating run event, other el
 
 The Runner’s memory count shows units used over capacity. **Banks** adds a blue chip with one cell per unit when the panel has room for it and the Runner has up to eight units. Installing programs fills cells and removing them frees space. A brief **Memory full** cue appears when the last free unit goes away, including when you lose capacity. Compact displays keep the printed chip and show **Full** beside the count. If the count turns red, you’re over the limit and need to trash programs.
 
+**Ratchet** rolls just the limit in your hand count. If you have five cards and take one core damage, you might see **4/4** after losing a card. A change to the limit alone leaves the first number in place. Amber warns that you’re over the limit. On wide panels you can also see how many cards over. Check **Recent changes** for the cause, including separate effects that resolved together.
+
 **Deposit** follows credits you collect from a card into your pool. A 2₡ payout from Daily Casts and 1₡ from each of two copies of Rezeki arrive as one +4₡. Up to six visible cards send trails at once. The total includes every payout, even from cards offscreen. On a crowded phone the total can briefly take the place of the identity reminder. You can act immediately or check **Recent changes** for the breakdown.
 
 When several sources pay together, **Tally** briefly shows each contribution on the turn or run ribbon. For example, avoiding a tag from Funhouse can cost 4₡ while only 1₡ leaves your pool. Look for 1₡ from the run and 2₡ from Cezve. If the ribbon is offscreen, the split appears over **Recent changes**. You can act immediately or tap either player's readout for the full breakdown, including separate refunds and any sources grouped on the ribbon.
@@ -202,6 +204,8 @@ Scored and stolen agendas flip and fly into the recipient’s score tray. **Adde
 Up to three cards fly together, two on narrow boards. A result or immediate choice concentrates on the last one. For example, Word on the Street adds **−1 point** and Offworld Office scores **+2 points**. Only one new point lights up. Open **Recent changes** to see every card and inspect it.
 
 Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
+
+**Route** shows ordered breaches in Heist and the campaign. Mint checks mark finished visits, gold marks your next server and gray shows later stops. Follow the gold diamond from one server to the next. If you can choose the order, the board highlights all eligible targets.
 
 At the start of each turn, two lights sweep toward the turn label. The active player’s identity and available clicks light up together. The ring around the portrait stays until the turn ends, even when the opponent has a chance to act. On narrow screens the identity name takes the portrait’s place. With **Reduce motion**, the highlight changes sides immediately.
 

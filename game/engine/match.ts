@@ -18,6 +18,7 @@ import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
+  ModifierObserver,
   Piece,
   PickDetails,
   Question,
@@ -373,7 +374,7 @@ export class Match implements Game {
     if (this.reveal !== p && !isVisible('runner', p)) return
     return r.protectedAccess?.card === p ? r.protectedAccess.source : r.protectedTitles?.get(p.id)
   }
-  mod(key: string, target?: Piece, side?: Side, contributors?: Piece[]): number {
+  mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number {
     if (key === 'cannotTrash' && target?.owner === 'corp') {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
@@ -381,7 +382,7 @@ export class Match implements Game {
     if (this.heist?.effects) total += this.heist.effects.mod(key, target)
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
-      if (value) contributors?.push(p)
+      if (value) contribute?.(p, value)
       total += value
     }
     return total
@@ -419,12 +420,12 @@ export class Match implements Game {
       this.mod('strength', p)
     )
   }
-  handSize(side: Side) {
+  handSize(side: Side, contribute?: ModifierObserver) {
     return (
       5 -
       this[side].core +
-      this.mod('handSize', this[side].identity, side) +
-      this.mod('opposingHandSize', this[side].identity, other(side))
+      this.mod('handSize', this[side].identity, side, contribute) +
+      this.mod('opposingHandSize', this[side].identity, other(side), contribute)
     )
   }
   memory() {

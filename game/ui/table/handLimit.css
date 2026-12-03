@@ -1,0 +1,46 @@
+.handCount {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.handLimit { position: relative; overflow: hidden; min-width: 1ch; }
+.handLimit > span { display: block; }
+.handLimit[data-preparing] > span { opacity: 0; }
+.handLimit[data-preparing]::before { content: attr(data-from); }
+.handLimit[data-preparing]::before, .handLimit > .oldLimit { position: absolute; inset: 0; }
+.handCount[data-over] .handLimit:not([data-preparing]) { color: #ffcb73; }
+
+/* Keep deck and discard fixed. A playable discard uses the spare room
+   for its own label. The amber limit and the tooltip work at every size. */
+.zones:not(:has(.pileReady)) { container: piles / inline-size; }
+@container piles (min-width: 222px) {
+  .handCount[data-over]:not(:has(.oldLimit, [data-preparing]))::after {
+    content: attr(data-over);
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 8px);
+    translate: 0 -50%;
+    pointer-events: none;
+    white-space: nowrap;
+    font: 14px/1.1 cond;
+    padding: 2px 5px;
+    clip-path: var(--clip);
+    color: #ffcb73;
+    background: #36291f;
+  }
+}
+.limitTransfer { --c: #ffcb73; }
+.limitTransfer.gain { --c: #78f6dc; }
+.limitTransfer > span {
+  display: grid;
+  place-items: center;
+  height: 21px;
+  font: 14px/1 cond;
+  background: var(--c);
+  color: #081826;
+  opacity: 0;
+  white-space: nowrap;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}

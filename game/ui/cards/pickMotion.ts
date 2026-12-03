@@ -1,4 +1,5 @@
-import { clearOnInteraction, midX, midY, visibleBox } from '../table/motionElements.ts'
+import { midX, midY, visibleBox } from '../table/motionElements.ts'
+import { trackFlight } from '../table/motionLifecycle.ts'
 
 export function pickMotion(el: HTMLElement) {
   return !el.closest('.still') && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -27,11 +28,9 @@ export function travelPick(from: DOMRect | undefined, slot: HTMLImageElement | n
   const tilt = midX(from) > midX(to) ? -8 : 8
   const flight = card.animate([pose(0, 0, 0), pose(.52, tilt, 18), pose(1, 0, 0)],
     { duration: 310, easing: 'cubic-bezier(.2,.6,.2,1)' })
-  flight.id = 'boardMotion'
   slot.style.visibility = 'hidden'
-  return clearOnInteraction(flight, () => {
-    flight.cancel()
+  return trackFlight([flight], () => {
     card.remove()
     slot.style.visibility = ''
-  }, slot)
+  }, [slot])
 }

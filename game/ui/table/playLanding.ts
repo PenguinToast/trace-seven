@@ -1,7 +1,8 @@
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { boardFlash, clearOnInteraction, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
+import { boardFlash, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName, extraPiles } from './piles.ts'
 
@@ -100,12 +101,6 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     }
     moves.unshift(layer.animate([{ opacity: 0 }, { opacity: 0 }], duration(delay)))
   }
-  for (const move of moves) {
-    move.id = 'boardMotion'
-    if (hurry) move.playbackRate = 1.8
-  }
-  return clearOnInteraction(moves.at(-1)!, () => {
-    layer.remove()
-    for (const move of moves) move.cancel()
-  }, end.el ?? table)
+  if (hurry) for (const move of moves) move.playbackRate = 1.8
+  return clearFlight(layer, moves, end.el ?? table)
 }

@@ -3,7 +3,9 @@ import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearOnInteraction, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { cardFlight } from './cardFlight.ts'
+import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { trackFlight } from './motionLifecycle.ts'
 import { departureBox, smallCard } from './pileAnchor.ts'
 import { landCards } from './playLanding.ts'
 import { isAward } from './agendaFeedback.ts'
@@ -48,10 +50,8 @@ function fitFlash(flash: HTMLElement) {
 }
 
 function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork) {
-  const tile = document.createElement('div')
-  tile.className = 'flash'
+  const { layer: tile, moves, fx } = cardFlight('flash', { fill: 'backwards' })
   if (play.uid) tile.dataset.playUid = play.uid
-  tile.setAttribute('aria-hidden', 'true')
   const card = document.createElement('div')
   card.className = 'playFace ' + play.side
   const image = document.createElement('img')
@@ -85,7 +85,6 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     }
   }
 
-  const moves: Animation[] = []
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
   const opponent = before.side !== play.side
@@ -109,22 +108,15 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     const back = previousFace(play.side)
     card.prepend(back)
     const flip = relay ? .65 : 1
-    moves.push(
-      back.animate([{ opacity: 1 }, { transform: 'perspective(620px) rotateY(-90deg)', opacity: 1 }],
-        { delay: duration(68 * flip), duration: duration(97 * flip), fill: 'backwards', easing: 'ease-in' }),
-      image.animate([{ transform: 'perspective(620px) rotateY(90deg)', opacity: 0 }, { opacity: 1, offset: .02 }, {}],
-        { delay: duration(165 * flip), duration: duration(121 * flip), fill: 'backwards', easing: 'ease-out' }),
-      title.animate([{ opacity: 0 }, { opacity: 1 }],
-        { delay: duration(165), duration: duration(105), fill: 'backwards' }),
-    )
+    fx(back, [{ opacity: 1 }, { transform: 'perspective(620px) rotateY(-90deg)', opacity: 1 }],
+      97 * flip, 68 * flip, 'ease-in')
+    fx(image, [{ transform: 'perspective(620px) rotateY(90deg)', opacity: 0 }, { opacity: 1, offset: .02 }, {}],
+      121 * flip, 165 * flip, 'ease-out')
+    fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, 165)
   }
   if (!relay) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
-  for (const move of moves) move.id = 'boardMotion'
-  const stop = clearOnInteraction(relay ? hold : moves.at(-1)!, () => {
-    tile.remove()
-    for (const move of moves) move.cancel()
-  }, table)
+  const stop = trackFlight(moves, () => tile.remove(), [table], relay ? hold : moves.at(-1))
 
   let batch: Resolution[] | undefined
   let landing: (() => void) | undefined

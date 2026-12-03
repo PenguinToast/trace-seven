@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'abilities-and-breaches'
+const notesId = 'breach-routes-and-hand-limits'
 const notes: ReleaseNotes = {
-  title: 'Where the run leads',
+  title: 'Follow the next breach',
   changes: [
-    'When you run one server and breach another, follow the light between them. Labels show where the run succeeded and how many cards you can access.',
-    'See when a card or identity loses its abilities. Hover or inspect it to find out which card caused it and when the abilities return.',
+    'When a job or mission calls for breaches in order, check off each visit and follow the gold diamond to the next server.',
+    'Watch your hand limit change beside your card count. Last change explains what raised or lowered it.',
+    'Redrawing a hand and discarding several cards take less work to animate. You can still make your next move while the cards are landing.',
   ],
 }
 

@@ -1,7 +1,9 @@
 import { winCondition } from '../../outcomes.ts'
+import type { ReactNode } from 'react'
 import type { Chapter } from '../../story/index.ts'
 import type { MissionId, MissionView } from '../../types.ts'
-import { goal as g } from '../../story/setup.ts'
+import { goal as g, receiptRoute } from '../../story/setup.ts'
+import { ObjectiveRoute } from '../table/ObjectiveRoute.tsx'
 import { Glyph } from '../icons.tsx'
 import { LessonText } from '../table/LessonText.tsx'
 
@@ -133,7 +135,7 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
 }
 
 type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
-function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean): { title: string; checks: Check[] } {
+function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean): { title: ReactNode; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
     text,
     checked: !!done,
@@ -152,8 +154,8 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
       return { title: 'Steal an agenda', checks: [flag('First points', a > 0)] }
     case 'receipt':
       return {
-        title: (campaign ? 'Breach ' : 'Get into ') + (a < 1 ? 'HQ' : 'Archives'),
-        checks: [flag(campaign ? 'HQ · number' : 'HQ', a > 0), flag(campaign ? 'Archives · audio' : 'Archives', a > 1)],
+        title: <ObjectiveRoute stops={receiptRoute} progress={a} verb={campaign ? 'Breach' : 'Get into'} />,
+        checks: campaign ? [flag('HQ · number', a > 0), flag('Archives · audio', a > 1)] : [],
       }
     case 'terms':
       return {
@@ -228,8 +230,8 @@ export function Tracker({
         </span>
       </span>
       <span className="objectiveBody" aria-live="polite" aria-atomic="true">
-        <strong>{title}</strong>
-        <span className="checks">
+        {typeof title === 'string' ? <strong>{title}</strong> : title}
+        {checks.length > 0 && <span className="checks">
           {checks.map(({ text, checked, state }) => (
             <span key={text + (state ?? '')} className={state}>
               {checked !== undefined && (
@@ -240,7 +242,7 @@ export function Tracker({
               {text}
             </span>
           ))}
-        </span>
+        </span>}
       </span>
     </button>
   )

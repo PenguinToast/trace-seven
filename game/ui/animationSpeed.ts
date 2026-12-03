@@ -18,12 +18,6 @@ function syncDuration() {
   document.documentElement.style.setProperty('--play-duration', String(duration(1)))
 }
 
-export const boardAnimations = () => document.getAnimations().filter(a => a.id === 'boardMotion')
-
-export function stopBoardAnimations() {
-  for (const a of boardAnimations()) a.cancel()
-}
-
 // Leave the saved animation preference and the live opponent's clock alone.
 export function usePlaybackRate(rate: number) {
   useLayoutEffect(() => {

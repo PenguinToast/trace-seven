@@ -67,6 +67,7 @@ const player = shape({
   identityAbility: opt(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),
   hand: faces, discard: faces, scored: faces, other: faces, deck: count, deckOrder: opt(list(card)),
   credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
+  handSizeSources: opt(list(shape({ id: card, uid: token, amount: integer }))),
   memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
   playedDouble: opt(bool), playedRunEvent: opt(bool),
 } satisfies Fields<Player>)

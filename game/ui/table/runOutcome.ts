@@ -1,6 +1,7 @@
 import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 import { animateHalo } from './iceRez.ts'
 import { runCard, runLight, runnerBox, runStop } from './runLight.ts'
 

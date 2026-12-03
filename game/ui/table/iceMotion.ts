@@ -6,7 +6,7 @@ import { groupBreaks } from './breakFeedback.ts'
 import { animateIceFaces } from './iceRez.ts'
 import { animateBreak, lightSubs } from './iceSignal.ts'
 import { animateBoost } from './strengthSync.ts'
-import { afterBoardScroll } from './motionElements.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 
 const rezzed = (v: View) => new Set(v.servers.flatMap(s => s.ice.filter(f => f.rezzed).map(f => f.uid)))
 

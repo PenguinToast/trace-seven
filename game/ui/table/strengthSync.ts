@@ -3,7 +3,8 @@ import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import type { StrengthChange } from './boardChanges.ts'
 import { cardLocations } from './choiceLabels.ts'
-import { clearOnInteraction, visibleBox } from './motionElements.ts'
+import { visibleBox } from './motionElements.ts'
+import { clearOnInteraction } from './motionLifecycle.ts'
 import './strengthSync.css'
 
 function part(parent: Element, name: string) {

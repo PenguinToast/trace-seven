@@ -1,7 +1,8 @@
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { followPlay } from './focus.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, visibleBox } from './motionElements.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import './serverMark.css'
 
 // The pennant shares the title's sticky edge, above even the Archives rim.
@@ -62,7 +63,6 @@ export function showMark(server: string, reframe: boolean) {
     moves.push(tab.animate([
       {}, { backgroundColor: '#fff4fa', offset: start ? .8 : .25 }, {},
     ], ms))
-    for (const move of moves) move.id = 'boardMotion'
-    return clearOnInteraction(moves.at(-1)!, () => moves.forEach(move => move.cancel()), flag)
+    return clearFlight([], moves, flag)
   })
 }

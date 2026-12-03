@@ -139,7 +139,7 @@
 .face:has(.iceBlackout) .bypassCaption,
 .icebank > div:not(:last-child) .cardWrap:has(.hostTab, .choiceBadge) .bypassCaption { visibility: hidden; }
 
-.runUplink, .runOutcome, .runSwitchback, .runBridge, .traceLock {
+.runOverlay {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -152,8 +152,9 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-:is(.runUplink, .runOutcome, .runSwitchback, .runBridge, .traceLock) > path { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.still :is(.runUplink, .runOutcome, .runSwitchback, .runBridge, .traceLock, .outcomeCaption) { display: none; }
+.runOverlay > path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.still :is(.runOverlay, .outcomeCaption) { display: none; }
+.objectiveHandoff { color: #ffda8e; }
 .runTracer:has(.runMarker[data-preparing]), .runSwitchback g { opacity: 0; }
 .runSwitchback g, .runSwitchback > path { filter: drop-shadow(0 0 4px #73f5d7b8); }
 .traceLock { color: #ffb574; }

@@ -14,7 +14,9 @@ import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { LessonText } from './LessonText.tsx'
 import { PrepTimer } from './PrepTimer.tsx'
-import { bonusGoal, liveGoal, thinGrip, timeLeft } from './raidGoals.ts'
+import { bonusGoal, liveGoal, thinGrip, timeLeft, warehouseHint } from './raidGoals.ts'
+import { ObjectiveRoute } from './ObjectiveRoute.tsx'
+import { raidRoute } from './objectiveProgress.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
 import { prizeId, prizeLane, systemId } from '../../heist/physical.ts'
@@ -137,8 +139,10 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const art = useCardArt()
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const site = raid(h)
-  const goal = liveGoal(view, jeitinho)
+  const route = raidRoute(view)
+  const goal = route ? '' : liveGoal(view, jeitinho)
   const required = raidGoal(h.job)
+  const guard = route && warehouseHint(view)
   const target = view.heist!.systemTarget
   const prize = target && site && systems[site.system].name
   const status = target && (target.status === 'stolen' ? 'Taken · finish the job'
@@ -159,11 +163,11 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
       <Pressure view={view} />
     </span>
     <span className="raidStatus" aria-live="polite">
-      <strong key={goal}>{site && !view.winner && (pushing
+      {route ? <ObjectiveRoute stops={route} progress={progress} /> : <strong key={goal}>{site && !view.winner && (pushing
         ? <Glyph name={systemIcons[site.system]} />
         : required === 2 && <span className="raidPips" aria-label={progress + ' of 2 complete'}>
             {[1, 2].map(n => <Glyph key={n} name={progress >= n ? 'diamond' : 'outlineDiamond'} />)}
-          </span>)}{goal}</strong>
+          </span>)}{goal}</strong>}
       <Glyph name="info" />
     </span>
     {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
@@ -171,9 +175,10 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
       {prize} · {status}{target.status === 'installed' && progress === required - 1 && h.job !== 'vault' ? ' before finishing' : ''}
     </span>}
-    {(grip || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
+    {(grip || guard || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
         {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label}</span>}
+        {guard && <span className="raidClue">{guard}</span>}
         {warning && <span className="raidClue">{warning}</span>}
         {site?.audit && <span className="raidClue">Project · {projectLocation(view.heist!)}</span>}
         {site && <ScoutClues h={h} report={view.heist!} />}

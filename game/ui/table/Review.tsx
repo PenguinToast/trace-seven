@@ -2,7 +2,8 @@ import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rival, type Brief, type Tape } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { boardAnimations, duration, usePlaybackRate } from '../animationSpeed.ts'
+import { duration, usePlaybackRate } from '../animationSpeed.ts'
+import { playingBoardMotion } from './motionLifecycle.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
@@ -115,7 +116,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
     let timer = setTimeout(next, hold)
     function next() {
       if (document.hidden || document.querySelector('dialog[open]')) return play(false)
-      if (performance.now() < deadline && boardAnimations().some(a => a.playState === 'running')) {
+      if (performance.now() < deadline && playingBoardMotion()) {
         timer = setTimeout(next, 65)
       } else seek(index + 1, true)
     }

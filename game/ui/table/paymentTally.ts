@@ -1,6 +1,7 @@
 import { duration } from '../animationSpeed.ts'
 import type { PaymentTally } from './changeSummary.ts'
-import { boardFlash, clearFlight, midY } from './motionElements.ts'
+import { boardFlash, midY } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import './paymentTally.css'
 
 // Leave the original caption in the layout. A long payment must never

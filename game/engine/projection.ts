@@ -16,7 +16,6 @@ type Board = Game & {
   goal: number
   blankRoot(p: Piece): boolean
   advancement(p: Piece): number
-  handSize(side: Side): number
 }
 
 export function isVisible(viewer: Viewer, p: Piece) {
@@ -120,6 +119,10 @@ export function boardView(g: Board, viewer: Viewer) {
   }
   const player = (s: Side): Player => {
     const p = g[s]
+    let handSizeSources: Player['handSizeSources']
+    const handSize = g.handSize(s, (source, amount) => {
+      if (publicCard(source)) (handSizeSources ??= []).push({ id: source.id, uid: source.uid, amount })
+    })
     const identityAbility = viewer === s ? def(p.identity).identityAbility?.(g, p.identity) : undefined
     return {
       identity: face(p.identity),
@@ -139,7 +142,8 @@ export function boardView(g: Board, viewer: Viewer) {
       credits: p.credits,
       goal: g.goal + g.mod('goal', p.identity, s),
       points: p.points,
-      handSize: g.handSize(s),
+      handSize,
+      ...(handSizeSources && { handSizeSources }),
       ...(s === 'corp'
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
         : {

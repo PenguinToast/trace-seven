@@ -1,5 +1,6 @@
 import { useCardArt } from '../cards/artwork.ts'
-import { duration, stopBoardAnimations } from '../animationSpeed.ts'
+import { duration } from '../animationSpeed.ts'
+import { stopBoardAnimations } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -19,14 +20,10 @@ import { animateShuffle } from './shuffleMotion.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
+import { RunMotion } from './runMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
-import { animateRunStep } from './runUplink.ts'
-import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
-import { animateRunOutcome } from './runOutcome.ts'
-import { animateBridge, bridgeLaunch } from './runBridge.ts'
-import { animateIntercept } from './runIntercept.ts'
+import { animateObjective } from './objectiveMotion.ts'
 import { animateTrace } from './traceMotion.ts'
-import { runCaption } from './boardChanges.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { followPlay, followReplay, runTarget, stopPan } from './focus.ts'
 import type { Review } from './Review.tsx'
@@ -56,18 +53,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<(() => void) | undefined>(undefined)
   const pileFlights = useRef<(() => void)[]>([])
-  const stopRunStep = useRef<(() => void) | undefined>(undefined)
-  const stopOutcome = useRef<(() => void) | undefined>(undefined)
+  const [runs] = useState(() => new RunMotion())
   const stopTrace = useRef<(() => void) | undefined>(undefined)
-  useLayoutEffect(() => () => plays.clear(), [timeline, plays])
-  useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   function stopPileFlights() {
     for (const stop of pileFlights.current.splice(0)) stop()
   }
-  useLayoutEffect(() => stopPileFlights, [timeline])
-  useLayoutEffect(() => () => stopRunStep.current?.(), [timeline])
-  useLayoutEffect(() => () => stopOutcome.current?.(), [timeline])
-  useLayoutEffect(() => () => stopTrace.current?.(), [timeline])
+  useLayoutEffect(() => () => {
+    plays.clear()
+    runs.clear()
+    stopPileFlights()
+    stopArc.current?.()
+    stopTrace.current?.()
+  }, [timeline, plays, runs])
   useLayoutEffect(holdGlides, [])
   useLayoutEffect(() => {
     document.addEventListener('scroll', rows.scrolled, true)
@@ -120,28 +117,17 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const p = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
-    const events = rewound || p.winner ? [] : boardEvents(p, v)
-    const runEvent = events.findLast(e =>
-      e.kind === 'run' ? e.start || e.redirect || e.outcome : e.kind === 'successfulRun' && e.outcome)
-    const start = runEvent?.kind === 'run' ? runEvent.start : undefined
-    const outcome = runEvent && 'outcome' in runEvent ? runEvent.outcome : undefined
-    const bridge = events.findLast(e => e === runEvent || (e.kind === 'run' && e.replacement))
-    const replacement = bridge?.kind === 'run' ? bridge.replacement : undefined
-    // A redirect can immediately reach the new server. Don't carry one
-    // across the start of a second run, or infer one from ice changing sites.
-    const route = outcome ? events.findLast(e => e.kind === 'run' && (e.start || e.redirect)) : runEvent
-    const redirect = route?.kind === 'run' && route.redirect?.server === (outcome?.server ?? v.run?.server)
-      ? route.redirect : undefined
+    const events = rewound || p === v || p.winner ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
-    const { redraws, draws } = v.winner ? { redraws: [], draws: [] } : drawBatches(events, p, v)
+    const { redraws, draws } = v.winner || !events.length ? { redraws: [], draws: [] } : drawBatches(events, p, v)
     const dealing = !!draws.length || !!redraws.length
     // Damage losses have their own receipt. Any separate trash is still a
     // real departure, including hosted cards leaving a scored agenda.
     const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
       .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
-    const { transfers, discards, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
+    const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
     const picker = grid.current
     if (v !== p || rewound) grid.current = undefined
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
@@ -178,10 +164,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = v
     }
-    const moved = v.run?.server !== p.run?.server ||
-      v.run?.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
-      v.run?.traversal?.reached !== p.run?.traversal?.reached
-    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start || replacement?.target)) {
+    const run = runs.prepare(p, v, events, { damage: !!hits.length, scoring: !!awards.length })
+    if (v.run && (rewound || v === p || run.follow)) {
       const target = runTarget()
       // Lessons frame the run and next control in one pan, after scripted replies.
       if (target && !target.closest('[data-lesson]')) {
@@ -189,21 +173,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         else if (playback.forward && !rewound) followReplay(target, review.speed)
       }
     }
-    const bypassed = v.run?.traversal?.bypassed
-    if (runEvent || moved || bypassed !== p.run?.traversal?.bypassed || v.run?.phase === 'run-end' || v.winner) {
-      stopRunStep.current?.()
-      stopRunStep.current = undefined
-    }
-    if (runEvent || replacement || v.winner || hits.length || awards.length || v.turn !== p.turn ||
-        (v.run && moved) || events.some(e => e.kind === 'play' || e.kind === 'install')) {
-      stopOutcome.current?.()
-      stopOutcome.current = undefined
-    }
     // Winchester can resolve one trace and offer the next in the same
     // frame. Show the result while the new bid is already interactive.
     const resolved = events.findLast(e => e.kind === 'trace')
     const bidding = v.traceBid?.uid !== p.traceBid?.uid || v.traceBid?.corp !== p.traceBid?.corp
-    if (resolved || bidding || v.winner || start || v.turn !== p.turn) {
+    if (resolved || bidding || v.winner || run.start || v.turn !== p.turn) {
       stopTrace.current?.()
       stopTrace.current = undefined
       const contest = resolved ?? (bidding ? v.traceBid : undefined)
@@ -243,28 +217,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       positions.current = m
       return
     }
-    // The grip can take damage and the run can end in the same step
-    // (Diviner). Give the hit or redirect a head start on the marker.
-    const showRoute = !v.winner && !awards.length
-    if (redirect && showRoute) {
-      stopRunStep.current = animateSwitchback(redirect, v.side, outcome?.kind === 'success' || !!v.run?.traversal?.reached)
-    } else if (v.run?.traversal && v.run.phase !== 'run-end' && !v.winner && !outcome) {
-      const launch = start?.server === v.run.server ? start : undefined
-      const passed = moved && p.run?.server === v.run.server && p.run.traversal?.iceAhead === v.run.traversal.iceAhead + 1
-      if (launch || (passed && bypassed)) stopRunStep.current = animateRunStep(v.side, launch, bypassed)
-      // A later stop or redirect in this same frame owns the rail. Never
-      // suggest the Runner escaped it just because an earlier effect failed.
-      else if (!runEvent && events.some(e => e.kind === 'prevent' && e.intercept)) {
-        const site = table.current!.querySelector('.site[data-site="' + CSS.escape(v.run.server) + '"]')
-        stopRunStep.current?.()
-        if (site) stopRunStep.current = animateIntercept(site, passed)
-      }
-    }
-    const routeDelay = redirect ? switchbackTime : hits.length ? 190 : 0
-    if (outcome && showRoute) {
-      const caption = v.run?.replacement ? undefined : runCaption(outcome, p, v)
-      stopOutcome.current = animateRunOutcome(outcome, caption, v.side, routeDelay)
-    }
+    const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
+    track(run.show(table.current!))
     const pending = flight.current
     if (v.winner) plays.clear()
     else {
@@ -281,9 +235,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
     }))
     const movements: Animation[] = []
-    const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
-    if (replacement && showRoute)
-      track(animateBridge(table.current!, replacement, v.side, routeDelay + (outcome ? bridgeLaunch : 0)))
+    if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {
       if (p[side].points !== v[side].points && (hits.length || !awards.some(a => a.side === side)))
         track(animatePointChange(table.current!, side, p[side].points))

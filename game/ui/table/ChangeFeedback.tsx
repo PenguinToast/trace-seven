@@ -17,6 +17,7 @@ import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
 import { showClicks } from './clickMotion.ts'
+import { showHandLimit } from './handLimitMotion.ts'
 import { showSplice } from './subroutineMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
@@ -56,6 +57,7 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
   const clicks = useRef<(() => void)[]>([])
+  const limits = useRef<(() => void)[]>([])
   const splices = useRef<(() => void)[]>([])
   const stopRelays = useRef<(() => void) | undefined>(undefined)
   const tape = replay?.tape
@@ -82,6 +84,9 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
     for (const stop of clicks.current.splice(0)) stop()
   }, [scope, tape, view.active, view.turn, view.winner, view.runner.clicks, view.corp.clicks])
   useLayoutEffect(() => () => {
+    for (const stop of limits.current.splice(0)) stop()
+  }, [scope, tape, view.winner, view.runner.handSize, view.corp.handSize])
+  useLayoutEffect(() => () => {
     for (const stop of splices.current.splice(0)) stop()
   }, [scope, tape, view.run?.ice, view.winner])
   useLayoutEffect(() => {
@@ -102,9 +107,14 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current, cardArt, payouts.deposits)
       if (!view.winner) for (const change of targets) {
-        if (!change.clicks) continue
-        const stop = showClicks(change.side, change.clicks)
-        if (stop) clicks.current.push(stop)
+        if (change.clicks) {
+          const stop = showClicks(change.side, change.clicks)
+          if (stop) clicks.current.push(stop)
+        }
+        if (change.handLimit) {
+          const stop = showHandLimit(change.side, change.handLimit)
+          if (stop) limits.current.push(stop)
+        }
       }
       if (!view.winner && (cues.length || rows.length))
         stopRelays.current = showEffectRelays(frame, payouts, origins.current)

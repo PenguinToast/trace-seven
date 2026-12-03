@@ -12,10 +12,9 @@ const merge = 210
 
 // A stacked copy's counter stays exposed even when its artwork is covered.
 // A final withdrawal can instead be leaving for the Heap, Archives or HQ.
-function origin(arena: Element, uid: string, prior?: DOMRect): Anchor | undefined {
+function origin(arena: Element, area: DOMRect, uid: string, prior?: DOMRect): Anchor | undefined {
   const el = arena.querySelector(installedSelector(uid))
   if (!el) {
-    const area = arena.getBoundingClientRect()
     if (prior && prior.width && midX(prior) >= area.left && midX(prior) < area.right &&
         midY(prior) >= area.top && midY(prior) < area.bottom) return { el: arena, box: prior }
     return
@@ -46,22 +45,44 @@ function branch(box: DOMRect, to: Point, beside: boolean, lane: number) {
     ' L' + (x + dx + Math.sign(dx) * elbow) + ' ' + to.y + end
 }
 
-export function animateDeposit(flight: CreditFlight, pool: Anchor, deposits: CardPayout[], origins: ReadonlyMap<string, DOMRect>) {
-  const { layer, moves } = flight
-  const arena = layer.parentElement!.querySelector('.arena')!
+// Resolve the visible counters and fallback receipt before adding any paint.
+export function depositLayout(table: Element, pool: Anchor, deposits: CardPayout[], origins: ReadonlyMap<string, DOMRect>) {
+  const arena = table.querySelector('.arena')!
   const seat = pool.el.closest('.pilot')!
-  const badge = document.createElement('span')
-  badge.className = 'depositGain'
-  badge.textContent = '+' + deposits.reduce((sum, d) => sum + d.amount, 0) + '₡'
-  layer.append(badge)
-
   const row = pool.el.closest('.row')!.getBoundingClientRect()
   const bounds = seat.getBoundingClientRect(), mat = arena.getBoundingClientRect()
   const beside = mat.left >= bounds.right
   const money = seat.querySelector('.runSlot > :is(.runPassEnd, .runPass)')?.getBoundingClientRect() ?? pool.box
   const next = visibleBox(seat.querySelector('.seatHand svg')) ?? visibleBox(seat.querySelector('.clicks'))
   const room = (next?.left ?? row.right) - money.right
+  const join = beside ? { x: mat.left + 12, y: row.bottom + 3 } : { x: bounds.left + 4, y: mat.top + 9 }
+  const sources: Anchor[] = []
+  for (const { uid } of deposits) {
+    const source = origin(arena, mat, uid, origins.get(uid))
+    if (source) sources.push(source)
+    if (sources.length === 6) break
+  }
+  const anchors = sources.map(s => s.el)
+  if (!anchors.length) {
+    const line = seat.querySelector('[data-credit-source="' + CSS.escape(deposits[0].uid) + '"]')
+    const box = visibleBox(line)
+    if (line && box) {
+      join.x = box.left
+      join.y = midY(box)
+      anchors.push(line)
+    }
+  }
+  return { seat, row, beside, money, room, join, sources, anchors, pool: pool.box, deposits }
+}
+
+export function animateDeposit(flight: CreditFlight, layout: ReturnType<typeof depositLayout>) {
+  const { layer, moves } = flight
+  const { seat, row, beside, money, room, join, sources, anchors, pool, deposits } = layout
+  const badge = document.createElement('span')
+  badge.className = 'depositGain'
+  badge.textContent = '+' + deposits.reduce((sum, d) => sum + d.amount, 0) + '₡'
   if (room < 52 || row.height < 30) badge.dataset.small = ''
+  layer.append(badge)
   const { width, height } = badge.getBoundingClientRect()
   // A large withdrawal or extra run credits can fill the last gap on a
   // phone. Borrow the reminder strip as we do for identity abilities.
@@ -75,32 +96,13 @@ export function animateDeposit(flight: CreditFlight, pool: Anchor, deposits: Car
     badge.style.height = strip.height + 'px'
   }
   const x = strip ? midX(strip) : money.right + Math.min(56, room / 2)
-  const y = strip ? midY(strip) : midY(pool.box)
+  const y = strip ? midY(strip) : midY(pool)
   badge.style.left = (strip ? strip.left : x - width / 2) + 'px'
   badge.style.top = (strip ? strip.top : y - height / 2) + 'px'
-  const join = beside ? { x: mat.left + 12, y: row.bottom + 3 } : { x: bounds.left + 4, y: mat.top + 9 }
-  const sources: Anchor[] = []
-  for (const { uid } of deposits) {
-    const source = origin(arena, uid, origins.get(uid))
-    if (source) sources.push(source)
-    if (sources.length === 6) break
-  }
-  const anchors = sources.map(s => s.el)
   for (const [i, { box }] of sources.entries()) creditTrack(flight, branch(box, join, beside, i), 42, merge + 20)
-  // Even a scrolled-away source has a public receipt. Start at its line
-  // when possible and keep the total next to the actual credit pool.
-  if (!anchors.length) {
-    const line = seat.querySelector('[data-credit-source="' + CSS.escape(deposits[0].uid) + '"]')
-    const box = visibleBox(line)
-    if (line && box) {
-      join.x = box.left
-      join.y = midY(box)
-      anchors.push(line)
-    }
-  }
   const floor = row.bottom + 2
   const elbow = beside ? { x: x + 12, y: floor } : { x: join.x, y: floor }
-  const target = strip ? { x: midX(pool.box), y: midY(pool.box) } : { x, y }
+  const target = strip ? { x: midX(pool), y: midY(pool) } : { x, y }
   const bend = Math.sign(target.x - elbow.x) * Math.min(11, Math.abs(target.x - elbow.x))
   creditTrack(flight, 'M' + join.x + ' ' + join.y + ' L' + elbow.x + ' ' + elbow.y +
     ' H' + (target.x - bend) + ' L' + target.x + ' ' + (floor - 10) + ' V' + target.y, merge - 26, depositArrival + 20)

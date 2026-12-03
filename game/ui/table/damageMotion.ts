@@ -1,8 +1,9 @@
 import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
-import { duration } from '../animationSpeed.ts'
+import { cardFlight } from './cardFlight.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import { afterBoardScroll, clearOnInteraction, installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { installedSelector, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearFlight } from './motionLifecycle.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { runnerBox } from './runLight.ts'
 
@@ -68,16 +69,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     const heap = pileDestination(table, 'runner', mat, 'discard')
     const last = hits.at(-1)!
     const origins = new Map(hits.map(hit => [hit, source(table, hit, last)]))
-    const layer = document.createElement('div')
-    layer.className = 'shockline'
-    layer.setAttribute('aria-hidden', 'true')
-    const moves: Animation[] = []
-    function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
-      const move = el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'both' })
-      move.id = 'boardMotion'
-      moves.push(move)
-      return move
-    }
+    const { layer, moves, fx } = cardFlight('shockline')
     function part(name: string, at: Point, hit: DamageHit) {
       const el = document.createElement('div')
       el.className = name
@@ -107,17 +99,16 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
           { transform: 'scaleX(1)', offset: .44 }, { opacity: .9, offset: .74 }, { opacity: 0, transform: 'scaleX(1)' },
         ], 340, delay + 20)
       }
-      return fx(part('shockRing', target, hit), [
+      fx(part('shockRing', target, hit), [
         { opacity: 0, scale: .12 }, { opacity: 1, scale: .35, offset: .19 }, { opacity: 0, scale: 1.43 },
       ], 281, delay + 138)
     }
 
-    let end: Animation | undefined
     if (!losses.length) {
       const grip = visibleBox(table.querySelector('.pilot.runner .seatHand')) ??
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
       if (!grip) return
-      end = strike(last, center(grip), 0)
+      strike(last, center(grip), 0)
     } else for (const { face, box, hit, index, x, y, width, cell } of lift(losses, mat)) {
       const delay = index * 55
       const top = y - width * .7
@@ -132,7 +123,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
       const startY = Math.min(midY(box), mat.bottom - box.width * .7)
       const pose = (px: number, py: number, angle: number, size: number) =>
         `translate(${px - midX(box)}px, ${py - midY(box)}px) rotate(${angle}deg) scale(${size / box.width})`
-      end = fx(piece, [
+      fx(piece, [
         { transform: pose(midX(box), startY, 0, box.width), opacity: startY < midY(box) - 24 ? 0 : 1 },
         { transform: pose(midX(box), startY + 5, sign * 5, box.width), opacity: 1, offset: .1, easing: 'cubic-bezier(.14,.8,.25,1)' },
         { transform: pose(x, y, sign * 3, width), offset: .28 },
@@ -150,16 +141,13 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
         x: Math.max(45, Math.min(innerWidth - 45, heap.x)), y: heap.el ? Math.max(18, heap.top - 16) : heap.y,
       }, last)
       badge.textContent = 'Heap +' + count
-      end = fx(badge, [
+      fx(badge, [
         { opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(-3px)', offset: .23 },
         { opacity: 1, offset: .73 }, { opacity: 0, transform: 'translateY(-10px)' },
       ], 335, losses.length ? 683 + (losses.length - 1) * 55 : 315)
     }
-    if (!end) return
+    if (!moves.length) return
     table.append(layer)
-    return clearOnInteraction(end, () => {
-      layer.remove()
-      for (const move of moves) move.cancel()
-    })
+    return clearFlight(layer, moves)
   })
 }

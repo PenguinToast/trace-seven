@@ -1,6 +1,6 @@
 import type { MissionId, MissionSetup, MissionView, Side } from '../types.ts'
 import type { Game, Piece, Site } from './api.ts'
-import { goal } from '../story/setup.ts'
+import { goal, receiptRoute } from '../story/setup.ts'
 import { central, centralIds } from './state.ts'
 
 // Scenario placement happens after the shuffle, before the deal. A custom
@@ -101,7 +101,7 @@ export class Mission {
   breached(g: Game, server: string, archiveSize: number) {
     switch (this.id) {
       case 'receipt':
-        if (server === ['hq', 'archives'][this.breaches]) this.breaches++
+        if (server === receiptRoute[this.breaches]) this.breaches++
         break
       case 'terms':
         if (server === 'rd' && this.round !== g.turn) {
@@ -136,7 +136,7 @@ export class Mission {
         if (g.runner.points > 0) won('runner')
         break
       case 'receipt':
-        if (this.breaches >= 2) won('runner')
+        if (this.breaches >= receiptRoute.length) won('runner')
         break
       case 'terms':
         if (this.breaches >= goal.terms) won('runner')
@@ -196,7 +196,7 @@ export class Mission {
       case 'theft':
         return state([g.runner.points])
       case 'receipt':
-        return state([this.breaches], ['hq', 'archives'].slice(this.breaches, this.breaches + 1))
+        return state([this.breaches], receiptRoute.slice(this.breaches, this.breaches + 1))
       case 'terms':
         return state([this.breaches, +(this.round === g.turn)], this.round === g.turn ? [] : ['rd'])
       case 'license':

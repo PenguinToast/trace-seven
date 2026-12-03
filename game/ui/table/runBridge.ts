@@ -1,6 +1,7 @@
 import type { BreachReplacement, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, boardFlash, midX, midY, visibleBox } from './motionElements.ts'
+import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 import { runCard, runLight, runStop } from './runLight.ts'
 
 export const bridgeLaunch = 190

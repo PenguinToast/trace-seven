@@ -35,6 +35,8 @@ import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
+import { ObjectiveRoute } from './table/ObjectiveRoute.tsx'
+import { raidRoute } from './table/objectiveProgress.ts'
 import { PrepTimer } from './table/PrepTimer.tsx'
 import { Readout } from './table/Readout.tsx'
 import { availableRunners, factionOf, runnerIds, signaturesFor } from '../heist/roster.ts'
@@ -317,6 +319,7 @@ function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
 export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: View; details: () => void }) {
   if (h.sites) return <RaidTrack h={h} view={view} details={details} jeitinho={hasJeitinho(h)} />
   const { pushing, progress, ice, plan } = view.heist!
+  const route = raidRoute(view)
   const title = view.winner ? jobNames[h.job] : h.job === 'hq' ? hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points'
     : pushing ? 'Breach Server 1' : progress === 2 ? 'Leave or push?' : h.job === 'lab' ? 'R&D · ' + progress + '/2 turns'
     : progress ? 'Breach HQ' : 'Breach Archives'
@@ -325,7 +328,8 @@ export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: 
       <span>{h.job === 'hq' && <Glyph name="diamond" />} {jobNames[h.job]}</span>
       {h.job === 'hq' ? <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span> : <PrepTimer view={view} />}
     </span>
-    <span className="objectiveBody" aria-live="polite"><strong>{title}</strong>
+    <span className="objectiveBody" aria-live="polite">
+      {route ? <ObjectiveRoute stops={route} progress={progress} /> : <strong>{title}</strong>}
       {h.job !== 'hq' && (plan || ice) && <span className="checks">
         {[plan && corpPlans[plan].title, ice && 'Main ice · ' + ice].filter(Boolean).join(' · ')}
       </span>}

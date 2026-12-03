@@ -1,6 +1,7 @@
 import { duration } from '../animationSpeed.ts'
 import { text } from '../symbols.ts'
-import { boardFlash, clearFlight, midX, visibleBox } from './motionElements.ts'
+import { boardFlash, midX, visibleBox } from './motionElements.ts'
+import { clearFlight } from './motionLifecycle.ts'
 import type { SubroutineChange } from './subroutineChanges.ts'
 
 function part(parent: Element, cls: string, content?: string) {

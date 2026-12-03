@@ -4,6 +4,7 @@ import { centrals, discardName, drawOrder, here } from './presentation.ts'
 import { extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
+import './handLimit.css'
 
 const count = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
 
@@ -38,13 +39,17 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
   const available = menu.piles[side].size
 
   function handButton(compact: boolean) {
+    const over = p.handSize < 0 ? 'Below zero' : p.hand.length > p.handSize ? p.hand.length - p.handSize + ' over' : ''
     return <Readout className={compact ? 'seatHand bare' : 'bare'} data-pile={compact ? undefined : 'hand'}
-      label={hand + ' · ' + count(p.hand.length, 'card') + ' · Limit ' + p.handSize}
+      label={hand + ' · ' + count(p.hand.length, 'card') + ' · Limit ' + p.handSize + (over && ' · ' + over)}
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
       icon={handIcon} open={() => inspect({ title: hand, faces: p.hand, side })}>
-      <Icon name={handIcon} />{p.hand.length}/{p.handSize}
+      <Icon name={handIcon} />
+      <span className="handCount" data-over={over || undefined}>
+        {p.hand.length}/<span className="handLimit"><span>{p.handSize}</span></span>
+      </span>
     </Readout>
   }
   return <>

@@ -1,14 +1,14 @@
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import { spreadLayout } from './cardSpread.ts'
+import type { CardFlight, Landing } from './cardFlight.ts'
+import { spreadLayout, spreadShade } from './cardSpread.ts'
 import { midX, previousFace } from './motionElements.ts'
 import { pileDestination } from './pileAnchor.ts'
 import type { RevealedCard, ZoneMove } from './zoneMoves.ts'
 import './revealMotion.css'
 
 type Point = { x: number; y: number }
-type Landing = Point & { slot?: HTMLElement }
 const pose = (at: Point, scale = 1, angle = 0) =>
   `translate(${at.x}px,${at.y}px) rotate(${angle}deg) scale(${scale})`
 
@@ -34,12 +34,11 @@ function layout(mat: DOMRect, n: number) {
 }
 
 export function flashReveals(
-  layer: HTMLElement, moves: Animation[], mat: DOMRect, reveals: RevealedCard[],
+  { layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, reveals: RevealedCard[],
   landings: Map<ZoneMove, Landing>, art: Artwork,
 ) {
   const arrivals = new Map<ZoneMove, number>()
   if (!reveals.length) return arrivals
-  const table = layer.parentElement!
   // A modal is above every board layer. Turn the cards in place there,
   // leaving their action labels visible and usable throughout the flip.
   const picks = table.querySelectorAll('.pickSheet .pickReveal')
@@ -50,31 +49,22 @@ export function flashReveals(
     ], { duration: duration(245), delay: duration(Math.min(i * 35, 164)), easing: 'ease-in-out', fill: 'backwards' })))
     return arrivals
   }
-  const { width, stages, cell, top, span, height, font, caption } = layout(mat, reveals.length)
+  const spread = layout(mat, reveals.length)
+  const { width, stages, top, height } = spread
   if (width < 32) return arrivals
   const multi = reveals.length > 1
   const hidden = reveals.length - stages.length
   const leave = multi ? 1080 + stages.length * 18 : 874
   const stage = document.createElement('div')
   stage.className = 'revealFlight ' + cards[reveals[0].id].side
-  stage.style.setProperty('--caption-width', cell + 'px')
-  stage.style.setProperty('--caption-height', caption + 'px')
-  stage.style.setProperty('--caption-font', font + 'px')
   layer.append(stage)
-  function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'both' }))
-  }
-
-  const shade = document.createElement('div')
-  shade.className = 'spreadShade'
-  Object.assign(shade.style, { left: midX(mat) - span / 2 + 'px', top: top + 'px',
-    width: span + 'px', height: height + 'px' })
+  const shade = spreadShade(stage, mat, spread)
   const badge = document.createElement('span')
   badge.className = 'revealBadge'
   badge.style.left = midX(mat) + 'px'
   badge.style.top = top + height + 5 + 'px'
   badge.textContent = hidden ? `Revealed · ${stages.length} of ${reveals.length}` : multi ? 'Revealed ' + reveals.length : 'Revealed'
-  stage.append(shade, badge)
+  stage.append(badge)
   for (const el of [shade, badge]) fx(el, [
     { opacity: 0 }, { opacity: 1, offset: .13 }, { opacity: 1, offset: .86 }, { opacity: 0 },
   ], leave - 30, 129)
@@ -105,10 +95,10 @@ export function flashReveals(
     stage.append(piece)
 
     const slot = end?.slot
-    const tilt = parseFloat(slot?.parentElement?.style.getPropertyValue('--angle') ?? '') || 0
+    const tilt = slot?.angle ?? 0
     // Only an explicitly linked move continues to a hand. Other reveals
     // close where they were shown, leaving any later choice ambiguous.
-    const finish = end ? pose(end, slot ? slot.offsetWidth / width : .15, tilt)
+    const finish = end ? pose(end, slot ? slot.width / width : .15, tilt)
       : pose({ x: at.x, y: at.y + 12 }, .82)
     fx(piece, [
       { transform: pose(origin, .17, origin.x < at.x ? -9 : 9), opacity: 0, easing: 'cubic-bezier(.2,.65,.28,1)' },
