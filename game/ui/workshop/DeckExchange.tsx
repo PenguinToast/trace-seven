@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, fixedList, formats, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
@@ -12,10 +13,11 @@ const tooLarge = 'Choose a single deck under 256 KB.'
 const message = (e: unknown) => e instanceof Error ? e.message : 'Couldn’t read this deck.'
 
 function Summary({ deck }: { deck: Deck }) {
+  const cardArt = useCardArt()
   const identity = cards[deck.identity]
   const issues = validate(deck).length
   return <div className={'exchangeSummary ' + deck.side}>
-    <img src={identity.art} alt="" />
+    <img src={cardArt(identity.art)} alt="" />
     <div>
       <h3>{deck.name || 'Untitled deck'}</h3>
       <span>{identity.title}</span>

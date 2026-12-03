@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { Brief } from '../../protocol.ts'
 import { jobNames, raid, raidCount, type Heist } from '../../heist/model.ts'
 import { missionName } from '../heistContracts.tsx'
@@ -14,9 +15,9 @@ export function chapterArt(chapter: Chapter) {
   return sceneArt(chapter.opening.findLast(line => line.art)?.art ?? 'roof')
 }
 
-export function identityArt(face: Face) {
+export function identityArt(face: Face, cardArt: Artwork) {
   const art = faceArt(face)
-  return art && fullArt(art)
+  return art && fullArt(cardArt(art))
 }
 
 export const identityLabel = (face: Face) => identityName(title(face))

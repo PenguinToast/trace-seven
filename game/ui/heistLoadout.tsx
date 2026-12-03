@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { RunnerRoster, runnerName } from './heistRunners.tsx'
 import { Select } from './Select.tsx'
 import { useState } from 'react'
@@ -18,7 +19,8 @@ import { Details, Modal, identityName } from './shared.tsx'
 import './heistLoadout.css'
 
 function Art({ id }: { id: string }) {
-  return <span className="loadoutArt" style={{ backgroundImage: 'url(' + cards[id].art + ')' }} />
+  const cardArt = useCardArt()
+  return <span className="loadoutArt" style={{ backgroundImage: 'url(' + cardArt(cards[id].art) + ')' }} />
 }
 
 export function RunnerPicker({ h, runner, collection }: {

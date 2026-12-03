@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factions } from '../deckPicker.tsx'
@@ -54,6 +55,7 @@ export function Quantity({ card, deck, setCount, choose }: CardActions & { card:
 }
 
 export function CardRow({ card, actions, compact }: { card: Card; actions: CardActions; compact?: boolean }) {
+  const cardArt = useCardArt()
   const { deck, inspect } = actions
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
@@ -63,9 +65,9 @@ export function CardRow({ card, actions, compact }: { card: Card; actions: CardA
   const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
   const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
   return <div className="ws-card" data-faction={card.faction}>
-    <button className="bare ws-inspect" data-preview={card.art}
+    <button className="bare ws-inspect" data-preview={cardArt(card.art)}
       aria-label={'Inspect ' + card.title} aria-description={warning || perCopy} onClick={() => inspect(card.id)}>
-      {!compact && <img loading="lazy" src={card.art} alt="" />}
+      {!compact && <img loading="lazy" src={cardArt(card.art)} alt="" />}
       <span>
         <strong>{card.title}</strong>
         {!compact && <span className="ws-meta">

@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { cards } from '../../catalog.ts'
@@ -35,7 +36,7 @@ function fitFlash(flash: HTMLElement) {
   }
 }
 
-function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefined, compact: boolean) {
+function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork) {
   const tile = document.createElement('div')
   tile.className = 'flash'
   tile.dataset.playId = play.id
@@ -44,7 +45,7 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
   const card = document.createElement('div')
   card.className = 'playFace ' + play.side
   const image = document.createElement('img')
-  image.src = cards[play.id].art
+  image.src = cardArt(cards[play.id].art)
   const title = document.createElement('strong')
   title.textContent = cards[play.id].title
   card.append(image)
@@ -110,7 +111,7 @@ function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefi
     // The landing continues from the same rectangle as the enlarged
     // face. Leave the caption to fade on its own.
     card.style.visibility = 'hidden'
-    landing = landCards(table, play.side, destination.destination, [{ box, face: destination }], hurry)
+    landing = landCards(table, play.side, destination.destination, [{ box, face: destination }], cardArt, hurry)
     destination = undefined
   }
   if (!relay) hold.onfinish = () => finish()
@@ -154,7 +155,7 @@ export class PlayMotion {
 
   // The latest play owns the spotlight. Never infer cleanup from a
   // title or count: another copy or another pile can change mid-effect.
-  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, hand?: DOMRect) {
+  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect) {
     const table = document.querySelector('.table')!
     const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
@@ -176,19 +177,19 @@ export class PlayMotion {
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
     if (play) {
       const from = hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-      this.face = reveal(table, after.side, play, from, busy || !!removed.length)
+      this.face = reveal(table, after.side, play, from, busy || !!removed.length, cardArt)
     }
     for (const event of resolutions) {
       const face = this.face
       if (beforeRelay?.uid === event.uid) {
-        this.stops.push(landCards(table, event.side, event.destination, [{ box: smallCard(beforeRelay.box), face: event }]))
+        this.stops.push(landCards(table, event.side, event.destination, [{ box: smallCard(beforeRelay.box), face: event }], cardArt))
       } else if (face?.tile.isConnected && face.play.uid === event.uid && face.play.side === event.side) {
         face.resolve(event)
       } else if (!play) {
         // After a run, a choice or an interruption, the spotlight is
         // already gone. Use a small face from the acting seat.
         const badge = identityBox(table, event.side)
-        this.stops.push(landCards(table, event.side, event.destination, [{ box: badge && smallCard(badge), face: event }]))
+        this.stops.push(landCards(table, event.side, event.destination, [{ box: badge && smallCard(badge), face: event }], cardArt))
       }
     }
     if (!removed.length) return
@@ -199,7 +200,7 @@ export class PlayMotion {
         box: departureBox(table, before.side, e.kind === 'forfeit' ? { ...e, zone: 'score' } : e, positions, arena),
         face: { id: e.id, uid: e.uid ?? '' },
       }))
-      this.stops.push(landCards(table, side, 'removed', origins))
+      this.stops.push(landCards(table, side, 'removed', origins, cardArt))
     }
   }
 }

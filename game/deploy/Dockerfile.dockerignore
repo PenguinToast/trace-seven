@@ -13,6 +13,7 @@
 !game/heist/**/*.ts
 !game/engine/**/*.ts
 !game/server/**/*.ts
+!game/server/overdriveGlyphs.json
 !game/puzzles/**/*.ts
 !game/story/**/*.ts
 !game/tests/**/*.ts

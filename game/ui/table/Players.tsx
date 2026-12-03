@@ -5,7 +5,7 @@ import { identityName, richText, text, title, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { HeistTracker } from '../heist.tsx'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import { identityMove } from './commandLabels.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
 import { ExtraPiles, SeatResources } from './SeatResources.tsx'
@@ -28,6 +28,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
+  const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
   if (!ability) return null

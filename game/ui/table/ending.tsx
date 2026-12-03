@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { winCondition } from '../../outcomes.ts'
 import { useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
@@ -172,6 +173,7 @@ function cause(v: View, lesson?: Exercise): Cause {
 }
 
 export function Ending({ view, lesson }: { view: View; lesson?: Exercise }) {
+  const cardArt = useCardArt()
   const [inspect, setInspect] = useState(false)
   const { message, source } = cause(view, lesson)
   const card = source && cards[source]
@@ -183,8 +185,8 @@ export function Ending({ view, lesson }: { view: View; lesson?: Exercise }) {
         <b data-side="runner">Runner {view.runner.points}</b>
       </div>
       {card ? (
-        <button className="decisive" data-card={card.id} data-preview={card.art} aria-haspopup="dialog" onClick={() => setInspect(true)}>
-          <img src={card.art} alt="" />
+        <button className="decisive" data-card={card.id} data-preview={cardArt(card.art)} aria-haspopup="dialog" onClick={() => setInspect(true)}>
+          <img src={cardArt(card.art)} alt="" />
           <span>
             <strong>
               {card.title} <span aria-hidden="true"><Glyph name="launch" /></span>

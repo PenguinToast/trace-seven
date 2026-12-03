@@ -1,4 +1,5 @@
 import { board, isCardPick, runDestination } from './board.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, BreakQuote, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
@@ -21,6 +22,13 @@ export const spec = (p: Face) => {
   return p.face ? c?.faces[p.face - 1] : c
 }
 export const faceArt = (p: Face) => spec(p)?.art
+export function useFaceArt() {
+  const art = useCardArt()
+  return (p: Face) => {
+    const path = faceArt(p)
+    return path && art(path)
+  }
+}
 export const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
 const clean = (v: string) => text(v).replace(/[-_]/g, ' ')
 export { discardName }

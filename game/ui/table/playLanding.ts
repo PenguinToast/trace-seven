@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { clearOnInteraction, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
@@ -9,13 +10,13 @@ type End = ReturnType<typeof pileDestination>
 
 function fly(
   layer: HTMLElement, svg: SVGSVGElement, moves: Animation[],
-  box: DOMRect, face: Face, side: Side, end: End, removed: boolean,
+  box: DOMRect, face: Face, side: Side, end: End, removed: boolean, cardArt: Artwork,
 ) {
   const piece = document.createElement('div')
   piece.className = 'landingCard'
   Object.assign(piece.style, { left: box.x + 'px', top: box.y + 'px', width: box.width + 'px', height: box.height + 'px' })
   const sheet = document.createElement('div')
-  const art = previousFace(side, face)
+  const art = previousFace(side, face, cardArt)
   if (box.width > box.height) {
     art.classList.add('sideways')
     Object.assign(art.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
@@ -55,7 +56,7 @@ function fly(
   }
 }
 
-export function landCards(table: Element, side: Side, zone: 'discard' | 'removed', origins: Start[], hurry = false) {
+export function landCards(table: Element, side: Side, zone: 'discard' | 'removed', origins: Start[], cardArt: Artwork, hurry = false) {
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const end = pileDestination(table, side, arena, zone)
   const removed = zone === 'removed'
@@ -73,7 +74,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     const slot = box.x + ',' + box.y
     if (shown.has(slot)) continue
     shown.add(slot)
-    fly(layer, svg, moves, box, face, side, end, removed)
+    fly(layer, svg, moves, box, face, side, end, removed, cardArt)
   }
   const arrival = shown.size ? (removed ? 325 : 282) : 0
   if (end.el) {

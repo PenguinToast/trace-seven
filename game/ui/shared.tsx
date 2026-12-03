@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card } from '../catalog.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
+import { useCardArt } from './cards/artwork.ts'
 import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
@@ -130,6 +131,7 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
 }
 
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
+  const cardArt = useCardArt()
   const [zoom, show] = useState<number>()
   const faces = [card, ...card.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
@@ -139,9 +141,9 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
       {order.map(i => {
         const side = faces[i]
         return <section key={i} data-active-face={i === current || undefined}>
-          <button className="bare" data-preview={side.art} onClick={() => show(i)}
+          <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
             aria-label={'Enlarge ' + side.title} aria-haspopup="dialog">
-            <img src={fullArt(side.art)} alt={side.title} />
+            <img src={fullArt(cardArt(side.art))} alt={side.title} />
           </button>
           <div>
             <small>{i === current ? face ? 'Active face' : 'Starting face' : 'Other face'}</small>
@@ -152,16 +154,18 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
       })}
     </div>
     {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={faces[zoom].title}>
-      <img className="identityZoom" src={fullArt(faces[zoom].art)} alt={faces[zoom].title} />
+      <img className="identityZoom" src={fullArt(cardArt(faces[zoom].art))} alt={faces[zoom].title} />
     </Modal>}
   </>
 }
 
 export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
+  const cardArt = useCardArt()
   const multiple = !!c?.faces.length
+  const system = c?.set === 'heist'
   return (
-    <div className="details">
-      {c && !multiple && <img src={fullArt(c.art)} alt={c.title} />}
+    <div className={system ? 'details systemDetails' : 'details'}>
+      {c && !multiple && <img src={fullArt(cardArt(c.art))} alt={c.title} />}
       <div>
         <small>{c ? <>{keywordText(c.type)}{subtypeText(c.subtypes)}</> : 'Encrypted'}</small>
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{c?.title || 'Facedown'}</h2>}
@@ -173,8 +177,8 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
           </div>
         )}
         {children}
-        {c && <RulingList id={c.id} />}
-        {c && (
+        {c && !system && <RulingList id={c.id} />}
+        {c && !system && (
           <small>
             {supported.has(c.id) ? 'Playable' : 'Catalog only'} · {c.set.replaceAll('_', ' ')} · {c.artist}
           </small>

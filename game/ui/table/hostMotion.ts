@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
@@ -18,7 +19,7 @@ function parents(v: View) {
   return [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])].filter(f => f.hosted?.length)
 }
 
-export function hostArrivals(before: View, after: View, from: (uid: string) => DOMRect | undefined) {
+export function hostArrivals(before: View, after: View, cardArt: Artwork, from: (uid: string) => DOMRect | undefined) {
   const next = parents(after)
   if (!next.length) return []
   const previous = new Map(parents(before).flatMap(root =>
@@ -33,13 +34,13 @@ export function hostArrivals(before: View, after: View, from: (uid: string) => D
     if (!tab) continue
     const origin = from(row.face.uid)
     const side = row.face.id ? cards[row.face.id].side : 'runner'
-    const stop = afterBoardScroll(tab, () => dock(tab, row.face, side, origin))
+    const stop = afterBoardScroll(tab, () => dock(tab, row.face, side, cardArt, origin))
     if (stop) stops.push(stop)
   }
   return stops
 }
 
-function dock(tab: HTMLElement, face: Face, side: Side, origin?: DOMRect) {
+function dock(tab: HTMLElement, face: Face, side: Side, cardArt: Artwork, origin?: DOMRect) {
   const tuck = tab.dataset.kind === 'tuck'
   const rig = tuck && tab.closest<HTMLElement>('.rig')
   const wrap = tab.parentElement!
@@ -56,7 +57,7 @@ function dock(tab: HTMLElement, face: Face, side: Side, origin?: DOMRect) {
   const layer = document.createElement('div')
   layer.className = 'installFlight hostFlight ' + side
   layer.setAttribute('aria-hidden', 'true')
-  const tile = previousFace(side, face)
+  const tile = previousFace(side, face, cardArt)
   const x = midX(end), y = midY(end)
   const width = tuck ? end.width : Math.min(106, end.width * 2.4)
   const height = width / .715

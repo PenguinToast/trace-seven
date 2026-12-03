@@ -6,7 +6,7 @@ import { cardStats } from '../cards/cardStats.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { cardLocations } from './choiceLabels.ts'
-import { capitalize, faceArt } from './presentation.ts'
+import { capitalize, useFaceArt } from './presentation.ts'
 import './serverInstall.css'
 
 type Props = {
@@ -18,6 +18,7 @@ type Props = {
 }
 
 export function ServerInstall({ action, view, confirm, close, disabled }: Props) {
+  const faceArt = useFaceArt()
   const [optional, choose] = useState<string[]>([])
   const [detail, inspect] = useState<Face>()
   const { server, zone, required = [], minimum, cost, inwardFrom } = action.serverInstall!

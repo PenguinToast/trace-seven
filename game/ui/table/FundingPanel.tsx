@@ -3,7 +3,7 @@ import type { Action, Funding } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { richText, text } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './fundingPanel.css'
 
@@ -12,6 +12,7 @@ type Source = Funding['sources'][number]
 export function FundingPanel({ payment, board, actions, log }: {
   payment: Funding; board: BoardControls; actions: Action[]; log: ReactNode
 }) {
+  const faceArt = useFaceArt()
   const { v, control, pressed, disabled, preview, open } = board
   const { reason, sources, cost, restriction } = payment
   const places = cardLocations(v)

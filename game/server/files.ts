@@ -4,7 +4,7 @@ import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { systemArtPaths } from '../heist/physical.ts'
+import { heistArtPaths } from '../heist/overdrive.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 
 const mime: Record<string, string> = {
@@ -90,7 +90,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
   }
   const logical = entry?.path ?? url
-  const isFace = entry && systemArtPaths.has(entry.path)
+  const isFace = entry && heistArtPaths.has(entry.path)
   if (isFace) res.setHeader('Content-Security-Policy', locked + '; img-src data:')
   const svg = isFace && mode === 'local' && (await import('./systemArt.ts')).systemArt.get(logical)
   if (svg) {

@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -134,6 +135,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
 // If a reaction opens a modal picker, show the receipt inside it until
 // that decision ends so its buttons never move under the pointer.
 export function DamageFeedback({ impact, picker = false }: { impact?: Impact; picker?: boolean }) {
+  const cardArt = useCardArt()
   if (!impact || (!picker && !impact.visible)) return null
   return <>
     <div className={picker ? 'pickImpact' : 'hitRegion'} role="status" aria-atomic="true"
@@ -142,7 +144,7 @@ export function DamageFeedback({ impact, picker = false }: { impact?: Impact; pi
     </div>
     {!picker && impact.flights.map(f => (
       <img key={f.uid} alt="" aria-hidden="true"
-        className="damageLoss" style={f.style} src={f.art} />
+        className="damageLoss" style={f.style} src={cardArt(f.art)} />
     ))}
   </>
 }

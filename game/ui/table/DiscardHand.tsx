@@ -6,12 +6,13 @@ import { cards } from '../../catalog.ts'
 import { missingKeeps } from '../../story/keep.ts'
 import { discardAdvice } from './discardAdvice.ts'
 import { keywordText } from './keywordText.tsx'
-import { faceArt, here } from './presentation.ts'
+import { useFaceArt, here } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './turnDiscard.css'
 
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
+  const faceArt = useFaceArt()
   const { v, pressed, disabled } = controls
   const { end, count, choices, coachingDeck, required } = controls.discard!
   const corp = v.side === 'corp'

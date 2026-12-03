@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { Modal } from './shared.tsx'
@@ -43,6 +44,7 @@ function districtInfo(c: Collection, id: Contact) {
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
 export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
+  const cardArt = useCardArt()
   const [home, showHome] = useState(!c.attempts && !!plan)
   const starter = runnerFor({ edition: heistEdition, runner: 'criminal' })
   const signature = featuredSignature(c)
@@ -86,7 +88,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const inspector = useRef<HTMLDivElement>(null)
   const story = home ? <div className="cityStory cityFirst">
     <div className="welcomeRunner">
-      <span style={{ backgroundImage: 'url(' + cards[starter.identity].art + ')' }} />
+      <span style={{ backgroundImage: 'url(' + cardArt(cards[starter.identity].art) + ')' }} />
       <div><small>Your first Runner · Criminal</small><h2>Zahya Sadeghi</h2></div>
     </div>
     <p>{starter.summary}</p>

@@ -1,0 +1,164 @@
+.collectionTabs button { gap: 3px; }
+.kitTabs.collectionTabs { grid-template-columns: 1fr 1.25fr 1.14fr .68fr; }
+dialog.wide[open]:has(.cardGallery), dialog.wide[open]:has(.artReward) {
+  width: min(94vw, 912px);
+  padding: clamp(14px, 2vw, 24px);
+  background:
+    radial-gradient(ellipse at top left, #163947 0, transparent 64%),
+    linear-gradient(125deg, #091923, #0a1721);
+  container-type: inline-size;
+}
+.collectionTabs:has(+ .cardGallery) { margin: 0 40px 20px 0; }
+.cardGallery {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  gap: clamp(14px, 3cqw, 30px);
+  align-items: center;
+}
+.printStage { display: grid; gap: 12px; justify-items: center; }
+button.bare.printCard {
+  position: relative; width: min(100%, 43dvh); aspect-ratio: 5/7; height: auto;
+  display: block; padding: 0; border-radius: 5%; cursor: zoom-in;
+}
+.printCard img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px #0007); }
+.printSwitch, .printForms { display: grid; gap: 4px; }
+.printSwitch { grid-template-columns: 1fr 1fr; width: 100%; }
+.printForms { grid-template-columns: repeat(4, 1fr); }
+.printForms button, .printSwitch button {
+  font: 1.06rem cond;
+  letter-spacing: 0;
+  padding: 6px 3px;
+  min-height: 36px;
+  color: #bccdd7;
+}
+.printForms button[aria-pressed=true], .printSwitch button[aria-pressed=true] {
+  color: var(--mint); border-color: var(--mint); background: #143839;
+}
+.printSelector header, .printStatus {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.printSelector header { min-height: 36px; margin-bottom: 8px; }
+.printSelector header small, .artReward small { color: var(--mint); }
+.printSelector header .bare { min-height: 34px; padding: 4px; color: #bcefe7; font: 1rem cond; }
+.systemSwatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.systemSwatches button {
+  position: relative;
+  display: flex; align-items: end;
+  min-width: 0; min-height: 0; padding: 0; isolation: isolate;
+  aspect-ratio: 1.04; overflow: hidden;
+  border: 1px solid #496275;
+  text-transform: none; letter-spacing: 0; font: 1.04rem/1.05 cond;
+}
+.systemSwatches img, .systemSwatches button::before {
+  width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; z-index: -2;
+}
+.systemSwatches img { object-position: 50% top; transform-origin: 50% 0; transform: scale(1.78) translateY(-6%); }
+.systemSwatches button::before { content: ''; z-index: -1; background: linear-gradient(0deg, #020b12 0%, #020b128c 28%, transparent 65%); }
+.systemSwatches button[data-locked]:not([aria-pressed=true]) img { filter: saturate(.55) brightness(.75); }
+.systemSwatches button[aria-pressed=true] {
+  outline: 2px solid var(--mint); outline-offset: -2px; color: var(--mint);
+}
+.systemSwatches button:hover img { filter: none; }
+.systemSwatches button > span { width: 100%; text-align: center; padding: 0 0 8px; text-shadow: 0 1px 3px black; }
+.systemSwatches svg {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px;
+  padding: 3px; color: var(--mint); background: #051822e0; border-radius: 50%;
+}
+.systemSwatches [data-locked] svg { color: #c6d4de; }
+.printInfo h3 { margin: 18px 0 10px; font: 1.7rem/1 cond; color: white; }
+.printStatus {
+  padding-top: 12px; font-size: .96rem; line-height: 1.35; color: #c9dbe7;
+  min-height: 64px;
+}
+.printStatus svg { flex: none; color: var(--mint); }
+.printStatus > span { flex: 1; }
+.printStatus button:is(.bare,.primary) { padding-inline: 10px; }
+.printStatus button:disabled { color: var(--mint); opacity: 1; }
+.artReward { padding: 8px 0 2px; text-align: center; }
+.artReward h2 { margin: 6px 0 22px; }
+.artReward p { color: #cee0ed; margin: 18px auto; text-wrap: balance; }
+.rewardPrints, .artReward footer { display: flex; gap: 12px; justify-content: center; }
+.rewardPrints .printCard { max-width: min(32dvh, 235px, 56%); min-width: 0; }
+html:not(.still) :is(.printCard img, .printInfo) { animation: artPick .24s ease-out both; }
+html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24,.82,.28,1.08) both; }
+.rewardPrints button:nth-child(2) { animation-delay: .09s; }
+.rewardPrints button:nth-child(3) { animation-delay: .18s; }
+@keyframes artPick { from { opacity: .55; transform: translateY(3px); } }
+@keyframes artLift { from { opacity: 0; transform: perspective(550px) translateY(35px) rotateY(-25deg) scale(.86); } }
+@media (max-width: 580px), (horizontal-viewport-segments: 2) {
+  .collectionTabs button > span { display: none; }
+  .kitTabs.collectionTabs { grid-template-columns: .8fr 1.1fr 1fr .8fr; }
+}
+@container (max-width: 675px) {
+  .cardGallery { grid-template-columns: 33% 1fr; gap: 12px; }
+  .printForms button, .printSwitch button, .systemSwatches button { font-size: .94rem; }
+  .printInfo h3 { font-size: 1.36rem; margin: 12px 0 7px; }
+  .printStatus { font: 1.03rem/1.15 cond; gap: 6px; }
+  .printStatus button:is(.bare,.primary) { font: 1rem cond; padding: 5px; }
+  .printSelector header small { font-size: .84rem; letter-spacing: .06em; }
+  .systemSwatches { gap: 4px; }
+  .systemSwatches button { aspect-ratio: .95; }
+  .systemSwatches button > span { padding-bottom: 5px; }
+}
+@container (max-width: 590px) {
+  .printSelector header small span { display: none; }
+  .printSelector header .bare { font-size: .94rem; }
+  .printSelector header { gap: 6px; }
+  .printStatus button:is(.bare,.primary) { min-height: 36px; letter-spacing: 0; padding: 6px 9px; white-space: nowrap; }
+  .systemSwatches button { font-size: clamp(11px, 2.39cqw, 15px); }
+}
+@media (min-height: 521px) {
+  @container (max-width: 506px) {
+    .collectionTabs:has(+ .cardGallery) { margin-right: 32px; margin-bottom: 12px; }
+    .cardGallery { grid-template-columns: 45% 1fr; gap: 8px 10px; align-items: start; }
+    .printStage { gap: 8px; align-self: center; }
+    .printStage .printCard { max-width: clamp(110px, calc(33dvh - 74px), 100%); }
+    .printSelector { display: contents; }
+    .printInfo { grid-area: 1 / 2; align-self: center; }
+    .printInfo h3 { margin: 0 0 10px; }
+    .printForms { grid-template-columns: 1fr 1fr; }
+    .printStatus { padding-top: 10px; font-size: 1rem; flex-wrap: wrap; }
+    .printStatus > svg { display: none; }
+    .printStatus > span { flex-basis: 100%; }
+    .printStatus button:is(.bare,.primary) { width: 100%; padding-inline: 4px; gap: 4px; }
+    .printSelector header, .systemSwatches { grid-column: 1/-1; }
+    .printSelector header { min-height: 26px; margin: 0 0 -5px; border-top: 1px solid var(--line); padding-top: 4px; }
+    .printSelector header .bare { min-height: 29px; }
+    .printStage .printSwitch button { padding-inline: 1px; }
+    .systemSwatches { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+    .systemSwatches button {
+      aspect-ratio: auto; height: clamp(32px, calc(10dvh - 26px), 58px);
+      display: grid; grid-template-columns: 28% 1fr 20px; gap: 0; align-items: center;
+      font-size: clamp(.88rem, 4.65cqw, 1.06rem); border-color: #344f60;
+    }
+    .systemSwatches button::before { background: linear-gradient(90deg, transparent 0, #0b1b24 29%, #132c3b); }
+    .systemSwatches img { width: 31%; height: 100%; transform-origin: 50% 0; transform: scale(2.24) translateY(-7%); }
+    .systemSwatches svg { position: static; grid-area: 1/3; width: 17px; height: 17px; padding: 2px; }
+    .systemSwatches button > span { grid-area: 1/2; padding: 0; }
+    .artReward footer { gap: 4px; }
+    .artReward footer button.primary, .artReward footer button { font: 1rem cond; padding-inline: 8px; }
+    .artReward small { display: block; margin: 0 26px; }
+    .artReward h2 { margin-bottom: 12px; }
+    .rewardPrints { gap: 5px; }
+  }
+}
+@media (max-height: 520px), (vertical-viewport-segments: 2) {
+  dialog.wide[open]:has(.cardGallery), dialog.wide[open]:has(.artReward) { padding: 10px 14px; }
+  .collectionTabs:has(+ .cardGallery) { margin-bottom: 8px; }
+  .collectionTabs button, .printSelector header .bare, .printSwitch button, .printForms button { min-height: 32px; padding-block: 3px; }
+  .printSelector header { min-height: 26px; margin: 0 0 4px; }
+  .printSelector header .bare { min-height: 26px; }
+  .printInfo h3 { display: none; }
+  .printForms { margin-top: 8px; }
+  .printStatus { min-height: 48px; padding-top: 6px; }
+  .printStage { gap: 6px; }
+  .printStage .printCard { max-width: calc((min(94dvh, var(--dialog-height)) - 110px) * .714); }
+  .systemSwatches button { aspect-ratio: auto; height: clamp(44px, calc(26dvh - 38px), 80px); }
+  .artReward { padding: 0; }
+  .artReward h2, .artReward p { margin: 4px 0 8px; }
+  .artReward h2 { font-size: 1.5rem; }
+  .rewardPrints .printCard { max-width: min(30dvh, 160px); }
+  .artReward small { display: none; }
+  .artReward p { margin: 7px auto 9px; font: 1rem/1.1 cond; }
+  .artReward footer button, .artReward footer button.primary { min-height: 36px; padding: 6px 16px; font: 1.03rem cond; }
+}

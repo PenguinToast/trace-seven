@@ -1,3 +1,5 @@
+import { CardGallery, collectedArt, type ArtChoice } from './heistArt.tsx'
+import { systemIds } from '../heist/systems.ts'
 import { useState } from 'react'
 import { contactIds, network } from '../heist/contacts.ts'
 import { contacts, maxSecurity, recruited, signatures, type Collection, type RunnerKey } from '../heist/model.ts'
@@ -31,7 +33,7 @@ function Guide() {
     <section>
       <h3><Glyph name="heist" /> What you keep</h3>
       <p>Raid loot replaces cards in your deck. Steal the optional system before finishing the job for its hardware, or leave it for finale credits.</p>
-      <p>At debrief, keep one new loot kit for future heists. Recruits and contact progress stay. Hardware, credits and intel reset.</p>
+      <p>At debrief, keep one new loot kit for future heists. Recruits and contact progress stay. Hardware, credits and intel reset. Win at Headquarters with a system’s hardware to unlock its Overdrive card art.</p>
     </section>
   </div>
 }
@@ -40,24 +42,25 @@ export const totalKits = signatures.length + runnerIds.length
 const mastered = (c: Collection) => runnerIds.filter(r => defeated(c, r) >= masteryGoal)
 export const kitCount = (c: Collection) => c.unlocked.length + mastered(c).length
 
-export function CollectionBook({ collection, signature, choose, migrated, close, runner, guide }: {
-  collection: Collection; signature: string; runner?: RunnerKey; guide?: boolean
+export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, guide }: {
+  choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey; guide?: boolean
   choose?: (id: string, as?: RunnerKey) => void; migrated: boolean; close: () => void
 }) {
   const { unlocked, clears } = collection
   const earned = mastered(collection)
   const [tab, show] = useState(guide ? 'guide' : signatures.includes(signature) ? 'loot' : 'mastery')
   return <Modal wide close={close} label={tab === 'guide' ? 'Heist guide' : 'Collection'}>
-    <small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
+    {tab !== 'art' && <><small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
       {maxSecurity(collection) === 4 && <> · {Object.values(clears).filter(level => level === 4).length}/{totalKits} cleared IV</>}
     </small>
-    <h2>{tab === 'guide' ? 'Heist guide' : 'Collection'}</h2>
-    <div className="kitTabs" role="group" aria-label="Signature kits">
-      <button aria-pressed={tab === 'loot'} onClick={() => show('loot')}>Loot · {unlocked.length}/{signatures.length}</button>
-      <button aria-pressed={tab === 'mastery'} onClick={() => show('mastery')}>Mastery · {earned.length}/{runnerIds.length}</button>
+    <h2>{tab === 'guide' ? 'Heist guide' : 'Collection'}</h2></>}
+    <div className="kitTabs collectionTabs" role="group" aria-label="Heist collection">
+      <button aria-pressed={tab === 'loot'} onClick={() => show('loot')}>Loot<span> · {unlocked.length}/{signatures.length}</span></button>
+      <button aria-pressed={tab === 'mastery'} onClick={() => show('mastery')}>Mastery<span> · {earned.length}/{runnerIds.length}</span></button>
+      <button aria-pressed={tab === 'art'} onClick={() => show('art')}>Card art<span> · {collectedArt(choice.cardStyles).length}/{systemIds.length}</span></button>
       <button aria-pressed={tab === 'guide'} onClick={() => show('guide')}>Guide</button>
     </div>
-    {tab === 'guide' ? <Guide /> : tab === 'mastery' ? <>
+    {tab === 'art' ? <CardGallery choice={choice} /> : tab === 'guide' ? <Guide /> : tab === 'mastery' ? <>
       <p>Win finales against two different Corp factions with the same Runner. Their signature becomes a starting option for the whole faction.</p>
       {factions.map(f => <section className="contactCards" key={f} data-team={f}>
         <h3>{factionNames[f]}</h3>

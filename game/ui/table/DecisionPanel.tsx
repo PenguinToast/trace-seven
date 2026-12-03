@@ -8,6 +8,7 @@ import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -42,7 +43,7 @@ import { ViewingLinks } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
-import { capitalize, faceArt, here, spec } from './presentation.ts'
+import { capitalize, useFaceArt, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
@@ -53,6 +54,8 @@ type Props = {
 }
 
 export function DecisionPanel({ match, controls, changes }: Props) {
+  const faceArt = useFaceArt()
+  const cardArt = useCardArt()
   const { snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
@@ -182,7 +185,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         aria-description={description ? text(description) : hint}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
-        data-preview={tool ? tool.art : a.id ? faceArt(actionFace(a)) : undefined}
+        data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
         aria-label={text(route ? [route.title, route.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
         disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
@@ -216,7 +219,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} open={() => open('log')} />}
+      {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} heist={b.heist} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -469,7 +472,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog view={v} replay={match.logReplay} open={() => open('log')} />}
+        {review.playback && <RecentLog view={v} heist={b.heist} replay={match.logReplay} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
       </>}

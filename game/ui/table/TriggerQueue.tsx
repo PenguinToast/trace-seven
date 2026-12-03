@@ -6,7 +6,7 @@ import { richText, text, title } from '../shared.tsx'
 import { identityName } from '../cards/names.ts'
 import { TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 
 export type TriggerEntry = { a: Action; face: Face; name: string; detail: string; place: string }
 
@@ -29,6 +29,7 @@ export function TriggerQueue({ board, actions, face, label }: {
   face: (a: Action) => Face
   label: (a: Action) => string
 }) {
+  const faceArt = useFaceArt()
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)

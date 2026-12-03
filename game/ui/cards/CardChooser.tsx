@@ -2,7 +2,7 @@ import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
 import { choiceLabels, isTrashPick, pickCompletion, pickVerb, resolvingCard } from '../table/choiceLabels.ts'
-import { faceArt } from '../table/presentation.ts'
+import { useFaceArt } from '../table/presentation.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
@@ -36,6 +36,7 @@ export function CardChooser({
   editInstall: boolean
   setEditInstall: (edit: boolean) => void
 }) {
+  const faceArt = useFaceArt()
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
   const sheet = useRef<HTMLDivElement>(null)

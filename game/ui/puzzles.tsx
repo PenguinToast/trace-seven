@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { winCondition } from '../outcomes.ts'
 import { useMemo, useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -28,6 +29,7 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
   play: (p: Puzzle) => void
   offline: boolean
 }) {
+  const cardArt = useCardArt()
   const done = solved(games)
   const [selected, select] = useState(games.find((g) => g.puzzle)?.side ?? 'runner')
   const groups = sides.map((side) => {
@@ -70,7 +72,7 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
                 const status = done.has(p.id) ? <><Glyph name="check" /> Solved</> : !attempt ? '' : attempt.winner ? 'Attempted' : 'Resume'
                 return (
                   <button className="puzzleEntry" key={p.id} onClick={() => play(p)} disabled={offline}>
-                    <span className="puzzleArt" style={{ backgroundImage: 'url(' + cards[p.art].art + ')' }} />
+                    <span className="puzzleArt" style={{ backgroundImage: 'url(' + cardArt(cards[p.art].art) + ')' }} />
                     <span className="puzzleCopy">
                       <span className="puzzleMeta">
                         {two(series.indexOf(p) + 1)} <span aria-hidden="true">·</span> {levels[p.difficulty - 1]}

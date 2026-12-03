@@ -99,9 +99,11 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const { cookie: guestCookie, room: guestRoom } = await legacyGuestSeats(db, publicOrigin)
   const another = await googleTestProof(publicOrigin, 'third-identity', 'third@gmail.com') + '; ' + guestCookie
   assert.equal((await call('email', { username: 'seventh' }, another, '192.0.2.2')).status, 409)
-  const third = await call('email', { username: 'Third', data: { cardBack: 'Koi' } }, another, '192.0.2.2')
+  const cardStyles = { unlocked: ['overdrive_switchboard'], equipped: [] }
+  const third = await call('email', { username: 'Third', data: { cardBack: 'Koi', cardStyles } }, another, '192.0.2.2')
   assert.equal(third.status, 200)
   assert.equal(third.value.data.cardBack, 'Koi')
+  assert.deepEqual(third.value.data.cardStyles, cardStyles)
   const thirdPlayer = await signed('Third', third.cookie)
   assert.equal((await thirdPlayer.send('inspect', { room: guestRoom })).side, 'runner')
   assert.equal(third.value.hasPassword, false)

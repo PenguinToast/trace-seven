@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,6 +15,7 @@ import './relay.css'
 type Props = { controls: BoardControls; stage: string }
 
 function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNullable<View['runSource']> }) {
+  const cardArt = useCardArt()
   const [detail, inspect] = useState(false)
   const card = cards[source.id]
   const reminder = runReminder(v, source)
@@ -27,9 +29,9 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource || undefined}>
       <span className="relayHeading">
-        <button className="relaySource" data-preview={card.art} onClick={() => inspect(true)}
+        <button className="relaySource" data-preview={cardArt(card.art)} onClick={() => inspect(true)}
           aria-label={'Inspect ' + card.title} aria-haspopup="dialog">
-          <span className="relayArt" style={{ backgroundImage: `url("${card.art}")` }} />
+          <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }} />
           {card.title}
         </button>
         <Glyph name="arrow" />

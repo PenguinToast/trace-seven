@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -15,6 +16,7 @@ function cancel(moves: Animation[]) {
 // Automatic priority passes can arrive during a flip. Keep the effect
 // until another play supersedes it, independently of the decision clock.
 export function useIceMotion(view: View, timeline: string) {
+  const cardArt = useCardArt()
   const previous = useRef(view)
   const frame = useRef(0)
   const effects = useRef({ rez: [] as Animation[], signal: [] as Animation[] })
@@ -49,7 +51,7 @@ export function useIceMotion(view: View, timeline: string) {
       cancel(signal)
       cancelAnimationFrame(frame.current)
     }
-    if (changed) animateRez(p, view, rez)
+    if (changed) animateRez(p, view, rez, cardArt)
     if (ice && after.has(ice) && !hits.length) {
       if (!before.has(ice)) lightSubs(ice, 128, rez)
       else if (view.run?.phase === 'encounter-ice' &&

@@ -2,7 +2,7 @@ import { build, stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
 import { cards } from '../../catalog.ts'
 import { browserPrintings, namedMediaUrls } from '../../browserPrintings.ts'
-import { systemArtPaths } from '../../heist/physical.ts'
+import { heistArtPaths } from '../../heist/overdrive.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath } from '../../server/mediaManifest.ts'
 import { printedEmphasis } from '../../ui/cards/printedEmphasis.ts'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -46,7 +46,7 @@ export async function tablePage(width, height, motion = true) {
     if (path === '/') return route.fulfill({ contentType: 'text/html', body:
       '<!doctype html><html class="' + (motion ? '' : 'still') + '"><link rel="stylesheet" href="/game.css"><main class="tablePage"></main></html>' })
     const logical = byFingerprint.get(path) ?? path
-    if (systemArtPaths.has(logical)) {
+    if (heistArtPaths.has(logical)) {
       const bytes = (await import('../../server/systemArt.ts')).systemArt.get(logical)
       return bytes ? route.fulfill({ body: bytes, contentType: 'image/svg+xml' }) : route.fulfill({ status: 404 })
     }

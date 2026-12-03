@@ -1,3 +1,5 @@
+import { cards } from '../../catalog.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { type WinCondition } from '../../outcomes.ts'
 import { Fragment } from 'react'
 import type { View } from '../../types.ts'
@@ -15,7 +17,7 @@ import { PrepTimer } from './PrepTimer.tsx'
 import { bonusGoal, liveGoal, thinGrip, timeLeft } from './raidGoals.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
-import { prizeId, prizeLane } from '../../heist/physical.ts'
+import { prizeId, prizeLane, systemId } from '../../heist/physical.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
 import { CardLink, HeistCard, gainHelp, lootSwap, title } from '../heistCards.tsx'
@@ -26,6 +28,7 @@ import './raidBoard.css'
 type Props = { h: Heist; view: View; jeitinho: boolean }
 
 function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
+  const art = useCardArt()
   const active = view.heist!.systems
   if (!active) return null
   return (['runner', 'corp'] as const).map(side => {
@@ -42,14 +45,14 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
         : used ? 'Used this turn' : first
         ? 'Breach a different server from ' + (view.servers.find(s => s.id === first)?.label ?? 'the first one')
         : ''
-      const tooltip = (yours ? 'Stolen · ' : 'Corp · ') + name + '. ' + text + (label && ' ' + label)
+      const preview = art(cards[systemId(id, yours ? 'hardware' : 'upgrade')].art)
       const badge = <><Glyph name={systemIcons[id]} />{name}</>
-      if (compact) return <span key={id} data-used={used || undefined} title={tooltip}>
+      if (compact) return <span key={id} data-used={used || undefined} data-preview={preview} data-action-note={label || undefined} aria-label={name + ' · ' + text + (label && ' ' + label)}>
         {badge}{used && <span aria-label={label}><Glyph name="check" /></span>}{first && <span data-first aria-label={label}>1/2</span>}
         {!!due && <span key={due} data-due aria-label={label}>+{due}₡</span>}
         <span className="raidSummary">{used || (probe && label) ? label : (yours ? shortPower : shortThreat)[id]}</span>
       </span>
-      return <div className="raidEffect" data-side={side} key={id}>
+      return <div className="raidEffect" data-side={side} key={id} data-preview={preview}>
         <Glyph name={systemIcons[id]} />
         <span><strong>{name}</strong>{label && <em>{label}</em>}<span>{text}</span></span>
       </div>
@@ -131,6 +134,7 @@ function Pressure({ view }: { view: View }) {
 }
 
 export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () => void }) {
+  const art = useCardArt()
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const site = raid(h)
   const goal = liveGoal(view, jeitinho)
@@ -163,6 +167,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
       <Glyph name="info" />
     </span>
     {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
+      data-preview={site && !site.audit ? art(cards[prizeId(site)].art) : undefined}
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
       {prize} · {status}{target.status === 'installed' && progress === required - 1 && h.job !== 'vault' ? ' before finishing' : ''}
     </span>}

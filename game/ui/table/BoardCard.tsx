@@ -9,7 +9,7 @@ import type { Action, Face, Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { Glyph } from '../icons.tsx'
 import { richText, title } from '../shared.tsx'
-import { faceArt, here } from './presentation.ts'
+import { useFaceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
 import { HostButton } from './HostedCards.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -32,6 +32,7 @@ type Props = {
 const noPlays: readonly Action[] = []
 
 export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
+  const faceArt = useFaceArt()
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,

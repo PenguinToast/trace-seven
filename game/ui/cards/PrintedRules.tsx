@@ -1,6 +1,8 @@
 import { Fragment, memo, type ReactNode } from 'react'
 import type { Emphasis } from './printedEmphasis.ts'
 import { keywordText } from '../table/keywordText.tsx'
+import { SystemRules } from './SystemRules.tsx'
+import { systemPrintingForId } from './systemArt.ts'
 import type { Term } from '../table/lessonTerms.ts'
 
 // Build-time emphasis spans refer to unexpanded credit, click and other
@@ -8,6 +10,8 @@ import type { Term } from '../table/lessonTerms.ts'
 declare const CARD_EMPHASIS: Emphasis
 
 export const PrintedRules = memo(function PrintedRules({ id, face, rules }: { id: string; face?: number; rules: string }) {
+  const print = systemPrintingForId(id)
+  if (print) return <SystemRules print={print} />
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0
   return rules.split('\n').map((line, i) => {

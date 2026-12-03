@@ -1,5 +1,6 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
+import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { isCardBack } from '../../protocol.ts'
 import { chapterCount } from '../../story/index.ts'
 import { isRecord, plain, type Fields } from '../validation.ts'
@@ -63,11 +64,13 @@ export function serializeProfile(data: unknown, previous?: string) {
   // A tab opened before card backs synced can omit the selection when
   // saving a deck. Switching back to Classic is always an explicit choice.
   const old = previous ? JSON.parse(previous) : {}
-  const { custom, campaign, cardBack = old.cardBack, heist = old.heist } = data
+  const { custom, campaign, cardBack = old.cardBack, heist = old.heist, cardStyles = old.cardStyles } = data
   if (heist !== undefined && !validCollection(heist))
     throw new AccountError(400, 'Invalid heist progress.')
   if (cardBack !== undefined && !isCardBack(cardBack))
     throw new AccountError(400, 'Unknown card back.')
+  if (cardStyles !== undefined && !validCardStyles(cardStyles))
+    throw new AccountError(400, 'Invalid card styles.')
   if (custom !== undefined) {
     if (!isRecord(custom) || Object.keys(custom).length > 500)
       throw new AccountError(400, 'Invalid deck library.')
@@ -78,7 +81,10 @@ export function serializeProfile(data: unknown, previous?: string) {
   }
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
-  const json = JSON.stringify({ custom, campaign, cardBack, heist })
+  // A player can restore the original printing without losing the right to
+  // equip any style they already earned on another device.
+  const owned = cardStyles && validCardStyles(old.cardStyles) ? grantStyles(cardStyles, old.cardStyles.unlocked) : cardStyles
+  const json = JSON.stringify({ custom, campaign, cardBack, heist, cardStyles: owned })
   if (Buffer.byteLength(json) > maxSaveBytes) throw new AccountError(413, saveTooLarge)
   return json
 }

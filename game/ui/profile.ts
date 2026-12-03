@@ -3,6 +3,7 @@ import { accountStorageKey, tab, local, sameJson as same, stored } from './stora
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
+import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { getChapter } from '../story/index.ts'
 import { contactIds, network } from '../heist/contacts.ts'
 import { emptyCollection, upgradeCollection, validCollection, type Collection } from '../heist/model.ts'
@@ -10,7 +11,7 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack }
+type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
@@ -32,6 +33,17 @@ export function guestHeist() {
 export function guestCardBack() {
   const back = stored<unknown>('cardBack', null)
   return isCardBack(back) ? back : undefined
+}
+
+export function guestCardStyles() {
+  const styles = stored<unknown>('cardStyles', null)
+  return validCardStyles(styles) ? styles : undefined
+}
+
+// An older tab's backup may refer to printings outside the current catalog.
+// Keep the rest of its pending changes available for reconciliation.
+function pendingData(data: Data) {
+  return data.cardStyles === undefined || validCardStyles(data.cardStyles) ? data : { ...data, cardStyles: undefined }
 }
 
 // Display names can be reclaimed by a different account. Both conflict
@@ -110,12 +122,17 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
     back => 'Card back · ' + (back ?? defaultCardBack))
+  // Clearing a printing is an explicit edit. An older tab that omitted
+  // the whole field did not change any selection.
+  const before = base.data.cardStyles ?? emptyCardStyles
+  const cardStyles = mergeStyles(before, data.cardStyles ?? before, remote.data.cardStyles ?? before)
   const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
     c ? ['Heist ' + c.attempts, c.unlocked.map(id => cards[id].title).join(', '),
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
         .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan') +
           (c.crews?.[id]?.length ? ' (' + c.crews[id]!.join(', ') + ')' : ''))].join(' · ') : 'No heists')
-  return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }) } }
+  return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(cardStyles.unlocked.length && { cardStyles }) } }
 }
 
 export function useProfile({ session, check }: SessionControl, conn: Connection) {
@@ -124,10 +141,12 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   const [initial] = useState(fresh)
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
-      return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial), cardBack: guestCardBack() } }
+      return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
+        cardBack: guestCardBack(), cardStyles: guestCardStyles() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
-      return { ...local, base: { ...local.base, user: session.user }, remote: session }
+      return { data: pendingData(local.data), remote: session,
+        base: { ...local.base, user: session.user, data: pendingData(local.base.data) } }
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
@@ -158,14 +177,36 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
       conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
     change({ custom })
   }
-  function setHeist(heist: Collection) {
+  // A guest tab can receive a storage event after its next click. Read the
+  // latest ownership before writing. Account changes compose in React's queue
+  // so a simultaneous history backfill and debrief keep both grants.
+  function editStyles(edit: (current: CardStyles) => CardStyles, heist?: Collection) {
+    const saved = !user ? guestCardStyles() ?? emptyCardStyles : undefined
+    const guest = saved && edit(saved)
+    if (guest && !same(guest, saved) && !local.set('cardStyles', JSON.stringify(guest)))
+      conn.report('Browser storage unavailable. Guest card styles may reset when you leave.')
+    report('')
+    set(s => {
+      const current = s.data.cardStyles ?? emptyCardStyles
+      const cardStyles = guest ?? edit(current)
+      if (!heist && same(current, cardStyles)) return s
+      return { ...s, data: { ...s.data, ...(heist && { heist }), cardStyles } }
+    })
+  }
+  function setCardStyles(styles: CardStyles) {
+    if (!validCardStyles(styles)) return conn.report('Unknown card style.')
+    const before = data.cardStyles ?? emptyCardStyles
+    editStyles(current => mergeStyles(before, styles, current))
+  }
+  function setHeist(heist: Collection, unlocks: string[] = []) {
     if (!user) {
       const saved = guestHeist()
       if (saved && saved.attempts >= heist.attempts) return change({ heist: saved })
       if (!local.set('heist', JSON.stringify(heist)))
         conn.report('Browser storage unavailable. Your heist collection may reset when you leave.')
     }
-    change({ heist })
+    if (unlocks.length) editStyles(current => grantStyles(current, unlocks), heist)
+    else change({ heist })
   }
   function setCardBack(cardBack: CardBack) {
     if (!user && !local.set('cardBack', JSON.stringify(cardBack)))
@@ -178,6 +219,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
+      if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
     }
     window.addEventListener('storage', refresh)
     return () => window.removeEventListener('storage', refresh)
@@ -260,8 +302,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
+    cardStyles: data.cardStyles ?? emptyCardStyles,
     heist: data.heist ? upgradeCollection(data.heist) : emptyCollection,
     setHeist,
+    setCardStyles,
     setCardBack,
     put,
     update: (campaign: Save) => change({ campaign }),

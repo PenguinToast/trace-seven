@@ -76,6 +76,28 @@ test('passwordless signup claims guest saves without a recovery key, while an ex
   assert(!sameAccount(account, { ...account, accountId: 'another' }))
 })
 
+test('Guest styles transfer only after an account claims exactly the submitted selection', t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    localStorage: browserStorage(), sessionStorage: browserStorage(),
+  } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  local.set('cardStyles', JSON.stringify({ unlocked: ['https://example.org/picture'], equipped: [] }))
+  assert.equal(guestSignup().data.cardStyles, undefined)
+  const cardStyles = { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] }
+  local.set('cardStyles', JSON.stringify(cardStyles))
+  const submitted = guestSignup()
+  assert.deepEqual(submitted.data.cardStyles, cardStyles)
+  const account = { user: 'Player', accountId: 'new', version: 1, data: { cardStyles } }
+  assert.deepEqual(moveGuestSaves({ ...account, data: {} }, submitted), { retainedGuestData: true })
+  assert.deepEqual(guestSignup().data.cardStyles, cardStyles)
+  const edited = { ...cardStyles, equipped: [] }
+  local.set('cardStyles', JSON.stringify(edited))
+  moveGuestSaves(account, submitted)
+  assert.deepEqual(guestSignup().data.cardStyles, edited)
+  moveGuestSaves({ ...account, data: { cardStyles: edited } }, guestSignup())
+  assert.equal(local.get('cardStyles'), null)
+})
+
 test('guest bootstrap serializes first visits across tabs before opening their connections', async t => {
   let tail = Promise.resolve<unknown>(undefined)
   let credential = 0

@@ -15,13 +15,15 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # Build only from the catalog, voice script, artwork and generators. A server
 # or ordinary UI change can reuse this complete export on the build runner.
 FROM base AS media
-COPY --link game/package.json game/catalog.ts game/mediaUrl.ts game/outcomes.ts ./
+COPY --link game/package.json game/cardStyles.ts game/catalog.ts game/mediaUrl.ts game/outcomes.ts ./
 COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/ui/art/sources.ts ./ui/art/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/server/systemArt.ts game/server/mediaManifest.ts ./server/
+COPY --link game/server/overdriveMotion/ ./server/overdriveMotion/
+COPY --link game/server/systemArt.ts game/server/overdrive.ts game/server/overdriveGlyphs.json \
+    game/server/mediaManifest.ts ./server/
 COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs game/deploy/rules-media.mjs ./deploy/
 COPY --link library/rules/offline.html ../library/rules/
 RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
@@ -83,9 +85,10 @@ COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 # The checkout builds Heist faces from source paintings. Neither its
 # renderer nor its inputs are needed by the release or packed tests.
-COPY --link --exclude=systemArt.ts --from=checked /srv/netrunner/game/server/ ./server/
+COPY --link --exclude=systemArt.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
+    --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lists.ts game/mediaUrl.ts game/outcomes.ts \
+COPY --link game/package.json game/ai.ts game/cardStyles.ts game/catalog.ts game/engine.ts game/lists.ts game/mediaUrl.ts game/outcomes.ts \
     game/decisionLabels.ts game/matchSearch.ts game/searchText.ts game/logEvents.ts game/playSpeed.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \

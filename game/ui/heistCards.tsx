@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { factions, factionOf } from '../heist/roster.ts'
@@ -82,8 +83,9 @@ const sabotageTip = <section className="futureKit">
 export function CardLink({ id, note }: { id: string; note?: string }) {
   const [detail, show] = useState(false)
   const card = cards[id]
+  const art = useCardArt()(card.art)
   return <>
-    <button className="heistLink" data-preview={card.art} aria-label={'Inspect ' + card.title}
+    <button className="heistLink" data-preview={art} aria-label={'Inspect ' + card.title}
       aria-haspopup="dialog" onClick={() => show(true)}>
       {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : title(id)}
     </button>
@@ -115,13 +117,14 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
 }) {
   const [inspect, show] = useState(false)
   const c = cards[id]
+  const art = useCardArt()(c.art)
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
-    <button className="heistPick" data-preview={select ? undefined : c.art} onClick={select ?? read}
+    <button className="heistPick" data-preview={select ? undefined : art} onClick={select ?? read}
       aria-label={select ? c.title : 'Inspect ' + c.title}
       aria-description={[note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
-      <span className="heistArt" style={{ backgroundImage: 'url(' + c.art + ')' }} />
+      <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
         <strong>{title(id)}</strong>
@@ -129,7 +132,7 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
       </span>
       {selected && <span className="heistChosen"><Glyph name="check" /></span>}
     </button>
-    {select && <button className="heistRead" data-preview={c.art} aria-label={'Inspect ' + c.title} aria-haspopup="dialog" onClick={read}>
+    {select && <button className="heistRead" data-preview={art} aria-label={'Inspect ' + c.title} aria-haspopup="dialog" onClick={read}>
       <Glyph name="info" />
     </button>}
     {inspect && <Modal wide label={c.title} close={() => show(false)}>

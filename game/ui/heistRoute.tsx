@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { SiteScene } from './art/SiteScene.tsx'
 import { Readout } from './table/Readout.tsx'
 import { Select } from './Select.tsx'
@@ -28,11 +29,12 @@ export function Crew({ h, c, runner, signature, level }: {
   h: Heist; c: Collection; runner: (r: RunnerKey) => void
   signature: () => void; level: (s: Security) => void
 }) {
+  const cardArt = useCardArt()
   const playable = maxSecurity(c)
   const next = c.unlocked.length === signatures.length && challenge(c, h)
   const multiple = signaturesFor(c, h.runner ?? 'criminal').length > 1
   const kit = <>
-    <span className="loadoutArt" style={{backgroundImage: 'url(' + cards[h.signature].art + ')'}} />
+    <span className="loadoutArt" style={{backgroundImage: 'url(' + cardArt(cards[h.signature].art) + ')'}} />
     <span><small>Signature</small><strong>{title(h.signature)}</strong></span>
   </>
   return <div className="raidCrew">
@@ -59,11 +61,14 @@ export function Crew({ h, c, runner, signature, level }: {
 }
 
 function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) {
+  const art = useCardArt()
   const { result, system, job } = site
   const owned = result === 'stolen', closed = result === 'off'
   const detail = !result ? 'Skipped' : result === 'lost' ? 'Job lost' :
     (result === 'scored' ? 'Corp scored · ' : '') + title(site.loot)
-  return <div className="raidEffect" data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
+  return <div className="raidEffect"
+    data-preview={closed || (site.audit && owned) ? undefined : art(cards[systemId(system, owned ? 'hardware' : 'upgrade')].art)}
+    data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
     <span className="raidStamp" style={{backgroundImage: `url("${sitePainting(job)}")`}}>
       <Glyph name={systemIcons[system]} />
     </span>

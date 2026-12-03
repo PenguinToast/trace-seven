@@ -3,12 +3,13 @@ import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
+import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
-import { spec } from './presentation.ts'
+import { useFaceArt, spec } from './presentation.ts'
 import './accessCard.css'
 
 function currentAccess(v: View) {
@@ -123,9 +124,10 @@ export function AccessTicks({ access }: { access: Access }) {
 }
 
 export function AccessReceipt({ result }: { result: NonNullable<View['priorAccess']> }) {
+  const cardArt = useCardArt()
   const card = cards[result.id]
-  return <div className="accessReceipt" role="status" data-preview={card.art}>
-    <img alt="" src={card.art} />
+  return <div className="accessReceipt" role="status" data-preview={cardArt(card.art)}>
+    <img alt="" src={cardArt(card.art)} />
     <div><b>{result.index} · {card.title}</b><span>{richText(result.summary)}</span></div>
   </div>
 }
@@ -146,8 +148,10 @@ export function accessCommand(a: Action, access: Access, label: string, only: bo
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {
+  const faceArt = useFaceArt()
   const card = cards[face.id!]
-  const { art, title, text } = spec(face)!
+  const { title, text } = spec(face)!
+  const art = faceArt(face)!
   const info = card.points != null
     ? card.points + (card.points === 1 ? ' printed point' : ' printed points')
     : card.subtypes.join(' · ')

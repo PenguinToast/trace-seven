@@ -3,7 +3,7 @@ import { StatGlyph } from '../cards/CardTokens.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { title } from '../cards/names.ts'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './hosted.css'
 
@@ -25,6 +25,7 @@ export function hostedStatus(face: Face) {
 }
 
 export function HostButton({ face, controls, inline }: { face: Face; controls: BoardControls; inline?: boolean }) {
+  const faceArt = useFaceArt()
   const rows = hostedRows(face)
   if (!rows.length) return null
   const rig = controls.v.rig.includes(face)

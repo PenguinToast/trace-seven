@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { raid } from '../../heist/model.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -16,12 +17,13 @@ import './matchOpening.css'
 
 type Props = { snap: Snapshot; chapter?: Chapter; boundary: Boundary }
 
-function portrait({ snap, chapter }: Props, side: Side) {
+function usePortrait({ snap, chapter }: Props, side: Side) {
+  const cardArt = useCardArt()
   const { role, name, self } = playerSeat({ snap, chapter }, side)
   const face = snap.view[side].identity
   const h = snap.brief.heist
   const id = identityLabel(face)
-  let art = identityArt(face)
+  let art = identityArt(face, cardArt)
   let hero = id
   let credit = role + ' · ' + name
   let crop: 'identity' | 'radio' | 'desk' | 'portrait' | 'landscape' = 'identity'
@@ -51,7 +53,7 @@ function portrait({ snap, chapter }: Props, side: Side) {
 }
 
 function CutSide({ context, side }: { context: Props; side: Side }) {
-  const { art, hero, credit, crop } = portrait(context, side)
+  const { art, hero, credit, crop } = usePortrait(context, side)
   return <div className={'cutHalf ' + side}>
     <div className="cutWindow" data-crop={crop}>
       {art && <div className="cutPainting"><img src={art} alt="" fetchPriority="high" /></div>}

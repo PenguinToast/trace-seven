@@ -1,3 +1,4 @@
+import { styleArtPaths } from '../cardStyles.ts'
 import { cards } from '../catalog.ts'
 import { systemArtPaths } from '../heist/physical.ts'
 import { printedPath } from '../server/mediaManifest.ts'
@@ -17,6 +18,7 @@ export function mediaPaths(symbols) {
     ...scenePaths(),
     ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths,
+    ...styleArtPaths,
     ...symbols.keys(),
   ])
   for (const card of Object.values(cards)) {

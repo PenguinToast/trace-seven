@@ -1,6 +1,9 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { overdriveArt } from '../heist/overdrive.ts'
 import { systemPrintings, type SystemPrinting } from '../heist/physical.ts'
+import { illustration } from './overdriveMotion/index.ts'
+import { overdrive } from './overdrive.ts'
 import { systemIds, type System } from '../heist/systems.ts'
 import type { Card } from '../catalog.ts'
 
@@ -201,13 +204,16 @@ function title(c: Card, { dark, trim }: Palette) {
     <text x="${x + 26}" y="64" font-family="${serif}" font-size="33" font-weight="bold" letter-spacing="1.1" fill="#161b20">${text}</text>`
 }
 
+function serial({ system, form }: SystemPrinting) {
+  return 'H' + String(systemIds.indexOf(system) + 1).padStart(2, '0') + ' / ' + form[0].toUpperCase()
+}
+
 function face(print: SystemPrinting, painting: string) {
-  const { card: c, system: id, form } = print
+  const { card: c, form } = print
   const agenda = form === 'agenda', rig = form === 'hardware', contract = form === 'contract'
   const p = agenda ? palettes.agenda : rig ? palettes.hardware : palettes.upgrade
   const { dark, metal, shine, trim } = p
-  const stamp = 'H' + String(systemIds.indexOf(id) + 1).padStart(2, '0') +
-    ' / ' + (agenda ? 'A' : rig ? 'H' : contract ? 'C' : 'U')
+  const stamp = serial(print)
   const panel = rig ? 'M57 446H545L565 466V795H35V468Z' : 'M35 446H545L565 466V795H35Z'
   const type = c.type.toUpperCase()
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840" width="600" height="840">
@@ -252,7 +258,11 @@ for (const id of systemIds) {
   const path = fileURLToPath(new URL('../public/heist-art/' + id + '.webp', import.meta.url))
   if (realpathSync(path) !== path) throw Error('Unexpected symlink in system art: ' + id)
   const painting = readFileSync(path).toString('base64')
+  const motion = illustration(id)
   for (const print of systemPrintings) {
-    if (print.system === id) systemArt.set(print.card.art, face(print, painting))
+    if (print.system !== id) continue
+    systemArt.set(print.card.art, face(print, painting))
+    systemArt.set(overdriveArt(print.card.id), overdrive(print, painting, captions[id], serial(print)))
+    systemArt.set(overdriveArt(print.card.id, true), overdrive(print, painting, captions[id], serial(print), motion))
   }
 }

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
 import type { Reading } from '../../story/cardReadings.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
@@ -45,6 +46,7 @@ export function ReadingButton({ lesson, named, preview }: { lesson: Reading; nam
 // Show the printed location and the rule in readable type beside the next
 // real move. Expanding the card is for exploring other parts, never required.
 export function LessonReading({ lesson, children }: { lesson?: Reading; children: ReactNode }) {
+  const cardArt = useCardArt()
   const text = <p className="lessonText" id="lesson-instruction">{children}</p>
   if (!lesson) return text
   const note = readingNote(lesson)
@@ -52,7 +54,7 @@ export function LessonReading({ lesson, children }: { lesson?: Reading; children
     <ReadingButton lesson={lesson} preview />
     <div>
       <div className="printedCue">
-        {lesson.part === 'points' && <PrintZoom art={fullArt(cards[lesson.card].art)}
+        {lesson.part === 'points' && <PrintZoom art={fullArt(cardArt(cards[lesson.card].art))}
           box={note.boxes[0]} value={String(cards[lesson.card].points)} />}
         {richText(note.cue ?? note.label)}
       </div>

@@ -1,7 +1,7 @@
 import type { Face } from '../../types.ts'
 import { keywordText } from './keywordText.tsx'
 import { Glyph } from '../icons.tsx'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import type { ChoiceEnd, LinkGroup } from './choiceLinks.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './choiceLinks.css'
@@ -13,6 +13,7 @@ function Chain() {
 }
 
 export function ChoiceBadge({ group, controls }: { group?: LinkGroup; controls: BoardControls }) {
+  const faceArt = useFaceArt()
   if (!group) return null
   const { key, label, links, portrait, note } = group
   const art = portrait && faceArt(portrait)
@@ -32,6 +33,7 @@ export function ChoiceBadge({ group, controls }: { group?: LinkGroup; controls: 
 }
 
 export function ChoiceInspector({ group, read }: { group?: LinkGroup; read: (f: Face) => void }) {
+  const faceArt = useFaceArt()
   if (!group) return <p>This choice has expired.</p>
   function end({ name, location, face }: ChoiceEnd) {
     const art = face && faceArt(face)

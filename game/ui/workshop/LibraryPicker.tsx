@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, formats, validate } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -37,6 +38,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, close }: 
   feedback?: { message: string; id?: string }
   close: () => void
 }) {
+  const cardArt = useCardArt()
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
   const input = useRef<HTMLInputElement>(null)
@@ -91,7 +93,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, close }: 
               <div key={id} className={'ws-library-row ' + deck.side}>
                 <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
                   aria-label={[name, sideName(deck.side), subtitle, formats[deck.format], needsEdits && 'Needs edits'].filter(Boolean).join(' · ')}>
-                  {identity && <img src={identity.art} data-preview={identity.art} alt="" loading="lazy" />}
+                  {identity && <img src={cardArt(identity.art)} data-preview={cardArt(identity.art)} alt="" loading="lazy" />}
                   <span>
                     <strong>{name} {selected === id && <Glyph name="check" />}</strong>
                     {subtitle}

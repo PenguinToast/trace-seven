@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
@@ -22,7 +23,7 @@ function destination(table: Element, award: Award) {
   if (box && track) return { box, track, row: thumb && row, result }
 }
 
-export function animateAgenda(award: Award, previous: View, positions: Map<string, DOMRect>, advance?: string) {
+export function animateAgenda(award: Award, previous: View, positions: Map<string, DOMRect>, cardArt: Artwork, advance?: string) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
   const choice = table.querySelector('dialog[open] .choiceAward[data-agenda="' + CSS.escape(award.uid ?? award.id) + '"] img')
@@ -54,11 +55,11 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   layer.dataset.agenda = award.uid ?? award.id
   layer.setAttribute('aria-hidden', 'true')
   const svg = document.createElementNS(svgNS, 'svg')
-  const back = previousFace('corp', installed)
+  const back = previousFace('corp', installed, cardArt)
   back.classList.add('arcBack')
   const front = document.createElement('div')
   front.className = 'arcCard'
-  front.style.backgroundImage = 'url(' + cards[award.id].art + ')'
+  front.style.backgroundImage = 'url(' + cardArt(cards[award.id].art) + ')'
   const label = document.createElement('div')
   const verb = document.createElement('span')
   verb.textContent = awardCaption(award)
