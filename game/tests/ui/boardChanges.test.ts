@@ -40,6 +40,25 @@ test('Installing publicly known ice from Archives never identifies the new faced
   ))
 })
 
+test('Returns explain each pile gain once, with the previous ice face private to the Corp', () => {
+  const g = fixture()
+  const ice = install(g, 'karuna', 'rd')
+  const program = install(g, 'conduit')
+  const before = g.frame()
+  g.move(ice, 'hand')
+  g.move(program, 'deck')
+  const after = g.frame()
+  for (const side of ['runner', 'corp'] as const) {
+    const changes = boardChanges(before[side], after[side])
+    const piles = changes.filter(c => (c.target === 'hand' || c.target === 'deck') && c.label)
+    assert.deepEqual(piles.map(c => c.compactLabel), [
+      (side === 'corp' ? ice.card.title : 'Unrezzed ice') + ' → HQ',
+      'Conduit → Stack',
+    ])
+    assert.equal(piles[0].label?.includes(ice.card.title), side === 'corp')
+  }
+})
+
 test('A simultaneous derez names each public ice without identifying later changes to facedown cards', () => {
   const g = fixture()
   const ice = [live(g, 'palisade', 'hq'), live(g, 'karuna', 'hq')]

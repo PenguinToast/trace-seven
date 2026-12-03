@@ -347,6 +347,7 @@ test('NRDB 1143 1144 · Détente requires its own hosted cards and grants a sing
   put(m, 'saci')
   assert.equal(options(m, hw).length, 0)
   for (let i = 0; i < 2; i++) m.host(hw, add(m, 'hedge_fund'))
+  const held = m.hosted(hw).map(card => ({ card, slot: card.uid }))
   let n = 0
   use(m, hw, 'action', (d) => {
     if (d.phase === 'access') n++
@@ -354,6 +355,15 @@ test('NRDB 1143 1144 · Détente requires its own hosted cards and grants a sing
   })
   assert.equal(n, 1)
   assert.ok(!m.flags['breach:hq'])
+  for (const side of ['runner', 'corp'] as const) {
+    const returned = m.project(side).events!.filter(e => e.kind === 'return')
+    assert.equal(returned.length, 2)
+    for (const { card, slot } of held) {
+      const event = returned.find(e => e.uid === slot)
+      assert.equal(event?.id, 'hedge_fund')
+      assert.equal(event?.handUid, side === 'corp' ? card.uid : undefined)
+    }
+  }
 })
 test('NRDB 1166 1167 1168 · Scatter Field loses its bonus even to unrezzed ice and stops firing after a self-replacement', () => {
   const m = F(),

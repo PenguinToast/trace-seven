@@ -4,7 +4,7 @@ import type { MultiplayerAlert } from './alerts.ts'
 // Each cue occupies a single mixer channel. Its layers share a clock so a
 // fast repeat can fade the entire gesture, including notes yet to sound.
 export type Cue =
-  | 'select' | 'draw' | 'install' | 'play' | 'discard' | 'trash' | 'remove' | 'shuffle'
+  | 'select' | 'draw' | 'return' | 'install' | 'play' | 'discard' | 'trash' | 'remove' | 'shuffle'
   | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'break' | 'fire' | 'damage' | 'prevent'
   | 'score' | 'steal' | 'credit' | 'spend' | 'advance' | 'counter' | 'tag' | 'clear'
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
@@ -126,6 +126,11 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
           noise(t, 1050, .34, .19, 4100, .056)
           tone(t + .06, 330, .12, .085, 165, .002)
         }
+        break
+      case 'return':
+        latch(0, .1)
+        noise(.025, 680, .26, .25, 3100, .08)
+        tone(.032, 165, .08, .17, 330, .018)
         break
       case 'install':
         noise(0, 1250, .32, .25, 370, .105)

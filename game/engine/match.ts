@@ -21,6 +21,7 @@ import type {
   Piece,
   PickDetails,
   Question,
+  ReturnContext,
   PlayerState,
   Site,
   Run,
@@ -643,7 +644,7 @@ export class Match implements Game {
       }
     }
   }
-  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner) {
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: ReturnContext) {
     if (p.counters.hostedBadPub && this.activeCards('corp').includes(p)) {
       this.corp.badPub += p.counters.hostedBadPub
       this.payments.note('badPub')
@@ -681,11 +682,17 @@ export class Match implements Game {
     if (origin === 'discard' && zone === 'hand' && this.resources.identitySource)
       this.transcript.movement({ kind: 'recover', side, source: this.resources.identitySource })
     this.detach(p)
-    p.faceup =
+    const faceup =
       zone === 'scored' ||
       zone === 'other' ||
       (zone === 'discard' && (side === 'runner' || p.rezzed || p.faceup))
-    if (zone === 'hand' || zone === 'deck' || !p.faceup) p.uid = this.uid()
+    if (zone === 'hand' || zone === 'deck') {
+      const uid = this.uid()
+      if (origin === 'installed' || origin === 'hosted' || context === 'hostedShuffle')
+        this.transcript.returned(p, zone, uid, this.resources.publicSource, context)
+      p.uid = uid
+    } else if (!faceup) p.uid = this.uid()
+    p.faceup = faceup
     p.zone = zone
     this.heist?.moved(p)
     p.rezzed = false
@@ -1002,8 +1009,8 @@ export class Match implements Game {
   install(p: Piece, server?: string, discount = 0, position?: number): Flow {
     return install(this, p, server, discount, position)
   }
-  swapCorpCard(old: Piece, next: Piece): Flow {
-    return swapCorpCard(this, old, next)
+  swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow {
+    return swapCorpCard(this, old, next, from)
   }
   rezFreeGroup(group: Piece[]): Flow {
     return rezFreeGroup(this, group)

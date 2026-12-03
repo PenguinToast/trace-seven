@@ -66,7 +66,7 @@
   overflow-wrap: anywhere;
   opacity: 0;
 }
-.hand .cardWrap[data-drawn]::before {
+.hand .cardWrap[data-arrived]::before {
   content: '';
   position: absolute;
   top: -2px;
@@ -82,4 +82,4 @@
 /* Stack in hand order. Only the invisible landing slot sits below
    its neighbors, so a press still hits the card sliding over it. */
 .hand :where(.cardWrap) { z-index: 1; }
-.table[data-preparing] .hand .cardWrap[data-drawn] { opacity: 0; z-index: 0; }
+:is(.table, .arena)[data-preparing] .hand .cardWrap[data-arrived] { opacity: 0; z-index: 0; }

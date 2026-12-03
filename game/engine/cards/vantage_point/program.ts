@@ -94,7 +94,8 @@ export const programCards: Record<string, Definition> = {
           q.zone = 'aside'
         }
         yield* g.trash(p)
-        for (const q of held) g.move(q, 'deck')
+        g.log(p.card.title + ' shuffled ' + held.length + ' hosted ' + (held.length === 1 ? 'card' : 'cards') + ' into the stack')
+        for (const q of held) g.move(q, 'deck', q.owner, 'hostedShuffle')
         g.shuffle('runner')
       },
       (g, p) => g.hosted(p).length > 0,

@@ -362,6 +362,12 @@ test('NRDB 1034 · JK can reinstall herself with a fresh object and empty counte
   assert.equal(p.zone, 'installed')
   assert.equal(g.corp.credits, 8)
   assert.notEqual(old, p.uid)
+  const events = g.project('corp').events!
+  const returned = events.find(e => e.kind === 'return')
+  assert.equal(returned?.uid, old)
+  assert.ok(returned?.handUid)
+  assert.equal(events.filter(e => e.kind === 'install').at(-1)?.handUid, returned.handUid)
+  assert.notEqual(returned.handUid, p.uid)
 })
 test('NRDB 1046 · Hearts and Minds targets only advanceable cards (fixture)', () => {
   const g = fixture()

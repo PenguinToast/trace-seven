@@ -21,6 +21,23 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('F2P replays follow the bounced program to its new grip slot even with an identical copy in hand', async () => {
+  const g = fixture()
+  const ice = live(g, 'f2p', 'hq')
+  const program = install(g, 'conduit')
+  const twin = add(g, 'conduit')
+  const uid = program.uid
+  const before = g.project('runner')
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, program))
+  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
+  const event = tape.views[1].events!.find(e => e.kind === 'return')
+  assert.equal(event?.source, 'f2p')
+  assert.equal(event?.uid, uid)
+  assert.equal(event?.handUid, program.uid)
+  assert.notEqual(event?.handUid, twin.uid)
+  assert.equal(g.project('corp').events!.find(e => e.kind === 'return')?.handUid, undefined)
+})
+
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {
   const g = fixture()
   g.active = 'runner'

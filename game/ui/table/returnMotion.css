@@ -1,0 +1,25 @@
+.recallFlight {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.still .recallFlight { display: none; }
+.recallCard {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  aspect-ratio: .715;
+  border-radius: 6%;
+  perspective: 620px;
+  filter: drop-shadow(0 8px 12px #030918a8);
+}
+.recallCard > :is(.cardart, .cardback) {
+  position: absolute;
+  inset: 0;
+  animation: none;
+  backface-visibility: hidden;
+  box-shadow: 0 0 0 1px var(--c);
+}

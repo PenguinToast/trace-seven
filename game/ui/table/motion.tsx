@@ -9,8 +9,9 @@ import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
 import { animateDamage } from './damageMotion.ts'
-import { animateDraw, markDrawn } from './drawMotion.ts'
+import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
+import { animateRecall } from './returnMotion.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
@@ -44,13 +45,16 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<(() => void) | undefined>(undefined)
-  const stopPileFlight = useRef<(() => void) | undefined>(undefined)
+  const pileFlights = useRef<(() => void)[]>([])
   const stopRunStep = useRef<(() => void) | undefined>(undefined)
   const stopOutcome = useRef<(() => void) | undefined>(undefined)
   const stopTrace = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => plays.clear(), [timeline, plays])
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
-  useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
+  function stopPileFlights() {
+    for (const stop of pileFlights.current.splice(0)) stop()
+  }
+  useLayoutEffect(() => stopPileFlights, [timeline])
   useLayoutEffect(() => () => stopRunStep.current?.(), [timeline])
   useLayoutEffect(() => () => stopOutcome.current?.(), [timeline])
   useLayoutEffect(() => () => stopTrace.current?.(), [timeline])
@@ -97,10 +101,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const showPile = !v.winner && !awards.length && !hits.length
     const draw = showPile ? drawBatch(events, v) : undefined
     const trash = showPile && !draw ? events.filter(e => e.kind === 'trash').filter(e => e.zone && !e.removed) : []
+    const returns = showPile ? events.filter(e => e.kind === 'return') : []
+    const handArrivals = new Set(draw?.cards.keys())
+    for (const e of returns) if (e.side === v.side && e.handUid) handArrivals.add(e.handUid)
     if (rewound || events.length || v.winner || v.turn !== p.turn) {
-      stopPileFlight.current?.()
-      stopPileFlight.current = undefined
-      markDrawn(draw)
+      stopPileFlights()
+      markHandArrivals(handArrivals)
     }
     if (rewound || (playback && !hits.length)) damage.reset()
     if (rewound) {
@@ -203,7 +209,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (showPile) {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      plays.update(p, v, events, positions.current, !!draw || !!trash.length, cardArt, fromHand ? pending.box : undefined)
+      plays.update(p, v, events, positions.current, !!draw || !!trash.length || !!returns.length, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
@@ -213,14 +219,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
     }))
     const movements: Animation[] = []
-    if (hits.length && !v.winner) stopPileFlight.current = animateDamage(hits, p, v, positions.current, cardArt)
-    else if (draw) stopPileFlight.current = animateDraw(draw)
-    else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current, cardArt)
+    const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
+    if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
+    else if (draw) track(animateDraw(draw))
+    else if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
+    // A returning piece of ice can trash its hosted cards in the same step.
+    if (returns.length) track(animateRecall(returns, p, positions.current, cardArt))
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
       for (const award of awards) if (award.uid) remaining.add(award.uid)
       for (const event of trash) if (event.uid) remaining.add(event.uid)
+      for (const event of returns) remaining.add(event.uid)
       for (const event of events) {
         if ((event.kind === 'remove' || (event.kind === 'trash' && event.removed)) && event.uid)
           remaining.add(event.uid)
@@ -233,7 +243,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const key = el.dataset.uid!,
         now = m.get(key)!,
         old = positions.current.get(key)
-      if (draw?.cards.has(key)) continue
+      if (handArrivals.has(key)) continue
       const piece = el.closest('.cardWrap') ?? el
       const install = arriving.get(key)
       if (install && showPile && !el.closest('.hand')) {

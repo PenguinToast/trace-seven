@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Recall returns from play · December 2, 2026
+
+Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Twelve return scenarios covered F2P, a hosted program, Reprise on rezzed and unrezzed ice, remote removal, simultaneous Botulus trash, a Project Yagi-Uda swap, returns to the stack and Rejig’s follow-up install. Checked duplicate copies, public faces turning over, hidden sleeves, hand placement, offscreen piles, interruption, completion, rewind and reduced motion. Drawing a second Conduit did not trigger Recall.
+
+All 1,197 engine, ruling, UI and spectator projection tests passed, including private swaps and replay import. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Detour ice bypass · December 2, 2026
 
 Checked the Runner and Corp seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Engine positions covered Malandragem, bypassing the middle of three ice, S-Dobrado starting and bypassing in one decision, and both Capybara answers. The marker waited for Capybara and followed the rail in either direction. Blackout kept its own caption. Breaking with Cleaver and passing unrezzed ice kept the straight path.

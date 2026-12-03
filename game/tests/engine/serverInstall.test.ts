@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidInstall, type Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
-import { add, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, identity, install, live, pass, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function destination(g: Match, card?: Piece, server = 'rd') {
   const a = g.project('corp').actions.find((a) => a.server === server && (!card || a.card === card.uid))
@@ -43,13 +43,47 @@ test('Facedown installs link only the Corp’s own HQ copy to its new slot, even
   }
 })
 
+test('Reprise returns the exact ice slot, keeping unrezzed ice and its new HQ handle private', () => {
+  for (const rezzed of [false, true]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    g.flags.steal = 1
+    const ice = (rezzed ? live : install)(g, 'palisade', 'hq')
+    const uid = ice.uid
+    exercise(g.operation(add(g, 'reprise'), 0), pass)
+    assert.equal(ice.zone, 'hand')
+    assert.notEqual(ice.uid, uid)
+    for (const seat of ['runner', 'spectator', 'corp', 'omni'] as const) {
+      const { events, log } = g.project(seat)
+      const owner = seat === 'corp' || seat === 'omni'
+      const returned = events!.filter(e => e.kind === 'return')
+      assert.equal(returned.length, 1)
+      const [event] = returned
+      assert.equal(event.source, 'reprise')
+      assert.equal(event.uid, uid)
+      assert.equal(event.destination, 'hand')
+      assert.equal(event.id, rezzed || owner ? 'palisade' : undefined)
+      assert.equal(event.handUid, owner ? ice.uid : undefined)
+      assert.deepEqual(log.filter(line => line.includes('returned')), [
+        rezzed || owner ? 'Reprise returned Palisade to HQ' : 'Reprise returned unrezzed ice to HQ',
+      ])
+    }
+  }
+})
+
 test('A swap gives the Runner a new slot without identifying the incoming copy or private choice of pile', () => {
   const g = fixture()
   const ice = install(g, 'karuna', 'hq')
   const next = add(g, 'palisade')
   const old = next.uid
+  const slot = ice.uid
   exercise(g.swapCorpCard(ice, next))
   const { corp, runner } = g.frame()
+  const returned = corp.events!.find(e => e.kind === 'return')
+  assert.equal(returned?.uid, slot)
+  assert.equal(returned?.handUid, ice.uid)
+  assert.ok(returned?.offset)
+  assert.ok(!runner.events!.some(e => e.kind === 'return'))
   const owner = corp.events!.filter(e => e.kind === 'install').at(-1)!
   assert.equal(owner.zone, 'hand')
   assert.equal(owner.handUid, old)

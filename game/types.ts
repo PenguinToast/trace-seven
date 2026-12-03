@@ -260,6 +260,17 @@ export type InstallEvent = {
   zone?: string
   handUid?: string
 }
+export type ReturnEvent = {
+  kind: 'return'
+  side: Side
+  destination: 'hand' | 'deck'
+  // The old slot is public even when the card was facedown. Only a
+  // viewer of the destination hand can follow it to its new handle.
+  uid: string
+  handUid?: string
+  id?: string
+  source?: string
+}
 // Only the source and stakes are public until both players commit.
 export type PsiBid = { id: string; uid: string; match: string; differ: string }
 // One cost. Credits stay on their sources until the last amount is chosen.
@@ -304,7 +315,7 @@ export type PlayEvent =
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
   | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
-export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
+export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
