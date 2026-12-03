@@ -279,7 +279,7 @@
   .dialogue .row {
     gap: 4px;
   }
-  .dialogue button[aria-label='Previous line'] {
+  .dialogue .previousLine {
     width: 36px;
   }
 }

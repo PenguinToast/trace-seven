@@ -47,11 +47,11 @@ export function Editor({ all, put, play, room }: {
     if (all[id]) setChange({ action, id, saved: all[id], draft: dialog === 'library' ? undefined : deck })
   }
   function applyChange({ action, id, saved, draft: active }: DeckChange, name: string) {
-    if (action === 'Delete') {
+    if (action === 'delete') {
       draft.deleteDeck(id)
       if (key === id && !dirty) reset(session + 1)
       if (!active) notify({ message: 'Deleted ' + saved.name })
-    } else if (action === 'Rename') {
+    } else if (action === 'rename') {
       draft.rename(id, name)
       if (!active) notify({ message: 'Renamed to ' + name, id })
     } else {

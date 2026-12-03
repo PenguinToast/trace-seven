@@ -1,5 +1,6 @@
 import { cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
+import { identityName } from './cards/names.ts'
 
 const printings = new Map(Object.values(cards).map(card => [card.code, card]))
 for (const [code, id] of Object.entries(olderPrintings)) printings.set(code, cards[id])
@@ -9,9 +10,10 @@ export function resolvePrinting(code: string): Card | undefined {
   return printings.get(code.padStart(5, '0'))
 }
 
-export function cleanDeckName(name: string) {
-  return name.replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ').trim()
+export function importedName(name: string, identity: Card) {
+  const cleaned = name.replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ').trim()
     .slice(0, 120).replace(/\p{Cs}$/u, '').trimEnd()
+  return cleaned || identityName(identity.title) + ' · imported'
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -56,9 +58,8 @@ export function parseNetrunnerDBDeck(payload: unknown, format: string): Deck {
     throw Error('Unavailable NetrunnerDB cards · ' + codes + '. Replace them before importing.')
   }
   if (!identity) throw Error('Include the identity in the NetrunnerDB decklist.')
-  const name = typeof deck.name === 'string' ? cleanDeckName(deck.name) : ''
   return {
-    name: name || identity.title.split(':')[0] + ' · imported',
+    name: importedName(typeof deck.name === 'string' ? deck.name : '', identity),
     identity: identity.id,
     side: identity.side,
     format,

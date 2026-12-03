@@ -1,12 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, fixedList, formats, validate, type Deck } from '../catalog.ts'
-import worlds from '../data/worlds.json' with { type: 'json' }
 import { library, sparring } from '../lists.ts'
 import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
 import { cardMentions } from './cards/cardMentions.tsx'
-import { faction, InspectDeck, sparringLabels, sparringSet, type Library } from './deckPicker.tsx'
+import { deckGroup, deckGroupOrder, deckGroups, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
 import { deckSummary } from './deckSummary.ts'
 import { FormatLabel } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
@@ -14,17 +13,6 @@ import { sideName } from './playerName.ts'
 import { Details, identityName, Modal } from './shared.tsx'
 import { normalize, searchCards } from './workshop/search.ts'
 import './playDecks.css'
-
-const groups = { saved: 'Saved', ...sparringLabels, worlds: 'Worlds',
-  teaching: 'Teaching', other: 'Other' }
-type Group = keyof typeof groups
-
-function deckGroup(id: string): Group {
-  if (!library[id]) return 'saved'
-  if (Object.hasOwn(worlds, id)) return 'worlds'
-  if (fixedList(library[id].format)) return 'teaching'
-  return sparringSet(id) ?? 'other'
-}
 
 export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }: {
   id: string; deck: Deck; opponent?: boolean; action?: ReactNode; browsing?: boolean; query?: string
@@ -56,7 +44,7 @@ export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }
       </details>}
     </div>
     <div className="deckExtras">
-      {browsing ? <span>{groups[deckGroup(id)]} · {formats[deck.format]}</span> : <FormatLabel format={deck.format} />}
+      {browsing ? <span>{deckGroups[deckGroup(id)]} · {formats[deck.format]}</span> : <FormatLabel format={deck.format} />}
       <InspectDeck id={id} deck={deck} />
     </div>
     {detail && <Modal close={() => inspect('')} label={cards[detail].title} wide>
@@ -77,26 +65,26 @@ type Choices = {
 }
 
 function indexDecks(lists: Library, selected?: string) {
-  const order = Object.keys(groups)
   return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
-    .map(([id, deck]) => ({
-      id, deck, group: deckGroup(id),
-      words: normalize([deck.name, groups[deckGroup(id)], formats[deck.format], deck.plan,
-        ...Object.keys(deck.cards).map(k => cards[k].title)].join(' ')),
-    }))
+    .map(([id, deck]) => {
+      const group = deckGroup(id)
+      const words = normalize([deck.name, deckGroups[group], formats[deck.format], deck.plan,
+        ...Object.keys(deck.cards).map(k => cards[k].title)].join(' '))
+      return { id, deck, group, words }
+    })
     .sort((a, b) => Number(b.id === selected) - Number(a.id === selected) ||
-      order.indexOf(a.group) - order.indexOf(b.group))
+      deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
 export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
   close: () => void
 }) {
   const [query, search] = useState('')
-  const [group, filter] = useState<Group | ''>('')
+  const [group, filter] = useState<DeckGroup | ''>('')
   const results = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const index = useMemo(() => indexDecks(lists, selected), [lists, selected])
-  const types = (Object.keys(groups) as Group[]).filter(k => index.some(d => d.group === k))
+  const types = deckGroupOrder.filter(k => index.some(d => d.group === k))
   const terms = normalize(query).split(' ').filter(Boolean)
   const hits = index.filter(d => (!group || d.group === group) && terms.every(term =>
     d.words.includes(term) || searchCards(term, [cards[d.deck.identity]]).length))
@@ -135,7 +123,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
         {types.length > 1 && <>
           <button aria-pressed={!group} onClick={() => filter('')}>All</button>
           {types.map(k => <button key={k} aria-pressed={group === k}
-            onClick={() => filter(group === k ? '' : k)}>{groups[k]}</button>)}
+            onClick={() => filter(group === k ? '' : k)}>{deckGroups[k]}</button>)}
         </>}
         <span role="status">{hits.length} {hits.length === 1 ? 'deck' : 'decks'}</span>
       </div>

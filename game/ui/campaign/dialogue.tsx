@@ -193,7 +193,7 @@ export function SceneReader({
                 Skip scene
               </button>
               <button
-                className="bare"
+                className="bare previousLine"
                 aria-label="Previous line"
                 disabled={!line}
                 onClick={() => turnPage(line - 1)}
