@@ -139,7 +139,7 @@ export const operationCards: Record<string, Definition> = {
         const set = sample(g, g.runner.hand, 1)
         reveal(g, set)
         g.move(set[0], 'deck')
-        g.shuffle(R)
+        g.shuffle(R, { from: 'hand', count: 1 })
       }
     },
   },

@@ -271,6 +271,25 @@ export type ReturnEvent = {
   id?: string
   source?: string
 }
+export type ShuffleEvent = {
+  kind: 'shuffle'
+  side: Side
+  source?: string
+  // Only a batch from a single public pile. Never retain a chosen card,
+  // either handle, or a place in the new deck order.
+  from?: 'hand' | 'discard'
+  count?: number
+}
+// Plain pile changes. A hand slot is meaningful only to its owner. Neither
+// a discard handle nor a position in a deck travels with a card into hiding.
+export type TransferEvent = {
+  kind: 'transfer'
+  side: Side
+  from: 'hand' | 'deck' | 'discard' | 'aside'
+  destination: 'hand' | 'deck' | 'discard'
+  handUid?: string
+  source?: string
+}
 // Only the source and stakes are public until both players commit.
 export type PsiBid = { id: string; uid: string; match: string; differ: string }
 // One cost. Credits stay on their sources until the last amount is chosen.
@@ -299,7 +318,8 @@ export type TraceBid = {
 }
 export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
-  | { kind: 'recover'; side: Side; source: string }
+  | { kind: 'recover'; side: Side; source?: string; handUid?: string }
+  | TransferEvent
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
@@ -311,7 +331,9 @@ export type PlayEvent =
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle'; side: Side }
+  | { kind: 'mulligan' | 'reveal'; side: Side }
+  | { kind: 'aside'; side: Side; from?: 'deck' }
+  | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
   | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }

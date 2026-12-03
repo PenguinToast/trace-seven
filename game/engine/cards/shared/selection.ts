@@ -53,7 +53,6 @@ export function* shuffleIntoRD(
     ...options, focus: source, verb: 'Shuffle', purpose: 'recycle',
   })
   for (const t of targets) g.move(t, 'deck')
-  g.shuffle('corp')
-  g.report({ kind: 'shuffle', side: 'corp' }, 'Corp shuffles R&D')
+  g.shuffle('corp', { from: zone, count: targets.length })
   return targets
 }

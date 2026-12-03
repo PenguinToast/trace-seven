@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Riffle, card transfers and release notes · December 2, 2026
+
+Played 19 recorded interactions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Spin Doctor shuffled zero, one and two cards. Harmony AR Therapy shuffled five. Sprint, Mutual Favor and Scapegoat covered cards leaving a hand, a search with and without a find, and a return followed by a shuffle. Verified the right sleeves and hand arrivals, recovery with unchanged pile sizes, end-turn discards, a top-deck placement, interruption, natural completion, rewind and reduced motion. Ordinary draws and sabotage kept their own animations. Checked simultaneous pile labels for overlap in both browsers.
+
+All 1,202 engine, ruling, UI and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips, the production build and 21 unchanged local saves passed. Opened **What’s new** on the restarted local server and checked **Follow the cards** at 1200, 390 and 320 pixels wide.
+
 ## Recall returns from play · December 2, 2026
 
 Checked both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Twelve return scenarios covered F2P, a hosted program, Reprise on rezzed and unrezzed ice, remote removal, simultaneous Botulus trash, a Project Yagi-Uda swap, returns to the stack and Rejig’s follow-up install. Checked duplicate copies, public faces turning over, hidden sleeves, hand placement, offscreen piles, interruption, completion, rewind and reduced motion. Drawing a second Conduit did not trigger Recall.

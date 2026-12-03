@@ -251,6 +251,7 @@ export const resourceCards: Record<string, Definition> = {
       function* (g, p) {
         const n = 2 * power(p)
         g.removeFromGame(p)
+        let count = 0
         for (let i = 0; i < n; i++) {
           const q = yield* g.pick(
             R,
@@ -261,9 +262,10 @@ export const resourceCards: Record<string, Definition> = {
             true,
           )
           if (!q) break
-          g.move(q, 'deck')
+          g.move(q, 'deck', R, 'shuffle')
+          count++
         }
-        g.shuffle(R)
+        g.shuffle(R, { from: 'discard', count })
       },
       1,
     ),

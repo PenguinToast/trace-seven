@@ -232,7 +232,7 @@ export const hardwareCards: Record<string, Definition> = {
         )
         if (q) {
           g.move(q, 'deck')
-          g.shuffle('runner')
+          g.shuffle('runner', { from: 'discard', count: 1 })
         }
       }),
     },

@@ -1,6 +1,7 @@
 import type { Side } from '../../types.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
+import type { PileZone } from './piles.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
 
@@ -22,7 +23,7 @@ function anchor(table: Element, side: Side, zone?: string, from?: string) {
   }
 }
 
-export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 'discard' | 'removed' | 'hand' | 'deck') {
+export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: PileZone | 'removed') {
   const target = anchor(table, side, zone)
   if (target) {
     const { x, y } = settledCenter(target.el, target.box)
@@ -43,16 +44,28 @@ export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 
 }
 
 // Keep the destination readable even when a compact seat folds its piles away.
-export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: string, half: number) {
+export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: string) {
   const badge = document.createElement('span')
   badge.className = 'playArrival'
   badge.textContent = title
-  badge.style.left = Math.max(half, Math.min(innerWidth - half, end.x)) + 'px'
   const y = !end.el ? end.y : end.el.matches('.node span') ? end.y + 24 :
     end.el.matches('.seatHand') ? end.el.closest('.pilot')!.getBoundingClientRect().bottom :
     end.y < innerHeight * .5 ? end.el.getBoundingClientRect().bottom + 14 : end.top - 14
-  badge.style.top = Math.max(17, Math.min(innerHeight - 17, y)) + 'px'
   layer.append(badge)
+  // A card can resolve into the Heap while another enters the grip.
+  // Reserve each label's resting place once, including delayed arrivals.
+  const half = badge.offsetWidth / 2 + 3
+  const x = Math.max(half, Math.min(innerWidth - half, end.x))
+  const gap = badge.offsetHeight + 5
+  let top = Math.max(gap / 2, Math.min(innerHeight - gap / 2, y))
+  const roomAbove = top >= gap * 3
+  const direction = roomAbove && (top < innerHeight / 2 || top > innerHeight - gap * 3) ? -1 : 1
+  const rows = [...layer.closest('.table')!.querySelectorAll<HTMLElement>('.playArrival')]
+    .filter(el => el !== badge && Math.abs(parseFloat(el.style.left) - x) < half + el.offsetWidth / 2)
+    .map(el => parseFloat(el.style.top)).sort((a, b) => direction * (a - b))
+  for (const row of rows) if (Math.abs(row - top) < gap) top = row + direction * gap
+  badge.style.left = x + 'px'
+  badge.style.top = top + 'px'
   return badge
 }
 

@@ -57,6 +57,10 @@ test('Harmony validates distinct titles before any move and commits an optional 
   g.apply('runner', b, { pickKeys: [b, unity] })
   assert.deepEqual(cards.map(c => c.zone), ['deck', 'discard', 'deck', 'discard'])
   assert.equal(g.project('runner').phase, 'action')
+  const [shuffle] = g.project('corp').events!.filter(e => e.kind === 'shuffle')
+  assert.deepEqual(shuffle, {
+    kind: 'shuffle', side: 'runner', source: event.id, from: 'discard', count: 2, at: shuffle.at,
+  })
 })
 
 test('Simulation Reset ends a partial trash group before asking which cards to shuffle', () => {

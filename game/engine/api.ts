@@ -35,6 +35,8 @@ export type PlayerState = {
 }
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
+export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
+export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
@@ -409,9 +411,9 @@ export interface Game {
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: string): void
   trash(p: Piece, faceup?: boolean): Flow
-  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: ReturnContext): void
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
   trashMany(cards: Piece[], actor?: TrashActor, faceup?: boolean): Flow
-  shuffle(side: Side): void
+  shuffle(side: Side, batch?: ShuffleBatch): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow

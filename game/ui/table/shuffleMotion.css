@@ -1,0 +1,20 @@
+.riffle {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+  --light: #a6e8ff;
+}
+.still .riffle { display: none; }
+.riffle > .cardback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  aspect-ratio: 5 / 7;
+  height: auto;
+  border-radius: 6%;
+  box-shadow: 0 0 0 1px currentColor, 0 5px 10px #010818b3;
+}
+.riffle > .cardback::before { border-width: 1px; }

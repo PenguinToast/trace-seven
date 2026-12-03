@@ -157,7 +157,7 @@ export const eventCards: Record<string, Definition> = {
         hint: 'Choose one copy per title. Remove Harmony AR Therapy from the game afterward.',
       })
       for (const q of targets) g.move(q, 'deck')
-      g.shuffle(R)
+      g.shuffle(R, { from: 'discard', count: targets.length })
       remove(g, p)
     },
   },

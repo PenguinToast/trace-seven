@@ -65,7 +65,7 @@ export const assetCards: Record<string, Definition> = {
       const agendas = cards.filter(t => t.card.type === 'agenda').length
       if (cards.length) g.revealCards(C, cards)
       for (const c of cards) g.move(c, 'deck')
-      g.shuffle(C)
+      g.shuffle(C, { from: 'discard', count: cards.length })
       for (let i = 0; i < agendas; i++) {
         const t = yield* g.pick(
           C,

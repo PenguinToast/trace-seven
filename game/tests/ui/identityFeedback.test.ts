@@ -77,7 +77,7 @@ test('An Archives recovery points to HQ only when accepted and never links a hid
       }
       const event = events.find(e => e.kind === 'recover')!
       const { at, offset, ...data } = event
-      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision })
+      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision, ...(seat === 'corp' && { handUid: archive.uid }) })
       assert.deepEqual(after[0].landings, [{ side: 'corp', zone: 'hand', label: 'Archives → HQ' }])
       const rows = summarizeChanges(waiting[seat]!, done[seat]!).rows
       assert.equal(rows.filter(r => r.label.includes('HQ')).length, 1)

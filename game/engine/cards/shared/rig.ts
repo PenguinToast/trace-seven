@@ -127,7 +127,8 @@ export const program = (q: Piece) => is(q, 'program')
 export const alone = (g: Game, p: Piece) => p.marks.used !== g.serial
 
 export const faced = (g: Game, q: Piece) => {
+  const from = q.zone === 'deck' ? q.zone : undefined
   g.move(q, 'other')
   q.zone = 'aside'
-  g.report({ kind: 'aside', side: q.owner }, 'Set aside ' + q.card.title)
+  g.report({ kind: 'aside', side: q.owner, from }, 'Set aside ' + q.card.title)
 }
