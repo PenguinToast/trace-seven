@@ -2,4 +2,8 @@ Work on the game in `game/`. Keep the project documentation current, run the rel
 
 After game changes, restart this checkout’s local game server on port 4310 and verify it serves the updated build. A connected Chrome tab is expected. Restart without asking, and mention when the tab needs a refresh.
 
-After the relevant checks pass, commit completed changes and push the current branch to `origin` without asking. Force-pushing or amending a commit requires an explicit request. Keep Git security hooks enabled.
+After the relevant checks pass, commit completed changes. Keep Git security hooks enabled. Force-pushing or amending a commit requires an explicit request.
+
+On macOS, run `git config --global --bool --get traceseven.manualPush` before pushing. If it returns `true`, stop after committing and leave publication to the user unless they explicitly request a push.
+
+On Windows, on Macs with the setting unset or false, and on all other systems, push the current branch to `origin` without asking.
