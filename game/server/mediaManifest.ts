@@ -6,7 +6,7 @@ export type MediaEntry = { path: string; sha256: string; size: number }
 export const printedPath = /^\/art\/objects\/([0-9a-f]{2})\/(\1[0-9a-f]{62})\.(jpg|png|webp)$/
 const namedPath = /^\/(?:[\w-]+\/)*[\w-]+\.(?:jpg|webp|png|ico|svg|mp3|ttf|txt)$/
 export const objectName = (entry: MediaEntry) => entry.sha256 + extname(entry.path)
-export const mediaPath = (entry: MediaEntry) => '/media/' + objectName(entry)
+export const mediaPath = (entry: MediaEntry) => '/static/' + objectName(entry)
 
 export function mediaEntries(json: string): MediaEntry[] {
   const manifest = JSON.parse(json)

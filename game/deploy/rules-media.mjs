@@ -11,7 +11,7 @@ export async function rulesMedia() {
     if (!bytes.length || bytes.toString('base64') !== encoded) throw Error('Malformed inline rules symbol')
     const sha = createHash('sha256').update(bytes).digest('hex')
     symbols.set('/rules-symbols/' + sha + '.svg', bytes)
-    return 'src="/media/' + sha + '.svg"'
+    return 'src="/static/' + sha + '.svg"'
   })
   if (/data:(?:image|audio|video|font)\//i.test(html)) throw Error('Unpublished embedded media in the online rules')
   return { html, symbols }

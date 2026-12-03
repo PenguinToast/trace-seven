@@ -11,7 +11,7 @@ import tempfile
 from check_public_assets import Shell
 
 GHCR = "ghcr.io/penguintoast/netrunner"
-PUBLIC = "/srv/netrunner/game/public"
+GAME = "/srv/netrunner/game"
 FILES = {"index.html": 256 * 1024, "game.js": 8 * 1024**2, "game.css": 8 * 1024**2}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
@@ -28,7 +28,7 @@ class Bundle:
 
     @property
     def key(self):
-        return f"bundles/{self.digest}/{self.name}"
+        return self.digest + "." + self.name.rsplit(".", 1)[1]
 
 
 def verify_files(files):
@@ -42,9 +42,10 @@ def verify_files(files):
     for name, references in (("game.js", shell.scripts), ("game.css", shell.styles)):
         body = files[name]
         digest = hashlib.sha256(body).hexdigest()
-        if len(references) != 1 or references[0][0] != f"/{name}?v={digest}":
+        key = digest + "." + name.rsplit(".", 1)[1]
+        if len(references) != 1 or references[0][0] != "/static/" + key:
             raise BundleError(f"Image HTML must reference {name} once with its exact SHA-256.")
-        if references[0][1] not in (None, "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode("ascii")):
+        if references[0][1] != "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode("ascii"):
             raise BundleError(f"Image HTML integrity for {name} differs from its bytes.")
         result.append(Bundle(name, digest, body))
     return result
@@ -68,6 +69,7 @@ def read_image_files(digest, directory, limits):
             files = {}
             for name, limit in limits.items():
                 path = Path(tmp) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
                 docker("cp", f"{container}:{directory}/{name}", str(path))
                 if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= limit:
                     raise BundleError(f"Invalid image file {name}.")
@@ -77,5 +79,7 @@ def read_image_files(digest, directory, limits):
         docker("rm", "-v", container)
 
 
-def read_bundles(digest):
-    return verify_files(read_image_files(digest, PUBLIC, FILES))
+def read_static_files(digest, manifest_limit):
+    limits = {"media-manifest.json": manifest_limit, **{"public/" + name: limit for name, limit in FILES.items()}}
+    files = read_image_files(digest, GAME, limits)
+    return files["media-manifest.json"], verify_files({name: files["public/" + name] for name in FILES})

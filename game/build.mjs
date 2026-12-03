@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { mediaEntries, mediaPath } from './server/mediaManifest.ts'
 import { rulesMedia } from './deploy/rules-media.mjs'
+import { browserPrintings } from './browserPrintings.ts'
 import { advanceable, assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
@@ -91,8 +92,7 @@ console.log(
 )
 const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
 await writeFile('media-manifest.json', media)
-// Printed cards already encode their full digest in their existing URL. Keep
-// those paths intact and avoid duplicating the card catalog in the browser.
+// Printed faces are rewritten in the browser's catalog at bundle time.
 const named = Object.fromEntries(entries
   .filter(entry => !entry.path.startsWith('/art/objects/') && !entry.path.startsWith('/rules-symbols/'))
   .map(entry => [entry.path, mediaPath(entry)]))
@@ -116,6 +116,7 @@ await build({
     MEDIA_URLS: JSON.stringify(named),
   },
   plugins: [
+    browserPrintings(entries),
     {
       name: 'catalog',
       setup(b) {

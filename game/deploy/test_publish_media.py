@@ -4,11 +4,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from bundle_image import BundleError
+from bundle_image import Bundle, BundleError
 from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
-from media_store import Store
-from publish_media import checkout_missing, inspect, manifest_key, register, update
+from media_store import PRIVATE, PUBLIC, PUBLIC_CACHE, Store
+from publish_media import checkout_missing, inspect, manifest_key, register, release_assets, update
 
 
 CANDIDATE = "sha256:" + "1" * 64
@@ -39,7 +40,7 @@ class Fake:
         return self.files[path]
 
     def catalog(self):
-        return {k[6:]: (len(v), fingerprint(v)) for k, v in self.files.items() if k.startswith("media/")}
+        return {k[7:]: (len(v), fingerprint(v)) for k, v in self.files.items() if k.startswith("static/")}
 
 
 class MediaTest(unittest.TestCase):
@@ -53,14 +54,21 @@ class MediaTest(unittest.TestCase):
         path = self.repo/git_path(self.voice)
         path.parent.mkdir()
         path.write_bytes(b"voice")
-        self.raw = encode([self.face, self.voice])
+        self.media_raw = encode([self.face, self.voice])
         (base/"export/objects").mkdir(parents=True)
-        (base/"export/media-manifest.json").write_bytes(self.raw)
+        (base/"export/media-manifest.json").write_bytes(self.media_raw)
         (base/"export/objects"/key(self.voice)).write_bytes(b"voice")
         (base/"export/objects"/key(self.face)).write_bytes(b"<svg/>")
         pack(base/"export", self.handoff, self.repo, {git_path(self.voice)})
-        self.assets = manifest(self.raw)
-        _, _, self.index = read_handoff(self.handoff)
+        self.bundles = [Bundle("game." + ext, hashlib.sha256(content).hexdigest(), content)
+                        for ext, content in (("js", b"game()"), ("css", b"body{}"))]
+        self.raw, self.assets, self.index, self.bundle_bytes = release_assets(
+            self.handoff, CANDIDATE, lambda *_: (self.media_raw, self.bundles))
+        self.controls = Fake()
+
+    def update(self, public, missing, run=112, attempt=2):
+        update(public, self.controls, self.raw, self.assets, self.index, missing, self.handoff, self.repo,
+               run, attempt, CANDIDATE, self.bundle_bytes)
 
     def test_manifest_does_not_allow_external_paths_or_duplicates(self):
         for bad in ("https://elsewhere/p.png", "/../private.png", "/../.git/key.png",
@@ -86,51 +94,95 @@ class MediaTest(unittest.TestCase):
     def test_seed_then_reuse_without_upload_or_body_reads(self):
         store = Fake()
         missing = inspect(store, self.assets, self.index, [])
-        self.assertEqual(len(missing), 2)
-        update(store, self.raw, self.assets, self.index, missing, self.handoff, self.repo, 112, 2, CANDIDATE)
-        self.assertEqual(store.puts[:2], [manifest_key(CANDIDATE), f"media-candidates/112-2-{CANDIDATE[7:]}.json"])
-        self.assertEqual(json.loads(store.files[store.puts[1]])["manifest_sha256"],
+        self.assertEqual(len(missing), 4)
+        self.update(store, missing)
+        self.assertEqual(self.controls.puts[:2], [manifest_key(CANDIDATE), f"static-candidates/112-2-{CANDIDATE[7:]}.json"])
+        self.assertEqual(json.loads(self.controls.files[self.controls.puts[1]])["manifest_sha256"],
                          hashlib.sha256(self.raw).hexdigest())
-        self.assertEqual(sum(k.startswith("media/") for k in store.gets), 2)
+        self.assertEqual(sum(k.startswith("static/") for k in store.gets), 4)
         store.gets.clear()
         self.assertEqual(inspect(store, self.assets, self.index, [self.raw]), [])
         self.assertEqual(store.gets, [])
         self.assertEqual(inspect(store, self.assets, self.index, []), [])
-        self.assertEqual(len(store.gets), 2)
+        self.assertEqual(len(store.gets), 4)
+        self.assertTrue(all(k.startswith("static/") for k in store.files))
+        self.assertTrue(all(not k.startswith("static/") for k in self.controls.files))
+        self.assertEqual(self.controls.files[manifest_key(CANDIDATE)], self.raw)
+        self.assertEqual([e["path"] for e in json.loads(self.raw)["assets"]],
+                         ["/game.css", "/game.js", self.face["path"], self.voice["path"]])
+        with self.assertRaisesRegex(BundleError, "handoff differs"):
+            release_assets(self.handoff, CANDIDATE, lambda *_: (self.media_raw + b" ", self.bundles))
 
     def test_restore_retired_body_and_refuse_unexpected_existing_bytes(self):
         store = Fake()
-        obj = "media/" + key(self.voice)
-        store.files["retired/" + obj] = b"voice"
+        obj = "static/" + key(self.voice)
+        self.controls.files["retired/" + obj] = b"voice"
         missing = inspect(store, self.assets, self.index, [])
-        update(store, self.raw, self.assets, self.index, missing, self.handoff, self.repo, 114, 1, CANDIDATE)
+        self.update(store, missing, 114, 1)
         self.assertEqual(store.files[obj], b"voice")
-        self.assertIn("retired/"+obj, store.files)
+        self.assertIn("retired/"+obj, self.controls.files)
         store.files[obj] = b"bad!!"
         with self.assertRaisesRegex(BundleError, "differ"):
             inspect(store, self.assets, self.index, [self.raw])
         original = list(store.puts)
         (self.repo/git_path(self.voice)).write_bytes(b"bad!!")
         with self.assertRaisesRegex(BundleError, "differ"):
-            update(store, self.raw, self.assets, self.index, [key(self.voice)], self.handoff, self.repo, 115, 1, CANDIDATE)
+            self.update(store, [key(self.voice)], 115, 1)
         self.assertEqual(store.puts, original)
 
     def test_candidate_registration_is_immutable_and_precedes_body_publication(self):
         store = Fake()
-        marker = f"media-candidates/112-1-{CANDIDATE[7:]}.json"
-        register(store, 112, 1, CANDIDATE, self.raw)
-        original = store.files.copy()
-        register(store, 112, 1, CANDIDATE, self.raw)
-        self.assertEqual(store.files, original)
-        store.files[marker] = b"{}"
+        marker = f"static-candidates/112-1-{CANDIDATE[7:]}.json"
+        register(self.controls, 112, 1, CANDIDATE, self.raw)
+        original = self.controls.files.copy()
+        register(self.controls, 112, 1, CANDIDATE, self.raw)
+        self.assertEqual(self.controls.files, original)
+        self.controls.files[marker] = b"{}"
         with self.assertRaisesRegex(BundleError, "differs"):
-            update(store, self.raw, self.assets, self.index, list(self.assets), self.handoff, self.repo, 112, 1, CANDIDATE)
-        self.assertFalse(any(k.startswith("media/") for k in store.files))
+            self.update(store, list(self.assets), 112, 1)
+        self.assertFalse(any(k.startswith("static/") for k in store.files))
+
+    def test_store_separates_control_keys_from_public_bytes_and_sets_metadata(self):
+        with patch.dict("os.environ", {"TRACE7_BUNDLES_ACCESS_KEY_ID": "a"*32,
+                        "TRACE7_BUNDLES_SECRET_ACCESS_KEY": "p"*64, "TRACE7_STATIC_ACCESS_KEY_ID": "b"*32,
+                        "TRACE7_STATIC_SECRET_ACCESS_KEY": "d"*64}):
+            delivery, controls = Store(PUBLIC), Store(PRIVATE)
+            with self.assertRaisesRegex(BundleError, "public delivery key"):
+                delivery.create(manifest_key(CANDIDATE), b"{}", "application/json")
+            with self.assertRaisesRegex(BundleError, "private release record"):
+                controls.get("static/"+self.bundles[0].key, 12)
+            body = self.bundles[0].body
+            def curl(args, input, **kw):
+                self.assertIn(b"d"*64, input)
+                self.assertNotIn(b"p"*64, input)
+                self.assertNotIn("d"*64, str(args))
+                self.assertNotIn("p"*64, str(args))
+                self.assertTrue(args[-1].endswith("/trace7-public-assets/static/" + self.bundles[0].key))
+                self.assertIn("Cache-Control: public, max-age=31536000, immutable, no-transform", args)
+                self.assertIn("If-None-Match: *", args)
+                self.assertIn("x-amz-content-sha256: " + self.bundles[0].digest, args)
+                self.assertIn("Content-Type: text/javascript; charset=utf-8", args)
+                self.assertEqual(Path(args[args.index("--upload-file")+1]).read_bytes(), body)
+                return subprocess.CompletedProcess([], 0, b"412")
+            with patch("media_store.subprocess.run", side_effect=curl):
+                delivery.create("static/"+self.bundles[0].key, body, "text/javascript; charset=utf-8")
+            for mime, caching in (("text/javascript; charset=utf-8", PUBLIC_CACHE),
+                                  ("application/octet-stream", PUBLIC_CACHE),
+                                  ("text/javascript; charset=utf-8", "no-store")):
+                def read(args, **kw):
+                    Path(args[args.index("--output")+1]).write_bytes(body)
+                    return subprocess.CompletedProcess([], 0, f"200\n{mime}\n{caching}".encode())
+                with patch("media_store.subprocess.run", side_effect=read):
+                    if mime.startswith("text/javascript") and caching == PUBLIC_CACHE:
+                        self.assertEqual(delivery.get("static/"+self.bundles[0].key, len(body)), body)
+                    else:
+                        with self.assertRaisesRegex(BundleError, "metadata"):
+                            delivery.get("static/"+self.bundles[0].key, len(body))
 
     def test_catalog_is_paginated_and_rejects_repeated_token(self):
-        k, k2 = "media/"+key(self.voice), "media/"+key(self.face)
+        k, k2 = "static/"+key(self.voice), "static/"+key(self.face)
         def listing(k, more):
-            return (f'<ListBucketResult xmlns="urn:s3"><Prefix>media/</Prefix><Contents><Key>{k}</Key>'
+            return (f'<ListBucketResult xmlns="urn:s3"><Prefix>static/</Prefix><Contents><Key>{k}</Key>'
                     f'<Size>42</Size><ETag>"xyz"</ETag></Contents><IsTruncated>{str(more).lower()}</IsTruncated>'
                     f'<NextContinuationToken>+/=</NextContinuationToken></ListBucketResult>').encode()
         store = Store.__new__(Store)
@@ -161,7 +213,7 @@ class MediaTest(unittest.TestCase):
             "commit", "-qm", "fixture")
         sha = git("rev-parse", "HEAD").decode().strip()
         git("sparse-checkout", "set", "--no-cone", "/game/deploy/")
-        plan = {"missing": [key(self.voice),key(self.face)]}
+        plan = {"missing": [key(self.voice), key(self.face), self.bundles[0].key]}
         with self.assertRaisesRegex(BundleError, "expected"):
             checkout_missing(self.repo, self.handoff, plan, "0"*40, "unused")
         checkout_missing(self.repo, self.handoff, plan, sha, "unused-offline-test")

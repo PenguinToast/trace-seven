@@ -8,7 +8,8 @@ for (const card of cards) {
   const faces = [card, ...card.faces]
   for (const [i, face] of faces.entries()) {
     const hash = hashes[card.code]?.[i]
-    if (hash) originals.set(face.art, `/art/objects/${hash.slice(0, 2)}/${hash}.webp`)
+    if (hash) originals.set(face.art, face.art.startsWith('/static/')
+      ? `/static/${hash}.webp` : `/art/objects/${hash.slice(0, 2)}/${hash}.webp`)
   }
 }
 

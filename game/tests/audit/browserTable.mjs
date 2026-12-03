@@ -1,6 +1,7 @@
 import { build, stop } from 'esbuild-wasm'
 import { readFile } from 'node:fs/promises'
 import { cards } from '../../catalog.ts'
+import { browserPrintings } from '../../browserPrintings.ts'
 import { mediaEntries, mediaPath } from '../../server/mediaManifest.ts'
 import { printedEmphasis } from '../../ui/cards/printedEmphasis.ts'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
@@ -26,6 +27,7 @@ const js = await build({
       }`
   },
   loader: {'.css': 'empty'}, bundle: true, write: false, jsx: 'automatic', format: 'iife',
+  plugins: [browserPrintings(media)],
   define: { 'process.env.NODE_ENV': '"production"', CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, prints)),
     MEDIA_URLS: JSON.stringify(named) },
 })
