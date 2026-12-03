@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'orbit-ice'
+const notesId = 'shred-sabotage'
 const notes: ReleaseNotes = {
-  title: 'Trading places',
+  title: 'Sabotage, pile by pile',
   changes: [
-    'Follow both pieces of ice as they swap servers or trade places in a stack. Counters and hosted cards travel with them.',
-    'New replays show the same swap from either seat. Unrezzed ice stays facedown for the Runner.',
+    'Watch cards fan out from HQ and R&D, split and fly to Archives. Each pile shows how many cards it lost.',
+    'Recent changes shows the split for each sabotage. As the Corp, open it to inspect the cards you lost.',
   ],
 }
 

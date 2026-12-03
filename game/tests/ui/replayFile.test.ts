@@ -7,6 +7,7 @@ import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 function recording(perspective: Tape['perspective']): Tape {
@@ -22,6 +23,31 @@ function recording(perspective: Tape['perspective']): Tape {
   }
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('Sabotage records the actual split once and keeps the trashed cards private even after replay export', async () => {
+  const g = fixture(true)
+  g.corp.hand.length = g.corp.deck.length = 0
+  const a = add(g, 'nico_campaign'), b = add(g, 'nico_campaign', 'deck'), c = add(g, 'palisade', 'deck')
+  const before = g.frame()
+  exercise(sabotage(g, 4))
+  const after = g.frame()
+  const ids = [a.id, c.id, b.id]
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], after[seat]] }))
+    const [from, to] = tape.views
+    const [event] = boardEvents(from, to)
+    assert.deepEqual(boardEvents(from, to), [{
+      kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
+    }])
+    const rows = summarizeChanges(from, to).rows.filter(r => r.side === 'corp')
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].label, 'Sabotage 3 · 1 from HQ · 2 from R&D')
+    assert.deepEqual(rows[0].faces?.map(f => f.id), seat === 'corp' ? ids : undefined)
+    assert.equal(rows[0].revealed, undefined)
+  }
+  assert.deepEqual(boardEvents(before.spectator!, after.spectator!), boardEvents(before.runner, after.runner))
+  assert.deepEqual(boardEvents(before.omni!, after.omni!), boardEvents(before.corp, after.corp))
+})
 
 test('Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D', async () => {
   const g = fixture()

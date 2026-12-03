@@ -77,12 +77,12 @@ test('Taking the actual agenda earns hardware. An overwritten copy can be recove
   const hardware = lab.rig.find(c => c.id === 'heist_hardware_switchboard')!
   assert.equal(hardware.card.type, 'hardware')
   assert.deepEqual(view(lab).systems!.runner, ['switchboard'])
-  exercise(lab.trashMany([hardware], 'corp', true))
+  exercise(lab.trashMany([hardware], 'corp', 'faceup'))
   assert.deepEqual(view(lab).systems!.runner, [])
 
   const unclaimed = deal(h)
   const objective = prize(unclaimed)
-  exercise(unclaimed.trashMany([objective], 'corp', true))
+  exercise(unclaimed.trashMany([objective], 'corp', 'faceup'))
   assert.equal(view(unclaimed).systemTarget?.status, 'archives')
   // A central breach can recover an overwritten agenda, including from Archives.
   breach(unclaimed, 'archives')
@@ -123,7 +123,7 @@ test('A Corp score gives a real trashable upgrade even if the Runner completes t
   corpUpgrade.rezzed = false
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
   corpUpgrade.rezzed = true
-  exercise(boss.trashMany([corpUpgrade], 'runner', true))
+  exercise(boss.trashMany([corpUpgrade], 'runner', 'faceup'))
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
 })
 
@@ -139,7 +139,7 @@ test('Three misses leave four distinct upgrades in play, including the one shari
   const remote = g.servers.find(s => s.id === 'remote1')!
   assert.ok(remote.root.some(c => c.card.type !== 'upgrade'))
   assert.equal(view(g).systems!.corp.length, 4)
-  exercise(g.trashMany([remote.root.find(c => c.id === 'heist_upgrade_express')!], 'runner', true))
+  exercise(g.trashMany([remote.root.find(c => c.id === 'heist_upgrade_express')!], 'runner', 'faceup'))
   assert.deepEqual(view(g).systems!.corp, ['switchboard', 'index', 'perimeter'])
 })
 
@@ -158,7 +158,7 @@ test('A contract depends on who trashes the exact upgrade. Breaching the central
     const upgrade = site.root.find(p => p.card.type === 'upgrade')!
     assert.ok(upgrade.rezzed)
     assert.equal(upgrade.card.trash, 3)
-    exercise(g.trashMany([upgrade], by, true))
+    exercise(g.trashMany([upgrade], by, 'faceup'))
     assert.equal(view(g).systemTarget?.status, by === 'runner' ? 'stolen' : 'removed')
     breach(g, 'archives')
     breach(g, 'hq')

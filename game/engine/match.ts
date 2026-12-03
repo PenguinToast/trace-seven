@@ -726,12 +726,12 @@ export class Match implements Game {
     if (this.payments.pending) yield* this.payments.settle(this)
   }
   *trash(p: Piece, faceup = false): Flow {
-    yield* this.trashMany([p], undefined, faceup)
+    yield* this.trashMany([p], undefined, faceup ? 'faceup' : undefined)
   }
-  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, faceup = false): Flow {
-    yield* this.trashBatch(cards, actor, faceup)
+  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, mode?: 'faceup' | 'sabotage'): Flow {
+    yield* this.trashBatch(cards, actor, mode)
   }
-  private *trashBatch(cards: Piece[], actor: TrashActor, faceup = false, damage = false): Flow {
+  private *trashBatch(cards: Piece[], actor: TrashActor, mode?: 'faceup' | 'sabotage' | 'damage'): Flow {
     if (!cards.length) return
     const group = ++this.trashSerial
     // Attribution belongs to this instruction only. A prohibited trash
@@ -750,6 +750,7 @@ export class Match implements Game {
     }
     if (!direct.size) return
     const affected = new Set(direct.keys())
+    const sabotaged: Piece[] | undefined = mode === 'sabotage' ? [] : undefined
     // Losing a host trashes its entire tree by game rule. A child already
     // chosen by the original instruction is trashed only once.
     for (const p of affected) for (const t of this.hosted(p)) affected.add(t)
@@ -779,7 +780,7 @@ export class Match implements Game {
         this.flags.firstFactionTrash ??= group
       if (who === 'runner' && p.owner === 'corp' && prior === 'installed')
         this.flags.firstInstalledCorpTrash ??= group
-      m.damage = +(damage && direct.has(p))
+      m.damage = +(mode === 'damage' && direct.has(p))
       m.fromHand = +(prior === 'hand')
       m.fromDeck = +(prior === 'deck')
       m.lastUsed = before.marks.used
@@ -797,8 +798,11 @@ export class Match implements Game {
           this.heist?.collected(p)
         }
       }
-      if (faceup && direct.has(p)) p.faceup = true
-      if (!before.marks.resolving) {
+      if (mode === 'faceup' && direct.has(p)) p.faceup = true
+      // Sabotage has one receipt for the Corp's losses. A simultaneous
+      // hardware trash still gets its own line and flight to the Heap.
+      if (sabotaged && p.owner === 'corp' && direct.has(p)) sabotaged.push(p)
+      else if (!before.marks.resolving) {
         const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card')
         if (m.damage) this.log(line) // Already part of the damage receipt.
         else this.transcript.trash(line, before, p)
@@ -809,7 +813,8 @@ export class Match implements Game {
       // sees any other qualifying cards removed by this instruction.
       if (active.includes(p) && d.on?.trash && d.when?.trash?.(this, before, p)) retained.push(before)
     }
-    if (damage) receipts.push({ event: 'damage' })
+    if (sabotaged) this.transcript.sabotage(sabotaged, this.resources.publicSource)
+    if (mode === 'damage') receipts.push({ event: 'damage' })
     this.check()
     if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash)) yield* this.heist.effects.collected(this)
     yield* this.triggers({ event: 'trash', batch: receipts, retained })
@@ -953,7 +958,7 @@ export class Match implements Game {
       const actor = cost ? 'runner' : this.effectSide ?? this.active
       this.flags.coreDamage = +(type === 'core')
       this.flags.damageByCorp = +(actor === 'corp')
-      yield* this.trashBatch(lost, actor, false, true)
+      yield* this.trashBatch(lost, actor, 'damage')
     }
     return lost
   }

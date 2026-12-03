@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Shred sabotage · December 2, 2026
+
+Played 30 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. All 600 checks passed. Covered every Chastushka split, short piles, five cards from R&D with Nga, a mandatory draw with Cacophony, and Time Bomb trashing itself separately. Ordinary trash effects kept their own animations.
+
+Checked custom sleeves, interruption, reduced motion, both replay perspectives, seeking, rewinding and older recordings. Verified that only the Corp and full-information spectators receive the private card details. All 1,331 engine, ruling, Heist, UI and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Orbit ice swaps · December 2, 2026
 
 Played 24 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. The 480 checks covered Tāo, Ezam, Cordyceps, consecutive Sipa swaps, hidden ice, counters and hosted cards. The cards cleared each other halfway through and landed within one pixel. Live play skipped the flight when both endpoints were offscreen. A single ice move, replacement or install never triggered Orbit.

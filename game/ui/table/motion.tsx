@@ -108,7 +108,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
     const draw = showPile ? drawBatch(events, v) : undefined
-    const trash = showPile && !draw ? events.filter(e => e.kind === 'trash').filter(e => e.zone && !e.removed) : []
+    const trash = v.winner ? [] : events.filter(e => e.kind === 'trash' || e.kind === 'sabotage')
+      .filter(e => e.kind === 'sabotage' || (showPile && !draw && e.zone && !e.removed))
     const { transfers, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], reveals: [] }
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set(draw?.cards.keys())
@@ -242,8 +243,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const movements: Animation[] = []
     const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
     if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
-    else if (draw) track(animateDraw(draw))
-    else if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
+    if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
+    if (draw) {
+      // The mandatory draw can follow sabotage in the very same update.
+      // Give the cut room to clear R&D before the new card flies out.
+      const first = events.find(e => e.kind === 'sabotage' || (e.kind === 'draw' && e.side === 'corp'))
+      track(animateDraw(draw, draw.side === 'corp' && first?.kind === 'sabotage' ? 455 : 0))
+    }
     // A returning piece of ice can trash its hosted cards in the same step.
     if (transfers.length || reveals.length)
       track(animateZoneMoves(transfers, reveals, p, v, positions.current, cardArt))
@@ -252,7 +258,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
       for (const award of awards) if (award.uid) remaining.add(award.uid)
-      for (const event of trash) if (event.uid) remaining.add(event.uid)
+      for (const event of trash) if (event.kind === 'trash' && event.uid) remaining.add(event.uid)
       for (const event of transfers) if (event.uid) remaining.add(event.uid)
       for (const event of events) {
         if ((event.kind === 'remove' || (event.kind === 'trash' && event.removed)) && event.uid)

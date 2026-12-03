@@ -58,12 +58,24 @@
   box-shadow: 0 0 9px #ff8a5285, inset 0 0 12px #ff8a5257;
   border-radius: 50%;
 }
-.trashOrigin, .trashArrival {
+.trashCut { z-index: 1; }
+.trashOrigin, .trashArrival, .trashLoss {
   translate: -50% -50%;
   white-space: nowrap;
   border-radius: 6px;
   font: 16px/1.16 cond;
 }
+.trashLoss {
+  z-index: 2;
+  color: var(--ember);
+  min-width: 53px;
+  text-align: center;
+  padding: 3px 7px;
+  background: #091622fa;
+  border: 1px solid color-mix(in srgb, currentColor 52%, transparent);
+  box-shadow: 0 2px 8px #010615c9;
+}
+.trashLoss[data-from=rd] { color: #91d5ff; }
 .trashOrigin {
   padding: 3px 8px 4px;
   font-size: 14px;

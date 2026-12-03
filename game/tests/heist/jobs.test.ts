@@ -114,7 +114,7 @@ test('Vault remembers breached remotes through steals, repeats and the last serv
   assert.ok(remotes.every(s => s.ice.every(c => !c.id)))
   assert.ok(remotes.slice(1).every(s => s.root.length === 1 && !s.root[0].id))
   const hidden = g.servers.find(s => s.id !== 'remote1' && s.root[0]?.card.type === 'agenda')!
-  exercise(g.trashMany([...hidden.ice], 'corp', true), pass)
+  exercise(g.trashMany([...hidden.ice], 'corp', 'faceup'), pass)
   breach(g, 'remote1')
   assert.equal(view(g).systemTarget?.status, 'stolen')
   assert.deepEqual(view(g).targets, ['remote2', 'remote3'])

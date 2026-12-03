@@ -317,7 +317,7 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
   const trash = [...hand, ...g.corp.deck.slice(0, n - hand.length)]
   // Time Bomb trashes itself and sabotages as a single instruction.
   if (detonating) trash.unshift(detonating)
-  yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C)
+  yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C, 'sabotage')
 }
 
 export function* search(g: Game, side: Side, matches: (p: Piece) => boolean, copy?: PickCopy) {

@@ -172,7 +172,7 @@ export function SeatChanges({ side, hint, changes, open }: {
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
   const faceArt = useFaceArt()
-  const faces = row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.drawn
+  const faces = row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.faces
   const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{row.side}</small>

@@ -23,7 +23,7 @@ export type ChangeRow = {
   prevention?: boolean
   psi?: BoardChange['psi']
   blockedSteal?: string
-  drawn?: Face[]
+  faces?: Face[]
   revealed?: readonly string[]
   advanceSource?: string
   destination?: BoardChange['destination']
@@ -139,7 +139,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawn, revealed, advanceFrom, destination } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, faces, revealed, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -148,7 +148,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       if (destination) paid.destination = destination
       continue
     }
-    const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, drawn }
+    const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, faces }
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination
@@ -209,7 +209,7 @@ export function compactDeltas(deltas: ResourceChange[]) {
 }
 
 export function describeChange(row: ChangeRow) {
-  const names = row.revealed?.map(id => cards[id].title) ?? row.drawn?.map(f => f.title ?? cards[f.id!].title) ?? []
+  const names = row.revealed?.map(id => cards[id].title) ?? row.faces?.map(f => f.title ?? cards[f.id!].title) ?? []
   const parts = [text(row.label), ...names, ...row.deltas.map(d => signedResource(d))]
   if (row.destination) parts.push(destinationName(row))
   return parts.join(' · ')

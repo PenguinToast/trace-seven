@@ -49,12 +49,12 @@ function deal(src: Point, via: Point, dst: Point, size: number, angle: number) {
   return { frames, path: `M${src.x} ${src.y} Q${cx} ${cy} ${dst.x} ${dst.y}` }
 }
 
-export function animateDraw(draw: Draw) {
+export function animateDraw(draw: Draw, delay = 0) {
   const table = document.querySelector<HTMLElement>('.table')!
-  return afterBoardScroll(table, () => fly(table, draw))
+  return afterBoardScroll(table, () => fly(table, draw, delay))
 }
 
-function fly(table: HTMLElement, draw: Draw) {
+function fly(table: HTMLElement, draw: Draw, wait: number) {
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const seat = table.querySelector('.pilot.' + draw.side)!
   const central = (name: string) => draw.side === 'corp'
@@ -90,7 +90,7 @@ function fly(table: HTMLElement, draw: Draw) {
 
   const moves: Animation[] = []
   function fx(el: Element, frames: Keyframe[], ms: number, delay = 0) {
-    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'backwards' }))
+    moves.push(el.animate(frames, { duration: duration(ms), delay: duration(wait + delay), fill: 'backwards' }))
   }
   const land = preview ? 675 : 485
   const time = spread ? land + 180 : 328
@@ -147,11 +147,11 @@ function fly(table: HTMLElement, draw: Draw) {
       const via = own && !box ? stage : { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2 - bend }
       via.y = Math.max(width * .8, via.y)
       const { path, frames } = deal(src, via, dst, size, angle)
-      if (deck) trace(svg, moves, path, 0, time)
+      if (deck) trace(svg, moves, path, wait, time)
       fx(piece, frames, time)
       return
     }
-    if (deck) trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, 0, 268)
+    if (deck) trace(svg, moves, `M${src.x} ${src.y} L${stage.x} ${stage.y}`, wait, 268)
     const peak = place(stage, 1)
     fx(piece, [
       { transform: place(src, .2, -14), opacity: 0, easing: 'ease-out' },

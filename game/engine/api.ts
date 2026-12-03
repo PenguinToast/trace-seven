@@ -413,7 +413,7 @@ export interface Game {
   removeFromGame(p: Piece, text?: string): void
   trash(p: Piece, faceup?: boolean): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
-  trashMany(cards: Piece[], actor?: TrashActor, faceup?: boolean): Flow
+  trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage'): Flow
   shuffle(side: Side, batch?: ShuffleBatch): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow

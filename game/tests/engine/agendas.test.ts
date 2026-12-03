@@ -200,7 +200,7 @@ test('NRDB 1333 1334 · Perfect Recall survives its source but cannot stop a bli
   resolve(registry[upgrade.id].abilities!(g, upgrade, 'corp', 'initiation')[0].exec!(), (d) =>
     d.options.findIndex((o) => o.id === target.id),
   )
-  resolve(g.trashMany([upgrade], 'runner', true))
+  resolve(g.trashMany([upgrade], 'runner', 'faceup'))
   const visible = make(g, 'palisade')
   resolve(g.install(visible, 'hq', Infinity))
   resolve(g.rez(visible, Infinity))

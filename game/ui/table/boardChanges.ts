@@ -31,7 +31,7 @@ export type BoardChange = {
   psi?: Extract<BoardEvent, { kind: 'psi' }>
   blockedSteal?: string
   award?: Award
-  drawn?: Face[]
+  faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
   purge?: VirusRemoval[]
@@ -277,7 +277,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       case 'draw':
         toHand[event.side] += event.count
         changes.push({
-          side: event.side, target: 'hand', drawn: drawnCards(event, current),
+          side: event.side, target: 'hand', faces: drawnCards(event, current),
           label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards') + (event.source ? ' · ' + cards[event.source].title : ''),
         })
         pulse('deck')
@@ -320,6 +320,14 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           changes.push({ side: event.side, target: 'other', label: 'Installs ' + cards[event.id].title, played: event.id })
         break
       case 'discard': pulse('discard', 'Discards ' + event.count); break
+      case 'sabotage': {
+        const { side, hq, rd, ids } = event
+        const split = [hq && hq + ' HQ', rd && rd + ' R&D'].filter(Boolean).join(', ')
+        const compactLabel = 'Sabotage ' + split
+        changes.push({ side, target: 'discard', label: eventCaption(current, event) ?? compactLabel, compactLabel,
+          faces: ids?.map((id, i) => ({ id, uid: 'sabotage-' + i })) })
+        break
+      }
       case 'trash': {
         const label = event.id ? 'Trashed ' + cards[event.id].title : eventCaption(current, event)
         pulse(event.removed ? 'removed' : 'discard', event.removed ? label + ' · Removed from game' : label)

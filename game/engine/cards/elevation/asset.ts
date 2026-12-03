@@ -120,7 +120,7 @@ export const assetCards: Record<string, Definition> = {
       })
       return function* () {
         g.revealCards(C, chosen)
-        yield* g.trashMany(chosen, C, true)
+        yield* g.trashMany(chosen, C, 'faceup')
       }
     },
     // A facedown card may be a transaction. Don't expose it through timing.
