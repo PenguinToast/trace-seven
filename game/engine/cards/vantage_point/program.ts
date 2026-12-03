@@ -65,12 +65,12 @@ export const programCards: Record<string, Definition> = {
           'runner',
           'Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?',
           [
-            { value: 'archives', label: 'Stay on Archives' },
+            { value: 'archives', mode: 'stay', label: 'Stay on Archives' },
             { value: 'hq', label: 'HQ' },
             { value: 'rd', label: 'R&D' },
           ],
           p,
-          'mode',
+          'targetServer',
         )
         if (i) {
           yield* pay(g, p, 1, true)

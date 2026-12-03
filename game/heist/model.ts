@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import { availableRunners, creditRaids, mastery, runnerIds, validRaidWins, type RunnerKey, type RaidWins } from './roster.ts'
 import { corps, divisions, divisionFor, type Division, type CorpKey, type IceClass, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
@@ -228,9 +229,9 @@ export function nextHeist(h: Heist, reward?: string, focus = h.focus, destinatio
     loot: reward ? [...h.loot, reward] : h.loot,
   })
 }
-export function ended(m: Pick<Brief, 'heist' | 'winner' | 'reason'>) {
+export function ended(m: Pick<Brief, 'heist' | 'winner' | 'winCondition' | 'reason'>) {
   return !!m.heist && !!m.winner &&
-    (m.heist.job === 'hq' || m.reason === 'Flatline' || m.reason === 'Concession')
+    (m.heist.job === 'hq' || winCondition(m) === 'flatline' || winCondition(m) === 'concession')
 }
 
 export function isPerfect(m: Pick<Brief, 'heist' | 'winner'>) {
@@ -283,7 +284,7 @@ export function maxSecurity(c: Collection): Security {
 export function souvenirs(c: Collection, h: Heist) {
   return h.loot.map(id => currentSignature(h, id)).filter(id => !c.unlocked.includes(id))
 }
-export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason' | 'heistAbandoned'>, card?: string): Collection {
+export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'winCondition' | 'reason' | 'heistAbandoned'>, card?: string): Collection {
   const h = m.heist
   if (!h || m.heistAbandoned || !ended(m) || h.attempt <= c.attempts) return c
   const options = souvenirs(c, h)

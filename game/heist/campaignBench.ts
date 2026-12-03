@@ -115,10 +115,10 @@ function openings(prefix: string, count: number, start: number) {
     for (const [route, map] of [['intro', intro], ['later', h]] as const) {
       const [a, b, c] = paths(map)[0]
       const first = play(prepare({ ...map, first: a.job, job: a.job }), seed)
-      const second = first.reason !== 'Flatline' ? play(prepare(next(first, b.job)), seed) : undefined
-      const third = second && second.reason !== 'Flatline' ? play(prepare(next(second, c.job)), seed) : undefined
-      const finale = third && third.reason !== 'Flatline' ? play(equip(next(third), true, false), seed) : undefined
-      console.log([i, route, map.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
+      const second = first.winCondition !== 'flatline' ? play(prepare(next(first, b.job)), seed) : undefined
+      const third = second && second.winCondition !== 'flatline' ? play(prepare(next(second, c.job)), seed) : undefined
+      const finale = third && third.winCondition !== 'flatline' ? play(equip(next(third), true, false), seed) : undefined
+      console.log([i, route, map.runner, h.corp, a.job, won(first), bonus(first), Number(first.winCondition === 'flatline'),
         first.turns, first.firstRun, won(second), bonus(second), second?.turns, won(third), bonus(third), third?.turns, Number(!!finale), won(finale)].join(','))
     }
   }
@@ -136,7 +136,7 @@ function jobs(prefix: string, count: number, start: number) {
     for (;;) {
       const site = raid(h), systems = control(h)
       const end = play(site ? prepare(h) : equip(h, true, false), seed)
-      const win = end.winner === 'runner', flat = end.reason === 'Flatline'
+      const win = end.winner === 'runner', flat = end.winCondition === 'flatline'
       const pickup = win ? site?.loot : undefined
       console.log([i, h.security, h.runner, h.corp, h.signature, h.stage, site?.audit ? 'audit' : h.job, site?.system,
         end.firstRun, end.actions, end.turns, +win, +flat, pickup, Number(win && !!end.heist.bonus),
@@ -188,18 +188,18 @@ function run(prefix: string, count: number, start: number, levels = false) {
           turns += end.turns
           branchable += Number(end.forkable)
           targetFirst += Number(end.targetFirst)
-          if (end.reason === 'Flatline') break
+          if (end.winCondition === 'flatline') break
           h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
         }
         const ready = h.job === 'hq' ? equip(h, !!s.adapt, !!s.blind) : undefined
         if (ready && s.personal) ready.sideboard = presets(h).faction
         const end = ready && game(ready, undefined, s.medium ? 1 : 2)
         const win = Number(end?.winner === 'runner')
-        const flat = !end || end.reason === 'Flatline' ? h.stage : 0
+        const flat = !end || end.winCondition === 'flatline' ? h.stage : 0
         const hqTurns = end?.turns ?? 0
         console.log([i, h.runner, h.corp, h.signature, enemy.plan, enemy.ice, security, name,
           a.job, b.job, c.job, skipped.system, h.caches, h.loot.length, Number(!!h.dossier?.plan) + 2 * Number(!!h.dossier?.ice),
-          branchable, targetFirst, win, flat, Number(end?.reason === 'R&D exhausted'),
+          branchable, targetFirst, win, flat, Number(end?.winCondition === 'exhaustion'),
           Number(win && security >= 3 && h.caches === raidCount(h)), turns + hqTurns, hqTurns].join(','))
       }
     }
@@ -250,7 +250,7 @@ function careers(prefix: string, count: number, start: number) {
           const risk = policy === 'collector' && need ? 'job'
             : chase && security >= 3 && h.caches === h.stage - 1 ? 'target' : undefined
           end = trial(prepare(h), risk)
-          if (end.reason === 'Flatline') break
+          if (end.winCondition === 'flatline') break
           turns += end.turns
           const take = end.winner === 'runner' ? site.loot : undefined
           // Divert only if the planned jobs offer no new card and there is
@@ -315,18 +315,18 @@ function lengths(prefix: string, count: number, start: number) {
             const alt = play(prepare({ ...h, job: skipped.job }), seed)
             const loot = alt.winner === 'runner' ? skipped.loot : undefined
             const next = nextHeist(alt.heist, loot)
-            otherWin = Number(alt.reason !== 'Flatline' && play(equip(next, true, false), seed).winner === 'runner')
+            otherWin = Number(alt.winCondition !== 'flatline' && play(equip(next, true, false), seed).winner === 'runner')
           }
           const end = play(prepare(h), seed)
           turns += end.turns
           actions += end.actions
           if (h.stage === 3) third = end.actions
-          if (end.reason === 'Flatline') break
+          if (end.winCondition === 'flatline') break
           h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
         }
         const final = h.job === 'hq' ? play(equip(h, true, false), seed) : undefined
         console.log([i, cohort, h.runner, h.corp, raids, a.job, b.job, jobs[2]?.job, skipped.job, Number(!!final),
-          Number(final?.winner === 'runner'), !final || final.reason === 'Flatline' ? h.stage : 0, h.caches, h.loot.length,
+          Number(final?.winner === 'runner'), !final || final.winCondition === 'flatline' ? h.stage : 0, h.caches, h.loot.length,
           turns + (final?.turns ?? 0), final?.turns ?? 0, actions + (final?.actions ?? 0), final?.actions ?? 0, third, otherWin].join(','))
       }
     }

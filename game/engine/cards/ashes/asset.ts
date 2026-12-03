@@ -1,4 +1,5 @@
 import { drawWarning, modes } from '../shared/events.ts'
+import { click } from '../shared/gateway.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import {
   C,
@@ -20,9 +21,8 @@ import {
 
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
-    abilities: ability(
+    abilities: click(
       'Draw 2',
-      1,
       function* (g) {
         yield* g.draw(C, 2)
       },
@@ -33,7 +33,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   nanoetching_matrix: {
-    abilities: ability('Gain 2 credits', 1, gain(2), once),
+    abilities: click('Gain 2 credits', gain(2), once),
     trash: runnerTrash(function* (g, p) {
       if (yield* g.yes(C, 'Gain 2 credits?', p)) g.gain(C, 2)
     }),
@@ -101,9 +101,8 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   vaporframe_fabricator: {
-    abilities: ability(
+    abilities: click(
       'Install from HQ ignoring costs',
-      1,
       function* (g, p) {
         yield* install(g, p, Infinity, false, false)
       },

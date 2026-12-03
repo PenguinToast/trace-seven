@@ -3,6 +3,7 @@ import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
 import { duringRun, orderAs, type Definition, type Effect, type Game, type OrderHint, type Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
+import { click as clickAction } from './click.ts'
 
 const gainOrder = (g: Game, p: Piece) =>
   p.card.type === 'agenda' || p.card.type === 'operation' ? agendaGainOrder(g) : 'fixed'
@@ -46,23 +47,9 @@ export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.count
 
 export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
 
-export const click =
-  (label: string, exec: Effect, allowed = (g: Game, p: Piece) => true): Definition['abilities'] =>
-  (g, p, side, phase) =>
-    phase === 'action' && side === p.owner && g[side].clicks > 0 && allowed(g, p)
-      ? [
-          {
-            kind: 'ability',
-            label,
-            ...(exec.runTargets && { runTargets: exec.runTargets(g, 1) }),
-            exec: function* () {
-              g[side].clicks--
-              p.marks.used = g.serial
-              yield* exec(g, p)
-            },
-          },
-        ]
-      : []
+export const click = (
+  label: string, fx: Effect, allowed?: (g: Game, p: Piece) => boolean, cost?: { additionalCost: true },
+) => clickAction(label, fx, allowed, { markUsed: true, ...cost })
 
 export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {

@@ -35,7 +35,7 @@ function fitFlash(flash: HTMLElement) {
   }
 }
 
-function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: boolean) {
+function reveal(table: Element, viewer: Side, play: Play, from: DOMRect | undefined, compact: boolean) {
   const tile = document.createElement('div')
   tile.className = 'flash'
   tile.dataset.playId = play.id
@@ -64,7 +64,7 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
   const moves: Animation[] = []
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
-  const opponent = !table.classList.contains(play.side)
+  const opponent = viewer !== play.side
   const hidden = opponent && (play.zone === 'hand' || play.zone === 'deck')
   const dx = from ? midX(from) - tile.offsetLeft : 0
   const dy = from ? midY(from) - tile.offsetTop : 38
@@ -175,8 +175,8 @@ export class PlayMotion {
     if (!play && !resolutions.length && !removed.length) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
     if (play) {
-      const from = hand ?? departureBox(table, play, positions, arena) ?? identityBox(table, play.side)
-      this.face = reveal(table, play, from, busy || !!removed.length)
+      const from = hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
+      this.face = reveal(table, after.side, play, from, busy || !!removed.length)
     }
     for (const event of resolutions) {
       const face = this.face
@@ -196,7 +196,7 @@ export class PlayMotion {
       const batch = removed.filter(e => e.side === side)
       if (!batch.length) continue
       const origins = batch.map(e => ({
-        box: departureBox(table, e.kind === 'forfeit' ? { ...e, zone: 'score' } : e, positions, arena),
+        box: departureBox(table, before.side, e.kind === 'forfeit' ? { ...e, zone: 'score' } : e, positions, arena),
         face: { id: e.id, uid: e.uid ?? '' },
       }))
       this.stops.push(landCards(table, side, 'removed', origins))

@@ -1,4 +1,5 @@
 import type { Card } from '../catalog.ts'
+import type { WinCondition } from '../outcomes.ts'
 import type { Side, Action, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
@@ -127,6 +128,7 @@ export function abilityMode(mode: string, offer: NonNullable<Definition['abiliti
       // Only the static mode is visible. A nested choice may contain
       // private information and stays in the server-only identity.
       abilityMode: mode,
+      singleClick: undefined,
       [choiceValue]: a[choiceValue] === undefined ? mode : mode + '/' + a[choiceValue],
     }))
 }
@@ -136,7 +138,13 @@ export type SmartContext = {
   option: Option
   window: Stop
 }
-export type Question = string | { prompt: string; yes: string; no: string }
+export type Question = string | {
+  prompt: string
+  yes?: string
+  no?: string
+  /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
+  repeatDuringBreak?: string
+}
 export type PickDetails = {
   // Share one group only across an uninterrupted selection of cards.
   group?: View['pickGroup']
@@ -346,7 +354,7 @@ export interface Game {
   printedLeft(ice: Piece, source: Piece): number
   removeTags(n: number, source?: Piece, purpose?: string): Flow
   badPublicity(n: number): Flow
-  finish(side: Side, reason: string): never
+  finish(side: Side, condition: WinCondition, detail?: string): never
   memory(): number
   maxMemory(): number
   handSize(side: Side): number

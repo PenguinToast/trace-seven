@@ -38,7 +38,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
     undo: false,
     brief: {
       id: m.id, title: m.title, at: m.at, revision: m.revision, branch: m.branch,
-      side: view.side, winner: view.winner, reason: view.reason,
+      side: view.side, winner: view.winner, winCondition: view.winCondition, reason: view.reason,
       shared: false, share: false, rematch: false,
     },
   }

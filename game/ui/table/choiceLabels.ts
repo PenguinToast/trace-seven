@@ -28,10 +28,17 @@ export function resolvingCard(v: View) {
   return resolving.length === 1 && resolving[0].id ? resolving[0] : undefined
 }
 
+// A mixed choice may also offer revealing a card already in Archives.
+export function isTrashPick(v: View, a: Action) {
+  return a.pickPurpose === 'replace' || (a.pickPurpose === 'trash' &&
+    !v.corp.discard.some(f => f.uid === a.card) && !v.runner.discard.some(f => f.uid === a.card))
+}
+
 // Some purposes cover several outcomes (e.g. recovery to hand or deck).
 // Leave those to the effect prompt instead of guessing from a card name.
 export function pickVerb(v: View, a: Action) {
   if (a.pickVerb) return a.pickVerb + (a.pickGain != null ? ' +' + a.pickGain + '₡' : '')
+  if (isTrashPick(v, a)) return 'Trash'
   switch (a.pickPurpose) {
     case 'access': return 'Access'
     case 'playOperation': return 'Play'
@@ -41,11 +48,6 @@ export function pickVerb(v: View, a: Action) {
     case 'host': return 'Host'
     case 'advance': return 'Place here'
     case 'derez': return 'Derez'
-    case 'replace': return 'Trash'
-    case 'trash':
-      // A mixed choice may also offer revealing a card already in Archives.
-      if (!v.corp.discard.some(f => f.uid === a.card) && !v.runner.discard.some(f => f.uid === a.card))
-        return 'Trash'
   }
 }
 
@@ -95,7 +97,7 @@ export function fundingName(v: View, uid: string, places = cardLocations(v)) {
   if (!name || !spot.onBoard) return name
   if (spot.copy) return name + ' #' + spot.copy
   const copies = [...places.values()].filter(other => other.onBoard && other.face.id === spot.face.id &&
-    other.zone !== 'HQ' && other.zone !== 'Grip')
+    !v[v.side].hand.includes(other.face))
   if (copies.length < 2 || !copies.includes(spot)) return name
   return copies.some(other => other !== spot && other.zone === spot.zone)
     ? name + ' #' + (copies.indexOf(spot) + 1) : name + ' · ' + spot.zone

@@ -116,6 +116,7 @@ export const identityCards: Record<string, Definition> = {
           'Keep remote ' + (i + 1) + ' of 2',
           remotes.map((s) => ({ value: s.id, label: s.label })),
           p,
+          'targetServer',
         )
         remotes.splice(keep, 1)
       }

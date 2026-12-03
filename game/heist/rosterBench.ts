@@ -16,7 +16,7 @@ function attempt(h: Heist, seed: string, collection?: Collection) {
     const ready = current.job === 'hq' ? equip(current, true, false) : prepare(current)
     const end = play(ready, seed)
     installed += +end.firstInstalled
-    if (current.job === 'hq' || end.reason === 'Flatline') return { ...end, installed }
+    if (current.job === 'hq' || end.winCondition === 'flatline') return { ...end, installed }
     current = nextHeist(end.heist, end.winner === 'runner' ? raid(current)!.loot : undefined, undefined, jobs[current.stage]?.job)
   }
 }

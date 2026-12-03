@@ -59,7 +59,7 @@ function finale(h: Heist, seed: string, arm: Arm, id: System, refit?: 'standard'
     if (g.flags['system:' + id]) procs.add(g.turn)
   }
   console.log([seed, ready.security, ready.runner, ready.corp, ready.dossier!.plan, ready.dossier!.ice,
-    arm, arm === 'cash' ? '-' : id, Number(g.winner === 'runner'), Number(g.reason === 'Flatline'), g.turn,
+    arm, arm === 'cash' ? '-' : id, Number(g.winner === 'runner'), Number(g.winCondition === 'flatline'), g.turn,
     g.runner.points, g.corp.points, procs.size, Number(offered), Number(trashed), ...(refit ? [refit] : [])].join(','))
 }
 
@@ -81,12 +81,12 @@ function route(h: Heist, seed: string, i: number, fresh: boolean, medium: boolea
   const advance = (g: Played) => nextHeist(g.heist, g.winner === 'runner' ? raid(g.heist)!.loot : undefined,
     undefined, fresh && g.heist.stage === 1 ? (Math.floor(i / 12) % 2 ? 'evidence' : 'lab') : undefined)
   const a = raid(h)!, one = run(h)
-  const second = one.reason === 'Flatline' ? undefined : advance(one)
+  const second = one.winCondition === 'flatline' ? undefined : advance(one)
   const b = second && raid(second)
   const two = second && run(second)
-  const last = two && two.reason !== 'Flatline' ? run(advance(two)) : undefined
+  const last = two && two.winCondition !== 'flatline' ? run(advance(two)) : undefined
   console.log([seed, h.security, h.runner, h.corp, a.job, a.system, result(one), one.firstRun, b?.job, b?.system,
-    result(two), two?.firstRun, !two ? 1 : !last ? 2 : last.reason === 'Flatline' ? 3 : 0,
+    result(two), two?.firstRun, !two ? 1 : !last ? 2 : last.winCondition === 'flatline' ? 3 : 0,
     Number(last?.winner === 'runner'), one.turns, two?.turns, last?.turns, a.contract].join(','))
 }
 

@@ -497,6 +497,11 @@ for (const manual of [true, false])
       finish(m.rez(place(m, 'shackleton_grid', 'rd'), Infinity))
       finish(m.rez(place(m, 'pharos', 'rd'), Infinity))
       place(m, 'cleaver')
+      // The display can show the changing balance without affecting the Smart stop.
+      const ask = m.yes.bind(m)
+      m.yes = (side, q, focus, purpose) => ask(side, typeof q === 'string' ? q : {
+        ...q, prompt: q.prompt + ' Remaining run credits: ' + m.run?.credits,
+      }, focus, purpose)
       if (manual) m.apply('corp', 'stop/encounter-ice/able')
       const run = m.makeRun('rd', undefined, { credits: 4 })
       let n = run.next()
@@ -515,7 +520,7 @@ for (const manual of [true, false])
         assert.ok(!n.done && n.value.side === 'corp')
         assert.match(n.value.prompt!, /meat damage/)
         assert.equal(m.run!.credits, remaining)
-        n = run.next(n.value.options.findIndex((o) => o.label === 'No'))
+        n = run.next(n.value.options.findIndex((o) => o.answer === false))
       }
       assert.equal(m.runner.credits, 0)
       assert.equal(m.run!.flags.broken, 3)

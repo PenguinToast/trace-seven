@@ -106,6 +106,7 @@ export const agendaCards: Record<string, Definition> = {
           { value: 'decline', label: 'Skip search' },
         ],
         p,
+        'targetServer',
       )
       if (n === 3) return
       const t = yield* g.pick(

@@ -1,4 +1,4 @@
-import type { RunOutcome } from '../../types.ts'
+import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { animateHalo } from './iceRez.ts'
@@ -52,10 +52,10 @@ function shatter(light: Light, x: number, y: number, ice?: DOMRect) {
   }
 }
 
-function illustrate(light: Light, table: Element, result: RunOutcome) {
+function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Side) {
   const site = table.querySelector<HTMLElement>('.site[data-site="' + CSS.escape(result.server) + '"]')
   if (!site?.offsetParent || result.kind === 'stop') return
-  const fromTop = table.classList.contains('corp')
+  const fromTop = viewer === 'corp'
   const roots = site.querySelector('.roots')!
   const { stops, end, count } = runRoute(site.querySelector('.icebank')!, roots, fromTop)
   const frame = serverFrame(site)
@@ -89,14 +89,14 @@ function illustrate(light: Light, table: Element, result: RunOutcome) {
   }
 }
 
-export function animateRunOutcome(result: RunOutcome, caption: string) {
+export function animateRunOutcome(result: RunOutcome, caption: string, viewer: Side) {
   const divider = document.querySelector<HTMLElement>('.table .divider')
   if (!divider) return
   return afterBoardScroll(divider, () => {
     const light = runLight('runOutcome')
     light.svg.dataset.outcome = result.kind
     light.svg.style.color = colors[result.kind]
-    illustrate(light, divider.closest('.table')!, result)
+    illustrate(light, divider.closest('.table')!, result, viewer)
     const label = document.createElement('small')
     label.className = 'outcomeCaption'
     label.textContent = caption

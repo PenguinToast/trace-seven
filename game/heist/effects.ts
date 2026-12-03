@@ -1,3 +1,4 @@
+import { central } from '../engine/state.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
@@ -20,7 +21,7 @@ function payout(g: Game, key: System) {
   if (key === 'switchboard') return Number(!g.flags['breach:hq'])
   if (key === 'index') return Number(!g.flags['breach:rd'])
   if (key === 'slipstream') return g.flags.success ? 0 : slipstreamPayout
-  if (key === 'salvage') return g.servers.filter(s => s.id.startsWith('remote') && s.root.length).length
+  if (key === 'salvage') return g.servers.filter(s => !central(s.id) && s.root.length).length
 }
 
 export class Effects {
@@ -66,7 +67,7 @@ export class Effects {
       if (target?.card.type === 'ice') {
         const has = (type: string) => Number(target.card.subtypes.includes(type))
         const shift = this.grid ? gridStrength * (has(this.grid.boosted) - has(this.grid.cut)) : 0
-        return shift + Number(corp.includes('voltage')) + (corp.includes('perimeter') && target.server?.startsWith('remote') ? 2 : 0)
+        return shift + Number(corp.includes('voltage')) + (corp.includes('perimeter') && target.server && !central(target.server) ? 2 : 0)
       }
     }
     if (key === 'trashCost' && this.trashDiscount) return -salvageDiscount
@@ -85,7 +86,7 @@ export class Effects {
     if (r.source?.card.type === 'event' && r.source.card.subtypes.includes('run') &&
         this.trigger(g, 'slipstream', `Runner gains ${slipstreamCredits} credits`))
       g.gain('runner', slipstreamCredits, systems.slipstream.name)
-    if (!r.server.startsWith('remote')) return
+    if (central(r.server)) return
     const credits = perimeterCredits(r.position)
     if (!credits || !this.trigger(g, 'perimeter', credits + (credits === 1 ? ' credit' : ' credits') + ' for this run')) return
     r.credits += credits

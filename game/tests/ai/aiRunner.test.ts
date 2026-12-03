@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
-import { fixture, put, rez, add, play, next } from '../rulings/rigCases.ts'
+import { fixture, put, rez, add, play, next, run, use } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { library } from '../../lists.ts'
@@ -36,6 +36,23 @@ function withSystems(g: Match, ...keys: System[]) {
   const sites = keys.map((system, i) => ({ ...h.sites![i], system, result: 'stolen' as const }))
   Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites }) })
 }
+
+test('Wake Implant spends three counters to access more cards even when the menu lists the largest spend first', () => {
+  const g = fixture()
+  withSystems(g)
+  add(g, 'sure_gamble')
+  const wake = put(g, 'wake_implant_v2a_jrj')
+  wake.counters.power = 3
+  const breach = run(g, undefined, 'rd')
+  breach.flags['breaching:rd'] = 1
+  const decide = policy(g, 'spar-criminal')
+  play(g.emit('breach'), d => {
+    const options = [...d.options].reverse()
+    return d.options.indexOf(options[decide({ ...d, options })])
+  })
+  assert.equal(wake.counters.power, 0)
+  assert.equal(breach.extra, 3)
+})
 
 test('Stolen access picks the first breach, then Express changes the target even without bot memory', () => {
   for (const central of ['hq', 'rd']) {
@@ -411,6 +428,17 @@ test('Self-modifying Code searches the stack for the type of ice actually encoun
   assert.equal(code.zone, 'discard')
   assert.equal(gauss.zone, 'installed')
   assert.ok(g.runner.scored.includes(q))
+})
+
+test('Baker stays on a known Archives agenda without spending the stealth credit to redirect', () => {
+  const g = fixture()
+  const baker = put(g, 'baker')
+  const mantle = put(g, 'mantle')
+  const agenda = add(g, 'offworld_office', 'discard')
+  agenda.faceup = true
+  use(g, baker, 'action', policy(g, 'sidechannel'))
+  assert.ok(g.runner.scored.includes(agenda))
+  assert.equal(mantle.counters.credit, 1)
 })
 
 test('Mercury redirects through Archives with stealth when the inner servers are locked', () => {

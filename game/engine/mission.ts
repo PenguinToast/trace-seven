@@ -1,9 +1,7 @@
 import type { MissionId, MissionSetup, MissionView, Side } from '../types.ts'
 import type { Game, Piece, Site } from './api.ts'
 import { goal } from '../story/setup.ts'
-
-const centrals = ['hq', 'rd', 'archives']
-const remote = (id: string) => id.startsWith('remote')
+import { central, centralIds } from './state.ts'
 
 // Scenario placement happens after the shuffle, before the deal. A custom
 // deck may lack a requested card. Never inject cards or duplicate copies.
@@ -93,12 +91,12 @@ export class Mission {
   }
   scored(source: Site | undefined) {
     if (this.id === 'fraud') this.scores++
-    if (!source || !remote(source.id)) return
+    if (!source || central(source.id)) return
     if (this.id === 'line' && source.ice.length) this.scores++
     if (this.id === 'ballots') this.visits.add(source.id)
   }
   collected(server: string | undefined) {
-    if (this.id === 'envelopes' && server && remote(server)) this.visits.add(server)
+    if (this.id === 'envelopes' && server && !central(server)) this.visits.add(server)
   }
   breached(g: Game, server: string, archiveSize: number) {
     switch (this.id) {
@@ -123,7 +121,7 @@ export class Mission {
         if (server === 'archives' && archiveSize >= goal.photo) this.archiveSize = archiveSize
         break
       case 'renew':
-        if (centrals.includes(server)) this.visits.add(server)
+        if (central(server)) this.visits.add(server)
         break
     }
   }
@@ -132,7 +130,7 @@ export class Mission {
   }
   check(g: Game, endTurn?: Side) {
     if (this.pending) return
-    const won = (s: Side) => g.finish(s, 'Mission complete')
+    const won = (s: Side) => g.finish(s, 'missionComplete')
     switch (this.id) {
       case 'theft':
         if (g.runner.points > 0) won('runner')
@@ -160,12 +158,12 @@ export class Mission {
       case 'seal':
         if (this.breaches >= goal.breaches) {
           const name = g.servers.find((s) => s.id === this.protectedSite())!.label
-          g.finish('runner', 'Mission failed · ' + name + ' breached ' + goal.breaches + ' times')
+          g.finish('runner', 'missionBreach', name + ' breached ' + goal.breaches + ' times')
         }
         if (this.id === 'seal') {
           if (g.corp.points >= goal.seal) won('corp')
           if (endTurn === 'corp' && g.turn >= goal.sealTurns)
-            g.finish('runner', 'Mission failed · Six o’clock')
+            g.finish('runner', 'missionDeadline')
         } else if (endTurn === 'runner' && ++this.turns >= goal.defense) won('corp')
         break
       case 'photo':
@@ -181,9 +179,9 @@ export class Mission {
         if (this.visits.size >= goal.ballots) won('corp')
         break
       case 'renew':
-        if (this.visits.size === centrals.length && g.runner.points >= goal.renew) won('runner')
+        if (this.visits.size === centralIds.length && g.runner.points >= goal.renew) won('runner')
         if (endTurn === 'runner' && g.turn >= goal.renewTurns)
-          g.finish('corp', 'Mission failed · Six o’clock')
+          g.finish('corp', 'missionDeadline')
         break
     }
   }
@@ -192,7 +190,7 @@ export class Mission {
     const state = (progress: number[], targets: string[] = []): MissionView => ({ id, progress, targets })
     const remotes = () =>
       g.servers
-        .filter((s) => remote(s.id) && !this.visits.has(s.id) && (id !== 'envelopes' || s.root.length))
+        .filter((s) => !central(s.id) && !this.visits.has(s.id) && (id !== 'envelopes' || s.root.length))
         .map((s) => s.id)
     switch (id) {
       case 'theft':
@@ -220,8 +218,8 @@ export class Mission {
         return state([this.visits.size], remotes())
       case 'renew':
         return state(
-          [...centrals.map((s) => +this.visits.has(s)), g.runner.points],
-          centrals.filter((s) => !this.visits.has(s)),
+          [...centralIds.map((s) => +this.visits.has(s)), g.runner.points],
+          centralIds.filter((s) => !this.visits.has(s)),
         )
       case 'seal':
         return state([g.corp.points, this.breaches], ['archives'])

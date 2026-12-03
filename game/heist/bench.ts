@@ -1,3 +1,4 @@
+import { central } from '../engine/state.ts'
 /** Paired self-play. The pilots see only their own seats. See bench/heist-results.md. */
 import { createHash } from 'node:crypto'
 import { choose, type Memory } from '../ai.ts'
@@ -69,7 +70,7 @@ function play(h: Heist, seed: string, policy: Policy) {
       continue
     }
     // Private observations are only for scoring the trial, never for choose().
-    peakRemotes = Math.max(peakRemotes, g.servers.filter(s => s.id.startsWith('remote') && s.root.length).length)
+    peakRemotes = Math.max(peakRemotes, g.servers.filter(s => !central(s.id) && s.root.length).length)
     for (const { uid, source } of g.resources.advancements('omni') ?? []) {
       if (!source || source === 'pool' || !source.id) continue
       if ([...g.installed('corp'), ...g.corp.scored].some(p => p.uid === uid && p.card.type === 'agenda'))
@@ -100,13 +101,13 @@ function play(h: Heist, seed: string, policy: Policy) {
   const heist = { ...h, ...learned, bonus: final.bonus, intel: [...new Set([...h.intel, ...final.intel])] }
   if (mode !== 'collect' && mode !== 'refit' && mode !== 'gear' && mode !== 'tactics') {
     const { plan, ice } = profile(seed, h.corp)
-    console.log([tag, h.loot.join('/'), +(g.winner === 'runner'), +(g.reason === 'Flatline'), g.turn, decisions,
+    console.log([tag, h.loot.join('/'), +(g.winner === 'runner'), +(g.winCondition === 'flatline'), g.turn, decisions,
       +offered, +final.bonus, +played.has(h.signature), latest ? +played.has(latest) : '', heist.intel.length,
       +kitFor(h, h.focus ?? h.signature).support.some(id => played.has(id)), ...Object.values(lines),
       g.runner.scored.filter(p => p.id === 'jeitinho').length, Object.keys(heist.scouts ?? {}).length,
       plan, ice, peakRemotes, [...agendaSupport].join('/'), [...damageSources].join('/')].join(','))
   }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, sabotage, archiveAgenda }
+  return { winner: g.winner, winCondition: g.winCondition, reason: g.reason, heist, turns: g.turn, sabotage, archiveAgenda }
 }
 
 function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection) {
@@ -190,7 +191,7 @@ function compareGear(seed: string, i: number) {
     for (const tool of runnerFor(h).tools) for (const [preset, sideboard] of Object.entries(presets(h))) {
       const outcome = play({ ...h, gear: [breaker, tool], sideboard }, seed, 'extract')
       console.log([seed, h.runner, h.corp, signature, security, h.rule, plan, ice, tool, preset,
-        +(outcome.winner === 'runner'), +(outcome.reason === 'Flatline'), outcome.turns].join(','))
+        +(outcome.winner === 'runner'), +(outcome.winCondition === 'flatline'), outcome.turns].join(','))
     }
     return
   }
@@ -202,7 +203,7 @@ function compareGear(seed: string, i: number) {
       const result = play({ ...h, gear }, seed, 'extract')
       console.log([seed, signature, security, h.rule, h.loot.join('/'), h.dossier!.plan,
         h.dossier!.ice, h.scouts!.hq, h.scouts!.rd, gear.join('/'), +(result.winner === 'runner'),
-        +(result.reason === 'Flatline'), result.turns, result.sabotage, +result.archiveAgenda].join(','))
+        +(result.winCondition === 'flatline'), result.turns, result.sabotage, +result.archiveAgenda].join(','))
     }
   }
 }

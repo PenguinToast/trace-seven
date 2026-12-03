@@ -114,9 +114,9 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
     if (id === 'airbladex_jsrf_ed' && v.heist?.plan === 'damage')
       return plan(power <= 3 ? 6 : 2, 'Recharge your protection against net damage.')
   }
-  if (source === 'baker' && a.pickPurpose === 'mode') {
+  if (source === 'baker' && a.pickPurpose === 'targetServer') {
     const hq = a.mode === 'hq'
-    if (a.mode === 'archives')
+    if (a.mode === 'stay')
       return plan(v.corp.discard.some((f) => spec(f)?.type === 'agenda') ? 15 : 0, 'Check Archives.')
     const repeated = x.m.reached?.[hq ? 'hq' : 'rd']
     return plan(
@@ -133,10 +133,8 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
       'An agenda moved to Archives can be stolen on the next run.',
     )
   }
-  // Wake Implant's breach menu enumerates spends in order from 0 through 3.
-  if (v.heist && source === 'wake_implant_v2a_jrj' && a.kind === 'choice' && v.run?.server === 'rd')
-    return plan(v.actions.indexOf(a), 'Spend your counters to see additional cards from R&D.')
-  if (source === 'the_twinning' && typeof a.mode === 'number')
+  if (typeof a.mode === 'number' && (source === 'the_twinning' ||
+      (v.heist && source === 'wake_implant_v2a_jrj' && v.run?.server === 'rd')))
     return plan(a.mode, 'Use counters for additional central accesses.')
   if (v.heist && source === 'lie_low' && a.pickPurpose === 'mode') {
     const clear = (r.tags ?? 0) >= 2 || (r.tags === 1 && (!r.deck || !r.clicks || r.credits < 2))

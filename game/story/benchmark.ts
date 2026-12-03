@@ -77,13 +77,13 @@ for (const level of ['medium', 'hard'] as const) {
         g.apply(v.side, scripted?.key ?? choose(v, here ? level : levels[c.level], memory[v.side]))
       }
       if (g.winner === c.side) sample.wins++
-      if (g.reason === 'Agenda points' && g[g.winner].points >= 7) {
+      if (g.winCondition === 'points' && g[g.winner].points >= 7) {
         sample.seven++
         if (g.winner === c.side) sample.playerSeven++
-      } else if (g.reason === 'Mission complete') sample.objective++
-      else if (g.reason?.startsWith('Mission failed')) sample.failed++
-      else if (g.reason === 'Flatline') sample.flatline++
-      else if (g.reason === 'R&D exhausted') sample.exhausted++
+      } else if (g.winCondition === 'missionComplete') sample.objective++
+      else if (g.winCondition === 'missionBreach' || g.winCondition === 'missionDeadline') sample.failed++
+      else if (g.winCondition === 'flatline') sample.flatline++
+      else if (g.winCondition === 'exhaustion') sample.exhausted++
       else sample.other++
       sample.turns.push(g.turn)
       sample.decisions.push(count)

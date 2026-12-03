@@ -28,7 +28,7 @@ function trials(prefix: string, i: number) {
         primary = result.winner === 'runner'
         bonus = primary && !!result.heist.bonus
       }
-      if (result.reason === 'Flatline') { flat = true; break }
+      if (result.winCondition === 'flatline') { flat = true; break }
       h = nextHeist(result.heist, result.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
     }
     let win = false

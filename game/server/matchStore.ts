@@ -1,3 +1,4 @@
+import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
@@ -106,6 +107,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // proposal, chat message or sharing vote cannot extend retention.
     m.replayExpiresAt = game.winner ? Date.now() + replayLifetime : undefined
     m.winner = game.winner
+    m.winCondition = game.winCondition
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
@@ -150,7 +152,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     function end(v: View): View {
       const { side, turn, active, heist, corp, runner, servers, rig } = v
       return { side, turn, active, heist, corp, runner, servers, rig, actions: [],
-        decision: 'corp', phase: 'finished', winner: 'corp', reason: 'Concession',
+        decision: 'corp', phase: 'finished', winner: 'corp', winCondition: 'concession', reason: winLabels.concession,
         log: [...v.log, 'runner concedes'], logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
     }
     const finished = { corp: end(frame.corp), runner: end(frame.runner), reversible: false,
@@ -420,7 +422,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         input.timing = m.pendingTiming
         delete m.pendingTiming
       }
-      trackAdaptive(m, before, key, plan, game.active, game.reason)
+      trackAdaptive(m, before, key, plan, game.active, game.winCondition)
       if (guided) {
         if (key === step?.key) m.lessonPos = pos + 1
         else m.unguided = true

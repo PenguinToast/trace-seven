@@ -181,6 +181,7 @@ export function brief(m: Match, s: Side): Brief {
     revision,
     branch,
     winner,
+    winCondition: m.winCondition,
     reason: m.reason,
     identities: m.seats.corp.deck && m.seats.runner.deck ? {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,

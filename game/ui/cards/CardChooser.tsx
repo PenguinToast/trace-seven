@@ -1,10 +1,11 @@
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
-import { choiceLabels, pickCompletion, pickVerb, resolvingCard } from '../table/choiceLabels.ts'
+import { choiceLabels, isTrashPick, pickCompletion, pickVerb, resolvingCard } from '../table/choiceLabels.ts'
 import { faceArt } from '../table/presentation.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
+import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
@@ -47,8 +48,9 @@ export function CardChooser({
     if (prev && steps?.[prev.step]?.id === prev.id)
       return travelPick(prev.from, sheet.current!.querySelector('[data-step="' + prev.step + '"]'))
   }, [step])
-  const needle = search.trim().toLowerCase()
+  const needle = normalize(search)
   const { items, alternatives } = choices
+  const searchable = items.length > 10 || !!search
   const [hostPick, setHostPick] = useState<{
     slot: number
     item: typeof items[number]
@@ -59,17 +61,18 @@ export function CardChooser({
   const ordering = draft?.ordering
   const group = draft?.group
   const pile = source?.otherZone && extraPiles[source.otherZone]
-  const results = items.filter(({ a, face, zone }) => {
-    const card = cards[face.id || '']
-    return !needle || [text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
-  })
-  const count = results.reduce((total, item) => total + item.copies.length, 0)
   // Keep the chosen title in place so the next one doesn't slide under a
-  // second tap. A different menu gets only its own live choices.
+  // second tap. Restore it before filtering so its slot stays put in a search.
   const held = hostPick && hostPick.remaining.length === items.length &&
     hostPick.remaining.every((id, i) => items[i].a.id === id) ? hostPick : undefined
-  const rows = held ? results.slice() : results
-  if (held) rows.splice(held.slot, 0, held.item)
+  const options = held ? items.slice() : items
+  if (held) options.splice(held.slot, 0, held.item)
+  const rows = !needle ? options : options.filter(({ a, face, zone }) => {
+    const card = cards[face.id || '']
+    return normalize([text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ')).includes(needle)
+  })
+  const results = held ? rows.filter(item => item !== held.item) : rows
+  const count = results.reduce((total, item) => total + item.copies.length, 0)
   const installing = items.some(({ a }) => a.pickPurpose === 'install')
   const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
     ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
@@ -113,26 +116,27 @@ export function CardChooser({
           {feedback}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
             editInstall={editInstall} setEditInstall={setEditInstall} />
-          {items.length > 10 && (
+          {searchable && (
             <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
               value={search} onChange={e => filter(e.target.value)} />
           )}
         </div>
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
-          : <div key={step} className={'pickList' + (items.length > 10 ? ' searchable' : table ? ' pickFaces' : '')}>
+          : <div key={step} className={'pickList' + (searchable ? ' searchable' : table ? ' pickFaces' : '')}>
           {rows.map(item => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
             const install = installIntent(view, a, editInstall)
             const picked = draft?.picked(a)
-            const duplicate = draft?.duplicate(a)
+            const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
             const verb = pickVerb(view, a)
+            const remainder = draft?.full && !picked && !duplicate ? group?.remainder : undefined
             const groupMove = picked ? (a.pickGain != null ? verb : group?.commit)
-              : duplicate ? 'Copy selected' : draft?.full && group?.remainder ? group.remainder
-              : a.pickGain != null ? verb : undefined
+              : duplicate ? 'Copy selected' : remainder ?? (a.pickGain != null ? verb : undefined)
             const move = chosen ? 'Chosen' : group ? groupMove
               : install?.label ?? (a.installCost != null ? 'Install · ' + a.installCost + '₡' : verb)
+            const destructive = !!remainder || (!chosen && !duplicate && isTrashPick(view, a))
             const checkOnly = table && picked && !group?.remainder && a.pickGain == null
             const c = cards[face.id || '']
             const matches = ice && c && matchingTypes(c.id, ice.iceTypes)
@@ -168,7 +172,7 @@ export function CardChooser({
                       <span className="pickCopies" role="img" aria-label={copies.length + ' copies'}>×{copies.length}</span>
                     )}</strong>
                     {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).join(' · ')}</small>}
-                    {move && !steps && !checkOnly && <b data-trash={move === 'Trash' || move === group?.remainder || undefined}>
+                    {move && !steps && !checkOnly && <b data-trash={destructive || undefined}>
                       {picked && !table && <Glyph name="check" />} {richText(move)}
                     </b>}
                     {a.installCost != null && a.poolAfter != null && <small>{richText(a.poolAfter + '₡ left in pool')}</small>}

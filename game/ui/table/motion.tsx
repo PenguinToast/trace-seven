@@ -180,9 +180,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       return
     }
     if (start && v.run?.traversal && start.server === v.run.server && v.run.phase !== 'run-end' && !v.winner)
-      stopUplink.current = animateRunStart(start)
+      stopUplink.current = animateRunStart(start, v.side)
     if (outcome && !v.winner && !hits.length && !awards.length)
-      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v))
+      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side)
     const pending = flight.current
     if (v.winner) plays.clear()
     else if (showPile) {

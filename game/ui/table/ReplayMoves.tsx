@@ -1,7 +1,7 @@
 import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventCaption, newEvents } from '../../logEvents.ts'
+import { boardEvents, eventCaption, newEvents, parseTurnHeader } from '../../logEvents.ts'
 import type { Tape } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -32,7 +32,7 @@ function moveLabel(before: View, view: View, actor: Side, recorded: string) {
   const award = events.find(e => e.kind === 'score' || e.kind === 'steal')
   const event = (award && eventCaption(view, award)) || newEvents(before, view)[0]
   // Don't attribute the next turn's mandatory draw to the previous seat.
-  if (event && !event.startsWith('Turn ')) return capitalize(event)
+  if (event && !parseTurnHeader(event)) return capitalize(event)
   return view.active !== before.active ? 'Turn ended' : 'Private decision'
 }
 

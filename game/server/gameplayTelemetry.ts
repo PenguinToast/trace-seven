@@ -1,3 +1,4 @@
+import { winCondition, type WinCondition } from '../outcomes.ts'
 import type { MeterProvider } from '@opentelemetry/sdk-metrics'
 import { cards } from '../catalog.ts'
 import { centralIds } from '../engine/state.ts'
@@ -17,16 +18,19 @@ const modeOf = (m: Match): keyof typeof modes =>
     : m.heist ? 'heist' : m.chapter ? 'campaign' : 'skirmish'
 const difficultyOf = (m: Match) => soloDifficulties[m.level ?? -1] ?? 'none'
 const actorOf = (m: Match, side: Side) => m.seats[side].owner === 'AI' ? 'ai' : 'human'
-function reasonOf(reason?: string): typeof reasons[number] {
+function reasonOf(reason?: WinCondition): typeof reasons[number] {
   switch (reason) {
-    case 'Agenda points': return 'points'
-    case 'Flatline': return 'flatline'
-    case 'R&D exhausted': return 'exhaustion'
-    case 'Concession': return 'concession'
-    case 'Puzzle solved':
-    case 'Different win condition':
-    case 'Turn ended': return 'puzzle'
-    default: return reason?.startsWith('Mission ') ? 'mission' : 'alternate'
+    case 'points':
+    case 'flatline':
+    case 'exhaustion':
+    case 'concession': return reason
+    case 'puzzleSolved':
+    case 'wrongGoal':
+    case 'turnEnded': return 'puzzle'
+    case 'missionComplete':
+    case 'missionBreach':
+    case 'missionDeadline': return 'mission'
+    default: return 'alternate'
   }
 }
 
@@ -90,7 +94,7 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     const mode = modeOf(m)
     const ai_side = sides.find(s => actorOf(m, s) === 'ai') ?? 'none'
     const difficulty = difficultyOf(m)
-    const reason = reasonOf(view.reason)
+    const reason = reasonOf(winCondition(view))
     const finish = reason === 'concession' ? 'conceded' : 'played'
     finished.add(1, { mode, difficulty, ai_side, winner, finish })
     endings.add(1, { mode, reason })

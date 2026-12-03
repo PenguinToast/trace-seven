@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import { useMemo, useState } from 'react'
 import { cards } from '../catalog.ts'
 import type { Brief, Snapshot } from '../protocol.ts'
@@ -116,8 +117,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const won = b.winner === b.side
   const steps = typeof p.solution === 'string' ? [p.solution] : p.solution
   const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
-  const fail = view.reason === 'Turn ended' ? 'Turn ended'
-    : view.reason === 'Flatline' ? 'Flatlined' : 'Goal missed'
+  const condition = winCondition(view)
+  const fail = condition === 'turnEnded' ? 'Turn ended'
+    : condition === 'flatline' ? 'Flatlined' : 'Goal missed'
   const restart = () => {
     reveal(0)
     press('reset-puzzle')

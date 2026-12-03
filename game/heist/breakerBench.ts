@@ -49,7 +49,7 @@ function secondRaid(map: Heist, seed: string) {
   const [a, b] = route(map, true)
   const first = { ...map, first: a.job, job: a.job }
   const end = play(prepare(first), seed)
-  if (end.reason === 'Flatline') return
+  if (end.winCondition === 'flatline') return
   const h = nextHeist(end.heist, end.winner === 'runner' ? raid(end.heist)!.loot : undefined, undefined, b.job)
   return { ...h, sideboard: presets(h).pressure }
 }

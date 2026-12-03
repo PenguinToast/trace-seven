@@ -1,3 +1,4 @@
+import { winCondition } from '../../outcomes.ts'
 import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
 import { adaptiveLevel, campaignId, type Brief } from '../../protocol.ts'
@@ -42,7 +43,7 @@ export function Briefing(props: BriefingProps) {
         <>
           {result && (
             <div className="resolution" data-voice={chapter.winLine.speaker}>
-              <h3>{milestone(chapter.mission, attempt.reason)}</h3>
+              <h3>{milestone(chapter.mission, winCondition(attempt))}</h3>
               <Replays key={attempt.id} level={voiceLevel}>
                 <Voice line={chapter.winLine} />
               </Replays>
@@ -51,7 +52,7 @@ export function Briefing(props: BriefingProps) {
           <div className="row briefingActions">
             <button
               className="primary"
-              onClick={() => (result ? update(finishChapter(save, attempt.reason)) : watch(attempt.id))}
+              onClick={() => (result ? update(finishChapter(save, winCondition(attempt))) : watch(attempt.id))}
             >
               {result ? 'Continue story' : 'Resume match'} <Icon name="arrow" />
             </button>

@@ -76,12 +76,8 @@ export class Objective {
     return ++this.count >= (t.count ?? 1)
   }
 
-  accepts(reason: string) {
+  accepts(condition: import('../outcomes.ts').WinCondition) {
     const { kind } = this.position.target
-    return (
-      (kind === 'flatline' && reason === 'Flatline') ||
-      (kind === 'points' && reason === 'Agenda points') ||
-      reason === 'Puzzle solved'
-    )
+    return condition === 'puzzleSolved' || condition === kind
   }
 }

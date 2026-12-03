@@ -73,7 +73,7 @@ function run(mode: string, prefix: string, i: number) {
   start.sideboard = presets(start).denial
   const one = play(start, seed)
   // Include early deaths so a success rate is over all attempts.
-  const next = one.reason === 'Flatline' ? undefined : fit(advance(one, b.job))
+  const next = one.winCondition === 'flatline' ? undefined : fit(advance(one, b.job))
   const played = new Map<string, Played>()
   const match = (state: Heist) => {
     const key = JSON.stringify(state)
@@ -83,14 +83,14 @@ function run(mode: string, prefix: string, i: number) {
   const branch = (list: string[]) => next && match({ ...next, sideboard: list })
   const opts = boards(next ?? start)
   const base = branch(opts.denial)
-  const last = (two?: Played) => two && two.reason !== 'Flatline' ? equip(advance(two), false, false) : undefined
+  const last = (two?: Played) => two && two.winCondition !== 'flatline' ? equip(advance(two), false, false) : undefined
   const ready = last(base)
   const record = (name: string, two?: Played, final?: Heist) => {
     const end = final && match(final)
     console.log([seed,level,h.runner,h.corp,h.signature,a.job,b.job,b.audit?1:0,one.heist.dossier?.plan,
       one.heist.dossier?.ice,final?.dossier?.plan,final?.dossier?.ice,name,won(one),won(two),
-      Number(two?.winner==='runner' && two.heist.bonus), +(two?.reason==='Flatline'),two?.turns,
-      Number(!!final),won(end),Number(end?.reason==='Flatline'),end?.turns,
+      Number(two?.winner==='runner' && two.heist.bonus), +(two?.winCondition==='flatline'),two?.turns,
+      Number(!!final),won(end),Number(end?.winCondition==='flatline'),end?.turns,
       two?.heist.sideboard?.[0],final?.sideboard?.[0],final?.gear?.[1]].join(','))
   }
   if (mode === 'outposts') {

@@ -1,3 +1,4 @@
+import { central } from '../engine/state.ts'
 /** Emit independent synthetic games. Group splits by deal, never by frame.
  * Hidden state supplies labels here only. No hidden inputs reach a policy. */
 import { choose, type Memory } from '../ai.ts'
@@ -17,7 +18,7 @@ export function prepared(map: Heist, seed: string, varied = false) {
   let h: Heist = { ...map, job: a.job, first: a.job }
   while (h.job !== 'hq') {
     const end = play(prepare(h), seed)
-    if (end.reason === 'Flatline') return
+    if (end.winCondition === 'flatline') return
     h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
   }
   const ready = equip(h, !varied, false)
@@ -53,7 +54,7 @@ function collect(g: Match, group: string, kind: string) {
         if (v.corp.hand.length)
           rows.hq.push([+g.corp.hand.some(f => agenda(f.id)), ...behavior(v, prev)])
         for (const s of v.servers) {
-          if (!s.id.startsWith('remote') || !s.root.some(f => !f.id)) continue
+          if (central(s.id) || !s.root.some(f => !f.id)) continue
           const hidden = new Set(s.root.filter(f => !f.id).map(f => f.uid))
           const truth = g.servers.find(t => t.id === s.id)!.root.some(p => hidden.has(p.uid) && agenda(p.id))
           rows.remote.push([+truth, ...location(v, s, prev)])

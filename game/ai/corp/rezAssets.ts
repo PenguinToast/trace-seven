@@ -1,6 +1,7 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
+import { corpTraits } from '../traits.ts'
 import { rezPrice } from './defense.ts'
 import { actionType } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
@@ -13,7 +14,7 @@ const decoy = (x: Context, f: Face) =>
   canConcealAgenda(x) && x.v.servers.some(s => plausibleDecoy(s) && s.root.includes(f))
 
 const installable = (p: Face) => ['ice', 'asset', 'upgrade', 'agenda'].includes(spec(p)?.type)
-const netDamage = (p: Face) => spec(p)?.text.includes('net damage')
+const netDamage = (p: Face) => corpTraits.netDamage.has(p.id ?? '')
 const active = (x: Context, id?: string) => x.roots.some(t => t.rezzed && t.id === id)
 const threatened = (x: Context, f: Face) =>
   x.v.window === 'approach-server' && x.server(x.v.run?.server)?.root.includes(f)

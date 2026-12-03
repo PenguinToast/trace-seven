@@ -114,6 +114,7 @@ export const iceCards: Record<string, Definition> = {
               kind: 'ability',
               card: p.uid,
               label: 'Spend 1 click to swap Ezam with another ice',
+              singleClick: true,
               exec: function* () {
                 const q = yield* g.pick(
                   'corp',

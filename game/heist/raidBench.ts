@@ -78,7 +78,7 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
   const heist = { ...h, ...learned, bonus: end.bonus,
     ...(scored && { systemScored: true }), ...(end.payload && { payload: end.payload }),
     intel: [...new Set([...h.intel, ...end.intel])] }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, actions, forkable, targetFirst, firstRun, firstInstalled }
+  return { winner: g.winner, winCondition: g.winCondition, reason: g.reason, heist, turns: g.turn, actions, forkable, targetFirst, firstRun, firstInstalled }
 }
 
 // The three historical experiments below use the two-raid layout.
@@ -101,7 +101,7 @@ export function outcomes(prefix: string, count: number, start = 0, level: Securi
       board = { ...board, ...report(board, seed, ['hq', 'rd']), gear, sideboard: boards[roll[7] % boards.length] }
       const end = play(board, seed)
       console.log([seed, h.runner, h.corp, enemyPlan, ice, h.signature, ...board.sites!.map(s => s.system),
-        one, two, Number(end.winner === 'runner'), Number(end.reason === 'Flatline'), end.turns].join(','))
+        one, two, Number(end.winner === 'runner'), Number(end.winCondition === 'flatline'), end.turns].join(','))
     }
   }
 }
@@ -147,11 +147,11 @@ export function routes(prefix: string, count: number, start = 0, level: Security
         if (a === b) continue
         const c = h.sites!.find(s => s !== a && s !== b)!
         for (const [u, one] of first.entries()) {
-          const dead = one.reason === 'Flatline'
+          const dead = one.winCondition === 'flatline'
           const second = dead ? [undefined, undefined] : fork(advance(one, b.job))
           for (const [w, two] of second.entries()) {
             let hq: ReturnType<typeof play> | undefined
-            if (two && two.reason !== 'Flatline') {
+            if (two && two.winCondition !== 'flatline') {
               const board = fit(advance(two))
               const key = JSON.stringify([board.loot, board.sites, board.dossier, board.sideboard, board.gear])
               hq = scores.get(key) ?? play(board, seed)
@@ -160,7 +160,7 @@ export function routes(prefix: string, count: number, start = 0, level: Security
             console.log([i, h.runner, h.corp, h.signature, a.job, b.job, c.job, a.system, b.system, c.system,
               a.loot, b.loot, c.loot, u, w, one.firstRun, two?.firstRun, result(one), result(two),
               one.heist.dossier?.plan, one.heist.dossier?.ice, two?.heist.dossier?.plan, two?.heist.dossier?.ice,
-              dead ? 1 : !hq ? 2 : hq.reason === 'Flatline' ? 3 : 0, one.turns, two?.turns, hq?.turns,
+              dead ? 1 : !hq ? 2 : hq.winCondition === 'flatline' ? 3 : 0, one.turns, two?.turns, hq?.turns,
               Number(hq?.winner === 'runner')].join(','))
           }
         }
@@ -200,7 +200,7 @@ function builds(prefix: string, count: number, start: number, level: Security) {
       for (const [slot, other] of gear.entries()) {
         const end = play({ ...finale, sideboard, gear: [breaker, other] }, seed)
         console.log([...tag, name, slot, Number(end.winner === 'runner'),
-          Number(end.reason === 'Flatline'), end.turns].join(','))
+          Number(end.winCondition === 'flatline'), end.turns].join(','))
       }
     }
   }

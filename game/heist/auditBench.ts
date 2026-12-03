@@ -28,8 +28,8 @@ for (let i = +start; i < +start + +count; i++) {
   }
   for (const opening of ['remote1', 'rd', undefined] as const) {
     const one = play(raid1, seed, undefined, 2, opening)
-    const two = one.reason !== 'Flatline' ? play(advance(one), seed) : undefined
-    const last = two && two.reason !== 'Flatline' ? advance(two) : undefined
+    const two = one.winCondition !== 'flatline' ? play(advance(one), seed) : undefined
+    const last = two && two.winCondition !== 'flatline' ? advance(two) : undefined
     const projectStatus = one.heist.systemScored ? 'scored' : one.heist.bonus ? 'stolen' : 'missed'
     const win = last ? finale(last) : 0
     const paired = (p: Heist['payload']) => one.heist.payload ? last ? finale({ ...last, payload: p }) : 0 : ''

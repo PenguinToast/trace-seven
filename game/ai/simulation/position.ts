@@ -1,5 +1,6 @@
 /** Offline, seat-perspective positions. Nothing in this module takes a live
  * Match, a real seed, the opposing decklist, or a private input transcript. */
+import { remote } from '../shared.ts'
 import { cards, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
@@ -154,7 +155,7 @@ export function sample(x: Context, info: Information, index: number) {
       const allowed = (id: string) => {
         const t = cards[id].type
         if (info.evidence.remote && f.counters?.advancement && t !== 'agenda' && !registry[id]?.advanceable) return false
-        return t === 'upgrade' || (s.id.startsWith('remote') && !occupied && (t === 'asset' || t === 'agenda'))
+        return t === 'upgrade' || (remote(s) && !occupied && (t === 'asset' || t === 'agenda'))
       }
       const id = take(id => allowed(id) && (cards[id].type === 'agenda') === !!agenda) ?? take(allowed)
       if (!id) return

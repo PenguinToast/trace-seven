@@ -48,7 +48,7 @@ export const programCards: Record<string, Definition> = {
       const n = p.counters.virus || 0
       yield* g.trash(p)
       yield* gain(n * 2)(g, p)
-    }),
+    }, undefined, { additionalCost: true }),
   },
   leech: {
     smartStop: runnerTiming.canAffectIce,

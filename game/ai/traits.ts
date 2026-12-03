@@ -25,6 +25,7 @@ export const corpTraits = {
     'trust_operation', 'unleash',
   ]),
   damage: estimate('corp', /\bdo (?:\d+|X) (?:net|meat|core) damage/i),
+  netDamage: estimate('corp', /\bnet damage\b/i),
   income: estimate('corp', /(?<!Runner )\bgain \d+\[credit\]/i),
   // Favor trashing threats over cutting off incremental value.
   priorityAssets: estimate('asset', /damage|cannot|may install|advanc|\[click\]|you win the game/i),

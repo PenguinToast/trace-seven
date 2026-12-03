@@ -37,6 +37,8 @@ test('A debrief can flag a remaining Corp power only if it actually survived the
   const offline = { ...h, sites: h.sites!.map(s => ({ ...s, result: 'off' as const })) }
   assert.equal(nextLesson({ ...end, heist: offline }), undefined)
   assert.equal(nextLesson({ ...end, reason: 'Concession' }), undefined)
+  assert.equal(nextLesson({ ...end, winCondition: 'concession', reason: 'Withdrew from the job' }), undefined)
+  assert.deepEqual(nextLesson({ ...end, winCondition: 'points', reason: 'Concession' }), nextLesson(end))
   const death = nextLesson({ ...end, heist: planHeist('docklands_pass', 1, 1), reason: 'Flatline' })!
   assert.doesNotMatch(death.title + death.text, /Retaliation|Index|sentr/i)
 })

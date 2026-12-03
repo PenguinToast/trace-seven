@@ -38,8 +38,11 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
   const own = table.querySelector('.pilot.' + snap.view.side)
   const deck = snap.view.side === 'corp' ? table.querySelector('[data-central="rd"] .node') : own?.querySelector('[data-pile="deck"]')
   const origin = visibleBox(deck) ?? visibleBox(own?.querySelector('.ident')) ?? matBox
-  const seats = [...table.querySelectorAll<HTMLElement>('.pilot .ident')]
-    .map(el => ({ el, rect: visibleBox(el) })).filter(it => it.rect)
+  const seats = ['corp', 'runner'].flatMap(side => {
+    const el = table.querySelector<HTMLElement>('.pilot.' + side + ' .ident')
+    const rect = visibleBox(el)
+    return el && rect ? [{ el, rect, side }] : []
+  })
   const servers = openingTarget(snap).flatMap(id => {
     const el = table.querySelector<HTMLElement>('[data-site="' + id + '"]')
     const rect = visibleBox(el?.querySelector('.node')) ?? visibleBox(el)
@@ -57,10 +60,10 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
     return [{ el, pic, end, width: pic.offsetWidth, angle: el.style.getPropertyValue('--angle') || '0deg' }]
   })
 
-  for (const { el, rect } of seats) {
+  for (const { el, rect, side } of seats) {
     if (!cut) play(el, [{ opacity: .42, translate: '-8px 0' }, { opacity: 1, translate: '0 0' }], 0, .26)
-    if (!rect || cut) continue
-    const color = el.closest('.corp') ? 'var(--ember)' : 'var(--mint)'
+    if (cut) continue
+    const color = side === 'corp' ? 'var(--ember)' : 'var(--mint)'
     for (const dest of anchors) {
       const dx = midX(dest) - midX(rect), dy = midY(dest) - midY(rect)
       const beam = document.createElement('span')

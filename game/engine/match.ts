@@ -1,6 +1,8 @@
 /** The canonical match lives only on the server. A seeded input transcript is
  * its portable continuation, including suspended nested ability programs. */
 import { createHmac } from 'node:crypto'
+import { turnHeader } from '../logEvents.ts'
+import { winLabels, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
@@ -131,6 +133,7 @@ export class Match implements Game {
   rig: Piece[] = []
   winner?: Side
   reason?: string
+  winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
     scenario?: MissionId | { mission: MissionId; setup?: MissionSetup } | { heist: Heist; setup: MissionSetup },
     puzzle?: Puzzle | AnalysisPosition, spectators = false) {
@@ -406,14 +409,16 @@ export class Match implements Game {
       (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p),
     )
   }
-  finish(winner: Side, reason: string): never {
-    if (winner === this.objective?.position.side && !this.objective.accepts(reason)) {
+  finish(winner: Side, condition: WinCondition, detail?: string): never {
+    if (winner === this.objective?.position.side && !this.objective.accepts(condition)) {
       winner = other(winner)
-      reason = 'Different win condition'
+      condition = 'wrongGoal'
+      detail = undefined
     }
     this.winner = winner
-    this.reason = reason
-    this.log(winner + ' wins · ' + reason)
+    this.winCondition = condition
+    this.reason = winLabels[condition] + (detail ? ' · ' + detail : '')
+    this.log(winner + ' wins · ' + this.reason)
     throw Halt
   }
   private pointValue(p: Piece) {
@@ -427,12 +432,12 @@ export class Match implements Game {
       const pl = this[side]
       pl.points = this.pointTotal(pl)
       if (scored?.side === side && this.objective?.collected(side, scored.id, scored.from))
-        this.finish(side, 'Puzzle solved')
+        this.finish(side, 'puzzleSolved')
       if (pl.points >= this.goal + this.mod('goal', pl.identity, side)) {
         if (scored?.side === side)
           this.agendaWin = { source: scored.id, from: scored.from, previous: scored.previous }
         if (side === 'runner') this.heist?.winningBreach(this)
-        this.finish(side, 'Agenda points')
+        this.finish(side, 'points')
       }
     }
     this.servers = this.servers.filter(
@@ -489,12 +494,12 @@ export class Match implements Game {
       this.payments.note('usedHardware')
   }
   *yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
-    const { prompt, yes, no } = typeof question === 'string' ? { prompt: question, yes: 'Yes', no: 'No' } : question
-    // A declined optional response applies only to identical opportunities
-    // inside this one shortcut. A fresh activation always asks again.
-    const declined =
-      focus && this.policy(side, 'encounter-ice') === 'smart' ? this.declinedDuringBreak : undefined
-    const key = declined ? side + focus!.uid + prompt : ''
+    const { prompt, yes = 'Yes', no = 'No', repeatDuringBreak } =
+      typeof question === 'string' ? { prompt: question } : question
+    // Only the effect knows whether later payments offer the same response.
+    const declined = repeatDuringBreak && focus && this.policy(side, 'encounter-ice') === 'smart'
+      ? this.declinedDuringBreak : undefined
+    const key = declined ? side + '/' + focus!.uid + '/' + repeatDuringBreak : ''
     const skip =
       this.route && focus && this.declinedDuringBreak
         ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
@@ -819,7 +824,7 @@ export class Match implements Game {
   }
   private exhausted(n: number): never {
     this.failedDraw = n
-    this.finish('runner', 'R&D exhausted')
+    this.finish('runner', 'exhaustion')
   }
   *draw(side: Side, n: number): Flow {
     const pl = this[side]
@@ -920,7 +925,7 @@ export class Match implements Game {
     this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined,
       typeof amount === 'number' ? undefined : amount)
     if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
-    if (lethal) this.finish('corp', 'Flatline')
+    if (lethal) this.finish('corp', 'flatline')
     if (type === 'core') this.runner.core += n
     if (n) {
       const actor = cost ? 'runner' : this.effectSide ?? this.active
@@ -1271,7 +1276,7 @@ export class Match implements Game {
         side,
         phase: 'mulligan',
         prompt: held ? 'Keep all five or redraw three? The two marked cards stay.' : 'Keep these five cards or redraw once?',
-        options: [action('keep', 'Keep hand'), action('mulligan', held ? 'Redraw ' + count : 'Mulligan')],
+        options: [action('keep', 'Keep hand'), action('mulligan', held ? 'Redraw ' + count : 'Redraw hand')],
       }
       if (reset) this.report({ kind: 'mulligan', side }, side + ' takes a mulligan')
       else this.log(side + ' keeps their hand')
@@ -1301,7 +1306,7 @@ export class Match implements Game {
     this.delayed = []
     if (side === 'corp')
       for (const p of pl.other.slice()) if (sub(p, 'lockdown') && p.marks.resolving) this.move(p, 'discard')
-    this.log('Turn ' + this.turn + ' · ' + side)
+    this.log(turnHeader(this.turn, side))
     pl.clicks = Math.max(
       0,
       (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
@@ -1393,7 +1398,7 @@ export class Match implements Game {
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
       this.transcript.handSizeFlatline(size)
       this.log('Runner’s maximum hand size is ' + size + ' at discard')
-      this.finish('corp', 'Flatline')
+      this.finish('corp', 'flatline')
     }
     const discards: Piece[] = []
     while (!this.flags.skipDiscard && pl.hand.length - discards.length > Math.max(0, size)) {
@@ -1418,7 +1423,7 @@ export class Match implements Game {
     this.check()
     this.mission?.check(this, side)
     if (this.heist && side === 'runner') yield* this.heist.endTurn(this)
-    if (this.objective) this.finish(other(side), 'Turn ended')
+    if (this.objective) this.finish(other(side), 'turnEnded')
   }
   subs(ice: Piece) {
     return subs(this, ice)
@@ -1696,7 +1701,8 @@ export class Match implements Game {
     }
     if (key === 'concede') {
       this.winner = other(side)
-      this.reason = 'Concession'
+      this.winCondition = 'concession'
+      this.reason = winLabels.concession
       this.log(side + ' concedes')
       this.current = { side: this.winner, phase: 'finished', options: [] }
     } else if (key === 'windows') {
@@ -1816,7 +1822,7 @@ export class Match implements Game {
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),
-      ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
+      ...(this.winner ? { winner: this.winner, winCondition: this.winCondition, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
       reaction: reactionView(this, viewer, d),
       runSource: runSource(this, d),

@@ -60,7 +60,7 @@ for (let i = start; i < start + count; i++) {
         if (h.stage > 1) installed[h.stage - 2] = Number(end.firstInstalled)
         turns += end.turns
         actions += end.actions
-        if (finale || end.reason === 'Flatline') {
+        if (finale || end.winCondition === 'flatline') {
           win = finale && end.winner === 'runner'
           break
         }

@@ -1,10 +1,10 @@
 import { amounts, psi } from '../shared/events.ts'
+import { click } from '../shared/click.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
   C,
   R,
-  ability,
   attacks,
   central,
   earned,
@@ -25,7 +25,7 @@ export const upgradeCards: Record<string, Definition> = {
     runCost: runTax,
     runClicks: runTax,
     ...onStart(loaded(0, 'power')),
-    abilities: ability('Spend 1 click to add a power counter', earned, 1),
+    abilities: click('Spend 1 click to add a power counter', earned),
   },
   letheia_nisei: {
     when: { approachServer: (g, p) => attacks(g, p) && g.run!.flags['approach:' + p.server] === 1 },

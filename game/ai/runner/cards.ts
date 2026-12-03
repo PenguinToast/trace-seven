@@ -5,7 +5,7 @@ import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { bestRun } from './runs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
-import { bank, counters, has, plan, type Plan, skip, spec, strength, subtypes, threat } from '../shared.ts'
+import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes, threat } from '../shared.ts'
 
 export const moneyGoal = (x: Context) => x.hard ? 14 : 7
 export const moneyReason = 'Keep enough credits to install a breaker and use it on the same turn.'
@@ -116,10 +116,10 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     const mark = old && m.marks?.[old.uid]
     const bare = { ...x, v: { ...v, rig: rig.filter(f => f !== old) } }
     const blocked = v.servers.some(s => s.ice.some(t => t.uid === mark && t.rezzed &&
-      !Number.isFinite(price(bare, t, s)) && (!s.id.startsWith('remote') || s.root.length > 0)))
+      !Number.isFinite(price(bare, t, s)) && (!remote(s) || s.root.length > 0)))
     if (blocked) return skip
     const needed = v.servers.some(s => s.ice.some(t => t.uid !== mark && t.rezzed && t.id !== 'semak_samun' &&
-      !Number.isFinite(price(bare, t, s)) && (!s.id.startsWith('remote') || s.root.length > 0)))
+      !Number.isFinite(price(bare, t, s)) && (!remote(s) || s.root.length > 0)))
     return needed ? plan(7.5, 'Replace Boomerang to cover ice blocking a live route.') : skip
   }
   if (a.replaces?.length) return skip
