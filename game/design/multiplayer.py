@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
+from browser import launch_chromium, quiet_page
 
 URL = os.environ.get("URL", "http://127.0.0.1:4322/").rstrip("/") + "/"
 TITLE = "Walk-" + uuid4().hex[:6]
@@ -21,8 +22,7 @@ def press(page, label):
 
 def session(browser, mobile=False):
     size = dict(width=390, height=844) if mobile else dict(width=1440, height=900)
-    ctx = browser.new_context(viewport=size, has_touch=mobile, reduced_motion="reduce")
-    p = ctx.new_page()
+    p = quiet_page(browser, viewport=size, has_touch=mobile, reduced_motion="reduce")
     p.set_default_timeout(8000)
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
@@ -176,8 +176,7 @@ def test(browser):
 
 
 with sync_playwright() as driver:
-    paths = list(Path.home().glob("Library/Caches/ms-playwright/*/*/chrome-headless-shell"))
-    browser = driver.chromium.launch(executable_path=str(paths[-1]) if paths else None)
+    browser = launch_chromium(driver)
     try:
         test(browser)
     finally:

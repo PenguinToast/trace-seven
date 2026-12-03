@@ -1,6 +1,6 @@
 """Reproduce the opening and first run without taking screenshots. Use a throwaway DB."""
 from playwright.sync_api import sync_playwright
-from pathlib import Path
+from browser import launch_chromium, quiet_page
 import os, statistics, json
 
 probe = """() => {
@@ -17,10 +17,9 @@ probe = """() => {
 }"""
 
 with sync_playwright() as pw:
-    paths=list(Path.home().glob('Library/Caches/ms-playwright/*/*/chrome-headless-shell'))
     for trial in range(int(os.getenv('TRIALS', '5'))):
-        browser=pw.chromium.launch(executable_path=str(paths[-1]) if paths else None)
-        page=browser.new_page(viewport=dict(width=1440,height=900))
+        browser=launch_chromium(pw)
+        page=quiet_page(browser, viewport=dict(width=1440,height=900))
         page.set_default_timeout(8000)
         if os.getenv('NO_GL'):
             page.add_init_script("""const old = HTMLCanvasElement.prototype.getContext

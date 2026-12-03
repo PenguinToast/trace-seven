@@ -1,12 +1,11 @@
 """Exercise a large hand, keyboard navigation and refresh using the campaign."""
 import os
-from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from browser import launch_chromium, quiet_page
 with sync_playwright() as pw:
-    paths=list(Path.home().glob('Library/Caches/ms-playwright/*/*/chrome-headless-shell'))
-    browser=pw.chromium.launch(executable_path=str(paths[-1]) if paths else None)
+    browser=launch_chromium(pw)
     for w,h,scale in [(1440,900,1),(720,450,2),(390,844,1)]:
-        t=browser.new_page(viewport=dict(width=w,height=h),device_scale_factor=scale,
+        t=quiet_page(browser, viewport=dict(width=w,height=h),device_scale_factor=scale,
                              has_touch=w==390,reduced_motion='reduce' if scale==2 else 'no-preference')
         t.set_default_timeout(8000)
         errors=[]

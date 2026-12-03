@@ -37,6 +37,7 @@ export const browser = await chromium.launch({ executablePath: process.env.CHROM
 export async function tablePage(width, height, motion = true) {
   const touch = width < 600
   const p = await browser.newPage({ viewport: {width, height}, hasTouch: touch, reducedMotion: motion ? 'no-preference' : 'reduce' })
+  await p.context().addInitScript({ path: import.meta.dirname + '/muteAudio.js' })
   p.setDefaultTimeout(1500)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))

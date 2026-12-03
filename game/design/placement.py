@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from browser import launch_chromium, quiet_page
 
 url = os.getenv("URL", "http://127.0.0.1:4330/")
 catalog = Path(__file__).resolve().parents[1] / "data/cards.json"
@@ -105,12 +106,11 @@ def exercise(t, phone):
 
 
 with sync_playwright() as pw:
-    paths = list(Path.home().glob("Library/Caches/ms-playwright/*/*/chrome-headless-shell"))
-    browser = pw.chromium.launch(executable_path=str(paths[-1]) if paths else None)
+    browser = launch_chromium(pw)
     for w, h in [(1440, 900), (390, 844)]:
         phone = w == 390
         for attempt in range(20):
-            page = browser.new_page(viewport=dict(width=w, height=h), has_touch=phone)
+            page = quiet_page(browser, viewport=dict(width=w, height=h), has_touch=phone)
             try:
                 if exercise(page, phone):
                     print(w, "passed new remote, ice, canceled and confirmed replacement", flush=True)

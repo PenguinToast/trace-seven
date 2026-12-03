@@ -1,12 +1,11 @@
 from playwright.sync_api import sync_playwright
-from pathlib import Path
+from browser import launch_chromium, quiet_page
 import os
 url=os.environ.get("URL","http://127.0.0.1:4321/")
 with sync_playwright() as s:
-    paths=list(Path.home().glob('Library/Caches/ms-playwright/*/*/chrome-headless-shell'))
-    browser=s.chromium.launch(executable_path=str(paths[-1]) if paths else None)
+    browser=launch_chromium(s)
     for w,h in [(1440,900),(390,844)]:
-        t=browser.new_page(viewport=dict(width=w,height=h),has_touch=(w==390))
+        t=quiet_page(browser, viewport=dict(width=w,height=h),has_touch=(w==390))
         t.set_default_timeout(8000)
         t.on("pageerror", lambda e: print("Error",e))
         t.on("response", lambda r: print("Bad",r.url) if r.status>=400 else None)

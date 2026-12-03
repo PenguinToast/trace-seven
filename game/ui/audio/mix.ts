@@ -1,6 +1,6 @@
 // The two synth buses share headroom. Leave the quiet campaign recordings
 // on their native player, independent of Web Audio and its autoplay policy.
-export function createMix(ctx: BaseAudioContext, silent = false) {
+export function createMix(ctx: BaseAudioContext) {
   const music = ctx.createGain()
   const effects = ctx.createGain()
   const scoreLevel = ctx.createGain()
@@ -15,11 +15,7 @@ export function createMix(ctx: BaseAudioContext, silent = false) {
   })
   music.connect(scoreLevel).connect(ceiling)
   effects.connect(fxLevel).connect(ceiling)
-  if (silent) {
-    const mute = ctx.createGain()
-    mute.gain.value = 0
-    ceiling.connect(mute).connect(ctx.destination)
-  } else ceiling.connect(ctx.destination)
+  ceiling.connect(ctx.destination)
   scoreLevel.gain.value = fxLevel.gain.value = 0
 
   function fade(param: AudioParam, target: number, speed: number, hold = 0) {

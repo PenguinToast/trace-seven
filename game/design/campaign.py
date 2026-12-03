@@ -1,7 +1,7 @@
 """Drive a fresh profile through the whole campaign using only live seat views.
 Run against a throwaway database with AI_DELAY=65. Retry lost chapters on easy."""
 from playwright.sync_api import sync_playwright
-from pathlib import Path
+from browser import launch_chromium, quiet_page
 import os, json, subprocess, statistics
 
 url = os.environ.get("URL","http://127.0.0.1:4323/")
@@ -17,9 +17,8 @@ for await (const l of createInterface({input:process.stdin})){
 """], stdin=subprocess.PIPE, stdout=subprocess.PIPE,text=True)
 try:
  with sync_playwright() as s:
-    paths=list(Path.home().glob('Library/Caches/ms-playwright/*/*/chrome-headless-shell'))
-    browser=s.chromium.launch(executable_path=str(paths[-1]) if paths else None)
-    t=browser.new_page(viewport=dict(width=1440,height=900))
+    browser=launch_chromium(s)
+    t=quiet_page(browser, viewport=dict(width=1440,height=900))
     t.set_default_timeout(5000)
     t.on('pageerror',lambda e: print('Browser error',e,flush=True))
     snapshots=[]
