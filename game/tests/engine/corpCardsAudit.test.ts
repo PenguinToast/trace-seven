@@ -137,10 +137,13 @@ test('Cyberdex Sandbox can purge on score but cannot collect when Mavirus alread
   const sandbox = agenda(g, 'cyberdex_sandbox')
   use(g, live(g, 'mavirus'))
   const pelangi = install(g, 'pelangi')
+  const amount = pelangi.counters.virus
   const credits = g.corp.credits
   exercise(g.score(sandbox), (d) => pick(d, 'Yes'))
   assert.equal(pelangi.counters.virus ?? 0, 0)
   assert.equal(g.corp.credits, credits)
+  assert.deepEqual(g.project('runner').events?.filter(e => e.kind === 'purge').map(e => e.removed),
+    [[], [{ uid: pelangi.uid, amount }]])
 })
 
 test('Working Prototype uninstalls a resource and its hosted cards', () => {

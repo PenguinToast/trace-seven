@@ -1,7 +1,25 @@
 import type { Game, Piece } from './api.ts'
+import type { VirusRemoval } from '../types.ts'
 import { def } from './pieces.ts'
 
 const infected = (p: Piece) => p.counters.virus > 0
+
+// Record the public counters before reactions can trash a host or place
+// new counters. A purge of an empty board still fires those reactions.
+export function* purge(g: Game, source?: Piece) {
+  const removed: VirusRemoval[] = []
+  let total = 0
+  for (const p of [...g.installed('corp'), ...g.rig]) {
+    if (!infected(p)) continue
+    const amount = p.counters.virus
+    removed.push({ uid: p.uid, amount })
+    total += amount
+    p.counters.virus = 0
+  }
+  const what = total ? total + (total === 1 ? ' virus counter' : ' virus counters') : 'virus counters'
+  g.report({ kind: 'purge', side: 'corp', removed }, 'Corp purges ' + what + (source ? ' · ' + source.card.title : ''))
+  yield* g.emit('purge')
+}
 
 // Preview the purge itself. Paying its cost and recording it still happen.
 export function hasPurgeEffect(g: Game) {

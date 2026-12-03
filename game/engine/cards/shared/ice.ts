@@ -124,11 +124,7 @@ export const spendOr = (label: string, fx: Effect): Effect =>
 
 export const advanceable = (p: Piece) => is(p, 'agenda') || registry[p.id].advanceable
 
-export const purge: Effect = function* (g) {
-  for (const q of [...g.installed('corp'), ...g.installed('runner')])
-    if (q.counters.virus) q.counters.virus = 0
-  yield* g.emit('purge')
-}
+export { purge } from '../../purge.ts'
 
 export const installFrom = (archives = false, free = false): Effect =>
   function* (g, p) {

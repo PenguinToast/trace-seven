@@ -97,6 +97,10 @@ test('A basic purge clears counters on either side, including unrezzed ice', () 
     assert.ok(purge && !purge.emptyPurge)
     g.apply('corp', purge.key)
     assert.equal(infected.counters.virus ?? 0, 0)
+    for (const seat of ['corp', 'runner'] as const) {
+      const result = g.project(seat).events?.find(e => e.kind === 'purge')
+      assert.deepEqual(result?.removed, [{ uid: infected.uid, amount: 2 }])
+    }
   }
 })
 
@@ -112,6 +116,7 @@ test('Zero-counter purges still pay Sandbox and trash a hosted Physarum Entangle
     g.apply('corp', purge.key)
     if (id === 'cyberdex_sandbox') assert.equal(g.corp.credits, credits + 4)
     else assert.equal(p.zone, 'discard')
+    assert.deepEqual(g.project('runner').events?.find(e => e.kind === 'purge')?.removed, [])
     assert.equal(hasPurgeEffect(g), false)
   }
 })

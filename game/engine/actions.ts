@@ -7,6 +7,7 @@ import type { Match } from './match.ts'
 import { action, def, priced, printed, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { poolAfter } from './payments.ts'
+import { purge } from './purge.ts'
 import { runCosts } from './run.ts'
 
 // A basic action is the same regardless of its target. An ability belongs
@@ -152,14 +153,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
               yield* g.trash(p)
             }), 2),
           )
-    add(
-      action('purge', 'Purge virus counters · 3 clicks', undefined, function* () {
-        for (const p of [...g.installed('corp'), ...g.rig]) delete p.counters.virus
-        g.report({ kind: 'purge', side: 'corp' }, 'Corp purges virus counters')
-        yield* g.emit('purge')
-      }),
-      3,
-    )
+    add(action('purge', 'Purge virus counters · 3 clicks', undefined, () => purge(g)), 3)
   }
   return options
 }
