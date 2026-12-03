@@ -5,13 +5,15 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'multiplayer-lobby-chat'
+const notesId = 'follow-the-cards'
 const notes: ReleaseNotes = {
-  title: 'Meet in the lobby',
+  title: 'Follow the cards',
   changes: [
-    'Find an opponent in lobby chat. Once you both sit down, your private room chat continues into the match.',
-    'Hear when someone joins, messages you or gets ready, even in a background tab. Adjust alerts in Audio settings.',
-    'Look for new movement in Heist portraits, Skirmish’s ice and the rain-soaked streets of Second Shift.',
+    'Watch cards travel between piles, slip back into your hand or shuffle into the deck. Hidden cards stay facedown.',
+    'Follow the run arrow around bypassed ice. Watch ice go dark when derezzed and turn upright on its way back to HQ.',
+    'See which cards you lost to damage, where a tag came from and which cards lost virus counters in a purge.',
+    'Win a Security IV Heist finale to unlock animated Overdrive art. Equip it in Safehouse → Collection → Card art.',
+    'Paused replays stay still, and the game does less work between actions on mobile.',
   ],
 }
 

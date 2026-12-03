@@ -17,6 +17,7 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'successfulRun': return { cue: 'success' }
     case 'draw': return { cue: 'draw', count: e.count }
     case 'recover': return { cue: 'draw' }
+    case 'transfer': return e.destination === 'discard' ? undefined : { cue: 'return' }
     case 'trash': return { cue: e.removed ? 'remove' : 'trash' }
     case 'resolve': return e.destination === 'removed' ? { cue: 'remove' } : undefined
     case 'forfeit': return { cue: 'remove' }

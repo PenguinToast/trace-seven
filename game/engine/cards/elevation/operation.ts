@@ -126,7 +126,7 @@ export const operationCards: Record<string, Definition> = {
         chosen.push(candidates.splice(i, 1)[0])
       }
       for (const card of chosen) g.move(card, 'deck')
-      if (chosen.length) g.shuffle(R)
+      if (chosen.length) g.shuffle(R, { from: 'hand', count: chosen.length })
     },
   },
   key_performance_indicators: {
@@ -140,7 +140,7 @@ export const operationCards: Record<string, Definition> = {
             const q = yield* g.pick(C, 'Choose 1 card in HQ to shuffle into R&D', g.corp.hand, false, undefined, { purpose: 'recycle', verb: 'Shuffle in' })
             if (q) {
               g.move(q, 'deck')
-              g.shuffle(C)
+              g.shuffle(C, { from: 'hand', count: 1 })
             }
           },
         },

@@ -11,7 +11,9 @@ import { CounterMotion } from './counterCircuit.ts'
 import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
-import { animateRecall } from './returnMotion.ts'
+import { zoneMoves } from './zoneMoves.ts'
+import { animateZoneMoves } from './zoneMotion.ts'
+import { animateShuffle } from './shuffleMotion.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
@@ -101,10 +103,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const showPile = !v.winner && !awards.length && !hits.length
     const draw = showPile ? drawBatch(events, v) : undefined
     const trash = showPile && !draw ? events.filter(e => e.kind === 'trash').filter(e => e.zone && !e.removed) : []
-    const returns = showPile ? events.filter(e => e.kind === 'return') : []
+    const transfers = showPile && !rewound ? zoneMoves(events, p, v) : []
+    const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set(draw?.cards.keys())
-    for (const e of returns) if (e.side === v.side && e.handUid) handArrivals.add(e.handUid)
-    if (rewound || events.length || v.winner || v.turn !== p.turn) {
+    for (const e of transfers) if (e.side === v.side && e.handUid) handArrivals.add(e.handUid)
+    if (rewound || events.length || transfers.length || v.winner || v.turn !== p.turn) {
       stopPileFlights()
       markHandArrivals(handArrivals)
     }
@@ -209,7 +212,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (showPile) {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      plays.update(p, v, events, positions.current, !!draw || !!trash.length || !!returns.length, cardArt, fromHand ? pending.box : undefined)
+      const busy = !!(draw || trash.length || transfers.length || shuffles.length)
+      plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
@@ -224,13 +228,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (draw) track(animateDraw(draw))
     else if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
     // A returning piece of ice can trash its hosted cards in the same step.
-    if (returns.length) track(animateRecall(returns, p, positions.current, cardArt))
+    if (transfers.length) track(animateZoneMoves(transfers, p, v, positions.current, cardArt))
+    if (shuffles.length) track(animateShuffle(shuffles, transfers))
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
       for (const award of awards) if (award.uid) remaining.add(award.uid)
       for (const event of trash) if (event.uid) remaining.add(event.uid)
-      for (const event of returns) remaining.add(event.uid)
+      for (const event of transfers) if (event.uid) remaining.add(event.uid)
       for (const event of events) {
         if ((event.kind === 'remove' || (event.kind === 'trash' && event.removed)) && event.uid)
           remaining.add(event.uid)

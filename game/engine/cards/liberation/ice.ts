@@ -316,7 +316,7 @@ export const iceCards: Record<string, Definition> = {
         )
         if (!q) break
         g.revealCards('corp', [q])
-        g.move(q, 'deck')
+        g.move(q, 'deck', 'corp', 'shuffle')
         moved = true
       }
       if (moved) g.shuffle('corp')

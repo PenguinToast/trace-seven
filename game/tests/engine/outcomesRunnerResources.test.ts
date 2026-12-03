@@ -200,6 +200,9 @@ test('The Back can recover trash abilities but not a card merely referring to th
   assert.equal(back.zone, 'other')
   assert.equal(heap.filter((t) => t.zone === 'deck').length, 2)
   assert.equal(other.zone, 'discard')
+  const moves = g.project('corp').events!.filter(e => e.kind === 'shuffle' || e.kind === 'transfer')
+  assert.equal(moves.length, 1)
+  assert.ok(moves[0].kind === 'shuffle' && moves[0].from === 'discard' && moves[0].count === 2)
 })
 
 test('Arruaceiras Crew can tag to weaken a barrier and immediately sacrifice itself to trash it', () => {

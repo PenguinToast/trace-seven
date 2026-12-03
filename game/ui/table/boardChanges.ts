@@ -8,7 +8,7 @@ import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { identityName } from '../cards/names.ts'
-import { extraPile, type extraPiles, returnZone } from './piles.ts'
+import { extraPile, type extraPiles, pileName } from './piles.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
@@ -251,19 +251,26 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         else toDeck[side]++
         const ice = !id && previous.servers.some(s => s.ice.some(f => f.uid === event.uid))
         const name = id ? cards[id].title : ice ? 'Unrezzed ice' : 'Facedown card'
-        const zone = returnZone(side, destination)
+        const zone = pileName(side, destination)
         const cause = source && source !== id ? ' · ' + cards[source].title : ''
         const compactLabel = name + ' → ' + zone + cause
         changes.push({ side, target: destination, label: eventCaption(current, event) ?? compactLabel, compactLabel })
         break
       }
+      case 'transfer':
       case 'recover': {
-        toHand[event.side]++
-        const zone = event.side === 'corp' ? 'Archives → HQ' : 'Heap → Grip'
-        const source = cards[event.source]?.title
-        changes.push({ side: event.side, target: 'hand',
-          label: source ? source + ' · ' + zone : zone,
-          compactLabel: source ? identityName(source) + ' · ' + zone : zone })
+        const { side, source } = event
+        const { from, destination } = event.kind === 'recover' ? { from: 'discard', destination: 'hand' } as const : event
+        if (destination === 'hand') toHand[side]++
+        if (destination === 'deck') toDeck[side]++
+        // End-turn discards already have a batch caption.
+        if (destination === 'discard') break
+        const path = pileName(side, from) + ' → ' + pileName(side, destination)
+        const cause = source ? cards[source] : undefined
+        const name = cause?.type === 'identity' ? identityName(cause.title) : cause?.title
+        changes.push({ side, target: destination,
+          label: cause ? cause.title + ' · ' + path : path,
+          compactLabel: name ? path + ' · ' + name : path })
         break
       }
       case 'draw':
@@ -317,7 +324,21 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         pulse(event.removed ? 'removed' : 'discard', event.removed ? label + ' · Removed from game' : label)
         break
       }
-      case 'shuffle': pulse('deck', eventCaption(current, event)); break
+      case 'shuffle': {
+        // A search can also reveal, install or add a card to hand. Keep
+        // the cut on the deck without burying that outcome in the feed.
+        if (event.offset) {
+          pulse('deck')
+          break
+        }
+        const { side, count, source } = event
+        const deck = pileName(side, 'deck')
+        const name = source && cards[source].title
+        const compactLabel = 'Shuffled ' + (count ? count + ' into ' : '') + deck + (name ? ' · ' + name : '')
+        toDeck[side] += count ?? 0
+        changes.push({ side, target: 'deck', label: eventCaption(current, event) ?? compactLabel, compactLabel })
+        break
+      }
       case 'purge':
         changes.push({ side: event.side, target: 'purge', label: eventCaption(current, event), purge: event.removed })
         break

@@ -5,6 +5,8 @@ import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.t
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
+import { zoneMoves } from '../../ui/table/zoneMoves.ts'
+import { boardEvents } from '../../logEvents.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function recording(perspective: Tape['perspective']): Tape {
@@ -21,6 +23,26 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Runner replays preserve Sprint’s HQ shuffle without linking either card to R&D', async () => {
+  const g = fixture()
+  const sprint = add(g, 'sprint')
+  const a = add(g, 'bellona'), b = add(g, 'offworld_office')
+  start(g)
+  step(g, 'play', sprint)
+  const before = g.project('runner')
+  step(g, 'select', a)
+  step(g, 'select', b)
+  const after = g.project('runner')
+  const replay = async () => {
+    const { tape } = await importReplay(json({ ...recording('runner'), views: [before, after] }))
+    return tape.views[1].events!.find(e => e.kind === 'shuffle')!
+  }
+  const shuffle = await replay()
+  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at })
+  after.events = after.events!.map(e => e.kind === 'shuffle' ? { kind: e.kind, side: e.side, at: e.at } : e)
+  assert.deepEqual(await replay(), { kind: 'shuffle', side: 'corp', at: shuffle.at })
+})
+
 test('F2P replays follow the bounced program to its new grip slot even with an identical copy in hand', async () => {
   const g = fixture()
   const ice = live(g, 'f2p', 'hq')
@@ -36,6 +58,27 @@ test('F2P replays follow the bounced program to its new grip slot even with an i
   assert.equal(event?.handUid, program.uid)
   assert.notEqual(event?.handUid, twin.uid)
   assert.equal(g.project('corp').events!.find(e => e.kind === 'return')?.handUid, undefined)
+})
+
+test('Mutual Favor replays separate the search shuffle from the card added to the grip', async () => {
+  const g = fixture()
+  g.active = 'runner'
+  const event = add(g, 'mutual_favor')
+  const found = add(g, 'cleaver', 'deck')
+  add(g, 'cleaver')
+  const before = g.frame()
+  exercise(g.operation(event, 0), d => pick(d, found))
+  for (const side of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(side), views: [before[side], g.project(side)] }))
+    const [a, b] = tape.views
+    const events = boardEvents(a, b)
+    assert.equal(events.filter(e => e.kind === 'shuffle').length, 1)
+    const moves = zoneMoves(events, a, b)
+    assert.equal(moves.length, 1)
+    assert.equal(moves[0].from, 'deck')
+    assert.equal(moves[0].destination, 'hand')
+    assert.equal(moves[0].handUid, side === 'runner' ? found.uid : undefined)
+  }
 })
 
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {

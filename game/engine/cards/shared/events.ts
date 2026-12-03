@@ -364,7 +364,7 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
-  if (set.length) g.report({ kind: 'aside', side: set[0].owner }, 'Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
+  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, 'Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
   const q = g.run?.flags.onlyAccess ? undefined : yield* g.pick(R, 'Access one of the set-aside cards', set, false, undefined, {
     verb: 'Access',
     hint: twice && set.length > 1

@@ -81,7 +81,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
     moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
   }
-  const badge = pileCaption(layer, end, removed ? extraPiles.removed.title : discardName(side), removed ? 78 : 55)
+  const badge = pileCaption(layer, end, removed ? extraPiles.removed.title : discardName(side))
   const delay = end.el ? arrival : 0
   moves.push(badge.animate([
     { opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, offset: .13 },

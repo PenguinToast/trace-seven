@@ -21,7 +21,8 @@ import type {
   Piece,
   PickDetails,
   Question,
-  ReturnContext,
+  MoveContext,
+  ShuffleBatch,
   PlayerState,
   Site,
   Run,
@@ -185,7 +186,7 @@ export class Match implements Game {
     this.answers.update(JSON.stringify(['random', n, v % n]))
     return v % n
   }
-  shuffle(side: Side) {
+  shuffle(side: Side, batch?: ShuffleBatch | 'opening') {
     const d = this[side].deck
     for (let n = d.length - 1; n > 0; --n) {
       // A shuffle doesn't expose the order. The first draw or peek will.
@@ -193,6 +194,8 @@ export class Match implements Game {
       ;[d[n], d[j]] = [d[j], d[n]]
     }
     for (const p of d) p.uid = this.uid()
+    // Opening draws and mulligans already have their own presentation.
+    this.transcript.shuffle(side, this.resources.publicSource, batch)
   }
   private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
     if (!supported.has(id)) throw Error('Unsupported card: ' + id)
@@ -644,7 +647,7 @@ export class Match implements Game {
       }
     }
   }
-  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: ReturnContext) {
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
     if (p.counters.hostedBadPub && this.activeCards('corp').includes(p)) {
       this.corp.badPub += p.counters.hostedBadPub
       this.payments.note('badPub')
@@ -677,21 +680,16 @@ export class Match implements Game {
     if (removed) zone = 'other'
     if (zone === 'discard' && p.marks.resolving)
       this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' })
-    // Archives can be facedown. The source and change of pile are public,
-    // but a recovery must never connect a discard handle to the new hand.
-    if (origin === 'discard' && zone === 'hand' && this.resources.identitySource)
-      this.transcript.movement({ kind: 'recover', side, source: this.resources.identitySource })
     this.detach(p)
     const faceup =
       zone === 'scored' ||
       zone === 'other' ||
       (zone === 'discard' && (side === 'runner' || p.rezzed || p.faceup))
-    if (zone === 'hand' || zone === 'deck') {
-      const uid = this.uid()
-      if (origin === 'installed' || origin === 'hosted' || context === 'hostedShuffle')
-        this.transcript.returned(p, zone, uid, this.resources.publicSource, context)
-      p.uid = uid
-    } else if (!faceup) p.uid = this.uid()
+    const uid = faceup ? p.uid : this.uid()
+    // These batches publish their own outcomes, even across multiple choices.
+    if (this.current && context !== 'draw' && context !== 'trash' && context !== 'shuffle')
+      this.transcript.moved(p, zone, uid, this.resources.publicSource, context)
+    p.uid = uid
     p.faceup = faceup
     p.zone = zone
     this.heist?.moved(p)
@@ -771,7 +769,7 @@ export class Match implements Game {
         this.reveal === p
       )
         (this.run!.persistent ??= []).push(before)
-      this.move(p, 'discard')
+      this.move(p, 'discard', p.owner, 'trash')
       const m = p.marks
       if (who === 'runner' && this.reveal === p) this.mission?.collected(this.accessedRoot)
       m.trashBatch = group
@@ -819,7 +817,7 @@ export class Match implements Game {
     const uids: string[] = []
     for (let i = 0; i < count; i++) {
       const card = this[side].deck[0]
-      this.move(card, 'hand')
+      this.move(card, 'hand', side, 'draw')
       uids.push(card.uid)
     }
     this.transcript.draw(side, uids, this.resources.publicSource)
@@ -1273,7 +1271,7 @@ export class Match implements Game {
   }
   private *opening(setup?: MissionSetup): Flow {
     for (const side of sides) {
-      this.shuffle(side)
+      this.shuffle(side, 'opening')
       if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
       yield* this.draw(side, 5)
     }
@@ -1304,7 +1302,7 @@ export class Match implements Game {
       else this.log(side + ' keeps their hand')
       if (reset) {
         for (const p of this[side].hand.slice(held)) this.move(p, 'deck')
-        this.shuffle(side)
+        this.shuffle(side, 'opening')
         yield* this.draw(side, count)
       }
     }

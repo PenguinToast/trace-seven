@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
-import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
-import type { Piece, ReturnContext } from './api.ts'
+import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { Piece, ReturnContext, ShuffleBatch } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
@@ -50,6 +50,8 @@ export class Transcript {
   private seats = { corp: new History('corp'), runner: new History('runner'), omni: new History('omni') }
   private publicHistory?: History
   private histories = Object.values(this.seats)
+  private placements: TransferEvent[] = []
+  private searched?: Set<Piece>
 
   constructor(spectators = false) {
     if (spectators) {
@@ -66,7 +68,7 @@ export class Transcript {
   }
 
   // Ordinary event/operation cleanup needs no second line in the log.
-  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' | 'recover' }>, text?: string) {
+  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
     if (text) this.append(text, undefined, event)
     else for (const history of this.histories) history.silent(event)
   }
@@ -77,6 +79,58 @@ export class Transcript {
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
     for (const history of this.histories)
       history.push(text, history.viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
+  }
+
+  private transfer(move: TransferEvent) {
+    const { handUid, ...publicMove } = move
+    const event = move.from === 'discard' && move.destination === 'hand'
+      ? { kind: 'recover' as const, side: move.side, ...(move.source && { source: move.source }) }
+      : publicMove
+    for (const history of this.histories) {
+      const own = history.viewer === move.side || history.viewer === 'omni'
+      history.silent(own && handUid ? { ...event, handUid } : event)
+    }
+  }
+
+  moved(card: Piece, destination: string, nextUid: string, source?: string, context?: ReturnContext) {
+    const { owner: side, zone } = card
+    if (zone === destination) return
+    // Search effects may set the found card aside just long enough to
+    // shuffle. It only has a set-aside slot if play paused there.
+    if (zone === 'deck' && destination === 'other') (this.searched ??= new Set()).add(card)
+    if (destination !== 'deck' && destination !== 'hand' && destination !== 'discard') return
+    if (zone === 'installed' || zone === 'hosted' || context === 'hostedShuffle') {
+      if (destination !== 'discard') this.returned(card, destination, nextUid, source, context)
+      return
+    }
+    const from = zone === 'other' && destination === 'hand' ? (this.searched?.has(card) ? 'deck' : 'aside') : zone
+    if (from !== 'hand' && from !== 'discard' && from !== 'deck' && from !== 'aside') return
+    const move: TransferEvent = { kind: 'transfer', side, from, destination }
+    if (from === 'hand') move.handUid = card.uid
+    if (destination === 'hand') move.handUid = nextUid
+    if (source) move.source = source
+    // A shuffle owns all cards put back as part of the same instruction.
+    // Do not publish individual origins before we know that choice is public.
+    if (move.destination === 'deck') this.placements.push(move)
+    else this.transfer(move)
+  }
+
+  shuffle(side: Side, source?: string, batch?: ShuffleBatch | 'opening') {
+    if (this.placements.length) this.placements = this.placements.filter(m => m.side !== side)
+    if (batch === 'opening') return
+    const event = { kind: 'shuffle' as const, side, ...(source && { source }) }
+    // Searches, returns from play and mixed/private origins only announce
+    // the shuffle. Never infer which pile supplied a card from a count delta.
+    if (!batch) {
+      for (const history of this.histories) history.silent(event)
+      return
+    }
+    const who = (source && cards[source]?.title) || (side === 'corp' ? 'Corp' : 'Runner')
+    const deck = side === 'corp' ? 'R&D' : 'the stack'
+    if (!batch.count) return this.append(who + ' shuffles ' + deck, undefined, event)
+    const pile = batch.from === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'Archives' : 'the heap')
+    const amount = batch.count + (batch.count === 1 ? ' card' : ' cards')
+    this.append(who + ' shuffles ' + amount + ' from ' + pile + ' into ' + deck, undefined, { ...event, ...batch })
   }
 
   install(text: string, card: Piece, origin: { zone: string; handUid?: string; source?: string }, swap = false) {
@@ -95,7 +149,7 @@ export class Transcript {
     }
   }
 
-  returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: string, context?: ReturnContext) {
+  private returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: string, context?: ReturnContext) {
     const { owner: side, uid } = card
     const pile = destination === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'R&D' : 'the stack')
     for (const history of this.histories) {
@@ -159,6 +213,9 @@ export class Transcript {
   }
 
   endStep() {
+    this.searched = undefined
+    for (const move of this.placements) this.transfer(move)
+    this.placements.length = 0
     for (const history of this.histories) history.endStep()
   }
 

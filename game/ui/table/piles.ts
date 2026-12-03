@@ -2,7 +2,12 @@ import type { Face, Side } from '../../types.ts'
 
 export const discardName = (side: Side) => side === 'corp' ? 'Archives' : 'Heap'
 
-export function returnZone(side: Side, destination: 'hand' | 'deck') {
+export type PileZone = 'hand' | 'deck' | 'discard' | 'score' | 'aside'
+
+export function pileName(side: Side, destination: PileZone) {
+  if (destination === 'discard') return discardName(side)
+  if (destination === 'score') return 'Score area'
+  if (destination === 'aside') return 'Set aside'
   if (destination === 'hand') return side === 'corp' ? 'HQ' : 'Grip'
   return side === 'corp' ? 'R&D' : 'Stack'
 }
