@@ -627,7 +627,7 @@ In Chromium with a disposable PostgreSQL schema, browsed 10,000 synthetic histor
 
 All 1,191 application tests passed against disposable PostgreSQL 16. The type check, 473 campaign clip checks, production build and 19 Bun integration checks also passed. The [account tests](tests/server/emailAccount.test.ts) exercise expiring single-use links, simultaneous registrations, linking an existing account, and reconnecting to a private game after a display-name change. The [Google sign-in tests](tests/server/googleOAuth.test.ts) use a simulated provider with signed tokens. Email delivery used a local capture service.
 
-The [deployment tests](deploy/test_push_release.py) check credential scope, release ordering, concurrent updates and rollout readiness against the exact DigitalOcean image. The [mirror tests](deploy/test_mirror_release.py) check allowed registry paths, credential routing and byte-for-byte manifest verification. End-to-end delivery from Resend, sign-in against Google's public client and the first push to DigitalOcean require the configured public environment.
+The [deployment tests](deploy/test_push_release.py) check credential scope, release ordering, concurrent updates and rollout readiness against the exact DigitalOcean image. The [mirror tests](deploy/test_mirror_release.py) check allowed registry paths, credential routing and byte-for-byte manifest verification. The [account mail tests](tests/server/mailTransport.test.ts) verify SES request signing and provider selection without sending email. End-to-end delivery from the selected mail provider, sign-in against Google's public client and the first push to DigitalOcean require the configured public environment.
 
 ## Portable replays and 90-day retention
 

@@ -1,6 +1,7 @@
 import type pg from 'pg'
 import { digest, secret } from './credentials.ts'
 import { AccountError } from './input.ts'
+import { accountMailTransport } from './mailTransport.ts'
 
 export function emailAddress(input: unknown) {
   if (typeof input !== 'string') throw new AccountError(400, 'Enter a valid email address.')
@@ -37,26 +38,17 @@ export async function readEmailProof(db: pg.Client, token: unknown, purpose: Pur
   return proof
 }
 
-const key = process.env.RESEND_API_KEY
-const from = process.env.EMAIL_FROM
-if (Boolean(key) !== Boolean(from)) throw Error('Configure RESEND_API_KEY and EMAIL_FROM together.')
-export const emailVerification = !!key
+const sendMail = accountMailTransport(process.env)
+export const emailVerification = !!sendMail
 
 export async function sendVerification(email: string, origin: string, delivery: { purpose: Purpose; token: string } | { purpose: 'existing' }) {
-  if (!key || !from) throw new AccountError(503, 'Email verification is unavailable on this server.')
+  if (!sendMail) throw new AccountError(503, 'Email verification is unavailable on this server.')
   const action = delivery.purpose === 'google-email' ? 'continue signing in with Google' : 'finish creating your account'
   const text = delivery.purpose === 'existing'
     ? `This email address already belongs to a Trace Seven account. To sign in, visit ${origin}/.`
     : `To ${action}, open this link within 30 minutes.\n\n${origin}/#${delivery.purpose}=${delivery.token}`
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [email], subject: 'Your Trace Seven account',
-        text: text + '\n\nIf you did not request this message, you can ignore it.' }),
-    })
-    await response.body?.cancel()
-    if (!response.ok) throw Error()
+    await sendMail(email, text + '\n\nIf you did not request this message, you can ignore it.')
   } catch {
     throw new AccountError(503, 'Unable to send the verification email. Try again shortly.')
   }
