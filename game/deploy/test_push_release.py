@@ -3,7 +3,8 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
-from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, PRIVATE, TOKEN, deploy, receipt, record
+from media_store import PRIVATE
+from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, deploy, receipt, record
 from ready_record import prepare
 from test_ready_record import Store as MemoryStore
 
@@ -29,7 +30,7 @@ def ready_deployment():
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.store = MemoryStore()
-        store = patch("push_release.Store", return_value=self.store)
+        store = patch("media_store.Store", return_value=self.store)
         self.get_store = store.start()
         self.addCleanup(store.stop)
         env = patch.dict(os.environ, {
