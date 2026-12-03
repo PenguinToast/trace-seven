@@ -1,5 +1,24 @@
 # Trace Seven · Beta test results
 
+## Mobile idle work · December 2, 2026
+
+Compared the production build before and after the change with Chromium emulating a 390×844 touch device at 3× pixel density. Used the [muted browser harness](tests/audit/muteAudio.js) with fresh preferences and normal motion. After each interaction settled, recorded 2.3 seconds of the Chrome performance timeline. The rules page provided a static reading comparison.
+
+| Screen | DrawFrame events before | DrawFrame events after |
+| --- | ---: | ---: |
+| Home after changing mode | 276 | 0 |
+| Deck workshop, My deck | 277 | 0 |
+| Imported replay, paused | 277 | 0 |
+| Corp turn awaiting input | 277 | 0 |
+| First lesson awaiting input | 276 | 0 |
+| Rules page | 0 | 0 |
+
+The lesson dropped from 554 paint events to zero. The home and live table samples each dropped from 23 timer callbacks to zero after a tap. A separate 36.5-second recording of the connected Corp board had no paints, drawn frames, animation callbacks or JavaScript timer callbacks. The audio context slept and reloading restored the same position. WebSocket protocol heartbeats continue. These are browser activity measurements. Measuring battery drain during play, campaign dialogue or music requires a physical device.
+
+On entry to the workshop, images and resources requested by CSS totaled 0.63 MB, down from 3.82 MB. In Chromium and WebKit, the narrow layout waited until Catalog opened to load its thumbnails. Searches and the 700 px scroll position survived switching tabs. Checked the artwork toggle, reduced motion, saved settings and rotation at 390×844, 844×390, 1024×768 and 1440×900. All 41 home, campaign and Heist scenes loaded as still paintings on emulated phones. The desktop versions kept their moving layers.
+
+The [multiplayer presence check](tests/server/lobbyChat.test.ts) uses two server replicas. Opening an unrelated tab or closing one of two tabs for the same opponent leaves the room unchanged. When the last tab closes or the opponent returns, the host sees the new status.
+
 ## Active choices, payouts and mobile launch · December 2, 2026
 
 Installed Boomerang on Brân 1.0 with two Trieste Model Bioroids in separate remotes already pointing at it and two Botulus copies hosted on it. Both players could inspect all three choices and both attachments before and during the encounter. A first pass found that the label could intercept the click meant to mark the ice. Repeated the same play at 1440×900, 768×1024, 844×390, 568×320, 390×844 and 320×568 after moving the label clear of the center. All 24 [hosted-card walkthroughs](tests/audit/hostedSequences.mjs) passed, including this interaction at three widths.

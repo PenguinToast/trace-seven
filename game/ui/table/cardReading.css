@@ -53,7 +53,7 @@ dialog.wide[open]:has(> div > .cardReading) {
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .readingRing {
     --draw: clamp(240ms, calc(230ms * var(--play-duration, 1.75)), 520ms);
-    animation: readingLight 2.7s var(--draw) ease-in-out infinite;
+    animation: readingLight 2.7s var(--draw) ease-in-out var(--cue-repeats, 1);
     transition: stroke .18s;
     /* Each region draws once when the card or the part changes. The
        printed details and the inspector controls stay legible throughout. */

@@ -1,4 +1,4 @@
-import { useStillArt } from './art/useStillArt.ts'
+import { useMotionPreferences } from './motionPreferences.tsx'
 import { useState } from 'react'
 import { equipStyles, type CardStyles } from '../cardStyles.ts'
 import { overdriveArt, overdriveId } from '../heist/overdrive.ts'
@@ -19,8 +19,8 @@ const variant = (system: System, form: Form, motion = false) => mediaUrl(overdri
 function Print({ system, form, alternate }: { system: System; form: Form; alternate: boolean }) {
   const [reading, inspect] = useState(false)
   const card = cards[systemId(system, form)]
-  const still = useStillArt()
-  const art = alternate ? variant(system, form, !still) : card.art
+  const { animateArt } = useMotionPreferences()
+  const art = alternate ? variant(system, form, animateArt) : card.art
   const name = (alternate ? 'Overdrive' : 'Classic') + ' · ' + card.title + ' · ' + forms[form]
   return <>
     <button className="bare printCard" data-printing="" data-preview={art} aria-label={'Inspect ' + name}

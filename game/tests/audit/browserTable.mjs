@@ -13,6 +13,7 @@ const { js, css } = await bundleBrowser(media, {
       import { createRoot } from 'react-dom/client'
       import { flushSync } from 'react-dom'
       import { CardPreview } from './ui/cards/cardPreview.tsx'
+      import { MotionPreferences } from './ui/motionPreferences.tsx'
       import { Table } from './ui/table/Table.tsx'
       import './ui/style.css'
       const root = createRoot(document.querySelector('main'))
@@ -20,8 +21,10 @@ const { js, css } = await bundleBrowser(media, {
         window.moved = []
         const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
         const snap = lesson ?? {view, brief, chat: [], step: revision}
-        flushSync(() => root.render(<>{match && <CardPreview />}<Table key={brief.id} snap={snap}
-          command={async (key, plan) => window.moved.push({key, plan})} /></>))
+        flushSync(() => root.render(<MotionPreferences>
+          {match && <CardPreview />}
+          <Table key={brief.id} snap={snap} command={async (key, plan) => window.moved.push({key, plan})} />
+        </MotionPreferences>))
       }`
   },
 })
@@ -39,7 +42,7 @@ export async function tablePage(width, height, motion = true) {
   await p.route('**/*', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/') return route.fulfill({ contentType: 'text/html', body:
-      '<!doctype html><html class="' + (motion ? '' : 'still') + '"><link rel="stylesheet" href="/game.css"><main class="tablePage"></main></html>' })
+      '<!doctype html><link rel="stylesheet" href="/game.css"><main class="tablePage"></main>' })
     if (path === '/game.css') return route.fulfill({ contentType: 'text/css', body: css })
     const logical = byFingerprint.get(path) ?? path
     if (heistArtPaths.has(logical)) {

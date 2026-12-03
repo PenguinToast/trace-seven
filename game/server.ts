@@ -108,6 +108,12 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
 // connected client needs the recent and resumable games and progress.
 let trackedRoomOwners: string[] = []
 let trackedOnline = new Set<string>()
+function presenceChanged(current: Set<string>) {
+  return trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))
+}
+async function refreshPresence() {
+  if (trackedRoomOwners.length && presenceChanged(await cluster.present(trackedRoomOwners))) await roomsChanged()
+}
 async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: string[]) {
   const players = [...connections].filter(([, c]) => c.user && (!roomChat || roomChat.includes(c.owner))).map(([ws]) => ws)
   if (!players.length) {
@@ -122,6 +128,9 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     const all = await store.listRooms([...connected], starting)
     const owners = [...new Set(seatOwners(all))]
     const current = await cluster.present(owners)
+    // A new socket needs its own lobby. Existing players only need to
+    // hear about a connection if a seat they can see changed presence.
+    const broadcast = !initial || presenceChanged(current)
     // A private chat delivery covers just two accounts. Keep tracking
     // presence for every other room on this pod.
     if (!roomChat) {
@@ -130,6 +139,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     }
     const present = (owner: string) => current.has(owner)
     for (const ws of recipients) {
+      if (ws !== initial && !broadcast) continue
       const o = connections.get(ws)?.owner
       if (!o) continue
       const rooms = all.filter((r) => seat(r, o) || (!r.private && (!r.match || r.spectators)))
@@ -353,7 +363,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 const cluster = await clusterEvents(db, change => {
   if (!connections.size) return
   enqueue(async () => {
-    if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat)
+    if (change.presenceOnly) await refreshPresence()
+    else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat)
     if (change.lobbyChat) await lobbyChatChanged()
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
@@ -364,10 +375,7 @@ const cluster = await clusterEvents(db, change => {
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
-  if (connections.size && trackedRoomOwners.length) enqueue(async () => {
-    const current = await cluster.present(trackedRoomOwners)
-    if (trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))) await roomsChanged()
-  })
+  if (connections.size && trackedRoomOwners.length) enqueue(refreshPresence)
 }, 10000).unref()
 let release: ReleaseInfo
 const stopListening = await listen(port, {
@@ -379,7 +387,7 @@ const stopListening = await listen(port, {
     if (!connections.delete(ws)) return
     enqueue(async () => {
       await cluster.leave(ws)
-      if (player?.user) await roomsChanged()
+      if (player?.user) await refreshPresence()
     })
   },
 })

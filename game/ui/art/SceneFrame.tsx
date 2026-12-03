@@ -1,4 +1,4 @@
-import { useStillArt } from './useStillArt.ts'
+import { useMotionPreferences } from '../motionPreferences.tsx'
 import { createContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { landscape } from './painting.ts'
@@ -41,7 +41,7 @@ export function SceneFrame({ src, size = landscape, stretch, preview, backlight,
   backlight?: ReactNode
   children: ReactNode
 }) {
-  const still = useStillArt()
+  const { animateArt } = useMotionPreferences()
   const style = {
     '--scene-width': size.width, '--scene-height': size.height, '--scene-art': 'url("' + src + '")',
   } as CSSProperties
@@ -50,6 +50,6 @@ export function SceneFrame({ src, size = landscape, stretch, preview, backlight,
     <img className="sceneFit sceneBase" alt="" src={src} fetchPriority="high"
       onLoad={event => { event.currentTarget.dataset.ready = '' }} />
     {backlight}
-    {!still && <Motion src={src}>{children}</Motion>}
+    {animateArt && <Motion src={src}>{children}</Motion>}
   </div>
 }

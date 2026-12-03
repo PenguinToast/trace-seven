@@ -22,7 +22,6 @@
   --x: 50%;
   --y: 50%;
 }
-.campPage .rain { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .storyArt { animation: storyEntrance .72s ease; }
 }

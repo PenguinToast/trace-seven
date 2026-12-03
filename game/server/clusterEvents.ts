@@ -9,7 +9,7 @@ export function clusterChannel(schema: string, topic: 'account' | 'game') {
 
 type Change = {
   privateTo?: string; renamed?: boolean; reopened?: boolean; rooms?: boolean; starting?: string; match?: string; seats?: string[]
-  lobbyChat?: boolean; roomChat?: string[]
+  lobbyChat?: boolean; roomChat?: string[]; presenceOnly?: boolean
 }
 
 export async function clusterEvents(game: pg.Client, onChange: (change: Change) => void,
@@ -65,7 +65,7 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
         if (!key && leases.get(connection) === lease) leases.delete(connection)
       }
       if (!key) return false
-      await notify(listener, { rooms: true })
+      await notify(listener, { rooms: true, presenceOnly: true })
       return true
     },
     async leave(connection: object) {
@@ -75,7 +75,7 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
       const key = await lease
       if (!key) return
       await listener.query('SELECT pg_advisory_unlock_shared($1::bigint)', [key])
-      await notify(listener, { rooms: true })
+      await notify(listener, { rooms: true, presenceOnly: true })
     },
     async present(owners: Iterable<string>) {
       const slots = new Map<string, string>()

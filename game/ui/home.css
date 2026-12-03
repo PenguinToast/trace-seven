@@ -12,7 +12,6 @@
 
 /* Each plate covers the page even when its portrait crop ends higher up.
    Weather and lights belong to the painting, below its readability gradient. */
-.homePage > .rain { display: none; }
 .homeBackdrop, .homeLayer, .homeScene, .homeScene::after {
   position: absolute;
   inset: 0;

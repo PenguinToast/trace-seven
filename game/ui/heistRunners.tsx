@@ -5,7 +5,6 @@ import type { Collection, RunnerKey } from '../heist/model.ts'
 import { availableRunners, defeated, factionOf, factions, mastery, masteryGoal, raidWins, requirement, teams } from '../heist/roster.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import { factions as names } from './deckPicker.tsx'
-import { fullArt } from './cards/cardArt.ts'
 import { identityName, Modal } from './shared.tsx'
 import { CardLink, HeistCard, title } from './heistCards.tsx'
 import { Glyph } from './icons.tsx'
@@ -19,7 +18,7 @@ const styles = {
 export const runnerName = (id: RunnerKey) => runnerKitFor(id).title
 function usePortrait() {
   const art = useCardArt()
-  return (id: RunnerKey) => ({ backgroundImage: 'url(' + fullArt(art(cards[runnerKitFor(id).identity].art)) + ')' })
+  return (id: RunnerKey) => ({ backgroundImage: 'url(' + art(cards[runnerKitFor(id).identity].art) + ')' })
 }
 
 function recruitment(c: Collection, id: RunnerKey) {

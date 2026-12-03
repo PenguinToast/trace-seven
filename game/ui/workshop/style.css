@@ -185,7 +185,7 @@
   .ws-card { padding-right: 4px; }
   .ws-subtype { display: none; }
 }
-/* Keep both lists mounted so switching tabs preserves where you were browsing. */
+/* Keep the search mounted, but don't load lazy images in the hidden catalog. */
 @container (max-width: 689px) {
   .editor.page {
     grid-template:
@@ -196,7 +196,8 @@
   .workshop-nav.segments { grid-area: tabs; display: flex; margin-bottom: 5px; }
   .workshop-nav.segments button { padding: 4px; text-transform: none; }
   .editor .collection { grid-area: deck; }
-  .editor[data-pane=deck] .collection, .editor[data-pane=catalog] .myDeck { visibility: hidden; }
+  .editor[data-pane=deck] .collection { display: none; }
+  .editor[data-pane=catalog] .myDeck { visibility: hidden; }
   .editor[data-pane=catalog] .workshop-save > .row { display: none; }
 }
 @media (max-height: 540px), (vertical-viewport-segments: 2) {

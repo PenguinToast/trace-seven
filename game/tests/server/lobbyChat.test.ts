@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import test from 'node:test'
 import type { RawData } from 'ws'
 import type { LobbyChatLine, RoomInfo } from '../../protocol.ts'
@@ -64,6 +65,39 @@ test('lobby chat is signed-in, scoped to the directory, bounded and idempotent a
   assert.deepEqual(listener.lobby().chat, [])
   await sweepTransient(db)
   assert.equal((await db.query('SELECT n FROM lobby_messages')).rowCount, 0)
+})
+
+test('room presence follows the last open tab across replicas and ignores unrelated sessions', { timeout: 10000 }, async t => {
+  const { left, right } = await accountNodes(t)
+  const host = await left.peer('host')
+  const runner = await right.peer('runner')
+  const room = await host.send('room', { format: 'starter', side: 'corp', private: true })
+  const presence = (online: boolean) => delivered(host, e =>
+    !!e.rooms?.some(r => r.id === room && r.seats.runner?.online === online))
+  const joined = presence(true)
+  await runner.send('join', { room, side: 'runner' })
+  await joined
+
+  const updates: boolean[] = []
+  host.ws.on('message', data => {
+    const { rooms } = JSON.parse(data.toString())
+    if (rooms) updates.push(rooms[0]?.seats.runner?.online)
+  })
+  const bystander = await left.peer('bystander')
+  await bystander.send('followLobby', { watch: true })
+  const second = await left.peer('runner')
+  await second.send('inspect', { room })
+  assert.deepEqual(bystander.lobby().rooms, [])
+  const leaving = once(second.ws, 'close')
+  second.ws.close()
+  await leaving
+  const offline = presence(false)
+  runner.ws.close()
+  await offline
+  const back = presence(true)
+  await right.peer('runner')
+  await back
+  assert.deepEqual(updates, [false, true])
 })
 
 test('only the current pair can exchange room messages, which follow that pair into the match', { timeout: 30000 }, async t => {

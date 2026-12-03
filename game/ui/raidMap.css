@@ -97,8 +97,8 @@
 }
 .raidMarker[data-triple] .gridFeed { justify-content: center; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .cityTraces [data-state=live] path:nth-child(3) { animation: citySignal 3s linear infinite; }
-  :root:not(.still) .raidMarker[data-state=live] .pinBeacon::after { animation: cityBeacon 2.7s ease-out infinite; }
+  :root.ambient .cityTraces [data-state=live] path:nth-child(3) { animation: citySignal 3s linear infinite; }
+  :root.ambient .raidMarker[data-state=live] .pinBeacon::after { animation: cityBeacon 2.7s ease-out infinite; }
   :root:not(.still) .pinBeacon { transition: background .16s, color .16s; }
 }
 @keyframes citySignal { from { stroke-dashoffset: 9; } to { stroke-dashoffset: -100; } }
