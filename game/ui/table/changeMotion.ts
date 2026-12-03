@@ -2,8 +2,9 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash } from './motionElements.ts'
+import { showRootRez } from './rootRez.ts'
 import { faceArt } from './presentation.ts'
-import type { BoardChange } from './boardChanges.ts'
+import type { BoardChange, RootRez } from './boardChanges.ts'
 import type { ChangeRow } from './changeSummary.ts'
 
 const local = {
@@ -24,11 +25,12 @@ const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
 
 // A single resolution can change a card, its host, a pile and both
 // balances. Pulse each visible surface once, without moving hit targets.
-export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>) {
+export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>, cardArt: Artwork) {
   if (document.documentElement.classList.contains('still')) return
   const mat = document.querySelector('.table')
   if (!mat) return
   const elements = new Map<Element, string>()
+  const rezzes = new Map<string, RootRez>()
   const add = (root: Element | null, selector: string, color = '#91e2ff') => {
     for (const el of root?.querySelectorAll(selector) ?? []) elements.set(el, color)
   }
@@ -40,12 +42,13 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   if (shift) {
     for (const el of mat.querySelectorAll('.clicks, .divider > small')) active.get(el)?.cancel()
   }
-  for (const { side, target, server, uid, hosted, swept } of targets) {
+  for (const { side, target, server, uid, hosted, swept, rootRez } of targets) {
     if (swept) continue
     if (target === 'turn' || (shift && target === 'clicks')) continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) {
+      if (rootRez) rezzes.set(uid, rootRez)
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
@@ -75,20 +78,28 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // Compact and expanded boards share a snapshot but hide different
   // readouts. Check the whole batch before adding any animation layers.
   const visible = [...elements].filter(([el]) => el.checkVisibility?.() !== false)
+  function track(el: Element, pulse: Animation) {
+    active.set(el, pulse)
+    pulse.onfinish = pulse.oncancel = () => {
+      if (active.get(el) === pulse) active.delete(el)
+    }
+  }
   for (const [el, color] of visible) {
-    if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
+    const rez = rezzes.size && rezzes.get(el.getAttribute('data-uid') ?? '')
+    if (rez && el.matches('.arena .roots .face')) {
+      const pulse = showRootRez(el, rez, cardArt)
+      if (pulse) track(el, pulse)
+      continue
+    }
+    if (el.matches(':focus-visible')) continue
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
     // Keep focus and cancellation on the button, but light just the
     // diamonds, even when a lesson puts a label alongside them.
     const pips = el.matches('.clicks') ? el.querySelector('.clickPips') : null
     const style = pips || el.matches('.money > *') ? 'readout'
       : el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
-    const pulse = boardFlash(pips ?? el, { color, style, ms: 840, easing: 'ease-out' })
-    active.set(el, pulse)
-    pulse.onfinish = pulse.oncancel = () => {
-      if (active.get(el) === pulse) active.delete(el)
-    }
+    track(el, boardFlash(pips ?? el, { color, style, ms: 840, easing: 'ease-out' }))
   }
 }
 

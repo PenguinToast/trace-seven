@@ -40,6 +40,28 @@ test('Installing publicly known ice from Archives never identifies the new faced
   ))
 })
 
+test('Rezzing a second Nico keeps its prior face private and its loaded credits on the correct copy', () => {
+  const g = fixture()
+  live(g, 'nico_campaign')
+  const initial = g.frame()
+  const nico = install(g, 'nico_campaign', 'new')
+  const installed = g.frame()
+  activate(g, nico)
+  const active = g.frame()
+  for (const side of ['corp', 'runner'] as const) {
+    const rezzes = boardChanges(installed[side], active[side]).filter(c => c.rootRez)
+    assert.equal(rezzes.length, 1)
+    const [change] = rezzes
+    assert.equal(change.uid, nico.uid)
+    assert.equal(change.rootRez?.viewer, side)
+    assert.deepEqual(change.rootRez?.from, side === 'corp'
+      ? { uid: nico.uid, id: nico.id, facedown: true } : { uid: nico.uid })
+    assert.deepEqual(change.counters, [{ kind: 'credit', amount: 9 }])
+    // A single update containing the install and rez has no previous card to turn over.
+    assert.ok(!boardChanges(initial[side], active[side]).some(c => c.rootRez))
+  }
+})
+
 test('Returns explain each pile gain once, with the previous ice face private to the Corp', () => {
   const g = fixture()
   const ice = install(g, 'karuna', 'rd')

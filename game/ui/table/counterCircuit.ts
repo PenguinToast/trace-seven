@@ -1,6 +1,7 @@
 import { duration } from '../animationSpeed.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
+import { rootRevealAt } from './rootRez.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './counterCircuit.css'
@@ -16,7 +17,7 @@ function signed(amount: number, repeats: number) {
 
 // Both halves light up toward the counter corner. Normalized coordinates
 // keep the paths on the card during hover, scroll and ice rotation.
-function edges(layer: HTMLElement, kind: string, incoming?: 'left' | 'right') {
+function edges(layer: HTMLElement, kind: string, delay = 0, incoming?: 'left' | 'right') {
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
@@ -36,7 +37,7 @@ function edges(layer: HTMLElement, kind: string, incoming?: 'left' | 'right') {
     { opacity: 1, offset: .09 },
     { strokeDashoffset: '0', opacity: 1, offset: .65 },
     { strokeDashoffset: '0', opacity: 0 },
-  ], { delay: incoming ? duration(136) : 0, duration: duration(315), easing: 'ease-out' })
+  ], { delay: duration(delay), duration: duration(315), easing: 'ease-out' })
   draw.id = 'boardMotion'
   draw.onfinish = draw.oncancel = () => svg.remove()
 }
@@ -84,7 +85,7 @@ function advanceTrail(circuit: Circuit, source: Source) {
     trace(svg, moves, path, 0, 207)
     for (const move of moves) move.id = 'boardMotion'
     circuit.stopTrail = clearOnInteraction(moves.at(-1)!, () => remove(svg))
-    edges(layer, 'advancement', right ? 'right' : 'left')
+    edges(layer, 'advancement', 136, right ? 'right' : 'left')
   })
   circuit.stopTrail = () => cancelAnimationFrame(frame)
 }
@@ -130,7 +131,7 @@ export class CounterMotion {
     }
     if (document.documentElement.classList.contains('still')) return
     if (targets.some(t => t.purge?.length)) this.stopPurge = showPurge(targets.flatMap(t => t.purge ?? []))
-    for (const { counters, uid, advanceFrom } of targets) {
+    for (const { counters, uid, advanceFrom, rootRez } of targets) {
       if (!uid || !counters?.length) continue
       const key = CSS.escape(uid)
       // A resolving run event has a portrait on the ribbon instead
@@ -156,9 +157,10 @@ export class CounterMotion {
         circuit = { layer, stamps: new Map() }
         this.active.set(uid, circuit)
       }
+      const delay = rootRez ? rootRevealAt : 0
       if (advanceFrom) advanceTrail(circuit, advanceFrom)
-      else edges(circuit.layer, counters[0].kind)
-      for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : 94)
+      else edges(circuit.layer, counters[0].kind, delay)
+      for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
     }
   }
 

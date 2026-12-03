@@ -43,6 +43,7 @@ function stepChanges(position: Position, before?: Position & Feedback) {
 }
 
 export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: Playback): Feedback {
+  const cardArt = useCardArt()
   const { brief: b, view } = snap
   const step = replay?.index ?? snap.step ?? b.revision
   const pulses = useRef(new Map<Element, Animation>())
@@ -78,7 +79,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     }
     if (advancing) {
       counters.show(targets)
-      pulseChanges(targets, rows, pulses.current)
+      pulseChanges(targets, rows, pulses.current, cardArt)
       if (!view.winner && (cues.length || rows.length))
         stopRelays.current = showEffectRelays(cues, rows, tags, view.cascades)
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)

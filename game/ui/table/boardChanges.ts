@@ -13,6 +13,7 @@ import { extraPile, type extraPiles, pileName } from './piles.ts'
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
+export type RootRez = { from: Face; viewer: Side }
 export type BoardChange = {
   side: Side
   target: Target
@@ -34,6 +35,7 @@ export type BoardChange = {
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
+  rootRez?: RootRez
   purge?: VirusRemoval[]
   swept?: boolean
   advanceFrom?: Advancement['source']
@@ -185,6 +187,10 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      // A reveal can show the same art without rezzing. Cards entering
+      // play already rezzed have their own install motion.
+      if (!moved && !host && area === 'root' && a && !a.rezzed && face.rezzed)
+        card.rootRez = { from: a, viewer: current.side }
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount

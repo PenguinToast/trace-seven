@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Pivot and Unlock · December 3, 2026
+
+Played 27 root scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 648 checks passed with artwork from the checkout’s media manifest. Checked all four sleeves, overlapping roots, duplicate remotes, central upgrades, a unique replacement, two simultaneous reveals and counters loaded on rez. Accessing, exposing, installing and derezzing a card did not trigger the effect.
+
+Clicked through a rez, Spin Doctor’s ability and an immediate trash on access. Checked silent passes, rapid successive rezzes, a branch rewind, replay steps and seeks, alternate perspectives and reduced motion. All 1,339 engine, ruling, UI, Heist and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed.
+
 ## Sync icebreaker strength · December 3, 2026
 
 Checked 35 encounter scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 840 checks passed. Covered manual boosts, selected and full breaks, overshooting, incompatible ice, duplicate copies, hosted Living Mural, permanent and spent counters, retained strength, split payments, suspended funding and nine activations in one shortcut. Verified that the compact shield stayed visible on a short landscape board after the mat scrolled.
