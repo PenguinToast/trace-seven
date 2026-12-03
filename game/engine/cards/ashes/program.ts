@@ -11,6 +11,7 @@ import {
   firstFullBreak,
   is,
   stealthPump,
+  swapIce,
   switchPump,
 } from '../shared/ice.ts'
 import {
@@ -27,7 +28,6 @@ import {
   pay,
   program,
   place,
-  swap,
   turn,
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -203,7 +203,7 @@ export const programCards: Record<string, Definition> = {
         if (b) {
           p.marks.used = g.serial
           p.counters.virus--
-          swap(g, a, b)
+          swapIce(g, a, b, 'runner')
         }
       },
     },

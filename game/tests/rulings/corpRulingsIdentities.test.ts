@@ -146,6 +146,12 @@ test('NRDB 479 · Tāo moves the Runner with the encountered ice', () => {
   assert.equal(r.server, 'hq')
   assert.equal(r.ice, a)
   assert.equal(r.position, 1)
+  for (const side of ['runner', 'corp'] as const) {
+    const event = g.project(side).events!.find(e => e.kind === 'iceSwap')
+    assert.equal(event?.side, 'runner')
+    assert.equal(event?.first, a.uid)
+    assert.equal(event?.second, b.uid)
+  }
 })
 test('NRDB 480 · Tāo must prove ice is a legal bioroid for the new host (Awakening Center fixture)', (t) => {
   const g = fixture()

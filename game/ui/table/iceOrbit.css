@@ -1,0 +1,25 @@
+.iceOrbit.icebank {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 0;
+  --below: max(35px, .3575 * var(--h) + 5px);
+}
+.iceOrbit .cardWrap {
+  position: absolute;
+  width: calc(.715 * var(--h));
+  height: var(--h);
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.iceOrbit .cardWrap:first-child { z-index: 1; }
+.iceOrbit .face {
+  box-shadow: 0 6px 14px #01060aca, 0 0 0 1px #91e2ff99, 0 0 13px #91e2ff80;
+}
+.iceOrbit .face > :is(.cardart, .cardback) { animation: none; }
+.still .iceOrbit { display: none; }
+.icebank .cardWrap[data-preparing] { opacity: 0; }

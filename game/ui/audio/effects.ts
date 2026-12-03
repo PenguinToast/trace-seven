@@ -5,7 +5,7 @@ import type { MultiplayerAlert } from './alerts.ts'
 // fast repeat can fade the entire gesture, including notes yet to sound.
 export type Cue =
   | 'select' | 'draw' | 'return' | 'install' | 'play' | 'discard' | 'trash' | 'remove' | 'shuffle'
-  | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'break' | 'fire' | 'damage' | 'prevent'
+  | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'iceSwap' | 'break' | 'fire' | 'damage' | 'prevent'
   | 'score' | 'steal' | 'credit' | 'spend' | 'advance' | 'counter' | 'tag' | 'clear'
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
@@ -136,6 +136,11 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         noise(0, 1250, .32, .25, 370, .105)
         latch(.126)
         tone(.14, 110, .15, .32)
+        break
+      case 'iceSwap':
+        noise(0, 640, .18, .34, 2650, .105, -.35)
+        noise(.06, 2650, .18, .34, 640, .105, .35)
+        latch(.32, .14)
         break
       case 'play':
         noise(0, 930, .27, .23, 2500, .073)

@@ -14,6 +14,37 @@ export const adv = (p: Piece) => p.counters.advancement ?? 0
 
 export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
 
+// The effect chooses legal partners. Exchange their slots, leaving counters
+// and attachments on the pieces. Only server ice has two public board slots.
+export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | 'corp') {
+  const slot = (p: Piece) => {
+    const site = p.host ? undefined : g.servers.find(s => s.id === p.server)!
+    const row = site ? site.ice : g.corp.other
+    return { site, row, index: row.indexOf(p) }
+  }
+  const a = slot(first), b = slot(second)
+  a.row[a.index] = second
+  b.row[b.index] = first
+  const host = first.host
+  first.host = second.host
+  second.host = host
+  first.server = b.site?.id
+  second.server = a.site?.id
+  if (!a.site || !b.site) {
+    g.log('Runner swaps hosted ice')
+    return
+  }
+  const r = g.run
+  if (r?.phase === 'encounter-ice' && !r.flags.forcedDepth && (r.ice === first || r.ice === second)) {
+    r.server = r.ice.server!
+    r.position = 1 + (r.ice === first ? b.index : a.index)
+    r.flags.followsIce = 1
+  }
+  const where = a.site === b.site ? 'on ' + a.site.label : 'between ' + a.site.label + ' and ' + b.site.label
+  g.report({ kind: 'iceSwap', side, first: first.uid, second: second.uid },
+    (side === 'runner' ? 'Runner' : 'Corp') + ' swaps ice ' + where)
+}
+
 export function counter(p: Piece, type: string, n: number) {
   if (p.zone === 'discard') return
   p.counters[type] = Math.max(0, (p.counters[type] ?? 0) + n)

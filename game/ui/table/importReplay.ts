@@ -107,6 +107,7 @@ const events = {
   aside: event({ side, from: opt(oneOf('deck')) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
   purge: event({ side, removed: opt(list(shape({ uid: token, amount: count }))) }),
+  iceSwap: event({ side, first: token, second: token }),
   play: event({ ...movement, id: card }),
   resolve: event({ side, id: card, uid: token, destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token) }),

@@ -2,6 +2,7 @@ import { creditText } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
+import { swapIce } from '../shared/ice.ts'
 
 const swapPool = (g: Game) => [
   ...ice(g),
@@ -27,38 +28,7 @@ const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'u
   )
   if (!a) return
   const b = (yield* g.pick('runner', 'Choose another piece of ice', choices(a), false, p))!
-  if (a.host || b.host) {
-    const row = (t: Piece) => (t.host ? g.corp.other : g.servers.find((s) => s.id === t.server)!.ice)
-    const x = row(a),
-      i = x.indexOf(a),
-      y = row(b),
-      j = y.indexOf(b)
-    x[i] = b
-    y[j] = a
-    const host = a.host,
-      server = a.server
-    a.host = b.host
-    a.server = b.server
-    b.host = host
-    b.server = server
-    g.log('Runner swaps hosted ice')
-    return
-  }
-  const sa = g.servers.find((s) => s.id === a.server)!,
-    sb = g.servers.find((s) => s.id === b.server)!
-  const ai = sa.ice.indexOf(a),
-    bi = sb.ice.indexOf(b)
-  sa.ice[ai] = b
-  sb.ice[bi] = a
-  a.server = sb.id
-  b.server = sa.id
-  const r = g.run
-  if (r?.phase === 'encounter-ice' && !r.flags.forcedDepth && (r.ice === a || r.ice === b)) {
-    r.server = r.ice.server!
-    r.position = 1 + (r.ice === a ? bi : ai)
-    r.flags.followsIce = 1
-  }
-  g.log('Runner swaps ice · ' + sa.label + ' / ' + sb.label)
+  swapIce(g, a, b, 'runner')
 })
 
 export const identityCards: Record<string, Definition> = {
