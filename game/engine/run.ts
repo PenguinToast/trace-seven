@@ -5,6 +5,20 @@ import { action, creditText, def, title } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
 
+// Redirecting just before approach skips the new server's ice. Restarting
+// outside its ice changes traversal, but a forced encounter must finish first.
+export function redirectRun(g: Game, server: string, position: 'inside' | 'outside', caption: string) {
+  const r = g.run!
+  const from = r.server, fromIceAhead = runTraversal(g, r).iceAhead
+  r.server = server
+  if (position === 'outside') {
+    r.flags[r.flags.forcedDepth ? 'redirectAfterEncounter' : 'redirected'] = 1
+    r.position = g.servers.find(s => s.id === server)!.ice.length
+  }
+  const redirect = Object.freeze({ from, fromIceAhead, server, iceAhead: runTraversal(g, r).iceAhead })
+  g.report({ kind: 'run', side: 'runner', redirect }, caption)
+}
+
 // Preserve the actual stopping point before a forced encounter unwinds
 // or a run-end ability moves the ice. Success has already been reported
 // if an effect ends a successful run before the breach.

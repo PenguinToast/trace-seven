@@ -5,6 +5,7 @@ import type { Decision } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
 
 const starts = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.start ? [e.start] : []) ?? []
+const redirects = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.redirect ? [e.redirect] : []) ?? []
 const outcomes = (v: View) => v.events?.flatMap(e =>
   (e.kind === 'run' || e.kind === 'successfulRun') && e.outcome ? [e.outcome] : []) ?? []
 
@@ -139,6 +140,24 @@ test('A played run event is public, but a source in a hidden zone exposes neithe
   }
 })
 
+test('Proprionegation can send the Runner back outside the ice on the same server', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const ice = install(g, 'palisade', 'archives')
+  const redirect = scored(g, 'proprionegation', 1)
+  let approaches = 0
+  exercise(g.makeRun('archives'), d => {
+    if (d.window === 'approach-ice' && g.run?.ice === ice) approaches++
+    return d.window === 'approach-server' ? pick(d, redirect) : pass(d)
+  })
+  assert.equal(approaches, 2)
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = g.project(seat)
+    assert.deepEqual(starts(view), [{ server: 'archives' }])
+    assert.deepEqual(redirects(view), [{ from: 'archives', fromIceAhead: 0, server: 'archives', iceAhead: 1 }])
+  }
+})
+
 test('Passing ice, encountering it again and redirecting during that encounter preserve the actual run path', () => {
   const g = fixture()
   g.serial = 2
@@ -176,6 +195,7 @@ test('Passing ice, encountering it again and redirecting during that encounter p
     return use >= 0 ? use : Math.max(0, d.options.findIndex(o => o.kind === 'continue'))
   })
   assert.deepEqual(encounters, [['rd', 2], ['rd', 1], ['archives', 2]])
+  assert.deepEqual(redirects(g.project('runner')), [{ from: 'rd', fromIceAhead: 1, server: 'archives', iceAhead: 2 }])
   assert.deepEqual(gaps, [1, 1, 0])
   assert.ok(reached)
   assert.equal(g.project('runner').run, undefined)

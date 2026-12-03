@@ -4,6 +4,7 @@ import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump } from '../shared/ice.ts'
 import { alone, at, click, earn, ice, money, paid, pay, place, swap, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
+import { redirectRun } from '../../run.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const turnHand: Effect = orderAs(
@@ -74,8 +75,7 @@ export const programCards: Record<string, Definition> = {
         )
         if (i) {
           yield* pay(g, p, 1, true)
-          g.run!.server = i === 1 ? 'hq' : 'rd'
-          g.report({ kind: 'run', side: 'runner' }, 'Baker redirects the run to ' + (i === 1 ? 'HQ' : 'R&D'))
+          redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', 'Baker redirects the run to ' + (i === 1 ? 'HQ' : 'R&D'))
         }
       },
     },

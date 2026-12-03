@@ -1,5 +1,6 @@
 import { orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
+import { redirectRun } from '../../run.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -107,10 +108,7 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('archives'),
     on: {
       beforeApproach: function* (g) {
-        if (g.run?.server === 'archives') {
-          g.run.server = 'hq'
-          g.report({ kind: 'run', side: 'runner' }, 'Runner redirects the run to HQ')
-        }
+        if (g.run?.server === 'archives') redirectRun(g, 'hq', 'inside', 'Runner redirects the run to HQ')
       },
     },
   },

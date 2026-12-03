@@ -1,22 +1,40 @@
 import { duration } from '../animationSpeed.ts'
+import { settledCenter } from './glide.ts'
 import { clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
+import { runRoute } from './runRoute.ts'
 
 export function runnerBox(table: Element) {
   const runner = table.querySelector('.pilot.runner :is(.ident, .introSeat)')
   return visibleBox(runner?.querySelector('.avatar')) ?? visibleBox(runner)
 }
 
-// Offering Rez can spread stacked ice and move the whole server. Aim
-// at the final slot while the frame glides into place.
+// An offer to rez can move a server. Opening access on a phone can
+// move its entire row as well. Both settle before the arrow arrives.
 export function serverFrame(site: HTMLElement) {
-  const row = site.offsetParent!
-  const bounds = row.getBoundingClientRect()
-  const left = bounds.left + row.clientLeft + site.offsetLeft - row.scrollLeft
-  const top = bounds.top + row.clientTop + site.offsetTop - row.scrollTop
-  return new DOMRect(left + site.clientLeft, top + site.clientTop, site.clientWidth, site.clientHeight)
+  const box = site.getBoundingClientRect()
+  const { x, y } = settledCenter(site, box)
+  return new DOMRect(x - box.width / 2 + site.clientLeft, y - box.height / 2 + site.clientTop,
+    site.clientWidth, site.clientHeight)
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour', parent: Element = document.body) {
+// A redirect or a stop can remove the live marker before the animation.
+// Rebuild its position from the same rail stops, accounting for a moving row.
+export function runStop(site: HTMLElement, fromTop: boolean, iceAhead: number, reached = false) {
+  const roots = site.querySelector('.roots')!
+  const { stops, end, count } = runRoute(site.querySelector('.icebank')!, roots, fromTop)
+  const frame = serverFrame(site)
+  const moving = site.getBoundingClientRect()
+  const dx = frame.left - moving.left - site.clientLeft, dy = frame.top - moving.top - site.clientTop
+  const settled = (el: Element) => {
+    const r = el.getBoundingClientRect()
+    return visibleBox(el, new DOMRect(r.x + dx, r.y + dy, r.width, r.height))
+  }
+  const at = reached ? end : stops[Math.max(0, count - iceAhead)]
+  const current = { x: moving.left + site.clientLeft, y: at }
+  return { frame, x: frame.left, y: at + dy, current, settled, roots }
+}
+
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock' | 'runDetour' | 'runSwitchback', parent: Element = document.body) {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)

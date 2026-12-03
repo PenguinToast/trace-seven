@@ -96,6 +96,27 @@ test('Earlier reveal logs remain readable without synthesizing public cards from
   await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
 })
 
+test('Maintenance Access replays retain the redirect past ice even when the empty HQ breach ends immediately', async () => {
+  const g = fixture()
+  g.active = 'runner'
+  install(g, 'palisade', 'hq')
+  g.corp.hand = []
+  const views: Tape['views'] = []
+  exercise(g.operation(add(g, 'maintenance_access'), 0), () => {
+    views.push(g.project('runner'))
+    return 0
+  })
+  views.push(g.project('runner'))
+  const { tape } = await importReplay(json({ ...recording('runner'), views }))
+  const [before, after] = tape.views
+  assert.equal(before.run?.server, 'archives')
+  assert.equal(after.run, undefined)
+  const events = boardEvents(before, after)
+  assert.deepEqual(events.flatMap(e => e.kind === 'run' && e.redirect ? [e.redirect] : []),
+    [{ from: 'archives', fromIceAhead: 0, server: 'hq', iceAhead: 0 }])
+  assert.ok(events.some(e => e.kind === 'successfulRun' && e.outcome?.server === 'hq'))
+})
+
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {
   const g = fixture()
   g.active = 'runner'
