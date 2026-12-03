@@ -1,7 +1,25 @@
 import { duration } from '../animationSpeed.ts'
 
 export type Glide = { move: Animation; x: number; y: number; zoom: number; zoomY: number }
-const glides = new WeakSet<Animation>()
+const glides = new WeakMap<Element, Glide>()
+
+function remaining({ move }: Glide) {
+  return 1 - (move.effect?.getComputedTiming().progress ?? 1)
+}
+
+// A disappearing remote can move the whole row, Archives and its icon
+// together. The flight lands after the glides settle, at the final center.
+export function settledCenter(el: Element, box: DOMRect) {
+  let x = box.left + box.width / 2, y = box.top + box.height / 2
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    const motion = glides.get(node)
+    if (!motion) continue
+    const left = remaining(motion)
+    x -= motion.x * left
+    y -= motion.y * left
+  }
+  return { x, y }
+}
 
 // Offset from the new layout slot, including the eased remainder of
 // an earlier move when a player acts again before it has settled.
@@ -11,7 +29,7 @@ export function glide(
 ): Glide | undefined {
   if (!x && !y && zoom === 1 && zoomY === 1) return previous
   if (previous) {
-    const left = 1 - (previous.move.effect!.getComputedTiming().progress ?? 1)
+    const left = remaining(previous)
     x += previous.x * left
     y += previous.y * left
     zoom *= 1 + (previous.zoom - 1) * left
@@ -27,8 +45,9 @@ export function glide(
   }
   const move = el.animate([from, to], { duration: ms, easing })
   move.id = 'boardMotion'
-  glides.add(move)
-  return { move, x, y, zoom, zoomY }
+  const motion = { move, x, y, zoom, zoomY }
+  glides.set(el, motion)
+  return motion
 }
 
 // Touch browsers can hit-test the click again after pointerup, even
@@ -52,7 +71,10 @@ export function holdGlides() {
     const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow)')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
-    held = row.getAnimations({ subtree: true }).filter(a => glides.has(a) && a.playState === 'running')
+    held = row.getAnimations({ subtree: true }).filter(a => {
+      const target = a.effect instanceof KeyframeEffect && a.effect.target
+      return target && glides.get(target)?.move === a && a.playState === 'running'
+    })
     for (const move of held) {
       const time = move.currentTime
       move.pause()

@@ -203,7 +203,7 @@ On a successful run, the trail lights up the root before the normal breach. The 
 
 Drawing one card flips it straight into your hand. A larger draw shows the full cards together, with their names underneath. They form two rows when there’s room for larger cards that way. A crowded hand shifts sideways to show the new cards. They settle in hand order, with the rightmost card on top. Hover over a neighbor to bring it forward. Look for the short mark along each new card’s top edge or select its name in **Recent changes** to read it again. These cues also work with reduced motion. Your opponent sees the count and card backs.
 
-When a card is trashed, a line cuts across it and glowing strips travel to Archives or the Heap. If the pile is out of view, a label marks the destination. You can inspect the pile or act immediately. **Recent changes** keeps the result, including the card’s name if you’re allowed to see it.
+When a card is trashed, a diagonal cut splits it in two. Both halves fly to Archives or the Heap. If several cards are trashed together, they leave in quick succession and one label marks each pile. Hidden cards stay facedown. You can inspect the pile or act immediately. **Recent changes** keeps the result, including the card’s name if you’re allowed to see it.
 
 When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
 

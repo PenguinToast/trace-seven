@@ -1,6 +1,6 @@
 /* The striped edge echoes the Corp card back. Keep counters, action
    highlights and the full-size hover image outside this treatment. */
-:is(.face, .agendaArc, .fragmentCard, .installFlight) .cardart[data-facedown] {
+:is(.face, .agendaArc, .trashHalf, .installFlight) .cardart[data-facedown] {
   border: clamp(2px, calc(var(--h, 150px) * 0.025), 4px) solid transparent;
   background: repeating-linear-gradient(55deg, #db986a 0 3px, #292333 3px 6px);
   filter: saturate(0.8) brightness(0.85);
