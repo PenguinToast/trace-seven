@@ -23,19 +23,6 @@ export async function takeAttempt(db: Client, key: string, max: number, pool: 'a
 // Match and table admission run in the same transaction as the new seat
 // or game. Only admissions sharing a quota need to wait for each other.
 export function limits(db: Client) {
-  let nextSizeCheck = 0
-  let full = false
-  const limit = Number(process.env.GAME_STORAGE_MIB ?? 4096)
-  if (!Number.isSafeInteger(limit) || limit <= 0) throw Error('Invalid GAME_STORAGE_MIB')
-  async function write() {
-    if (!publicOrigin) return
-    if (performance.now() >= nextSizeCheck) {
-      const { rows } = await db.query('SELECT pg_database_size(current_database()) AS bytes')
-      full = Number(rows[0].bytes) >= limit * 1024 * 1024
-      nextSizeCheck = performance.now() + 15000
-    }
-    check(!full, 'Game storage is full. Contact the operator.')
-  }
   async function admit(owners: string[], newMatch: boolean) {
     if (!publicOrigin) return
     for (const owner of [...new Set(owners)].sort()) {
@@ -79,8 +66,6 @@ export function limits(db: Client) {
       'Guest game limit reached on this network. Resume an existing game, sign in, or try again in an hour.')
   }
   return {
-    write,
-    limitBytes: limit * 1024 * 1024,
     guestStart,
     start: (...owners: string[]) => admit(owners, true),
     reopen: (...owners: string[]) => admit(owners, false),
