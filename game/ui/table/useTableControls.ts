@@ -15,7 +15,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusServer, followLesson, followPlay, reveal, runTarget } from './focus.ts'
+import { discardButton, followLesson, followPlay, reveal, runTarget } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -193,64 +193,6 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (keyboardMove.current && document.activeElement === document.body)
       document.querySelector<HTMLElement>('.discardHand, .task')?.focus({ preventScroll: true })
   }, [busy, waiting, onMove, b.revision, popup])
-  useEffect(() => {
-    const keys = (e: KeyboardEvent) => {
-      if (e.repeat && e.key === 'Enter' && (e.target as HTMLElement)?.closest('.table')) e.preventDefault()
-      if (
-        document.querySelector('dialog[open]') ||
-        (e.key === 'Escape' && document.querySelector('.statTip:popover-open')) ||
-        e.target instanceof HTMLInputElement ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.repeat
-      )
-        return
-      keyboardMove.current = true
-      if (e.key === 'l' && !covered && !(e.target instanceof HTMLSelectElement)) open('log')
-      if (e.key === 'Escape') {
-        if (breaks.picked.length) breaks.clear()
-        else if (chosen || more || advice) back()
-        else if ((e.target as HTMLElement)?.closest('.serverrow'))
-          document.querySelector<HTMLElement>('.task')?.focus()
-      }
-      if (e.key === 'h' && command && !v.winner && !scripted) pressed('hold')
-      if (e.key === 'r' && actions.some((a) => a.kind === 'run')) {
-        cancel()
-        requestAnimationFrame(() =>
-          focusServer(
-            siteRow.current?.querySelector<HTMLElement>('[data-site="hq"] .sitename[data-action]') ??
-              siteRow.current?.querySelector<HTMLElement>('.sitename[data-action]'),
-          ),
-        )
-      }
-      if (e.key.startsWith('Arrow') && (e.target as HTMLElement)?.closest('.serverrow')) {
-        const sites = [...siteRow.current!.querySelectorAll<HTMLElement>('.sitename[data-action], .addSite')]
-        if (!sites.length) return
-        e.preventDefault()
-        const index = sites.indexOf(document.activeElement as HTMLElement)
-        const next = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
-        focusServer(sites[index < 0 ? 0 : (index + next + sites.length) % sites.length])
-      }
-      if (['ArrowUp', 'ArrowDown'].includes(e.key) && (e.target as HTMLElement)?.closest('.task')) {
-        if (e.target instanceof HTMLSelectElement) return
-        const options = [...document.querySelectorAll<HTMLButtonElement>('.breakPicker button:enabled:not([popovertarget]), :is(.commands, .traceBid) [data-action]:enabled')]
-        if (!options.length) return
-        e.preventDefault()
-        const index = options.indexOf(document.activeElement as HTMLButtonElement)
-        const down = e.key === 'ArrowDown'
-        options[
-          index === -1
-            ? down
-              ? 0
-              : options.length - 1
-            : (index + (down ? 1 : -1) + options.length) % options.length
-        ].focus()
-      }
-    }
-    window.addEventListener('keydown', keys)
-    return () => window.removeEventListener('keydown', keys)
-  })
   useLayoutEffect(() => {
     const row = siteRow.current
     if (!row) return

@@ -132,7 +132,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
       {b.winner && (
         <div className="puzzleResult">
           <h2 role="status">{won ? 'Puzzle solved' : fail}</h2>
-          <button className="bare compactLog" aria-label="Match log" title="Match log (L)" aria-haspopup="dialog" onClick={log}>
+          <button className="bare compactLog" aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={log}>
             <Icon name="log" />
           </button>
         </div>

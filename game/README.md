@@ -233,7 +233,7 @@ With the Runner tagged, select **Trash** on their installed resource to review t
 
 While your opponent plays, the decision panel shows the side and remaining clicks. During a run it shows the attacked server and step, with the current ice and its subroutines when visible. You can still inspect cards, open the log or hold priority.
 
-Open **Match log** or press **L** to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Tag removals identify the acting side and public source. A plain “Runner loses 1 tag” in an older log gives no information about who removed it. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count. In Replay, the sidebar fills the available space with events through the selected move. Pause and scroll up to read earlier events. Moving to another step brings its latest event into view. The full Match log stops at the same move. Older recordings may omit events that exceeded their 18-line window in a single move or repeated without changing that window.
+Open **Match log** or press **L** by default to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Tag removals identify the acting side and public source. A plain “Runner loses 1 tag” in an older log gives no information about who removed it. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count. In Replay, the sidebar fills the available space with events through the selected move. Pause and scroll up to read earlier events. Moving to another step brings its latest event into view. The full Match log stops at the same move. Older recordings may omit events that exceeded their 18-line window in a single move or repeated without changing that window.
 
 Matching faceup cards in the Runner’s rig share a compact stack. Hover an exposed strip or move keyboard focus to it to bring that copy to the front. Its action label stays full size, so the next card can cover the end until you lift it. The counters stay centered under each copy and remain visible when a neighbor lifts. Tap the strip or its counters to act on that copy, or hold for a full preview. You can still drag any copy that offers a drag action. **#1**, **#2** and so on identify the current copies in rig order, including in trigger order, card choices and payments. Numbers update when a copy leaves. Cards hosting other cards stay full size.
 
@@ -243,7 +243,7 @@ Cards in a server root overlap from left to right in their existing order, with 
 
 Server tabs sit on the edge facing the Runner. The tabs can come and go without resizing the server. **Run** becomes **Running** on the attacked server. Prices use the printed credit gem. On the board, diamonds track clicks. A clock on a printed card costs a click. Click or drop on the install price to keep existing cards when legal. Use the separate **Trash installed ice…** or **Trash installed root cards…** button to choose what to remove.
 
-Click a priced card in hand to play or install it. Drag to the rig or a server, or select a Corp install and tap its destination. Destructive replacements ask for confirmation. As Runner, click anywhere on a server marked **Run**, including its ice and root. Press **R** to focus a server, use the arrow keys to move and Enter to run. Hover or hold a keyword in a selectable subroutine for its definition. Tap the **info** button on the right for the whole line. A short tap on the line still selects it. Click a breaker marked **Break all** to match strength and break every remaining subroutine.
+Click a priced card in hand to play or install it. Drag to the rig or a server, or select a Corp install and tap its destination. Destructive replacements ask for confirmation. As Runner, click anywhere on a server marked **Run**, including its ice and root. With the default keys, press **R** to focus a server, use the arrow keys to move and Enter to run. Hover or hold a keyword in a selectable subroutine for its definition. Tap the **info** button on the right for the whole line. A short tap on the line still selects it. Click a breaker marked **Break all** to match strength and break every remaining subroutine.
 
 To leave some subroutines unbroken, select numbered rows in the encounter panel. Select a row again to remove it, or use **Clear** or Escape to cancel. If four or more are live and one ability can cover them, **Select all** lets you uncheck the ones to leave. Selecting rows spends nothing. Choose a source at the displayed price or click its marked card on the board. Credit-funded breakers include the required boosts. Other offers show their click, counter or trash cost. If two abilities on the same card can pay, choose between them in the panel.
 
@@ -327,7 +327,7 @@ In a busy turn-start menu, **Collect** resolves the listed fixed payouts next. *
 
 Both seats see the incoming damage, grip size and flatline risk during prevention. The amount updates after each ability. Full prevention gets a receipt and a soft sound. Only damage that gets through animates as a hit. See the [trigger and prevention walkthroughs](REACTION_AUDIT.md).
 
-For an unusual play, such as trashing a grip card to Audrey before access or rezzing Rime early, select **Pause next (H)**. A check mark means the pause is set. When another player is choosing, your timing and credit-source changes apply after their current choice. You can change your mind without interrupting their move. Select it again to cancel. To pause at a specific window, choose **If able** or **Always**. If able pauses for any legal play. Always pauses even with no plays. **Pass** skips that window, including rez, score and break opportunities. **Stop at all windows** includes more granular choices. **Choose credit sources** in Match lets you allocate payments manually. Automatic payment prefers eligible temporary and hosted credits.
+For an unusual play, such as trashing a grip card to Audrey before access or rezzing Rime early, select **Pause next** (default **H**). A check mark means the pause is set. When another player is choosing, your timing and credit-source changes apply after their current choice. You can change your mind without interrupting their move. Select it again to cancel. To pause at a specific window, choose **If able** or **Always**. If able pauses for any legal play. Always pauses even with no plays. **Pass** skips that window, including rez, score and break opportunities. **Stop at all windows** includes more granular choices. **Choose credit sources** in Match lets you allocate payments manually. Automatic payment prefers eligible temporary and hosted credits.
 
 **Undo** takes back one eligible decision. In **Rewind**, choose the first decision to undo. For example, if you draw, install a program and take a credit, you can rewind both later moves and keep the draw. A draw, reveal, new scout report, visible random outcome or opponent decision closes the earlier window. An opponent choosing to pass counts as a decision. Timing settings roll back too. Set the relevant window to If able or Always before repeating a move.
 
@@ -336,6 +336,25 @@ For an unusual play, such as trashing a grip card to Audrey before access or rez
 - **Skirmish, campaign and lessons** also let you return to older decisions. Rewinding restores the AI’s earlier observations. Puzzles keep their separate **Step back** and **Restart** controls.
 
 **Rewind** is also on the Victory, Defeat, campaign and lesson result screens. Confirming it clears the result and reopens the same match. In multiplayer, the result stands until both players agree. Reopening clears any outstanding votes to share or rematch. Once both players share the full replay or agree to a rematch, rewind closes for that match. Rewinding an old campaign match leaves story choices and chapter progress already confirmed with **Continue story** intact.
+
+### Keyboard shortcuts
+
+Press **?** or select **Keys** at a live table to show or hide the keys on the controls you can use. Press paired keys in order. There’s no timer. For example, **R** then **D** runs R&D. **D** alone draws a card.
+
+| Default keys | What they do |
+| --- | --- |
+| **C**, **D**, **E** | Gain a credit, draw, or end the turn when offered. |
+| **1** through **9**, then **0** | Review the corresponding hand card, counting from the left. **0** is the tenth card. During discard, mark or unmark a card. **E** confirms a ready end-of-turn discard. |
+| **R** then **H**, **D** or **A** | Choose HQ, R&D or Archives for a run, install or other server choice. |
+| **R** then a number or **N** | Choose a remote by its printed number, or choose New remote. **0** picks Server 10. Use the arrows and Enter for higher server numbers. |
+| **A** then a position | Choose an action or prompt option in the decision panel. |
+| **B** then a position | Click a highlighted board card, respecting your one-click setting. |
+| **P**, **J** | Pass priority or continue, or jack out when offered. Passing can let unbroken subroutines fire. |
+| **H**, **T**, **L**, **M** | Toggle Pause next, open Timing, open the match log, or toggle More options. |
+
+After **A**, **B** or **R**, the targets show their second keys. You can also move with the arrow keys and press Enter. Escape backs out. Reviewing a hand card spends nothing, even with one-click plays on. For example, press **2** to inspect the second card, then Enter to choose its focused action or **R** then **N** to install it in a new remote when legal.
+
+Select **Edit keys** with the hints visible or open **Match → Keyboard shortcuts** (**Menu** on small screens). Select a binding and press a letter, Shift plus a letter, a digit or the question mark. You can swap conflicting keys, clear a binding, restore defaults or turn shortcuts off. Changes stay in this browser. Server letters apply only after the server key. Typing in fields, using dialogs and pressing Ctrl, Command or Alt combinations leaves the board alone.
 
 ### Saving and privacy
 

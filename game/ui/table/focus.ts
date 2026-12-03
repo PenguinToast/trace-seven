@@ -60,7 +60,7 @@ export function reveal(button: HTMLElement, localOnly = false) {
   }
 }
 
-export const focusServer = (button?: HTMLElement | null) => {
+export const focusTarget = (button?: HTMLElement | null) => {
   if (button) {
     reveal(button)
     button.focus({ preventScroll: true })

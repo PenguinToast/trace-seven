@@ -1,0 +1,215 @@
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { useStored } from '../storage.ts'
+import { focusTarget } from './focus.ts'
+import { readBindings, serverShortcut, shortcutForKey, shortcutKey, slots, type Bindings, type Shortcut } from './shortcuts.ts'
+import type { TableControls, TableProps } from './useTableControls.ts'
+
+type Group = 'servers' | 'actions' | 'board'
+const groups: Group[] = ['actions', 'servers', 'board']
+const locations = {
+  servers: '.serverrow .sitename[data-action], .serverrow .addSite',
+  board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
+  actions: [
+    '.commands [data-action]', '.commands > button', '.commands [data-collect]',
+    '.breakPicker button:not([popovertarget])', '.traceBid [data-action]', '.fundingPanel [data-action]',
+    '.windowPlay', '.windowTools button', '.commitDiscards',
+  ].join(', '),
+}
+
+function available(button: HTMLButtonElement) {
+  return button.matches(':enabled:not([aria-disabled=true])') &&
+    !button.closest('[inert], [hidden], dialog') && button.getClientRects().length > 0
+}
+
+// The panel can group, reorder and hide actions. Use the actual buttons in
+// presentation order for both the labels and the second key of a sequence.
+function targets(table: HTMLElement, group: Group) {
+  return [...table.querySelectorAll<HTMLButtonElement>(locations[group])].filter(available)
+}
+
+function hand(table: HTMLElement) {
+  // Keep locked discards in the count so the keys always track hand positions.
+  return [...table.querySelectorAll<HTMLButtonElement>('.hand .face, .discardHand .markDiscard')]
+}
+
+function targetKey(button: HTMLButtonElement, group: Group, index: number) {
+  return group === 'servers' ? serverShortcut(button.closest<HTMLElement>('[data-site]')!.dataset.site!) : slots[index]
+}
+
+export function keyLabel(key: string) {
+  return key.replace('Shift+', '⇧')
+}
+
+function showKeys(table: HTMLElement, keys: Bindings, group: Group | undefined, playing: boolean) {
+  const marked = new Set<HTMLElement>()
+  function clear() {
+    for (const el of marked) delete el.dataset.keycap
+    marked.clear()
+  }
+  function update() {
+    // Read layout before writing any badges. A short key like C takes
+    // precedence over the equivalent A + position in the full overlay.
+    const labels = new Map<HTMLButtonElement, string>()
+    if (!group) {
+      for (const button of table.querySelectorAll<HTMLButtonElement>('button[data-shortcut], .logLink, .compactLog')) {
+        const id = (button.dataset.shortcut ?? 'log') as Shortcut
+        if (keys[id] && available(button) && (playing || id === 'log' || id === 'hold' || id === 'timing'))
+          labels.set(button, keyLabel(keys[id]))
+      }
+      if (playing) hand(table).slice(0, slots.length).forEach((button, i) => {
+        if (keys[slots[i]] && available(button)) labels.set(button, keyLabel(keys[slots[i]]))
+      })
+    }
+    if (playing) for (const area of group ? [group] : groups) {
+      if (!keys[area]) continue
+      targets(table, area).forEach((button, i) => {
+        const id = targetKey(button, area, i)
+        if (id && keys[id] && !labels.has(button))
+          labels.set(button, (group ? '' : keyLabel(keys[area]) + ' ') + keyLabel(keys[id]))
+      })
+    }
+    clear()
+    for (const [button, label] of labels) {
+      const anchor = button.closest<HTMLElement>('.cardWrap') ?? button
+      anchor.dataset.keycap = label
+      marked.add(anchor)
+    }
+  }
+  update()
+  // Trace amounts, grouped triggers, score trays and discard marks can
+  // change locally without changing the table snapshot.
+  const observer = new MutationObserver(update)
+  for (const el of table.querySelectorAll('.task, .discardHand, .players'))
+    observer.observe(el, { subtree: true, childList: true, attributeFilter: ['disabled', 'aria-disabled', 'open'] })
+  window.addEventListener('resize', update)
+  return () => {
+    window.removeEventListener('resize', update)
+    observer.disconnect()
+    clear()
+  }
+}
+
+export function useTableShortcuts(match: TableProps, controls: TableControls) {
+  const { keyboardMove, motion, covered, onMove, options, board, back } = controls
+  const { v, chosen, disabled, drag, breaks, open, select, decisionId } = board
+  const [saved, bind] = useStored<Partial<Bindings>>('tableKeys', {})
+  const keys = useMemo(() => readBindings(saved), [saved])
+  const [enabled, enable] = useStored('tableKeysEnabled', true)
+  const [show, setShow] = useState(false)
+  const [prefix, setPrefix] = useState<{ area: Group; empty: boolean }>()
+  const live = !!match.command && !match.review && !match.snap.spectator && !v.winner && !covered
+  const playing = live && onMove && !disabled && !drag
+  const group = enabled && playing ? prefix?.area : undefined
+  const hints = live && enabled && show
+  const cancel = () => setPrefix(undefined)
+  const toggle = () => { cancel(); setShow(!show) }
+  useLayoutEffect(cancel, [decisionId, chosen, playing, controls.popup, enabled])
+  useLayoutEffect(() => {
+    if (group || hints) return showKeys(motion.table.current!, keys, group, playing)
+  })
+  useLayoutEffect(() => {
+    const table = motion.table.current!
+    function keysDown(e: KeyboardEvent) {
+      const target = e.target
+      if (!(target instanceof HTMLElement) || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey ||
+          e.altKey || target.isContentEditable || target.closest('input, textarea, select, [role=textbox]') ||
+          covered || drag) return
+      if (e.repeat) {
+        if (e.key === 'Enter' && table.contains(target)) e.preventDefault()
+        return
+      }
+      if (document.querySelector('dialog[open]')) return
+      keyboardMove.current = true
+      if (e.key === 'Escape') {
+        if (document.querySelector('.statTip:popover-open')) return
+        if (group) {
+          cancel()
+          table.querySelector<HTMLElement>('.task:not([hidden]), .discardHand')?.focus({ preventScroll: true })
+        } else if (target.closest('.discardHand') && table.querySelector('.resetDiscards:enabled'))
+          table.querySelector<HTMLButtonElement>('.resetDiscards')!.click()
+        else if (hints) setShow(false)
+        else if (breaks.picked.length) breaks.clear()
+        else if (chosen || options.more || options.advice) back()
+        else if (target.closest('.serverrow')) table.querySelector<HTMLElement>('.task')?.focus()
+        return
+      }
+      if (e.key === 'Tab') return cancel()
+      if (!e.shiftKey && e.key.startsWith('Arrow')) {
+        const area = group ?? (target.closest('.serverrow') ? 'servers' :
+          target.closest('.task') && ['ArrowUp', 'ArrowDown'].includes(e.key) ? 'actions' : undefined)
+        if (!area) return
+        const buttons = targets(table, area)
+        if (!buttons.length) return
+        e.preventDefault()
+        const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+        const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        const start = next ? 0 : buttons.length - 1
+        focusTarget(buttons[index < 0 ? start : (index + (next ? 1 : -1) + buttons.length) % buttons.length])
+        return
+      }
+      const key = enabled && shortcutKey(e)
+      if (!key) return
+      const id = shortcutForKey(keys, key, group === 'servers')
+      if (id === 'hints' && live) {
+        e.preventDefault()
+        toggle()
+        return
+      }
+      if (group) {
+        // Consume the second key in this group only. R D must never draw
+        // a card when R&D is unavailable, even if no server is reachable.
+        cancel()
+        if (!id || prefix?.empty) return
+        const button = targets(table, group).find((b, i) => targetKey(b, group, i) === id)
+        if (!button) return
+        e.preventDefault()
+        focusTarget(button)
+        button.click()
+        return
+      }
+      if (!id) return
+      if (id === 'log') {
+        e.preventDefault()
+        open('log')
+        return
+      }
+      if (!live || disabled || (!onMove && id !== 'hold' && id !== 'timing')) return
+      if (id === 'servers' || id === 'board' || id === 'actions') {
+        e.preventDefault()
+        const buttons = targets(table, id)
+        setPrefix({ area: id, empty: !buttons.length })
+        const hq = id === 'servers' && buttons.find(b => b.closest('[data-site=hq]'))
+        focusTarget(hq || buttons[0] || table.querySelector<HTMLElement>('.task:not([hidden]), .discardHand'))
+        return
+      }
+      const slot = slots.indexOf(id)
+      if (slot >= 0) {
+        const button = hand(table)[slot]
+        if (!button || !available(button)) return
+        e.preventDefault()
+        focusTarget(button)
+        // Reviewing a hand card never spends a click, even with one-click plays on.
+        if (board.discard) button.click()
+        else select(v[v.side].hand[slot])
+        return
+      }
+      const button = table.querySelector<HTMLButtonElement>('button[data-shortcut="' + id + '"]')
+      if (!button || !available(button)) return
+      e.preventDefault()
+      button.click()
+    }
+    window.addEventListener('keydown', keysDown)
+    window.addEventListener('blur', cancel)
+    window.addEventListener('click', cancel)
+    return () => {
+      window.removeEventListener('keydown', keysDown)
+      window.removeEventListener('blur', cancel)
+      window.removeEventListener('click', cancel)
+    }
+  })
+  const binding = (id?: Shortcut) => id && enabled && keys[id] ? keys[id] : undefined
+  const button = (id?: Shortcut) => ({ 'data-shortcut': id, 'aria-keyshortcuts': binding(id) })
+  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live }
+}
+
+export type TableShortcuts = ReturnType<typeof useTableShortcuts>
