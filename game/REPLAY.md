@@ -23,6 +23,23 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 [Recovery](server/recording.ts) reconstructs the coroutine from the deal and recorded choices or a verified live checkpoint. A changed [rules fingerprint](version.ts) requires checking every board along the active path and the pending menu. Divergence blocks continuation. The displayed board is insufficient to reconstruct queued effects, private variables and random state. Matching projected states also cannot prove all future rules behavior is identical.
 
+## Proposed change to live recovery
+
+Leave playback on the recorded views. The viewer can apply the player's current card art to a visible face without changing the recording. Resuming a match poses a different question. Can today's engine reproduce the decisions already made and safely accept the next input?
+
+Two experiments with the starter decks and seed `compat-01` show why comparing filtered views is unreliable. Both used an opening recorded under a different fingerprint.
+
+| Change to the older game | Result with schema 2 | Desired result |
+| --- | --- | --- |
+| Add a purely visual `animationCue` to the Corp view | Recovery rejects the save because the field is absent from the display exclusion list. | Resume normally. |
+| Call `random(1, false)` once after the deal | The views and menus match. Recovery succeeds, then the same Corp mulligan produces a different hand. | Detect the changed random cursor before accepting another move. |
+
+Keep replaying [semantic choices and timing decisions](engine/replay.ts) from the original deal. The suspended generator can hold work that a board snapshot cannot restore. For new steps, have the engine produce a versioned, server-private digest at each decision. Give it an explicit input type covering ordered zones and hidden cards, counters and flags, pending effects, run and scenario state, decision owner and timing, and the random and card ID cursors. Use stable IDs for references, preserve meaningful order and sort unordered collections. Keep rendering, logs, cosmetics and spectator settings out of this type. Keep the separate pending-menu check so a button already sent to a player still selects the same action.
+
+Use a build identifier to decide when to recheck the whole branch. The current hand-maintained list includes presentation code and misses inputs such as the puzzle definitions used by `deal`. A conservative check on a new server build is acceptable if it compares small digests without inflating the recorded views. Keep the release ordering guard during rolling deployments. A successful check means the history agrees and play can continue under the current rules. It cannot guarantee that every future card will behave as it did in the earlier release.
+
+Start by writing the digest alongside the existing private step input and comparing both methods on a small collection of saved matches. Include a mid-run response, a random access, a Heist reward, a pending payment and a rewind across a release. Keep the existing verifier for steps written before the new field, including older ancestors reached by rewind. Never manufacture evidence for those steps by replaying them on today's engine. On divergence, preserve the recording and report the first incompatible revision without exposing private data. No digest or seed belongs in a replay download.
+
 ## Retention
 
 New guest solo games expire 30 days after the last move, including the initial deal or a rewind. Viewing does not extend the deadline. The server hides expired games immediately and the cleanup sweep deletes their summaries, decisions, all recording branches and linked receipts. Registration on the same site and browser claims unexpired matches in the account transaction. Their original finish times still determine replay expiry. Games predating the guest policy retain their previous deadlines.
