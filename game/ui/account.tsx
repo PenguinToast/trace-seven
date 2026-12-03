@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
 import { request, type Result, type Session, type SessionControl } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction, type Entry } from './account/forms.tsx'
 import { bootstrapAccount, guestSignup, moveGuestSaves } from './account/guest.ts'
+import { retryConnection } from './reconnect.ts'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
@@ -26,6 +27,7 @@ function accountEntry(): Entry | undefined {
 export function Accounts({ children }: { children: (control: SessionControl) => ReactNode }) {
   const [session, setSession] = useState<Session>()
   const [serial, next] = useState(0)
+  const retryDelay = useRef(1500)
   const [entry, setEntry] = useState(accountEntry)
   const dismissEntry = () => {
     const url = new URL(location.href)
@@ -41,6 +43,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     next((i) => i + 1)
   }
   function activate(value: Session, claimedGuest = false) {
+    retryDelay.current = 1500
     const previousPlayer = tab.get('player')
     const player = value.user !== null ? accountStorageKey(value) : null
     setSecret(old => old?.account === player ? old : undefined)
@@ -85,6 +88,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   useEffect(() => {
     if (session) return
     let alive = true
+    let cancelRetry: (() => void) | undefined
     bootstrapAccount(() => request<Session>('account')).then(
       async (value) => {
         if (!alive) return
@@ -110,13 +114,15 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
           activate(value)
         }
       },
-      () =>
-        setTimeout(() => {
-          if (alive) check()
-        }, 1500),
+      () => {
+        if (!alive) return
+        cancelRetry = retryConnection(check, retryDelay.current)
+        retryDelay.current = Math.min(retryDelay.current * 2, 30000)
+      },
     )
     return () => {
       alive = false
+      cancelRetry?.()
     }
   }, [serial])
   return (

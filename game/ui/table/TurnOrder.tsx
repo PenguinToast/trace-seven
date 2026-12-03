@@ -65,6 +65,7 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
   const [gap, setGap] = useState(0)
   const list = useRef<HTMLOListElement>(null)
   const y = useRef(0)
+  const scrolling = useRef(0)
   const moved = useRef<{ row: HTMLElement; focus?: HTMLButtonElement }>(undefined)
   const tops = useRef(new Map<HTMLElement, number>())
   function move(i: number, to: number, focus?: HTMLButtonElement) {
@@ -100,21 +101,21 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
     }
     return nodes.length
   }
-  useLayoutEffect(() => {
-    if (drag === undefined) return
+  function trackDrop() {
+    scrolling.current = 0
     const el = list.current!
-    let frame: number
-    function scroll() {
-      const box = el.getBoundingClientRect()
-      const step = y.current < box.top + 22 ? -7 : y.current > box.bottom - 22 ? 7 : 0
-      if (step) {
-        el.scrollTop += step
-        setGap(insertAt(y.current))
-      }
-      frame = requestAnimationFrame(scroll)
+    const box = el.getBoundingClientRect()
+    const step = y.current < box.top + 22 ? -7 : y.current > box.bottom - 22 ? 7 : 0
+    if (step) {
+      const before = el.scrollTop
+      el.scrollTop += step
+      if (el.scrollTop !== before) scrolling.current = requestAnimationFrame(trackDrop)
     }
-    frame = requestAnimationFrame(scroll)
-    return () => cancelAnimationFrame(frame)
+    setGap(insertAt(y.current))
+  }
+  useLayoutEffect(() => () => {
+    cancelAnimationFrame(scrolling.current)
+    scrolling.current = 0
   }, [drag])
 
   return <Modal close={close} label="Turn start order">
@@ -127,7 +128,7 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
         onPointerMove={e => {
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
           y.current = e.clientY
-          setGap(insertAt(e.clientY))
+          if (!scrolling.current) scrolling.current = requestAnimationFrame(trackDrop)
         }}
         onPointerUp={e => {
           if (drag === undefined || !e.currentTarget.hasPointerCapture(e.pointerId)) return

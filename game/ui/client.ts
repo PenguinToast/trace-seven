@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import { passRoomRead } from './chatRead.ts'
+import { retryConnection } from './reconnect.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
@@ -80,6 +81,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   useEffect(() => {
     let stopped = false
     let delay = 1200
+    let cancelRetry: (() => void) | undefined
     const token = user ? undefined : guestToken()
     const reject = (e: PromiseRejectionEvent) => report(e.reason?.message || String(e.reason))
     window.addEventListener('unhandledrejection', reject)
@@ -107,7 +109,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
           // a restart. Stagger the first reconnect across players, then use
           // the ordinary backoff if the connection still fails.
           const wait = e.code === 1012 && delay === 1200 ? 100 : delay
-          setTimeout(connect, wait + Math.random() * 500)
+          cancelRetry = retryConnection(connect, wait)
           delay = Math.min(delay * 2, 30000)
         }
       }
@@ -154,6 +156,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     return () => {
       stopped = true
       ready = false
+      cancelRetry?.()
       socket.close()
       window.removeEventListener('unhandledrejection', reject)
       for (const job of pending.values())

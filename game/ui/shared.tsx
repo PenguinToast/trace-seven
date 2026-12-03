@@ -7,8 +7,8 @@ import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
-import { stopBoardAnimations, type useAnimationSpeed } from './animationSpeed.ts'
-import { useStored } from './storage.ts'
+import type { useAnimationSpeed } from './animationSpeed.ts'
+import { useMotionPreferences } from './motionPreferences.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import type { useAudioSettings } from './audio.ts'
@@ -193,11 +193,7 @@ export function Settings({ audio, animation, backs, report }: {
   animation: ReturnType<typeof useAnimationSpeed>
   backs: BackChoice
 }) {
-  const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
-  useEffect(() => {
-    document.documentElement.classList.toggle('still', reduce)
-    if (reduce) stopBoardAnimations()
-  }, [reduce])
+  const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
   return (
     <>
       <header className="settingsHeading"><h2>Settings</h2>{report}</header>
@@ -216,8 +212,16 @@ export function Settings({ audio, animation, backs, report }: {
         </div>
       </fieldset>
       <label>
-        <input type="checkbox" checked={reduce} onChange={(e) => setR(e.target.checked)} /> Reduce motion
+        <input type="checkbox" checked={reduce} onChange={e => setReduced(e.target.checked)} /> Reduce motion
       </label>
+      <label>
+        <input type="checkbox" checked={animateArt} disabled={reduce || systemReduced}
+          aria-describedby="art-note" onChange={e => setAmbient(e.target.checked)} />
+        Animate backgrounds and card art
+      </label>
+      <p id="art-note">{systemReduced ? 'Your device has reduced motion enabled.' :
+        reduce ? 'Turn off Reduce motion to animate artwork.' :
+        'Leave off to save battery. Plays still animate.'}</p>
       <AudioSettings audio={audio} />
       <p>
         Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and

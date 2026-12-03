@@ -22,7 +22,7 @@ Win at Headquarters with stolen system hardware. At debrief, each system you bro
 
 **Classic** is the default. Choose **Equip Overdrive** when the new prints appear, or open **Collection → Card art** to set each system separately. You can preview locked prints, inspect a card, equip all unlocked systems or switch back to Classic for free. Each choice covers the agenda, contract, hardware and upgrade. Only the artwork changes.
 
-Overdrive animates the illustration and keeps the rules text still. Turn on **Reduce motion** in Settings or on your device to use still prints.
+Turn on **Settings → Animate backgrounds and card art** to see Overdrive illustrations move. The rules text stays still. Touch devices start with still prints, and **Reduce motion** in the game or on the device always uses still prints.
 
 Hover over a card, hold it on a touch screen or open its details to see what happens when you take it, the Corp scores it or you finish without it. The upgrade preview includes its exact effect and trash cost.
 

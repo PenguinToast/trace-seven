@@ -1,13 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
-import { useStillArt } from './ui/art/useStillArt.ts'
+import { MotionPreferences, useMotionPreferences } from './ui/motionPreferences.tsx'
 import { artworkFor, ArtworkContext } from './ui/cards/artwork.ts'
 import { grantStyles } from './cardStyles.ts'
 import { pastOverdrive } from './heist/overdrive.ts'
 import { library } from './lists.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
 import { useConnection } from './ui/client.ts'
-import { stored } from './ui/storage.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { syncStatus } from './ui/account/player.tsx'
@@ -31,8 +30,8 @@ function App({ account }: { account: SessionControl }) {
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn, profile.cardBack)
   const { cardStyles, heist } = profile
-  const still = useStillArt()
-  const artwork = useMemo(() => artworkFor(cardStyles.equipped, !still), [cardStyles.equipped, still])
+  const { animateArt } = useMotionPreferences()
+  const artwork = useMemo(() => artworkFor(cardStyles.equipped, animateArt), [cardStyles.equipped, animateArt])
   useEffect(() => {
     if (!heist.attempts) return
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
@@ -120,10 +119,8 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   )
 }
 
-document.documentElement.classList.toggle(
-  'still',
-  stored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches),
-)
 createRoot(document.querySelector('#root')!).render(
-  <Accounts>{(account) => <App account={account} />}</Accounts>,
+  <MotionPreferences>
+    <Accounts>{(account) => <App account={account} />}</Accounts>
+  </MotionPreferences>,
 )

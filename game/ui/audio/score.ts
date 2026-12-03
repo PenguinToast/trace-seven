@@ -105,6 +105,9 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
         step++
         next += eighth
       }
+      // Wake once per eighth, with time for the main thread to get busy.
+      // Always measure from the audio clock so late timers don't accumulate.
+      return (next - now - 0.15) * 1000
     },
     stop() {
       band?.stop()

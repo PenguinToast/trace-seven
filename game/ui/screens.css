@@ -82,6 +82,7 @@ nav {
   opacity: 0.26;
   animation: rain 0.93s linear infinite;
 }
+.screen:has(dialog[open]) > .rain::after { animation-play-state: paused; }
 @keyframes rain {
   to { transform: translate(-24px, 180px); }
 }
@@ -142,6 +143,12 @@ dialog::backdrop,
 .overlay {
   background: #04111cc7;
   backdrop-filter: blur(6px);
+}
+@media (pointer: coarse) {
+  dialog::backdrop, .overlay {
+    background: #04111ce0;
+    backdrop-filter: none;
+  }
 }
 .exit {
   position: absolute;

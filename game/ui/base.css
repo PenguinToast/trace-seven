@@ -1,3 +1,7 @@
+/* Attention cues pulse once by default. Their outlines and labels stay
+   visible while a player reads or waits for the other seat. */
+:root.ambient { --cue-repeats: infinite; }
+
 .still *,
 .still *::before,
 .still *::after {

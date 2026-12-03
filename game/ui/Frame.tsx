@@ -16,6 +16,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { Modal, Settings } from './shared.tsx'
+import { useMotionPreferences } from './motionPreferences.tsx'
 
 export type SessionFrame = {
   account: SessionControl
@@ -114,9 +115,10 @@ export function Frame({
 }) {
   const { route, popup, open, go, games, startLesson } = nav
   const page = route.page === 'file' ? 'table' : route.page
+  const { animateArt } = useMotionPreferences()
   return (
     <div className={'screen ' + page + 'Page'}>
-      <div className="rain" />
+      {animateArt && page !== 'home' && page !== 'camp' && <div className="rain" />}
       <nav>
         {page !== 'home' && (
           <button className="bare" aria-label="Back" onClick={back}>

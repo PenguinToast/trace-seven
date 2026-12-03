@@ -12,7 +12,7 @@ export type Cue =
 
 type Voice = { cue: Cue | MultiplayerAlert | 'match'; start: number; end: number; mute: (at: number) => void }
 
-export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
+export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void) {
   const voices = new Set<Voice>()
   // Sweep a narrow band of this noise for paper, relays and static. Read
   // from a different spot on each strike so a handful of cards sounds dealt.
@@ -325,6 +325,7 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
     if (last) last.onended = () => {
       channel.disconnect()
       voices.delete(voice)
+      if (!voices.size) onQuiet()
     }
     return () => voice.mute(ctx.currentTime)
   }
@@ -335,5 +336,5 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
       v.mute(ctx.currentTime)
     }
   }
-  return { play, stop }
+  return { play, stop, get active() { return voices.size > 0 } }
 }

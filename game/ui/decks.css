@@ -189,7 +189,7 @@
 
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .workshop-nav.segments { display: none; }
-  .editor .collection { grid-area: catalog; }
+  .editor.page[data-pane] .collection { grid-area: catalog; display: grid; }
   .editor.page .workshop-save > .row { display: flex; }
   .editor.page[data-pane] :is(.myDeck, .workshop-save, .collection) { visibility: visible; }
 }

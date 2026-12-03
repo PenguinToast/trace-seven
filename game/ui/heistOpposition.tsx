@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import type { Collection, Heist } from '../heist/model.ts'
 import { bossFor, corps, corpPlans, divisions, factionFor, factionKeys, lineups, opponent, type CorpKey, type Division } from '../heist/plans.ts'
-import { fullArt } from './cards/cardArt.ts'
 import { identityName } from './cards/names.ts'
 import { CardLink } from './heistCards.tsx'
 import { levels } from './heistSymbols.ts'
@@ -67,7 +66,7 @@ function CorpFiles({ seen, recent }: { seen: NonNullable<Collection['opposition'
           <Glyph name="lock" />Unknown
         </div>
         return <button key={id} aria-pressed={id === selected} onClick={() => pick(id)}>
-          <span className="divisionArt" style={{ backgroundImage: 'url(' + fullArt(cardArt(cards[divisions[id].identity].art)) + ')' }} />
+          <span className="divisionArt" style={{ backgroundImage: 'url(' + cardArt(cards[divisions[id].identity].art) + ')' }} />
           <span>{name(id)}</span><small>{best ? 'Cleared ' + levels[best - 1] : 'Met'}</small>
         </button>
       })}
