@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'tally-payments'
+const notesId = 'sync-breaker-strength'
 const notes: ReleaseNotes = {
-  title: 'See where the credits came from',
+  title: 'Watch your icebreaker power up',
   changes: [
-    'When several sources pay a cost, the ribbon shows how much came from each card, run credits and the pool.',
-    'If the ribbon is offscreen, the split appears over Recent changes. Tap there to review the full payment.',
+    'The strength badges light up together when a boost makes your breaker strong enough to break the ice.',
+    'Fully break shows the strength gain before the break. You can take your next action right away.',
   ],
 }
 

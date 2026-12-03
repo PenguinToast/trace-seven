@@ -5,6 +5,8 @@ import { boardEvents } from '../../logEvents.ts'
 import { groupBreaks } from './breakFeedback.ts'
 import { animateIceFaces } from './iceRez.ts'
 import { animateBreak, lightSubs } from './iceSignal.ts'
+import { animateBoost } from './strengthSync.ts'
+import { afterBoardScroll } from './motionElements.ts'
 
 const rezzed = (v: View) => new Set(v.servers.flatMap(s => s.ice.filter(f => f.rezzed).map(f => f.uid)))
 
@@ -18,7 +20,7 @@ function cancel(moves: Animation[]) {
 export function useIceMotion(view: View, timeline: string) {
   const cardArt = useCardArt()
   const previous = useRef(view)
-  const frame = useRef(0)
+  const stopSignal = useRef<(() => void) | undefined>(undefined)
   const effects = useRef({ rez: [] as Animation[], signal: [] as Animation[] })
   useLayoutEffect(() => {
     previous.current = view
@@ -26,7 +28,7 @@ export function useIceMotion(view: View, timeline: string) {
     return () => {
       cancel(rez)
       cancel(signal)
-      cancelAnimationFrame(frame.current)
+      stopSignal.current?.()
     }
   }, [timeline])
   useLayoutEffect(() => {
@@ -38,18 +40,19 @@ export function useIceMotion(view: View, timeline: string) {
         (view.logCount ?? 0) < (p.logCount ?? 0)) {
       cancel(rez)
       cancel(signal)
-      cancelAnimationFrame(frame.current)
+      stopSignal.current?.()
       return
     }
     const ice = view.run?.ice
     const before = rezzed(p), after = rezzed(view)
     const changed = before.size !== after.size || [...after].some(uid => !before.has(uid))
     const events = groupBreaks(boardEvents(p, view))
-    const hits = events.flatMap(e => e.kind === 'run' && e.break ? [e.break] : [])
+    const hits = events.flatMap(e => e.kind === 'run' && e.break ? [{ hit: e.break, boosts: e.boosts }] : [])
+    const boosts = events.findLast(e => e.boosts)?.boosts
     if (changed || hits.length || p.turn !== view.turn) cancel(rez)
     if (events.length || ice !== p.run?.ice || changed) {
       cancel(signal)
-      cancelAnimationFrame(frame.current)
+      stopSignal.current?.()
     }
     if (changed) animateIceFaces(p, view, rez, cardArt)
     if (ice && after.has(ice) && !hits.length) {
@@ -59,10 +62,11 @@ export function useIceMotion(view: View, timeline: string) {
     }
     // The decision panel can resize and scroll the mat when a selection
     // clears. Measure the endpoints after those layout effects run.
-    if (hits.length) frame.current = requestAnimationFrame(() => {
-      if (document.documentElement.classList.contains('still')) return
-      for (const hit of hits) animateBreak(hit, signal)
+    if (hits.length || boosts) stopSignal.current = afterBoardScroll([], () => {
+      const delay = boosts ? animateBoost(boosts, view, signal) : 0
+      for (const { hit, boosts: own } of hits) animateBreak(hit, signal, own === boosts ? delay : 0)
       for (const move of signal) move.id = 'boardMotion'
+      return undefined
     })
     for (const move of [...rez, ...signal]) move.id = 'boardMotion'
   }, [timeline, view])

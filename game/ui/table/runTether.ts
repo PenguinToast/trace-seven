@@ -5,13 +5,13 @@ import './runTether.css'
 
 // Meet the facing edges. Both seats see the light travel from tool to ice.
 // Signal continues from there to the subroutines that actually broke.
-export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to: DOMRect, ms: number) {
+export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to: DOMRect, ms: number, delay = 0) {
   const up = midY(from) > midY(to)
   const x = midX(from), y = up ? from.top : from.bottom
   const tx = midX(to), ty = up ? to.bottom : to.top
   const bend = (y + ty) / 2
   const d = `M${x} ${y} C${x} ${bend} ${tx} ${bend} ${tx} ${ty}`
-  trace(svg, moves, d, 0, ms)
+  trace(svg, moves, d, delay, ms)
   const tip = document.createElementNS(svgNS, 'circle')
   tip.setAttribute('r', '3')
   tip.classList.add('tetherTip')
@@ -22,7 +22,7 @@ export function tether(svg: SVGSVGElement, moves: Animation[], from: DOMRect, to
     { offsetDistance: '25%', opacity: 1, offset: .15 },
     { offsetDistance: '100%', opacity: 1, offset: .57 },
     { offsetDistance: '100%', opacity: 0 },
-  ], { duration: duration(ms) }))
+  ], { duration: duration(ms), delay: duration(delay), fill: 'backwards' }))
 }
 
 // Don't repeat the cue as the same tool pumps or pays. A new breaker

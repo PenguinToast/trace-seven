@@ -42,6 +42,19 @@ function select(g: Match, subs: number[], id?: string) {
 const breaks = (g: Match, side: Side) =>
   g.project(side).events?.flatMap(e => e.kind === 'run' && e.break ? [e.break] : []) ?? []
 
+const boosts = (g: Match, side: Side) =>
+  g.project(side).events?.flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : []) ?? []
+
+test('A boost can overshoot ice, but only a compatible breaker crosses its threshold', () => {
+  for (const ice of ['karuna', 'pharos']) {
+    const g = position(ice, ['carmen', 'cleaver'])
+    g.apply('runner', key(g, a => a.id === 'carmen' && a.dynamic === 'pump'))
+    const [boost] = boosts(g, 'corp')
+    assert.deepEqual([boost.from, boost.to], [2, 5])
+    assert.equal(boost.matched, ice === 'karuna' ? 3 : undefined)
+  }
+})
+
 test('Partial break spends each boost separately and replays duplicate targets across Corp reactions', () => {
   const start = () => position('pharos', ['cleaver'], { shackleton: true, credits: 1 })
   const g = start()
@@ -58,9 +71,10 @@ test('Partial break spends each boost separately and replays duplicate targets a
   const restored = start()
   restored.restoreMenu(restored.menu().reverse())
   restored.resume('runner', input)
-  for (const credits of [3, 1, 0]) {
+  for (const [resolved, credits] of [3, 1, 0].entries()) {
     assert.equal(g.project('runner').run!.credits, credits)
     assert.match(g.project('corp').prompt!, /meat damage/)
+    assert.deepEqual(boosts(g, 'corp').map(b => b.to), [4, 5].slice(0, resolved))
     assert.deepEqual(breaks(g, 'corp'), [])
     restored.resume('corp', g.record('corp', key(g, (a) => a.label === 'No', 'corp')))
   }

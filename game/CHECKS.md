@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Sync icebreaker strength · December 3, 2026
+
+Checked 35 encounter scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 840 checks passed. Covered manual boosts, selected and full breaks, overshooting, incompatible ice, duplicate copies, hosted Living Mural, permanent and spent counters, retained strength, split payments, suspended funding and nine activations in one shortcut. Verified that the compact shield stayed visible on a short landscape board after the mat scrolled.
+
+Clicked through a break and its immediate follow-up, interrupted the animation, chained a manual boost into a break, and checked silent steps, reduced motion, both replay seats, seeking and rewinding in both browsers. All 1,338 engine, ruling, UI, Heist and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed.
+
 ## Tally split payments · December 3, 2026
 
 Played 26 payment scenarios from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 624 checks passed. In each browser, 157 splits appeared on the ribbon, 89 over Recent changes and six in the next choice dialog. The other 60 were single-source or unsettled payments. Checked the amounts and order against the receipts, including six payers, duplicate Cezves, a facedown Corp install, automatic and manual funding, locked pools, Overclock, expired credits and Bukhgalter’s refund.

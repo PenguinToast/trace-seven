@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
 import { accessOrigin, title } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
@@ -72,6 +72,11 @@ export class Transcript {
   movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
     if (text) this.append(text, undefined, event)
     else for (const history of this.histories) history.silent(event)
+  }
+
+  boost(change: BreakerBoost) {
+    const boost = Object.freeze(change)
+    for (const history of this.histories) history.silent({ kind: 'run', side: 'runner', boost })
   }
 
   draw(side: Side, uids: string[], source?: string) {
