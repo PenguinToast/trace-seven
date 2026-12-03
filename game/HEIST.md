@@ -18,7 +18,9 @@ Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck,
 
 ## Overdrive card art
 
-Win at Headquarters with stolen system hardware. At debrief, each system you brought to the finale unlocks its **Overdrive** art permanently. Taking an Audit payout, disabling a system or leaving it with the Corp earns no print. A won heist can unlock up to three of the ten systems.
+Win at Headquarters on **Security IV** to unlock **Overdrive** art for each system you brought to the finale as stolen hardware. You can earn up to three of the ten systems in one heist. An Audit payout gives you no hardware.
+
+If you bring no stolen hardware, you earn the print for the Corp upgrade from the final site you skipped. On the Floodplain, the offline gate never counts. You keep any art you’ve already unlocked. Earning the same print again gives no extra reward.
 
 **Classic** is the default. Choose **Equip Overdrive** when the new prints appear, or open **Collection → Card art** to set each system separately. You can preview locked prints, inspect a card, equip all unlocked systems or switch back to Classic for free. Each choice covers the agenda, contract, hardware and upgrade. Only the artwork changes.
 
@@ -177,7 +179,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 
 At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
-At Security I stealing a system adds no ice to the finale. At Security II a theft on raid one adds a barrier if HQ would start open. A theft on raid two or three adds a code gate if R&D would start open. Two later thefts can add at most one guard to R&D. Audit projects never add a guard. At higher security the Corp watches a central instead.
+Stealing hardware never adds ice to Headquarters. On Security III and IV, breaching the watched central in two different raids can move a guard there.
 
 ## Systems
 
@@ -209,7 +211,7 @@ Ghost Probe can appear from heist five onward. The Warehouse always has it on he
 
 ### What a breach reveals
 
-Each identity has at least two possible plans. For example, AU Co. can bring Retaliation or Cold storage. PT Untaian can also bring Cold storage, using different cards and a different ability. Each heist pairs the plan with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck through all three raids and the finale. Hands, credits and boards reset for each job. Reports last through Headquarters, even if you lose the raid that earned them.
+Each identity has at least two possible plans. For example, AU Co. can bring Retaliation or Cold storage. PT Untaian can also bring Cold storage, using different cards and a different ability. Each heist pairs the plan with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck through all three raids and the finale. Hands, credits, agenda points and damage reset for each job. For example, Memory wipe runs Nightmare Archive at every Security level. The point you give up or the core damage you take on access lasts for that job. Reports last through Headquarters, even if you lose the raid that earned them.
 
 | Breach in any raid | Report |
 |---|---|
@@ -388,13 +390,13 @@ Win the finale to unlock the next security level for every Runner and Corp. You 
 | Security | Headquarters |
 |---|---|
 | I | Corp starts with 3 credits. Only Server 1 starts behind ice, even if you stole all three systems. |
-| II | Corp starts with 8 credits. Extra ice on one central. A theft can guard the other. |
-| III | Corp starts with 11 credits. Guards on Server 1, R&D and one other central. The Corp watches a central during prep. |
-| IV | The same 11 credits and defenses as III, a new Corp commander, one rezzed guard and Superconducting Hub already scored for 1 point and +2 maximum hand size |
+| II | Corp starts with 5 credits. Server 1 and either HQ or R&D have ice. The other central stays open through setup. |
+| III | Corp starts with 8 credits. Guards on Server 1, R&D and one other central. The Corp watches a central during prep. |
+| IV | Same 8 credits and guards as III. A commander takes over and starts with one guard rezzed. Both sides start at zero points. Win to earn [Overdrive art](#overdrive-card-art). |
 
 **Watched central.** At III and IV one central is announced before the first raid. Breach it in any two different raids and the guard on Server 1 moves to the outside of that central for the finale. A breach still counts if you lose that raid. Multiple breaches in a single raid count once. No ice is added. The old central guard, if any, stays inside. Server 1 starts unguarded but the Corp may reinstall ice on its first turn.
 
-At IV, inspect the commander in the first raid’s objective once the Corp is revealed. The Corp changes identity at Headquarters. Its strategy, deck and scout reports still apply.
+At IV, inspect the commander in the first raid’s objective once the Corp is revealed. The Corp changes identity at Headquarters. Its strategy, deck and scout reports still apply. The equipment screen shows which server starts with rezzed ice and which new prints you can earn.
 
 | Corp | Commander | What changes |
 |---|---|---|
@@ -415,6 +417,6 @@ During a raid, **Undo** takes back your last eligible decision. **Rewind** lets 
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heist is in development. Rule and opponent changes can affect runs in progress. If a job stops working after an update, abandon the attempt from planning to start a new one.
+Heists already underway keep their original defenses, Corp deck and starting budget. An older Security IV commander may still start with Superconducting Hub scored. New cosmetic awards require a Security IV win.
 
-See the [self-play results and reproduction commands](bench/heist-results.md) for difficulty, contracts, patch tuning and their limits.
+See the [Security playtests](bench/heist-security.md) for the current ladder and the [earlier experiments](bench/heist-results.md) for contracts and patch tuning.

@@ -4,7 +4,7 @@ Trace Seven is an unofficial, local-first Netrunner game for one or two players.
 
 Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
 
-**[Safehouse → Collection → Card art](HEIST.md#overdrive-card-art)** lets you inspect and equip card fronts. Win a Heist finale carrying stolen hardware to earn its Overdrive art. Classic remains the default. Guest collections stay in the browser and signed-in players keep their collection and selections across devices.
+**[Safehouse → Collection → Card art](HEIST.md#overdrive-card-art)** lets you inspect and equip card fronts. Win a Heist finale on Security IV to earn Overdrive art for your stolen hardware. Bring none and you earn art for the Corp upgrade from the final site you skipped. Classic remains the default. Guest collections stay in the browser and signed-in players keep their collection and selections across devices.
 
 Opponents and spectators see your design on your hidden cards. Select the opposing hand or deck to see the other player's design. When you play Corp, your unrezzed cards still show their faces with a striped border. Each player’s choice is recorded when they ready up or start a solo game. To change it in a waiting room, cancel ready first. Changing the preference later leaves current matches and their replays intact. Bots and older matches use Classic.
 

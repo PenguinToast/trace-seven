@@ -17,12 +17,12 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 21
+export const heistEdition = 22
 export type RaidCount = 2 | 3
 export { runnerIds, type RunnerKey } from './roster.ts'
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'

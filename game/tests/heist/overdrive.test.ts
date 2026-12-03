@@ -5,13 +5,14 @@ import { emptyCardStyles, equipStyles, grantStyles, mergeStyles, validCardStyles
 import { nextHeist, planHeist, raid } from '../../heist/model.ts'
 import { overdriveArt, overdriveId, overdriveRewards, pastOverdrive } from '../../heist/overdrive.ts'
 import { systemPrintings } from '../../heist/physical.ts'
+import { nextChoices } from '../../heist/routes.ts'
 import { systemIds } from '../../heist/systems.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
 import { systemPrintingForArt } from '../../ui/cards/systemArt.ts'
 import { toHeadquarters } from './finish.ts'
 
-test('Only hardware carried into a winning finale earns a print, including past settled wins', () => {
-  const start = planHeist('docklands_pass', 1, 1, 'warehouse')
+test('Security IV wins unlock each stolen system, including past settled wins', () => {
+  const start = planHeist('docklands_pass', 4, 4)
   const prize = raid(start)!
   const second = nextHeist({ ...start, bonus: true }, prize.loot)
   const finale = toHeadquarters(nextHeist(second, raid(second)!.loot))
@@ -21,11 +22,34 @@ test('Only hardware carried into a winning finale earns a print, including past 
   assert.deepEqual(overdriveRewards({ ...win, heist: second }), [])
   assert.deepEqual(overdriveRewards({ ...win, winner: 'corp' }), [])
   assert.deepEqual(overdriveRewards({ ...win, heistAbandoned: true }), [])
-  assert.deepEqual(pastOverdrive([win], 0), [])
-  assert.deepEqual(pastOverdrive([win, { ...win, heist: second }], 1), earned)
+  assert.deepEqual(pastOverdrive([win], start.attempt - 1), [])
+  assert.deepEqual(pastOverdrive([win, { ...win, heist: second }], start.attempt), earned)
+  for (const security of [1, 2, 3] as const) {
+    const lower = { ...win, heist: { ...finale, security } }
+    assert.deepEqual(overdriveRewards(lower), [])
+    assert.deepEqual(pastOverdrive([lower], start.attempt), [])
+  }
+  const both = toHeadquarters(nextHeist({ ...second, bonus: true }, raid(second)!.loot))
+  const other = overdriveId(raid(second)!.system)
+  assert.deepEqual(overdriveRewards({ ...win, heist: both }), [...earned, other])
   for (const outcome of [{ audit: true as const }, { result: 'scored' as const }]) {
-    const sites = finale.sites!.map(s => s.system === prize.system ? { ...s, ...outcome } : s)
-    assert.deepEqual(overdriveRewards({ ...win, heist: { ...finale, sites } }), [])
+    const sites = both.sites!.map(s => s.system === prize.system ? { ...s, ...outcome } : s)
+    assert.deepEqual(overdriveRewards({ ...win, heist: { ...both, sites } }), [other])
+  }
+})
+
+test('A Security IV win without hardware earns just the skipped upgrade connected to HQ on either Floodplain route', () => {
+  const start = planHeist('docklands_pass', 4, 5)
+  for (const approach of nextChoices(start)) {
+    const second = nextHeist(start, undefined, undefined, approach.job)
+    const gate = nextChoices(second).find(s => s.job !== 'sluice')!
+    const third = nextHeist(second, undefined, undefined, 'sluice')
+    const win = { heist: nextHeist(third), winner: 'runner' as const }
+    const earned = [overdriveId(gate.system)]
+    assert.deepEqual(overdriveRewards(win), earned)
+    assert.deepEqual(pastOverdrive([win], start.attempt), earned)
+    const owned = grantStyles(emptyCardStyles, earned)
+    assert.equal(grantStyles(owned, pastOverdrive([win], start.attempt)), owned)
   }
 })
 

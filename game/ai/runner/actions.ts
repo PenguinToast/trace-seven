@@ -67,6 +67,13 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
   }
+  // An accessed Clearinghouse can fire before our next click. Keep trying
+  // to trash it until the last chance to draw enough cards to survive.
+  if (hard && a.kind === 'draw' && r.deck && hand < r.handSize) {
+    const damage = x.roots.reduce((n, t) => n + (t.id === 'clearinghouse' ? counters(t) : 0), 0)
+    if (damage <= r.handSize && damage <= hand + r.deck && damage === hand + r.clicks)
+      return plan(16, 'Draw to survive Clearinghouse at the start of the Corp turn.')
+  }
   if (hard && v.heist?.job === 'hq' && v.heist.systems &&
       (v.heist.plan === 'demolition' || v.heist.plan === 'blackout')) {
     const need = Math.min(r.handSize, v.heist.plan === 'blackout' || responseRisk(x, hand, money) ? 4 : 2)

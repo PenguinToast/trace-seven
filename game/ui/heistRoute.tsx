@@ -12,6 +12,7 @@ import { pinnedOpening, prepKit, probeHost, raidBreaker, safeExitCredits } from 
 import { RaidMap, RouteNotice, schedule } from './raidMap.tsx'
 import { headquartersSites } from '../heist/routes.ts'
 import { systems } from '../heist/systems.ts'
+import { finaleBudget } from '../heist/response.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
 import { network, serverName } from '../heist/contacts.ts'
 import { prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
@@ -45,14 +46,14 @@ export function Crew({ h, c, runner, signature, level }: {
     </button>
     {playable > 1 ? <label className="raidLevel"><small>Security</small>
       <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
-        {['First breach', 'Extra ice', 'Corp response', 'Commanders'].map((t, i) =>
+        {['First breach', 'Extra ice', 'Response', 'Commander'].map((t, i) =>
           <option key={i} value={i + 1} disabled={playable < i + 1}>
             {levels[i]} · {t}{playable < i + 1 && ' (locked)'}
           </option>)}
       </Select>
     </label> : <div className="raidOpponent raidFixedLevel"><span><small>Security</small>First breach</span></div>}
     <div className="raidOpponent">
-      <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
+      <Glyph name="corp" /><span><small>Corp · {finaleBudget(h)}₡ at HQ</small>Drawn on entry</span>
     </div>
     {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
       Try {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} Corp factions cleared on {levels[h.security - 1]} <Glyph name="swap" />

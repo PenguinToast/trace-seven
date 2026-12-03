@@ -1,4 +1,5 @@
-import { overdriveRewards } from '../heist/overdrive.ts'
+import { overdriveId, overdriveRewards, overdriveTargets } from '../heist/overdrive.ts'
+import { systems } from '../heist/systems.ts'
 import { ArtReward } from './heistArt.tsx'
 import { winCondition } from '../outcomes.ts'
 import { useLayoutEffect, useState } from 'react'
@@ -137,7 +138,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
       <small>Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</small>
       <h2>Heist records</h2>
       <RecordBook c={c} recent={last?.heist?.division}>
-        <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'All security levels available.'}</p>
+        <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'Win the Security IV finale to earn Overdrive card art.'}</p>
         {last && <p>Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
         <MatchupRecords records={c.records} />
         {active ? <section className="nextLead">
@@ -185,6 +186,12 @@ function Route({ h }: { h: Heist }) {
   </ol>
 }
 
+function commanderTitle(boss: NonNullable<ReturnType<typeof bossFor>>, response: ReturnType<typeof responseFor>) {
+  const lane = boss.ready === 'remote1' && response?.triggered ? response.target : boss.ready
+  return [identityName(cards[boss.identity].title), boss.scoredAgenda && '1 pt', serverName(lane) + ' ice rezzed']
+    .filter(Boolean).join(' · ')
+}
+
 function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean }) {
   const earned = view?.heist
   if (earned?.scouts) h = { ...h, scouts: earned.scouts, dossier: { plan: earned.plan, ice: earned.ice } }
@@ -194,7 +201,6 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
   const boss = bossFor(h)
   const response = responseFor(h, view?.heist?.scouted)
   const moved = response?.triggered && serverName(response.target)
-  const rezzed = boss?.ready === 'rd' ? 'R&D' : moved || 'Server 1'
   const security = !h.sites && fitting && h.security > 1
   const ids = [...new Set([...h.intel, ...(view?.heist?.intel ?? []), ...Object.values(h.scouts ?? {}).filter(id => id !== null)])]
   const status = (s: 'hq' | 'rd') => view?.heist?.scouted?.includes(s) ? 'Report pending' :
@@ -203,10 +209,10 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     <small>Finale intel</small>
     {h.job === 'hq' && <Response h={h} />}
     {boss && <section className="raidBoss">
-      <h3>{identityName(cards[boss.identity].title)} · 1 pt · {rezzed} ice rezzed</h3>
+      <h3>{commanderTitle(boss, response)}</h3>
       <div>
       <CardLink id={boss.identity} note="Commander" />
-      <CardLink id="superconducting_hub" note="Scored · 1 pt" />
+      {boss.scoredAgenda && <CardLink id={boss.scoredAgenda} note="Scored · 1 pt" />}
       <span>{boss.summary}</span></div>
     </section>}
     {h.corp && h.division && !boss && (!view || h.job === 'hq') && <CorpBrief id={h.division} faction={h.corp} />}
@@ -219,7 +225,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label="Starting ice">
       {(['hq', 'rd'] as const).map(server => {
         const name = server === 'hq' ? 'HQ' : 'R&D', id = knownDefense(h, server)
-        return id ? <CardLink key={server} id={id} note={name + ' · ' + cards[id].subtypes[0]} /> :
+        return id ? <CardLink key={server} id={id} note={name + (moved === name ? ' inner · ' : ' · ') + cards[id].subtypes[0]} /> :
           <span key={server}>{name} · {id === null ? (moved === name ? 'Diverted guard only' : 'No ice') : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown'}</span>
       })}
       {archives && (archives.ice
@@ -620,6 +626,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const liveRaid = h.sites && !done && h.job !== 'hq'
   const partner = done && picked && signatures.find(id => id !== picked && contacts[id] === contacts[picked] && !c.unlocked.includes(id))
   const boss = fitting && bossFor(h)
+  const prints = fitting ? overdriveTargets(h).filter(id => !profile.cardStyles.unlocked.includes(overdriveId(id))) : []
 
   return <main className="heistSheet" data-raid={h.sites ? h.job : undefined}>
     <header>
@@ -687,7 +694,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           </div>
           {h.sites ? <>
             <FinaleIntel h={h} open={() => showIntel(true)} />
-            {boss && <p className="gearCommander">Commander · {identityName(cards[boss.identity].title)} · 1 point scored</p>}
+            {boss && <p className="gearCommander">{commanderTitle(boss, responseFor(h))}</p>}
             <Response h={h} />
             <Network h={h} compact />
             {scouting && <Modal label="Finale intel" close={() => showIntel(false)}>
@@ -695,6 +702,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
               <Opening h={h} />
             </Modal>}
           </> : <Intel h={h} fitting />}
+          {!!prints.length && <p><b>Win to unlock Overdrive</b> · {prints.map(id => systems[id].name).join(', ')}</p>}
           {h.security >= 3 && h.caches === raidCount(h) && <p><b>Win here for a Perfect heist.</b></p>}
         </aside>
       </> : choosing ? <>

@@ -677,6 +677,23 @@ test('Challenging a server is not a run. Overclock remembers the server it actua
   assert.ok(g.runner.scored.includes(agenda))
 })
 
+test('Draw out of lethal range when a checked Clearinghouse cannot be trashed this turn', () => {
+  const g = fixture('weyland_consortium_built_to_last')
+  const asset = put(g, 'clearinghouse', 'new')
+  asset.counters.advancement = 3
+  add(g, 'unity')
+  add(g, 'carmen')
+  add(g, 'hedge_fund')
+  g.runner.credits = 0
+  const decide = policy(g, 'spar-shaper')
+  play(g.makeRun(asset.server!), decide)
+  g.runner.clicks = 1
+  const save = action(g, decide)
+  assert.equal(save.kind, 'draw')
+  play(save.exec!(), decide)
+  assert.equal(g.runner.hand.length, 3)
+})
+
 test('A checked Clearinghouse remains a threat. Fund it and revisit before it fires', () => {
   const g = fixture('weyland_consortium_built_to_last')
   withSystems(g)

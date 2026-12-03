@@ -67,7 +67,7 @@ test('A response moves exactly one real guard, keeping the same cards, faceup ic
   }
 })
 
-test('First security changes its Corp budget and pilot in new finales only', () => {
+test('Security changes the finale budget while preserving the pilot and deals in progress', () => {
   const start = planHeist('docklands_pass', 1, 1)
   assert.equal(heistDeal(start, 'first').setup.corp?.credits, 9)
   assert.equal(heistLevel(start), 1)
@@ -80,22 +80,22 @@ test('First security changes its Corp budget and pilot in new finales only', () 
   for (const security of [1, 2, 3, 4] as const) {
     const board = { ...finale, security }
     assert.equal(heistLevel(board), 2)
-    assert.equal(heistDeal(board, 'first').setup.corp?.credits, [3, 8, 11, 11][security - 1])
+    assert.equal(heistDeal(board, 'first').setup.corp?.credits, [3, 5, 8, 8][security - 1])
+    assert.equal(heistDeal({ ...board, edition: 21 }, 'first').setup.corp?.credits, [3, 8, 11, 11][security - 1])
   }
 })
 
-test('Taking a power leaves Security I centrals open and reinforces only unguarded Security II lanes', () => {
+test('Stealing hardware keeps the scouted lanes intact at I and II, including an open central', () => {
   for (const corp of Object.keys(corps) as CorpKey[]) {
     for (const security of [1, 2] as const) {
       const first = { ...planHeist('docklands_pass', security, 2), corp }
       const seed = 'two-powers/' + corp + security
       const site = first.sites!.find(s => s.job === first.job)!
       const reportBoth = report(first, seed, ['hq', 'rd'])
-      if (security === 1) {
-        assert.equal(theftWarning(first, site), undefined)
-        assert.match(theftWarning({ ...first, edition: 14 }, site)!, /barrier/)
-      } else {
-        assert.match(theftWarning(first, site)!, /if unguarded/)
+      assert.equal(theftWarning(first, site), undefined)
+      assert.equal(Object.values(reportBoth.scouts).filter(Boolean).length, security - 1)
+      if (security === 2) {
+        assert.match(theftWarning({ ...first, edition: 21 }, site)!, /if unguarded/)
         assert.equal(knownDefense(first, 'hq'), undefined)
       }
       const next = nextHeist({ ...first, ...reportBoth, bonus: true }, site.loot, undefined, 'warehouse')
@@ -106,17 +106,12 @@ test('Taking a power leaves Security I centrals open and reinforces only unguard
       const { setup, corp: deck, runner } = heistDeal(h, seed)
       for (const lane of ['hq', 'rd'] as const) {
         const base = reportBoth.scouts[lane]
-        if (security === 1) {
-          assert.equal(setup.servers!.some(s => s.id === lane && s.ice?.length), false)
-          assert.equal(knownDefense(h, lane), null)
-          const legacy = heistDeal({ ...h, edition: 14 }, seed).setup
-          assert.deepEqual(legacy.servers!.find(s => s.id === lane)!.ice,
-            [commonIce[corp][lane === 'hq' ? 'barrier' : 'code gate']])
-          continue
-        }
+        assert.deepEqual(setup.servers!.find(s => s.id === lane)?.ice ?? [], base ? [base] : [])
+        assert.equal(knownDefense(h, lane), base)
+        const legacy = { ...h, edition: security === 1 ? 14 as const : 21 as const }
         const card = base || commonIce[corp][lane === 'hq' ? 'barrier' : 'code gate']
-        assert.deepEqual(setup.servers!.find(s => s.id === lane)!.ice, [card])
-        assert.equal(knownDefense(h, lane), card)
+        assert.deepEqual(heistDeal(legacy, seed).setup.servers!.find(s => s.id === lane)!.ice, [card])
+        assert.equal(knownDefense(legacy, lane), card)
         assert.ok(deck.cards[card])
       }
       const m = new Match(seed + '/hq', deck, runner, { heist: h, setup })

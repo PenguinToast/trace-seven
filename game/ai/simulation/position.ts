@@ -93,11 +93,12 @@ export function information(x: Context, evidence: Evidence = {}) {
     visible, r.deck + r.hand.filter(f => !f.id).length)
   if (!pools.length) return
   const commander = !!(h && faction && boss(faction))
-  const scored = c.scored.filter(f => !(commander && f.id === 'superconducting_hub'))
+  const scene = h && faction ? scenario(v, faction, commander, evidence.security) : undefined
+  const granted = scene && bossFor(scene)?.scoredAgenda
+  const scored = granted ? c.scored.filter(f => f.id !== granted) : c.scored
   const known = (f: Face) => !f.id && evidence.guards?.has(f.uid) ? { ...f, id: evidence.guards.get(f.uid) } : f
   const seen = [...c.hand, ...c.discard, ...c.other, ...scored, ...stolen, ...installed].map(known)
   const hypotheses: string[][] = []
-  const scene = h && faction ? scenario(v, faction, commander, evidence.security) : undefined
   const lists: Record<string, number>[] = []
   if (!runnerIsUs) lists.push(v.decklist)
   else if (!scene || !faction || !h) lists.push(...sparLists(v, 'corp'))
