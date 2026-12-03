@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Switchback run redirects · December 2, 2026
+
+Played 17 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Across 340 checks, the arrow landed within one pixel of the intended stop. Covered a forced encounter, being sent back outside Archives, staying at an empty Archives and redirecting straight into a successful run. Staying on the same route and starting a separate run did not trigger Switchback.
+
+Checked interruption, completion and reduced motion. Stepped through replays from both seats on desktop and in both phone orientations, including rewinding, seeking and loading older recordings. All 1,207 engine, ruling, UI and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Flash card reveals · December 2, 2026
 
 Played 24 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Checked sleeve ownership, reveal order, duplicate titles and private looks. Mutual Favor used one flight into the grip. Focus Group fit seven cards on both small phone layouts. All 14 cards in the larger example were inspectable in order in Recent changes. Burner flipped its three choices in place. Spark of Inspiration kept all six cards available for inspection alongside the single legal install.

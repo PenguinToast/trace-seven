@@ -1,4 +1,5 @@
 import { optionalWhen, orderAs, type Definition, type Effect, type Game } from '../../api.ts'
+import { redirectRun } from '../../run.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
@@ -55,13 +56,7 @@ export const agendaCards: Record<string, Definition> = {
     score: count(1),
     abilities: paid(
       'Move the run to Archives',
-      function* (g) {
-        const r = g.run!
-        r.flags[r.flags.forcedDepth ? 'redirectAfterEncounter' : 'redirected'] = 1
-        r.server = 'archives'
-        r.position = iceAt(g, 'archives').length
-        g.report({ kind: 'run', side: 'runner' }, 'Run redirected to Archives')
-      },
+      function* (g) { redirectRun(g, 'archives', 'outside', 'Run redirected to Archives') },
       (g) =>
         !!g.run &&
         !g.run.flags.offRun &&

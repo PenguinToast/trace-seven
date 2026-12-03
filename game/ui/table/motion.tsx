@@ -19,6 +19,7 @@ import { animateInstall } from './installMotion.ts'
 import { hostedPositions, hostArrivals } from './hostMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { animateRunStep } from './runUplink.ts'
+import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
@@ -95,9 +96,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const rewound = branch.current !== timeline
     const events = rewound || p.winner ? [] : boardEvents(p, v)
     const runEvent = events.findLast(e =>
-      e.kind === 'run' ? e.start || e.outcome : e.kind === 'successfulRun' && e.outcome)
+      e.kind === 'run' ? e.start || e.redirect || e.outcome : e.kind === 'successfulRun' && e.outcome)
     const start = runEvent?.kind === 'run' ? runEvent.start : undefined
     const outcome = runEvent && 'outcome' in runEvent ? runEvent.outcome : undefined
+    // A redirect can immediately reach the new server. Don't carry one
+    // across the start of a second run, or infer one from ice changing sites.
+    const route = outcome ? events.findLast(e => e.kind === 'run' && (e.start || e.redirect)) : runEvent
+    const redirect = route?.kind === 'run' && route.redirect?.server === (outcome?.server ?? v.run?.server)
+      ? route.redirect : undefined
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
@@ -200,13 +206,16 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       positions.current = m
       return
     }
-    if (v.run?.traversal && v.run.phase !== 'run-end' && !v.winner && !outcome) {
+    if (redirect && showPile) {
+      stopRunStep.current = animateSwitchback(redirect, v.side, outcome?.kind === 'success' || !!v.run?.traversal?.reached)
+    } else if (v.run?.traversal && v.run.phase !== 'run-end' && !v.winner && !outcome) {
       const launch = start?.server === v.run.server ? start : undefined
       const passed = moved && p.run?.server === v.run.server && p.run.traversal?.iceAhead === v.run.traversal.iceAhead + 1
       if (launch || (passed && bypassed)) stopRunStep.current = animateRunStep(v.side, launch, bypassed)
     }
-    if (outcome && !v.winner && !hits.length && !awards.length)
-      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side)
+    if (outcome && showPile)
+      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side,
+        redirect && outcome.kind === 'success' ? switchbackTime : 0)
     const pending = flight.current
     if (v.winner) plays.clear()
     else if (showPile) {

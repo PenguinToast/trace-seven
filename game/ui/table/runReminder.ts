@@ -62,6 +62,11 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
       : 'No bonus access yet · May add 1 virus when a successful R&D run ends'
   }
   switch (id) {
+    case 'baker':
+    case 'maintenance_access':
+      if (!v.run || v.run.server === 'archives') return reminders[id]
+      return v.servers.find(s => s.id === v.run?.server)?.ice.length
+        ? 'Redirected from Archives · Already past the ice' : 'Redirected from Archives'
     case 'shred':
       return v.run?.preventedStop ? 'First stop prevented · Shred won’t apply again this run' : reminders[id]
     case 'bahia_bands': {

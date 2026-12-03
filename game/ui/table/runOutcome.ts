@@ -2,18 +2,17 @@ import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { animateHalo } from './iceRez.ts'
-import { runLight, runnerBox, serverFrame } from './runLight.ts'
-import { runRoute } from './runRoute.ts'
+import { runLight, runnerBox, runStop } from './runLight.ts'
 
 type Light = ReturnType<typeof runLight>
 const colors = { success: '#73f5d7', jack: '#b5c8ff', ice: '#ff896f', stop: '#a8daff' }
 
 // Leave the position marker with the breach. Access can start in this
 // same decision, so keep the arrival local to the root and out of the panel.
-function arrive(light: Light, x: number, y: number, node: DOMRect) {
+function arrive(light: Light, x: number, y: number, node: DOMRect, at: number) {
   const a = midX(node), b = midY(node)
-  light.streak(`M${x} ${y} Q${x + (a - x) / 2} ${b} ${a} ${b}`, 255, 68)
-  light.ring(a, b, 195, 310, Math.min(node.width / 2, 35))
+  light.streak(`M${x} ${y} Q${x + (a - x) / 2} ${b} ${a} ${b}`, 255, at)
+  light.ring(a, b, at + 127, 310, Math.min(node.width / 2, 35))
 }
 
 function withdraw(light: Light, x: number, y: number, edge: number, top: number, who?: DOMRect) {
@@ -52,28 +51,16 @@ function shatter(light: Light, x: number, y: number, ice?: DOMRect) {
   }
 }
 
-function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Side) {
+function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Side, delay: number) {
   const site = table.querySelector<HTMLElement>('.site[data-site="' + CSS.escape(result.server) + '"]')
   if (!site?.offsetParent || result.kind === 'stop') return
   const fromTop = viewer === 'corp'
-  const roots = site.querySelector('.roots')!
-  const { stops, end, count } = runRoute(site.querySelector('.icebank')!, roots, fromTop)
-  const frame = serverFrame(site)
-  const moving = site.getBoundingClientRect()
-  const dx = frame.left - moving.left - site.clientLeft, dy = frame.top - moving.top - site.clientTop
-  const settled = (el: Element) => {
-    const r = el.getBoundingClientRect()
-    return visibleBox(el, new DOMRect(r.x + dx, r.y + dy, r.width, r.height))
-  }
-  // On jack-out or a stop the live marker may already be gone. Use the
-  // recorded position and the very same slot edges the live rail measures.
-  const x = frame.left
-  const y = dy + (result.kind === 'success' ? end : stops[Math.max(0, count - result.iceAhead)])
+  const { frame, x, y, settled, roots } = runStop(site, fromTop, result.iceAhead, result.kind === 'success')
   if (!visibleBox(site, new DOMRect(x - 1, y - 1, 2, 2))) return
   if (result.kind === 'success') {
     const node = settled(roots.querySelector('.node span') ?? roots)
-    if (node) arrive(light, x, y, node)
-    else light.ring(x, y, 0, 365)
+    if (node) arrive(light, x, y, node, delay || 68)
+    else light.ring(x, y, delay, 365)
   } else if (result.kind === 'jack') {
     const row = site.closest('.serverrow')!.getBoundingClientRect()
     const arena = site.closest('.arena')!.getBoundingClientRect()
@@ -89,14 +76,14 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
   }
 }
 
-export function animateRunOutcome(result: RunOutcome, caption: string, viewer: Side) {
+export function animateRunOutcome(result: RunOutcome, caption: string, viewer: Side, delay = 0) {
   const divider = document.querySelector<HTMLElement>('.table .divider')
   if (!divider) return
   return afterBoardScroll(divider, () => {
     const light = runLight('runOutcome')
     light.svg.dataset.outcome = result.kind
     light.svg.style.color = colors[result.kind]
-    illustrate(light, divider.closest('.table')!, result, viewer)
+    illustrate(light, divider.closest('.table')!, result, viewer, delay)
     const label = document.createElement('small')
     label.className = 'outcomeCaption'
     label.textContent = caption
@@ -105,7 +92,7 @@ export function animateRunOutcome(result: RunOutcome, caption: string, viewer: S
     divider.append(label)
     light.moves.push(label.animate([
       { opacity: 1 }, { opacity: 1, offset: .85 }, { opacity: 0 },
-    ], duration(660)))
+    ], duration(660 + delay)))
     return light.finish(() => label.remove())
   })
 }

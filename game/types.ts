@@ -201,6 +201,12 @@ export type RunStart = Readonly<{
   sourceId?: string
 }>
 export type RunTraversal = { iceAhead: number; reached: boolean; bypassed?: string }
+// Both stops are public even when the same decision finishes the run.
+// Returning to the outside of the same server is also a redirect.
+export type RunRedirect = Readonly<{
+  from: string; fromIceAhead: number
+  server: string; iceAhead: number
+}>
 // Snapshot at declaration or a resolved stop. A redirected run can
 // finish on a different server from its original target.
 export type RunOutcome = Readonly<{
@@ -348,7 +354,7 @@ export type PlayEvent =
   | { kind: 'aside'; side: Side; from?: 'deck' }
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
-  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent

@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'cards-on-the-table'
+const notesId = 'switchback'
 const notes: ReleaseNotes = {
-  title: 'Cards on the table',
+  title: 'Follow the redirect',
   changes: [
-    'Revealed cards flip faceup together for both players. Open Recent changes to read every card in order, including duplicates.',
-    'When a reveal leads straight to a choice, see what turned up and pick a card without waiting for the flip.',
+    'Follow the run arrow from Archives past the ice on HQ or R&D when Baker changes course. The run banner shows where you came from.',
+    'When Proprionegation sends you back outside Archives, the arrow shows which ice you still have to face.',
   ],
 }
 
