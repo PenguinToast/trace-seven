@@ -102,7 +102,8 @@ const award = event({ side, id: card, uid: opt(token), from: opt(token), points:
 const simple = event({ side })
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
-  score: award, steal: award, mulligan: simple, reveal: simple,
+  score: award, steal: award, mulligan: simple,
+  reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
   aside: event({ side, from: opt(oneOf('deck')) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
   purge: event({ side, removed: opt(list(shape({ uid: token, amount: count }))) }),
@@ -113,9 +114,9 @@ const events = {
   trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
   install: event({ ...movement, handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
-  recover: event({ side, source: opt(card), handUid: opt(token) }),
+  recover: event({ side, source: opt(card), handUid: opt(token), revealed: opt(v => v === true) }),
   transfer: event({ side, source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
-    destination: oneOf('hand', 'deck', 'discard') }),
+    destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true) }),
   discard: event({ side, count }),
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),

@@ -1,0 +1,46 @@
+.recallFlight:has(.revealFlight) { z-index: 10 }
+.revealFlight {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.revealFlight .recallCard { filter: none }
+.revealSheet {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.revealSheet > :is(.cardart, .cardback) {
+  position: absolute;
+  inset: 0;
+  border-radius: 6%;
+  backface-visibility: hidden;
+  animation: none;
+  box-shadow: 0 0 0 1px var(--c), 0 6px 14px #030e1bc9;
+}
+.revealSheet > .cardart { transform: rotateY(180deg); }
+.revealBadge {
+  position: absolute;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  background: #081b29;
+  color: var(--c);
+  border-block: 1px solid;
+  clip-path: var(--clip);
+  text-transform: uppercase;
+  font: 16px/1 cond;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.revealBadge::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid;
+  border-radius: 85% 15%;
+  transform: scaleY(.75) rotate(45deg);
+  background: radial-gradient(circle, currentColor 2px, transparent 2.5px);
+}

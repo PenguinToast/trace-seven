@@ -197,6 +197,9 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
   const { popup, replace, setReplace, busy, covered } = controls
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
+  const latest = changes.history[0]
+  const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
+    ? latest.rows.flatMap(r => r.revealed ?? []) : undefined
   // A host search can ask for a second, different title in the same grid.
   const hostSearch = picks && picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
   const pickerKey = v.pickSteps ? 'steps/' + b.id
@@ -232,6 +235,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       )}
       {picking && picks && !covered && (
         <CardChooser key={pickerKey} choices={picks} view={v}
+          revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
           agenda={signature && <ChoiceAgenda snap={snap} changes={changes} />}
           feedback={<>

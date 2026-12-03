@@ -45,6 +45,21 @@
   text-align: left;
 }
 .pickCard img { width: 58px; border-radius: 5px }
+.pickReveal {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+}
+.pickReveal img, .pickReveal .cardback {
+  display: grid;
+  backface-visibility: hidden;
+  border-radius: 5px;
+}
+.pickReveal .cardback { position: absolute; inset: 0; transform: rotateY(180deg) }
+.pickRevealed > div { display: flex; gap: 4px; overflow-x: auto; padding-block: 3px }
+.pickRevealed button.bare { padding: 0; flex: 0 1 clamp(40px, 7dvh, 58px); min-width: 36px }
+.pickRevealed .pickReveal, .pickRevealed img { width: 100%; height: auto }
+.pickSheet:has(.pickRevealed) { gap: 7px }
 .pickCard strong { display: block; padding-right: 24px; font: 1.13rem/1.12 cond; overflow-wrap: anywhere }
 .pickCopies {
   display: inline-block;
@@ -90,6 +105,11 @@
     overflow-y: auto;
   }
   .pickSheet .pickSummary > * { flex: none }
+  .pickSheet:has(.pickRevealed) { grid-template-rows: minmax(0, 1fr) 32px auto }
+  .pickSheet:has(.pickRevealed) .pickList { grid-area: 1 / 1 }
+  .pickSheet:has(.pickRevealed) .pickSummary { grid-area: 1 / 2 / 3 }
+  .pickSheet .pickRevealed { grid-area: 2 / 1 / 4 }
+  .pickSheet:has(.pickRevealed) .pickFooter { grid-area: 3 / 2 }
   .pickSheet .pickSummary input[type=search] { width: 100% }
   .pickSheet .pickSource { min-height: 36px }
   .pickSheet .pickSummary .choiceChanges { max-height: none; overflow: visible }

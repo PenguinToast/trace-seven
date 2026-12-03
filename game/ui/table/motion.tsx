@@ -103,7 +103,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const showPile = !v.winner && !awards.length && !hits.length
     const draw = showPile ? drawBatch(events, v) : undefined
     const trash = showPile && !draw ? events.filter(e => e.kind === 'trash').filter(e => e.zone && !e.removed) : []
-    const transfers = showPile && !rewound ? zoneMoves(events, p, v) : []
+    const { transfers, reveals } = showPile && !rewound ? zoneMoves(events, p, v) : { transfers: [], reveals: [] }
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set(draw?.cards.keys())
     for (const e of transfers) if (e.side === v.side && e.handUid) handArrivals.add(e.handUid)
@@ -212,7 +212,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (showPile) {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      const busy = !!(draw || trash.length || transfers.length || shuffles.length)
+      const busy = !!(draw || trash.length || transfers.length || shuffles.length || reveals.length)
       plays.update(p, v, events, positions.current, busy, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
@@ -228,7 +228,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (draw) track(animateDraw(draw))
     else if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
     // A returning piece of ice can trash its hosted cards in the same step.
-    if (transfers.length) track(animateZoneMoves(transfers, p, v, positions.current, cardArt))
+    if (transfers.length || reveals.length)
+      track(animateZoneMoves(transfers, reveals, p, v, positions.current, cardArt))
     if (shuffles.length) track(animateShuffle(shuffles, transfers))
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]

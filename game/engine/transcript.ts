@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
-import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
-import type { Piece, ReturnContext, ShuffleBatch } from './api.ts'
-import { accessOrigin } from './pieces.ts'
+import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
+import { accessOrigin, title } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
@@ -52,6 +52,7 @@ export class Transcript {
   private histories = Object.values(this.seats)
   private placements: TransferEvent[] = []
   private searched?: Set<Piece>
+  private singleReveal?: { card: Piece; event: BoardEvent }
 
   constructor(spectators = false) {
     if (spectators) {
@@ -81,10 +82,30 @@ export class Transcript {
       history.push(text, history.viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
   }
 
+  // A search may park the chosen card outside the deck just long enough
+  // to shuffle. It has no visible set-aside position until a decision.
+  private origin(card: Piece) {
+    return card.zone === 'other' ? (this.searched?.has(card) ? 'deck' : 'aside') : card.zone
+  }
+
+  reveal(side: Side, pieces: Piece[], source?: string, { by = side, hideOrigin }: RevealOptions = {}) {
+    const ids = Object.freeze(pieces.map(p => p.id))
+    const event: RevealEvent = { kind: 'reveal', side, ids }
+    if (source) event.source = source
+    const from = this.origin(pieces[0])
+    if (!hideOrigin && (from === 'hand' || from === 'deck' || from === 'discard' || from === 'installed' || from === 'aside')
+        && pieces.every(p => this.origin(p) === from)) event.from = from
+    this.append(by + ' reveals ' + pieces.map(title).join(', '), undefined, event)
+    // Only the server may match a revealed copy to its next move. A
+    // title match could leak a private selection among several copies.
+    this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)! } : undefined
+  }
+
   private transfer(move: TransferEvent) {
     const { handUid, ...publicMove } = move
     const event = move.from === 'discard' && move.destination === 'hand'
-      ? { kind: 'recover' as const, side: move.side, ...(move.source && { source: move.source }) }
+      ? { kind: 'recover' as const, side: move.side, ...(move.source && { source: move.source }),
+          ...(move.revealed && { revealed: move.revealed }) }
       : publicMove
     for (const history of this.histories) {
       const own = history.viewer === move.side || history.viewer === 'omni'
@@ -94,20 +115,23 @@ export class Transcript {
 
   moved(card: Piece, destination: string, nextUid: string, source?: string, context?: ReturnContext) {
     const { owner: side, zone } = card
+    const reveal = this.singleReveal
+    this.singleReveal = undefined
     if (zone === destination) return
-    // Search effects may set the found card aside just long enough to
-    // shuffle. It only has a set-aside slot if play paused there.
     if (zone === 'deck' && destination === 'other') (this.searched ??= new Set()).add(card)
     if (destination !== 'deck' && destination !== 'hand' && destination !== 'discard') return
     if (zone === 'installed' || zone === 'hosted' || context === 'hostedShuffle') {
       if (destination !== 'discard') this.returned(card, destination, nextUid, source, context)
       return
     }
-    const from = zone === 'other' && destination === 'hand' ? (this.searched?.has(card) ? 'deck' : 'aside') : zone
+    const from = destination === 'hand' ? this.origin(card) : zone
     if (from !== 'hand' && from !== 'discard' && from !== 'deck' && from !== 'aside') return
     const move: TransferEvent = { kind: 'transfer', side, from, destination }
     if (from === 'hand') move.handUid = card.uid
-    if (destination === 'hand') move.handUid = nextUid
+    if (destination === 'hand') {
+      move.handUid = nextUid
+      if (reveal?.card === card && reveal.event === this.seats.omni.events.at(-1)) move.revealed = true
+    }
     if (source) move.source = source
     // A shuffle owns all cards put back as part of the same instruction.
     // Do not publish individual origins before we know that choice is public.
@@ -213,6 +237,7 @@ export class Transcript {
   }
 
   endStep() {
+    this.singleReveal = undefined
     this.searched = undefined
     for (const move of this.placements) this.transfer(move)
     this.placements.length = 0

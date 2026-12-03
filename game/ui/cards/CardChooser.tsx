@@ -1,5 +1,6 @@
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
+import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
 import { choiceLabels, isTrashPick, pickCompletion, pickVerb, resolvingCard } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
@@ -19,10 +20,14 @@ import { matchingTypes, programRole } from '../table/runWindows.ts'
 import { DeckOrder } from './DeckOrder.tsx'
 import { travelPick } from './pickMotion.ts'
 import { PickProgress, PickSteps } from './PickProgress.tsx'
+import { Sleeve } from './Sleeve.tsx'
 
 export function CardChooser({
   feedback, signature, agenda, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  revealed = [], cardBacks,
 }: {
+  revealed?: string[]
+  cardBacks?: TableBacks
   feedback?: ReactNode
   signature?: Face
   agenda?: ReactNode
@@ -51,6 +56,18 @@ export function CardChooser({
   }, [step])
   const needle = normalize(search)
   const { items, alternatives } = choices
+  const ordering = draft?.ordering
+  // Flip the choices themselves when they are the whole reveal. For a
+  // subset (e.g. only one installable card), keep the full group separate.
+  const flipChoices = !ordering && revealed.length === items.length &&
+    items.every(({ face }, i) => face.id === revealed[i])
+  function revealedFace(id: string, src: string) {
+    const side = cards[id].side
+    return <span className="pickReveal">
+      <Sleeve side={side} back={cardBacks?.[side]} />
+      <img src={src} alt="" width="58" height="81" />
+    </span>
+  }
   const searchable = items.length > 10 || !!search
   const [hostPick, setHostPick] = useState<{
     slot: number
@@ -59,7 +76,6 @@ export function CardChooser({
   }>()
   const notes = choiceLabels(view, items.map(({ a }) => a))
   const source = view.focus ?? resolvingCard(view)
-  const ordering = draft?.ordering
   const group = draft?.group
   const pile = source?.otherZone && extraPiles[source.otherZone]
   // Keep the chosen title in place so the next one doesn't slide under a
@@ -111,7 +127,7 @@ export function CardChooser({
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
             {count !== results.length && (results.length + (results.length === 1 ? ' choice · ' : ' choices · '))}
-            {count} {count === 1 ? 'card' : 'cards'}
+            {count} {count === 1 ? 'card' : 'cards'}{flipChoices && ' revealed'}
             {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
           </small>}
           {feedback}
@@ -122,6 +138,17 @@ export function CardChooser({
               value={search} onChange={e => filter(e.target.value)} />
           )}
         </div>
+        {!flipChoices && revealed.length > 0 && <div className="pickRevealed">
+          <small>Revealed · {revealed.length}</small>
+          <div>{revealed.map((id, i) => {
+            const face = { id, uid: 'reveal-' + i }
+            const art = faceArt(face)
+            return <button key={i} className="bare" aria-label={'Inspect ' + title(face)}
+              data-preview={art} onClick={() => inspect(face)}>
+              {art ? revealedFace(id, art) : title(face)}
+            </button>
+          })}</div>
+        </div>}
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
           : <div key={step} className={'pickList' + (searchable ? ' searchable' : table ? ' pickFaces' : '')}>
           {rows.map(item => {
@@ -165,7 +192,9 @@ export function CardChooser({
                       choose(a)
                     }
                   }}>
-                  {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true"><Glyph name="outlineDiamond" /></span>}
+                  {!art ? <span aria-hidden="true"><Glyph name="outlineDiamond" /></span>
+                    : flipChoices && face.id ? revealedFace(face.id, art)
+                    : <img src={art} alt="" loading="lazy" width="58" height="81" />}
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
                   {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? 'Top' : '#' + a.deckPosition}</span>}
                   <span>

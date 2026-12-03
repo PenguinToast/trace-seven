@@ -32,6 +32,7 @@ export type BoardChange = {
   blockedSteal?: string
   award?: Award
   drawn?: Face[]
+  revealed?: readonly string[]
   counters?: CounterDelta[]
   purge?: VirusRemoval[]
   swept?: boolean
@@ -349,7 +350,19 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         else pulse('removed', eventCaption(current, event) ?? 'Card removed from game')
         break
       case 'aside': pulse('aside', eventCaption(current, event)); break
-      case 'reveal': pulse('other', eventCaption(current, event)); break
+      case 'reveal': {
+        const { ids, side, source } = event
+        if (!ids?.length) {
+          // Private looks and older replays have a log line only.
+          pulse('other', eventCaption(current, event))
+          break
+        }
+        const count = ids.length === 1 ? '1 card' : ids.length + ' cards'
+        const label = 'Revealed ' + count + (source ? ' · ' + cards[source].title : '')
+        changes.push({ side, target: 'other', label, revealed: ids,
+          compactLabel: ids.length === 1 ? 'Revealed · ' + cards[ids[0]].title : label })
+        break
+      }
       case 'successfulRun':
       case 'run':
         if (event.outcome) changes.push({

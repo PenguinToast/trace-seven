@@ -37,6 +37,7 @@ export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
+export type RevealOptions = { by?: string; hideOrigin?: boolean }
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
@@ -394,7 +395,7 @@ export interface Game {
   // A rule that exposes a secret without revealing a card or logging a
   // private observation must still close the free rewind window.
   disclose(): void
-  revealCards(side: Side, pieces: Piece[]): void
+  revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
   log(text: string, audience?: Side): void
   logSelection(side: Side, text: string): void
   report(event: PlayEvent, text: string, audience?: Side): void

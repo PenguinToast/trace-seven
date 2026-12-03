@@ -82,7 +82,7 @@ export const identityCards: Record<string, Definition> = {
         (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event'))) &&
         (yield* g.yes(R, 'Reveal ' + q.card.title + ' and add it to your grip?', q))
       ) {
-        g.report({ kind: 'reveal', side: 'runner' }, 'Runner reveals ' + q.card.title)
+        g.revealCards(R, [q], { by: 'Runner' })
         g.move(q, 'hand')
       }
     })),

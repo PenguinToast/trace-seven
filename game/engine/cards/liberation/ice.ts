@@ -315,7 +315,7 @@ export const iceCards: Record<string, Definition> = {
           { purpose: 'recycle' },
         )
         if (!q) break
-        g.revealCards('corp', [q])
+        g.revealCards('corp', [q], { hideOrigin: true })
         g.move(q, 'deck', 'corp', 'shuffle')
         moved = true
       }

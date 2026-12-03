@@ -104,9 +104,7 @@ export const programCards: Record<string, Definition> = {
         r.flags.noBreach = 1
         const top = g.corp.deck.slice(0, 3)
         if (!top.length) return
-        const prints = top.map((t) => t.card)
-        g.disclose()
-        g.report({ kind: 'run', side: 'runner' }, 'Stargate reveals ' + prints.map((c) => c.title).join(', '))
+        g.revealCards('runner', top, { by: p.card.title })
         const i = yield* choosePrints('runner', 'Trash one of these cards', top, p, undefined, {
           fromTop: top,
           hint: 'Both players see these cards. This replaces the breach, so you can’t steal an agenda here. The rest stay in order on R&D.',

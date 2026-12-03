@@ -22,6 +22,7 @@ import type {
   PickDetails,
   Question,
   MoveContext,
+  RevealOptions,
   ShuffleBatch,
   PlayerState,
   Site,
@@ -246,9 +247,10 @@ export class Match implements Game {
   report(event: PlayEvent, text: string, audience?: Side) {
     this.log(text, audience, event)
   }
-  revealCards(side: Side, pieces: Piece[]) {
+  revealCards(side: Side, pieces: Piece[], options?: RevealOptions) {
     if (!pieces.length) return
-    this.report({ kind: 'reveal', side }, side + ' reveals ' + pieces.map(title).join(', '))
+    this.disclose()
+    this.transcript.reveal(side, pieces, this.resources.publicSource, options)
     for (const p of pieces) this.resources.publish(p, 'Expend')
     if (side === 'corp' && !this.flags.revealed) {
       this.flags.revealed = 1

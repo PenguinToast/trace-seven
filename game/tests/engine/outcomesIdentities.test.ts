@@ -96,6 +96,9 @@ test('Descent shuffles agendas from both HQ and Archives before Nuvem inspects R
   assert.ok(ice.faceup && ice.zone === 'discard')
   assert.ok(trashed && g.corp.discard.includes(trashed))
   assert.equal(g.corp.credits, before + 1)
+  const shown = g.project('runner').events!.filter(e => e.kind === 'reveal')
+  assert.deepEqual(shown.map(e => e.ids), [[ice.id], ...agendas.map(t => [t.id])])
+  assert.deepEqual(shown.map(e => e.from), ['hand', undefined, undefined])
 })
 
 test('Muslihat can take a run event or breaker and keeps other inspected cards private', () => {
@@ -106,6 +109,8 @@ test('Muslihat can take a run event or breaker and keeps other inspected cards p
     const taken = id !== 'buffer_drive'
     assert.equal(q.zone, taken ? 'hand' : 'deck')
     assert.equal(g.project('corp').log.some(line => line.includes(q.card.title)), taken)
+    const publicEvent = g.project('corp').events?.find(e => e.kind === 'reveal')
+    assert.deepEqual(publicEvent?.ids, taken ? [id] : undefined)
   }
 })
 

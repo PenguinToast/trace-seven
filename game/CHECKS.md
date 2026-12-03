@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Flash card reveals · December 2, 2026
+
+Played 24 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Checked sleeve ownership, reveal order, duplicate titles and private looks. Mutual Favor used one flight into the grip. Focus Group fit seven cards on both small phone layouts. All 14 cards in the larger example were inspectable in order in Recent changes. Burner flipped its three choices in place. Spark of Inspiration kept all six cards available for inspection alongside the single legal install.
+
+Checked interruption, completion, rewind, reduced motion and opening the card inspector. All 1,205 engine, ruling, UI and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Riffle, card transfers and release notes · December 2, 2026
 
 Played 19 recorded interactions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. Spin Doctor shuffled zero, one and two cards. Harmony AR Therapy shuffled five. Sprint, Mutual Favor and Scapegoat covered cards leaving a hand, a search with and without a find, and a return followed by a shuffle. Verified the right sleeves and hand arrivals, recovery with unchanged pile sizes, end-turn discards, a top-deck placement, interruption, natural completion, rewind and reduced motion. Ordinary draws and sabotage kept their own animations. Checked simultaneous pile labels for overlap in both browsers.
