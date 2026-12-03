@@ -5,6 +5,31 @@ import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+test('Using the last free unit or losing it to a lower limit fills memory only once', () => {
+  const g = fixture()
+  install(g, 'mayfly')
+  const room = g.frame()
+  install(g, 'mayfly')
+  const full = g.frame()
+  const keiko = install(g, 'keiko')
+  const expanded = g.frame()
+  const third = install(g, 'mayfly')
+  const packed = g.frame()
+  g.move(keiko, 'hand')
+  const over = g.frame()
+  g.move(third, 'discard')
+  const legal = g.frame()
+  for (const seat of ['corp', 'runner'] as const) {
+    const transition = (a: typeof room, b: typeof room) => boardChanges(a[seat], b[seat]).find(c => c.memory)?.memory
+    assert.deepEqual(transition(room, full), { from: 2, to: 4, oldLimit: 4, limit: 4, filled: true })
+    assert.equal(transition(full, expanded)?.filled, false)
+    assert.equal(transition(expanded, legal)?.filled, true)
+    assert.equal(transition(packed, over)?.filled, false)
+    assert.equal(transition(over, legal)?.filled, false)
+    assert.equal(transition(full, legal), undefined)
+  }
+})
+
 test('Otto Campaign transfers only its final two clicks after the normal turn refresh', () => {
   const g = fixture(true)
   g.active = 'runner'

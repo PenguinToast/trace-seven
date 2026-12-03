@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import { Readout } from './Readout.tsx'
+import { maxMemoryBanks } from './memoryMotion.ts'
 import type { Player, Side } from '../../types.ts'
 import { Icon } from '../shared.tsx'
 import './seatStats.css'
@@ -9,9 +11,9 @@ const help = {
   memory: 'The number inside a program’s chip shows how much memory it uses. A console with +1 beside the chip gives you one more unit. When installing a program, you can trash other programs to make room.',
 }
 
-function Badge({ stat, value, label, warning }: {
+function Badge({ stat, children, label, warning }: {
   stat: keyof typeof help
-  value: string | number
+  children: ReactNode
   label: string
   warning?: boolean
 }) {
@@ -19,21 +21,42 @@ function Badge({ stat, value, label, warning }: {
     <div className="statBadge">
       <Readout className="seatStat bare" icon={stat} label={label} help={help[stat]}
         data-stat={stat} data-warning={warning || undefined}>
-        <Icon name={stat} />{value}
+        {children}
       </Readout>
     </div>
   )
+}
+
+function Memory({ used, limit }: { used: number; limit: number }) {
+  const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
+  return <Badge stat="memory" label={used + ' of ' + limit + ' memory units used'}>
+    <span className="memoryChip" aria-hidden="true">
+      <Icon name="memory" />
+      {banks && <span className="memoryBanks">
+        <span className="memoryCells">
+          {Array.from({ length: limit }, (_, i) =>
+            <span key={i}><i data-used={i < used || undefined} /></span>)}
+        </span>
+      </span>}
+      {used === limit && limit > 0 && <span className="memoryFull" />}
+    </span>
+    <span className="memoryValue" data-over={used > limit || undefined}>{used}/{limit}</span>
+  </Badge>
 }
 
 export function SeatStats({ player, side }: { player: Player; side: Side }) {
   const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player
   return <div className="seatStats">
     {side === 'corp' ? (
-      <Badge stat="badPub" value={badPub} label={badPub + ' bad publicity'} warning={badPub > 0} />
+      <Badge stat="badPub" label={badPub + ' bad publicity'} warning={badPub > 0}>
+        <Icon name="badPub" />{badPub}
+      </Badge>
     ) : (
       <>
-        <Badge stat="memory" value={memory + '/' + maxMemory} label={memory + ' of ' + maxMemory + ' memory units used'} />
-        <Badge stat="tags" value={tags} label={tags + (tags === 1 ? ' tag' : ' tags')} warning={tags > 0} />
+        <Memory used={memory} limit={maxMemory} />
+        <Badge stat="tags" label={tags + (tags === 1 ? ' tag' : ' tags')} warning={tags > 0}>
+          <Icon name="tags" />{tags}
+        </Badge>
       </>
     )}
   </div>
