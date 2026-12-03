@@ -1,4 +1,5 @@
 import { runAt, searchAndInstall } from '../shared/events.ts'
+import { replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
@@ -100,8 +101,7 @@ export const programCards: Record<string, Definition> = {
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },
     on: {
       replaceBreach: function* (g, p) {
-        const r = g.run!
-        r.flags.noBreach = 1
+        replaceBreach(g, p)
         const top = g.corp.deck.slice(0, 3)
         if (!top.length) return
         g.revealCards('runner', top, { by: p.card.title })

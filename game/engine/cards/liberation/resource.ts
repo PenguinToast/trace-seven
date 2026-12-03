@@ -23,16 +23,16 @@ import {
   threat,
   used,
 } from '../shared/resources.ts'
-import { runAt, runOn } from '../shared/runs.ts'
+import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { click } from '../shared/click.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
-const alternateRAndD = (bonus: (g: Game) => number): Effect =>
-  function* (g) {
-    g.run!.flags.noBreach = 1
-    g.run!.extra += bonus(g)
+const alternateRAndD = (bonus: number): Effect =>
+  function* (g, p) {
+    replaceBreach(g, p, 'rd')
+    g.run!.extra += bonus
     yield* g.breach('rd')
   }
 
@@ -53,7 +53,7 @@ export const resourceCards: Record<string, Definition> = {
       breach: (g) => threat(g) >= 3 && g.run?.server === 'archives' && !!g.run.flags['breaching:rd'],
     },
     on: {
-      replaceBreach: alternateRAndD(() => 0),
+      replaceBreach: alternateRAndD(0),
       breach: orderAs('fixed', function* (g) {
         g.run!.extra++
       }),
@@ -128,7 +128,7 @@ export const resourceCards: Record<string, Definition> = {
       2,
     ),
     when: { replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'hq' },
-    on: { replaceBreach: alternateRAndD(() => 1) },
+    on: { replaceBreach: alternateRAndD(1) },
   },
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',

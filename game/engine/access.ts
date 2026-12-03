@@ -120,6 +120,10 @@ export function* breachCards(g: Match, server: string): Flow {
     // described separately, including when there's no order picker.
     const total = limited || r.flags.accessLimit ? undefined
       : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
+    // Only the count is public. A private R&D access (or an order
+    // choice before it) must never project a card to the other seat.
+    if (r.replacement?.target === server && r.replacement.total !== total)
+      r.replacement = Object.freeze({ ...r.replacement, total })
     const automaticHint = automatic.length === 0 ? undefined
       : automatic.length === 1 ? '1 other card resolves automatically.'
       : automatic.length + ' other cards resolve automatically.'

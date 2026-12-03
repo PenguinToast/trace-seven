@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'changing-the-encounter'
+const notesId = 'abilities-and-breaches'
 const notes: ReleaseNotes = {
-  title: 'Reading the ice',
+  title: 'Where the run leads',
   changes: [
-    'See which subroutines ice gains, loses or changes. When identical lines disappear together, one count shows how many you cleared.',
-    'Watch a shield catch an effect that would stop your run. If you prevent damage, see how much each card blocked on the subroutine that fired.',
+    'When you run one server and breach another, follow the light between them. Labels show where the run succeeded and how many cards you can access.',
+    'See when a card or identity loses its abilities. Hover or inspect it to find out which card caused it and when the abilities return.',
   ],
 }
 

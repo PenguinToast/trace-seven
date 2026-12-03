@@ -1,4 +1,4 @@
-import { secondRemoteRun } from '../shared/runs.ts'
+import { replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
 import { choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
@@ -165,7 +165,7 @@ export const eventCards: Record<string, Definition> = {
     when: { tag: (_g, p, source) => p === source, replaceBreach: g => g.run?.server === 'archives' },
     on: {
       replaceBreach: function* (g, p) {
-        g.run!.flags.noBreach = 1
+        replaceBreach(g, p)
         yield* g.tag(1, false, p)
       },
       tag: function* (g, p) {
@@ -257,8 +257,8 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('hq'),
     when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
-      replaceBreach: function* (g) {
-        g.run!.flags.noBreach = 1
+      replaceBreach: function* (g, p) {
+        replaceBreach(g, p)
         const list = sample(g, g.corp.hand, 3)
         reveal(g, list)
         const total = Math.min(2, list.length)

@@ -395,6 +395,20 @@ button[data-aimed] {
 :where(.face) > :is(.cardart, .cardback) {
   animation: cardFlip calc(0.38s * var(--play-duration, 1));
 }
+.face[data-suppressed] > :is(.cardart, .cardback) { filter: saturate(.15) brightness(.74); }
+.muteSweep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.muteSweep > span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(106deg, transparent 18%, #b3e2ff11 34%, #cde9ff4a 49%, #dcfcff 49.75%, transparent 50.3%);
+}
 @keyframes cardFlip {
   from { opacity: .4; transform: perspective(400px) rotateY(68deg); }
 }

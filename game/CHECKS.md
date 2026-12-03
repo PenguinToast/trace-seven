@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Mute and Bridge · December 3, 2026
+
+- **Abilities** · Checked Direct Access from server selection through the final shuffle decision, Light the Fire! on a hidden root, and Klevetnik after its ice leaves play. Reinstalling the resource clears its old link. Hush keeps printed subroutines. Checked source details on hover and in the touch inspector.
+- **Breach replacements** · Checked all nine cards from both seats. Beatriz and Eru leave success at the original server, including when a WAKE decision or a root choice precedes the first private access. Cataloguer takes over only on acceptance. A later standalone breach, a declined replacement and a redirect all keep their own presentation.
+- **Playback and input** · Checked live, forward replay, seek and reduced motion with projected board positions in Chromium and WebKit. Live sizes included 320×568, 390×844, 568×320, 768×1024 and 1440×1000. Clicking Leave during the first signal advanced to the next R&D card immediately and cleared the old trail on desktop, portrait and landscape.
+- **Build** · All 1,761 tests passed, along with TypeScript, 473 campaign clips, the production build and the three gameplay sequence layouts.
+
 ## From the first table to Pass · December 3, 2026
 
 Reviewed the animation history back to the original game (`653cbc9`) through `8128035`. The references below locate the earlier designs. The browser runs focus on the interactions changed in this pass. They use both seats, simulated screen sizes and muted audio. This was a review by interaction, with representative cards played through each changed path.

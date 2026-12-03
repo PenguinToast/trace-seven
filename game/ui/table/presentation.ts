@@ -128,9 +128,10 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     : v.run
     ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase))
     : capitalize(clean(v.phase))
-  const stage = v.run
-    ? (v.servers.find((s) => s.id === v.run!.server)?.label ?? 'Former remote') + (v.runSource ? ' · ' : '　/　') + phase
-    : phase
+  const attacked = v.run && (v.servers.find(s => s.id === v.run!.server)?.label ?? 'Former remote')
+  const stage = !v.run ? phase
+    : v.run.replacement && ['success', 'breach', 'access'].includes(v.run.phase) ? attacked + ' · Success'
+    : attacked + (v.runSource ? ' · ' : '　/　') + phase
   const autoFocus = v.focus?.id ? v.focus : undefined
   const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.

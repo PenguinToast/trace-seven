@@ -14,6 +14,7 @@ export function accessAudience(p: Piece): 'runner' | undefined {
 
 type Board = Game & {
   goal: number
+  blankRoot(p: Piece): boolean
   advancement(p: Piece): number
   handSize(side: Side): number
 }
@@ -56,16 +57,27 @@ export function hqVisible(g: Game, p: Piece): boolean {
 // card is only visible to the Runner for the breach that exposed it.
 export function boardView(g: Board, viewer: Viewer) {
   const r = g.run
+  // Identities are already blank during server selection and stay blank
+  // while the event resolves its last choice, even after the run is gone.
+  const blanking = g.flags.blank && g.activeCards().find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
   const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
     if (p.zone === 'other' || p.zone === 'aside')
       f.otherZone = p.marks.removed ? 'removed' : p.marks.resolving || p.marks.playing ? 'resolving' : 'aside'
     if (p.rezzed) f.rezzed = true
+    if (p.zone === 'identity' && blanking) f.suppressed = { source: blanking.id, until: 'event' }
     if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
       f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     if (p.zone === 'installed') {
+      if (r?.publicSource && g.blankRoot(p)) f.suppressed = { source: r.publicSource.id, until: 'run' }
+      if (p.marks.muted) {
+        // The public declaration survives the ice leaving play. Reinstalling
+        // the resource gives it a new marks object and ends the link.
+        const held = g.turnChoices?.findLast(t => t.mutes && t.installation === p.marks)
+        if (held) f.suppressed = { source: held.choice.id, until: held.through === g.serial ? 'corpTurn' : 'nextCorpTurn' }
+      }
       if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       const h = g.hosted(p)
       if (h.length) f.hosted = h.map((q) => face(q))
@@ -160,6 +172,7 @@ export function runView(g: Game, r: Run): View['run'] {
   return {
     server: r.server, position: r.position, ice: r.ice?.uid,
     ...(r.flags.preventedStop && { preventedStop: true }),
+    ...(r.replacement && r.phase !== 'run-end' && { replacement: r.replacement }),
     phase: r.phase, credits: r.credits + eventCredits,
     traversal: r.flags.offRun ? null : runTraversal(g, r),
   }

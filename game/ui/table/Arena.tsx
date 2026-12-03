@@ -16,7 +16,7 @@ import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerFlights } from './serverFlights.ts'
-import { ServerTabs } from './ServerTabs.tsx'
+import { ServerTabs, serverStatus } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
 import { copyKey, groupByFirst, remoteGroups } from './duplicateGroups.ts'
@@ -69,6 +69,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           // enters from above, so the outermost ice is first on screen.
           const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
           const progress = v.run?.server === s.id && v.run.phase !== 'run-end' ? v.run.traversal : undefined
+          const status = serverStatus(v.run, s.id)
           function iceState(i: number) {
             if (!progress) return
             const depth = side === 'corp' ? ice.length - i : i + 1
@@ -94,6 +95,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               data-copy-strip={index + 1 < size || undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
               data-central={central ? s.id : undefined}
+              data-replacement={status?.role}
               data-server-install={dest?.serverInstall?.zone}
               data-objective={missionTarget || undefined}
               className={
@@ -126,10 +128,11 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={[installHint, group?.note, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, group?.note, status?.label, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
               >
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
+                {status?.role && <span className="runStamp" aria-hidden="true">{status.label}</span>}
               </button>
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
@@ -161,7 +164,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
-                pile={available} running={!!progress} />
+                pile={available} status={status} />
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}
             </section>

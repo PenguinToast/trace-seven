@@ -244,6 +244,34 @@ test('Light the Fire! blanks even the on-rez and self-trash abilities of cards i
   }
 })
 
+test('Light the Fire! publicly marks only the attacked root, without revealing its cards', () => {
+  const g = fixture(true)
+  const card = install(g, 'urtica_cipher', 'new')
+  const ice = install(g, 'palisade', card.server)
+  const other = install(g, 'offworld_office', 'new')
+  const fire = install(g, 'light_the_fire')
+  g.active = 'runner'
+  g.runner.clicks = 4
+  let checked = false
+  use(g, fire, d => {
+    if (!g.run) return d.options.findIndex(o => o.mode === card.server)
+    if (!checked) {
+      for (const side of ['corp', 'runner', 'spectator'] as const) {
+        const servers = g.project(side).servers
+        const root = servers.find(s => s.id === card.server)!
+        assert.deepEqual(root.root[0].suppressed, { source: fire.id, until: 'run' })
+        assert.equal(root.root[0].id, side === 'corp' ? card.id : undefined)
+        assert.equal(root.ice[0].uid, ice.uid)
+        assert.equal(root.ice[0].suppressed, undefined)
+        assert.equal(servers.find(s => s.id === other.server)!.root[0].suppressed, undefined)
+      }
+      checked = true
+    }
+    return pass(d)
+  })
+  assert.ok(checked)
+})
+
 test('Transport Monopoly prevents success, but Light the Fire! still blanks the root on access', () => {
   for (const id of ['bellona', 'project_vacheron', 'urtica_cipher']) {
     const g = fixture(), monopoly = scored(g, 'transport_monopoly', 2)

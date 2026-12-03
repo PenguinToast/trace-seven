@@ -53,6 +53,16 @@ function installed(cards: Face[], uid: string): Face | undefined {
 }
 
 export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>): string | undefined {
+  const replacement = v.run?.replacement
+  if (replacement?.source.uid === uid) {
+    const { target, total } = replacement
+    if (target) {
+      const site = v.servers.find(s => s.id === target)?.label
+      if (site) return 'Breach ' + site + ' instead' + (total && total > 1 ? ' · ' + total + ' accesses' : '')
+    }
+    if (id === 'cataloguer') return 'Reorder R&D instead of breaching it'
+    if (id === 'pinhole_threading') return 'Instead, access 1 in another root · Can’t steal or trash agendas'
+  }
   if (id === 'conduit') {
     const copy = installed(v.rig, uid)
     if (!copy) return

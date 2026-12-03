@@ -10,6 +10,7 @@ import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { afterBoardScroll, boardFlash, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { useFaceArt, spec } from './presentation.ts'
+import { bridgeArrival } from './runBridge.ts'
 import './accessCard.css'
 
 function currentAccess(v: View) {
@@ -33,7 +34,7 @@ function currentAccess(v: View) {
 
 type Access = ReturnType<typeof currentAccess>
 
-function scan(card: Element, uid?: string, from?: string, direct = false) {
+function scan(card: Element, uid: string | undefined, from: string | undefined, direct: boolean, bridge: boolean) {
   const table = card.closest('.table')!
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
   // Public access notices identify a server, never a particular hidden
@@ -45,6 +46,9 @@ function scan(card: Element, uid?: string, from?: string, direct = false) {
   if (!target) return
 
   const moves: Animation[] = []
+  // The decision and card art arrive immediately. Only the outgoing beam
+  // and sweep wait for the incoming signal when both happen in one step.
+  const delay = origin && bridge ? bridgeArrival : 0
   let beam: SVGSVGElement | undefined
   if (origin) {
     beam = document.createElementNS(svgNS, 'svg')
@@ -57,12 +61,14 @@ function scan(card: Element, uid?: string, from?: string, direct = false) {
     // doesn't appear to originate from a neighboring central.
     const row = server!.closest('.serverrow')?.getBoundingClientRect() ?? origin
     const lane = midY(target) < midY(row) ? Math.max(4, row.top - 2) : Math.min(innerHeight - 4, row.bottom + 2)
-    trace(beam, moves, `M${x} ${y} V${lane} H${gutter} V${midY(target)} H${target.left}`, 0, 218)
-    const ring = document.createElementNS(svgNS, 'circle')
-    ring.setAttribute('cx', String(x))
-    ring.setAttribute('cy', String(y))
-    beam.append(ring)
-    moves.push(ring.animate([{ r: '13px', opacity: .82 }, { r: '40px', opacity: 0 }], duration(270)))
+    trace(beam, moves, `M${x} ${y} V${lane} H${gutter} V${midY(target)} H${target.left}`, delay, 218)
+    if (!bridge) {
+      const ring = document.createElementNS(svgNS, 'circle')
+      ring.setAttribute('cx', String(x))
+      ring.setAttribute('cy', String(y))
+      beam.append(ring)
+      moves.push(ring.animate([{ r: '13px', opacity: .82 }, { r: '40px', opacity: 0 }], duration(270)))
+    }
   }
   // On consecutive accesses, carry the printing down the edge of
   // the panel while the new card is scanned. The thumbnail never
@@ -81,12 +87,12 @@ function scan(card: Element, uid?: string, from?: string, direct = false) {
   if (image) moves.push(image.animate([
     { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
   ], timing))
-  else moves.push(boardFlash(card, { style: 'rim', color: '#9bffdf', ms: 382, delay: origin ? 95 : 0, peak: .14 }))
+  else moves.push(boardFlash(card, { style: 'rim', color: '#9bffdf', ms: 382, delay: origin ? delay + 95 : 0, peak: .14 }))
   const light = card.querySelector('.scanLight')
   if (light) moves.push(light.animate([
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
     { opacity: .72, offset: .72 }, { opacity: 0, translate: target.width + 'px' },
-  ], timing))
+  ], { ...timing, delay: duration(origin ? delay + 98 : 0) }))
   for (const move of moves) move.id = 'boardMotion'
   return clearOnInteraction(moves.at(-1)!, () => {
     beam?.remove()
@@ -99,8 +105,12 @@ function scan(card: Element, uid?: string, from?: string, direct = false) {
 export function useAccessScan({ view }: Snapshot, timeline: string, shown: boolean) {
   const access = currentAccess(view)
   const notice = !view.focus && !!view.accessing && view.phase === 'access'
+  const target = view.run?.replacement?.target
+  const previousTarget = useRef(target)
   const last = useRef({ timeline, at: access?.at, id: access?.id })
   useLayoutEffect(() => {
+    const bridge = !!target && target !== previousTarget.current && access?.from === target
+    previousTarget.current = target
     if (last.current.timeline !== timeline) {
       last.current = { timeline, at: access?.at, id: access?.id }
       return
@@ -117,8 +127,8 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
       (access.from && document.querySelector<HTMLElement>('.table[data-playback]:not([data-seek]) [data-site="' + CSS.escape(access.from) + '"] .sitename'))
       : document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
-    if (card) return afterBoardScroll(card, () => scan(card, view.focus?.uid, access.from, direct))
-  }, [access?.at, timeline, shown, notice])
+    if (card) return afterBoardScroll(card, () => scan(card, view.focus?.uid, access.from, direct, bridge))
+  }, [access?.at, timeline, shown, notice, target])
   return access
 }
 

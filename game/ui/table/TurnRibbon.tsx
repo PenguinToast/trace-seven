@@ -27,7 +27,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     ? 'Run ' + targets.map(s => s.label).join(' or ')
     : targets.length === v.servers.length ? 'Run any server' : 'Choose a server'
   return <>
-    <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource || undefined}>
+    <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} onClick={() => inspect(true)}
           aria-label={'Inspect ' + card.title} aria-haspopup="dialog">
@@ -58,7 +58,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
     : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
   // A local selection can preview the run before payment. Only the
   // public projection supplies the source once the card is played.
-  const source = v.runSource ?? (!v.run && chosen?.id &&
+  const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&
     Array.from(menu.targets.values()).some(a => a.card === chosen.uid && a.runTargets?.length)
     ? { uid: chosen.uid, id: chosen.id } : undefined)
   return <div className={'divider ' + v.active}>

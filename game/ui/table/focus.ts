@@ -7,6 +7,7 @@ export const discardButton = (s: Side) =>
 export const runTarget = () =>
   document.querySelector<HTMLElement>('.icebank .encounter') ??
   document.querySelector<HTMLElement>('[data-run-ice=current] .face') ??
+  document.querySelector<HTMLElement>('.site[data-replacement="breach"] .roots') ??
   document.querySelector<HTMLElement>('.site.invasion .roots')
 
 export function reveal(button: HTMLElement, localOnly = false) {
@@ -41,7 +42,8 @@ export function reveal(button: HTMLElement, localOnly = false) {
     : { top: 0, bottom: innerHeight }
   // The action tab faces the Runner and the mark faces the Corp.
   // Anchor to the row so neither clips as the last install settles.
-  if (scroller && button.matches('.siteVerb, .markFlag, .sitename[data-guide]') && bounds.height > floor - ceiling) {
+  if (scroller && bounds.height > floor - ceiling &&
+      (button.matches('.siteVerb, .markFlag, .sitename[data-guide]') || button.matches('[data-replacement] > .roots'))) {
     const corp = !!arena.closest('.table.corp')
     const alignTop = button.matches('.siteVerb') ? corp : !corp
     arena.scrollTop += alignTop ? bounds.top - ceiling : bounds.bottom - floor

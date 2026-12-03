@@ -1,4 +1,6 @@
+import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
+import { title } from './names.ts'
 
 export type CardStat = { kind: string; count: number | undefined; description: string }
 
@@ -11,6 +13,17 @@ const counterNames = {
   badPub: 'bad publicity counter',
 }
 const orderedCounters = Object.entries(counterNames)
+
+const durations = {
+  event: 'until this event finishes resolving',
+  run: 'while this run targets this server',
+  corpTurn: 'until the end of this turn',
+  nextCorpTurn: 'through the end of the next Corp turn',
+}
+
+export function suppressionNote({ source, until }: NonNullable<Face['suppressed']>) {
+  return cards[source].title + ' · Abilities disabled ' + durations[until]
+}
 
 // Counters and hosted cards can be public even when the card's title is hidden.
 // face.advancement is an agenda's requirement, never its current counter count.
@@ -48,5 +61,9 @@ export function cardStats(
     }
   }
   if (opts.hosted && face.hosted?.length) add('hosted', face.hosted.length, 'hosted card')
+  const attachment = face.hosted?.find(f => f.suppressesHost)
+  const disabled = face.suppressed ? suppressionNote(face.suppressed)
+    : attachment ? title(attachment) + ' · Only printed subroutines remain while hosted' : undefined
+  if (disabled) stats.push({ kind: 'suppressed', count: undefined, description: disabled })
   return stats
 }

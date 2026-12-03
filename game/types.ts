@@ -55,6 +55,8 @@ export type Face = {
   hosted?: Face[]
   hostedState?: 'installed' | 'held'
   suppressesHost?: true
+  /** Public source of the loss of all abilities, even on an unrevealed target. */
+  suppressed?: { source: string; until: 'event' | 'run' | 'corpTurn' | 'nextCorpTurn' }
   strength?: number
   iceTypes?: string[]
   advancement?: number
@@ -209,6 +211,14 @@ export type RunTraversal = { iceAhead: number; reached: boolean; bypassed?: stri
 export type RunRedirect = Readonly<{
   from: string; fromIceAhead: number
   server: string; iceAhead: number
+}>
+// The original server keeps the successful run. A replacement may
+// breach another server, or perform an effect with no breach at all.
+export type BreachReplacement = Readonly<{
+  server: string
+  source: Readonly<{ id: string; uid: string }>
+  target?: string
+  total?: number
 }>
 // Snapshot at declaration or a resolved stop. A redirected run can
 // finish on a different server from its original target.
@@ -378,7 +388,7 @@ export type PlayEvent =
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
-  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
@@ -499,6 +509,7 @@ export type View = {
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {
     preventedStop?: boolean
+    replacement?: BreachReplacement
     server: string
     phase: string
     position: number

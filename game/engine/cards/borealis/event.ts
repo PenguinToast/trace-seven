@@ -1,4 +1,5 @@
 import type { Definition, Effect, Piece } from '../../api.ts'
+import { replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import {
   C,
@@ -33,8 +34,8 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('hq'),
     when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
-      replaceBreach: function* (g) {
-        g.run!.flags.noBreach = 1
+      replaceBreach: function* (g, p) {
+        replaceBreach(g, p)
         yield* sabotage(g, 4)
       },
     },
@@ -62,7 +63,7 @@ export const eventCards: Record<string, Definition> = {
     on: {
       replaceBreach: function* (g, p) {
         const r = g.run!
-        r.flags.noBreach = 1
+        replaceBreach(g, p)
         if (r.flags.onlyAccess) return
         const q = yield* g.pick(
           R,

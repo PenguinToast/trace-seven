@@ -198,7 +198,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!row) return
     // When rejoining a wide board, start on the active run or near the centrals.
     const opening = v.turn === 0 && !review ? v.mission?.targets[0] : undefined
-    const id = v.run?.server ?? opening ?? 'hq'
+    const id = v.run?.replacement?.target ?? v.run?.server ?? opening ?? 'hq'
     const site = row.querySelector<HTMLElement>('[data-site="' + id + '"]')
     if (!site) return
     const rect = site.getBoundingClientRect(),

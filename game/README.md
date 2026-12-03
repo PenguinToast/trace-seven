@@ -295,7 +295,11 @@ When you install in **New remote**, the frame grows from the target you selected
 
 During a run, follow the mint arrow along the attacked server. It points toward the root from either seat. The next ice is outlined and ice behind the Runner fades. The arrow moves to the root when the Runner reaches the server.
 
+**Mute** marks cards and identities while their abilities are disabled. Direct Access switches off both identities. Light the Fire! affects the attacked root, even if you can’t see the cards in it. Hover or inspect the affected card to see the source and duration. The marker stays visible with reduced motion.
+
 **Switchback** carries the arrow to the new position when a run changes course. Baker and Maintenance Access take you from Archives straight past the new server’s ice. Proprionegation sends you to the outside of Archives, even if you were already running it. A forced encounter can still have instructions left to resolve on the original server. Access and reaction controls work throughout the move. With reduced motion, the arrow goes straight to its new position.
+
+**Bridge** leaves the arrow at the server where the run succeeded. With Beatriz Friere Gonzalez, follow the light from **Success** on HQ to **Breach** on R&D. The count appears once access bonuses are known. If you use Cataloguer instead of breaching, the ribbon shows the card taking over. You can inspect it or make your next choice immediately. The labels also appear in replays and with reduced motion.
 
 When the Runner bypasses ice, **Detour** takes the arrow around it. Breaking subroutines or passing unrezzed ice keeps the arrow on the straight path. **Recent changes** names the bypassed ice immediately. If a card such as Capybara offers a reaction, the arrow waits until the Runner passes the ice. You can take the next action during the animation. With reduced motion, the arrow steps straight to each position.
 

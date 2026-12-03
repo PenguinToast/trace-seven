@@ -1,6 +1,6 @@
 import type { Card } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
-import type { Side, Action, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
+import type { Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
@@ -86,6 +86,7 @@ export type Run = {
   flags: Record<string, number>
   source?: Piece
   publicSource?: View['runSource']
+  replacement?: BreachReplacement
 }
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')

@@ -88,7 +88,7 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
   }
 }
 
-export function animateRunOutcome(result: RunOutcome, caption: string, viewer: Side, delay = 0) {
+export function animateRunOutcome(result: RunOutcome, caption: string | undefined, viewer: Side, delay = 0) {
   const divider = document.querySelector<HTMLElement>('.table .divider')
   if (!divider) return
   return afterBoardScroll(divider, () => {
@@ -96,6 +96,13 @@ export function animateRunOutcome(result: RunOutcome, caption: string, viewer: S
     light.svg.dataset.outcome = result.kind
     light.svg.style.color = colors[result.kind]
     illustrate(light, divider.closest('.table')!, result, viewer, delay)
+    // An active replacement already labels the success. Keep its source
+    // visible and inspectable as the light travels from the server.
+    if (!caption) {
+      if (light.moves.length) return light.finish()
+      light.svg.remove()
+      return
+    }
     const label = document.createElement('small')
     label.className = 'outcomeCaption'
     label.textContent = caption

@@ -1,4 +1,4 @@
-import type { Action } from '../../types.ts'
+import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
@@ -23,19 +23,32 @@ function destinationLabel(a: Action, compact?: boolean) {
   </span>
 }
 
+type Status = { role?: 'breach' | 'success'; label: string }
+
+export function serverStatus(run: View['run'], id: string): Status | undefined {
+  if (!run?.traversal || run.phase === 'run-end') return
+  const { replacement } = run
+  if (replacement?.target === id) {
+    const count = replacement.total ?? 0
+    return { role: 'breach', label: count > 1 ? 'Breach ×' + count : 'Breach' }
+  }
+  if (run.server !== id) return
+  return replacement ? { role: 'success', label: 'Success' } : { label: 'Running' }
+}
+
 type Props = {
   controls: BoardControls
   name: string
   dest?: Action
   install: ReturnType<typeof installIntent>
   pile: boolean
-  running: boolean
+  status?: Status
   compact?: boolean
 }
 
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
-export function ServerTabs({ controls, name, dest, install, pile, running, compact }: Props) {
+export function ServerTabs({ controls, name, dest, install, pile, status, compact }: Props) {
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
@@ -57,7 +70,7 @@ export function ServerTabs({ controls, name, dest, install, pile, running, compa
       )}
     </div>
   }
-  if (!dest && !pile && !running) return null
+  if (!dest && !pile && !status) return null
   // A decision on the attacked server takes precedence over its status.
   return <div className="siteEdge" aria-hidden="true">
     {dest ? <span className="siteVerb">{destinationLabel(dest, compact)}</span>
@@ -66,6 +79,8 @@ export function ServerTabs({ controls, name, dest, install, pile, running, compa
             <span>{v.phase === 'choice' ? 'Choose' : 'Plays'} <Glyph name="launch" /></span>
           )}
         </span>
-      : <span className="siteVerb runningTab">Running</span>}
+      : <span className="siteVerb runningTab">
+          <span>{status?.role === 'success' && <Glyph name="check" />}{status?.label}</span>
+        </span>}
   </div>
 }

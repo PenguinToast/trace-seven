@@ -10,7 +10,7 @@ type Declaration = { effect: string } & (
 )
 export type ChoiceTarget = Declaration & { secret?: boolean }
 type Linked = { choice: PersistentChoice; installation?: Piece['marks'] }
-export type TurnChoice = Linked & { through: number; applies?: (g: Game) => boolean }
+export type TurnChoice = Linked & { through: number; applies?: (g: Game) => boolean; mutes?: true }
 export type RunChoice = Linked & { applies?: (r: Run) => boolean }
 
 // Capture a public source at resolution. An effect can outlive its source,
@@ -36,9 +36,9 @@ export function runChoice(g: Game, p: Piece, target: Declaration, applies?: RunC
   if (g.run && held) (g.run.choices ??= []).push({ ...held, applies })
 }
 
-export function turnChoice(g: Game, p: Piece, target: Declaration, through = g.serial, applies?: TurnChoice['applies']) {
+export function turnChoice(g: Game, p: Piece, target: Declaration & { mutes?: true }, through = g.serial, applies?: TurnChoice['applies']) {
   const held = link(p, target)
-  if (held) (g.turnChoices ??= []).push({ ...held, through, applies })
+  if (held) (g.turnChoices ??= []).push({ ...held, through, applies, mutes: target.mutes })
 }
 
 export function choiceView(g: Game, viewer: Viewer) {

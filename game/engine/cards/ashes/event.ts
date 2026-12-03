@@ -1,4 +1,5 @@
 import { selectCards, trashFromHand } from '../shared/selection.ts'
+import { replaceBreach } from '../shared/runs.ts'
 import { printed } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition } from '../../api.ts'
@@ -82,8 +83,8 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('rd'),
     when: { replaceBreach: g => g.run?.server === 'rd' },
     on: {
-      replaceBreach: function* (g) {
-        g.run!.flags.noBreach = 1
+      replaceBreach: function* (g, p) {
+        replaceBreach(g, p)
         const counts = new Map<number, number>()
         for (const t of g.rig) {
           const cost = printed(t)?.cost ?? 0

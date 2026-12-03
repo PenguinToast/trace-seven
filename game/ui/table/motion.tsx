@@ -23,6 +23,7 @@ import { useIceMotion } from './iceMotion.ts'
 import { animateRunStep } from './runUplink.ts'
 import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
+import { animateBridge, bridgeLaunch } from './runBridge.ts'
 import { animateIntercept } from './runIntercept.ts'
 import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
@@ -124,6 +125,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       e.kind === 'run' ? e.start || e.redirect || e.outcome : e.kind === 'successfulRun' && e.outcome)
     const start = runEvent?.kind === 'run' ? runEvent.start : undefined
     const outcome = runEvent && 'outcome' in runEvent ? runEvent.outcome : undefined
+    const bridge = events.findLast(e => e === runEvent || (e.kind === 'run' && e.replacement))
+    const replacement = bridge?.kind === 'run' ? bridge.replacement : undefined
     // A redirect can immediately reach the new server. Don't carry one
     // across the start of a second run, or infer one from ice changing sites.
     const route = outcome ? events.findLast(e => e.kind === 'run' && (e.start || e.redirect)) : runEvent
@@ -178,7 +181,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const moved = v.run?.server !== p.run?.server ||
       v.run?.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
       v.run?.traversal?.reached !== p.run?.traversal?.reached
-    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start)) {
+    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start || replacement?.target)) {
       const target = runTarget()
       // Lessons frame the run and next control in one pan, after scripted replies.
       if (target && !target.closest('[data-lesson]')) {
@@ -191,7 +194,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       stopRunStep.current?.()
       stopRunStep.current = undefined
     }
-    if (runEvent || v.winner || hits.length || awards.length || v.turn !== p.turn ||
+    if (runEvent || replacement || v.winner || hits.length || awards.length || v.turn !== p.turn ||
         (v.run && moved) || events.some(e => e.kind === 'play' || e.kind === 'install')) {
       stopOutcome.current?.()
       stopOutcome.current = undefined
@@ -257,9 +260,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         if (site) stopRunStep.current = animateIntercept(site, passed)
       }
     }
-    if (outcome && showRoute)
-      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v), v.side,
-        redirect ? switchbackTime : hits.length ? 190 : 0)
+    const routeDelay = redirect ? switchbackTime : hits.length ? 190 : 0
+    if (outcome && showRoute) {
+      const caption = v.run?.replacement ? undefined : runCaption(outcome, p, v)
+      stopOutcome.current = animateRunOutcome(outcome, caption, v.side, routeDelay)
+    }
     const pending = flight.current
     if (v.winner) plays.clear()
     else {
@@ -277,6 +282,8 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     }))
     const movements: Animation[] = []
     const track = (stop?: () => void) => { if (stop) pileFlights.current.push(stop) }
+    if (replacement && showRoute)
+      track(animateBridge(table.current!, replacement, v.side, routeDelay + (outcome ? bridgeLaunch : 0)))
     if (!v.winner && p !== v) for (const side of ['corp', 'runner'] as const) {
       if (p[side].points !== v[side].points && (hits.length || !awards.some(a => a.side === side)))
         track(animatePointChange(table.current!, side, p[side].points))
