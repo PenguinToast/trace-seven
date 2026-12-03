@@ -381,7 +381,9 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 [Replay storage](REPLAY.md) explains how playback and recovery work. Replays show recorded outcomes alongside current card text and art. After an erratum, the wording can differ from the effect you see.
 
-[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 3. The server records semantic choices, automatic timing decisions and a private digest of engine state at each decision. After a build change it verifies the active branch, including hidden cards, deck order and the random cursor. It separately checks that the buttons already sent to players still map to legal plays. Earlier steps retain their original checks. The database schema and exported replay format are unchanged.
+[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 4. It verifies the private board and the history of rule choices, including selections that are still waiting for a second answer. An update can refresh a changed prompt on a verified board without rolling back moves. Earlier save formats retain their original checks. The database schema and exported replay format are unchanged.
+
+Run `./with-bun npm run check:saves` to [check unfinished matches](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 
 Replicas on the same build can resume a verified in-memory board by applying the intervening moves on the same branch. Rewinds, build changes and cache misses replay from the opening deal. If verification fails, the saved recording remains available.
 

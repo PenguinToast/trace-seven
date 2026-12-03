@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 // An identifier change asks recovery to verify the branch. Only the saved
 // decisions and their state checks determine whether play can continue.
-export const replaySchema = 3
+export const replaySchema = 4
 const commit = process.env.GAME_COMMIT_SHA
 if (commit && !/^[0-9a-f]{40}$/.test(commit)) throw Error('Invalid GAME_COMMIT_SHA')
 export const version = 'last-address/' + replaySchema + '-' + (commit || checkoutId())

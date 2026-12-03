@@ -2,6 +2,24 @@
 
 For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.
 
+## Choices held across prompts
+
+December 2, 2026 · Recovery schema 4
+
+We scanned all 613 printed definitions across the six cycles, including 644 generator functions, then traced the shared rules and Heist effects. We tested pairs of choices that reached the same pending menu and the same old state digest. The same next answer produced a different outcome for each example below. This was a verification gap. The original move log still replayed the choices correctly under unchanged rules.
+
+| What the generator remembered | Reproduced examples |
+| --- | --- |
+| An amount, mode or subtype | Focus Group, Predictive Planogram during The Zwicky Group, Meeting of Minds |
+| A card, copy or target | Project Yagi-Uda, Colossus, Complete Image during Prāna Condenser, Spree, Hearts and Minds, Burner, Lethe |
+| A pending answer, payment or effect | Umbrella, Baker, Valentão, Piranhas, ZATO City Grid |
+
+The updated digest separated all 15 pairs. Shared cases included Jailbreak's destination during the Cold Site Server toll, visited upgrades during an HQ breach and the order of pending discards. The 40 Heist faces use shared effects and payout choices. We found no separate Heist selection requiring special handling. The audit sampled interactions and cannot exhaust all trigger combinations.
+
+The [choice regressions](tests/engine/suspendedChoices.test.ts) exercise a direct selection and a nested trigger. The [resume tests](tests/server/concurrentMatches.test.ts) cover order, prices, stale buttons and rewinds. [Recovery limits](REPLAY.md#an-update-while-someone-is-choosing) explain why changing a calculation behind identical answers still needs a gameplay test.
+
+## Earlier full-pool audit
+
 November 29, 2026 · Rules fingerprint `2-e9de1b755eb7660c`
 
 We reviewed all 613 canonical cards in the [bundled catalog](data/cards.json), including flip sides, against their definitions and shared engine behavior. The rules baseline is [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [NetrunnerDB rulings](../library/raw/netrunnerdb-rulings.json) in the November 16 snapshot. The build links 859 gameplay ruling records to passing named tests. The other five records concern etiquette, illustrations or flavor text. One test can cover several records. A reference does not establish that every variant in a ruling was tested.

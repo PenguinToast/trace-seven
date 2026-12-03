@@ -5,7 +5,7 @@ import pg from 'pg'
 import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import type { Seat } from '../../server/model.ts'
+import { lessonStep, type Seat } from '../../server/model.ts'
 import { deal, decode, encode, restoreGame } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
@@ -254,4 +254,107 @@ test('upgrading a mixed branch checks legacy ancestors and detects the first div
   opening.frame.corp.corp.credits++
   first.frame = encode(opening.frame, opening.menu!)
   await assert.rejects(restore(), /revision 0/)
+})
+
+test('a changed offer with verified state gets fresh keys across replicas, off-turn settings and rewinds', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const writer = matchStore(db)
+  const m = await writer.write(() => writer.create(seats(), 'New choices', { room: 'table', seed: 'offer' }))
+  const { rows: [opening] } = await db.query('SELECT * FROM steps WHERE id=$1', [m.id])
+  const { frame, menu } = decode(opening)
+  // The old deal offered only Mulligan. The very same key now means Keep.
+  const oldKey = frame.corp.actions[0].key
+  frame.corp.actions = [{ ...frame.corp.actions[1], key: oldKey }]
+  const oldBoard = encode(frame, [menu![1]], deal(m).recoveryDigest(1), 'earlier-engine')
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, oldBoard])
+  m.version = 'earlier-engine'
+  await writer.save(m)
+
+  const get = (store: typeof writer) => store.get('matches', m.id)
+  const read = async () => {
+    const store = matchStore(db)
+    return (await store.displayHead(await get(store))).frame.corp.actions
+  }
+  const move = async (side: Side, key: string) => {
+    const store = matchStore(db)
+    return store.write(async () => store.move(await get(store), side, key))
+  }
+  const actions = await read()
+  assert.deepEqual(actions.map(a => a.kind), ['keep', 'mulligan'])
+  assert.ok(actions.every(a => a.key !== oldKey))
+  await assert.rejects(move('corp', oldKey), /choose again/)
+  assert.equal((await get(writer)).version, m.version)
+  await move('runner', 'funding')
+  assert.deepEqual(await read(), actions)
+  await move('corp', actions[0].key)
+  assert.equal((await get(writer)).head, 1)
+  assert.equal((await read()).length, 0)
+  const game = await get(writer)
+  await writer.write(() => writer.requestRewind(game, 'corp', 0))
+  assert.equal(game.head, 0)
+  assert.deepEqual(await read(), actions)
+  await move('corp', actions[1].key)
+  assert.deepEqual((await db.query('SELECT frame FROM steps WHERE id=$1 AND rev=0', [m.id])).rows[0].frame, oldBoard)
+  assert.equal((await get(writer)).branch, 1)
+})
+
+test('a cold restart catches reordered pending discards even when the remaining choices and board agree', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const writer = matchStore(db)
+  const m = await writer.write(() => writer.create(seats(), 'Discards', { seed: 'discard-order' }))
+  for (const kind of ['keep', 'keep', 'draw', 'draw', 'draw', 'end-turn', 'select', 'select']) {
+    const { frame } = await writer.head(m)
+    const side = frame.corp.decision
+    const key = frame[side].actions.find(a => a.kind === kind)!.key
+    await writer.write(() => writer.move(m, side, key))
+  }
+  const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])
+  const one = rows.at(-2), two = rows.at(-1)
+  const first = JSON.parse(one.key), second = JSON.parse(two.key)
+  const original = decode(two)
+  const load = async () => new Map([[two.rev, two]])
+  const expected = await restoreGame(m, rows, load)
+  one.key = JSON.stringify({ ...first, input: second.input })
+  two.key = JSON.stringify({ ...second, input: first.input })
+  await assert.rejects(restoreGame(m, rows, load), /revision 8/)
+  // The previous format, which could only see the board, accepted this.
+  two.frame = encode(original.frame, original.menu!, expected.recoveryDigest(1))
+  const changed = await restoreGame(m, rows, load)
+  assert.deepEqual(changed.menu(), expected.menu())
+  assert.notEqual(changed.recoveryDigest(), expected.recoveryDigest())
+})
+
+test('an updated access price requires a fresh answer even when Trash has the same semantic ID', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const players = { ...seats(), corp: { ...seat('corp'), owner: 'AI' } }
+  const m = await store.create(players, 'Price change', { lesson: 'runnerGame', runId: 'lessons' })
+  let frame = (await store.head(m)).frame
+  while (frame.runner.phase !== 'access') {
+    const side = frame.runner.decision
+    await store.move(m, side, lessonStep(m, frame[side])!.key)
+    frame = (await store.head(m)).frame
+  }
+  const { rows: [head] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
+  const saved = decode(head)
+  const old = saved.frame.runner.actions.find(a => a.access === 'trash')!
+  const price = old.creditCost!
+  old.creditCost = price - 1
+  m.version = 'older-price'
+  await store.save(m)
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2',
+    [m.id, m.head, encode(saved.frame, saved.menu!, saved.digest, m.version)])
+
+  const fresh = (await store.displayHead(m)).frame.runner
+  const trash = fresh.actions.find(a => a.access === 'trash')!
+  assert.equal(trash.creditCost, price)
+  assert.notEqual(trash.key, old.key)
+  await assert.rejects(store.write(async () => store.move(await store.get('matches', m.id), 'runner', old.key)), /choose again/)
+  await store.write(() => store.move(m, 'runner', trash.key))
+  const next = (await store.head(m)).frame.runner
+  assert.equal(next.runner.credits, fresh.runner.credits - price)
+  assert.ok(next.corp.discard.some(p => p.id === 'nico_campaign'))
 })

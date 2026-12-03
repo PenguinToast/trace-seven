@@ -4,19 +4,19 @@ import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import type { Side, Frame } from '../types.ts'
-import { version } from '../version.ts'
+import { releaseNumber, version } from '../version.ts'
 import { legacyMatches } from './legacyRecording.ts'
 import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
 export type Step = { rev: number; parent: number; side: Side; key: string; frame: Uint8Array }
 export type Move = { key: string; input: ReplayInput; parentDigest?: string }
-type Recording = { frame: Frame; menu?: string[]; digest?: string }
+type Recording = { frame: Frame; menu?: string[]; digest?: string; build?: string }
 
 // Keep engine metadata outside the views. The small move, stored
 // in steps.key, lets a restart under the same rules skip inflating older frames.
-export function encode(frame: Frame, menu: string[], digest?: string) {
-  return deflateSync(JSON.stringify({ frame, menu, digest }), { level: 6 })
+export function encode(frame: Frame, menu: string[], digest?: string, build = version) {
+  return deflateSync(JSON.stringify({ frame, menu, digest, build }), { level: 6 })
 }
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())
@@ -43,13 +43,46 @@ export class IncompatibleHeist extends Invalid {
   }
 }
 
+// A rewind or an off-turn setting can change the match version without
+// replacing this board. Only its producing build can establish that an
+// offer is old. Format 1 predates the per-board stamp.
+function restoreOffer(game: Game, { frame, digest, build, menu }: Recording) {
+  if (!menu) return
+  const seat = game.actingSeat
+  const saved = frame[seat]
+  check(frame.corp.decision === seat && saved.decision === seat &&
+    Array.isArray(menu) && saved.actions.length === menu.length &&
+    new Set(menu).size === menu.length && menu.every(id => typeof id === 'string') &&
+    saved.actions.every((a, j) => a.key === game.wireKey(j)))
+
+  const canReissue = digest !== undefined &&
+    (build === undefined ? digest.startsWith('1:') : typeof build === 'string' && build !== version)
+  const available = new Set(game.menu())
+  if (menu.length === available.size && menu.every(id => available.has(id))) {
+    game.restoreMenu(menu)
+    if (!canReissue) return
+    // A cost or target in the question can change even when all of
+    // the answers retain their semantic IDs.
+    const current = game.project(seat, false)
+    if (saved.prompt === current.prompt && JSON.stringify(saved.actions) === JSON.stringify(current.actions)) return
+  }
+  check(canReissue)
+  game.reissueMenu(version)
+}
+
+type RestoreOptions = { checkpoint?: Game; verifyAll?: boolean; rulesRelease?: number }
+
 export async function restoreGame(
   m: Match,
   path: Omit<Step, 'frame'>[],
   load: (revisions: number[]) => Promise<Map<number, Step>>,
-  checkpoint?: Game,
+  { checkpoint, verifyAll = false, rulesRelease = releaseNumber }: RestoreOptions = {},
 ) {
+  // A previous replica might reproduce the entire branch but then
+  // apply a different rule to the next click during a rolling update.
   const older = m.version !== version
+  check(!older || (m.rulesRelease ?? 0) <= rulesRelease,
+    'This match uses a newer game release. Reconnect after the rollout to continue.')
   const failure = older
     ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
     : 'Could not reproduce this save. The recorded match was preserved.'
@@ -65,7 +98,7 @@ export async function restoreGame(
 
   // Verify every active ancestor when rules change. For positional saves,
   // even one unchecked menu could silently turn the next key into another play.
-  const verifyAll = older || moves.some((move) => !move.input)
+  verifyAll ||= older || moves.some((move) => !move.input)
   let game: Game
   try {
     game = checkpoint ?? deal(m)
@@ -92,28 +125,22 @@ export async function restoreGame(
       }
       const last = d.rev === m.head
       if (!verifyAll && !last) continue
-      if (!last && moves[pos].parentDigest !== undefined) {
-        if (game.recoveryDigest() !== moves[pos].parentDigest) throw mismatch(d.rev)
+      const parentDigest = moves[pos]?.parentDigest
+      if (!last && parentDigest !== undefined) {
+        if (!game.matchesDigest(parentDigest)) throw mismatch(d.rev)
         continue
       }
       const step = tape?.get(d.rev)
       if (!step) throw mismatch(d.rev)
       const recorded = decode(step)
       const positional = last ? !recorded.menu : !moves[pos].input
-      if (recorded.digest !== undefined && (!recorded.menu || recorded.digest !== game.recoveryDigest()))
+      if (recorded.digest !== undefined && (!recorded.menu || !game.matchesDigest(recorded.digest)))
         throw mismatch(d.rev)
       if ((recorded.digest === undefined || positional) &&
           !legacyMatches(game.frame(), recorded.frame, positional, m.spectators)) throw mismatch(d.rev)
-      if (last && recorded.menu) {
-        // The saved board may still be open in another tab. Interpret all
-        // outstanding wire keys in their original order until the next input.
-        const seat = game.actingSeat
-        const actual = game.project(seat, false).actions
-        const pending = recorded.frame[seat].actions
-        if (recorded.frame.corp.decision !== seat || pending.length !== recorded.menu.length ||
-            pending.some((a, j) => a.key !== actual[j]?.key)) throw mismatch(d.rev)
+      if (last) {
         try {
-          game.restoreMenu(recorded.menu)
+          restoreOffer(game, recorded)
         } catch {
           throw mismatch(d.rev)
         }

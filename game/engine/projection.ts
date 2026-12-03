@@ -185,7 +185,7 @@ function publicAction(g: Game, option: Option, key: string): Action {
 
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
-  revealed: Piece | undefined, generation: number, order?: number[],
+  revealed: Piece | undefined, generation: number | string, order?: number[],
 ): Pick<View, 'actions' | 'pause' | 'funding' | 'prompt' | 'focus' | 'pickHint' | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)

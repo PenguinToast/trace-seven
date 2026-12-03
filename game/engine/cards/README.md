@@ -30,6 +30,8 @@ Use `gainFrom` for credits granted by an agenda or operation. Use `gain` for oth
 
 Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
 
+Use stable rule values for options that share a kind and target. [Recovery](../../REPLAY.md#adding-rule-state) tracks answers centrally, so a card can keep an earlier choice in a local variable while waiting for the next prompt. When changing a multi-step effect, test the outcome after the next answer, including any intervening reaction or payment.
+
 For an uninterrupted choice of targets, use [selectCards](shared/selection.ts) with a verb, a purpose when relevant and a short hint about the next instruction. Set `optional` for “up to” and `distinctTitles` for one per title. Use `trashFromHand` for simultaneous hand trashes and `shuffleIntoRD` for unrestricted Corp recycling. If the card has a reveal, a filter or a delayed payment, select its targets and keep those rules in the card definition. Never group payments, intervening reactions or picks that can repeat the same target. Use `arrangeRD` for private order choices. A binary `g.yes` decision can supply `{ prompt, yes, no }` to name the alternatives while preserving its semantic answers. See [the walkthroughs](../../CHOICE_AUDIT.md).
 
 Distinguish a printed subroutine from one added by an effect. Keep the selected subroutine objects across changes to the ice. For a lasting effect, test both removal of the source and reinstallation of the target. See the [coverage report and commands](../../CARD_AUDIT.md).

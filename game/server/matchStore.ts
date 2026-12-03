@@ -100,7 +100,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
-  const heads = new WeakMap<Match, Head & { digest?: string }>()
+  const heads = new WeakMap<Match, Head & { digest?: string; build?: string }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -142,7 +142,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       move ? JSON.stringify(move) : null,
       encode(f, menu, digest),
     ])
-    heads.set(m, { rev: m.head, parent, side, frame: f, digest })
+    heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version })
     await save(m)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
@@ -169,18 +169,19 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (cached?.rev === m.head) return cached
     const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
-    const { frame, digest } = decode(rows[0])
-    const current = { rev, parent, side, frame, digest }
+    const { frame, digest, build } = decode(rows[0])
+    const current = { rev, parent, side, frame, digest, build }
     heads.set(m, current)
     return current
   }
   // A resumed or rewound game can point to a frame written before new
   // action hints existed. Rebuild the live view with the verified menu
   // order. Leave the recording and the stored version untouched.
-  const needsProjection = (m: Match) => m.version !== version || m.head !== m.revision
+  const needsProjection = (m: Match, board: { build?: string }) =>
+    m.version !== version || board.build !== version || m.head !== m.revision
   async function displayHead(m: Match) {
     const prev = await head(m)
-    if (m.winner || !needsProjection(m)) return prev
+    if (m.winner || !needsProjection(m, prev)) return prev
     try {
       const game = await restore({ ...m })
       return { ...prev, frame: game.frame() }
@@ -262,17 +263,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // it first and replay from the opening if the saved head disagrees.
     release(m.id)
     try {
-      return await restoreGame(m, rows, revisions => frames(m, revisions), cached.game)
+      return await restoreGame(m, rows, revisions => frames(m, revisions), { checkpoint: cached.game })
     } catch (error) {
       if (!(error instanceof Invalid)) throw error
     }
   }
   async function restore(m: Match) {
-    // Fingerprints have no ordering. During a rolling deployment an older
-    // pod may reproduce the entire history but apply a different next rule.
-    check(m.version === version || (m.rulesRelease ?? 0) <= rulesRelease,
-      'This match uses a newer game release. Reconnect after the rollout to continue.')
-    const game = await resumeCached(m) ?? await restoreGame(m, await timeline(m), revisions => frames(m, revisions))
+    const game = await resumeCached(m) ??
+      await restoreGame(m, await timeline(m), revisions => frames(m, revisions), { rulesRelease })
     // Persist only when the move or accepted rewind commits.
     m.version = version
     m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)
@@ -371,18 +369,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     } else {
       const parent = await head(m)
       const v = parent.frame[s]
-      check(
-        key === 'concede' ||
-          (key === 'cancel-order' && !!v.reaction?.queued?.length) ||
-          key === 'hold' ||
-          key === 'funding' ||
-          key === 'windows' ||
-          (v.stops && typeof key === 'string' && parseStop(key)) ||
-          v.actions.some((a) => a.key === key),
-        'That action is unavailable',
-      )
       const stop = parseStop(key)
-      if (m.room && v.decision !== s && (stop || key === 'hold' || key === 'funding' || key === 'windows')) {
+      if (m.room && v.decision !== s && ((stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
         const settings = (m.pendingTiming ??= { side: s, settings: {} }).settings
@@ -400,7 +388,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         await save(m)
         return
       }
-      const refresh = needsProjection(m) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
+      const refresh = needsProjection(m, parent) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       let game: Game
       try {
@@ -411,6 +399,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         throw error
       }
       const before = refresh ? game.project(s, false) : v
+      check(
+        key === 'concede' ||
+          (key === 'cancel-order' && !!before.reaction?.queued?.length) ||
+          key === 'hold' ||
+          key === 'funding' ||
+          key === 'windows' ||
+          (before.stops && typeof key === 'string' && parseStop(key)) ||
+          before.actions.some((a) => a.key === key),
+        game.reissuedMenu ? 'This choice changed after an update. Refresh the board and choose again.' : 'That action is unavailable',
+      )
       const pos = m.lessonPos ?? 0
       const guided = key !== 'concede' && guidedLesson(m)
       const step = guided ? lessonStep(m, before) : undefined

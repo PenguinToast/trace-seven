@@ -9,7 +9,7 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID and sharing votes | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu and the engine state digest | Display and verification at the opening and after each accepted input |
+| `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu, the writing build and the engine state digest | Display and verification at the opening and after each accepted input |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
 | Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisions, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
 
@@ -25,16 +25,30 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 [Recovery](server/recording.ts) replays [semantic inputs and timing decisions](engine/replay.ts) from the original deal or a verified checkpoint. That rebuilds the suspended rules program. An exported replay only needs the recorded views.
 
-Schema 3 stores a private, versioned SHA-256 digest with each new board. The next move copies the original parent digest into its private input record. This lets the server verify the whole active branch after a [build change](version.ts) while loading only the final board and any older positions without a digest. A same-build restart verifies the final position. Every published button at the head must still map to exactly one legal action, even if the order changed.
+Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-A build change requests verification. The first incompatible revision blocks continuation and leaves the recording intact. After a successful check, play continues under the current rules. Future effects can still differ from the previous release. A rewind can land on a step written before schema 3. Those steps keep their original view and menu checks, even when the match has since changed versions. Recovery never creates missing digests from the new engine.
+The next move copies its parent's original digest. A [build change](version.ts) checks the entire active branch while loading only the last board and any older positions without digests. A same-build restart verifies the last position. Schema 3 digests keep their original verifier. Earlier steps keep their view and menu checks. A rewind can reach any of these formats. Recovery never creates missing evidence from the new rules.
+
+### An update while someone is choosing
+
+1. Replay accepted inputs and verify the resulting state. An illegal move, changed timing route or divergent digest stops recovery at that revision. Keep the recording intact and leave any rewind subject to the usual disclosure and consent rules.
+2. If the pending buttons only moved, map them back into the published order. A click from the original tab still means the same thing.
+3. If a verified older board now offers different choices, wording or prices, present the new question with fresh keys. Reject stale clicks, including bundled selections. This takes back zero moves and adds no artificial step. The original recording keeps the old offer. The writer stamp belongs to each board because an off-turn setting or a rewind can update the match version without replacing the board.
+
+Play continues under the installed rules. Replaying the same choices cannot prove that changed code will compute the same future effect. A silent change to a value held only in a generator can escape verification until its consequence appears. Preserving every old behavior would require retaining and running historical rules. The current design keeps one rules engine and tests changes across the prompts they affect. Finished playback always uses the original authorized views.
+
+### Checking an update
+
+From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, verifies every active ancestor and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
+
+To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both engines' private digests when available, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
 
 ### Adding rule state
 
-- Keep mutable data that must survive a prompt on the [match](engine/match.ts) or a component it owns. The [digest](engine/recovery.ts) includes enumerable data fields by default, including TypeScript-private fields. New counters, hidden zones and nested rule fields need no registration. Keep optional, inactive state undefined when it has no effect.
-- Stored choices recreate executable code. A closure, generator local or JavaScript private slot cannot be inspected reliably. If two identical boards can resolve differently after the same next input, make the distinguishing value part of engine state. For example, the [sealed Corp bid](engine/cards/shared/events.ts) stays private through the Runner response and both payments.
-- Keep presentation data in projections. Mixed objects such as prompts separate captions from commitments at their source. TypeScript checks new structured decision fields. Card definitions use their stable IDs. Key order is canonical, deck and payment order matter, and a reference to a past installation stays distinct from a live one.
-- [Engine regression tests](tests/engine/recovery.test.ts) include a fixed recording from the first digest format. Investigate a failure before changing the expected bytes. If the representation must change, version the digest and retain a verifier for older records that should resume. [Database tests](tests/server/concurrentMatches.test.ts) exercise a presentation-only change, a shifted random cursor, a mixed-format rewind and the privacy of exported replays.
+- Keep lasting mutable data on the match or a component it owns. The [digest](engine/recovery.ts) includes enumerable data by default, including TypeScript-private fields. Keep optional inactive state undefined when it has no effect.
+- A short-lived selection can stay local to its effect. Give each answer a stable [semantic identity](engine/choices.ts). The engine captures it once for every card, including through nested prompts. The existing sealed-bid field remains for schema 3 recordings.
+- Keep presentation in projections. TypeScript checks new structured decision fields. Card definitions use stable IDs. Key order is canonical, deck and payment order matter, and past installations stay distinct from live ones.
+- The [frozen positions](tests/engine/recovery.test.ts) protect both digest formats. Investigate a failure before changing expected bytes. Retain a verifier for older records when changing the representation. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts) and [database regressions](tests/server/concurrentMatches.test.ts).
 
 ## Retention
 
@@ -84,7 +98,7 @@ If an operation paid out five credits in the recording and now pays four, the re
 
 Keep canonical card IDs stable across renames, errata and format rotation. Removing an ID entirely is a separate compatibility risk. Some [change summaries](ui/table/changeSummary.ts) and [animations](ui/table/installMotion.ts) assume a lookup succeeds. Before removing IDs, support a generic unavailable-card display and skip effects that require the missing metadata. Preserve recorded captions, outcomes and privacy. A hidden card must still appear hidden.
 
-The match-level version combines recovery schema 3 and a build ID. It can change after a compatible move or rewind. Earlier snapshots remain intact. When changing required fields in the recorded views, adapt old records on read and test playback against a prior recording.
+The match-level version combines recovery schema 4 and a build ID. It can change after a compatible move or rewind. Earlier snapshots remain intact. When changing required fields in the recorded views, adapt old records on read and test playback against a prior recording.
 
 Identity feedback is optional. Source IDs on resource receipts and install events identify a public ability. A silent `recover` event names the source and destination seat without including a card name or a hand handle. The player's `identityAbility` descriptor supplies costs and once-per-turn status for the owner’s live controls. Older recordings lacking these fields still play with their existing receipts. The viewer does not infer a missing source from the prose, and recovery checks continue to compare balances, cards and legal moves.
 
