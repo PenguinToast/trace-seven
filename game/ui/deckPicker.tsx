@@ -2,8 +2,9 @@ import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useId, useState } from 'react'
-import { cards, deckStats, type Deck } from '../catalog.ts'
-import { sparring, sparringSets } from '../lists.ts'
+import { cards, deckStats, fixedList, type Deck } from '../catalog.ts'
+import worlds from '../data/worlds.json' with { type: 'json' }
+import { library, sparring, sparringSets } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, Modal } from './shared.tsx'
@@ -14,6 +15,19 @@ export type SparringSet = keyof typeof sparringSets
 export const sparringLabels = { faction: 'Faction sparring', advanced: 'Advanced sparring' }
 export function sparringSet(id: string): SparringSet | undefined {
   return sparringSets.advanced[id] ? 'advanced' : sparringSets.faction[id] ? 'faction' : undefined
+}
+
+export const deckGroups = {
+  saved: 'Saved', ...sparringLabels, worlds: 'Worlds', teaching: 'Teaching', other: 'Other',
+}
+export type DeckGroup = keyof typeof deckGroups
+export const deckGroupOrder = Object.keys(deckGroups) as DeckGroup[]
+
+export function deckGroup(id: string): DeckGroup {
+  if (!library[id]) return 'saved'
+  if (Object.hasOwn(worlds, id)) return 'worlds'
+  if (fixedList(library[id].format)) return 'teaching'
+  return sparringSet(id) ?? 'other'
 }
 
 export const factions: Record<string, string> = {

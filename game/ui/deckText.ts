@@ -1,6 +1,6 @@
 import { cards, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
-import { cleanDeckName, resolvePrinting } from './deckPrintings.ts'
+import { importedName, resolvePrinting } from './deckPrintings.ts'
 
 const titles = new Map(Object.values(cards).map(card => [normalize(card.title), card]))
 
@@ -94,6 +94,6 @@ export function parseList(text: string, format: string, fallbackName = ''): Deck
     side: identity.side,
     format,
     cards: counts,
-    name: cleanDeckName(name || fallbackName) || identity.title.split(':')[0] + ' · imported',
+    name: importedName(name || fallbackName, identity),
   }
 }

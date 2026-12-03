@@ -7,8 +7,13 @@ import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { sameJson } from '../storage.ts'
 
-const icons = { Rename: 'edit', Duplicate: 'copy', Delete: 'delete' } as const
-type Action = keyof typeof icons
+const actions = {
+  rename: { label: 'Rename', icon: 'edit' },
+  duplicate: { label: 'Duplicate', icon: 'copy' },
+  delete: { label: 'Delete', icon: 'delete' },
+} as const
+type Action = keyof typeof actions
+const menu = Object.keys(actions) as Action[]
 export type ManageDeck = (action: Action, id: string) => void
 export type DeckChange = { action: Action; id: string; saved: Deck; draft?: Deck }
 
@@ -16,7 +21,7 @@ export function DeckActions({ id, name, manage }: { id: string; name: string; ma
   const target = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   if (library[id]) return <button className="bare ws-deck-action" aria-label={'Duplicate ' + name}
-    title="Duplicate deck" onClick={() => manage('Duplicate', id)}><Glyph name="copy" /></button>
+    title="Duplicate deck" onClick={() => manage('duplicate', id)}><Glyph name="copy" /></button>
 
   return <>
     <button ref={trigger} className="bare ws-deck-action" popoverTarget={target}
@@ -24,12 +29,12 @@ export function DeckActions({ id, name, manage }: { id: string; name: string; ma
       <Glyph name="more" />
     </button>
     <div id={target} className="ws-deck-menu" role="group" aria-label="Deck actions" popover="auto">
-      {(['Rename', 'Duplicate', 'Delete'] as const).map(action =>
+      {menu.map(action =>
         <button key={action} className="bare" onClick={e => {
           e.currentTarget.parentElement!.hidePopover()
           trigger.current?.focus({ preventScroll: true })
           manage(action, id)
-        }}><Glyph name={icons[action]} />{action}</button>
+        }}><Glyph name={actions[action].icon} />{actions[action].label}</button>
       )}
     </div>
   </>
@@ -40,12 +45,12 @@ export function ChangeDeck({ change, all, dirty, apply, close }: {
 }) {
   const { action, id, saved, draft } = change
   const source = draft ?? saved
-  const [value, set] = useState(() => action === 'Duplicate' ? copyName(source, all) : source.name)
+  const [value, set] = useState(() => action === 'duplicate' ? copyName(source, all) : source.name)
   const name = value.trim()
-  const deleting = action === 'Delete'
-  const label = action + ' deck'
+  const deleting = action === 'delete'
+  const label = actions[action].label + ' deck'
   const stale = !sameJson(all[id], saved)
-  const ready = !stale && (deleting || !!name && name.length <= 120 && (action !== 'Rename' || name !== saved.name))
+  const ready = !stale && (deleting || !!name && name.length <= 120 && (action !== 'rename' || name !== saved.name))
   const input = useRef<HTMLInputElement>(null)
   // Select the suggestion after showModal, so typing replaces it.
   useEffect(() => {
@@ -63,14 +68,14 @@ export function ChangeDeck({ change, all, dirty, apply, close }: {
         : <label>Name<input ref={input} value={value} maxLength={120}
             onChange={e => set(e.target.value)} /></label>}
       {dirty && <p>{deleting ? 'Your unsaved changes will stay in the workshop as a draft.'
-        : action === 'Rename' ? 'Only the name will be saved. Your other edits stay in the workshop.'
+        : action === 'rename' ? 'Only the name will be saved. Your other edits stay in the workshop.'
         : draft ? 'The copy will include your unsaved changes.' : 'The copy will use the saved list. Your edits stay in the workshop.'}</p>}
       {stale && <p role="alert">{all[id] ? 'This deck changed elsewhere. Reopen it to review the latest version.'
         : 'This deck was deleted elsewhere.'}</p>}
       <div>
         <button type="button" onClick={close}>Cancel</button>
         <button type="submit" className={deleting ? 'ws-delete' : 'primary'} disabled={!ready}>
-          <Glyph name={icons[action]} />{deleting ? label : action}
+          <Glyph name={actions[action].icon} />{deleting ? label : actions[action].label}
         </button>
       </div>
     </form>

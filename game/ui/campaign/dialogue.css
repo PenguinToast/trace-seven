@@ -139,7 +139,7 @@
 .dialogue .bare {
   color: #cedde3;
 }
-.dialogue button[aria-label='Previous line'] {
+.dialogue .previousLine {
   font: 1.6rem/1 cond;
   width: 42px;
   padding: 0;
