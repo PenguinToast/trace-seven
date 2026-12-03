@@ -305,6 +305,8 @@ export type ResourceChange = {
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
   amount: number
   source: string
+  // Printed card ID only when this viewer is told the single source's name.
+  sourceId?: string
   // Only published for a single, public identity. Do not infer a source
   // from a translated label or a combined payment.
   identity?: string
