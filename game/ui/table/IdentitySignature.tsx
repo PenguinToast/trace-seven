@@ -3,7 +3,7 @@ import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { identityName, title } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import './identitySignature.css'
 
 // A choice can belong to the other seat's identity. Its illustration,
@@ -13,6 +13,7 @@ export function IdentitySignature({ face, inspect, children }: {
   inspect: () => void
   children?: ReactNode
 }) {
+  const faceArt = useFaceArt()
   const card = cards[face.id!]
   const name = title(face)
   const art = faceArt(face)

@@ -1,6 +1,9 @@
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
 import { cards } from '../../catalog.ts'
+import { raid, type Heist } from '../../heist/model.ts'
+import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
+import { control } from '../../heist/systems.ts'
 import { rpc } from '../client.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
 import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
@@ -8,7 +11,10 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
+import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
+import { systemPrintingForId } from '../cards/systemArt.ts'
+import { SystemRules } from '../cards/SystemRules.tsx'
 import './matchLog.css'
 
 type Entry = { raw: string; event: LogEvent; count: number }
@@ -16,7 +22,20 @@ type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-function groupsOf(lines: string[], partial = false): Group[] {
+// All four forms share a name and are excluded from normal card lookup.
+// Resolve only exact, public log names against this job's starting pieces,
+// so trashing a card or moving it to a hidden zone never changes the link.
+function systemNames(heist?: Heist) {
+  if (!heist || !boardRaid(heist)) return
+  const { runner, corp } = control(heist)
+  const ids = [...runner.map(id => systemId(id, 'hardware')), ...corp.map(id => systemId(id, 'upgrade'))]
+  const target = raid(heist)
+  if (target && !target.audit) ids.push(prizeId(target))
+  return new Map(ids.map(id => [cards[id].title, id]))
+}
+
+function groupsOf(lines: string[], partial = false, heist?: Heist): Group[] {
+  const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
   for (const raw of lines) {
@@ -27,16 +46,26 @@ function groupsOf(lines: string[], partial = false): Group[] {
     } else {
       const prev = group.entries.at(-1)
       if (prev?.raw === raw) prev.count++
-      else group.entries.push({ raw, event: parseLog(raw), count: 1 })
+      else {
+        const event = parseLog(raw)
+        if (systems) event.parts = event.parts.map(part => {
+          const id = part.kind === 'text' && systems.get(part.text)
+          return id ? { kind: 'card', text: part.text, id } : part
+        })
+        group.entries.push({ raw, event, count: 1 })
+      }
     }
   }
   if (group.entries.length || group.side) groups.push(group)
   return groups
 }
 
-const art = (part: LogPart) => {
-  const c = cards[part.id!]
-  return fullArt(part.face ? c.faces[part.face - 1].art : c.art)
+function useLogArt() {
+  const cardArt = useCardArt()
+  return (part: LogPart) => {
+    const c = cards[part.id!]
+    return fullArt(cardArt(part.face ? c.faces[part.face - 1].art : c.art))
+  }
 }
 
 function Inspect({ part, close }: { part: LogPart; close: () => void }) {
@@ -62,6 +91,7 @@ const Entries = memo(function Entries({
   compact?: boolean
   showTurn?: (turn: number) => void
 }) {
+  const art = useLogArt()
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
       {turn !== undefined && (
@@ -79,17 +109,18 @@ const Entries = memo(function Entries({
         {entries.map(({ event, count }, i) => (
           <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
             {event.parts.map((p, j) => {
-              if (p.kind === 'card' && p.id)
+              if (p.kind === 'card' && p.id) {
+                const system = systemPrintingForId(p.id)
                 return (
                   <button
                     key={j}
                     className="eventCard"
                     data-preview={art(p)}
-                    data-custom-hover
+                    data-custom-hover={system ? undefined : true}
                     aria-haspopup="dialog"
                     aria-label={'Inspect ' + p.text}
                     onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') preview(p)
+                      if (e.pointerType === 'mouse') preview(compact && system ? undefined : p)
                     }}
                     onFocus={(e) => {
                       if (e.currentTarget.matches(':focus-visible')) preview(p)
@@ -101,6 +132,7 @@ const Entries = memo(function Entries({
                     {p.text}
                   </button>
                 )
+              }
               return p.kind === 'text' ? (
                 richText(p.text)
               ) : (
@@ -123,7 +155,8 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, replay, open }: { view: View; replay?: LogReplay; open: () => void }) {
+export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: LogReplay; open: () => void }) {
+  const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
   const stream = useRef<HTMLDivElement>(null)
@@ -134,10 +167,10 @@ export function RecentLog({ view, replay, open }: { view: View; replay?: LogRepl
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(view.log.slice(-12), true), more: false }
+    if (!replay) return { groups: groupsOf(view.log.slice(-12), true, heist), more: false }
     const tail = replayLogTail(replay.views, replay.index, rows)
-    return { groups: groupsOf(tail.lines, true), more: tail.more }
-  }, [view.log, replay?.views, replay?.index, rows])
+    return { groups: groupsOf(tail.lines, true, heist), more: tail.more }
+  }, [view.log, replay?.views, replay?.index, rows, heist])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
@@ -219,11 +252,12 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
   const [chosenTurn, select] = useState('')
   const [query, search] = useState('')
   const [only, highlight] = useState(false)
+  const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(lines, partial), [lines, partial])
+  const groups = useMemo(() => groupsOf(lines, partial, snap.brief.heist), [lines, partial, snap.brief.heist])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
@@ -253,6 +287,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
     }
   }, [filtered])
   const showing = hover || latest
+  const print = showing?.id && systemPrintingForId(showing.id)
   const showTurn = useCallback((n: number) => {
     select(String(n))
     search('')
@@ -367,6 +402,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
                 <img src={art(showing)} alt={showing.text} />
                 <span>{hover ? 'Card preview' : 'Latest card'} · Inspect <Glyph name="launch" /></span>
               </button>
+              {print && <SystemRules print={print} />}
             </aside>
           )}
         </div>

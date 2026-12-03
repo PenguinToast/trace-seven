@@ -1,5 +1,9 @@
 import { createRoot } from 'react-dom/client'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useStillArt } from './ui/art/useStillArt.ts'
+import { artworkFor, ArtworkContext } from './ui/cards/artwork.ts'
+import { grantStyles } from './cardStyles.ts'
+import { pastOverdrive } from './heist/overdrive.ts'
 import { library } from './lists.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
 import { useConnection } from './ui/client.ts'
@@ -16,7 +20,7 @@ import { PuzzleLibrary } from './ui/puzzles.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
 import { destinations, useNavigation } from './ui/navigation.ts'
-import { Frame, SignInPrompt } from './ui/Frame.tsx'
+import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
 import { ReplayFileScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
@@ -26,6 +30,21 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account)
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn, profile.cardBack)
+  const { cardStyles, heist } = profile
+  const still = useStillArt()
+  const artwork = useMemo(() => artworkFor(cardStyles.equipped, !still), [cardStyles.equipped, still])
+  useEffect(() => {
+    if (!heist.attempts) return
+    const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
+    if (next !== cardStyles) profile.setCardStyles(next)
+  }, [nav.games, heist.attempts, cardStyles])
+  return <ArtworkContext.Provider value={artwork}>
+    <CardPreview />
+    <Screen account={account} conn={conn} profile={profile} nav={nav} />
+  </ArtworkContext.Provider>
+}
+
+function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 'conn' | 'profile' | 'nav'>) {
   const { route, go, watch, solo, games } = nav
   const snap = route.page !== 'table' ? undefined : !route.viewing ? conn.snaps[route.match]
     : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
@@ -106,8 +125,5 @@ document.documentElement.classList.toggle(
   stored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches),
 )
 createRoot(document.querySelector('#root')!).render(
-  <>
-    <CardPreview />
-    <Accounts>{(account) => <App account={account} />}</Accounts>
-  </>,
+  <Accounts>{(account) => <App account={account} />}</Accounts>,
 )

@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { previousFace } from './motionElements.ts'
@@ -17,8 +18,8 @@ export function animateHalo(el: Element, color: string, delay: number, moves: An
   moves.push(glow)
 }
 
-function flip(el: Element, front: Element, old: Face, moves: Animation[]) {
-  const back = previousFace('corp', old)
+function flip(el: Element, front: Element, old: Face, moves: Animation[], cardArt: Artwork) {
+  const back = previousFace('corp', old, cardArt)
   back.classList.add('iceReverse')
   back.setAttribute('aria-hidden', 'true')
   front.after(back)
@@ -43,7 +44,7 @@ function flip(el: Element, front: Element, old: Face, moves: Animation[]) {
   ], { delay: duration(116), duration: duration(100), easing: 'ease-out', fill: 'backwards' }))
 }
 
-export function animateRez(previous: View, current: View, moves: Animation[]) {
+export function animateRez(previous: View, current: View, moves: Animation[], cardArt: Artwork) {
   const before = new Map(previous.servers.flatMap(site => site.ice).map(f => [f.uid, f]))
   for (const site of current.servers) {
     for (const ice of site.ice) {
@@ -53,7 +54,7 @@ export function animateRez(previous: View, current: View, moves: Animation[]) {
       const front = el?.querySelector('.cardart:not(.iceReverse)')
       if (!el || !front) continue
       // Ice installed rezzed enters faceup with the regular install motion.
-      if (old) flip(el, front, old, moves)
+      if (old) flip(el, front, old, moves, cardArt)
       animateHalo(el, 'var(--ember)', 155, moves)
     }
   }

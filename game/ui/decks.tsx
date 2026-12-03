@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cards, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
@@ -22,6 +23,7 @@ export function Editor({ all, put, play, room }: {
   play: (k: string) => void
   room?: RoomInfo
 }) {
+  const cardArt = useCardArt()
   const draft = useDeckDraft(all, put)
   const { deck, key, dirty, conflict, edit, setCount } = draft
   const [info, inspect] = useState('')
@@ -95,8 +97,8 @@ export function Editor({ all, put, play, room }: {
         </button>
       </div>
       <div className="ws-hero">
-        <button className="ws-id" data-preview={identity.art} aria-label={'Inspect ' + identity.title}
-          onClick={() => inspect(identity.id)}><img src={identity.art} alt="" /></button>
+        <button className="ws-id" data-preview={cardArt(identity.art)} aria-label={'Inspect ' + identity.title}
+          onClick={() => inspect(identity.id)}><img src={cardArt(identity.art)} alt="" /></button>
         <div>
           <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
           <div className="ws-name-line">

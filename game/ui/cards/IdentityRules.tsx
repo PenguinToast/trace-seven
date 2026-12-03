@@ -1,12 +1,14 @@
+import { useCardArt } from './artwork.ts'
 import type { Card } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { searchCards } from '../workshop/search.ts'
 import { PrintedRules } from './PrintedRules.tsx'
 
 export function IdentityArt({ card, inspect }: { card: Card; inspect: () => void }) {
-  return <button className="identityArt" data-preview={card.art} aria-label={'Inspect ' + card.title}
+  const cardArt = useCardArt()
+  return <button className="identityArt" data-preview={cardArt(card.art)} aria-label={'Inspect ' + card.title}
     aria-haspopup="dialog" onClick={inspect}>
-    <img loading="lazy" src={card.art} alt="" />
+    <img loading="lazy" src={cardArt(card.art)} alt="" />
     <Glyph name="info" />
   </button>
 }

@@ -1,3 +1,4 @@
+import { useCardArt } from './artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { Glyph } from '../icons.tsx'
 import { cards } from '../../catalog.ts'
@@ -5,17 +6,18 @@ import type { View } from '../../types.ts'
 import type { PickDraft } from './pickDraft.ts'
 import { pickedCards } from '../table/choiceLabels.ts'
 import { visibleBox } from '../table/motionElements.ts'
-import { faceArt } from '../table/presentation.ts'
+import { useFaceArt } from '../table/presentation.ts'
 import { travelPick } from './pickMotion.ts'
 
 export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) {
+  const cardArt = useCardArt()
   const current = steps.findIndex(s => !s.id)
   return <div className="pickSteps" role="status" aria-label="Card destinations">
     {steps.map(({ id, zone, task }, i) => {
       const c = id && cards[id]
       return <div key={i} data-zone={zone} aria-current={i === current ? 'step' : undefined}
-        data-preview={c ? c.art : undefined}>
-        {c && <img data-step={i} src={c.art} alt="" />}
+        data-preview={c ? cardArt(c.art) : undefined}>
+        {c && <img data-step={i} src={cardArt(c.art)} alt="" />}
         <span>{zone}<small>{c ? c.title : task}</small></span>
       </div>
     })}
@@ -23,6 +25,7 @@ export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) 
 }
 
 export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: boolean }) {
+  const faceArt = useFaceArt()
   const progress = view.pickProgress
   const tray = useRef<HTMLDivElement>(null)
   const previous = useRef(draft?.keys)
@@ -51,7 +54,7 @@ export function PickProgress({ view, draft, disabled }: { view: View; draft?: Pi
     {(picks.length > 0 || editable) && <div className="pickSlots" ref={tray}>
       {picks.map(({ id, name }, i) => {
         const item = draft?.selected[i - draft.fixed]
-        const art = item ? faceArt(item.face) : id && cards[id]?.art
+        const art = item ? faceArt(item.face) : id && faceArt({ uid: '', id })
         const content = <>{art && <img src={art} alt="" />}<span>{ordered && <b>{i + 1}</b>}{name}</span></>
         return editable && item
           ? <button key={item.a.key} data-pick-key={item.a.key} data-preview={art} disabled={disabled}

@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
 import { keywordText } from './keywordText.tsx'
 import { LessonText } from './LessonText.tsx'
@@ -38,10 +39,11 @@ export function MarkedArt({ cardId, note, targets, children }: {
   cardId: Reading['card']; note: Note; targets?: ReactNode; children?: ReactNode
 }) {
   const mask = useId()
+  const cardArt = useCardArt()
   const card = cards[cardId]
   return (
     <span className="readingArt" data-type={card.type}>
-      <img src={fullArt(card.art)} alt="" />
+      <img src={fullArt(cardArt(card.art))} alt="" />
       <svg aria-hidden="true">
         <mask id={mask}>
           <rect width="100%" height="100%" fill="white" />
@@ -59,8 +61,9 @@ export function MarkedArt({ cardId, note, targets, children }: {
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {
+  const cardArt = useCardArt()
   const card = cards[lesson.card]
-  const art = fullArt(card.art)
+  const art = fullArt(cardArt(card.art))
   const parts = Object.entries(cardReadings[lesson.card])
   const [selected, select] = useState<string>(lesson.part)
   const [current, note] = parts.find(([key]) => key === selected) ?? parts[0]

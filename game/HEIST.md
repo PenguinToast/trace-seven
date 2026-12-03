@@ -10,11 +10,21 @@ The Safehouse is the home of Heist. **Plan a heist** starts planning. During a h
 
 The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects an entrance that can reach your lead. Look for the gold marker. You can change course at any open fork. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
-**Runners** shows who has joined, who is next and what each Runner brings. **Kits** has three tabs. Loot groups shared signatures by contact. Mastery shows the signatures you can earn for each faction. Guide explains the objectives, intel and opening hand. Select an available kit to plan with it, or inspect a locked kit to read its cards. **Records** shows your matchups, last result, security progress and next heist. Open **Corp files** there to inspect identities you’ve met, their possible plans and your best clear against each one.
+**Runners** shows who has joined, who is next and what each Runner brings. **Collection** has four tabs. **Loot** groups shared signatures by contact. **Mastery** shows the signatures you can earn for each faction. **Card art** lets you preview and equip alternate prints. **Guide** explains the objectives, intel and opening hand. Select an available kit to plan with it, or inspect a locked kit to read its cards. **Records** shows your matchups, last result, security progress and next heist. Open **Corp files** there to inspect identities you’ve met, their possible plans and your best clear against each one.
 
 The Safehouse, route maps and job previews animate in separate layers. The routes and buttons stay in place. Turn on reduced motion in the game or your device settings for the still paintings.
 
 Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck, scout reports, credits and system control last for this heist. Finish the debrief to keep one new signature permanently.
+
+## Overdrive card art
+
+Win at Headquarters with stolen system hardware. At debrief, each system you brought to the finale unlocks its **Overdrive** art permanently. Taking an Audit payout, disabling a system or leaving it with the Corp earns no print. A won heist can unlock up to three of the ten systems.
+
+**Classic** is the default. Choose **Equip Overdrive** when the new prints appear, or open **Collection → Card art** to set each system separately. You can preview locked prints, inspect a card, equip all unlocked systems or switch back to Classic for free. Each choice covers the agenda, contract, hardware and upgrade. Only the artwork changes.
+
+Overdrive animates the illustration and keeps the rules text still. Turn on **Reduce motion** in Settings or on your device to use still prints.
+
+Hover over a card, hold it on a touch screen or open its details to see what happens when you take it, the Corp scores it or you finish without it. The upgrade preview includes its exact effect and trash cost.
 
 ## Start over
 

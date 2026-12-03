@@ -21,6 +21,18 @@ test('Saved deck names allow complete emoji at the workshop length limit and rej
   assert.throws(() => save('a'.repeat(112) + '🌱'[0] + ' (copy)'), /invalid/i)
 })
 
+test('Profile writes preserve earned styles while allowing a return to the original printing', () => {
+  const id = 'overdrive_switchboard'
+  const initial = serializeProfile({ cardStyles: { unlocked: [id], equipped: [id] } })
+  assert.equal(serializeProfile({}, initial), initial)
+  const back = serializeProfile({ cardStyles: { unlocked: [], equipped: [] } }, initial)
+  assert.deepEqual(JSON.parse(back).cardStyles, { unlocked: [id], equipped: [] })
+  for (const cardStyles of [
+    { unlocked: [], equipped: [id] }, { unlocked: ['/custom.webp'], equipped: [] },
+    { unlocked: [id], equipped: [id], art: 'https://example.org/a' }, { unlocked: [id, id], equipped: [] }, null,
+  ]) assert.throws(() => serializeProfile({ cardStyles }, initial), /Invalid card styles/)
+})
+
 const data = {
   custom: { ['d'.repeat(64)]: { ...decks['starter-runner'], cards: { cleaver: 1 } } },
   campaign: { id: 'shift', number: 3, phase: 'opening', line: 1, flags: { contact: 'iara' } },
@@ -58,7 +70,7 @@ test(
     const before = await guest.send('watch', { match })
 
     const closed = once(guest.ws, 'close')
-    const claimed = { ...data, cardBack: 'Koi' }
+    const claimed = { ...data, cardBack: 'Koi', cardStyles: { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] } }
     const account = await call('register', { ...await verifiedSignup(db, username), password, token, data: claimed })
     assert.equal(account.status, 200)
     assert.equal((await closed)[0], 4001)

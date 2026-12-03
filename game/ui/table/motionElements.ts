@@ -1,3 +1,4 @@
+import { originalArt, type Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Face, Side } from '../../types.ts'
 import { boardPanning } from './focus.ts'
@@ -74,12 +75,12 @@ export function trace(svg: SVGSVGElement, moves: Animation[], d: string, delay: 
 
 // Recreate only what this seat saw before the reveal. The back belongs
 // to the source deck, even when an agenda flies to the Runner's score area.
-export function previousFace(owner: Side, old?: Face) {
+export function previousFace(owner: Side, old?: Face, cardArt: Artwork = originalArt) {
   const art = old && faceArt(old)
   if (art) {
     const back = document.createElement('img')
     back.className = 'cardart'
-    back.src = art
+    back.src = cardArt(art)
     if (old.facedown) back.dataset.facedown = 'true'
     return back
   }

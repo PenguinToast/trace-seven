@@ -4,7 +4,7 @@ import type { Face, View } from '../../types.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText } from '../shared.tsx'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import type { TriggerEntry } from './TriggerQueue.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './turnOrder.css'
@@ -15,6 +15,7 @@ const label = (e: TriggerEntry) => [e.name, e.place].filter(Boolean).join(' · '
 export function TurnOrder({ board, entries, order }: {
   board: BoardControls; entries: TriggerEntry[]; order: Order
 }) {
+  const faceArt = useFaceArt()
   const [editing, edit] = useState(false)
   const sources = new Map(entries.map(e => [e.face.uid, e]))
   const rows = order.cards.map(uid => sources.get(uid)!)
@@ -57,6 +58,7 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
   initial: TriggerEntry[]; order: Order; changes: string
   resolve: (rows: TriggerEntry[]) => void; close: () => void
 }) {
+  const faceArt = useFaceArt()
   const [rows, setRows] = useState(initial)
   const [inspect, setInspect] = useState<Face>()
   const [drag, setDrag] = useState<number>()

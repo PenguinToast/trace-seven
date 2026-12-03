@@ -1,24 +1,10 @@
+import { useStillArt } from './useStillArt.ts'
 import { createContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { landscape } from './painting.ts'
 import './sceneFrame.css'
 
 export const ScenePlaying = createContext(false)
-
-function prefersStill() {
-  return document.documentElement.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function watchMotion(update: () => void) {
-  const media = matchMedia('(prefers-reduced-motion: reduce)')
-  const watch = new MutationObserver(update)
-  watch.observe(document.documentElement, { attributeFilter: ['class'] })
-  media.addEventListener('change', update)
-  return () => {
-    watch.disconnect()
-    media.removeEventListener('change', update)
-  }
-}
 
 // The still painting always works on its own. A cutout moving away from
 // an object must wait for the exposed paint beneath it, too. WebKit can
@@ -55,7 +41,7 @@ export function SceneFrame({ src, size = landscape, stretch, preview, backlight,
   backlight?: ReactNode
   children: ReactNode
 }) {
-  const still = useSyncExternalStore(watchMotion, prefersStill)
+  const still = useStillArt()
   const style = {
     '--scene-width': size.width, '--scene-height': size.height, '--scene-art': 'url("' + src + '")',
   } as CSSProperties

@@ -1,3 +1,4 @@
+import { type Artwork } from '../cards/artwork.ts'
 import type { Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { faceArt } from './presentation.ts'
@@ -86,7 +87,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
 
 // An installed card can leave play for a hidden zone. Collapse it where
 // it was, using only its previous face and no assumed destination.
-export function animateDepartures(faces: Face[], positions: Map<string, DOMRect>, moves: Animation[]) {
+export function animateDepartures(faces: Face[], positions: Map<string, DOMRect>, moves: Animation[], cardArt: Artwork) {
   const arena = document.querySelector('.arena')!
   const bounds = arena.getBoundingClientRect()
   for (const face of faces.slice(0, 6)) {
@@ -96,7 +97,7 @@ export function animateDepartures(faces: Face[], positions: Map<string, DOMRect>
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue
     const art = faceArt(face)
     const tile = art ? document.createElement('img') : document.createElement('span')
-    if (art) tile.setAttribute('src', art)
+    if (art) tile.setAttribute('src', cardArt(art))
     tile.className = 'flyingCard departingCard'
     tile.setAttribute('aria-hidden', 'true')
     tile.style.width = Math.min(box.width, box.height) + 'px'

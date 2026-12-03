@@ -1,5 +1,8 @@
 import { useEffect } from 'react'
 import { cardSurface, fullArt } from './cardArt.ts'
+import { useCardArt } from './artwork.ts'
+import { systemPrintingForArt } from './systemArt.ts'
+import { systemPreview } from './SystemRules.tsx'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
@@ -23,7 +26,7 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
     note.textContent = source.dataset.actionNote
     summary.append(note)
   }
-  if (summary.childElementCount) preview.append(summary)
+  if (summary.childElementCount) (preview.querySelector('.systemNotes') ?? preview).append(summary)
 }
 
 // Measure the full card even on an overlapping stack or a hosted-card tab.
@@ -107,8 +110,12 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const inset = close && close.bottom < top && close.bottom < h / 5 &&
     !nearLeft && !nearRight ? Math.max(0, close.bottom) : 0
   const above = space(top - inset), below = space(h - bottom)
-  const vertical = !nearLeft && !nearRight && beside < size && Math.max(above, below) * ratio > beside
-  const width = Math.min(art.nextElementSibling ? 375 : size, vertical ? space(w) : beside)
+  // Give system consequences enough room to read when a short window
+  // would otherwise squeeze them into a sliver beside the selected card.
+  const notes = art.nextElementSibling?.classList.contains('systemNotes')
+  const vertical = !notes && !nearLeft && !nearRight && beside < size && Math.max(above, below) * ratio > beside
+  const room = notes ? Math.max(beside, Math.min(320, space(w))) : vertical ? space(w) : beside
+  const width = Math.min(art.nextElementSibling ? 375 : size, room)
   preview.style.width = width + 'px'
   // Measure the wrapped summary at its final width. Shrink only the art
   // if needed so wrapping cannot repeatedly change the available height.
@@ -149,6 +156,7 @@ function pin(preview: HTMLElement, x: number, close: () => void) {
 // Delegate across the application. Only a held or hovered card loads
 // large art, and pointer motion never rerenders the board.
 export function CardPreview() {
+  const cardArt = useCardArt()
   useEffect(() => {
     let source: HTMLElement | undefined
     let preview: HTMLElement | undefined
@@ -190,8 +198,10 @@ export function CardPreview() {
           img.alt = ''
           img.draggable = false
           img.className = 'hoverArt'
-          img.src = fullArt(thumb)
+          img.src = fullArt(el.hasAttribute('data-printing') ? thumb : cardArt(thumb))
           preview.append(img)
+          const print = systemPrintingForArt(thumb)
+          if (print) preview.append(systemPreview(print))
         } else if (touch) {
           const label = document.createElement('h3')
           label.textContent = el.dataset.choice ? 'Active choices' : 'Facedown'
@@ -227,6 +237,8 @@ export function CardPreview() {
       const el = cardAt(e, '[data-preview]:not([data-custom-hover])')
       if (!el || el === source) return
       clear()
+      // A wide match log already shows the card and its rules in the side pane.
+      if (el.closest('.eventBody')?.querySelector<HTMLElement>('.eventPreview')?.offsetWidth) return
       schedule(el)
     }
     const leave = (e: PointerEvent) => {
@@ -282,6 +294,6 @@ export function CardPreview() {
       clear()
       events.abort()
     }
-  }, [])
+  }, [cardArt])
   return null
 }

@@ -49,3 +49,24 @@ test('Card back conflicts can be resolved without losing either device’s other
   assert.deepEqual(pending.conflicts, [])
   assert.deepEqual(pending.data, result.data)
 })
+
+test('Style ownership and independent printing edits survive either choice of a conflicting save', () => {
+  const a = 'overdrive_switchboard', b = 'overdrive_probe', c = 'overdrive_index'
+  const base = { user: 'player', version: 1, data: {
+    cardStyles: { unlocked: [a], equipped: [a] }, cardBack: 'Trace' as const,
+  } }
+  const data = { cardStyles: { unlocked: [a, b], equipped: [b] }, cardBack: 'Classic' as const }
+  const remote = { ...base, version: 2, data: {
+    cardStyles: { unlocked: [a, c], equipped: [a, c] }, cardBack: 'Orbit' as const,
+  } }
+  for (const keepLocal of [false, true]) {
+    const result = reconcile({ base, data }, remote, keepLocal)
+    assert.equal(result.conflicts.length, 1)
+    assert.equal(result.data.cardBack, keepLocal ? 'Classic' : 'Orbit')
+    assert.deepEqual(new Set(result.data.cardStyles!.unlocked), new Set([a, b, c]))
+    assert.deepEqual(new Set(result.data.cardStyles!.equipped), new Set([b, c]))
+  }
+  // A previously opened tab saves a deck with no knowledge of styles.
+  const earlier = reconcile({ base, data: { custom: { runner } } }, remote)
+  assert.deepEqual(earlier.data.cardStyles, remote.data.cardStyles)
+})

@@ -3,7 +3,7 @@ import { rival } from '../../protocol.ts'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { title } from '../shared.tsx'
-import { capitalize, faceArt } from './presentation.ts'
+import { capitalize, useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 const isAgenda = (f: Face) => f.id && cards[f.id].type === 'agenda'
@@ -13,6 +13,7 @@ export function AgendaValue({ face }: { face: Face }) {
 }
 
 export function OpenHand({ controls, compact }: { controls: BoardControls; compact?: boolean }) {
+  const faceArt = useFaceArt()
   const { v, inspect } = controls
   const opponent = rival(v.side)
   const faces = v[opponent].hand

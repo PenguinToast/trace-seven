@@ -24,7 +24,7 @@ export const destinations = {
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
 export type ArchivePosition = { query: string; status: number; page: number; top: number }
-type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] } | {
+type Route = { page: Menu; newArt?: string[]; room?: string; archive?: ArchivePosition; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] } | {
   page: 'file'; file: ReplayFile; archive: ArchivePosition
 } | {
   page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean
@@ -83,6 +83,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   function go(page: Menu) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined })
+  }
+  function debrief(newArt: string[]) {
+    navigate({ page: 'safehouse', newArt })
   }
   function planWith(signature: string, invitation?: Heist['lender'], destination?: Prep, sponsor?: Heist['lender']) {
     navigate({ page: 'heist', signature, invitation, destination, sponsor })
@@ -207,7 +210,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, planWith, planAs, room, watch, enterMatch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
+  return { route, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

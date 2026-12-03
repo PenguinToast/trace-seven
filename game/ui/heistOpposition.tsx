@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import type { Collection, Heist } from '../heist/model.ts'
@@ -44,6 +45,7 @@ export function RecordBook({ c, recent, children }: { c: Collection; recent?: Di
 }
 
 function CorpFiles({ seen, recent }: { seen: NonNullable<Collection['opposition']>; recent?: Division }) {
+  const cardArt = useCardArt()
   const known = (id: Division) => seen[id] !== undefined
   const [selected, pick] = useState<Division>(() => recent && known(recent) ? recent :
     factionKeys.flatMap(f => lineups[f]).find(known) ?? 'jinteki')
@@ -65,7 +67,7 @@ function CorpFiles({ seen, recent }: { seen: NonNullable<Collection['opposition'
           <Glyph name="lock" />Unknown
         </div>
         return <button key={id} aria-pressed={id === selected} onClick={() => pick(id)}>
-          <span className="divisionArt" style={{ backgroundImage: 'url(' + fullArt(cards[divisions[id].identity].art) + ')' }} />
+          <span className="divisionArt" style={{ backgroundImage: 'url(' + fullArt(cardArt(cards[divisions[id].identity].art)) + ')' }} />
           <span>{name(id)}</span><small>{best ? 'Cleared ' + levels[best - 1] : 'Met'}</small>
         </button>
       })}

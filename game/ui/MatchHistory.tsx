@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { matchPageSize, matchQueryLimit, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
@@ -15,10 +16,11 @@ const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
 function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
+  const cardArt = useCardArt()
   const card = cards[g.identities?.[side] ?? '']
   return <div className={'recordSeat ' + side}>
     <span className="recordArt">
-      {card ? <img loading="lazy" src={card.art} alt="" /> : <Glyph name={side} />}
+      {card ? <img loading="lazy" src={cardArt(card.art)} alt="" /> : <Glyph name={side} />}
     </span>
     <div>
       <span><bdi>{name}</bdi> · {sideName(side)}</span>

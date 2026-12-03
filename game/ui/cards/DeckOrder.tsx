@@ -1,3 +1,4 @@
+import { useCardArt } from './artwork.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Action, Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -13,6 +14,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   rows: Row[]; offset: number; edit: (keys: string[]) => void
   inspect: (f: Face) => void; disabled: boolean
 }) {
+  const cardArt = useCardArt()
   const list = useRef<HTMLOListElement>(null)
   const [drag, setDrag] = useState<Drag>()
   const [armed, arm] = useState<string>()
@@ -73,7 +75,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
         const card = cards[face.id!]
         return <li key={a.key} data-armed={a.key === armed || undefined}
           data-top={n === 1 || undefined} data-drag={a.key === drag?.key || undefined}>
-          <button className="bare orderFace" data-preview={card.art} disabled={disabled}
+          <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}
             aria-pressed={a.key === armed} aria-label={'Swap ' + a.label + ' at position ' + n}
             onContextMenu={e => { e.preventDefault(); inspect(face) }}
             onClick={e => {
@@ -82,7 +84,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               swap(a.key)
               if (!e.detail) requestAnimationFrame(() => button.focus())
             }}>
-            <img src={card.art} alt="" draggable={false} />
+            <img src={cardArt(card.art)} alt="" draggable={false} />
             <span>{a.label}<small>{a.deckPosition && a.deckPosition !== n ? 'was #' + a.deckPosition : card.type}</small></span>
           </button>
           <span className="orderNumber" onPointerDown={e => {

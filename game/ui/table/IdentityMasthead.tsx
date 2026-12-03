@@ -3,7 +3,7 @@ import type { Face, Side } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { identityName, title } from '../cards/names.ts'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
 import { playerSeat, type SeatMatch } from './playerSeat.ts'
 import './identityMasthead.css'
@@ -62,6 +62,7 @@ type Props = {
 }
 
 export function IdentityMasthead({ side, identity, choice, match, active, ready, hasActionRow, expanded, toggle, select }: Props) {
+  const faceArt = useFaceArt()
   const { name, role, self, presence } = playerSeat(match, side)
   const { chapter } = match
   const printed = title(identity)

@@ -1,3 +1,5 @@
+import { overdriveRewards } from '../heist/overdrive.ts'
+import { ArtReward } from './heistArt.tsx'
 import { winCondition } from '../outcomes.ts'
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -84,6 +86,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const { nav, profile, conn } = frame
   const c = profile.heist
   const [book, showBook] = useState(false)
+  const [newArt, reveal] = useState(() => 'newArt' in nav.route ? nav.route.newArt : undefined)
   const [roster, showRoster] = useState(false)
   const runners = availableRunners(c)
   const [records, showRecords] = useState(false)
@@ -124,9 +127,10 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     <footer className="safeTools">
       <span className="safeProgress">{crew.length}/{contactIds.length} contacts · Security {levels[tier - 1]}</span>
       <button onClick={() => showRoster(true)} aria-haspopup="dialog">Runners · {runners.length}/{runnerIds.length} <Glyph name="arrow" /></button>
-      <button onClick={() => showBook(true)} aria-haspopup="dialog">Kits · {kitCount(c)}/{totalKits} <Glyph name="arrow" /></button>
+      <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection <Glyph name="arrow" /></button>
       <button onClick={() => showRecords(true)} aria-haspopup="dialog">Records <Glyph name="arrow" /></button>
     </footer>
+    {!!newArt?.length && <ArtReward ids={newArt} choice={profile} close={() => reveal(undefined)} />}
     {roster && <RunnerRoster c={c} current={featured} close={() => showRoster(false)} planning={!active}
       choose={active ? undefined : nav.planAs} />}
     {records && <Modal label="Heist records" close={() => showRecords(false)}>
@@ -145,7 +149,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         </section> : <NextLead c={c} />}
       </RecordBook>
     </Modal>}
-    {book && <CollectionBook collection={c} signature={active?.signature ?? featuredSignature(c)}
+    {book && <CollectionBook choice={profile} collection={c} signature={active?.signature ?? featuredSignature(c)}
       choose={active ? undefined : (id, as) => as ? nav.planAs(as, id) : nav.planWith(id)}
       migrated={!!profile.data.heist && !profile.data.heist.edition} close={() => showBook(false)} />}
     {abandon && match && !completed && <AbandonHeist match={match} close={() => askAbandon(false)}
@@ -583,8 +587,9 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   }
   function advance() {
     if (done) {
-      profile.setHeist(banked)
-      nav.go('safehouse')
+      const awards = banked === c ? [] : overdriveRewards(match).filter(id => !profile.cardStyles.unlocked.includes(id))
+      profile.setHeist(banked, awards)
+      nav.debrief(awards)
     }
     else if (resume) nav.watch(match.id)
     else if (finale && !fitting) prepare(true)
@@ -751,7 +756,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           note={signatures.includes(id) ? undefined : factionNames[factionOf(runner)] + ' mastery'}
           select={starters.length > 1 ? () => { select(id); edit(undefined); pickKit(false) } : undefined} />)}</div>
     </Modal>}
-    {book && <CollectionBook collection={c} signature={currentSignature(h, h.signature)}
+    {book && <CollectionBook choice={profile} collection={c} signature={currentSignature(h, h.signature)}
       migrated={!!profile.data.heist && !profile.data.heist.edition}
       guide={!c.attempts} runner={h.runner} choose={previous ? undefined : (id, as) => {
         if (as) setRunner(as)

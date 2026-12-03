@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -7,7 +8,7 @@ import type { LogReplay } from './matchLog.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { namedCard, type LogPart } from './logText.ts'
-import { faceArt } from './presentation.ts'
+import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
@@ -167,6 +168,7 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
 }
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
+  const faceArt = useFaceArt()
   const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{row.side}</small>
@@ -212,19 +214,20 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 // An automatic target picker can cover both the score area and the
 // award. Carry only this decision's result into that dialog.
 export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
+  const cardArt = useCardArt()
   const batch = changes.history[0]
   const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
     ? batch.rows.findLast(r => r.award || r.blockedSteal) : undefined
   if (snap.view.priorAccess && !result?.award) return <AccessReceipt result={snap.view.priorAccess} />
-  if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cards[result.blockedSteal].art}>
+  if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cardArt(cards[result.blockedSteal].art)}>
     {richText(result.label)}
   </div>
   const award = result?.award
   if (!award) return null
   const card = cards[award.id]
   return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}
-    data-preview={card.art} role="status">
-    <img alt="" src={card.art} />
+    data-preview={cardArt(card.art)} role="status">
+    <img alt="" src={cardArt(card.art)} />
     <span>{awardCaption(award)}</span> {card.title}
   </div>
 }

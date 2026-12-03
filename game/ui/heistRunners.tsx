@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import type { Collection, RunnerKey } from '../heist/model.ts'
@@ -16,7 +17,10 @@ const styles = {
   shaper: 'Build a rig, move ice and install programs in the middle of a run.',
 }
 export const runnerName = (id: RunnerKey) => runnerKitFor(id).title
-const portrait = (id: RunnerKey) => ({ backgroundImage: 'url(' + fullArt(cards[runnerKitFor(id).identity].art) + ')' })
+function usePortrait() {
+  const art = useCardArt()
+  return (id: RunnerKey) => ({ backgroundImage: 'url(' + fullArt(art(cards[runnerKitFor(id).identity].art)) + ')' })
+}
 
 function recruitment(c: Collection, id: RunnerKey) {
   const { attempts, raids, win, faction } = requirement(id)
@@ -32,6 +36,7 @@ function recruitment(c: Collection, id: RunnerKey) {
 export function RunnerRoster({ c, current, choose, close, planning }: {
   c: Collection; current: RunnerKey; choose?: (r: RunnerKey) => void; close: () => void; planning?: boolean
 }) {
+  const portrait = usePortrait()
   const [pick, inspect] = useState(current)
   const available = availableRunners(c)
   const f = factionOf(pick), kit = runnerKitFor(pick)
@@ -87,6 +92,7 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
 }
 
 export function Recruitment({ before, after, runner }: { before: Collection; after: Collection; runner: RunnerKey }) {
+  const portrait = usePortrait()
   const roster = availableRunners(after)
   const recruits = roster.filter(id => !availableRunners(before).includes(id))
   const f = factionOf(runner), name = names[f]

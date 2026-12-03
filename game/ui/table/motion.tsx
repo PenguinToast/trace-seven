@@ -1,3 +1,4 @@
+import { useCardArt } from '../cards/artwork.ts'
 import { duration, stopBoardAnimations } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
@@ -28,6 +29,7 @@ import { holdGlides } from './glide.ts'
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
 export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean) {
+  const cardArt = useCardArt()
   const { view: v, brief: b } = snap
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
@@ -109,7 +111,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         const award = awards.at(-1)!
         const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
         const id = requestAnimationFrame(() => {
-          stopArc.current = animateAgenda(award, p, origins, advance)
+          stopArc.current = animateAgenda(award, p, origins, cardArt, advance)
         })
         stopArc.current = () => cancelAnimationFrame(id)
       }
@@ -188,18 +190,18 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     else if (showPile) {
       const play = events.findLast(e => e.kind === 'play')
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
-      plays.update(p, v, events, positions.current, !!draw || !!trash.length, fromHand ? pending.box : undefined)
+      plays.update(p, v, events, positions.current, !!draw || !!trash.length, cardArt, fromHand ? pending.box : undefined)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
-    if (v !== p && showPile) landings.push(...hostArrivals(p, v, uid => {
+    if (v !== p && showPile) landings.push(...hostArrivals(p, v, cardArt, uid => {
       const hand = arriving.get(uid)?.handUid
       return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
     }))
     const movements: Animation[] = []
     if (draw) stopPileFlight.current = animateDraw(draw)
-    else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current)
+    else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current, cardArt)
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
@@ -211,7 +213,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       }
       const departed = [...p.rig, ...p.servers.flatMap(s => [...s.root, ...s.ice])]
         .filter(f => !remaining.has(f.uid) && !m.has(f.uid))
-      if (departed.length) animateDepartures(departed, positions.current, movements)
+      if (departed.length) animateDepartures(departed, positions.current, movements, cardArt)
     }
     for (const el of elements) {
       const key = el.dataset.uid!,
