@@ -123,6 +123,7 @@ export const identityCards: Record<string, Definition> = {
         'Keep one remote server',
         remotes.map((s) => ({ value: s.id, label: s.label })),
         p,
+        'targetServer',
       )
       yield* g.trashMany(
         remotes.filter((_, i) => i !== keep).flatMap((s) => [...s.root, ...s.ice]),

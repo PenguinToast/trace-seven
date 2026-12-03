@@ -7,7 +7,7 @@ import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
 import { breakerValue } from './runner/cards.ts'
 import { run } from './runner/runs.ts'
-import { counters, has, isAgenda, left, plan, type Plan, runServer, skip } from './shared.ts'
+import { counters, has, isAgenda, left, plan, type Plan, remote, runServer, skip } from './shared.ts'
 
 function retain(x: Context, id: string) {
   if (cards[id]?.type === 'agenda') return 18
@@ -42,7 +42,7 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
     // Compare real remote targets, including the option to skip all of them.
     const next = { ...x, v: { ...v, run: undefined } }
     if (a.answer !== undefined) {
-      const useful = v.servers.some(s => s.id.startsWith('remote') && run(next, s, source).score > 0)
+      const useful = v.servers.some(s => remote(s) && run(next, s, source).score > 0)
       return plan(a.answer === useful ? 10 : 0, useful
         ? 'Spend the remaining Trick Shot credits on a worthwhile remote.'
         : 'Skip the second run. No remote is worth the risk.')

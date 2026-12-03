@@ -1,3 +1,4 @@
+import { winCondition } from '../../outcomes.ts'
 import { useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, text } from '../shared.tsx'
@@ -78,10 +79,11 @@ function lessonGoal(v: View, lesson: Exercise): Cause | undefined {
 }
 
 function cause(v: View, lesson?: Exercise): Cause {
+  const condition = winCondition(v)
   const runner = v.side === 'runner'
   const who = runner ? 'You' : 'The Runner'
   const whose = runner ? 'your' : 'their'
-  if (v.reason === 'Flatline') {
+  if (condition === 'flatline') {
     const hit = v.flatline
     if (!hit) return { message: 'The Runner flatlined. This recording has no detailed outcome. Check the final moves in the match log.' }
     if (hit?.kind === 'damage') {
@@ -114,7 +116,7 @@ function cause(v: View, lesson?: Exercise): Cause {
           ' at discard. A limit below zero causes a flatline.',
       }
   }
-  if (v.reason === 'Agenda points' && v.winner) {
+  if (condition === 'points' && v.winner) {
     const w = v[v.winner],
       corp = v.winner === 'corp'
     const actor = corp ? 'The Corp' : 'The Runner'
@@ -129,7 +131,7 @@ function cause(v: View, lesson?: Exercise): Cause {
     }
     return { message: `${actor} reached ${w.points} agenda points. The target was ${w.goal}.` }
   }
-  if (v.reason === 'R&D exhausted') {
+  if (condition === 'exhaustion') {
     const remaining = v.corp.deck
     return {
       message: v.failedDraw
@@ -137,10 +139,10 @@ function cause(v: View, lesson?: Exercise): Cause {
         : 'The Corp had to draw more cards than remained in R&D.',
     }
   }
-  if (v.reason === 'Mission complete' && v.mission)
+  if (condition === 'missionComplete' && v.mission)
     return (lesson && lessonGoal(v, lesson)) ?? { message: completed(v.mission) }
-  if (v.reason?.startsWith('Mission failed · ')) {
-    if (v.reason.endsWith('Six o’clock') && v.mission) {
+  if (condition === 'missionDeadline' || condition === 'missionBreach') {
+    if (condition === 'missionDeadline' && v.mission) {
       const deadline = `The deadline passed at the end of turn ${v.turn}.`
       if (v.mission.id === 'seal')
         return { message: `${deadline} The Corp had ${v.corp.points} of the ${goal.seal} points needed.` }
@@ -149,13 +151,19 @@ function cause(v: View, lesson?: Exercise): Cause {
         message: `${deadline} The Runner breached ${centrals}/3 centrals and had ${v.runner.points} agenda points. All 3 centrals and ${goal.renew} points were required.`,
       }
     }
-    return { message: v.reason.slice('Mission failed · '.length) + '.' }
+    if (condition === 'missionBreach' && v.mission) {
+      const [target] = v.mission.targets
+      const site = v.servers.find(s => s.id === target)
+      const count = v.mission.progress[1]
+      if (site && count) return { message: `The Runner breached ${site.label} ${quantity(count, 'time')}.` }
+    }
+    return { message: (v.reason ?? 'Mission failed') + '.' }
   }
-  if (v.reason === 'Concession')
+  if (condition === 'concession')
     return { message: (v.winner === 'runner' ? 'The Corp' : 'The Runner') + ' conceded.' }
-  if (v.reason === 'Three assassination agendas')
+  if (condition === 'jeitinho')
     return { source: 'jeitinho', message: 'The Runner scored a third assassination agenda.' }
-  if (v.reason === cards.superdeep_borehole.title)
+  if (condition === 'superdeep_borehole')
     return {
       source: 'superdeep_borehole',
       message: 'The Corp took the last bad publicity counter from this asset.',

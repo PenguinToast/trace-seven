@@ -1,3 +1,4 @@
+import { winLabels } from '../../outcomes.ts'
 import { contactIds } from '../../heist/contacts.ts'
 import { landmarks, prepJobs } from '../../heist/model.ts'
 import type { SystemView } from '../../heist/effects.ts'
@@ -75,7 +76,8 @@ const action = shape({
   runTargets: opt(list(token)), iceHosts: opt(list(token)),
   rigHosts: opt(list(shape({ uid: token, cost: count }))),
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
-  clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
+  clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text),
+  pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   breakQuote: opt(shape({
@@ -199,7 +201,7 @@ const view = shape({
   }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
-  failedDraw: opt(count), winner: opt(side), reason: opt(text),
+  failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),

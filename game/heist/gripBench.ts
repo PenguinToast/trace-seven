@@ -103,7 +103,7 @@ for (let i = start; i < start + count; i++) {
         }
         const win = g.winner === 'runner'
         console.log([i, route, heist.runner, heist.corp, job, pin, mode, took, before, after, draws, credits,
-          Number(win), Number(win && !!g.project('runner').heist?.bonus), g.turn, Number(g.reason === 'Flatline')].join(','))
+          Number(win), Number(win && !!g.project('runner').heist?.bonus), g.turn, Number(g.winCondition === 'flatline')].join(','))
       }
     }
   }

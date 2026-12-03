@@ -45,6 +45,7 @@ function play(grip: 3 | 4) {
 test('The Corp lesson trashes an installed resource and flatlines a three-card grip', () => {
   const v = play(3)
   assert.equal(v.winner, 'corp')
+  assert.equal(v.winCondition, 'flatline')
   assert.equal(v.reason, 'Flatline')
   assert.deepEqual(v.flatline, {
     kind: 'damage', source: 'end_of_the_line', type: 'meat', amount: 4, grip: 3, tags: 0,

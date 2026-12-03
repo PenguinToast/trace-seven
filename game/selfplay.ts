@@ -93,9 +93,9 @@ for (const c of levels)
         if (game.winner === 'corp') corp++
         else runner++
         if (practice) {
-          if (game.reason === 'Flatline') flatlines++
-          else if (game.reason === 'R&D exhausted') exhausted++
-          else if (game.reason !== 'Agenda points') throw Error('Unexpected sparring result: ' + game.reason)
+          if (game.winCondition === 'flatline') flatlines++
+          else if (game.winCondition === 'exhaustion') exhausted++
+          else if (game.winCondition !== 'points') throw Error('Unexpected sparring result: ' + game.reason)
           turns += game.turn
         }
         if ((advanced || practice) && n === samples - 1) {

@@ -4,7 +4,7 @@ import { voiceKey } from './voiceKey.ts'
 // Walk both aftermaths and every reachable set of prior choices.
 export const script = new Map<string, Line>()
 function collect(n: number, flags: Flags) {
-  for (const reason of [undefined, 'Flatline']) {
+  for (const reason of [undefined, 'flatline']) {
     const c = getChapter(n, flags, reason)
     const responses = c.choice?.options.map((o) => o.response) ?? []
     const cues = [...c.opening, c.winLine, c.lossLine, ...c.closing, ...responses]

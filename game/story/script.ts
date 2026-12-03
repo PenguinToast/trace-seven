@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import type { Side, MissionId } from '../types.ts'
 
 export type Flags = Record<string, string>
@@ -95,7 +96,7 @@ export function storyContext(flags: Flags, winReason?: string) {
     corpDeck: clinicCrew ? 'mirror' : 'built',
     clinicTests: flags.body === 'clinic',
     eraseTape: flags.tape !== 'commission',
-    flatline: winReason === 'Flatline',
+    flatline: winCondition(winReason) === 'flatline',
   }
 }
 

@@ -73,7 +73,7 @@ export const hardwareCards: Record<string, Definition> = {
         const prompt = (t ? t.card.title + ' · ' : '') + 'Trash Flip Switch to reduce base trace ' +
           g.flags.trace + ' to 0? The Corp can still boost it.'
         const tool = copies.length > 1
-          ? yield* g.pick('runner', prompt, copies, true, p, { verb: 'Trash', declineLabel: 'Keep all' })
+          ? yield* g.pick('runner', prompt, copies, true, p, { purpose: 'trash', verb: 'Trash', declineLabel: 'Keep all' })
           : (yield* g.yes('runner', { prompt, yes: 'Trash Flip Switch', no: 'Keep it' }, p)) ? p : undefined
         if (!tool) return
         yield* g.trash(tool)

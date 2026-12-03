@@ -73,6 +73,7 @@ export type Brief = {
   revision: number
   branch: number
   winner?: Side
+  winCondition?: import('./outcomes.ts').WinCondition
   reason?: string
   heist?: import('./heist/model.ts').Heist
   heistAbandoned?: true

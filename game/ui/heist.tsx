@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { SiteScene } from './art/SiteScene.tsx'
@@ -386,11 +387,11 @@ export function HeistResult({ m }: { m: Brief }) {
   if (!ended(m) && site) {
     const won = m.winner === 'runner'
     const after = nextHeist(h, won ? site.loot : undefined)
-    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} after={after} reason={m.reason} />
+    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} after={after} condition={winCondition(m)} />
   }
   return <>
     <h1 className="milestone">{debrief(m)}</h1>
-    {m.reason === 'Lockdown' && timedFinale(h) && m.score && <p>
+    {winCondition(m) === 'lockdown' && timedFinale(h) && m.score && <p>
       You stole {m.score.runner} of 7 points before the end of turn {finaleTurns}.
     </p>}
     {!ended(m) && <p>{m.winner === 'runner'

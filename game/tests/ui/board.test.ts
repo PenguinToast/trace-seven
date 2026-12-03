@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, cardChoices, clickAbility, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
-import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
+import { board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
+import { cardIntent } from '../../ui/table/cardIntent.ts'
+import { fixture, add, agenda, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
 
 test('A zero-damage operation needs an explicit choice from the card panel', () => {
@@ -69,13 +70,37 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   const selected = v.rig.find(f => f.uid === conduit.uid)!
   assert.deepEqual([...board(v, v.actions, selected).targets], [['rd', run]])
   assert.equal(playDrop(v, v.actions, conduit.uid), undefined)
-  assert.ok(clickAbility(v, run, conduit.card.text))
-  assert.equal(clickAbility(v, activations(fermenter)[0], fermenter.card.text), undefined)
+  const quick = (p: typeof conduit) =>
+    cardIntent(v, v.rig.find(f => f.uid === p.uid)!, activations(p), { quick: true })?.action
+  assert.equal(quick(conduit), run)
+  assert.equal(quick(fermenter), undefined)
   assert.equal(activations(artist).length, 2)
-  for (const a of activations(artist)) assert.equal(clickAbility(v, a, artist.card.text), undefined)
+  assert.equal(quick(artist), undefined)
+  const competing = { ...run, key: 'alternate', secondary: true }
+  const guided = { ...v, actions: [...v.actions, competing] }
+  assert.equal(cardIntent(guided, selected, [run], { quick: true, taught: run })?.action, undefined)
   g.apply('runner', run.key)
   assert.equal(g.run?.server, 'rd')
   assert.equal(g.run?.source, conduit)
+})
+
+test('Let Them Dream routes the chosen central by ID, even if a different option is labelled HQ', () => {
+  const g = fixture()
+  const score = agenda(g, 'let_them_dream')
+  const archived = add(g, 'offworld_office', 'discard')
+  start(g)
+  step(g, 'score', score)
+  const v = g.project('corp')
+  const decline = v.actions.find(a => a.mode === 'decline')!
+  decline.label = 'HQ'
+  const search = v.actions.find(a => a.mode === 'archives')!
+  search.label = 'Search your discard pile'
+  const menu = board(v, v.actions)
+  assert.equal(menu.targets.get('hq')?.mode, 'hq')
+  assert.equal(menu.targets.get('archives'), search)
+  assert.deepEqual(menu.primary, [decline])
+  g.apply('corp', menu.targets.get('archives')!.key)
+  assert.ok(g.project('corp').actions.some(a => a.card === archived.uid))
 })
 
 test('A grip drop uses that copy and its legal destinations, without bypassing lesson choices', () => {

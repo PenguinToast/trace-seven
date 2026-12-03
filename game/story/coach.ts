@@ -1,10 +1,11 @@
+import { central } from '../engine/state.ts'
 import { cards } from '../catalog.ts'
 import type { Server, View } from '../types.ts'
 
 // In a starter remote, a hidden card could be Urtica Cipher.
 // The Runner sees the counters, never the agenda's scoring requirement.
 function ambushDamage(server: Server) {
-  if (!server.id.startsWith('remote')) return 0
+  if (central(server.id)) return 0
   if (server.root.some(f => f.id && cards[f.id].type !== 'upgrade')) return 0
   const hidden = server.root.filter(f => !f.id)
   return hidden.length ? 2 + Math.max(...hidden.map(f => f.counters?.advancement ?? 0)) : 0

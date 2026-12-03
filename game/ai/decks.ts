@@ -1,6 +1,7 @@
 import { canEndRun, classes } from './encounters.ts'
 import { relayGuards, warehouseGuards } from '../heist/plans.ts'
 import { cashEvents, corpTraits, engineCards } from './traits.ts'
+import { esa, padma } from './runner/core.ts'
 import { cards } from '../catalog.ts'
 import type { View } from '../types.ts'
 
@@ -12,14 +13,14 @@ export function runnerStyle(v: View) {
   const owns = (...ids: string[]) => ids.some((id) => !!pool[id])
   const id = v.runner.identity.id || ''
   return {
-    tags: id.startsWith('sebastiao_') || owns('manuel_lattes_de_moura', 'eru_ayase_pessoa'),
+    tags: id === 'sebastiao_souza_pessoa_activist_organizer' || owns('manuel_lattes_de_moura', 'eru_ayase_pessoa'),
     trash: owns('audrey_v2', 'solidarity_badge', 'gourmand', 'demolisher'),
     stealth: owns('afterimage', 'corsair', 'mu_safecracker', 'penrose'),
-    sabotage: id.startsWith('esa_') || owns('chastushka', 'marrow'),
+    sabotage: id === esa || owns('chastushka', 'marrow'),
     events: owns('debbie_downtown_moreira', 'swift', 'sang_kancil', 'aniccam'),
     deepDive: owns('deep_dive', 'chain_reaction'),
     rd:
-      owns('conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id.startsWith('captain_padma_'),
+      owns('conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id === padma,
   }
 }
 // The two anchored cards survive the redraw. Judge what the loose three

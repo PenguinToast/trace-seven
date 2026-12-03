@@ -1,5 +1,6 @@
 /** Only a seat's projected observations and its own hand enter the models.
  * Column order is shared by data collection, fitting and inference. */
+import { remote } from '../shared.ts'
 import { cards } from '../../catalog.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { classes, supports } from '../encounters.ts'
@@ -15,7 +16,7 @@ export function features(v: View): number[] {
   if (v.runner.deckOrder || v.corp.deckOrder) throw Error('A value estimate requires a seat projection')
   const r = v.runner, c = v.corp, hand = v[v.side].hand
   const ice = v.servers.flatMap(s => s.ice), roots = v.servers.flatMap(s => s.root)
-  const sites = v.servers.filter(s => s.id.startsWith('remote'))
+  const sites = v.servers.filter(remote)
   const breakers = v.rig.filter(f => classes[f.id ?? ''])
   const ready = (f: Face) => !!f.id && breakers.some(b => supports(b.id!, f))
   const agendas = roots.filter(f => type(f) === 'agenda')

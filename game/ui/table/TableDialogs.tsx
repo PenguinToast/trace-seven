@@ -198,8 +198,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
   // A host search can ask for a second, different title in the same grid.
-  const hostSearch = picks && picks.items.length <= 10 &&
-    picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
+  const hostSearch = picks && picks.items.every(({ a }) => a.pickPurpose === 'host' && a.pickByTitle)
   const pickerKey = v.pickSteps ? 'steps/' + b.id
     : hostSearch ? [b.id, b.branch, 'host', v.prompt].join('/') : decisionId
   const { focus, signature } = controls.decision

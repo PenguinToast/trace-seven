@@ -87,7 +87,7 @@ export function animateTrash(events: TrashEvent[], before: View, after: View, po
       const batch = events.filter(e => e.side === side)
       for (const e of batch) {
         if (shown.size >= 3) break
-        const box = departureBox(table, e, positions, mat)
+        const box = departureBox(table, before.side, e, positions, mat)
         if (!box) continue
         const slot = box.left + ',' + box.top
         if (shown.has(slot)) continue

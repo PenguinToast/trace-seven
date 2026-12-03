@@ -199,7 +199,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.move(p, 'scored')
           g.report({ kind: 'score', side: 'runner', id: p.id }, 'Runner scores Jeitinho')
           if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
-            g.finish('runner', 'Three assassination agendas')
+            g.finish('runner', 'jeitinho')
         }
       },
       bypass: optionalWhen((g, p) => p.zone === 'discard' && g.runner.clicks > 0 && g.canInstall(p), function* (g, p) {
@@ -223,6 +223,7 @@ export const hardwareCards: Record<string, Definition> = {
         yield* g.breach('rd')
       },
       (g) => !!g.flags['success:rd'],
+      { additionalCost: true },
     ),
     when: { replaceBreach: (g) => at('rd')(g) && !g.run!.flags.noBreach },
     on: {

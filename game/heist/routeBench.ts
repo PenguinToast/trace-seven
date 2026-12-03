@@ -49,14 +49,14 @@ function trial(prefix: string, i: number, level: Heist['security']) {
     const starts = routes.filter(p => p.first === fixed.first)
     const flexible = starts.find(p => starts.some(q => q.second === p.second && q.third !== p.third))
     const first = enter(fixed)
-    const early = first.reason === 'Flatline' ? undefined : first.heist.dossier?.ice
+    const early = first.winCondition === 'flatline' ? undefined : first.heist.dossier?.ice
     // Commit to the middle job before playing it. A later report can change
     // only the final destination, even in a district with several forks.
     const delay = !early && flexible && flexible.value + 400 >= fixed.value
     const selected = delay ? flexible : fixed
     const pool = early ? starts : starts.filter(p => p.second === selected.second)
-    const middle = !early && first.reason !== 'Flatline' ? run(advance(first, selected.second)) : undefined
-    const late = middle?.reason !== 'Flatline' ? middle?.heist.dossier?.ice : undefined
+    const middle = !early && first.winCondition !== 'flatline' ? run(advance(first, selected.second)) : undefined
+    const late = middle?.winCondition !== 'flatline' ? middle?.heist.dossier?.ice : undefined
     const ice = early ?? late
     function choose(report?: IceClass) {
       // A Floodplain route can take the far feed offline even if the
@@ -69,11 +69,11 @@ function trial(prefix: string, i: number, level: Heist['security']) {
   }
   function win(p: Path) {
     const opening = enter(p)
-    if (opening.reason === 'Flatline') return false
+    if (opening.winCondition === 'flatline') return false
     const second = run(advance(opening, p.second))
-    if (second.reason === 'Flatline') return false
+    if (second.winCondition === 'flatline') return false
     const third = run(advance(second, p.third))
-    return third.reason !== 'Flatline' && run(advance(third)).winner === 'runner'
+    return third.winCondition !== 'flatline' && run(advance(third)).winner === 'runner'
   }
   const { early, late, choose, adaptive, unmatched } = navigate(options)
   const via = (p: Path) => [p.first, p.second, p.third].some(s => s.job === districts[map].landmark)

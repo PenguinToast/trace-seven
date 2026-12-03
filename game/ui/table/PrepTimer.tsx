@@ -1,3 +1,4 @@
+import { winCondition } from '../../outcomes.ts'
 import { deadline } from '../../heist/timing.ts'
 import type { View } from '../../types.ts'
 import './prepTimer.css'
@@ -5,14 +6,14 @@ import './prepTimer.css'
 // A round begins with the Corp. Keep the last segment lit until the
 // Runner's turn actually ends, including any last-click breach.
 export function PrepTimer({ view }: { view: View }) {
-  const { turn, active, winner, reason } = view
+  const { turn, active, winner } = view
   const h = view.heist!
   const due = deadline(h)
   if (due === undefined) return null
   const pushed = h.pushDeadline !== undefined
   const segments = pushed ? 2 : due
   const current = pushed ? turn - due + 2 : turn
-  const locked = reason === 'Lockdown'
+  const locked = winCondition(view) === 'lockdown'
   const final = turn === due && !winner
   const playing = active === 'runner' && !winner
   const text = locked ? 'Lockdown' : final && playing ? 'Final turn' : pushed ? 'Push · turn ' + current + '/2' : 'Turn ' + turn + '/' + due

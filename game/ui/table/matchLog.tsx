@@ -3,7 +3,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, mem
 import { cards } from '../../catalog.ts'
 import { rpc } from '../client.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
-import { collectLog, replayLogTail } from '../../logEvents.ts'
+import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
@@ -14,17 +14,16 @@ import './matchLog.css'
 type Entry = { raw: string; event: LogEvent; count: number }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
-const turnLine = /^Turn (\d+) · (corp|runner)$/i
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 function groupsOf(lines: string[], partial = false): Group[] {
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
   for (const raw of lines) {
-    const start = turnLine.exec(raw)
+    const start = parseTurnHeader(raw)
     if (start) {
       if (group.entries.length) groups.push(group)
-      group = { turn: +start[1], side: start[2].toLowerCase() as Side, entries: [] }
+      group = { ...start, entries: [] }
     } else {
       const prev = group.entries.at(-1)
       if (prev?.raw === raw) prev.count++

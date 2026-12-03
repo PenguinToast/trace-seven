@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import type { Brief } from '../protocol.ts'
 import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
@@ -20,14 +21,15 @@ export function missingBreaker(h: Heist, ice = h.dossier?.ice) {
 
 // Keep the debrief anchored in the public result. A surviving upgrade or
 // a gap in the loadout is an observation, never a guessed cause of defeat.
-export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | 'reason' | 'score'>) {
+export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | 'winCondition' | 'reason' | 'score'>) {
   const h = m.heist
-  if (!h?.sites || m.winner !== 'corp' || m.reason === 'Concession') return
+  const condition = winCondition(m)
+  if (!h?.sites || m.winner !== 'corp' || condition === 'concession') return
   if (h.job !== 'hq') {
-    if (m.reason !== 'Flatline') return
+    if (condition !== 'flatline') return
     return { title: 'Flatline', text: 'Damage exceeded the cards in your grip. A flatline ends the heist.' }
   }
-  if (m.reason === 'Lockdown' && timedFinale(h)) {
+  if (condition === 'lockdown' && timedFinale(h)) {
     const short = 7 - (m.score?.runner ?? 0)
     return {
       title: 'Lockdown · ' + short + (short === 1 ? ' point' : ' points') + ' short',
@@ -46,7 +48,7 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
   if (!h.dossier?.plan) return {
     title: 'HQ report missing', text: 'The Corp’s plan was ' + plan.title + '.',
   }
-  if (m.reason === 'Flatline' && reveal.plan === 'damage') return {
+  if (condition === 'flatline' && reveal.plan === 'damage') return {
     title: 'Retaliation', text: 'Six of nine agendas in this deck deal net damage when scored or stolen.',
   }
   const threat = control(h).corp

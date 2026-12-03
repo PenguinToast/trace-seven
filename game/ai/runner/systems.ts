@@ -14,13 +14,13 @@ export function upgradeValue(v: View, source: string) {
   const key = v.heist?.systems?.corp.find(k => systemId(k, 'upgrade') === source)
   if (!key) return
   const race = v.runner.points >= v.runner.goal - 2
-  const remote = v.servers.find(s => s.id === 'remote1')
+  const firstRemote = v.servers.find(s => s.id === 'remote1')
   switch (key) {
     case 'backup': return v.runner.hand.length < 3 || v.heist?.plan === 'damage' ? 8 : 4
     case 'voltage': return 8
     case 'perimeter': return 8
-    case 'express': return remote?.root.length ? 8 : 4
-    case 'salvage': return v.servers.filter(s => s.id.startsWith('remote') && s.root.length).length >= 2 ? 8 : 4
+    case 'express': return firstRemote?.root.length ? 8 : 4
+    case 'salvage': return v.servers.filter(s => remote(s) && s.root.length).length >= 2 ? 8 : 4
     case 'index':
     case 'switchboard':
     case 'slipstream':

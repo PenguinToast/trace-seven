@@ -46,13 +46,13 @@ function early(prefix: string, i: number, all: boolean) {
       if (arm === 'previous') h.edition = 6
       while (h.job !== 'hq') {
         const end = playOnce(strategic ? prepare(h) : h, pilot)
-        if (end.reason === 'Flatline') break
+        if (end.winCondition === 'flatline') break
         h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
       }
       const ready = h.job === 'hq' && (strategic || arm === 'equip') ? equip(h, true, false) : h
       const end = h.job === 'hq' ? playOnce(ready, pilot) : undefined
       console.log([i, attempt, arm, h.runner, h.corp, profile(seed, h.corp).plan, a.job, b.job, h.loot.length,
-        Number(end?.winner === 'runner'), Number(!end), Number(end?.reason === 'Flatline')].join(','))
+        Number(end?.winner === 'runner'), Number(!end), Number(end?.winCondition === 'flatline')].join(','))
     }
   }
 }
@@ -64,7 +64,7 @@ function higher(prefix: string, i: number) {
     let h: Heist = { ...map, job: a.job, first: a.job, security }
     while (h.job !== 'hq') {
       const end = play(prepare(h), seed)
-      if (end.reason === 'Flatline') break
+      if (end.winCondition === 'flatline') break
       h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
     }
     const response = responseFor(h)
@@ -90,12 +90,12 @@ function bait(prefix: string, i: number) {
   const first = sites.find(s => s.job !== 'lab' && s.job !== 'warehouse')!
   const start = { ...map, job: first.job, first: first.job }
   const one = play(prepare(start), seed)
-  if (one.reason === 'Flatline' || !one.heist.dossier?.plan || !one.heist.dossier.ice) return
+  if (one.winCondition === 'flatline' || !one.heist.dossier?.plan || !one.heist.dossier.ice) return
   const watched = responseFor(one.heist)!.target
   const branch = (job: 'lab' | 'warehouse') => {
     const h = nextHeist(one.heist, one.winner === 'runner' ? first.loot : undefined, undefined, job)
     const end = play(prepare(h), seed)
-    if (end.reason === 'Flatline') return [0, 0, 0]
+    if (end.winCondition === 'flatline') return [0, 0, 0]
     const finale = equip(nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined), true, false)
     const triggered = responseFor(finale)!.triggered
     const win = Number(play(finale, seed).winner === 'runner')

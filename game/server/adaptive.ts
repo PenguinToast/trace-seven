@@ -1,4 +1,5 @@
 import type { Client } from 'pg'
+import { standardFinish, type WinCondition } from '../outcomes.ts'
 import { nextSkill, observePlayer, startAdaptive, startOpponentTurn, type Skill } from '../ai/adaptive.ts'
 import { adaptiveLevel, rival } from '../protocol.ts'
 import type { MovePlan, Side, View } from '../types.ts'
@@ -22,7 +23,7 @@ export async function initializeAdaptive(m: Match, db: Client) {
   m.adaptive = startAdaptive(m.initialSkill, side)
 }
 
-export function trackAdaptive(m: Match, before: View, key: string, plan: MovePlan, active: Side, reason?: string) {
+export function trackAdaptive(m: Match, before: View, key: string, plan: MovePlan, active: Side, condition?: WinCondition) {
   if (!m.adaptive) return
   const s = before.side
   if (m.seats[s].owner !== 'AI') {
@@ -31,7 +32,7 @@ export function trackAdaptive(m: Match, before: View, key: string, plan: MovePla
   }
   if (before.active !== active && m.seats[active].owner === 'AI')
     startOpponentTurn(m.adaptive, rival(active))
-  if (!m.branch && !m.chapter && reason && ['Flatline', 'Agenda points', 'R&D exhausted'].includes(reason))
+  if (!m.branch && !m.chapter && standardFinish(condition))
     m.adaptiveFinished = Date.now()
 }
 

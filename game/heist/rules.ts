@@ -2,7 +2,7 @@ import { heistCardIds, prizeId, prizeLane } from './physical.ts'
 import type { MissionSetup, Side } from '../types.ts'
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
-import { centralIds } from '../engine/state.ts'
+import { central, centralIds } from '../engine/state.ts'
 import type { Match } from '../engine/match.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
 import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
@@ -188,7 +188,7 @@ export class HeistRules {
       else {
         const server = g.servers.find(s => s.id === lane)
         if (!server || spec.side !== 'corp' || (spec.type === 'agenda' &&
-            (!lane.startsWith('remote') || server.root.some(c => c.card.type !== 'upgrade'))))
+            (central(lane) || server.root.some(c => c.card.type !== 'upgrade'))))
           throw Error('Invalid system location')
         p.server = lane
         p.rezzed = spec.type === 'upgrade'
@@ -231,7 +231,7 @@ export class HeistRules {
     g.log(score ? 'Corp scores the audit project' : 'Runner steals the audit project')
   }
   checkAudit(g: Game) {
-    if (this.projectStatus === 'scored' && this.pushing) g.finish('corp', 'Project scored')
+    if (this.projectStatus === 'scored' && this.pushing) g.finish('corp', 'projectScored')
   }
   observe(p: Piece) {
     if (p.card.type === 'ice') this.intel.add(p.id)
@@ -255,9 +255,9 @@ export class HeistRules {
     if (this.progress >= raidGoal(this.job)) return []
     if (this.job === 'switchyard') return [...this.missingCentrals(), ...(this.archivesHit ? [] : ['archives'])]
     if (this.job === 'skyhook') return [this.progress === 1 ? 'hq' : 'rd']
-    if (this.job === 'sluice') return this.progress ? ['archives'] : g.servers.map(s => s.id).filter(id => id.startsWith('remote'))
+    if (this.job === 'sluice') return this.progress ? ['archives'] : g.servers.map(s => s.id).filter(id => !central(id))
     if (this.job === 'exchange') return ['hq', 'rd']
-    if (this.job === 'vault') return g.servers.map(s => s.id).filter(id => id.startsWith('remote') && id !== this.firstBreach)
+    if (this.job === 'vault') return g.servers.map(s => s.id).filter(id => !central(id) && id !== this.firstBreach)
     if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
     if (this.job === 'relay') return ['hq', 'rd'].filter(id => id !== this.firstBreach)
     if (this.job === 'evidence') {
@@ -303,13 +303,13 @@ export class HeistRules {
       return
     }
     if (this.job === 'sluice') {
-      if (this.progress === 0 ? server.startsWith('remote') : this.progress === 1 && server === 'archives') this.progress++
+      if (this.progress === 0 ? !central(server) : this.progress === 1 && server === 'archives') this.progress++
       return
     }
     // A steal or trash can remove the remote during access. Credit the
     // actual breach even if the server no longer exists at this checkpoint.
     if (this.job === 'vault') {
-      if (server.startsWith('remote') && server !== this.firstBreach && this.progress < 2) {
+      if (!central(server) && server !== this.firstBreach && this.progress < 2) {
         this.firstBreach = server
         this.progress++
       }
@@ -363,7 +363,7 @@ export class HeistRules {
         this.payload = publish ? 'publish' : 'sell'
         g.log(publish ? 'Audit published' : 'Audit sold')
       }
-      g.finish('runner', this.bonus ? 'Bonus secured' : 'Job complete')
+      g.finish('runner', this.bonus ? 'bonusSecured' : 'jobComplete')
       return
     }
     const evidence = this.job === 'evidence'
@@ -376,7 +376,7 @@ export class HeistRules {
         { value: 'theft', mode: 'theft', label: 'Steal ' + name },
       ])
       this.bonus = !!take
-      g.finish('runner', take ? 'Bonus secured' : 'Job complete')
+      g.finish('runner', take ? 'bonusSecured' : 'jobComplete')
       return
     }
     if (this.evidenceBonus()) this.bonus = true
@@ -388,7 +388,7 @@ export class HeistRules {
       this.payload = publish ? 'publish' : 'sell'
       g.log(publish ? 'Audit published' : 'Audit sold')
     }
-    if (this.bonus) g.finish('runner', 'Bonus secured')
+    if (this.bonus) g.finish('runner', 'bonusSecured')
     if (this.pushing) return
     const due = pushBy({ job: this.job, edition: this.edition }, g.turn)
     const target = theftTarget(this.site?.contract)
@@ -424,7 +424,7 @@ export class HeistRules {
         return
       }
     }
-    g.finish('runner', 'Job complete')
+    g.finish('runner', 'jobComplete')
   }
   rezDiscount(g: Game, target?: Piece) {
     return this.rule === 'subsidy' && target?.card.type === 'ice' && !g.flags.iceRezzed ? 2 : 0
@@ -441,7 +441,7 @@ export class HeistRules {
       g.log('Surveillance · Corp gains 2 credits')
     }
     const due = deadline({ job: this.job, edition: this.edition, pushDeadline: this.pushDeadline })
-    if (due !== undefined && g.turn >= due) g.finish('corp', 'Lockdown')
+    if (due !== undefined && g.turn >= due) g.finish('corp', 'lockdown')
   }
   view(g: Match, privateView: boolean): HeistView {
     const { job, progress, pushing } = this

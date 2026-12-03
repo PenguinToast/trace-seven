@@ -1,5 +1,6 @@
 /** A contact-seeking career. Policy sees only public offers, current
  * collection, and whatever the Runner scouted in actual games. */
+import type { WinCondition } from '../outcomes.ts'
 import { equip, prepare, route } from './campaignBench.ts'
 import { drawOpponent } from './corp.ts'
 import { beacon, chooseLender, contactIds, network, outpost } from './contacts.ts'
@@ -40,18 +41,19 @@ for (let i = start; i < start + count; i++) {
     const jobs = route(h, true, s => (s.job === objective ? 20 : 0) + (c.unlocked.includes(s.loot) ? 0 : 5))
     const [a] = jobs
     let current: Heist = { ...h, job: a.job, first: a.job }
-    let reason = '', win = false
+    let winCondition: WinCondition | undefined
+    let win = false
     while (current.job !== 'hq') {
       const end = play(prepare(current), seed, undefined, 2, undefined, audit)
-      if (end.reason === 'Flatline') { reason = end.reason; break }
+      if (end.winCondition === 'flatline') { winCondition = end.winCondition; break }
       current = nextHeist(end.heist, end.winner === 'runner' ? raid(current)!.loot : undefined, undefined, jobs[current.stage]?.job)
     }
     if (current.job === 'hq') {
       const finale = play(equip(current, true, false), seed)
       win = finale.winner === 'runner'
-      reason = finale.reason ?? ''
+      winCondition = finale.winCondition
     }
-    const result = { heist: current, winner: win ? 'runner' as const : 'corp' as const, reason }
+    const result = { heist: current, winner: win ? 'runner' as const : 'corp' as const, winCondition }
     const next = bank(c, result, souvenirs(c, current)[0])
     if (!validCollection(next) || next.attempts !== attempt) throw Error('Invalid career on ' + seed)
     const countLoans = (v: Collection) => Object.keys(v.favors ?? {}).length

@@ -24,6 +24,7 @@ import {
   used,
 } from '../shared/resources.ts'
 import { runAt, runOn } from '../shared/runs.ts'
+import { click } from '../shared/click.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
@@ -114,10 +115,10 @@ export const resourceCards: Record<string, Definition> = {
     when: { played: (g, p, t) => t?.card.type === 'event' && g.subtype(t, 'run') },
     on: { played: startCredit },
     creditFor: (g, p) => duringRun(g) && ownRun(g, p),
-    abilities: ability(
+    abilities: click(
       'Spend 1 click to run with hosted credits',
       runOn(undefined, { prompt: 'Run a server' }),
-      1,
+      undefined, { dynamic: 'resource-action' },
     ),
   },
   beatriz_friere_gonzalez: {

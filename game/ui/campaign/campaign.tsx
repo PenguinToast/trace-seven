@@ -1,3 +1,4 @@
+import { winCondition } from '../../outcomes.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { getChapter, chapterCount, storyVersion } from '../../story/index.ts'
 import { library as decks } from '../../lists.ts'
@@ -72,7 +73,7 @@ export function Campaign({
   const [review, setReview] = useState('')
   const [restart, setRestart] = useState(false)
   const { attempt, checking, error, retry } = useChapterAttempt(save, games, online)
-  const reason = phase === 'brief' ? attempt?.reason : save.outcomes?.[number]
+  const reason = phase === 'brief' ? winCondition(attempt) : winCondition(save.outcomes?.[number])
   const chapter = useMemo(() => getChapter(number, flags, reason), [number, flags, reason])
   const { choice, side } = chapter
   const intro = introduction(side)

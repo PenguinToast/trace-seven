@@ -1,3 +1,4 @@
+import { standardFinish, winCondition } from '../outcomes.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Chapter } from './script.ts'
@@ -89,7 +90,7 @@ export function pendingLesson(games: Brief[], key: LessonKey) {
 // to play through to a normal ending counts even if your opponent wins.
 export function completedLesson(b: Brief) {
   return !!b.winner && (b.winner === b.side || (exercise(b)?.setup === 'starter' &&
-    (b.reason === 'Agenda points' || b.reason === 'Flatline' || b.reason === 'R&D exhausted')))
+    standardFinish(winCondition(b))))
 }
 
 export function courseProgress(games: Brief[]) {

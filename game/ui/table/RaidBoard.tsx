@@ -1,3 +1,4 @@
+import { type WinCondition } from '../../outcomes.ts'
 import { Fragment } from 'react'
 import type { View } from '../../types.ts'
 import { jobNames, leadsFor, raid, raidCount, type Heist, type Site } from '../../heist/model.ts'
@@ -73,7 +74,7 @@ function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<Heist
   </>
 }
 
-export function RaidResult({ site, heist, after, reason }: { site: Site; heist: Heist; after: Heist; reason?: string }) {
+export function RaidResult({ site, heist, after, condition }: { site: Site; heist: Heist; after: Heist; condition?: WinCondition }) {
   const { payload } = heist
   const { result, loot, system } = site
   const { name, boon, threat } = systems[system]
@@ -81,8 +82,8 @@ export function RaidResult({ site, heist, after, reason }: { site: Site; heist: 
   return <>
     <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'lost' ? 'Job lost' : 'Job complete'}</h1>
     <div className="raidReceipt" data-result={result}>
-      {result === 'lost' && heist.job === 'relay' && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn {deadline(heist)} ends.</span>}
-      {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points.</span>}
+      {result === 'lost' && heist.job === 'relay' && condition === 'lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn {deadline(heist)} ends.</span>}
+      {result === 'lost' && raceRaid(heist) && condition === 'points' && <span>The Corp reached {raidCorpGoal} points.</span>}
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? (site.audit ? payloadText(payload) : boon) : result === 'off'

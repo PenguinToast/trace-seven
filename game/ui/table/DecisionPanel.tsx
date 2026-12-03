@@ -7,7 +7,7 @@ import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
-import { ambushAsset, board, isCardPick, panelActions } from './board.ts'
+import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -100,9 +100,6 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
     : undefined
-  const targetSite = (a: Action) =>
-    a.server ||
-    (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const reading = guide?.back ? undefined : instruction?.reading

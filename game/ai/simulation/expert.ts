@@ -1,4 +1,5 @@
 /** Offline match pilot. Each seat owns one controller for one game. */
+import { remote } from '../shared.ts'
 import type { Action, Side, View } from '../../types.ts'
 import { choose } from '../../ai.ts'
 import type { Context } from '../context.ts'
@@ -142,7 +143,7 @@ function estimateRemotes(x: Context, prev?: History) {
   const cache = new Map<string, number>()
   const base = x.agendaProbability
   return (s: View['servers'][number]) => {
-    if (!s.id.startsWith('remote')) return base(s)
+    if (!remote(s)) return base(s)
     if (!cache.has(s.id)) cache.set(s.id, remoteProbability(x.v, s, prev))
     return cache.get(s.id)!
   }

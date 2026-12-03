@@ -101,7 +101,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
       spendOutside: function* (g, p) {
-        if (yield* g.yes(C, 'Do 4 meat damage?', p)) {
+        if (yield* g.yes(C, { prompt: 'Do 4 meat damage?', repeatDuringBreak: 'spendOutside' }, p)) {
           used(g, p)
           yield* g.damage(4, 'meat', p)
         }

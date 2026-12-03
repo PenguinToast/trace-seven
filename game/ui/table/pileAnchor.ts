@@ -33,9 +33,9 @@ export function smallCard(box: DOMRect) {
   return new DOMRect(midX(box) - h * 5 / 14, midY(box) - h / 2, h * 5 / 7, h)
 }
 
-export function departureBox(table: Element, e: Source, positions: Map<string, DOMRect>, mat: DOMRect) {
+export function departureBox(table: Element, viewer: Side, e: Source, positions: Map<string, DOMRect>, mat: DOMRect) {
   // Only the hand's owner knows the card's former slot.
-  const ownSlot = e.zone !== 'hand' || table.classList.contains(e.side)
+  const ownSlot = e.zone !== 'hand' || viewer === e.side
   const old = ownSlot && e.uid && positions.get(e.uid)
   if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
     return old

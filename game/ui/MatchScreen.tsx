@@ -1,3 +1,4 @@
+import { winCondition } from '../outcomes.ts'
 import { useMemo, useState } from 'react'
 import { movePrefix, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
@@ -78,8 +79,8 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
 
   const chapter = useMemo(() => {
     if (b.runId === 'lessons' || !b.chapter || retiredChapter(b)) return
-    return { ...getChapter(b.chapter, b.storyFlags, view.reason), fullGame: b.fullGame }
-  }, [b.runId, b.chapter, b.campaign, b.fullGame, view.reason])
+    return { ...getChapter(b.chapter, b.storyFlags, winCondition(view)), fullGame: b.fullGame }
+  }, [b.runId, b.chapter, b.campaign, b.fullGame, view.winCondition, view.reason])
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
@@ -100,7 +101,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     if (toLessons) nav.open('learn')
   }
   function continueStory() {
-    if (b.winner === b.side) update(finishChapter(save, view.reason))
+    if (b.winner === b.side) update(finishChapter(save, winCondition(view)))
     nav.go('camp')
   }
   if (fromHistory === 'replay' && !review.active && review.loading) {

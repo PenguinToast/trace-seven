@@ -1,6 +1,7 @@
+import { winCondition } from '../../outcomes.ts'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
-import { mediaUrl } from '../../mediaUrl.ts'
+import { sitePainting } from '../art/sources.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { ended, jobNames, raid, type Collection } from '../../heist/model.ts'
@@ -29,7 +30,7 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
   const url = chapter ? chapterArt(chapter)
-    : mediaUrl('/heist-art/site-' + (site?.job ?? 'headquarters') + '.webp')
+    : sitePainting(site?.job ?? 'headquarters')
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
   const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
   return <div className="resultScene">
@@ -61,6 +62,8 @@ export function MatchResult({
 }) {
   const { brief: b } = snap
   const win = b.winner === b.side
+  const condition = winCondition(snap.view) ?? winCondition(b)
+  const heistEnding = b.heist && (condition === 'jobComplete' || condition === 'bonusSecured' || condition === 'lockdown')
   const raidResult = !!b.heist?.sites && !ended(b)
   const lesson = exercise(b)
   const complete = lesson && completedLesson(b)
@@ -102,11 +105,11 @@ export function MatchResult({
         {boundary && <small className="resultContext">{boundaryHeading(b, chapter)}</small>}
         <small>
           {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
-          {b.heistAbandoned && b.reason === 'Concession' ? b.title :
+          {b.heistAbandoned && condition === 'concession' ? b.title :
             <>{b.winner} wins{!lesson && !raidResult && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}</>}
         </small>
         {b.heist ? <HeistResult m={b} /> : win && chapter && b.mission && b.runId !== 'lessons' ? (
-          <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
+          <h1 className="milestone">{milestone(b.mission, condition)}</h1>
         ) : (
           <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
         )}
@@ -114,7 +117,7 @@ export function MatchResult({
         {snap.botTier !== undefined && <p className="resultOpponent">
           Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
-        {!b.heistAbandoned && (!b.heist || !['Job complete', 'Bonus secured', 'Lockdown'].includes(b.reason ?? '')) &&
+        {!b.heistAbandoned && !heistEnding &&
           <Ending view={snap.view} lesson={lesson} />}
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}

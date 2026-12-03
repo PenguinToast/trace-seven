@@ -46,7 +46,7 @@ export const extra = (max: number): Effect =>
     const choice = yield* g.choose(
       'runner',
       'Spend power counters for extra accesses?',
-      Array.from({ length: n + 1 }, (_, i) => ({ value: i, label: i ? 'Spend ' + i : 'None' })),
+      Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, label: i ? 'Spend ' + i : 'None' })),
       p,
     )
     p.counters.power -= choice
@@ -56,22 +56,7 @@ export const extra = (max: number): Effect =>
 
 export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
 
-export const click =
-  (label: string, fx: Effect, ok = (g: Game, p: Piece) => true): NonNullable<Definition['abilities']> =>
-  (g, p, s, phase) =>
-    s === 'runner' && phase === 'action' && g.runner.clicks > 0 && ok(g, p)
-      ? [
-          {
-            kind: 'ability',
-            label,
-            ...(fx.runTargets && { runTargets: fx.runTargets(g, 1) }),
-            exec: function* () {
-              g.runner.clicks--
-              yield* fx(g, p)
-            },
-          },
-        ]
-      : []
+export { click } from './click.ts'
 
 export const paid =
   (label: string | ((g: Game, p: Piece) => string), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>

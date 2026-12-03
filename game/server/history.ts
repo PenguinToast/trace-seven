@@ -5,7 +5,7 @@ import { cards } from '../catalog.ts'
 import { decisionLabel } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
-import { newEvents } from '../logEvents.ts'
+import { newEvents, parseTurnHeader } from '../logEvents.ts'
 import { maxReplayBytes, replayFormatVersion, sides, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { canRewindFree, matchBacks, scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
@@ -147,7 +147,7 @@ export function matchHistory(db: Client) {
           const added = newEvents(cached.last, current)
           for (const entry of added) cached.entries.push(entry)
           // Don't attribute the next turn's mandatory draw to the preceding decision.
-          if (added.length && !/^Turn \d+ · /i.test(added[0])) cached.firstEvent.set(rev, added[0])
+          if (added.length && !parseTurnHeader(added[0])) cached.firstEvent.set(rev, added[0])
           cached.last = current
           cached.head = rev
         }

@@ -18,24 +18,6 @@ export function corpShortcut(plays: readonly Action[]) {
   if (a.kind === 'advance' || a.kind === 'score' || (a.kind === 'rez' && !ambushAsset(a.id))) return a
 }
 
-// One printed click ability, one legal action for this copy. Check the
-// complete decision, even when a lesson shows only its scripted option.
-// Other costs, paid windows and cards with more than one mode keep their menu.
-export function clickAbility(v: View, a: Action, rules: string): string | undefined {
-  if (
-    v.phase !== 'action' ||
-    a.kind !== 'ability' ||
-    !a.card ||
-    a.secondary ||
-    v.actions.some((other) => other !== a && other.card === a.card)
-  )
-    return
-  const lines = rules.split('\n').filter((line) => line.includes(':'))
-  if (lines.length !== 1 || !/(^|→\s*)\[click\]:/.test(lines[0]) || /suffer .*damage/i.test(lines[0])) return
-
-  return abilityLabel(a)
-}
-
 export function abilityLabel(a: Action) {
   // Fit the verb and target or amount on a small card. The hover and
   // accessible labels retain the full action and its click cost.
@@ -69,6 +51,14 @@ const cardMoves = new Set([
 
 export const runDestination = (a: Action) => a.kind === 'run' || a.pickPurpose === 'run' || !!a.runTargets?.length
 
+// Installs specify their server directly. A choice exposes its destination
+// as a mode only for these purposes. Other modes can also be named “HQ”.
+export function targetSite(a: Action) {
+  if (a.server) return a.server
+  if (a.kind !== 'choice' || typeof a.mode !== 'string' || a.mode === 'decline') return
+  if (a.pickPurpose === 'run' || a.pickPurpose === 'targetServer' || a.pickPurpose === 'moveUpgrade') return a.mode
+}
+
 // On a small board the destination can scroll under the finger that
 // just selected a card. Accept that second tap only while placing it.
 export function installFollowup(detail: number, target: Action | undefined, chosen: Face | undefined) {
@@ -79,14 +69,13 @@ function serverTargets(v: View, actions: Action[], chosen?: Face, guided = false
   // Check the *whole* legal menu for ambiguity, even during a guided match.
   const targets = new Map<string, Action>()
   if (!actions.length) return targets
-  for (const s of [...v.servers, { id: 'new', label: 'New remote' }]) {
+  for (const s of [...v.servers, { id: 'new' }]) {
     const matches = v.actions.filter((a) =>
       chosen
         ? a.card === chosen.uid && ((a.kind === 'play' && a.server === s.id) ||
           (a.runTargets?.includes(s.id) && (!guided || a.runTargets.length === 1)))
         : (a.kind === 'run' && a.server === s.id && s.id !== 'new') ||
-          (v.phase === 'choice' && a.kind === 'choice' && !a.card &&
-            (a.pickPurpose === 'run' && a.mode !== undefined ? a.mode === s.id : a.label === s.label)),
+          (v.phase === 'choice' && a.kind === 'choice' && !a.card && targetSite(a) === s.id),
     )
     if (matches.length !== 1 || !actions.includes(matches[0])) continue
     targets.set(s.id, matches[0])
@@ -249,7 +238,7 @@ export function cardChoices(v: View, actions: Action[]) {
     }
     items.push(item)
   }
-  if (items.every(item => item.a.pickPurpose === 'access') && items.some(item => item.zone === 'Archives')) {
+  if (items.every(item => item.a.pickPurpose === 'access') && items.some(item => v.corp.discard.includes(item.face))) {
     // Sort only the Runner's visible choices. Never rank a hidden root
     // card by its identity. Printed agendas and root cards come first.
     const rank = ({ a, onBoard }: typeof items[number]) =>

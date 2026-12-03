@@ -1,9 +1,9 @@
 import type { Action, BreakQuote, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
-import { abilityLabel, clickAbility, corpShortcut, isCardPick } from './board.ts'
-import { pickVerb } from './choiceLabels.ts'
+import { abilityLabel, corpShortcut, isCardPick } from './board.ts'
+import { isTrashPick, pickVerb } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
-import { breakPrice, cardActionLabel, fullBreakLabel, priceLabel, resourceTrashLabel, spec } from './presentation.ts'
+import { breakPrice, cardActionLabel, fullBreakLabel, priceLabel, resourceTrashLabel } from './presentation.ts'
 
 type Context = {
   quick: boolean
@@ -85,7 +85,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
       : pickVerb(v, only) ?? 'Select')
     const dialog = install?.dialog || !!only.replaces?.length
     const note = install?.hint ?? text((dialog ? 'Review replacement' : badge) + ' · ' + (v.prompt || only.label))
-    return { action: only, badge, dialog, note, trash: badge === 'Trash' }
+    return { action: only, badge, dialog, note, trash: isTrashPick(v, only) }
   }
 
   function shortcut(a: Action, badge: string, note: string, options: Partial<Intent> = {}): Intent {
@@ -138,8 +138,11 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   if (only?.kind === 'ability') {
     // Scored abilities without counters can forfeit or return the agenda.
     if (scored && f.counters?.agenda) return shortcut(only, abilityLabel(only), only.label + ' · Spend 1 agenda counter')
-    const activation = !scored && clickAbility(v, only, spec(f)?.text ?? '')
-    if (activation) return shortcut(only, activation, only.label.replace(/^Spend 1 click to /, '') + ' · 1 click', { clicks: 1 })
+    // A lesson can hide competing abilities. Check this copy's complete
+    // menu, including secondary actions, before spending a click.
+    if (!scored && only.singleClick && v.phase === 'action' && only.card === f.uid && !only.secondary &&
+        !v.actions.some(a => a !== only && a.card === only.card))
+      return shortcut(only, abilityLabel(only), only.label.replace(/^Spend 1 click to /, '') + ' · 1 click', { clicks: 1 })
   }
   return menuIntent(plays, scored)
 }

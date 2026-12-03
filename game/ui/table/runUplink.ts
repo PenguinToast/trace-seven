@@ -1,4 +1,4 @@
-import type { RunStart } from '../../types.ts'
+import type { RunStart, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { runLight, runnerBox, serverFrame } from './runLight.ts'
@@ -28,7 +28,7 @@ function origin(table: Element, start: RunStart) {
 
 // The marker is already at the real position. Only the light travels.
 // Wait for the table to reveal the right server before measuring endpoints.
-export function animateRunStart(start: RunStart) {
+export function animateRunStart(start: RunStart, viewer: Side) {
   const site = document.querySelector<HTMLElement>('.site[data-site="' + CSS.escape(start.server) + '"]')
   if (!site) return
   return afterBoardScroll(site, () => {
@@ -45,7 +45,7 @@ export function animateRunStart(start: RunStart) {
 
     if (from) {
       const sx = midX(from), sy = midY(from)
-      const bend = table.classList.contains('corp') ? -8 : 8
+      const bend = viewer === 'corp' ? -8 : 8
       const dy = (y - sy) / 3
       const curve = `M${sx} ${sy} C${sx} ${sy + dy + bend},${x} ${y - dy + bend},${x} ${y}`
       ring(sx, sy, launch, 178)

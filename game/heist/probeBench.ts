@@ -32,7 +32,7 @@ function trial(first: Heist, seed: string, mode: string) {
     if (g.flags['system:probe']) triggered.add(g.turn)
   }
   console.log([seed, ready.runner, ready.dossier!.plan, h.security, mode, +(g.winner === 'runner'),
-    +(g.reason === 'Flatline'), g.turn, triggered.size, jacks, probes].join(','))
+    +(g.winCondition === 'flatline'), g.turn, triggered.size, jacks, probes].join(','))
 }
 
 const [prefix, n, skip] = process.argv.slice(2)

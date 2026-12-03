@@ -1,3 +1,4 @@
+import { winCondition } from '../../outcomes.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g } from '../../story/setup.ts'
@@ -21,7 +22,7 @@ const milestones: Record<MissionId, string> = {
 }
 
 export function milestone(mission: MissionId, reason?: string) {
-  if (reason === 'Flatline') {
+  if (winCondition(reason) === 'flatline') {
     if (mission === 'fraud') return 'Tape saved · Iara’s signal lost'
     if (mission === 'ballots') return 'Iara takes over · Luz is unconscious'
   }

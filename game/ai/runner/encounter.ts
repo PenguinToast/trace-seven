@@ -2,7 +2,7 @@ import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
-import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
+import { counters, has, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
   return a.breakCount !== undefined || (a.dynamic === 'pump' && strength(breaker) < strength(ice))
@@ -21,7 +21,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     const buffer = hand + runShield(x) + successDraw(x)
     if (s && (buffer < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal'))
       return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
-    if (hard && v.heist?.job === 'hq' && v.heist.systems?.probe?.live && s && !s.id.startsWith('remote') &&
+    if (hard && v.heist?.job === 'hq' && v.heist.systems?.probe?.live && s && !remote(s) &&
         !x.m.runCard && r.credits < 4 && r.clicks && r.points < 5)
       return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')
   }

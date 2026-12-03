@@ -154,6 +154,8 @@ export type Action = {
   breakCount?: number
   abilityMode?: string
   clickCost?: number
+  // A single, simple click ability eligible for direct activation on its card.
+  singleClick?: true
   cardPick?: boolean
   // Interchangeable copies can share a tile. Each still has its own move key.
   pickByTitle?: boolean
@@ -427,6 +429,7 @@ export type View = {
   agendaWin?: { source: string; from?: string; previous: number }
   failedDraw?: number
   winner?: Side
+  winCondition?: import('./outcomes.ts').WinCondition
   reason?: string
   flatline?:
     | { kind: 'damage'; source?: string; amount: number; type: DamageType; grip: number; tags: number }

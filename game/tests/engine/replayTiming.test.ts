@@ -156,7 +156,10 @@ test('A saved decline skips repeated Shackleton responses even if the new prompt
   ]
   const restored = deal()
   let asks = 0
-  restored.yes = (side, msg, focus) => Match.prototype.yes.call(restored, side, msg + ' ' + ++asks, focus)
+  restored.yes = (side, msg, focus) => {
+    const prompt = typeof msg === 'string' ? msg : msg.prompt
+    return Match.prototype.yes.call(restored, side, prompt + ' ' + ++asks, focus)
+  }
   for (const { side, input } of past) restored.resume(side, input)
   assert.ok(asks > 1)
   assert.ok(restored.run?.subs.every((s) => s.broken))

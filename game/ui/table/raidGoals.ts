@@ -2,7 +2,7 @@ import { theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { deadline, raidGoal } from '../../heist/timing.ts'
 import { warehouseGuards } from '../../heist/plans.ts'
-import { centralIds } from '../../engine/state.ts'
+import { central, centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
 
 // Evidence counts visits at this site, even before the choice to push.
@@ -59,7 +59,7 @@ export function liveGoal(view: View, jeitinho: boolean) {
   if (job === 'sluice') return progress ? 'Breach Archives' : 'Breach a remote'
   if (job === 'vault') {
     if (!progress) return 'Breach 2 different remotes'
-    const hit = view.servers.find(s => s.id.startsWith('remote') && !targets.includes(s.id))
+    const hit = view.servers.find(s => !central(s.id) && !targets.includes(s.id))
     return hit ? hit.label + ' ✓ · One more remote' : 'Breach another remote'
   }
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'

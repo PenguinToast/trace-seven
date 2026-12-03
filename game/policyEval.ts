@@ -109,10 +109,10 @@ for (const level of levels)
           continue
         }
         wins += +(m.winner === 'corp')
-        if (m.reason === 'Flatline') flatlines++
+        if (m.winCondition === 'flatline') flatlines++
         if (m[m.winner === 'corp' ? 'runner' : 'corp'].points >= 5) loserAtFive++
         outcomes?.push(
-          m.reason === 'Flatline' ? 'F' : m.reason === 'R&D exhausted' ? 'E' : m.winner === 'corp' ? 'C' : 'R',
+          m.winCondition === 'flatline' ? 'F' : m.winCondition === 'exhaustion' ? 'E' : m.winner === 'corp' ? 'C' : 'R',
         )
         steps += decisions
       }

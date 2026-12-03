@@ -195,7 +195,7 @@ export const assetCards: Record<string, Definition> = {
     }),
     ...atStart(function* (g, p) {
       yield* g.badPublicity(1)
-      if (plus(p, 'badPub', -1) === 0) g.finish(C, p.card.title)
+      if (plus(p, 'badPub', -1) === 0) g.finish(C, 'superdeep_borehole')
     }),
   },
 }

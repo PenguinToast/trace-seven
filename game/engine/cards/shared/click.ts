@@ -1,0 +1,30 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+
+type Condition = (g: Game, p: Piece) => boolean
+
+// Only a sole click cost can be paid directly from the board. An ability
+// with an extra cost or another mode still spends a click in the same way.
+export function click(
+  label: string, effect: Effect, allowed?: Condition,
+  { markUsed, additionalCost, dynamic }: {
+    markUsed?: boolean
+    additionalCost?: boolean
+    dynamic?: 'resource-action'
+  } = {},
+): NonNullable<Definition['abilities']> {
+  return (g, p, side, phase) => {
+    if (phase !== 'action' || side !== p.owner || g[side].clicks <= 0 || (allowed && !allowed(g, p))) return []
+    return [{
+      kind: 'ability',
+      label,
+      ...(!additionalCost && { singleClick: true as const }),
+      ...(dynamic && { dynamic }),
+      ...(effect.runTargets && { runTargets: effect.runTargets(g, 1) }),
+      exec: function* () {
+        g[side].clicks--
+        if (markUsed) p.marks.used = g.serial
+        yield* effect(g, p)
+      },
+    }]
+  }
+}

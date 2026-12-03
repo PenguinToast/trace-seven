@@ -1,4 +1,11 @@
-import type { BoardEvent, View } from './types.ts'
+import type { BoardEvent, Side, View } from './types.ts'
+
+// The public log and exported replays store turn dividers as plain lines.
+export const turnHeader = (turn: number, side: Side) => `Turn ${turn} · ${side}`
+export function parseTurnHeader(line: string) {
+  const header = /^Turn (\d+) · (corp|runner)$/i.exec(line)
+  if (header) return { turn: Number(header[1]), side: header[2].toLowerCase() as Side }
+}
 
 type Window = Pick<View, 'log' | 'logCount'>
 
