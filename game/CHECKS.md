@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Slipstream discards · December 3, 2026
+
+Played 20 end-of-turn positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568, 568×320 and 844×390. All 480 checks passed. Covered one to ten discards, duplicate titles, reversed pick order, a six-card hand limit, scrolled selections, custom sleeves and the next Corp draw. Checked that the other seat sees no private faces or slots and that Recall does not repeat the discard.
+
+Checked pointer selection, interruption, reduced motion, completion, forward playback, rewinding, seeking and older recordings. Replayed Magdalene Keino’s install prompt between the discard and its summary from both perspectives. All 1,334 engine, UI, ruling, Heist and spectator projection tests and nine database initialization and release history tests passed. TypeScript, 473 campaign clips and the production build passed. All 21 local saves were unchanged.
+
 ## Fold opening hands · December 3, 2026
 
 Played 22 pairs of engine positions from both seats in Chromium and WebKit at 1300×800, 768×1024, 390×844, 320×568 and 568×320. All 440 checks passed. Covered ordinary mulligans, the Heist lead and pin, a returned title drawn again, both players redrawing together, the Corp’s separate mandatory draw and custom sleeves. Opponents saw only backs. Checked the first frame after the decision panel closed and the new hand spread on short landscape screens.

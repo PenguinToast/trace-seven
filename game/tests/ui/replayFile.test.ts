@@ -24,6 +24,36 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Magdalene’s discard resolves in pick order before the install, once per replay perspective', async () => {
+  const g = fixture()
+  identity(g, 'magdalene_keino_chemutai_cryptarchitect')
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  step(g, 'select')
+  const a = add(g, 'cezve'), b = add(g, 'cezve')
+  const chosen = [a.uid, b.uid]
+  for (let i = 0; i < 4; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  const before = g.frame()
+  step(g, 'select', a)
+  step(g, 'select', b)
+  const offered = g.frame()
+  step(g, 'select', b)
+  const installed = g.frame()
+  for (const seat of ['runner', 'corp'] as const) {
+    const { tape } = await importReplay(json({ ...recording(seat), decisions: ['Hand', 'Discard two', 'Install Cezve'],
+      views: [before[seat], offered[seat], installed[seat]] }))
+    const [from, choice, after] = tape.views
+    const first = zoneMoves(boardEvents(from, choice), from, choice)
+    assert.deepEqual(first.discards.map(m => m.uid), seat === 'runner' ? chosen : [undefined, undefined])
+    assert.deepEqual(first.transfers, [])
+    const resolved = boardEvents(choice, after)
+    assert.ok(resolved.some(e => e.kind === 'discard' && e.count === 2))
+    assert.deepEqual(zoneMoves(resolved, choice, after).discards, [])
+  }
+})
+
 test('Sabotage records the actual split once and keeps the trashed cards private even after replay export', async () => {
   const g = fixture(true)
   g.corp.hand.length = g.corp.deck.length = 0

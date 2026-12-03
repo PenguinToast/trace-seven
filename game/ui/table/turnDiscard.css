@@ -146,17 +146,19 @@
   .discardSpread { gap: 6px; }
 }
 @media (max-width: 380px) {
-  .discardBar small { letter-spacing: 0; }
-  .discardSlot { width: min(76px, 25% - 6px); }
+  .discardBar small { font: 13px cond; text-transform: none; letter-spacing: 0; }
+  .table .arena .discardSlot { width: min(76px, 25% - 6px); }
 }
-@media (max-height: 365px) and (orientation: landscape) {
-  .discardHand:has(.discardAdvice) {
+/* Keep the names and confirmation together on a short mat. Scroll a
+   single row rather than hiding the next row under the action panel. */
+@media (max-height: 465px) and (orientation: landscape) {
+  .table .discardHand {
     .discardBar { padding: 5px; }
     .discardBar small { font: 13px cond; text-transform: none; letter-spacing: 0; }
     .discardBar button { min-height: 34px; }
     .discardAdvice { padding-bottom: 3px; }
-    .discardSpread { flex-wrap: nowrap; justify-content: safe center; }
-    .discardSlot { flex: none; }
-    .markDiscard { max-height: 79px; }
+    .discardSpread { gap: 6px; flex-wrap: nowrap; justify-content: safe center; }
+    .discardSlot { flex: none; width: clamp(66px, 25dvh - 18px, 85px); }
+    .markDiscard { max-height: clamp(75px, 45dvh - 69px, 120px); }
   }
 }

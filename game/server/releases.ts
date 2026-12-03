@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'fold-opening-hand'
+const notesId = 'slipstream-discards'
 const notes: ReleaseNotes = {
-  title: 'A new opening hand',
+  title: 'Discarding down to hand size',
   changes: [
-    'When you take a mulligan, watch your cards fold back into the deck before your new hand spreads out.',
-    'In Heist, your lead and pinned card stay in place while the other three return to the stack.',
+    'Watch your discards peel away in order as the cards you keep slide back together. The Heap or Archives shows how many arrived.',
+    'On short landscape screens, swipe through one row of cards while the confirm button stays in reach.',
   ],
 }
 
