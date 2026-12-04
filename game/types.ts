@@ -93,7 +93,14 @@ export type Server = { marked?: boolean; id: string; label: string; ice: Face[];
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
 // Only one plan may accompany a move. IDs refer to physical cards.
-export type MovePlan = { orderKeys?: string[]; pickKeys?: string[]; trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
+export type MovePlan = {
+  orderKeys?: string[]
+  pickKeys?: string[]
+  trashInstalled?: string[]
+  breakPlan?: BreakPlan
+  discards?: string[]
+  passOnApproach?: true
+}
 
 export type BreakQuote = {
   ice: string
@@ -128,6 +135,8 @@ export type Action = {
   playWarning?: string
   emptyPurge?: boolean
   breakQuote?: BreakQuote
+  // Also offer to pass the immediately following paid window on this approach.
+  passOnApproach?: boolean
   subIndex?: number
   subEffect?: SubEffect
   // Remaining selections, on a discard choice or a safe end-turn shortcut.

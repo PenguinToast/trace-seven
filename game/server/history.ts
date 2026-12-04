@@ -42,8 +42,9 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys }: MovePlan = {}) {
+export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}) {
   const a = v.actions.find((a) => a.key === key)
+  if (a && passOnApproach) return decisionLabel(v, a) + ' · Pass if unchanged'
   if (key === 'respond' || key.startsWith('respond/')) return 'Request priority'
   if (key === 'cancel-order') return 'Stop planned order'
   if (orderKeys) return 'Resolve in order · ' + orderKeys.map(k => v.actions.find(o => o.key === k)!.label).join(' → ')
@@ -206,7 +207,8 @@ export function matchHistory(db: Client) {
       }
       const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
-      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards || action?.subIndex !== undefined))
+      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
+          input?.passOnApproach || action?.subIndex !== undefined))
         return side + ' · ' + label
       const caption = action ? decisionLabel(previous, action) : original === 'concede' ? 'Concede' : label
       return caption ? side + ' · ' + caption : side + ' decision'

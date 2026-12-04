@@ -88,8 +88,7 @@ test('A charged public source gives away neither its private target nor its abse
 
 test('A protected remote offers early rezzes together and does not ask for the same rez twice', () => {
   for (const id of ['mitra_aman', 'manegarm_skunkworks', 'zato_city_grid', 'offworld_office']) {
-    const g = fixture()
-    g.goal = 7 // Full pool. The six-point starter decks cannot contain Mitra or ZATO.
+    const g = fixture('jinteki_restoring_humanity')
     const root = put(g, id, 'new')
     rez(g, 'palisade', root.server)
     assert.deepEqual(windows(g.makeRun(root.server!), 'corp'), ['initiation'], id)
@@ -98,7 +97,7 @@ test('A protected remote offers early rezzes together and does not ask for the s
 
 test('Early Rime can price out a break. Any facedown ice gives cover at the same strength threshold', () => {
   for (const id of ['rime', 'palisade']) {
-    const g = fixture()
+    const g = fixture('jinteki_restoring_humanity')
     const inner = put(g, id, 'new')
     const outer = rez(g, 'palisade', inner.server)
     put(g, 'cleaver')

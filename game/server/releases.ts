@@ -5,16 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'respond-between-clicks-and-daily-three'
+const notesId = 'smart-approach-and-rez'
 const notes: ReleaseNotes = {
-  title: 'Respond between clicks and Daily three',
+  title: 'Fewer passes during runs',
   changes: [
-    'In multiplayer, use a highlighted ability or rez while your opponent considers their next click. Choose Respond to ask for priority, even if you just want to bluff.',
-    'Smart gives you a chance to react to new threats, prepare for extra accesses and defend a server before a run redirects. Use Pause next to bluff a rez without Undo giving it away.',
-    'Pass on Stoneship Chart Room or No Free Lunch after discarding and Smart remembers it into the Corp turn. A new threat can give you another chance to act.',
-    'Choose which effect goes first when it can change your payout. Smart skips more routine Archives and turn-start choices.',
-    'Try three puzzles each day or search all 44. Reveal a solution step by step, watch it play out, then return to your own attempt.',
-    'On desktop, drag the divider between Chat and the match log. The game remembers your layout.',
+    'Choose Approach & pass to pass once at the next ice or server. If the Corp rezzes ice, Arissana still gets a chance to install before the encounter.',
+    'Choose Rez & pass to rez ice and pass once. Use the regular Rez button to keep your next decision.',
+    'Smart remembers more passes across turn changes and stops repeating unchanged choices like Project Yagi-Uda and Prognostic Q-Loop.',
+    'If Measured Response could flatline you, Smart gives you a chance to use enough copies of No Free Lunch to pay 8₡.',
   ],
 }
 

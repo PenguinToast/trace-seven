@@ -37,17 +37,16 @@ In a room, **Respond** asks for the still-open paid window before an action. Bot
 
 See the [engine tests](tests/engine/paidResponses.test.ts) and [room tests](tests/server/paidResponses.test.ts) for the click race, privacy, restart and interruption cases.
 
-## Combining two choices · design experiments
+## Combining two choices
 
-Keep the ordinary action and offer a deliberate shortcut alongside it. In 69 medium-bot games, 437 of 802 basic runs and 332 of 340 quick breaks led directly to a decision to continue. A further 166 decisions to approach led immediately to an Arissana pass. There were 47 immediate passes after a rez. These are opportunities seen in bot play, before safety checks.
+Smart offers two optional shortcuts alongside the ordinary controls. Each lasts only for the current input. There is no timer. A different decision, including another player’s pass, ends the shortcut.
 
-| Proposed choice | What the second step can cover | When to ask again |
+| Choice | What it covers | What stays open |
 | --- | --- | --- |
-| **Run HQ & approach** | Only the next jack-out decision on the same path. | An intervening choice, paid effect, redirect, new information or changed ice. |
-| **Approach & pass** | The Runner’s initial paid pass before approaching that server. Offer the same choices with or without a legal Arissana install. | The Corp acts and priority returns to the Runner. |
-| **Rez & pass** | The Corp’s next pass in this same window. | A reveal, a draw such as Spin Doctor’s, an unexpected payment or an intervening ability. |
+| **Approach & pass** | The Runner’s first paid pass at the next ice or server. Arissana sees the same shortcut with Hush or only events in grip. | The ordinary approach and jack-out choices. A fresh rez lets Arissana install Malandragem and bypass the new ice. |
+| **Rez & pass** | A straightforward rez of the approached ice at its displayed price, plus the Corp’s next pass there. | Ordinary rez, separate costs and triggered choices. If the Runner installs, the Corp can respond again. |
 
-In a local prototype, an open HQ run continued and a protected one stopped for ice. Nico Campaign passed after rez, while Spin Doctor kept its next decision. All four histories replayed. Use the existing [two-step command pattern](server/commands.ts) to validate and record each move separately. Never send the second command blindly or queue it across another player’s decision.
+The [engine checks](tests/engine/approachPass.test.ts) cover the paid menus, interruptions and manual timing. The [room check](tests/server/approachPass.test.ts) covers stale moves, restart and private history. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A pass before a rezzed ice covers the same offer at approach. A new ice, intervening play or matching Mitra Aman trigger can reopen it. M.I.C. still gets its decision after each break.
 
 ## Animation and interaction follow-up
 

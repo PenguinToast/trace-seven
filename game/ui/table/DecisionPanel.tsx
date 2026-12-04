@@ -43,7 +43,7 @@ import { ViewerCount } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
-import { capitalize, useFaceArt, here, spec } from './presentation.ts'
+import { capitalize, useFaceArt, here, priceLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { ShortcutGuide } from './Shortcuts.tsx'
 import type { Shortcut } from './shortcuts.ts'
@@ -158,6 +158,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
   const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
     ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
+  const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
+    a.passOnApproach && (!chosen || a.card === chosen.uid))
+  const rez = approach && approach.kind === 'rez' ? approach : undefined
+  const approachLabel = rez ? ['Rez & pass', priceLabel(rez)].filter(Boolean).join(' · ') : 'Approach & pass'
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
   const respondHint = 'Ask to act before the next click. You can also choose a highlighted card to use it as soon as your opponent passes.'
   const holdHint = (v.holding
@@ -423,7 +427,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ))}
           </div>
         )}
-        {pointer && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !rez && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {prose(pointer)}
           </p>
@@ -473,6 +477,16 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ) : (
               btn(a)
             ),
+          )}
+          {rez && menu.cards.has(rez) && btn(rez)}
+          {approach && (
+            <Readout className="passOnApproach" label={text(approachLabel)} aria-haspopup={false}
+              help={(rez ? 'Rez this ice and pass priority once before the encounter.' :
+                'Pass priority once as you approach ' + (finalApproach ?? 'the next ice') + '.') +
+                ' A new rez, reveal or decision restores your usual pauses.'}
+              open={() => pressed(approach.key, false, { passOnApproach: true })}>
+              {richText(approachLabel)}
+            </Readout>
           )}
           {!guide && !selecting && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>

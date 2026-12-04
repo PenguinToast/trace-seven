@@ -33,7 +33,11 @@ export function deal(m: Match) {
   const puzzle = m.puzzle ? findPuzzle(m.puzzle) : undefined
   check(!m.puzzle || puzzle, 'This puzzle is no longer available.')
   const scenario = m.heist ? { setup: m.setup!, heist: m.heist } : scenarioFor(m)
-  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenario, puzzle, !!m.room && m.spectators)
+  const corp = m.seats.corp.deck!, runner = m.seats.runner.deck!
+  // Rooms validate both decks against the announced format. A solo or
+  // prepared opponent's deck label need not describe a public restriction.
+  const format = m.room && corp.format === runner.format ? corp.format : undefined
+  return new Game(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format)
 }
 
 export class IncompatibleHeist extends Invalid {

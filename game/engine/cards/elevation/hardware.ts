@@ -1,5 +1,5 @@
 import { selectCards } from '../shared/selection.ts'
-import { hostedInstallLabel } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
 import type { Definition, Effect, Piece } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
@@ -104,7 +104,8 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
-    smartStop: runnerTiming.hostedInstall,
+    responseInstall: (g, p) => hostedInstallChoices(g, p, 0),
+    smartStop: runnerTiming.installWindow,
 
     abilities: both(
       abilityMode(

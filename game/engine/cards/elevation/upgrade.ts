@@ -24,6 +24,7 @@ export const upgradeCards: Record<string, Definition> = {
   mitra_aman: {
     smartRez: ({ window, game, source }) =>
       (window === 'initiation' || window === 'inward') && attacks(game, source) && !!game.run!.position,
+    couldReact: { approachIce: attacks },
     when: { approachIce: attacks },
     on: {
       approachIce: function* (g, p, old) {

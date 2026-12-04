@@ -19,6 +19,8 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 [The reader](server/history.ts) follows parent revisions back from the head. Once the rewind target has been reconstructed successfully, the same transaction clears discarded board payloads, semantic inputs and AI checkpoints above it. Parent links and decision captions remain so a bug report opened before a rewind can still identify the move. An older discarded branch may retain its payload until a subsequent rewind or recording expiry. Replay indexes are contiguous. Database revisions can have gaps. The server masks private choices and central access handles. A downloaded perspective includes its visible actions, but excludes the seed, private menu identities, AI memory and semantic recovery inputs.
 
+**Approach & pass** and **Rez & pass** each take one revision. The shortcut flag in a player's view is an optional hint. The server checks the selected action and records whether its immediate follow-up was passed. Recovery uses that result even if Smart changes later. A completed pass contributes its own semantic choice to the digest. An interrupted pass leaves no pending instruction. Only the acting player sees the shortcut in the decision caption.
+
 A multiplayer **Respond** request takes a revision and closes free Undo. The waiting seat’s view can include the available responses. The recording binds a direct request to the current decision, card copy, mode, target and price. Its caption omits the selection. If the active player acts before passing, the request becomes an ordinary priority decision. A saved request resumes through the same priority checks.
 
 ### Access after a game

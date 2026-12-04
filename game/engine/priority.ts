@@ -1,17 +1,34 @@
+import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece, Value } from './api.ts'
 import type { Policy, Stop } from './timing.ts'
 import { sourcePiece } from './api.ts'
-import { semanticIds } from './choices.ts'
+import { semanticId, semanticIds } from './choices.ts'
 import { def } from './pieces.ts'
 import { accessRoots, approachServers, breachServers, mayAccess, maySteal } from './approach.ts'
 import { central } from './state.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect } from './purge.ts'
 import { canSpendOutsidePool } from './payments.ts'
+import { gainsForDamage } from './cards/shared/runnerTiming.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
 export const hiddenRoot = (g: Game) => g.servers.some(s => s.root.some(facedown))
 const hiddenRemote = (g: Game) => g.servers.some(s => !central(s.id) && s.root.some(facedown))
+
+// The Syndicate is exclusive to the two teaching lists. For constructed
+// identities, only the announced room format can narrow the bluff pool.
+function possibleDefense(g: Game, id: string) {
+  return g.corp.identity.id !== 'the_syndicate_profit_over_principle' &&
+    (!g.publicFormat || cards[id].formats.includes(g.publicFormat))
+}
+
+// A public discount or a restricted credit source may cover the shortfall.
+// Never ask which card could actually be rezzed in a facedown slot.
+function couldFundRez(g: Game, id: string) {
+  return possibleDefense(g, id) &&
+    (g.corp.credits >= (cards[id].cost ?? 0) || g.activeCards('corp').some(p =>
+      def(p).mod?.rezCost || (p.counters.credit > 0 && def(p).creditFor)))
+}
 
 // A facedown ice could be Rime. Ask only if one more strength can
 // change what a public breaker has to pay for this ice.
@@ -33,9 +50,8 @@ function strengthMatters(g: Game, ice: Piece) {
   })
 }
 
-// The remote's pre-approach window covers both Mitra Aman (before
-// approach) and encounter defenses such as ZATO (before encounter).
-// The caller forgets the pass on an intervening play or change of ice.
+// A pre-approach pass also covers the same paid abilities and bluffs at
+// the rezzed ice. An intervening play or approach trigger clears the offer.
 export type IceOffer = { ice?: Piece; declined?: Set<string> }
 
 export function nextIce(g: Game) {
@@ -51,22 +67,25 @@ function publicSteal(g: Game) {
 
 // These decisions depend only on the public board. Even a facedown card
 // the Corp can't rez gets a stop, so a pause doesn't give away its identity.
-function boardStop(g: Game, side: Side, window: Stop, prior?: IceOffer) {
+function boardStop(g: Game, side: Side, window: Stop) {
   const r = g.run
   if (side === 'runner') return window === 'encounter-ice' && !!r?.subs.some((s) => !s.broken && !s.fired)
-  // The public six-point starter format has neither Mitra nor ZATO.
-  if ((window === 'initiation' || window === 'inward') && g.goal !== 6 && r?.position && !central(r.server))
-    return !!nextIce(g)?.rezzed && g.servers.some(s => s.id === r.server && s.root.some(facedown))
+  if ((window === 'initiation' || window === 'inward') && r?.position && !central(r.server))
+    return !!nextIce(g)?.rezzed && g.servers.some(s => s.id === r.server && s.root.some(facedown)) &&
+      (possibleDefense(g, 'mitra_aman') || possibleDefense(g, 'zato_city_grid'))
   if (window === 'approach-ice' && r?.ice) {
     if (!r.ice.rezzed) return true
-    if (prior?.ice === r.ice && prior.declined) return false
-    if (strengthMatters(g, r.ice)) return true
-    if (g.servers.some(s => s.id === r.server && s.root.some(facedown)) &&
-        (r.ice.counters.advancement || canSpendOutsidePool(g))) return true
-    return hiddenRemote(g) && (g.subtype(r.ice, 'bioroid') || g.subs(r.ice).some(({ effect }) => {
+    if (possibleDefense(g, 'rime') && strengthMatters(g, r.ice)) return true
+    if (g.servers.some(s => s.id === r.server && s.root.some(facedown))) {
+      if (r.ice.counters.advancement && couldFundRez(g, 'isaac_liberdade')) return true
+      if (canSpendOutsidePool(g) && couldFundRez(g, 'shackleton_grid')) return true
+    }
+    if (!hiddenRemote(g)) return false
+    if (g.subtype(r.ice, 'bioroid') && couldFundRez(g, 'trieste_model_bioroids')) return true
+    return couldFundRez(g, 'prana_condenser') && g.subs(r.ice).some(({ effect }) => {
       const hit = effect.subEffect
       return (hit?.damage && !hit.core) || (hit?.damagePerTag && g.runner.tags)
-    }))
+    })
   }
   if (window === 'start-window') return (g.active === 'corp' || beforeVirusTrigger(g)) && hiddenRoot(g)
   if (window === 'response') return beforeVirusCashOut(g) && hiddenRoot(g)
@@ -78,7 +97,8 @@ function boardStop(g: Game, side: Side, window: Stop, prior?: IceOffer) {
     const approaching = approachServers(g)
     return g.servers.some(s => approaching.includes(s.id) && s.root.some(facedown)) ||
       accessRoots(g).some(s => s.root.some(facedown)) ||
-      (hiddenRoot(g) && publicSteal(g))
+      (hiddenRoot(g) && publicSteal(g) && ['phat_gioan_baotixita', 'the_red_room',
+        'magistrate_revontulet', 'vera_ivanovna_shuyskaya'].some(id => possibleDefense(g, id)))
   }
   return false
 }
@@ -122,12 +142,15 @@ export function priorityStop(
   if (mode === 'always') return { reason: 'always' }
   if (mode === 'pass') return
   if (mode === 'able') return options.length ? { reason: 'able' } : undefined
-  if (!displaced && boardStop(g, side, window, prior)) return { reason: 'board' }
   const timing = displaced ? 'movement' : window
-  if (g.activeCards(side).some(p => def(p).smartBluff?.(g, p, timing))) return { reason: 'board' }
+  const declined = side === 'corp' && timing === 'approach-ice' && g.run?.ice?.rezzed &&
+    prior?.ice === g.run.ice ? prior.declined : undefined
+  if (!declined) {
+    if (!displaced && boardStop(g, side, window)) return { reason: 'board' }
+    if (g.activeCards(side).some(p => def(p).smartBluff?.(g, p, timing))) return { reason: 'board' }
+  }
   const option = options.find(a => {
-    if (timing === 'approach-ice' && a.kind === 'rez' && a.card &&
-        prior?.ice === g.run?.ice && prior?.declined?.has(a.card)) return false
+    if (declined?.has(semanticId({ side, phase: 'approach-ice', options }, a))) return false
     return smartStop(g, side, a, timing, afterOpponent)
   })
   if (option) return { reason: 'ability', option }
@@ -152,20 +175,43 @@ function smartStop(game: Game, side: Side, option: Option, window: Stop, afterOp
   return option.kind !== 'rez' && option.dynamic !== 'pump'
 }
 
-function passKey(serial: number, side: Side, useful: Option[], cover = false) {
+// Public installation choices can change without changing the ability's own
+// identity. Include the visible targets, never the contents of a hidden pile.
+function passKey(g: Game, serial: number, side: Side, useful: Option[], cover = false, legacy = false) {
   if (!cover && !useful.length) return ''
-  const ids = semanticIds({ side, phase: 'response', options: useful }).sort()
+  const ids = semanticIds({ side, phase: 'response', options: useful })
+  if (!legacy && useful.some(a => a.id === 'no_free_lunch' && a.abilityMode === 'gain'))
+    ids.push('cash/' + gainsForDamage(g))
+  if (!legacy && side === 'runner') for (const a of useful) {
+    const source = a[sourcePiece]
+    if (!source) continue
+    const install = def(source).responseInstall
+    if (typeof install === 'function') {
+      const targets = install(g, source).map(p => p.uid).sort()
+      ids.push(JSON.stringify([source.uid, targets, source.id === 'simulchip' && !!g.flags.trashedProgram]))
+    }
+  }
+  ids.sort()
   if (cover) ids.push('purge')
   return JSON.stringify([serial, ids])
 }
 
+// A disappearing False Lead at one click doesn't renew a declined purge.
+// Remember the smaller offer so gaining clicks can restore the opportunity.
+export function samePurge(g: Game, previous: string, current: string) {
+  if (!previous || !current || previous === current || !beforeVirusCashOut(g)) return false
+  const [turn, ids] = JSON.parse(previous) as [number, string[]]
+  const [nextTurn, next] = JSON.parse(current) as [number, string[]]
+  return turn === nextTurn && next.every(id => ids.includes(id))
+}
+
 // Compare only public facts. In particular, the mandatory draw itself is
 // expected, and neither its identity nor the contents of HQ enter the key.
-export function discardContext(g: Game) {
+export function discardContext(g: Game, beforeDraw = false) {
   const runner = g.activeCards('runner'), corp = g.activeCards('corp')
   return JSON.stringify([
     g.runner.hand.length, g.runner.deck.length, g.runner.tags, g.runner.core,
-    g.runner.credits, g.corp.credits, g.corp.hand.length - Number(g.active === 'corp'),
+    g.runner.credits, g.corp.credits, g.corp.hand.length - Number(g.active === 'corp' && !beforeDraw),
     runner.map(p => [p.uid, p.counters.power || 0, !!p.marks.muted]),
     corp.map(p => p.uid),
     // The Class Act and Synapse Global can get a fresh first use.
@@ -174,19 +220,31 @@ export function discardContext(g: Game) {
   ])
 }
 
-export function passAfterDiscard(g: Game, options: Option[]) {
+export function passAfterDiscard(g: Game, options: Option[], withInstalls = false) {
   const useful = options.filter(a => {
     const source = a[sourcePiece]
-    return source && def(source).carryFromDiscard?.(a) && smartStop(g, 'runner', a, 'end-window')
+    if (!source) return false
+    if (withInstalls && def(source).responseInstall) return smartStop(g, 'runner', a, 'start-window')
+    return def(source).carryFromDiscard?.(a) && smartStop(g, 'runner', a, 'end-window')
   })
-  if (useful.length) return { key: passKey(g.serial + 1, 'runner', useful), context: discardContext(g) }
+  if (useful.length) return { key: passKey(g, g.serial + 1, 'runner', useful), context: discardContext(g) }
+}
+
+export function passedInstallBeforeTurn(g: Game, pass: { key: string; context: string }, options: Option[]) {
+  // A reset once-per-turn ability, newly rezzed source or impending damage
+  // deserves a fresh decision before turn-start effects resolve.
+  if (pass.context !== discardContext(g, true)) return false
+  const useful = options.filter(a => smartStop(g, 'runner', a, 'start-window'))
+  if (!useful.length || !useful.every(a => a[sourcePiece] && def(a[sourcePiece]).responseInstall)) return false
+  return pass.key === responseKey(g, 'runner', options)
 }
 
 // A response pass covers the same useful plays between clicks this turn.
-export function responseKey(g: Game, side: Side, options: Option[]) {
+export function responseKey(g: Game, side: Side, options: Option[], legacy = false) {
   // Do not give away a hidden Mavirus by splitting the Runner's combined
   // action menu only when the purge is legal, or on each subsequent click.
   const cover = side === 'corp' && beforeVirusCashOut(g) && hiddenRoot(g)
-  const useful = options.filter(a => !(cover && a.kind === 'rez') && smartStop(g, side, a, 'response'))
-  return passKey(g.serial, side, useful, cover)
+  const useful = options.filter(a => !(cover && a.kind === 'rez') &&
+    !(legacy && a.id === 'no_free_lunch' && a.abilityMode === 'gain') && smartStop(g, side, a, 'response'))
+  return passKey(g, g.serial, side, useful, cover, legacy)
 }

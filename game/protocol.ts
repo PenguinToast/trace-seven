@@ -5,7 +5,9 @@ import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
 import type { Reading } from './story/cardReadings.ts'
 // An older peer must reject an unsupported move plan instead of playing
 // the ordinary move. Keep the prefixes identical at both ends of the wire.
-export const movePrefix = { order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/' } as const
+export const movePrefix = {
+  order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
+} as const
 // The server expands a destination into ordinary, individually recorded moves.
 export type BoardPlan = MovePlan & { runServer?: string; iceHost?: string; rigHost?: string }
 export const minPasswordLength = 8

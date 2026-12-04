@@ -245,6 +245,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   self_modifying_code: {
+    responseInstall: 'search',
     smartStop: ctx => {
       const { game: g, source, window } = ctx
       const r = g.run

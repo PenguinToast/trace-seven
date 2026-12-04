@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'r
 import { Icon, type IconName } from '../icons.tsx'
 import './readout.css'
 
-type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby'> & {
+type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
   icon?: IconName
   label: string
   help: ReactNode
@@ -18,8 +18,10 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = anchor.closest('dialog[open]')?.getBoundingClientRect()
-  const xMin = dialog?.left ?? 8, xMax = dialog?.right ?? innerWidth - 8
-  const yMin = dialog?.top ?? 8, yMax = dialog?.bottom ?? innerHeight - 8
+  const style = getComputedStyle(document.documentElement)
+  const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)
+  const xMin = dialog?.left ?? edge('left'), xMax = dialog?.right ?? innerWidth - edge('right')
+  const yMin = dialog?.top ?? edge('top'), yMax = dialog?.bottom ?? innerHeight - edge('bottom')
   const aboveSpace = top - yMin, belowSpace = yMax - bottom
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
@@ -73,8 +75,9 @@ export function Readout({ icon, label, help, open, passive, children, ...button 
   }
   const Anchor = passive ? 'span' : 'button'
   return <>
-    <Anchor type={passive ? undefined : 'button'} aria-label={label} {...button} aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
-      popoverTarget={passive ? undefined : id} aria-haspopup={open && button['aria-pressed'] === undefined ? 'dialog' : undefined}
+    <Anchor type={passive ? undefined : 'button'} aria-label={label} popoverTarget={passive ? undefined : id}
+      aria-haspopup={open && button['aria-pressed'] === undefined ? 'dialog' : undefined} {...button}
+      aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
       onPointerLeave={e => {
         if (e.pointerType === 'mouse' && !(e.relatedTarget instanceof Node && tip.current?.contains(e.relatedTarget))) hide()
       }}
