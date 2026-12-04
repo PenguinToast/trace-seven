@@ -216,9 +216,14 @@ test('upgrading a mixed branch checks legacy ancestors and detects the first div
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const writer = matchStore(db)
-  const m = await writer.write(() => writer.create(seats(), 'Mixed saves', { seed: 'legacy-opening' }))
+  const players = seats()
+  players.corp.deck = { ...players.corp.deck!, identity: 'haas_bioroid_precision_design' }
+  const m = await writer.write(() => writer.create(players, 'Mixed saves', { seed: 'legacy-opening' }))
   const opening = decode((await db.query('SELECT * FROM steps WHERE id=$1', [m.id])).rows[0])
-  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, encode(opening.frame, opening.menu!)])
+  for (const view of [opening.frame.corp, opening.frame.runner, opening.frame.omni])
+    if (view) delete view.corp.handSizeSources
+  const original = encode(opening.frame, opening.menu!)
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, original])
   m.version = 'schema-2'
   await writer.save(m)
   const next = matchStore(db)
@@ -237,6 +242,8 @@ test('upgrading a mixed branch checks legacy ancestors and detects the first div
   const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND octet_length(frame)>0 ORDER BY rev', [m.id])
   const [first, middle, last] = rows
   assert.equal(rows.length, 3)
+  assert.deepEqual(first.frame, original)
+  assert.match(decode(middle).digest!, /^2:/)
   assert.equal(middle.parent, 0)
   assert.equal(JSON.parse(middle.key).parentDigest, undefined)
   assert.equal(JSON.parse(last.key).parentDigest, decode(middle).digest)

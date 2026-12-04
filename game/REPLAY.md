@@ -37,6 +37,8 @@ Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hid
 
 The next move copies its parent's original digest. A [build change](version.ts) checks the entire active branch while loading only the last board and any older positions without digests. A same-build restart verifies the last position. Schema 3 digests keep their original verifier. Earlier steps keep their view and menu checks. A rewind can reach any of these formats. Recovery never creates missing evidence from the new rules.
 
+When an older match resumes, its next accepted move writes a current digest. The original positions stay byte-for-byte intact. For example, a pre-digest save can lack the card names explaining a hand limit. The legacy reader still checks the actual limit, cards and pending choices. Rewinding across the transition checks the old position again. Computing a replacement digest today would only confirm what the current engine reconstructed.
+
 ### An update while someone is choosing
 
 1. Replay accepted inputs and verify the resulting state. An illegal move, changed timing route or divergent digest stops recovery at that revision. Keep the recording intact and leave any rewind subject to the usual disclosure and consent rules.

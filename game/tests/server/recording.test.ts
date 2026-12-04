@@ -8,6 +8,7 @@ import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
+import { legacyMatches } from '../../server/legacyRecording.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
@@ -22,6 +23,19 @@ async function starterTable(corp: Peer, runner: Peer) {
   const { match } = await corp.send('inspect', { room })
   return match
 }
+
+test('older boards may omit hand limit sources but must match the limit', () => {
+  const corp = { ...decks['starter-corp'], identity: 'haas_bioroid_precision_design' }
+  const g = new Game('hand-limit', corp, decks['starter-runner'])
+  for (const positional of [true, false]) {
+    const saved = g.frame()
+    assert.equal(saved.runner.corp.handSizeSources?.[0].id, corp.identity)
+    for (const seat of [saved.runner, saved.corp, saved.omni]) if (seat) delete seat.corp.handSizeSources
+    assert.ok(legacyMatches(g.frame(), saved, positional))
+    saved.runner.corp.handSize--
+    assert.ok(!legacyMatches(g.frame(), saved, positional))
+  }
+})
 
 test('saved identity actions resume with a fresh shortcut in both positional and semantic menus', async () => {
   const seat = (s: 'corp' | 'runner') => ({ owner: s, name: s, ready: true, deck: { ...decks['starter-' + s] } })
