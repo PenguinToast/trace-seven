@@ -1270,12 +1270,16 @@ export class Match implements Game {
         // The recorded route owns the stop. Restore its explanation when
         // today's policy still calls for it, before consuming Pause next.
         if (!stop) stop = reason()
-        // Approaching facedown ice always pauses, independent of what it
-        // is. A stop caused solely by an unseen rez option leaks eligibility.
-        if (actor && actor !== side && (stop?.reason === 'ability' || stop?.reason === 'able')) {
-          const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
-          if (visible.length !== options.length && !priorityStop(this, side, mode, window, visible, !!displaced, afterOpponent, offer))
-            this.disclose()
+        // Undo must look the same for a manual bluff and an unseen rez.
+        // Keep it available if the public board already warrants the stop.
+        if (actor && actor !== side) {
+          const bluff = mode === 'always' && !displaced && privateTiming(this, side, mode, window)
+          if (bluff || stop?.reason === 'ability' || stop?.reason === 'able') {
+            const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
+            if ((bluff || visible.length !== options.length) &&
+                !priorityStop(this, side, bluff ? 'smart' : mode, window, visible, !!displaced, afterOpponent, offer))
+              this.disclose()
+          }
         }
         this.holds[side] = false
         options.push(
