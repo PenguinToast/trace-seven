@@ -1,18 +1,91 @@
-/* Pivot at the wrist so the key advances along its painted edges and
-   always covers its resting silhouette. Only composite the cropped cel. */
 .puzzleHand {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: calc(500 / 1672 * 100%);
-  height: calc(670 / 940 * 100%);
-  transform-origin: right center;
-  animation: puzzleReach 5.3s ease-in-out infinite;
-  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  --cycle: 8.4s;
 }
-@keyframes puzzleReach {
-  0%, 7%, 96%, 100% { transform: scale(1); }
-  28% { transform: scale(1.018); }
-  34% { transform: scale(1.017); }
-  49%, 55% { transform: scale(1.029); }
+
+/* Hold the plug still while the jaws open, the locks run, then reverse
+   the locks before picking it back up. All parts use one scene clock. */
+.float { animation: hover var(--cycle) ease-in-out infinite; transform-origin: 914px 405px; }
+@keyframes hover {
+  0%, 100% { transform: translateY(-1px) rotate(.35deg); }
+  18% { transform: translateY(-12px) rotate(-.45deg); }
+  26% { transform: translate(-7px, -7px) rotate(-.9deg); }
+  34% { transform: translate(-2px, -3px); }
+  53% { transform: translateY(-15px) rotate(.5deg); }
+  76% { transform: translateY(-5px) rotate(-.3deg); }
+  88% { transform: translate(3px, -10px) rotate(.4deg); }
+}
+.insert { animation: seat var(--cycle) cubic-bezier(.44, 0, .25, 1) infinite; }
+@keyframes seat {
+  0%, 100% { transform: translate(0, 0); }
+  7% { transform: translate(6px, -4px); }
+  19% { transform: translate(-70px, 8px); }
+  22% { transform: translate(-72px, 12px); }
+  26%, 76% { transform: translate(-110px, 18px); }
+  79% { transform: translate(-92px, 16px); }
+  93% { transform: translate(8px, -4px); }
+}
+.withdraw { animation: release var(--cycle) ease-in-out infinite; }
+@keyframes release {
+  0%, 31%, 71%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(138px, -7px); }
+  58% { transform: translate(145px, -2px); }
+}
+.index { transform-origin: 1496px 94px; --open: 9deg; }
+.thumb { transform-origin: 1456px 394px; --open: -11deg; }
+.index, .thumb { animation: pinch var(--cycle) ease-in-out infinite; }
+@keyframes pinch {
+  0%, 27%, 75%, 100% { transform: rotate(0); }
+  33%, 69% { transform: rotate(var(--open)); }
+}
+.bolt { --throw: translate(-44px, -7px); --lag: 0s; }
+.cap { --throw: translate(-37px, -6px); --lag: .32s; }
+.catchPlate { --throw: translate(3px, 29px); --lag: .69s; }
+.tumbler { --throw: translate(3px, 24px); --lag: .96s; }
+.bolt, .cap, .catchPlate, .tumbler {
+  animation: slide var(--cycle) cubic-bezier(.61,0,.19,1.09) var(--lag) infinite;
+}
+@keyframes slide {
+  0%, 28%, 62%, 100% { transform: translate(0, 0); }
+  33%, 57% { transform: var(--throw); }
+}
+.charge g {
+  opacity: 0;
+  stroke-dasharray: 19 116;
+  animation: conduct var(--cycle) linear infinite;
+}
+.charge .maze { animation-name: traverse; }
+@keyframes conduct {
+  0%, 22% { stroke-dashoffset: 30; opacity: 0; }
+  26%, 36% { opacity: .82; }
+  40%, 100% { stroke-dashoffset: -101; opacity: 0; }
+}
+@keyframes traverse {
+  0%, 33% { stroke-dashoffset: 30; opacity: 0; }
+  39%, 55% { opacity: .82; }
+  63%, 100% { stroke-dashoffset: -101; opacity: 0; }
+}
+.pool, .socket, .edge, .bounce { animation: kindle var(--cycle) ease-in-out infinite; }
+.pool { --peak: .72; animation-delay: .38s; }
+.socket { --peak: .89; }
+.edge { --peak: 1; }
+.bounce { --peak: .18; }
+@keyframes kindle {
+  0%, 10%, 89%, 100% { opacity: 0; }
+  25%, 43%, 73% { opacity: var(--peak); }
+  34%, 63% { opacity: calc(var(--peak) * .4); }
+}
+
+/* Keep the grain of the painted reflection as its footprint contracts
+   and brightens when the box dips towards the workbench. */
+.reflection {
+  transform-origin: 1050px 840px;
+  animation: focus var(--cycle) ease-in-out infinite;
+}
+@keyframes focus {
+  0%, 100% { opacity: .71; transform: scale(1); }
+  20%, 55%, 87% { opacity: .54; transform: scale(1.05, 1.1); }
+  30%, 75% { opacity: 1; transform: scale(.96, .94); }
 }

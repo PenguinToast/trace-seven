@@ -2,9 +2,9 @@ import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ScenePlaying } from './SceneFrame.tsx'
 
 const boats = {
-  river: { stern: [8, 0], size: 1, life: 4, bounds: [270, 146, 360, 366] },
-  foil: { stern: [416, 341], size: 2.6, life: 3.3, bounds: [112, 222, 510, 172] },
-  harbor: { stern: [39, 21], size: .64, life: 2.8, bounds: [0, 0, 400, 36] },
+  river: { stern: [8, 0], speed: 20, size: 1, life: 4, bounds: [270, 146, 360, 366] },
+  foil: { stern: [416, 341], speed: -93, size: 2.6, life: 3.3, bounds: [112, 222, 510, 172] },
+  harbor: { stern: [39, 21], speed: 464 / 24, size: .64, life: 2.8, bounds: [0, 0, 400, 36] },
 }
 type Boat = keyof typeof boats
 type Crest = { x: number; y: number; nx: number; ny: number; born: number; seed: number; bow?: DOMPoint }
@@ -41,10 +41,10 @@ function splash(water: CanvasRenderingContext2D, brush: HTMLCanvasElement,
   const arc = 4 * u * (1 - u)
   const crest = Math.sin(seed * 4.13)
   const w = (15 + u * 21 + crest * 6) * scale
-  const h = w * (.58 + .19 * Math.cos(seed * 1.19))
+  const h = w * (.69 + .21 * Math.cos(seed * 1.19))
   const left = x - w * .5 - u * scale * 13
-  water.globalAlpha = .89 * (1 - u * u)
-  water.drawImage(brush, left, y - h * .51 - arc * (5.6 + crest * 4.9) * scale, w, h)
+  water.globalAlpha = .97 * (1 - u * u)
+  water.drawImage(brush, left, y - h * .51 - arc * (8.4 + crest * 6.4) * scale, w, h)
   water.globalAlpha = .94 * (1 - u)
   water.drawImage(brush, left, y - scale * (2.3 + crest), w * 1.42, scale * (5 + u * 6))
 }
@@ -54,7 +54,7 @@ function splash(water: CanvasRenderingContext2D, brush: HTMLCanvasElement,
 export function Wake({ boat, className, clip, children }: {
   boat: Boat; className: string; clip?: string; children: ReactNode
 }) {
-  const { stern, size, life, bounds: [left, top, width, height] } = boats[boat]
+  const { stern, speed, size, life, bounds: [left, top, width, height] } = boats[boat]
   const playing = useContext(ScenePlaying)
   const group = useRef<SVGGElement>(null)
   // Keep the existing spray frozen with the boat. The hull's CSS clock
@@ -81,16 +81,31 @@ export function Wake({ boat, className, clip, children }: {
       if (!from || !to || !from.a) return
       const m = from.inverse().multiply(to)
       const p = new DOMPoint(...stern).matrixTransform(m)
+      if (foam.length && foam.at(-1)!.born > t) foam.length = 0
       while (foam.length && t - foam[0].born >= life) foam.shift()
       const near = foam.at(-1)
       const distance = near ? Math.hypot(p.x - near.x, p.y - near.y) : Infinity
-      if (distance > 55 * size) foam.length = 0
       if (distance > size * .62) {
         const bow = boat === 'foil' ? new DOMPoint(501, 345).matrixTransform(m) : undefined
-        foam.push({ x: p.x, y: p.y, nx: -m.b * size, ny: m.a * size, born: t, seed: ++seed, bow })
+        const nx = -m.b * size, ny = m.a * size
+        // Fill long frames at the same density as short ones. On entry
+        // extend the incoming tangent, but never bridge the loop boundary.
+        const previous = distance > 55 * size ? undefined : near
+        if (!previous) foam.length = 0
+        const elapsed = previous ? t - previous.born : t < 1 ? life : 0
+        const steps = Math.max(1, Math.round(elapsed * 24))
+        for (let i = steps - 1; i >= 0; i--) {
+          const f = i / steps, age = elapsed * f
+          const dx = previous ? (previous.x - p.x) * f : m.a * speed * age
+          const dy = previous ? (previous.y - p.y) * f : (bow ? -6.4 : m.b * speed) * age
+          foam.push({ x: p.x + dx, y: p.y + dy, nx, ny, born: t - age, seed: ++seed,
+            bow: bow && new DOMPoint(bow.x + dx, bow.y + dy) })
+        }
       }
       water.clearRect(left, top, width, height)
-      for (const c of foam) {
+      water.strokeStyle = '#ffefd2'
+      water.lineCap = 'round'
+      for (const [i, c] of foam.entries()) {
         const age = (t - c.born) / life
         const scale = Math.hypot(c.nx, c.ny)
         if (c.bow) {
@@ -109,7 +124,18 @@ export function Wake({ boat, className, clip, children }: {
           const w = (bank ? 6 : 11) * scale * (1 + age * .45 + wind * .43)
           const h = w * (bank ? .43 : .64)
           water.globalAlpha = opacity * (bank ? .53 : .26) * (.8 + wind * .19)
-          water.drawImage(brush, c.x + c.nx * spread - w / 2, c.y + c.ny * spread * .58 - h / 2, w, h)
+          const x = c.x + c.nx * spread, y = c.y + c.ny * spread * .58
+          water.drawImage(brush, x - w / 2, y - h / 2, w, h)
+          // Fine continuous crests give the spray a readable V at a distance.
+          const prev = foam[i - 1]
+          if (bank && prev && wind > -.82) {
+            water.lineWidth = scale * (.56 + .24 * wind)
+            water.globalAlpha = opacity * .68
+            water.beginPath()
+            water.moveTo(x, y)
+            water.lineTo(prev.x + prev.nx * spread, prev.y + prev.ny * spread * .58)
+            water.stroke()
+          }
         }
       }
     }

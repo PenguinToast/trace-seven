@@ -1,0 +1,30 @@
+.rail { inset: 0; width: 100%; height: 100%; }
+:global(.cityMap) .rail { filter: saturate(.88) brightness(.92); }
+.arrive { animation: arrive 17s linear -10.8s infinite; }
+.depart { animation: depart 18.6s linear -6.1s infinite; }
+.express { animation: express 14.2s linear -1.5s infinite; }
+@keyframes express {
+  0%, 72%, 100% { opacity: 0; }
+  12%, 51% { opacity: .92; }
+  0% { stroke-dashoffset: 13; }
+  72%, 100% { stroke-dashoffset: -101; }
+}
+/* The morning line approaches along a gentle curve. As the piers grow
+   further apart, the headlamp moves faster and the rake steepens. */
+@keyframes arrive {
+  0% { transform: translate(738px, 390px) skewY(3deg) scale(.36); opacity: 0; }
+  16% { transform: translate(635px, 381px) skewY(4deg) scale(.49); opacity: .36; }
+  31% { transform: translate(501px, 368px) skewY(5.4deg) scale(.62); opacity: .69; }
+  45% { transform: translate(339px, 345px) skewY(7.1deg) scale(.76); opacity: .9; }
+  57% { transform: translate(168px, 317px) skewY(8.8deg) scale(.91); opacity: 1; }
+  65% { transform: translate(34px, 294px) skewY(9.9deg) scale(1.02); }
+  80%, 100% { transform: translate(-275px, 234px) skewY(11deg) scale(1.21); }
+}
+@keyframes depart {
+  0% { transform: translate(192px, 380px) skewY(3.2deg) scale(1.18); opacity: 0; }
+  16% { transform: translate(368px, 390px) skewY(3.8deg) scale(1.09); opacity: .88; }
+  32% { transform: translate(523px, 400px) skewY(4.7deg) scale(1); opacity: 1; }
+  49% { transform: translate(673px, 412px) skewY(5.3deg) scale(.89); opacity: .95; }
+  65% { transform: translate(798px, 424px) skewY(5.9deg) scale(.78); opacity: .73; }
+  84%, 100% { transform: translate(933px, 438px) skewY(6.3deg) scale(.66); opacity: 0; }
+}

@@ -66,3 +66,31 @@
   74% { transform: translate(9%,-15%) scale(1.1); opacity: .54; }
   to { transform: translate(-7%,-26%) scale(1.24); opacity: 0; }
 }
+
+/* The skylights are fixed in the tunnel. Each car catches the narrow
+   streaks at the same two points as its predecessor, one second later. */
+.windowSun { animation: windowSun 16s linear both infinite; }
+@keyframes windowSun {
+  0%, 9% { transform: translateX(128px); }
+  17% { transform: translateX(-31px); opacity: 1; }
+  18%, 27% { transform: translateX(-31px); opacity: 0; }
+  32% { transform: translateX(130px); opacity: 0; }
+  33% { opacity: 1; }
+  42%, 100% { transform: translateX(-31px); }
+}
+.commuterGlass { mix-blend-mode: screen; }
+.stationLight { animation: stationLight 16s ease-out -4.2s infinite; }
+@keyframes stationLight {
+  0%, 8% { transform: translateX(224px); opacity: 0; }
+  18% { opacity: .84; }
+  43%, 100% { transform: translateX(-101px); opacity: 0; }
+}
+.doorLight {
+  stroke-dasharray: 13 110;
+  animation: doorLight 7.3s ease-in-out -2s infinite;
+}
+@keyframes doorLight {
+  0%, 23% { stroke-dashoffset: 15; opacity: 0; }
+  46% { opacity: .38; }
+  71%, 100% { stroke-dashoffset: -107; opacity: 0; }
+}

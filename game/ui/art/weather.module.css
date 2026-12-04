@@ -1,0 +1,41 @@
+.sky { position: absolute; inset: 0; }
+.cirrus, .wisp { animation: crosswind 42s linear -16s infinite; }
+.wisp { animation-duration: 29s; animation-delay: -18s; }
+@keyframes crosswind {
+  from { transform: translate(-68px, 4px); opacity: 0; }
+  18%, 74% { opacity: .78; }
+  to { transform: translate(89px, -8px); opacity: 0; }
+}
+.mist { animation: valleyWind 23s ease-in-out infinite; }
+@keyframes valleyWind {
+  0%, 100% { transform: translate(-42px, 8px); opacity: 0; }
+  27%, 65% { opacity: .77; }
+  87%, 99% { transform: translate(63px, -6px); opacity: 0; }
+}
+.glass, .shaft {
+  overflow: hidden;
+  mask-image: radial-gradient(ellipse closest-side, black 55%, transparent);
+}
+.bead { animation: trickle linear infinite; }
+@keyframes trickle {
+  0% { transform: translate(0, -12px); opacity: 0; }
+  9% { opacity: .54; }
+  17% { transform: translate(0, 9px); }
+  38% { transform: translate(0, 11px); }
+  61% { transform: translate(-1px, 62px); opacity: .35; }
+  77% { transform: translate(-1px, 66px); }
+  93%, 100% { transform: translate(0, 119px); opacity: 0; }
+}
+.beam { animation: sun 8.9s ease-in-out infinite alternate; }
+@keyframes sun {
+  from { opacity: .02; }
+  to { opacity: .15; transform: translateX(9px); }
+}
+.dust { animation: float 7.7s linear -2.4s infinite; }
+.dust + .dust { animation-duration: 11.4s; animation-delay: -9s; }
+@keyframes float {
+  0% { transform: translate(-28px, -28px); opacity: 0; }
+  32%, 52% { opacity: .75; }
+  74% { transform: translate(10px, 16px); opacity: .31; }
+  100% { transform: translate(38px, 26px); opacity: 0; }
+}

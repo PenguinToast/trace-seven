@@ -1,0 +1,21 @@
+.runnel { stroke-dasharray: 3 8 .9 9 6 14; animation: runnel cubic-bezier(.33,.08,.68,.46) infinite; }
+@keyframes runnel {
+  from { opacity: 0; stroke-dashoffset: 13; }
+  30%, 58% { opacity: .5; }
+  to { opacity: 0; stroke-dashoffset: -29; }
+}
+.runoff { stroke-dasharray: 4 9 .3 10 2 5; animation: runoff .92s linear infinite; opacity: .61; }
+@keyframes runoff { to { stroke-dashoffset: -30.3; } }
+.outward { animation: outward 2.16s linear infinite; }
+@keyframes outward {
+  from { transform: scale(.25); }
+  12% { opacity: .86; }
+  58%, 100% { transform: translateX(27px) scale(1); }
+  0%, 46%, 100% { opacity: 0; }
+}
+.arc { animation: arc 2.16s infinite; animation-delay: inherit; }
+@keyframes arc {
+  from { animation-timing-function: ease-out; }
+  17% { transform: translateY(-18px); animation-timing-function: ease-in; }
+  53%, 100% { transform: translateY(36px); }
+}
