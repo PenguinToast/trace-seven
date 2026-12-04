@@ -1,5 +1,21 @@
-import { registry, type Game, type SmartContext } from '../../api.ts'
+import { registry, type Definition, type Game, type Piece, type SmartContext } from '../../api.ts'
+import { attacks } from './resources.ts'
 import { accessRoots, approachServers, breachServers, mayAccess, maySteal } from '../../approach.ts'
+
+// A defense and its bluff should agree on what the incoming ice can do.
+// Only the real rez can check the location of a specific installed card.
+export function encounterRez(from: 'root' | 'remote', useful: (g: Game, ice: Piece) => boolean,
+  extra?: Definition['smartRez']): Pick<Definition, 'smartRez' | 'rezBluff'> {
+  return {
+    rezBluff: { atIce: { from, useful } },
+    smartRez: ctx => {
+      const { game, source, window } = ctx
+      const ice = game.run?.ice
+      return !!extra?.(ctx) || (window === 'approach-ice' && !!ice &&
+        (from === 'remote' || attacks(game, source)) && useful(game, ice))
+    },
+  }
+}
 
 export function beforeDraw({ game, window }: SmartContext) {
   return game.active === 'corp' && window === 'start-window'
@@ -12,13 +28,15 @@ export function threatened({ game, window, source }: SmartContext) {
 // These replacements still expose or move cards on top of R&D or in HQ.
 // A draw or shuffle before success can defend them without a normal breach.
 export function threatenedPiles(g: Game) {
-  const piles = breachServers(g).filter(id =>
+  const occupied = (id: string) =>
     (id === 'rd' && g.corp.deck.length) || (id === 'hq' && g.corp.hand.length) ||
-    (id === 'archives' && g.corp.discard.length))
+    (id === 'archives' && g.corp.discard.length)
+  const piles = breachServers(g).filter(occupied)
   const r = g.run
-  if (r?.server === 'rd' && ((r.source?.id === 'khusyuk' && mayAccess(g)) ||
-      (r.source?.id === 'stargate' && g.corp.deck.length))) piles.push('rd')
-  if (r?.server === 'hq' && r.source?.id === 'burner' && g.corp.hand.length) piles.push('hq')
+  const replacement = r?.source && registry[r.source.id].breachPreview
+  if (r && replacement?.from === r.server &&
+      ((replacement.revealsPile && occupied(r.server)) || (replacement.single === r.server && mayAccess(g))))
+    piles.push(r.server)
   return piles
 }
 
@@ -34,13 +52,14 @@ export function firstSteal(ctx: SmartContext) {
   return !ctx.game.flags.score && !ctx.game.flags.steal && beforeSteal(ctx)
 }
 
-// Anoetic Void checks both costs at approach, before access. A visible
+// A defense can check both costs at approach, before access. A visible
 // shortfall can make a normally unrelated draw or cash-out urgent.
-export function supplyVoid({ game, window }: SmartContext, cost: 'cards' | 'credits') {
+export function approachShortfall({ game, window }: SmartContext, cost: 'cards' | 'credits') {
   if (window !== 'approach-server') return false
-  if ((cost === 'cards' ? game.corp.hand.length : game.money('corp')) >= 2) return false
+  const available = cost === 'cards' ? game.corp.hand.length : game.money('corp')
   const servers = approachServers(game)
-  return game.activeCards('corp').some(t => t.id === 'anoetic_void' && !!t.server && servers.includes(t.server))
+  return game.activeCards('corp').some(t =>
+    !!t.server && servers.includes(t.server) && (registry[t.id].approachCost?.[cost] ?? 0) > available)
 }
 
 export function beforeIceOrAccess({ game, window }: SmartContext) {

@@ -54,6 +54,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
+    approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
       'Run Archives · may redirect for 1 stealth credit',
       runAt('archives', function* (g, p) { p.marks.used = g.serial }, { useSource: 1 }),

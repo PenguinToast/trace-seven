@@ -14,8 +14,7 @@ function centralCost(g: Game, route: Route, server: string, price: number, follo
   let n = followUp ? 1 : 1 + r.extra + (r.flags['bonus:' + server] || 0)
   if (!followUp || !['hq', 'rd'].includes(route.breach ?? '')) n += g.flags.nextMainAccess ?? 0
   n += g.heistEffects?.extraAccess(g, server) ?? 0
-  const tagged = !!g.runner.tags || rig.some(p =>
-    (p.id === 'rotary' && def(p).on?.breach) || (success === 'hq' && p.id === 'eye_for_an_eye' && def(p).on?.success))
+  const tagged = !!g.runner.tags || rig.some(p => def(p).tagsBeforeAccess?.(success))
   const path = { server, success, followUp, tagged }
   let multi = 0
   const paid = []
@@ -39,7 +38,7 @@ function centralCost(g: Game, route: Route, server: string, price: number, follo
 }
 
 function routeCost(g: Game, route: Route) {
-  const { approach, breach, single, followUpHQ } = route
+  const { approach, breach, single, followUp } = route
   const r = g.run!, steal = !r.flags.noSteal, trash = !r.flags.noTrash
   // Six covers every printed trash price. Bellona costs five before taxes.
   // Never pass an unrevealed card to a modifier that could inspect its type.
@@ -57,13 +56,13 @@ function routeCost(g: Game, route: Route) {
   for (const p of site?.root ?? []) {
     if (p.rezzed) cost += def(p).approachToll?.(g, p) ?? 0
   }
-  if (single === 'pinhole') {
+  if (single === 'otherRoot') {
     let highest = 0
     for (const s of g.servers) if (s.id !== approach)
       for (const p of s.root) highest = Math.max(highest, rootCost(p, false))
     cost += highest
   }
-  if (single === 'khusyuk') cost += unknown(true)
+  if (single === 'rd') cost += unknown(true)
   if (breach) {
     const target = g.servers.find(s => s.id === breach)
     for (const p of target?.root ?? []) cost += rootCost(p, !central(breach))
@@ -75,11 +74,11 @@ function routeCost(g: Game, route: Route) {
     } else if ((breach === 'hq' || breach === 'rd') && !r.flags.onlyAccess)
       cost += centralCost(g, route, breach, unknown(true))
   }
-  if (followUpHQ) {
-    // Run credits expire before Virtuoso's extra breach.
-    const hq = g.servers.find(s => s.id === 'hq')!
-    const extra = centralCost(g, route, 'hq', Math.max(6, 5 + g.mod('stealCost')), true) +
-      hq.root.reduce((sum, p) => sum + (p.rezzed ? p.card.trash ?? 0 : 6), 0)
+  if (followUp) {
+    // Run credits expire before the extra breach.
+    const target = g.servers.find(s => s.id === followUp)!
+    const extra = centralCost(g, route, followUp, Math.max(6, 5 + g.mod('stealCost')), true) +
+      target.root.reduce((sum, p) => sum + (p.rezzed ? p.card.trash ?? 0 : 6), 0)
     if (extra) cost = Math.max(cost, r.credits) + extra
   }
   return cost

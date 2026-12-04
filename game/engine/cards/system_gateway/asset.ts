@@ -28,7 +28,7 @@ export const assetCards: Record<string, Definition> = {
       const { game: g, window } = ctx
       if (window !== 'approach-server' || g.corp.deck.length < 2) return false
       const targets = corpTiming.threatenedPiles(g)
-      return targets.includes('rd') || targets.includes('archives') || corpTiming.supplyVoid(ctx, 'cards')
+      return targets.includes('rd') || targets.includes('archives') || corpTiming.approachShortfall(ctx, 'cards')
     },
     smartStop: (ctx) => {
       const { game: g, window } = ctx
@@ -56,6 +56,7 @@ export const assetCards: Record<string, Definition> = {
         : [],
   },
   clearinghouse: {
+    threatensTurnStartDamage: (_g, p) => p.counters.advancement > 0,
     orderText: { turnStart: (_g, p) => 'You may trash this to do ' + (p.counters.advancement || 0) + ' meat damage.' },
     usesAdvancementsAtTurnStart: true,
 

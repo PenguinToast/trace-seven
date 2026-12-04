@@ -1,7 +1,7 @@
 import { replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
-import { choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
+import { choosePrints, duringRun, optionalWhen, orderAs, registry } from '../../api.ts'
 import {
   C,
   R,
@@ -134,6 +134,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   eye_for_an_eye: {
+    tagsBeforeAccess: success => success === 'hq',
     accessBonus: (_g, _p, { success }) => success === 'hq' ? 1 : 0,
     when: { success: (g) => g.run?.server === 'hq' },
     canPlay: (g) => !hasTag(g),
@@ -163,6 +164,7 @@ export const eventCards: Record<string, Definition> = {
         : [],
   },
   privileged_access: {
+    breachPreview: { from: 'archives' },
     canPlay: (g) => !hasTag(g),
     play: runAt('archives'),
     when: { tag: (_g, p, source) => p === source, replaceBreach: g => g.run?.server === 'archives' },
@@ -257,6 +259,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   burner: {
+    breachPreview: { from: 'hq', revealsPile: true },
     play: runAt('hq'),
     when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
@@ -293,7 +296,7 @@ export const eventCards: Record<string, Definition> = {
           (p) =>
             g.subtype(p, 'trojan') &&
             p.host !== ice &&
-            (ice.rezzed || p.id === 'saci' || p.id === 'pichacao'),
+            (ice.rezzed || registry[p.id].installBefore === 'rez'),
         )
       )
     },

@@ -38,6 +38,7 @@ const alternateRAndD = (bonus: number): Effect =>
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
+    breachPreview: { from: 'archives', breach: 'rd' },
     accessBonus: (g, _p, { success, server }) =>
       success === 'archives' && server === 'rd' && threat(g) >= 3 ? 1 : 0,
     abilities: ability(
@@ -124,6 +125,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   beatriz_friere_gonzalez: {
+    breachPreview: { from: 'hq', breach: 'rd' },
     accessBonus: (g, p, { success, server }) =>
       success === 'hq' && server === 'rd' && g.run?.source === p ? 1 : 0,
     abilities: ability(
@@ -230,6 +232,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   amelia_earhart: {
+    chargeBefore: (_g, p, window) => window === 'start-window' && p.counters.power === 2,
     when: {
       runEnd: (g) => main(g.run!.server) && g.run!.accessed >= 3,
       turnStart: (g, p) => own(g, p) && power(p) >= 3,

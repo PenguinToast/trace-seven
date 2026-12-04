@@ -90,7 +90,7 @@ export const assetCards: Record<string, Definition> = {
   })),
   cybersand_harvester: {
     smartStop: ctx => !!ctx.source.counters.credit &&
-      (corpTiming.threatened(ctx) || corpTiming.supplyVoid(ctx, 'credits')),
+      (corpTiming.threatened(ctx) || corpTiming.approachShortfall(ctx, 'credits')),
 
     creditFor: (g, p, use) => use === 'install',
     when: { rez: (g, p, t) => t?.card.type === 'ice' },
@@ -186,7 +186,7 @@ export const assetCards: Record<string, Definition> = {
   },
   charlotte_cacador: {
     usesAdvancementsAtTurnStart: true,
-    smartStop: ctx => corpTiming.threatened(ctx) || corpTiming.supplyVoid(ctx, 'credits'),
+    smartStop: ctx => corpTiming.threatened(ctx) || corpTiming.approachShortfall(ctx, 'credits'),
 
     advanceable: true,
     ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {

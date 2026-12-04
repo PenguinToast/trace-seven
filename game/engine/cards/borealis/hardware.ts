@@ -45,6 +45,8 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   virtuoso: {
+    followUpBreach: (g, approach) =>
+      approach !== 'hq' && !g.flags.markSuccess && g.flags['mark:' + approach] ? 'hq' : undefined,
     accessBonus: (g, _p, { success, server }) =>
       success === 'hq' && server === 'hq' && !g.flags.markSuccess && g.flags['mark:hq'] ? 1 : 0,
     mod: { mu },
@@ -82,6 +84,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   time_bomb: {
+    chargeBefore: (_g, p, window) => window === 'start-window' && p.counters.power === 2,
     install: place(1),
     canPlay: (g) => successes(g) > 0,
     ...turn(orderAs((_g, p) => p.counters.power < 3 ? 'fixed' : undefined, function* (g, p) {

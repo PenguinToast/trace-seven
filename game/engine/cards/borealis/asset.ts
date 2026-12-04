@@ -19,8 +19,7 @@ export const assetCards: Record<string, Definition> = {
       const card = ice(g).find(t => p.marks['trieste:' + t.uid])
       if (card) return { card, effect: 'Runner cards can’t break subroutines on this ice.' }
     },
-    smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
-      game.subtype(game.run.ice, 'bioroid'),
+    ...corpTiming.encounterRez('remote', (g, ice) => ice.rezzed && g.subtype(ice, 'bioroid')),
     rez: function* (g, p) {
       const t = yield* g.pick(
         C,
@@ -35,6 +34,7 @@ export const assetCards: Record<string, Definition> = {
   },
   // Other mandatory payouts cannot bring the pool back under the damage threshold.
   bladderwort: {
+    threatensTurnStartDamage: g => g.corp.credits < 4,
     orderText: { turnStart: g => 'Gain 1₡. ' + (g.corp.credits < 4
       ? '1 net damage if resolved now. Gaining ' + (4 - g.corp.credits) + '₡ first stops the damage.'
       : 'No damage above 4₡.') },
@@ -159,12 +159,15 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(power),
     mod: { opposingHandSize: (g, p) => -(p.counters.power || 0) },
   },
-  reaper_function: atStart(function* (g, p) {
-    if (yield* g.yes(C, 'Trash to do 2 net damage?', p)) {
-      yield* g.trash(p)
-      yield* g.damage(2, 'net', p)
-    }
-  }),
+  reaper_function: {
+    threatensTurnStartDamage: () => true,
+    ...atStart(function* (g, p) {
+      if (yield* g.yes(C, 'Trash to do 2 net damage?', p)) {
+        yield* g.trash(p)
+        yield* g.damage(2, 'net', p)
+      }
+    }),
+  },
   gaslight: atStart(function* (g, p) {
     if (!(yield* g.yes(C, 'Trash Gaslight to search for an operation?', p))) return
     yield* g.trash(p)
@@ -182,6 +185,7 @@ export const assetCards: Record<string, Definition> = {
     g.shuffle(C)
   }),
   vera_ivanovna_shuyskaya: {
+    rezBluff: { beforeSteal: true },
     smartRez: ctx => !!ctx.game.runner.hand.length && corpTiming.beforeSteal(ctx),
     on: { score: vera, steal: vera },
   },

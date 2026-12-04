@@ -216,7 +216,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   the_basalt_spire: {
     smartStop: ctx => ctx.window === 'end-window' || corpTiming.approachingCentral(ctx) ||
-      corpTiming.supplyVoid(ctx, 'cards'),
+      corpTiming.approachShortfall(ctx, 'cards'),
 
     score: count(2),
     steal: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {

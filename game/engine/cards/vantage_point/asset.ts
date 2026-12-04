@@ -17,6 +17,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   magistrate_revontulet: {
+    rezBluff: { beforeSteal: true },
     smartRez: beforeSteal,
     mod: { stealCost: () => 3 },
     on: {

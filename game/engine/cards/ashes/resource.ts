@@ -79,6 +79,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
   the_nihilist: {
+    purgeBefore: { 'start-window': canSpendViruses },
     readsStackAtTurnStart: canSpendViruses,
     orderText: { turnStart: g => canSpendViruses(g)
       ? 'May spend 2 virus counters to draw 2 unless the Corp trashes the top card of R&D.'
@@ -272,7 +273,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
-    responseInstall: (g, p) => hostedInstallChoices(g, p, cafeDiscount(g, p), 1),
+    responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), 1) }),
     smartStop: runnerTiming.installWindow,
 
     abilities: both(

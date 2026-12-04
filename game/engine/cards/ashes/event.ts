@@ -80,6 +80,10 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   khusyuk: {
+    breachPreview: {
+      from: 'rd', single: 'rd',
+      canAccess: g => !!g.corp.deck.length && g.rig.some(p => (printed(p)?.cost ?? 0) > 0),
+    },
     play: runAt('rd'),
     when: { replaceBreach: g => g.run?.server === 'rd' },
     on: {

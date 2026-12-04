@@ -1,4 +1,5 @@
 import { drawWarning, modes } from '../shared/events.ts'
+import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import {
@@ -124,9 +125,8 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   prana_condenser: {
-    smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
-      game.subs(game.run.ice).some(({ effect: { subEffect: hit } }) =>
-        (!!hit?.damage && !hit.core) || (!!hit?.damagePerTag && game.runner.tags > 0)),
+    ...encounterRez('remote', (g, ice) => ice.rezzed && g.subs(ice).some(({ effect: { subEffect: hit } }) =>
+      (!!hit?.damage && !hit.core) || (!!hit?.damagePerTag && g.runner.tags > 0))),
     when: { beforeDamage: (g) => g.flags['damage:net'] > 0 },
     on: {
       beforeDamage: function* (g, p) {

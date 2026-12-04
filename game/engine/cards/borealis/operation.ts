@@ -123,6 +123,7 @@ export const operationCards: Record<string, Definition> = {
   },
   hypoxia: {
     canPlay: hasTag,
+    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < 1 },
     play: function* (g, p) {
       yield* g.damage(1, 'core', p)
       actionChange(g, -1)
@@ -161,6 +162,7 @@ export const operationCards: Record<string, Definition> = {
   },
   end_of_the_line: {
     canPlay: hasTag,
+    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < 4 },
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },

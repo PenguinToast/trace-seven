@@ -1,5 +1,6 @@
 import { conditional, risk } from '../../encounterData.ts'
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { def } from '../../pieces.ts'
+import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
 import { psi, resolveTrace } from '../shared/events.ts'
 import {
@@ -22,6 +23,25 @@ import {
   trash,
   trashNonSpecialist,
 } from '../shared/ice.ts'
+
+// A facedown ice could be Rime. Ask only if one more strength can
+// change what a public breaker has to pay for this ice.
+function strengthMatters(g: Game, ice: Piece) {
+  if (g.mod('preventBreak', ice) || !g.subs(ice).length) return false
+  return g.rig.some(p => {
+    if (!p.faceup) return false
+    const b = def(p).breaker
+    if (!b || (b.type !== 'all' && !g.subtype(ice, b.type))) return false
+    const gap = g.strength(ice) - g.strength(p)
+    if (gap < 0) return false
+    const value = (v: number | Value) => typeof v === 'number' ? v : v(g, p, ice)
+    const step = value(b.pump)
+    if (gap && (step <= 0 || gap % step)) return false
+    const pumps = gap ? gap / step : 0
+    return value(b.breaks) > 0 && !g.run?.flags['noBreak' + p.uid] &&
+      g.money('runner', 'ability', p) >= pumps * Math.max(0, value(b.pumpCost)) + Math.max(0, value(b.breakCost))
+  })
+}
 
 const chooseType: Effect = function* (g, p) {
   g.run!.boosts['choice:' + p.uid] = yield* g.choose(
@@ -136,6 +156,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   rime: {
+    rezBluff: { atIce: { from: 'ice', useful: strengthMatters } },
     rezAsNonIce: (g, p) => g.run?.server === p.server,
     mod: { strength: (g, p, t) => (is(t, 'ice') && t?.server === p.server ? 1 : 0) },
     subs: [loss(1)],

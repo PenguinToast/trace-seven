@@ -42,6 +42,7 @@ export const programCards: Record<string, Definition> = {
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
   cleaver: breaker('barrier', 2, 1, 1, 2),
   fermenter: {
+    purgeBefore: { response: (_g, p) => p.counters.virus >= 2 },
     orderText: { turnStart: 'Place 1 virus counter here.' },
     ...virusCard(),
     abilities: click('Trash · gain twice the virus count', function* (g, p) {
@@ -74,6 +75,7 @@ export const programCards: Record<string, Definition> = {
   carmen: { ...breaker('sentry', 2, 3), cost: (g) => (g.flags.success ? -2 : 0) },
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),
   tranquilizer: {
+    purgeBefore: { 'start-window': (_g, p) => p.counters.virus >= 2 && !!p.host?.rezzed },
     hostIce: true,
     ...virusCard(orderAs(
       (_g, p) => (p.counters.virus || 0) < 2 || !p.host?.rezzed ? 'fixed' : undefined,

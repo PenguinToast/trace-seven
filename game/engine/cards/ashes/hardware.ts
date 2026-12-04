@@ -301,7 +301,10 @@ export const hardwareCards: Record<string, Definition> = {
     on: { trash: oneCard },
   },
   simulchip: {
-    responseInstall: g => [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
+    responseInstall: g => ({
+      targets: [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
+      costWaived: !!g.flags.trashedProgram,
+    }),
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(

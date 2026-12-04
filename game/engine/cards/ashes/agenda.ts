@@ -75,7 +75,7 @@ export const agendaCards: Record<string, Definition> = {
       if (window === 'approach-ice' && g.run?.ice?.rezzed) {
         const ice = g.run.ice
         return !!def(ice).advanceable || (!ice.counters.advancement &&
-          g.activeCards('corp').some(t => t.id === 'isaac_liberdade' && t.server === ice.server))
+          g.activeCards('corp').some(t => def(t).boostsAdvancedIce?.(t, ice)))
       }
       return (
         window === 'approach-server' && g.servers.some((s) => s.id === g.run?.server && s.root.length > 0)
@@ -133,7 +133,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   flower_sermon: {
     smartStop: ctx => ctx.game.corp.deck.length >= 2 &&
-      (ctx.window === 'end-window' || corpTiming.supplyVoid(ctx, 'cards') ||
+      (ctx.window === 'end-window' || corpTiming.approachShortfall(ctx, 'cards') ||
         (ctx.window === 'approach-server' && corpTiming.threatenedPiles(ctx.game).some(s => s === 'rd' || s === 'hq'))),
 
     score: count(5),

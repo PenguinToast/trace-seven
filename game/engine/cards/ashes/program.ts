@@ -102,6 +102,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   stargate: {
+    breachPreview: { from: 'rd', revealsPile: true },
     abilities: click(
       'Run R&D · reveal 3 and trash 1',
       runAt('rd', function* (g, p) { p.marks.used = g.serial }),

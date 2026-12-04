@@ -22,6 +22,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   mitra_aman: {
+    rezBluff: { beforeApproach: true },
     smartRez: ({ window, game, source }) =>
       (window === 'initiation' || window === 'inward') && attacks(game, source) && !!game.run!.position,
     couldReact: { approachIce: attacks },

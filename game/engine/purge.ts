@@ -4,16 +4,16 @@ import { def } from './pieces.ts'
 
 const infected = (p: Piece) => p.counters.virus > 0
 
+function virusThreat(g: Game, window: 'response' | 'start-window') {
+  return g.active === 'runner' && g.rig.some(p => p.faceup && def(p).purgeBefore?.[window]?.(g, p))
+}
+
 export function beforeVirusCashOut(g: Game) {
-  return g.active === 'runner' && g.runner.clicks > 0 &&
-    g.rig.some(p => p.faceup && !p.marks.muted && p.id === 'fermenter' && p.counters.virus >= 2)
+  return g.runner.clicks > 0 && virusThreat(g, 'response')
 }
 
 export function beforeVirusTrigger(g: Game) {
-  return g.active === 'runner' && g.rig.some(p => p.faceup && !p.marks.muted && (
-    (p.id === 'tranquilizer' && p.counters.virus >= 2 && p.host?.rezzed) ||
-    (p.id === 'the_nihilist' && g.rig.reduce((n, q) => n + (q.counters.virus || 0), 0) >= 2)
-  ))
+  return virusThreat(g, 'start-window')
 }
 
 // Record the public counters before reactions can trash a host or place

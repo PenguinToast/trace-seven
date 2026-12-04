@@ -95,6 +95,8 @@ export const programCards: Record<string, Definition> = {
     },
   },
   curupira: {
+    chargeBefore: (g, p, window) => window === 'approach-ice' && p.counters.power === 2 &&
+      !!g.run?.ice && g.subtype(g.run.ice, 'barrier'),
     ...breaker('barrier', 1, 1, 1, 1),
     orderText: { encounter: 'Spend 3 power counters to bypass this barrier.' },
     when: {
@@ -125,7 +127,12 @@ export const programCards: Record<string, Definition> = {
       },
     },
   },
-  saci: { hostIce: true, when: { rez: hostedIce, derez: hostedIce }, on: { rez: earn(3), derez: earn(3) } },
+  saci: {
+    hostIce: true,
+    installBefore: 'rez',
+    when: { rez: hostedIce, derez: hostedIce },
+    on: { rez: earn(3), derez: earn(3) },
+  },
   shibboleth: { ...breaker('code gate', 1, 1, 2, 2), strength: (g) => (threat(g) >= 4 ? -2 : 0) },
   living_mural: {
     ...breaker('sentry', 1, (g, p) => (p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0), 1, 2),
@@ -137,6 +144,7 @@ export const programCards: Record<string, Definition> = {
   },
   pichacao: {
     hostIce: true,
+    installBefore: 'rez',
     when: { passIce: hostedIce },
     on: {
       passIce: function* (g, p) {
@@ -276,6 +284,8 @@ export const programCards: Record<string, Definition> = {
   },
   physarum_entangler: {
     hostIce: true,
+    needsEncounterCredits: (g, p, ice) =>
+      p.host === ice && !g.subtype(ice, 'barrier') && money(g, p) < g.subs(ice).length,
     when: { encounter: hostedIce },
     on: {
       encounter: optionalWhen((g, p, t) =>
