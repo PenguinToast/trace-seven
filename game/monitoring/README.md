@@ -16,7 +16,9 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 
 Every five minutes after cleanup, each instrumented replica reads PostgreSQL file sizes. `trace7_postgres_bytes` uses a fixed set of component labels for the database and game tables. Take the maximum by component because the pods share a database. Samples older than ten minutes drop out of the exporter. The panels also exclude replica series with no scrape in the last 90 seconds. Database size excludes WAL and backups. Use **PostgreSQL disk available** to see how much space is left for writes.
 
-HTTP errors turn amber at 1% and red at 5%. Disk free turns amber below 20% and red below 10%. These are visual cues only. The final section uses long-term, five-minute service rollups. All other panels, including gameplay, depend on raw Prometheus retention.
+HTTP errors turn amber at 1% and red at 5%. Disk free turns amber below 20% and red below 10%. Home Assistant sends push notifications for sustained critical conditions. The [critical notifications runbook](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#critical-notifications) lists the paging thresholds and delivery settings.
+
+The final section uses long-term, five-minute service rollups. All other panels, including gameplay, depend on raw Prometheus retention.
 
 ## What are players and bots experiencing?
 
