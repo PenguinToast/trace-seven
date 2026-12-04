@@ -6,6 +6,7 @@ import { grantStyles } from './cardStyles.ts'
 import { pastOverdrive } from './heist/overdrive.ts'
 import { library } from './lists.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
+import { ChatEvents } from './ui/ChatLog.tsx'
 import { useConnection } from './ui/client.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
@@ -40,14 +41,18 @@ function App({ account }: { account: SessionControl }) {
   }, [nav.games, heist.attempts, cardStyles])
   return <ArtworkContext.Provider value={artwork}>
     <CardPreview />
-    <Screen account={account} conn={conn} profile={profile} nav={nav} />
+    <ChatEvents.Provider value={conn.chatEvents}>
+      <Screen account={account} conn={conn} profile={profile} nav={nav} />
+    </ChatEvents.Provider>
   </ArtworkContext.Provider>
 }
 
 function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 'conn' | 'profile' | 'nav'>) {
   const { route, go, watch, solo, games } = nav
   const snap = route.page !== 'table' ? undefined : !route.viewing ? (Object.hasOwn(conn.snaps, route.match) ? conn.snaps[route.match] : undefined)
-    : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
+    : conn.observed?.brief.id === route.match &&
+      (conn.observed.perspective === 'public' ||
+        (route.viewing.perspective !== 'public' && (route.viewing.fullKey || conn.observed.publicFullInfo)))
       ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
   // Keep the chosen spotlight across Back and Forward. A new session

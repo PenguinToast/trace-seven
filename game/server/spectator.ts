@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
-import { matchBacks, seatView, type Head, type Match } from './model.ts'
+import { matchBacks, matchViewing, publicFullViewing, seatView, type Head, type Match } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -16,7 +16,7 @@ export function permitsViewing(m: Match, s: Subscription) {
   if (m.id !== s.match || !m.room || m.spectators !== true) return false
   if (s.perspective === 'public' &&
       (m.listed || m.publicSpectators || matches(m.watchKey, s.watchKey))) return true
-  return matches(m.fullKey, s.fullKey)
+  return publicFullViewing(m) || matches(m.fullKey, s.fullKey)
 }
 
 export function subscribe(m: Match, p: Fields): Subscription {
@@ -39,7 +39,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
     !view.corp.deckOrder && !view.runner.deckOrder, 'Spectating unavailable')
   return {
     spectator: { corp: playerName(m.seats.corp), runner: playerName(m.seats.runner) },
-    allowSpectatorChat: spectatorChatEnabled(m),
+    ...matchViewing(m),
     cardBacks: matchBacks(m),
     step: head.rev,
     view,

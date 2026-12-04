@@ -19,7 +19,7 @@ export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
-  viewingConsent?: 'board' | 'full' | 'publicBoard' | 'publicFull'
+  viewingConsent?: 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull'
 }
 export type Room = {
   id: string
@@ -28,6 +28,7 @@ export type Room = {
   spectators?: boolean
   publicSpectators?: boolean
   fullInfo?: boolean
+  publicFullInfo?: boolean
   format: string
   seats: Partial<Record<Side, Seat>>
   match?: string
@@ -43,6 +44,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   spectators?: boolean
   listed?: boolean
   publicSpectators?: boolean
+  publicFullInfo?: boolean
   watchKey?: string
   fullKey?: string
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
@@ -237,17 +239,31 @@ export function allowsSpectatorChat(room: Room, key: string) {
   return room.spectators && (key === room.id || (room.private && room.publicSpectators && key === privateRoomId(room.id)))
 }
 
+// A seat can commit before every replica has retired that account's
+// waiting-room subscription. The player is already at the table.
+export function isViewer(r: Room, name: string) {
+  return name !== r.seats.corp?.name && name !== r.seats.runner?.name
+}
+
 // Only supply an owner for a seat or a direct inspection with the real invitation.
-export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string): RoomInfo {
+export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[]): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
-  if (r.private && owner === undefined) {
-    const id = privateRoomId(r.id)
-    const info: RoomInfo = { id, title: r.title, format: r.format, private: true, status, identities, seats: {} }
-    if (r.spectators && r.publicSpectators) {
+  const audience = r.spectators ? viewers?.filter(name => isViewer(r, name)) : undefined
+  const spectatorCount = audience?.length || undefined
+  const masked = r.private && owner === undefined
+  const viewing = !r.spectators ? 'off' : !r.private || r.publicSpectators ? 'public' : 'invite'
+  const info: RoomInfo = {
+    id: masked ? privateRoomId(r.id) : r.id,
+    title: r.title, format: r.format, private: r.private, status, identities, spectatorCount, seats: {},
+    viewing, fullInfo: !!(r.spectators && r.fullInfo),
+    publicFullInfo: !!(viewing === 'public' && r.fullInfo && r.publicFullInfo),
+    allowSpectatorChat: spectatorChatEnabled(r),
+  }
+  if (masked) {
+    if (viewing === 'public') {
       info.spectators = info.publicSpectators = true
-      info.allowSpectatorChat = spectatorChatEnabled(r)
       info.match = r.match
     }
     return info
@@ -264,16 +280,10 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
       }),
   )
   return {
-    id: r.id,
-    title: r.title,
-    format: r.format,
-    private: r.private,
-    status,
+    ...info,
     spectators: r.spectators,
     publicSpectators: r.publicSpectators,
-    allowSpectatorChat: spectatorChatEnabled(r),
-    fullInfo: r.fullInfo,
-    identities,
+    spectatorNames: side && spectatorCount ? audience : undefined,
     side,
     seats,
     chatId,
@@ -312,7 +322,24 @@ export function lessonStep(m: Match, v: View) {
     total: steps.filter(step => step.actor === 'learner').length,
   }
 }
-export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snapshot {
+// A full-information key is issued for every full-view deal. Removing it
+// revokes both the link and any public grant, even on a stale subscription.
+export function publicFullViewing(m: Match) {
+  return !!(m.spectators && (m.listed || m.publicSpectators) && m.publicFullInfo && m.fullKey)
+}
+
+export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat'> {
+  if (!m.room) return {}
+  return {
+    private: !m.listed,
+    viewing: m.spectators ? (m.listed || m.publicSpectators ? 'public' : 'invite') : undefined,
+    fullInfo: !!(m.spectators && m.fullKey),
+    publicFullInfo: publicFullViewing(m),
+    allowSpectatorChat: spectatorChatEnabled(m),
+  }
+}
+
+export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewers?: string[]): Snapshot {
   const lesson = guidedLesson(m)
   const other = rival(s)
   const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
@@ -329,7 +356,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     brief: brief(m, s),
     cardBacks: matchBacks(m),
     botTier: m.adaptive?.tier,
-    viewing: m.spectators ? (m.listed || m.publicSpectators ? 'public' : 'invite') : undefined,
+    ...matchViewing(m),
+    spectatorNames: m.spectators ? viewers : undefined,
     canCloseViewing: m.spectators ? !m.listed : undefined,
     watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
@@ -343,7 +371,6 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
-    allowSpectatorChat: m.room ? spectatorChatEnabled(m) : undefined,
     lastRewind: m.lastRewind,
     rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
     botError,

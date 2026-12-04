@@ -35,14 +35,14 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const warning = connectionWarning(conn.online, false)
   const chat = useTableChat(snap)
   useTableAudio(shown)
-  return <Frame {...frame} title={title} back={back} shown={shown.view}>
+  return <Frame {...frame} title={title} back={back} shown={shown.view} room={snap}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
       retry={() => nav.spectate({ match: snap.brief.id, ...viewing, perspective })}
       navigation={{ warning, render: (close, log) => <PlayNavigation
-        {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer"
+        {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer" room={snap}
       /> }}
-      viewingControls={<>
-        {fullKey && perspective !== 'public' ?
+      viewingControls={dock => <>
+        {perspective !== 'public' ?
           <Perspectives value={perspective} disabled={!conn.online} choose={view => {
             if (view === 'omni') flip(side)
             nav.spectate({ match: snap.brief.id, fullKey, perspective: view })
@@ -51,7 +51,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title="Flip the board">
           <Glyph name="swap" />Flip
         </button>}
-        {snap.allowSpectatorChat && <TableTalkControls snap={snap} chat={chat} offline={!conn.online} />}
+        {snap.allowSpectatorChat && <TableTalkControls snap={snap} chat={chat} dock={dock} offline={!conn.online} />}
         <button className="bare" onClick={back}>Leave</button>
       </>}
     />
@@ -122,6 +122,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       title={title}
       back={back}
       shown={shown}
+      room={b.room && !playback ? snap : undefined}
       position={{
         match: b.id, branch: b.branch, step: snap.step ?? b.revision,
         perspective: playback?.tape.perspective ?? b.side, move: playback?.index,
@@ -137,7 +138,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           warning, report: () => nav.open('report'),
           afterAbandon: b.heist ? () => nav.go('heist') : undefined,
           render: (close, log) => <PlayNavigation
-            {...{ frame, title, back, destination, warning, close, log }} side={shown.side}
+            {...{ frame, title, back, destination, warning, close, log }} side={shown.side} room={b.room && !playback ? snap : undefined}
           />,
         }}
         chapter={chapter}

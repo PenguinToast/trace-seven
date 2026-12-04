@@ -20,7 +20,7 @@ import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
-import { ViewingLinks } from './ViewingLinks.tsx'
+import { RoomTitle } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
 import { boundaryHeading, chapterShot } from './boundaryArt.ts'
@@ -113,7 +113,10 @@ export function MatchResult({
         ) : (
           <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
         )}
-        {b.opponent && <p className="resultOpponent">vs <bdi>{playerName(b.opponent)}</bdi></p>}
+        {b.opponent && <div className="resultOpponent">
+          vs <bdi>{playerName(b.opponent)}</bdi>
+          {snap.viewing && <RoomTitle snap={snap} offline={!online} />}
+        </div>}
         {snap.botTier !== undefined && <p className="resultOpponent">
           Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
@@ -174,7 +177,6 @@ export function MatchResult({
           ) : !b.room && (
             <button className="primary" disabled={!online} onClick={() => nav.soloRematch(b)}>Rematch</button>
           )}
-          {snap.viewing && <ViewingLinks snap={snap} offline={!online} />}
           <TableTalk snap={snap} offline={!online}
             opponentOnline={room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined} />
           <button onClick={finalBoard}>Final board</button>

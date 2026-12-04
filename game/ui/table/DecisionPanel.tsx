@@ -38,8 +38,8 @@ import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
-import { TableTalk } from './tableTalk.tsx'
-import { ViewingLinks } from './ViewingLinks.tsx'
+import { TableTalk, useChatDock } from './tableTalk.tsx'
+import { ViewerCount } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
@@ -81,6 +81,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     pressed, select, cancel, open,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline)
+  const chat = useChatDock(!review && !!(snap.spectator ? snap.allowSpectatorChat : command && b.room))
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
@@ -236,6 +237,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
       {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} heist={b.heist} open={() => open('log')} />}
+      {chat.slot}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -493,9 +495,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
       </>}
       <div className="tools" hidden={!!review}>
-        {match.viewingControls}
+        {match.viewingControls?.(chat.dock)}
         {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}
-        {command && snap.viewing && <ViewingLinks snap={snap} offline={waiting} />}
         {discardOnly &&
           <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
@@ -505,7 +506,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 <Glyph name="undo" /> Undo
               </button>
             )}
-            <TableTalk snap={snap} offline={waiting} opponentOnline={match.opponentOnline} />
+            <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline} />
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>
                 Free play
@@ -544,9 +545,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {keyboard.live && <ShortcutTools keyboard={keyboard} edit={() => open('shortcuts')} />}
         {match.navigation && (
-          <button className="playMenu" aria-haspopup="dialog" title={match.navigation.warning}
+          <button className="playMenu" aria-label="Menu" aria-haspopup="dialog" title={match.navigation.warning}
             aria-description={match.navigation.warning} onClick={() => open('menu')}>
-            Menu
+            Menu <ViewerCount snap={snap} offline={waiting} />
           </button>
         )}
         {!snap.spectator && <button className="matchOptions" aria-haspopup="dialog" onClick={() => open('match')}>

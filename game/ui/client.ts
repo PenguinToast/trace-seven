@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
+import type { ChatActivity } from './ChatLog.tsx'
 import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
 import { receiveBoard } from './seatBoards.ts'
@@ -10,13 +11,13 @@ import type { Brief, Lobby, ReleaseInfo, Snapshot, SpectatorRoom, WatchTarget } 
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
-const pending = new Map<string, { raw: string; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+const pending = new Map<string, { op: string; raw: string; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
   if (!ready) return Promise.reject(Error('Reconnecting. Please try again in a moment.'))
   return new Promise((resolve, reject) => {
     const id = uid(),
       raw = JSON.stringify({ op, ...body, id, connectionId })
-    pending.set(id, { raw, resolve: value => resolve(value as T), reject })
+    pending.set(id, { op, raw, resolve: value => resolve(value as T), reject })
     socket.send(raw)
   })
 }
@@ -37,9 +38,15 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
+  const [chatEvents, setChatEvents] = useState<ChatActivity[]>([])
+  const nextEvent = useRef(0)
   const previousRooms = useRef(lobby.rooms)
   useLayoutEffect(() => {
     passRoomRead(previousRooms.current, lobby.rooms)
+    // A rematch reuses the room ID but starts a new conversation.
+    const started = new Set(lobby.rooms.filter(r => r.match || r.status === 'playing').map(r => r.id))
+    if (started.size) setChatEvents(events => events.some(e => e.room && started.has(e.room))
+      ? events.filter(e => !e.room || !started.has(e.room)) : events)
     previousRooms.current = lobby.rooms
   }, [lobby.rooms])
   // The connection handshake precedes the first archive read. An empty
@@ -89,6 +96,13 @@ export function useConnection({ session, check: changed }: SessionControl) {
       ws.onclose = (e) => {
         if (stopped) return
         setOnline((ready = false))
+        // Watching belongs to this socket. Navigation will resubscribe if
+        // the viewer is still at the table when the connection returns.
+        for (const [id, job] of pending) {
+          if (job.op !== 'spectate' && job.op !== 'unfollow') continue
+          pending.delete(id)
+          job.resolve(undefined)
+        }
         if (e.code === 4001)
           setTimeout(() => {
             if (!stopped) changed()
@@ -126,6 +140,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
           setOnline((ready = true))
           for (const job of pending.values()) socket.send(job.raw)
         }
+        if (msg.spectatorEvent) {
+          const event = { ...msg.spectatorEvent, key: 'activity-' + nextEvent.current++ }
+          setChatEvents(history => [...history.slice(-63), event])
+        }
         if (msg.snapshot) update(msg.snapshot)
         if (msg.viewingClosed) {
           observe(undefined)
@@ -136,8 +154,11 @@ export function useConnection({ session, check: changed }: SessionControl) {
           startLobby(n => n + 1)
         }
         if (msg.lobbyChat && followingLobby.current) setLobby(l => ({ ...l, chat: msg.lobbyChat }))
-        if (msg.spectatorRoom && spectators.current?.room === msg.spectatorRoom.id)
-          spectators.current?.receive(msg.spectatorRoom)
+        if (msg.spectatorRoom && spectators.current?.room === msg.spectatorRoom.id) {
+          const feed = msg.spectatorRoom
+          if (feed.match || feed.closed) setChatEvents(events => events.filter(e => e.room !== feed.id))
+          spectators.current?.receive(feed)
+        }
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -173,6 +194,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     release,
     heistProblem: online ? heistProblem : undefined,
     lobby,
+    chatEvents,
     lobbyReady: lobbySession > 0,
     lobbySession,
     // A subscription belongs to this socket. Don't put it in the command
@@ -210,7 +232,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
     observed, closed,
     spectate: async (target: WatchTarget) => {
       close(undefined)
-      update(await rpc<Snapshot>('spectate', target))
+      const board = await rpc<Snapshot | undefined>('spectate', target)
+      if (board) update(board)
     },
     unfollow: (match: string) => {
       observe(undefined)

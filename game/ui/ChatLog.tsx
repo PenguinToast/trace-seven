@@ -1,17 +1,46 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ChatEvent, ChatLine } from '../protocol.ts'
+import { sideName } from './playerName.ts'
 import { Icon } from './icons.tsx'
 import { obscured, watchVisibility } from './visibility.ts'
+
+export type ChatActivity = ChatEvent & { key: string }
+export const ChatEvents = createContext<ChatActivity[]>([])
+
+// Presence belongs to this session. Only real messages own sequence numbers,
+// drive unread badges or produce previews. Keep the server's message order.
+export function useChatTimeline(id: string | undefined, lines: ChatLine[]) {
+  const events = useContext(ChatEvents)
+  const notices = id ? events.filter(e => (e.match ?? e.room) === id) : []
+  const entries: (ChatLine | ChatActivity)[] = []
+  let i = 0
+  for (const line of lines) {
+    while (i < notices.length && notices[i].at <= line.at) entries.push(notices[i++])
+    entries.push(line)
+  }
+  entries.push(...notices.slice(i))
+  return { entries, activity: notices.at(-1)?.key }
+}
+
+export function ChatEventLine({ event }: { event: ChatEvent }) {
+  const role = event.side && sideName(event.side)
+  const action = event.joined ? 'joined as ' + (role ?? 'a spectator') : role ? 'left the ' + role + ' seat' : 'left'
+  return <div className="chatEvent" data-joined={event.joined}>
+    <span><bdi>@{event.name}</bdi> {action}.</span>
+  </div>
+}
 
 type Props = {
   label: string
   latest?: number
+  activity?: string
   own?: boolean
   unread: number
   read: (n: number) => void
   children: ReactNode
 }
 
-export function ChatLog({ label, latest, own, unread, read, children }: Props) {
+export function ChatLog({ label, latest, activity, own, unread, read, children }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   function jump() {
@@ -23,6 +52,8 @@ export function ChatLog({ label, latest, own, unread, read, children }: Props) {
   }
   useLayoutEffect(() => {
     if (own) following.current = true
+  }, [latest, own])
+  useLayoutEffect(() => {
     const el = log.current!
     const follow = () => { if (following.current) jump() }
     follow()
@@ -40,7 +71,7 @@ export function ChatLog({ label, latest, own, unread, read, children }: Props) {
       resize.disconnect()
       stop()
     }
-  }, [latest, own, read])
+  }, [latest, activity, read])
 
   return <div className="chatScroll">
     <div className="chatLines" role="log" aria-label={label} ref={log}

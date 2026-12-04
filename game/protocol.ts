@@ -53,6 +53,8 @@ export type RoomInfo = {
   title: string
   private: boolean
   status?: 'open' | 'preparing' | 'playing'
+  /** Listing policy, independent of whether this address can be used to watch. */
+  viewing?: 'off' | 'invite' | 'public'
   spectators?: boolean
   /** Invite-only seats with public-card viewing from the directory. */
   publicSpectators?: boolean
@@ -60,10 +62,15 @@ export type RoomInfo = {
   allowSpectatorChat?: boolean
   watchKey?: string
   fullInfo?: boolean
+  /** The lobby can open all perspectives without a separate full-information key. */
+  publicFullInfo?: boolean
   format: string
   seats: Partial<Record<Side, SeatInfo>>
   /** Selected identity codes are visible even when the seats are invite-only. */
   identities?: Partial<Record<Side, string>>
+  spectatorCount?: number
+  /** Current viewers, visible to the two seats only. */
+  spectatorNames?: string[]
   side?: Side
   /** Seats use this ID to guard sends against opponent changes. */
   chatId?: string
@@ -155,11 +162,14 @@ export type HistoryPoint = {
 }
 export type LobbyChatLine = { n: number; at: number; name: string; text: string; mine?: boolean }
 export type ChatLine = LobbyChatLine & { side?: Side }
+/** Transient room activity. Never appended to message history or unread counts. */
+export type ChatEvent = { room?: string; match?: string; name: string; joined: boolean; at: number; side?: Side }
 export type SpectatorRoom = {
   id: string
   lines: ChatLine[]
   match?: string
   watchKey?: string
+  publicFullInfo?: boolean
   closed?: boolean
 }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
@@ -170,8 +180,12 @@ export type Snapshot = {
   cardBacks?: TableBacks
   botTier?: number
   spectator?: Record<Side, string>
+  spectatorNames?: string[]
   perspective?: Perspective
+  private?: boolean
   viewing?: 'public' | 'invite'
+  fullInfo?: boolean
+  publicFullInfo?: boolean
   canCloseViewing?: boolean
   watchKey?: string
   fullKey?: string

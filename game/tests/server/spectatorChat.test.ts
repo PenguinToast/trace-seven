@@ -172,6 +172,7 @@ test('a private listing grants shared chat without the invitation, with live upd
     const notice = await handoff
     assert.equal(notice.id, id)
     assert.ok(notice.match)
+    assert.equal(notice.publicFullInfo, undefined)
     const match = notice.match
     const { watch } = session(match)
     const seat = await watch(host)
@@ -220,27 +221,35 @@ test('disabling in-game spectator chat keeps the waiting room shared and exclude
   { timeout: 30000 }, async t => {
     const { peer } = await localServer(t)
     const host = await peer('host'), runner = await peer('runner'), viewer = await peer('viewer')
-    const policy = { private: false, spectators: true, fullInfo: true, allowSpectatorChat: false }
+    const policy = { private: false, spectators: true, fullInfo: true, publicFullInfo: true, allowSpectatorChat: false }
     const room = await host.send('room', { ...policy, side: 'corp', format: 'starter' })
     await runner.send('join', { room, side: 'runner' })
     const waiting: RoomInfo = await host.send('inspect', { room })
     assert.equal(waiting.allowSpectatorChat, false)
-    await follow(viewer, room)
+    assert.equal(waiting.publicFullInfo, true)
+    await assert.rejects(host.send('ready', { room, ready: true, ...policy, publicFullInfo: false }), /public full-information/)
+    assert.deepEqual(await follow(viewer, room), { id: room, lines: [] })
     const message = waitingLine(runner, room, 'See you at the table')
     await viewer.send('spectatorChat', { room, text: 'See you at the table' })
     await message
+    const handoff = next(viewer, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
     for (let deal = 0; deal < 2; deal++) {
       for (const p of [host, runner]) await p.send('ready', { room, ready: true, ...policy })
       const { match } = await host.send('inspect', { room })
       const { watch, move, stamp } = session(match)
       const seat = await watch(host)
       assert.equal(seat.allowSpectatorChat, false)
-      if (!deal) assert.equal(seat.chat?.[0].text, 'See you at the table')
-      else assert.equal(seat.chat?.length ?? 0, 0)
+      assert.equal(seat.publicFullInfo, true)
+      if (!deal) {
+        assert.deepEqual(await handoff, { id: room, lines: [], match, publicFullInfo: true })
+        assert.equal(seat.chat?.[0].text, 'See you at the table')
+      } else assert.equal(seat.chat?.length ?? 0, 0)
       await runner.send('chat', { match, text: 'Players only' })
       assert.equal((await watch(host)).chat?.at(-1)?.text, 'Players only')
       for (const perspective of ['public', 'omni']) {
-        const snap = await viewer.send('spectate', { match, perspective, fullKey: perspective === 'omni' ? seat.fullKey : undefined })
+        const snap = await viewer.send('spectate', { match, perspective })
+        assert.equal(snap.publicFullInfo, true)
+        assert.equal(snap.perspective, perspective)
         assert.equal(snap.allowSpectatorChat, false)
         assert.equal(snap.chat, undefined)
         await assert.rejects(viewer.send('spectatorChat', { match, text: 'Not allowed' }))

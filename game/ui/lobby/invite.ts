@@ -14,7 +14,9 @@ export function watchLink(url: URL): WatchTarget | undefined {
   const watchKey = hash.get('access')
   if (!validRoom(match) || (fullKey !== undefined && !validRoom(fullKey)) || (watchKey !== null && !validRoom(watchKey))) return
   const seat = hash.get('as')
-  const perspective = !fullKey ? 'public' : seat === 'corp' || seat === 'runner' ? seat : 'omni'
+  // A lobby view names the desired perspective. Only the server can grant it.
+  const perspective = !fullKey && watchKey ? 'public'
+    : seat === 'corp' || seat === 'runner' ? seat : fullKey || seat === 'omni' ? 'omni' : 'public'
   return { match, fullKey, perspective, ...(!fullKey && watchKey && { watchKey }) }
 }
 
@@ -22,7 +24,7 @@ export function watchPath({ match, fullKey, watchKey, perspective }: WatchTarget
   const hash = new URLSearchParams({ watch: match })
   if (fullKey) hash.set('full', fullKey)
   else if (watchKey) hash.set('access', watchKey)
-  if (fullKey && (perspective === 'runner' || perspective === 'corp')) hash.set('as', perspective)
+  if (!watchKey && perspective !== 'public' && (!fullKey || perspective !== 'omni')) hash.set('as', perspective)
   return '/#' + hash
 }
 

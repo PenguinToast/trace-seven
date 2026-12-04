@@ -46,5 +46,10 @@ test('public rooms, private invites and watch links still work when pasted or bo
   assert.equal(routeUrl(open(privateWatch + '&as=corp')), privateWatch)
   assert.deepEqual(parseLobbyLink(privateWatch, origin),
     { match: 'deal-A', fullKey: undefined, watchKey: 'public_key', perspective: 'public' })
-  assert.equal(routeUrl(open('/#watch=deal-A&as=runner')), '/#watch=deal-A')
+  for (const as of ['omni', 'corp', 'runner']) {
+    const lobbyWatch = '/#watch=deal-A&as=' + as
+    assert.equal(routeUrl(open(lobbyWatch)), lobbyWatch)
+    assert.deepEqual(parseLobbyLink(lobbyWatch, origin), { match: 'deal-A', fullKey: undefined, perspective: as })
+  }
+  assert.equal(routeUrl(open('/#watch=deal-A&as=unknown')), '/#watch=deal-A')
 })

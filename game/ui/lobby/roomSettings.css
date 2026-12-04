@@ -1,0 +1,168 @@
+.roomSettings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 12px 10px;
+  margin: 0;
+  color: #e6eff7;
+  text-align: left;
+  font: 1.08rem/1.2 cond;
+}
+.roomSettings dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+  font: .86rem/1.2 bar;
+}
+.roomSettings svg { width: 1em; height: 1em; }
+.roomSettings dd { margin: 3px 0 0; }
+.roomSettings [data-full] :is(dt, dd) { color: #ffc49e; }
+.mpListing { position: relative; }
+.mpListing + .mpListing, .mpRow + .mpListing, .mpListing + .mpRow { margin-top: 7px; }
+.mpListing .mpInfo {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  min-height: 36px;
+  min-width: 38px;
+  padding: 0;
+  color: var(--dim);
+}
+.mpInfo svg { width: 18px; height: 18px; }
+.mpListing .mpInfo:is(:hover, :focus-visible, :has(+ :popover-open)) { color: var(--mint); }
+.mpListing .mpRow strong { grid-column: 2 / -1; padding-right: 36px; }
+.mpListing .mpRow b { grid-row: 2 / -1; align-self: end; }
+.mpListing .mpRow { row-gap: 5px; }
+@media (max-width: 540px), (horizontal-viewport-segments: 2) {
+  .mpListing .mpRow b { grid-row: 2; align-self: center; }
+}
+.mpRoomTip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 15px 18px;
+  width: min(310px, 100% - 42px - var(--safe-left) - var(--modal-right));
+  max-height: var(--dialog-height);
+  border: 1px solid #456986;
+  border-top: 2px solid var(--mint);
+  background: linear-gradient(120deg, #142f42, #091a29);
+  color: #e6f3fa;
+  box-shadow: 0 9px 38px #020711aa;
+}
+.mpRoomTip > strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mint);
+  font: 1.16rem cond;
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+.mpRoomTip > strong svg { width: 1em; }
+.mpRoomTip .roomSettings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.watchLinks .roomSettings { padding: 12px 0; border-block: 1px solid var(--line); }
+
+.resultOpponent .roomContext { vertical-align: middle; margin-left: 6px; padding: 0 6px; min-height: 28px; }
+.overlay .resultOpponent dialog :is(.exit, .exit svg, .viewingActions > button) { margin: 0; }
+nav .roomContext {
+  flex-shrink: 1;
+  max-width: 35vw;
+  padding-inline: 0 8px;
+  gap: 10px;
+}
+.roomContext > svg { color: var(--dim); width: 16px; flex: none; }
+.roomContext:is(:hover, :focus-visible) :is(.context, svg) { color: var(--mint); }
+.spectatorCount {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  color: var(--dim);
+  font: .95rem cond;
+  font-variant-numeric: tabular-nums;
+}
+.spectatorCount span { min-width: 1.2em; text-align: left; }
+.spectatorCount svg { width: 16px; height: 16px; }
+.spectatorCount[data-live] { color: #c2bcff; }
+.tools .playMenu:has(.spectatorCount) { gap: 5px; }
+.playMenu .spectatorCount { font-size: .87rem; gap: 3px; }
+.playMenu .spectatorCount svg { width: 14px; }
+.watchLinks, .viewingActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.watchLinks > h2, .viewingActions :is(h3, p) { margin: 0; }
+.viewingActions h3 { color: #ffc49e; border-top: 1px solid var(--line); padding-top: 12px; }
+.playNavigation .watchLinks { margin-top: 10px; }
+.watchLinks summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--mint);
+  min-height: 38px;
+  cursor: pointer;
+}
+.watchLinks summary::-webkit-details-marker { display: none; }
+.watchLinks summary svg { width: 17px; }
+.watchLinks details[open] summary svg { transform: rotate(90deg); }
+.watchHeading, .spectatorList, .spectatorList li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.watchHeading { color: #c2bcff; font: 1rem cond; }
+.watchHeading svg { width: 18px; }
+.spectatorList {
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(8rem, var(--dialog-height) * .24);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.spectatorList li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: #73f5d70e;
+  border: 1px solid #73f5d733;
+  border-radius: 4px;
+  padding: 4px 9px;
+  font: 1rem cond;
+}
+.spectatorList li::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .roomContext :is(svg, .context), .spectatorCount { transition: color .2s; }
+  .mpInfo svg, .watchLinks summary svg { transition: transform .19s ease-out; }
+  .mpInfo:has(+ :popover-open) svg { transform: scale(1.1); }
+  .mpRoomTip {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .12s ease-out, overlay .12s allow-discrete, display .12s allow-discrete;
+  }
+  .mpRoomTip:popover-open {
+    opacity: 1;
+    pointer-events: auto;
+    @starting-style { opacity: 0; }
+  }
+  .roomSettings > div { animation: mpText .19s ease-out backwards; }
+  .roomSettings > div:nth-child(2) { animation-delay: 25ms; }
+  .roomSettings > div:nth-child(3) { animation-delay: 50ms; }
+  .roomSettings > div:nth-child(4) { animation-delay: 75ms; }
+  .spectatorCount > span, .mpCount, .mpAudience [role=status] { animation: viewerCountIn .28s ease-out; }
+  .spectatorList li, .watchLinks details[open] .viewingActions { animation: mpText .2s ease-out; }
+}
+@keyframes viewerCountIn {
+  from { opacity: .55; translate: 0 2px; }
+  55% { color: #f4f2ff; translate: 0 -1px; }
+}

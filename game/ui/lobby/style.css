@@ -82,14 +82,28 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 18px;
-  color: var(--dim);
+  gap: 12px 18px;
   font-size: .94rem;
+  padding: 14px 16px;
+  background: linear-gradient(105deg, #152f4299, #0a1925a8);
+  border: 1px solid var(--line);
 }
-.mpViewing > span { flex: 1 1 240px; }
-.mpViewing strong { display: block; font: 1.1rem cond; color: #f0f6f3; margin-bottom: 3px; }
-.mpViewing .mpFullInfo { display: block; margin-top: 4px; }
+.mpViewing .roomSettings { flex: 1 1 470px; }
+.mpViewing .mpFullInfo { flex-basis: 100%; line-height: 1.35; }
 .mpViewing button { flex: 1 0 auto; color: var(--mint); }
+.mpViewing:has(.mpFullInfo) { border-inline-start: 2px solid var(--ember); }
+.mpAudience {
+  flex-basis: 100%;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 6lh;
+  overflow: auto;
+}
+.mpAudience [role=status] { color: #c2bcff; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mpAudience svg { width: 1.05em; margin-right: 3px; vertical-align: -.17em; }
+.mpAudience bdi { color: #e6e4ff; }
 .mp [role=alert], .mpSetup [role=alert] { margin: 0; color: #ffc49e; }
 .mpEmpty {
   display: flex;
@@ -161,31 +175,70 @@
 }
 .mpRow > svg { grid-area: icon; color: var(--c); }
 .mpRow b { grid-area: action; display: flex; align-items: center; gap: 4px; font: 1.11rem cond; }
-.mpRow > .mpDetail { grid-area: info; color: var(--dim); font-size: .91rem; }
+.mpDetail {
+  grid-area: info;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  color: var(--dim);
+  font-size: .91rem;
+}
+.mpCount {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  color: #c2bcff;
+}
+.mpCount::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 7px #a29aff80;
+}
+.mpCount[data-count="0"] { color: var(--dim); }
+.mpCount[data-count="0"]::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
 .mpRow strong { grid-area: title; font: 1.31rem/1.15 cond; color: #f0f6f3; }
 .mpRow b svg { width: .85em; }
 .mpLocked b { color: var(--dim); }
 .mpListings h2 { font-size: 1.4rem; }
 .mpSetup h2 svg { color: var(--mint); margin-right: .14em; }
 .mpSetup h2 { padding-right: 32px; }
-.mpSetup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.mpSetup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .mpSetup label, .mpEnter label { margin: 0; }
+.mpDirectoryNote { font-size: .86rem; color: var(--dim); margin-top: -4px; }
+/* Keep the travelling underline inside its new group during rotation. */
+.mpSetup [data-choices] { overflow: clip; overflow-clip-margin: 4px; }
 .mpSetup input { color: #f0f6f3; }
 .mpSetup input::placeholder { color: #93a9b9; }
 .mpSetup legend { padding: 0 0 6px; color: var(--dim); }
-.mpAccessNote { color: var(--dim); font-size: .94rem; }
+.mpAccessNote { color: var(--dim); font-size: .94rem; line-height: 1.35; }
 .mpAccessNote > div:first-child { min-height: 2lh; }
 .mpAccessNote > div > span { display: block; }
 .mpPermissions { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 5px; }
 .mpPermissions label { min-height: 40px; color: #f0f6f3; cursor: pointer; }
 .mpPermissions input { margin: 0 2px 0 0; flex: none; }
-.mpPermissions .mpShare { color: #ffd7bb; --c: var(--ember); }
+.mpSharing { grid-column: 1 / -1; }
+.mpSharing button:not(:first-child) { --c: var(--ember); }
+.mpSharing button:first-child { white-space: nowrap; }
+
+.mpFullBadge {
+  color: #ffccac;
+  font: .9rem cond;
+  letter-spacing: .025em;
+  padding: 1px 6px;
+  border: 1px solid #ffb88266;
+  background: #ff9a5310;
+}
 .mpPermissions > span { width: 100%; padding-block: 4px; }
 .mpPlayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; align-items: end; }
 .mpAccount, .mpEnter > span { color: var(--dim); }
 .mpAccount { align-self: center; overflow-wrap: anywhere; }
 .mpPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.mpViewers { grid-template-columns: .65fr 1fr 1.35fr; }
+.mpViewers { grid-template-columns: .9fr 1fr 1.12fr; }
 .mpFullInfo { color: #ffc49e; }
 .mpPair > button { padding-inline: 4px; }
 .mpPair button[aria-pressed=true] {
@@ -329,7 +382,8 @@
   .mpRow > .mpDetail { font-size: .85rem; }
   .mpFilters button { padding-inline: 3px; }
   .mpFilters b { font-size: .75rem; }
-  .mpViewing { gap: 6px; }
+  .mpViewing { gap: 10px; padding: 11px; }
+  .mpViewing .roomSettings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mpViewing button { min-height: 38px; }
 }
 @media (max-height: 650px), (vertical-viewport-segments: 2) {
@@ -378,8 +432,13 @@
     animation: mpTrace .42s ease-out both;
   }
   .mpSeat[data-ready]::after { background: var(--c); animation-name: mpReady; }
-  .mpIdentity, .mpSeat strong, .mpSeat > [data-online], .mpAccessNote span, .mpPermissions { animation: mpText .22s ease-out; }
+  .mpSharing, .mpFullBadge, .mpAudience bdi, .mpIdentity, .mpSeat strong, .mpSeat > [data-online], .mpAccessNote span, .mpPermissions { animation: mpText .22s ease-out; }
   .mpSeat > [data-online] svg { animation: mpCheck .28s ease-out; }
+  .mpListing:nth-of-type(2) .mpRow { animation-delay: 30ms; animation-fill-mode: backwards; }
+  .mpListing:nth-of-type(3) .mpRow { animation-delay: 60ms; animation-fill-mode: backwards; }
+  .mpListing:nth-of-type(n + 4) .mpRow { animation-delay: 90ms; animation-fill-mode: backwards; }
+  .mpPortrait img { transition: scale .23s ease-out; }
+  .mpRow:is(:hover, :focus-visible) .mpPortrait img { scale: 1.04; }
   .mpRow b svg, .mpHead button svg { transition: transform .18s ease-out; }
   .mpRow:is(:hover, :focus-visible) b svg { transform: translateX(3px); }
   .mpHead button:is(:hover, :focus-visible) svg { transform: rotate(90deg); }

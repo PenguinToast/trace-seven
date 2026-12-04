@@ -53,14 +53,19 @@ body:has(dialog[open] .lastRewind) .rewindNotice { visibility: hidden; }
   font-size: 1rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) :is(.rewindNotice:popover-open, .chatPreview) {
+  :root:not(.still) .rewindNotice:popover-open {
     animation: tableNoticeIn .2s ease-out;
   }
+  :root:not(.still) .chatPreview { animation: chatPreviewIn .21s cubic-bezier(.18,.68,.28,1); }
+  :root:not(.still) .chatButton .unreadBadge > span { display: block; animation: viewerCountIn .24s ease-out; }
   :root:not(.still) :is(.chatPreview p ~ *, .talk .chatLine:last-child) { animation: chatLineIn .16s ease-out; }
   :root:not(.still) .talk:has(.chatSeat):not(:has(.proposal)) { animation: enter .18s ease-out; }
 }
 @keyframes tableNoticeIn {
   from { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes chatPreviewIn {
+  from { opacity: .35; translate: 0 -4px; }
 }
 @keyframes chatLineIn {
   from { opacity: 0; transform: translateY(4px); }
@@ -295,6 +300,70 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   padding: 0 4px;
   min-width: 15px;
   font: 12px/15px cond;
+}
+/* On desktop, share the desk with the current decision. The live controls
+   stay at the bottom and the full match log is still one click away. */
+.chatDock { display: contents; }
+.desk:has(.chatPanel) .tape { flex: 0 0 38px; }
+.desk:has(.chatPanel) .recentStream { display: none; }
+.tools .chatButton[aria-expanded=true] {
+  border-color: var(--c);
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 10%, #102230);
+}
+.chatPanel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 clamp(170px, 27dvh, 290px);
+  min-height: 0;
+  background: linear-gradient(145deg, #102536f7, #06141ef7);
+  border: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+.chatPanel > header, .chatPanel h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chatPanel > header { padding: 2px 4px 2px 10px; }
+.chatPanel h2 { font: 1.06rem cond; margin: 0; }
+.chatPanel h2 svg { width: 17px; color: var(--c); }
+.chatPanel > header span {
+  color: var(--c);
+  font: .88rem cond;
+  margin-left: auto;
+}
+.chatPanel > header button { width: 30px; min-height: 30px; padding: 4px; }
+.chatPanel > header button svg { width: 16px; }
+.chatPanel .chatScroll { display: flex; min-height: 0; flex: 1; }
+.chatPanel :is(.chatLines, .chatEmpty) {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 6px 8px;
+  margin: 0;
+  scrollbar-width: thin;
+  background: #040f1866;
+}
+.chatPanel .chatLine { max-width: 95%; }
+.chatPanel .chatLine p { padding: 5px 8px; font-size: .94rem; }
+.chatPanel .chatByline { font-size: .93rem; }
+.chatPanel form { padding: 7px; gap: 6px; }
+.chatPanel form :is(input, button) { min-height: 34px; padding: 5px 8px; }
+.chatPanel form button { color: var(--c); font: 1rem cond; }
+.chatPanel :is([role=alert], small) { margin: 0; padding: 0 8px 6px; font-size: .88rem; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .chatPanel { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
+  :root:not(.still) .desk:has(.chatDock:empty) .recentStream { animation: chatLogIn .18s ease-out; }
+  .tools .chatButton { transition: background-color .18s, border-color .18s, color .18s; }
+}
+@keyframes chatPanelIn {
+  from { opacity: .55; translate: 0 -5px; }
+  50% { border-color: color-mix(in srgb, var(--c) 50%, transparent); }
+}
+@keyframes chatLogIn {
+  from { opacity: .4; translate: 0 4px; }
 }
 .chatSeat, .chatFoot {
   display: flex;

@@ -12,6 +12,7 @@ import { playerName, sideName } from './playerName.ts'
 import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
+import { RoomListing } from './lobby/RoomSettings.tsx'
 import { RoomIdentity } from './lobby/identity.tsx'
 import { RoomSpectators } from './lobby/spectators.tsx'
 import { LobbySound } from './audio/LobbySound.tsx'
@@ -22,22 +23,32 @@ import './lobby/style.css'
 
 type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string; autoShareReplay: boolean }
 
-function RoomRow({ title, side, detail, identities, action, open }: {
-  identities?: RoomInfo['identities']
-  title: string; side: Side | 'watch' | 'lock' | 'lobby'; detail: ReactNode; action: string; open?: () => void
+function RoomRow({ table, side, detail, action, open }: {
+  table: RoomInfo | Pick<RoomInfo, 'title' | 'identities'>
+  side: Side | 'watch' | 'lock' | 'lobby'; detail: ReactNode; action: string; open?: () => void
 }) {
+  const { title, identities } = table
+  const room = 'seats' in table ? table : undefined
+  const count = room?.spectatorCount ?? 0
   const content = <>
     <Icon name={side} />
     <strong dir="auto">{title}</strong>
-    <span className="mpDetail">{detail}</span>
+    <span className="mpDetail">
+      <span>{detail}</span>
+      {room?.publicFullInfo && <span className="mpFullBadge">Full info</span>}
+      {room?.viewing && room.viewing !== 'off' && <span className="mpCount" data-count={count} key={count}>
+        {count} watching
+      </span>}
+    </span>
     {identities && <span className="mpMatchup">
       {identities.corp && <RoomIdentity key={identities.corp} id={identities.corp} />}
       {identities.runner && <RoomIdentity key={identities.runner} id={identities.runner} />}
     </span>}
     <b>{action}{open && <Glyph name="chevron" />}</b>
   </>
-  return open ? <button className={'mpRow ' + side} onClick={open}>{content}</button>
+  const row = open ? <button className={'mpRow ' + side} onClick={open}>{content}</button>
     : <div className="mpRow mpLocked">{content}</div>
+  return room ? <RoomListing room={room}>{row}</RoomListing> : row
 }
 
 function isLive(r: RoomInfo) {
@@ -56,23 +67,23 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
     const detail = r.private
       ? <><Glyph name="lock" /> Private seats · {format}</>
       : <>{format} · {playerName(corp!)} vs {playerName(runner!)}</>
-    return <RoomRow title={r.title} identities={r.identities} side="watch" action={match ? 'Watch' : 'Watch room'}
+    return <RoomRow table={r} side="watch" action={match ? r.publicFullInfo ? 'Watch full' : 'Watch' : 'Watch room'}
       detail={<>{detail}{!match && (r.status === 'open' ? ' · Waiting for a player' : ' · Preparing')}</>}
-      open={match ? () => nav.spectate({ match, perspective: 'public' }) : () => watch(r)} />
+      open={match ? () => nav.spectate({ match, perspective: r.publicFullInfo ? 'omni' : 'public' }) : () => watch(r)} />
   }
   if (r.private) {
     const status = isLive(r) ? 'Invite only' : r.status === 'preparing' ? 'Preparing' : 'Waiting for a player'
-    return <RoomRow title={r.title} identities={r.identities} side="lock" detail={format + ' · ' + status} action="Private" />
+    return <RoomRow table={r} side="lock" detail={format + ' · ' + status} action="Private" />
   }
   if (!corp || !runner) {
     const side = corp ? 'runner' : 'corp'
     const opponent = (corp ?? runner)!
-    return <RoomRow side={side} title={r.title} identities={r.identities} action={'Join as ' + sideName(side)}
+    return <RoomRow side={side} table={r} action={'Join as ' + sideName(side)}
       detail={format + ' · ' + playerName(opponent) + (opponent.online ? '' : ' · Offline')}
       open={() => nav.room(r.id)} />
   }
   const detail = format + ' · ' + playerName(corp) + ' vs ' + playerName(runner)
-  return <RoomRow title={r.title} identities={r.identities} side="lobby" detail={detail}
+  return <RoomRow table={r} side="lobby" detail={detail}
     action={isLive(r) ? 'Viewing off' : 'Preparing'} />
 }
 
@@ -124,13 +135,13 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
         {!!(playing.length || waiting.length || offers.length) && <section>
           <h2>Your tables</h2>
           {playing.map(b => {
-            return <RoomRow key={b.id} title={b.title} identities={b.identities} side={b.side}
+            return <RoomRow key={b.id} table={rooms.find(r => r.match === b.id) ?? b} side={b.side}
               detail={sideName(b.side) + (b.opponent ? ' vs ' + playerName(b.opponent) : ' · In play')}
               action="Resume" open={() => nav.watch(b.id)} />
           })}
           {offers.map(b => {
             const side = b.swapSides ? rival(b.side) : b.side
-            return <RoomRow key={b.id} title={b.title} identities={b.identities} side={side}
+            return <RoomRow key={b.id} table={b} side={side}
               detail={(b.rematch ? 'Rematch requested' : 'Rematch offered') + ' · Play ' + sideName(side)}
               action="Review" open={() => nav.watch(b.id)} />
           })}
@@ -139,7 +150,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
             const opponent = r.seats[rival(side)]
             const status = !opponent ? 'Open seat' : opponent.ready ? 'Opponent ready' : 'Preparing'
             const unread = roomUnread(r)
-            return <RoomRow key={r.id} side={side} title={r.title} identities={r.identities}
+            return <RoomRow key={r.id} side={side} table={r}
               detail={sideName(side) + ' · ' + formats[r.format] + ' · ' + status}
               action={unread ? unread + ' new' : 'Return'} open={() => nav.room(r.id)} />
           })}
@@ -205,7 +216,7 @@ export function Lobby(props: Props) {
       if (waitingForDeal.current === room.id) nav.enterMatch(room.match)
       else nav.watch(room.match)
     } else if (room?.match && room.spectators)
-      nav.spectate({ match: room.match, perspective: 'public', watchKey: room.watchKey })
+      nav.spectate({ match: room.match, perspective: room.publicFullInfo ? 'omni' : 'public', watchKey: room.watchKey })
   }, [room?.id, room?.match, room?.side])
   if (target === undefined) return <Directory {...props} error={error} report={report} />
   if (!room || room.match || room.status === 'playing') return (
