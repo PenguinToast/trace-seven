@@ -9,19 +9,18 @@
 .cityProjection[data-screen=evening] { --period: 8.5s; --delay: -3s; --scan: 680; }
 .glass { position: absolute; inset: 0; }
 .portraitRefresh { position: absolute; right: 0; bottom: 100%; animation: portraitRefresh var(--period) linear var(--delay) infinite; }
-.portraitSeam {
-  stroke-dasharray: 14 110;
-  animation: portraitSeam var(--period) ease-in-out var(--delay) infinite;
+.portraitSeam > use {
+  opacity: 0;
+  animation: portraitSeam var(--period) ease-in-out infinite;
+  animation-delay: calc(var(--delay) + var(--period) * var(--step) * .48);
 }
 @keyframes portraitRefresh {
   0% { transform: translateY(0); }
   63%, 100% { transform: translateY(calc(100% * var(--scan) / 225)); }
 }
 @keyframes portraitSeam {
-  0%, 25%, 86%, 100% { opacity: 0; }
-  25% { stroke-dashoffset: 15; }
-  41%, 63% { opacity: .85; }
-  86%, 100% { stroke-dashoffset: -104; }
+  0%, 25%, 40%, 100% { opacity: 0; }
+  31%, 33% { opacity: .85; }
 }
 .portraitBlink { animation: portraitBlink 8.7s linear -1.1s infinite; }
 .portraitRim { animation: portraitRim 8.7s ease-in-out -1.1s infinite; }

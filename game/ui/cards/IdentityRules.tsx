@@ -4,11 +4,19 @@ import { Glyph } from '../icons.tsx'
 import { searchCards } from '../workshop/search.ts'
 import { PrintedRules } from './PrintedRules.tsx'
 
+// Start the entrance when this portrait has pixels to show, even when
+// the browser deferred its request until the seat scrolled into view.
+export function IdentityImage({ src, lazy }: { src: string; lazy?: boolean }) {
+  return <img key={src} src={src} loading={lazy ? 'lazy' : undefined} alt=""
+    onLoad={event => { event.currentTarget.dataset.ready = '' }} />
+}
+
 export function IdentityArt({ card, inspect }: { card: Card; inspect: () => void }) {
   const cardArt = useCardArt()
-  return <button className="identityArt" data-preview={cardArt(card.art)} aria-label={'Inspect ' + card.title}
+  const src = cardArt(card.art)
+  return <button className="identityArt" data-preview={src} aria-label={'Inspect ' + card.title}
     aria-haspopup="dialog" onClick={inspect}>
-    <img loading="lazy" src={cardArt(card.art)} alt="" />
+    <IdentityImage src={src} lazy />
     <Glyph name="info" />
   </button>
 }

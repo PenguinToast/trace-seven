@@ -73,21 +73,16 @@
   0%, 28%, 62%, 100% { transform: translate(0, 0); }
   33%, 57% { transform: var(--throw); }
 }
-.charge g {
+.charge { --start: .23; --duration: .13; }
+.maze { --start: .34; --duration: .24; }
+.charge > use, .maze > use {
   opacity: 0;
-  stroke-dasharray: 19 116;
-  animation: conduct var(--cycle) linear infinite;
+  animation: conduct var(--cycle) ease-out infinite;
+  animation-delay: calc(var(--cycle) * (var(--start) + var(--duration) * var(--step)));
 }
-.charge .maze { animation-name: traverse; }
 @keyframes conduct {
-  0%, 22% { stroke-dashoffset: 30; opacity: 0; }
-  26%, 36% { opacity: .82; }
-  40%, 100% { stroke-dashoffset: -101; opacity: 0; }
-}
-@keyframes traverse {
-  0%, 33% { stroke-dashoffset: 30; opacity: 0; }
-  39%, 55% { opacity: .82; }
-  63%, 100% { stroke-dashoffset: -101; opacity: 0; }
+  0%, 6%, 100% { opacity: 0; }
+  1.8%, 3% { opacity: .82; }
 }
 .pool, .socket, .bounce { animation: kindle var(--cycle) ease-in-out infinite; }
 .pool { --peak: .72; animation-delay: .38s; }

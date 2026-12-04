@@ -2,16 +2,12 @@
   stroke: #fff8bc;
   stroke-width: 5;
 }
-/* The pulse fades at both ends of a path with a measured length of 100. */
-.homeDetail.homeReceiver path {
-  stroke-dasharray: 12 126;
-  stroke: #dcffed;
-  animation: homeTraceLight 4.8s linear -3.15s infinite;
+.homeReceiver > use {
+  animation: homeTraceLight 4.8s ease-in-out calc(-3.15s + 2.2s * var(--step)) infinite;
 }
 @keyframes homeTraceLight {
-  0% { stroke-dashoffset: 12; opacity: 0; }
-  10%, 45% { opacity: .75; }
-  58%, 100% { stroke-dashoffset: -101; opacity: 0; }
+  0%, 20%, 100% { opacity: 0; }
+  9% { opacity: .75; }
 }
 
 .homeImplant rect {

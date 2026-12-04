@@ -1,5 +1,6 @@
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
+import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cards, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
@@ -36,6 +37,7 @@ export function Editor({ all, put, play, room }: {
   const [pane, setPane] = useState<'deck' | 'catalog'>('deck')
   const search = useRef<HTMLInputElement>(null)
   const identity = cards[deck.identity]
+  const portrait = cardArt(identity.art)
   const errors = useMemo(() => validate(deck), [deck])
   const groups = useMemo(() => {
     const entries = Object.keys(deck.cards).map(id => cards[id]).sort(byTitle)
@@ -98,8 +100,8 @@ export function Editor({ all, put, play, room }: {
         </button>
       </div>
       <div className="ws-hero">
-        <button className="ws-id" data-preview={cardArt(identity.art)} aria-label={'Inspect ' + identity.title}
-          onClick={() => inspect(identity.id)}><img src={cardArt(identity.art)} alt="" /></button>
+        <button className="ws-id" data-preview={portrait} aria-label={'Inspect ' + identity.title}
+          onClick={() => inspect(identity.id)}><IdentityImage src={portrait} /></button>
         <div>
           <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
           <div className="ws-name-line">
