@@ -8,7 +8,7 @@ import { parseStop } from '../engine/timing.ts'
 import { newEvents, parseTurnHeader } from '../logEvents.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
-import { brief, canRewindFree, matchBacks, scopedPoint, seatView, type Match } from './model.ts'
+import { brief, canRewindFree, matchBacks, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -221,8 +221,9 @@ export function matchHistory(db: Client) {
       const tape = await frames(m, batch.map((d) => d.rev))
       for (const d of batch) {
         const { frame } = decode(tape.get(d.rev)!)
-        const v = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
-        check(v, 'This recording lacks that perspective')
+        const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
+        check(board, 'This recording lacks that perspective')
+        const v = withoutPreparation(board)
         if (perspective === 'omni') v.side = s
         const decision = describe(d)
         bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + 2

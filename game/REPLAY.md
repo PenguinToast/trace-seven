@@ -27,6 +27,10 @@ Recovery restores the recorded fingerprint and pass outcome. An interruption rec
 
 A multiplayer **Respond** request takes a revision and closes free Undo. The waiting seat’s view can include the available responses. The recording binds a direct request to the current decision, card copy, mode, target and price. Its caption omits the selection. If the active player acts before passing, the request becomes an ordinary priority decision. A saved request resumes through the same priority checks.
 
+**Prepare** is private to the waiting seat. Selecting, replacing or cancelling a response updates the same revision, without notifying the opponent or changing free Undo. Only the final setting accompanies the next input. The engine records a rule choice and a fingerprint of the offered plays, prices and destination. The live button key, display order and captions do not decide whether a play repeats on recovery.
+
+A preparation can survive a plain handoff or a pending cost or target prompt. The pending instruction contributes to the private recovery digest. The recording includes the timing decision and, for an automatic play or pass, the semantic answer. A fulfilled play or pass closes free Undo. A prepared pause protects the same hidden information as **Pause next**. Rewinding cancels any plan on the restored branch, including one already present in the target frame. Spectators and exported replay views omit both the menu and the selection.
+
 ### Access after a game
 
 At a multiplayer finish, [the writer](server/matchStore.ts) reads each registered player’s **Share my replay view with my opponent** setting. It defaults to on. Each grant lets the opponent watch and export that seat’s private view. Two grants also unlock **Both**, including both deck orders. Changing the setting affects future finishes only. A player who opted out can grant access from an individual result. A pending request from an older version still requires agreement.

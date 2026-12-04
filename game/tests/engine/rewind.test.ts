@@ -73,12 +73,16 @@ test('Approaching any facedown ice is safe. Its rez or a pause that depends on a
   assert.equal(other.frame().reversible, false)
 })
 
-test('Pause next and Always can represent an off-site rez without giving it away through Undo', () => {
-  function approach(id: string, policy: 'smart' | 'hold' | 'always', site = 'new') {
+test('Pause next, Always and a prepared Ask can bluff an off-site rez without giving it away through Undo', () => {
+  function approach(id: string, policy: 'smart' | 'hold' | 'always' | 'ask', site = 'new') {
     const g = runnerTurn()
     const root = install(g, id, site)
     run(g, 'hq')
     assert.equal(g.project('runner').phase, 'movement')
+    if (policy === 'ask') {
+      const ask = g.project('corp').prepare!.actions.find(a => a.kind === 'ask')!
+      g.applyTiming({ side: 'corp', settings: { prepared: ask.key } })
+    }
     if (policy === 'hold') g.applyTiming({ side: 'corp', settings: { holding: true } })
     if (policy === 'always') g.applyTiming({ side: 'corp', settings: { stops: { 'approach-server': 'always' } } })
     step(g, 'continue')
@@ -89,7 +93,7 @@ test('Pause next and Always can represent an off-site rez without giving it away
   }
   const natural = approach('magistrate_revontulet', 'smart')
   assert.equal(natural.reversible, false)
-  for (const mode of ['hold', 'always'] as const) {
+  for (const mode of ['hold', 'always', 'ask'] as const) {
     assert.deepEqual(approach('offworld_office', mode), natural)
     assert.deepEqual(approach('magistrate_revontulet', mode), natural)
     assert.equal(approach('manegarm_skunkworks', mode, 'hq').reversible, true)

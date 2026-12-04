@@ -35,7 +35,8 @@ import type {
   Subroutine,
 } from './api.ts'
 import { actionKey, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
-import { approachKey, approachPass } from './approachPass.ts'
+import { approachPass } from './approachPass.ts'
+import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { makeRun, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
@@ -63,7 +64,7 @@ import {
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
-import { semanticId, semanticIds } from './choices.ts'
+import { offerKey, pricedChoice, semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
 import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
@@ -115,6 +116,7 @@ export class Match implements Game {
   private responsePass: string | { key: string; context: string } = ''
   private responseRequest?: { side: Side; choice?: string }
   private pendingApproach?: string
+  private prepared?: Prepared
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
@@ -1206,8 +1208,11 @@ export class Match implements Game {
     return this.paid(side, 'response', true, false)
   }
   private responseChoice(side: Side, option: Option) {
-    const id = semanticId({ side, phase: 'response', window: 'response', options: [] }, option)
-    return JSON.stringify([id, option.creditCost, option.clickCost])
+    return pricedChoice({ side, phase: 'response', window: 'response', options: [] }, option)
+  }
+  private preparation(side: Side) {
+    if (!this.responseRequest && !this.distinctAction)
+      return prepareResponse(this, this.current, side, this.wireGeneration, this.prepared?.side === side ? this.prepared : undefined)
   }
   private responseKey(side: Side, option: Option) {
     // Bind the original copy, mode, target and price to this decision.
@@ -1283,6 +1288,11 @@ export class Match implements Game {
   window(window: Stop, offer?: IceOffer): Flow
   *window(window: Stop, offer?: IceOffer): Flow<'combine' | void> {
     const r = this.run
+    // Only the inward window may separate a movement decision from
+    // the requested approach. Never follow a redirect or nested encounter.
+    if (this.prepared && (this.windowDepth || r?.ended || r?.flags.redirected ||
+        (this.prepared.window !== window && !(window === 'inward' && this.prepared.window === 'approach-ice'))))
+      this.prepared = undefined
     if (
       r?.ended ||
       r?.flags.redirected ||
@@ -1295,6 +1305,7 @@ export class Match implements Game {
       result = yield* this.priority(window, offer)
     } finally {
       this.windowDepth--
+      if (this.prepared?.window === window) this.prepared = undefined
     }
     this.check()
     return result
@@ -1303,8 +1314,6 @@ export class Match implements Game {
     // The movement windows straddle the jack-out decision. Only the
     // inward window permits a rez. Both are movement for card abilities.
     const phase = window === 'inward' ? 'movement' : window
-    const allowRez = window !== 'movement' && window !== 'encounter-ice'
-    const allowScore = this.active === 'corp' && (window === 'response' || window === 'start-window')
     const requested = window === 'response' && !!this.responseRequest
     // The Corp can ask to separate its own paid window. Merely passing
     // there doesn't undo the Runner's earlier pass. Playing something can.
@@ -1334,17 +1343,20 @@ export class Match implements Game {
         }
       }
       const mode = this.policy(side, window)
+      const plan = this.prepared?.side === side && this.prepared.window === window ? this.prepared : undefined
+      if (plan) this.prepared = undefined
+      const triggered = plan?.when !== 'rez' || (r?.ice?.rezzed && r.ice.uid === plan.ice)
+      const ready = mode === 'smart' && !displaced && triggered ? plan : undefined
       // The responder acted and has now passed back. The active seat can
       // take its last paid play or spend a click in the same menu. A
       // separate pass here could also give away an unrezzed asset.
-      if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !this.holds[side] &&
+      if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready &&
           (requested || (this.route?.remember('response/combine') ?? true)))
         return 'combine'
-      const options = windowAbilities(this, side, displaced ? 'movement' : phase, allowRez, allowScore,
-        mode === 'always' || mode === 'able')
+      const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', !!displaced)
       const afterOpponent = side === this.active && passes === 1
       const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
-      const reason = () => this.holds[side] || request ? { reason: 'held' as const }
+      const reason = () => this.holds[side] || request || ready ? { reason: 'held' as const }
         // An automatic split is just as observable as an explicit request.
         : window === 'response' && side === this.active && side === 'corp' && mode === 'smart' && hiddenRoot(this)
           ? { reason: 'board' as const }
@@ -1365,7 +1377,7 @@ export class Match implements Game {
         // Undo must look the same for a manual bluff and an unseen rez.
         // Keep it available if the public board already warrants the stop.
         if (actor && actor !== side) {
-          const bluff = mode === 'always' && !displaced && privateTiming(this, side, mode, window)
+          const bluff = (mode === 'always' || !!ready) && !displaced && privateTiming(this, side, mode, window)
           if (bluff || stop?.reason === 'ability' || stop?.reason === 'able') {
             const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
             if ((bluff || visible.length !== options.length) &&
@@ -1391,7 +1403,8 @@ export class Match implements Game {
         const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
         const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
           ? rezShortfallHint(this, ice) : undefined
-        const decision: Decision = { side, phase, options, window, pause: r ? stop : undefined, pickHint }
+        const decision: Decision = { side, phase, options, window, priority: passes ? 'last' : 'first',
+          pause: r ? stop : undefined, pickHint }
         // A direct response survives an uninterrupted pass by the active
         // player. Never guess if the requested action changed or disappeared.
         const selected = request?.choice
@@ -1400,7 +1413,18 @@ export class Match implements Game {
           this.responseRequest = undefined
           this.disclose()
         }
-        const use = selected.length === 1 ? selected[0] : undefined
+        let use = selected.length === 1 ? selected[0] : undefined
+        if (ready && ready.choice !== 'ask') {
+          const same = () => quoteWindow(this, decision) === ready.quote
+          if (this.route?.decide('prepare/match', same) ?? same()) {
+            const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
+              pricedChoice(decision, a) === ready.choice)
+            if (matches.length === 1) {
+              use = matches[0]
+              this.disclose()
+            }
+          }
+        }
         if (use) this.answers.update(semanticId(decision, use))
         const o = use ?? options[yield decision]
         if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
@@ -1868,11 +1892,20 @@ export class Match implements Game {
   }
   // The offered menu stays valid. These preferences first affect automatic
   // decisions reached after the outstanding choice, including on replay.
-  applyTiming({ side, settings }: PendingTiming) {
+  applyTiming({ side, settings, preparation }: PendingTiming): PendingTiming {
+    if (this.prepared?.side === side && (settings.holding !== undefined || settings.manualWindows !== undefined || settings.stops))
+      this.prepared = undefined
     if (settings.holding !== undefined) this.holds[side] = settings.holding
     if (settings.manualFunding !== undefined) this.manualFunding[side] = settings.manualFunding
     if (settings.manualWindows !== undefined) this.manualWindows[side] = settings.manualWindows
     if (settings.stops) this.policies[side] = { ...settings.stops }
+    const { prepared, ...rest } = settings
+    if (prepared !== undefined || preparation !== undefined) {
+      this.prepared = preparation !== undefined ? preparation ?? undefined :
+        prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared!)
+      return { side, settings: rest, preparation: this.prepared ?? null }
+    }
+    return { side, settings: rest }
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
@@ -1971,6 +2004,7 @@ export class Match implements Game {
     }
     if (key === 'concede') {
       this.pendingApproach = undefined
+      this.prepared = undefined
       this.winner = other(side)
       this.winCondition = 'concession'
       this.reason = winLabels.concession
@@ -2008,7 +2042,8 @@ export class Match implements Game {
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
-      const pending = this.pendingApproach
+      const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
+      if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
       this.resources.reset()
       this.cascades.reset()
@@ -2035,13 +2070,17 @@ export class Match implements Game {
           this.next(target)
         }
       } else if (passOnApproach) {
+        // An inward play can resolve entirely inside next(), even if it
+        // leaves the Runner's install menu unchanged. A plain pass is safe.
+        const inwardPlay = this.prepared?.window === 'inward' &&
+          this.prepared.choice !== 'pass' && this.prepared.choice !== 'ask'
         this.next(i)
         // Record the outcome so a later change to Smart cannot turn an
         // interrupted plan into a pass when replaying this move.
-        const matches = () => !!shortcut?.matches(this.current)
+        const matches = () => !inwardPlay && !!shortcut?.matches(this.current)
         if (this.route?.decide('pass/approach', matches) ?? matches()) this.passApproach(side)
         else if (side === 'runner' && this.current.side === 'corp' && this.current.window === 'inward') {
-          const quote = shortcut?.window === 'approach-ice' ? shortcut.expected : undefined
+          const quote = !inwardPlay && shortcut?.window === 'approach-ice' ? shortcut.expected : undefined
           this.pendingApproach = this.route ? this.route.carryApproach(quote) : quote
         }
       } else if (pending && side === 'corp' && d.window === 'inward' && option.kind === 'continue') {
@@ -2051,7 +2090,7 @@ export class Match implements Game {
         const smart = this.policy('runner', 'inward') === 'smart' && this.policy('runner', 'approach-ice') === 'smart'
         this.next(i)
         const matches = () => smart && !!run && this.run === run && run.ice === ice &&
-          this.disclosure === barrier && approachKey(run, this.current) === pending
+          this.disclosure === barrier && offerKey(run, this.current) === pending
         if (this.route?.decide('pass/kept', matches) ?? matches()) {
           // The Corp just learned how the Runner responded.
           this.disclose()
@@ -2072,6 +2111,11 @@ export class Match implements Game {
       (key === 'hold' || key === 'windows' || key.startsWith('stop/response/'))
     )
       this.next(-1)
+    // A trigger, payment, new choice or the owner's own decision ends the
+    // shortcut. Keep it only while the opponent still holds priority.
+    if (this.prepared && !control(key) && !this.prepared.followUp &&
+        (!this.current.priority || this.current.side === this.prepared.side))
+      this.prepared = undefined
     // Include every automatic continuation and every pick in a bundled
     // move. The server separately protects the other seat's decisions.
     this.reversible = !this.winner && barrier === this.disclosure
@@ -2083,6 +2127,7 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
+  get preparedSide() { return this.prepared?.side }
   project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
     const d = this.current,
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
@@ -2095,6 +2140,7 @@ export class Match implements Game {
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project()
     const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
+    const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
       decisionView(this, d, side, face, this.reveal, this.wireGeneration, this.order)
     if (viewer === side && side === d.side && r) {
@@ -2107,6 +2153,8 @@ export class Match implements Game {
     return {
       side,
       ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
+      ...(plan && { prepare: plan.prepare }),
+      ...(plan?.prepared && { prepared: plan.prepared }),
       ...(d.window === 'response' && this.responseRequest && { responding: this.responseRequest.side }),
       ...(choices && { choices }),
       ...(resources ? { resources } : {}),

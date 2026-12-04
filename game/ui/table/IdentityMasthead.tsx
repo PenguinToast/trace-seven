@@ -56,13 +56,14 @@ type Props = {
   match: SeatMatch
   active: boolean
   ready: boolean
+  prepared?: boolean
   hasActionRow: boolean
   expanded: boolean
   toggle: () => void
   select: (identity: Face) => void
 }
 
-export function IdentityMasthead({ side, identity, choice, match, active, ready, hasActionRow, expanded, toggle, select }: Props) {
+export function IdentityMasthead({ side, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
   const faceArt = useFaceArt()
   const { name, role, self, presence } = playerSeat(match, side)
   const { chapter } = match
@@ -87,6 +88,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-choice-end={choice && identity.uid}
         data-preview={art}
         data-uid={identity.uid}
+        data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
         aria-description={[...stats.map(s => s.description), choice, cue?.wide].filter(Boolean).join('. ') || undefined}

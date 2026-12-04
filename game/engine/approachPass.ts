@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import type { Decision, Option, Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { windowAbilities } from './actions.ts'
-import { semanticId } from './choices.ts'
+import { offerKey } from './choices.ts'
 import { priorityStop } from './priority.ts'
 import { bag } from './state.ts'
 
@@ -10,6 +9,23 @@ import { bag } from './state.ts'
 // shares read-only card data with the match. Never run effects on it.
 function preview(g: Match, run: Run, changes: Partial<Match> = {}): Match {
   return Object.assign(Object.create(g), changes, { run })
+}
+
+// Movement and the paid window after the jack-out decision use different
+// positions. Never forecast past a trigger that can change the approached ice.
+export function nextApproach(g: Match, position: number) {
+  const r = g.run!
+  const ice = g.servers.find(s => s.id === r.server)?.ice[position - 1]
+  if (position && !ice) return
+  const next = preview(g, {
+    ...r, position, ice, subs: [], pastIce: undefined, phase: ice ? 'approach-ice' : 'approach-server',
+    ...(ice && { boosts: bag(), flags: { ...r.flags, lastFullyBroken: 0, bypass: 0, noEtr: 0 } }),
+  })
+  if (!ice || !next.observes('approachIce', ice)) return next
+}
+
+export function beforeApproach(g: Match, position: number) {
+  return preview(g, { ...g.run!, position, ice: undefined, subs: [], pastIce: undefined, phase: 'movement' })
 }
 
 function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
@@ -39,16 +55,6 @@ function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
   if (!next.observes('rez', up)) return next
 }
 
-// A private quote can outlive the movement input. Bind it to one ice and
-// the exact plays and prices, independent of captions and display order.
-export function approachKey(r: Run, d: Decision) {
-  const menu = d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
-    JSON.stringify([semanticId(d, o), o.creditCost, o.clickCost])).sort()
-  return createHash('sha256').update(JSON.stringify([
-    d.side, d.phase, d.window, r.server, r.position, r.ice?.uid, r.ice?.rezzed, menu,
-  ])).digest('base64url')
-}
-
 // The Corp can have an inward window before the quoted Runner approach.
 // Never carry a Runner pass through a rez or into an encounter.
 export function approachPass(g: Match, d: Decision) {
@@ -59,14 +65,8 @@ export function approachPass(g: Match, d: Decision) {
   if (side === 'runner') {
     if (d.phase !== 'movement' || d.window || !d.options.some(a => a.kind === 'jack-out')) return
     option = d.options.find(a => a.kind === 'continue')
-    const position = Math.max(0, r.position - 1)
-    ice = g.servers.find(s => s.id === r.server)?.ice[position - 1]
-    if (position && !ice) return
-    next = preview(g, {
-      ...r, position, ice, subs: [], pastIce: undefined, phase: ice ? 'approach-ice' : 'approach-server',
-      ...(ice && { boosts: bag(), flags: { ...r.flags, lastFullyBroken: 0, bypass: 0, noEtr: 0 } }),
-    })
-    if (ice && next.observes('approachIce', ice)) return
+    next = nextApproach(g, Math.max(0, r.position - 1))
+    ice = next?.run?.ice
   } else {
     if (d.window !== 'approach-ice' || !r.ice || r.ice.rezzed) return
     ice = r.ice
@@ -75,11 +75,11 @@ export function approachPass(g: Match, d: Decision) {
   }
   if (!option || !next) return
   const window: 'approach-ice' | 'approach-server' = ice ? 'approach-ice' : 'approach-server'
-  const options = windowAbilities(next, side, window, true, false, false)
+  const options = windowAbilities(next, side, window)
   if (!priorityStop(next, side, 'smart', window, options, false)) return
-  const expected = approachKey(next.run!, { side, phase: window, window, options })
+  const expected = offerKey(next.run, { side, phase: window, window, options })
   return {
     option, window, expected,
-    matches: (actual: Decision) => g.run === r && r.ice === ice && approachKey(r, actual) === expected,
+    matches: (actual: Decision) => g.run === r && r.ice === ice && offerKey(r, actual) === expected,
   }
 }

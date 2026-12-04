@@ -4,6 +4,7 @@ import { choiceValue, sourcePiece, type Piece, type Option } from './api.ts'
 import { breakers, outsidePumps, rankPumps } from './breakers.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
+import type { Stop } from './timing.ts'
 import { action, def, priced, printed, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { poolAfter } from './payments.ts'
@@ -192,8 +193,11 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
 // The shortcut preview and the real priority decision must include the
 // same pumps, including boosts GameDragon Pro retains for the whole run.
 export function windowAbilities(
-  g: Match, side: Side, phase: string, allowRez: boolean, allowScore: boolean, allPumps: boolean,
+  g: Match, side: Side, window: Stop, allPumps = false, displaced = false,
 ) {
+  const phase = displaced || window === 'inward' ? 'movement' : window
+  const allowRez = window !== 'movement' && window !== 'encounter-ice'
+  const allowScore = g.active === 'corp' && (window === 'response' || window === 'start-window')
   const options = paidAbilities(g, side, phase, allowRez, allowScore)
   if (side === 'runner' && phase !== 'encounter-ice' &&
       (allPumps || (g.run && g.rig.some(p => def(p).mod?.retainBoost))))

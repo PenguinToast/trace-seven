@@ -1,3 +1,5 @@
+import type { View } from '../types.ts'
+
 // CR 5.6, 5.7 and 6.9. The two movement windows have different rez permissions.
 export const stops = {
   'start-window': 'Before turn begins',
@@ -13,6 +15,10 @@ export const stops = {
 export type Stop = keyof typeof stops
 export type Policy = 'smart' | 'able' | 'always' | 'pass'
 export type Policies = Partial<Record<Stop, Policy>>
+export function canPrepare({ prepare, manualWindows, holding, stops }: Pick<View, 'prepare' | 'manualWindows' | 'holding' | 'stops'>) {
+  return !!prepare && !manualWindows && !holding && (stops?.[prepare.window] ?? 'smart') === 'smart' &&
+    (prepare.when !== 'continue' || prepare.window !== 'approach-ice' || (stops?.inward ?? 'smart') === 'smart')
+}
 export function parseStop(key: string) {
   const [prefix, name, mode] = key.split('/')
   if (

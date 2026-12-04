@@ -92,6 +92,8 @@ export type Run = {
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 export type Decision = {
+  // Once the other seat has passed, another pass will close this window.
+  priority?: 'first' | 'last'
   // Only sibling order prompts share this plan.
   turnOrder?: TurnOrder
   side: Side

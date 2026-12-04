@@ -29,6 +29,7 @@ import { playerName } from '../playerName.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
+import { PrepareResponse } from './PrepareResponse.tsx'
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
@@ -320,6 +321,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <button className="respondNow" data-action="respond" title={respondHint} aria-description={respondHint}
               disabled={disabled} onClick={() => pressed('respond')}>Respond</button>
           )}
+          {opponentMove && command && !snap.spectator && !snap.rewind && v.prepare &&
+            <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} disabled={disabled} choose={pressed} />}
           {compactLog}
           {chosen && (
             <button className="bare" onClick={back} data-guide={guide?.back}>

@@ -11,7 +11,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Frame, MovePlan, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  canRewindFree, id, guidedLesson, isSolo, lessonStep,
+  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
@@ -359,6 +359,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // index for bug reports opened before the rewind.
     release(m.id)
     const game = await restore(m)
+    // The target frame may itself contain a prepared response. Clear it
+    // on the new branch without changing the historical recovery digest.
+    if (m.room && game.preparedSide)
+      m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
     await db.query("UPDATE steps SET frame=''::bytea,key=NULL WHERE id=$1 AND rev>$2 AND octet_length(frame)>0", [m.id, to])
     await db.query(`UPDATE decisions SET memory=NULL, memory_rev=NULL
       WHERE id=$1 AND rev>$2 AND (memory IS NOT NULL OR memory_rev IS NOT NULL)`, [m.id, to])
@@ -396,21 +400,26 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const parent = await head(m)
       const v = parent.frame[s]
       const stop = parseStop(key)
-      if (m.room && v.decision !== s && ((stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
+      const preparing = key.startsWith('prepare/')
+      const waiting = m.room && v.decision !== s
+      if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
+      if (waiting && (preparing || (stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
+        // A rewind or update can leave us on a frame with an older offer.
+        const board = needsProjection(m, parent) ? (await restore(m)).project(s, false) : v
+        const live = liveTiming(m, board)
+        if (preparing) check(key === 'prepare/cancel' ? live.prepared :
+          live.prepare?.actions.some(a => a.key === key), 'That response is unavailable.')
+        if (stop) check((live.stops?.[stop.name] ?? 'smart') !== stop.mode, 'That timing policy is already selected.')
         const settings = (m.pendingTiming ??= { side: s, settings: {} }).settings
-        if (stop) {
-          const current = settings.stops ?? v.stops
-          check((current?.[stop.name] ?? 'smart') !== stop.mode, 'That timing policy is already selected.')
-          settings.stops = { ...current, [stop.name]: stop.mode }
-        } else {
+        if (preparing) settings.prepared = key
+        else if (key !== 'funding' && (settings.prepared || board.prepared)) settings.prepared = 'prepare/cancel'
+        if (stop) settings.stops = { ...live.stops, [stop.name]: stop.mode }
+        else if (!preparing) {
           const field = key === 'hold' ? 'holding' : key === 'funding' ? 'manualFunding' : 'manualWindows'
-          settings[field] = !(settings[field] ?? v[field])
+          settings[field] = !live[field]
         }
-        // Validate old saves against these rules before marking a pending
-        // input that an older replica would not know how to apply.
-        if (m.version !== version) await restore(m)
         await save(m)
         return
       }
@@ -443,7 +452,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
         'Keep at least one of each breaker named in this lesson',
       )
-      if (m.pendingTiming) game.applyTiming(m.pendingTiming)
+      if (m.pendingTiming) m.pendingTiming = game.applyTiming(m.pendingTiming)
       const input = game.record(s, key, plan)
       if (m.pendingTiming) {
         input.timing = m.pendingTiming

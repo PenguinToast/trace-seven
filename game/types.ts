@@ -486,6 +486,15 @@ export type View = {
   // Only the waiting seat sees these. An empty list still permits a bluff.
   responses?: Action[]
   responding?: Side
+  // Private, one-shot choices while the other seat decides. The selected
+  // key is live only and never appears in a shared replay.
+  prepare?: {
+    when: 'continue' | 'pass' | 'rez' | 'act' | 'resolve'
+    window: import('./engine/timing.ts').Stop
+    ice?: string
+    actions: Action[]
+  }
+  prepared?: string
   log: string[]
   // Total events visible to this viewer on this branch. Absent on older recordings.
   logCount?: number

@@ -6,7 +6,7 @@ import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { solutionMoves } from '../puzzles/solutionMoves.ts'
 import { version } from '../version.ts'
-import { privateBoard } from './model.ts'
+import { privateBoard, withoutPreparation } from './model.ts'
 import { check } from './validation.ts'
 
 // Only published positions can populate the cache. Never read a player's
@@ -22,7 +22,7 @@ export function puzzleSolution(id: string): Tape {
   const { corp, runner } = puzzleDecks(p)
   const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
   const memory: Memory = {}
-  const seat = () => privateBoard(game.project(p.side, false), p.side)
+  const seat = () => withoutPreparation(privateBoard(game.project(p.side, false), p.side))
   const views = [seat()]
   const decisions = ['Starting position']
   let index = 0

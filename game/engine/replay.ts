@@ -4,7 +4,8 @@ import type { MovePlan, Side, View } from '../types.ts'
 // choosing. Only the final settings accompany that next recorded input.
 export type PendingTiming = {
   side: Side
-  settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops'>
+  settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops' | 'prepared'>
+  preparation?: import('./preparedResponse.ts').Prepared | null
 }
 
 // Server-private. A step includes every automatic timing decision between

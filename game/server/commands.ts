@@ -204,7 +204,7 @@ async function decide(
       check(typeof p.agree === 'boolean')
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
-  if (op === 'move' && m.pendingTiming?.side === side)
+  if (op === 'move' && m.revision === p.revision && m.pendingTiming?.side === side)
     return { match: m, value: m.revision, privateTo: m.seats[side].owner }
   const listingChanged = !!m.room && finished !== !!m.winner
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
