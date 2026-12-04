@@ -30,7 +30,8 @@ function indexDecks(all: Library) {
   })
 }
 
-export function LibraryPicker({ all, selected, load, manage, feedback, close }: {
+export function LibraryPicker({ all, selected, load, manage, feedback, focusField, close }: {
+  focusField: boolean
   all: Library
   selected: string
   load: (id: string) => void
@@ -48,8 +49,8 @@ export function LibraryPicker({ all, selected, load, manage, feedback, close }: 
   const hits = decks.filter(({ deck, words }) =>
     (!side || deck.side === side) && terms.every(term => words.includes(term)))
   useEffect(() => {
-    if (matchMedia('(pointer: fine)').matches) input.current?.focus()
-  }, [])
+    if (focusField) input.current?.focus()
+  }, [focusField])
   useEffect(() => { results.current?.scrollTo(0, 0) }, [query, side])
 
   return <Modal label="Deck library" close={close}>

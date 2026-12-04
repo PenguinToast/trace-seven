@@ -8,6 +8,7 @@ import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
+import { inspectMenu } from './inspectMenu.ts'
 import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
@@ -248,7 +249,7 @@ export function CardChooser({
                   aria-pressed={group ? picked : undefined} aria-disabled={chosen || blocked || undefined}
                   data-action-note={install?.hint} aria-description={install?.hint}
                   aria-haspopup={install?.dialog ? 'dialog' : undefined}
-                  onContextMenu={e => { e.preventDefault(); inspect(face) }}
+                  onContextMenu={e => inspectMenu(e, () => inspect(face))}
                   onClick={e => {
                     if (e.detail > 1 && !group) return
                     if (e.shiftKey || e.ctrlKey) inspect(face)
@@ -279,7 +280,9 @@ export function CardChooser({
                     {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
-                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)} onClick={() => inspect(face)}><Glyph name="info" /></button>}
+                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)}
+                  onContextMenu={e => inspectMenu(e, () => inspect(face))}
+                  onClick={() => inspect(face)}><Glyph name="info" /></button>}
               </div>
             )
           })}

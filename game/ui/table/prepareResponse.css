@@ -116,7 +116,7 @@
   @keyframes prepareIn { from { transform: translateY(4px); opacity: .4; } }
   @keyframes prepareLock { 40% { transform: scale(1.25); } }
   .prepareChoices button img { transition: transform 150ms ease-out; }
-  @media (hover: hover) { .prepareChoices button:is(:hover,:focus-visible) img { transform: scale(1.06); } }
+  @media (any-hover: hover) { .prepareChoices button:is(:hover,:focus-visible) img { transform: scale(1.06); } }
 }
 
 @media (max-height: 420px) {

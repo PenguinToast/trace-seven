@@ -139,7 +139,7 @@ Send the link from **Copy invite** or use **Show code** if the clipboard is unav
 
 Room and table chat show live arrivals and departures. These notices do not trigger alerts or count as unread messages. Players can see the current spectators under the room settings before the deal. During play, select the room title or open **Menu** to see who’s watching. On compact screens, expand **Share and manage viewing** for links and revocation. Watching from two tabs counts once.
 
-During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. Dismissing a preview leaves the message unread. A rematch starts a new conversation.
+During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. Open either control with a mouse or keyboard to start typing immediately. On touch, tap the text field when you want the keyboard. Deck search and import work the same way. Dismissing a preview leaves the message unread. A rematch starts a new conversation.
 
 Scroll up to read earlier messages. Incoming messages leave your place alone. Tap the **new** count to catch up and follow the conversation again.
 
@@ -295,7 +295,7 @@ Cards in a server root overlap from left to right in their existing order, with 
 
 Server tabs sit on the edge facing the Runner. The tabs can come and go without resizing the server. **Run** becomes **Running** on the attacked server. Prices use the printed credit gem. On the board, diamonds track clicks. A clock on a printed card costs a click. Click or drop on the install price to keep existing cards when legal. Use the separate **Trash installed ice…** or **Trash installed root cards…** button to choose what to remove.
 
-Move the mouse across your hand to raise each card, even on a computer that also supports touch. Pause for the full preview, or tap ⓘ to inspect a card without playing it.
+Move the mouse across your hand to raise each card, even on a computer with tablet or touchscreen support. Pause for the full preview, or hold a card with your finger. Right-click a card or select ⓘ to inspect it without playing it. With a mouse connected you can also inspect individual layers of ice while choosing where to install.
 
 Click a priced card in hand to play or install it. Drag to the rig or a server, or select a Corp install and tap its destination. Destructive replacements ask for confirmation. As Runner, click anywhere on a server marked **Run**, including its ice and root. With the default keys, press **R** to focus a server, use the arrow keys to move and Enter to run. Hover or hold a keyword in a selectable subroutine for its definition. Tap the **info** button on the right for the whole line. A short tap on the line still selects it. Click a breaker marked **Break all** to match strength and break every remaining subroutine.
 

@@ -5,9 +5,9 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'turn-planning-and-hand-hover'
+const notesId = 'turn-planning-and-mouse-controls'
 const notes: ReleaseNotes = {
-  title: 'Turn planning and hand hover',
+  title: 'Turn planning and mouse controls',
   changes: [
     'See who paid a toll, broke or bypassed ice, or stopped a run in the match log. Split payments show where the credits came from.',
     'Choose Plan next action to pass and pick your next click in one go. If your opponent acts, you get to choose again.',
@@ -16,7 +16,7 @@ const notes: ReleaseNotes = {
     'Search the Field guide for a term, a topic or an example card. Clear the search to return to your place.',
     'Use the arrows in the deck workshop to browse a deck or search results. Add and remove copies while you read.',
     'Compare both Skirmish decks on a small screen. Open Deck details for abilities, strategy and the full list.',
-    'See card names in your hand and lift each card with the mouse, even on a computer that also supports touch.',
+    'See card names in hand. Use the mouse to lift cards and inspect stacked ice during installs, even with a tablet or touchscreen connected.',
     'On short screens, see extra run costs by the server name and jump between Servers and Hand for free.',
     'Return to the puzzle you picked after rotating your phone. Long lines of campaign dialogue have more room, too.',
     'Swipe across servers without starting a run. Hold a card to see where you can drag it.',

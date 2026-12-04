@@ -67,7 +67,7 @@ dialog.wide[open]:has(> div > .cardReading) {
 }
 @keyframes readingLight { 50% { opacity: .65; } }
 .readingTarget { fill: transparent; cursor: pointer; }
-@media (hover: hover) {
+@media (any-hover: hover) {
   .readingTarget:hover { stroke: var(--ink); }
 }
 .readingCopy {

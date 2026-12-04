@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Action, Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
+import { inspectMenu } from './inspectMenu.ts'
 import { pickMotion } from './pickMotion.ts'
 import { dragHint, useOrderDrag } from './useOrderDrag.ts'
 
@@ -74,7 +75,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
           data-top={n === 1 || undefined} data-drag={i === drag?.to || undefined}>
           <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}
             aria-pressed={a.key === armed} aria-label={'Swap ' + a.label + ' at position ' + n}
-            onContextMenu={e => { e.preventDefault(); inspect(face) }}
+            onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={e => {
               const button = e.currentTarget
               if (e.ctrlKey || e.shiftKey) return inspect(face)
@@ -90,6 +91,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
             grab(e, i)
           }}>{n === 1 ? 'Top' : n}<Glyph name="handle" /></span>
           <button className="bare pickInfo" aria-label={'Inspect ' + a.label + ' at position ' + n}
+            onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={() => inspect(face)}><Glyph name="info" /></button>
           <div className="orderArrows">
             {(['up', 'down'] as const).map((direction, j) => {

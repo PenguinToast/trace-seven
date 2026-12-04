@@ -13,7 +13,7 @@
   color: #aac1d4;
 }
 .seatHint > span:last-child { display: none; }
-@media (any-pointer: coarse) {
+@media (any-hover: none) {
   .seatHint > span:first-child { display: none; }
   .seatHint > span:last-child { display: inline; }
 }

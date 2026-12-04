@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { inspectMenu } from '../cards/inspectMenu.ts'
 import { Details, Modal, title } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
 import { missingKeeps } from '../../story/keep.ts'
@@ -77,10 +78,10 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
             }
             return (
               <div key={uid} className="discardSlot" data-uid={uid} data-preview={faceArt(face)}
-                onContextMenu={e => { e.preventDefault(); inspect(face) }}>
+                onContextMenu={e => inspectMenu(e, () => inspect(face))}>
                 <button className="markDiscard" aria-pressed={selected} aria-disabled={fixed || !keep || disabled}
                   aria-label={'Discard ' + name + ' · card ' + (i + 1)}
-                  onClick={e => e.shiftKey ? inspect(face) : toggle()}>
+                  onClick={e => e.shiftKey || e.ctrlKey ? inspect(face) : toggle()}>
                   <img alt="" src={faceArt(face)} draggable={false} />
                   {selected && <span className="discardMark"><Glyph name="check" /> {fixed ? 'Chosen' : 'Discard'}</span>}
                   <b>{name}</b>

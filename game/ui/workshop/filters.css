@@ -27,7 +27,7 @@ dialog[open]:has(> div > .ws-refine) {
   cursor: pointer; color: inherit; border-bottom: 1px solid #91c5da1f;
 }
 .ws-choices label:has(:checked) { color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
-@media (hover: hover) { .ws-choices label:hover { background: #91c5da17; } }
+@media (any-hover: hover) { .ws-choices label:hover { background: #91c5da17; } }
 .ws-choices label:first-child { position: sticky; top: 0; background: #102431; border-color: var(--line); }
 .ws-choices label[data-faction] span { color: var(--faction, inherit); }
 .ws-choices input, .ws-limits input[type=checkbox] {

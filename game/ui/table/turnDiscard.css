@@ -127,8 +127,10 @@
   color: white;
   border-radius: 0 6px 0 6px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (not (any-pointer: coarse)) {
   .discardSlot:not(:hover):not(:focus-within) .inspectDiscard { opacity: 0; }
+}
+@media (any-hover: hover) {
   .discardSlot:hover .markDiscard { border-color: var(--discard); }
 }
 @media (max-width: 850px) {

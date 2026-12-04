@@ -8,6 +8,7 @@ import { library, sparring } from '../lists.ts'
 import type { RoomInfo } from '../protocol.ts'
 import { DeckCatalog } from './deckCatalog.tsx'
 import { useDeckDraft } from './deckDraft.ts'
+import { useFieldOpener } from './device.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
@@ -31,6 +32,7 @@ export function Editor({ all, put, play, room }: {
   const { deck, key, dirty, conflict, edit, setCount } = draft
   const [info, inspect] = useState<CardSelection>()
   const [dialog, open] = useState('')
+  const [focusField, setFocusField] = useState(false)
   const [pending, confirm] = useState<string | Deck>()
   const [change, setChange] = useState<DeckChange>()
   const [feedback, notify] = useState<{ message: string; id?: string }>()
@@ -54,6 +56,15 @@ export function Editor({ all, put, play, room }: {
   const choose = useCallback((identity: string) => edit({ identity }), [edit])
   const actions = { deck: rules, setCount, choose }
   const close = () => { open(''); notify(undefined) }
+  const openLibrary = useFieldOpener(focus => {
+    confirm(undefined)
+    setFocusField(focus)
+    open('library')
+  })
+  const openImport = useFieldOpener(focus => {
+    setFocusField(focus)
+    open('import')
+  })
   const manage: ManageDeck = (action, id) => {
     if (all[id]) setChange({ action, id, saved: all[id], draft: dialog === 'library' ? undefined : deck })
   }
@@ -96,9 +107,9 @@ export function Editor({ all, put, play, room }: {
     </ChoiceGroup>
     <article key={'deck' + session} className="panel myDeck" aria-label="My deck">
       <div className="ws-links">
-        <button aria-label="Decks" onClick={() => open('library')}><Glyph name="deck" /> Decks</button>
+        <button aria-label="Decks" {...openLibrary}><Glyph name="deck" /> Decks</button>
         <button aria-label="New deck" onClick={() => open('new')}><Glyph name="plus" /> New</button>
-        <button className="bare" onClick={() => open('import')} title="Import from NetrunnerDB, a file or text">
+        <button className="bare" {...openImport} title="Import from NetrunnerDB, a file or text">
           <Glyph name="down" /> Import
         </button>
         <button className="bare" onClick={() => open('export')} title="Copy for NetrunnerDB or download a file">
@@ -152,18 +163,18 @@ export function Editor({ all, put, play, room }: {
       </div>
     </footer>
     <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} focus={catalog} />
-    {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load}
+    {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} focusField={focusField}
       manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
       apply={name => applyChange(change, name)} close={() => setChange(undefined)} />}
-    {dialog === 'import' && <ImportDeck initialFormat={room?.format ?? deck.format} load={load} close={close} />}
+    {dialog === 'import' && <ImportDeck initialFormat={room?.format ?? deck.format} load={load} focusField={focusField} close={close} />}
     {dialog === 'export' && <ExportDeck deck={deck} close={close} />}
     {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
     {dialog === 'edit' && <DeckSetup deck={deck} apply={next => { edit(next); close() }} close={close} />}
     {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label="Deck unavailable">
       <h2>Deck unavailable</h2>
       <p>That deck was deleted elsewhere. Your current draft is unchanged.</p>
-      <button onClick={() => { confirm(undefined); open('library') }}>Choose another deck</button>
+      <button {...openLibrary}>Choose another deck</button>
     </Modal> : pending && <Modal close={() => confirm(undefined)} label="Unsaved changes">
       <h2>Save changes?</h2>
       <p>Switching decks will replace your draft of {deck.name}.</p>

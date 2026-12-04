@@ -111,7 +111,7 @@ dialog[open] > div:has(> .runnerRoster) { height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .runnerFiles .runnerPortrait { transition: filter .18s, scale .22s ease-out; }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+@media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
   .runnerFiles button:hover .runnerPortrait { scale: 1.04; }
 }
 

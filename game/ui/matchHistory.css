@@ -69,7 +69,7 @@
 .recordOpen::after { content: ''; position: absolute; inset: 0; }
 .recordOpen ~ button { position: relative; }
 .matchRecord:focus-within { border-color: var(--c); }
-@media (hover: hover) {
+@media (any-hover: hover) {
   .matchRecord:has(button):hover { border-color: #91c5da80; }
 }
 .archiveEmpty { background: #102432ed; width: 100%; text-align: center; margin-top: 12px; padding: 22px 8px; }

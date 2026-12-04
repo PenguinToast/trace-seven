@@ -10,6 +10,7 @@ For every UI change, walk through **each affected interaction** in Chromium and 
 | Other phones | 320×568, 568×320, 375×667, 667×375, 390×844, 844×390, 932×430, 812×320 |
 | Tablets and windows | 540×720, 720×540, 768×1024, 1024×768, 820×1180, 1180×820 |
 | Desktop | 1280×600, 1280×720, 1366×768, 1440×900, 1920×1080 |
+| Chromium with mouse and touch | 1440×900 twice, with the mouse primary and with touch primary. Both report two touch points and support mouse hover. |
 | Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
 | Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
 
@@ -22,11 +23,22 @@ npm run build
 
 Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
 
+The two mixed-input runs bring the total to 68. In both, `press` clicks with the mouse and `mixedPrimary` identifies the primary device. Check that moving the mouse still reveals controls and previews. For a hand card, check both its lift and the matching preview. To switch inputs in the same session, use Chromium’s `Input.dispatchTouchEvent` and then move the mouse again. Enabling Playwright’s `hasTouch` here would turn off mouse hover.
+
 - Start with the built game and isolated test accounts. [Mute browser audio](tests/audit/muteAudio.js) before loading the page. Use real taps and clicks, and verify the result of each action. Include the relevant signed-in, guest, empty, error and permission states.
 - Turn the same session sideways and back with a selection or dialog open. Check that state survives, text wraps, and controls stay reachable after scrolling. Check focus, dismissal and the return path. For navigation changes, also open a link in a fresh tab, reload it and try Back and Forward.
 - Inspect short landscape screens, safe areas and both hinge orientations. Check for horizontal page overflow, covered controls, controls under a notch or hinge, and dialogs that spill across panes. Use screenshots to investigate any failures.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
+
+## Mouse and tablet support · December 4, 2026
+
+- **Mixed input** · Reproduced Chrome’s report of primary hover, a coarse pointer and two touch points. A mouse still lifted cards after a touch hold. The original installer hid every ⓘ in the ice stack. With touch primary and a mouse attached, a 46px gap closed a lesson definition as the pointer crossed it. Checked both primary devices at all five desktop sizes. The stack stayed inspectable and the pointer could move directly into the definition.
+- **Table** · Inspected existing ice, installed Palisade and checked the resulting stack. Inspected cards in both discard trays and confirmed only the three marked cards. Checked held right-click, release away from the card, Control-click and keyboard activation. Opening a dialog on mouse-down could dismiss it on release. WebKit could then inspect a second time on Control-click. Counted inspections on the card face, ⓘ and a card in the Heap, including the next mouse or keyboard action.
+- **Focus** · Mouse and keyboard activation of Chat, Reply, Decks and Import focused the field. Taps left focus off the field. WebKit reported a mouse click after a touch press, so these controls now use the initiating pointer. Checked typing after switching inputs, dismissal and draft retention on 48 rotations.
+- **Other screens** · Checked hover and selection in the workshop, filters, difficulty menu, history, Heist, card backs, puzzles, card reading and prepared responses. Checked reduced motion, tap and keyboard alternatives. Opened What’s new and verified the new notes fit one pane.
+- **Coverage** · All 68 [responsive checks](#responsive-ui-checks) passed, including short landscape, all ten iPhone Duo layouts and both mixed-input profiles. A WebKit hold at 951×585 passed after rotation settled. Three short WebKit discard trays needed scrolling before a second tap. In Chromium a single simulated mouse move after a tap could leave the discard border on the previous card until the next move. Normal mouse travel passed. In the built game all six switches from a touch hold back to the mouse lifted the intended hand card and opened its preview on the first move.
+- **Checks** · TypeScript, 473 campaign clips, the production build and all 1,972 tests passed. Verified the local HTML, bundles and WebSocket release on port 4310. Used disposable matches and isolated component fixtures, some with placeholder art. WebKit holds used synthetic pointer events. No physical Windows PC, tablet, phone, software keyboard or native OS picker was tested.
 
 ## Mouse hover in hand · December 4, 2026
 

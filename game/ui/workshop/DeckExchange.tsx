@@ -37,7 +37,8 @@ function preview(input: string, format: string, name?: string) {
   } catch (e) { return { error: message(e) } }
 }
 
-export function ImportDeck({ initialFormat, load, close }: {
+export function ImportDeck({ initialFormat, load, focusField, close }: {
+  focusField: boolean
   initialFormat: string
   load: (deck: Deck) => void
   close: () => void
@@ -53,9 +54,9 @@ export function ImportDeck({ initialFormat, load, close }: {
   const result = useMemo(() => preview(input, format, sourceFile?.deckName), [input, format, sourceFile])
   const problem = error || result.error
   useEffect(() => {
-    if (matchMedia('(pointer: fine)').matches) field.current?.focus()
+    if (focusField) field.current?.focus()
     return () => request.current?.abort()
-  }, [])
+  }, [focusField])
 
   function change(text: string) {
     edit(text)
