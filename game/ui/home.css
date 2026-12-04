@@ -217,7 +217,7 @@
   from { translate: var(--start); opacity: 1; }
   to { translate: var(--end); opacity: 0; }
 }
-@keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * 20px)); } }
+@keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * min(20px, 3.5vw))); } }
 @keyframes homeCopy { from { opacity: 0; transform: translateX(calc(var(--pan) * 11px)); } }
 @keyframes homeControls { from { opacity: .4; } }
 @keyframes homeSelect { from { transform: translateY(3px); } }

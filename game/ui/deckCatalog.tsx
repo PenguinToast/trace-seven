@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, formats, type Card } from '../catalog.ts'
@@ -105,10 +106,10 @@ export function DeckCatalog({ actions, input, focus }: {
         </button>
       </div>
       <div className="ws-filters">
-        <div className="ws-types" role="group" aria-label="Card type" data-all={filters.all}>
+        <ChoiceGroup value={filters.type} className="ws-types" role="group" aria-label="Card type" data-all={filters.all}>
           {['', ...types].map(t => <button key={t} aria-pressed={filters.type === t}
             onClick={() => type(t)}>{t ? prettify(t) : 'All'}</button>)}
-        </div>
+        </ChoiceGroup>
         <Select aria-label="Card type" value={filters.type} onChange={e => type(e.target.value)}>
           <option value="">All types</option>
           {types.map(t => <option key={t} value={t}>{prettify(t)}</option>)}

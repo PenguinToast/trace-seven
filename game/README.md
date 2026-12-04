@@ -75,7 +75,7 @@ Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and
 
 Each mode, the Safehouse, the deck workshop and match history have their own URLs. Use Back and Forward or bookmark a page to return to it. A table opens at `/match/<id>` and its replay at `/match/<id>/replay`. Replay bookmarks follow the selected move and perspective. Opening a private bookmark requires the original seat. To let someone else watch, use **Share replay**.
 
-Select one of the five illustrated modes to see its next action. Choose **Make favorite** to open the home screen on that mode. The star is saved in this browser, separately for guests and each account. Remove it to follow your most recently played mode. A live multiplayer table takes priority in the separate return shortcut, so you can rejoin while browsing another mode.
+Select one of the five illustrated modes to see its next action. When you return home, the mode you picked stays in focus for the rest of this session. Choose **Make favorite** to start there on future visits. The star is saved in this browser, separately for guests and each account. Remove it to follow your most recently played mode. A live multiplayer table takes priority in the separate return shortcut, so you can rejoin while browsing another mode.
 
 Each new scene wipes in from the direction you browse. With animated artwork on, characters breathe gently against a fixed background. Lights, weather and the puzzle hand move independently. You can start playing or choose a different mode immediately. **Settings → Reduce motion** keeps the paintings still and switches scenes instantly. The home screen and campaign also respect your device’s reduced motion preference.
 

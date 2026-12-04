@@ -142,7 +142,9 @@ function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   </button>
 }
 
-export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
+export function Home({ frame, heist, selected, selectMode }: {
+  frame: SessionFrame; heist?: Brief; selected?: HomeMode; selectMode: (mode: HomeMode) => void
+}) {
   const { account: { session }, profile, conn, nav } = frame
   const guest = session.user === null
   const canRegister = guest && session.registration !== false &&
@@ -151,14 +153,14 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const [saved, star] = useStored<HomeMode | null>(scope + '.homeFavorite', null)
   const [skip, skipIntro] = useStored(scope + '.skipIntro', false)
   const favorite = saved && homeModes.includes(saved) ? saved : undefined
-  const [selected, choose] = useState<{ mode: HomeMode; backward: boolean }>()
+  const [backward, reverse] = useState(false)
   const activity = useMemo(() => homeActivity(conn.lobby.games, profile.save, profile.heist.attempts, heist),
     [conn.lobby.games, profile.save, profile.heist.attempts, heist])
   const { lastMode, lesson, resume, completed } = activity
-  const mode = selected?.mode ?? favorite ?? lastMode ?? (skip || !lesson ? 'practice' : 'welcome')
-  const backward = selected?.backward ?? false
+  const mode = selected ?? favorite ?? lastMode ?? (skip || !lesson ? 'practice' : 'welcome')
   function select(next: HomeMode) {
-    choose({ mode: next, backward: mode !== 'welcome' && homeModes.indexOf(next) < homeModes.indexOf(mode) })
+    reverse(mode !== 'welcome' && homeModes.indexOf(next) < homeModes.indexOf(mode))
+    selectMode(next)
   }
   const waiting = !conn.lobbyReady && !selected
   const focus = spotlight(mode, frame, activity, heist)

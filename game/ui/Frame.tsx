@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ReportButton, ReportForm } from './BugReport.tsx'
 import type { BugReport } from '../protocol.ts'
 import type { View } from '../types.ts'
@@ -103,6 +103,31 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
   )
 }
 
+// The back button takes space on every screen except Home. Move only the
+// wordmark into its new slot, keeping both buttons live at their final bounds.
+function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const previous = useRef<{ x: number; y: number; width: number; viewport: number }>(undefined)
+  const { reduce } = useMotionPreferences()
+  useLayoutEffect(() => {
+    const logo = button.current!.querySelector('.wordmark svg')!
+    const from = previous.current
+    const { x, y, width } = logo.getBoundingClientRect()
+    const top = y + scrollY
+    previous.current = { x, y: top, width, viewport: innerWidth }
+    if (reduce || !from?.width || !width || from.viewport !== innerWidth || from.x === x) return
+    const move = logo.animate([
+      { transform: `translate(${from.x - x}px, ${from.y - top}px) scale(${from.width / width})` },
+      { transform: 'none' },
+    ], { duration: 230, easing: 'cubic-bezier(.18,.8,.3,1)' })
+    return () => move.cancel()
+  }, [home, reduce])
+  return <button className="brand bare" ref={button} aria-label="Trace Seven home" onClick={() => go('home')}>
+    <Wordmark caption={home} />
+    <Mark />
+  </button>
+}
+
 export function Frame({
   account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, opponentOffline,
   back = () => nav.go('home'),
@@ -123,21 +148,20 @@ export function Frame({
       {animateArt && page !== 'home' && page !== 'camp' && <div className="rain" />}
       <nav>
         {page !== 'home' && (
-          <button className="bare" aria-label="Back" onClick={back}>
+          <button className="navBack bare" aria-label="Back" onClick={back}>
             <Icon name="back" />
           </button>
         )}
-        <button className="brand bare" aria-label="Trace Seven home" onClick={() => go('home')}>
-          <Wordmark caption={page === 'home'} />
-          <Mark />
-        </button>
+        <HomeButton home={page === 'home'} go={go} />
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
-          : <small className="context">{title}</small>}
+          : <small key={page} className="context">{title}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
         <AppTools {...{ account, conn, profile, nav, audio }} />
+        {page !== 'table' && <span className="navLight" aria-hidden="true"
+          key={'light-' + page + ('room' in route && route.room ? '-room' : '')} />}
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}

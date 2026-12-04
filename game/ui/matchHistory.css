@@ -28,12 +28,16 @@
 }
 .archivePages button { gap: 5px; min-width: 6.5rem; padding-inline: 10px; }
 .archivePages > span { text-align: center; min-width: 7rem; }
-.archiveResults[aria-busy=true] { opacity: .5; }
+.archiveResults { transition: opacity .16s ease-out; }
+.archiveLoading ~ .archiveResults { opacity: .64; }
 .archiveLoading {
   position: absolute; z-index: 1; left: 50%; translate: -50%;
   padding: 10px 18px; background: #102432; border: 1px solid var(--line);
   white-space: nowrap;
+  pointer-events: none;
+  animation: pageIn .12s ease-out;
 }
+.matchRecord .recordArt { animation: pageIn .2s ease-out; }
 .matchRecord {
   position: relative; margin-top: 10px; padding: 12px 16px; background: #102432ed;
   display: grid; align-items: center; gap: 6px 22px; overflow-wrap: anywhere;

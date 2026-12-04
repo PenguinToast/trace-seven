@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, fixedList, formats, validate, type Deck } from '../catalog.ts'
@@ -119,14 +120,14 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           <Glyph name="close" />
         </button>}
       </div>
-      <div className="deckBrowseGroups" role="group" aria-label="Deck collection">
+      <ChoiceGroup value={group} className="deckBrowseGroups" role="group" aria-label="Deck collection">
         {types.length > 1 && <>
           <button aria-pressed={!group} onClick={() => filter('')}>All</button>
           {types.map(k => <button key={k} aria-pressed={group === k}
             onClick={() => filter(group === k ? '' : k)}>{deckGroups[k]}</button>)}
         </>}
         <span role="status">{hits.length} {hits.length === 1 ? 'deck' : 'decks'}</span>
-      </div>
+      </ChoiceGroup>
       <div className="deckResults" ref={results}>
         {!!drafts && <p>{drafts} saved {drafts === 1 ? 'deck needs' : 'decks need'} edits in the workshop.</p>}
         {!hits.length && <div className="ws-empty">

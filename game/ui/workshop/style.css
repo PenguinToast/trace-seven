@@ -11,7 +11,7 @@
   padding: 0 clamp(6px, 1.6vw, 32px) 10px;
 }
 .workshop-nav.segments { display: none; }
-.editor .panel { min-width: 0; min-height: 0; padding: var(--pad); animation: none; }
+.editor .panel { min-width: 0; min-height: 0; padding: var(--pad); animation: pageIn .18s ease-out; }
 .editor .myDeck { grid-area: deck; overflow: auto; padding: min(var(--pad), 13px); }
 .editor select { text-overflow: ellipsis; }
 .ws-links, .ws-format, .ws-detail, .ws-count, .ws-filters, .ws-chips { display: flex; align-items: center; gap: 6px; }
@@ -27,7 +27,7 @@
 .ws-hero > div { color: var(--dim); font-size: .91rem; }
 .ws-hero > div > span { font: .82rem bar; color: var(--c); text-transform: uppercase; letter-spacing: .07em; }
 .ws-id { padding: 0; overflow: hidden; border-radius: 6%; }
-.ws-id img { width: 100%; aspect-ratio: 5/7; }
+.ws-id img { width: 100%; aspect-ratio: 5/7; animation: artArrives .26s ease-out; }
 .ws-name.bare {
   color: white; text-align: left; padding: 3px 0; min-height: 35px; width: 100%;
   justify-content: space-between; font: 1.43rem/1.08 cond; overflow-wrap: anywhere;
@@ -197,7 +197,7 @@
   .workshop-nav.segments button { padding: 4px; text-transform: none; }
   .editor .collection { grid-area: deck; }
   .editor[data-pane=deck] .collection { display: none; }
-  .editor[data-pane=catalog] .myDeck { visibility: hidden; }
+  .editor[data-pane=catalog] .myDeck { visibility: hidden; animation: none; }
   .editor[data-pane=catalog] .workshop-save > .row { display: none; }
 }
 @media (max-height: 540px), (vertical-viewport-segments: 2) {

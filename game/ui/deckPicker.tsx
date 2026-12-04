@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
@@ -115,12 +116,12 @@ export function Level({ value, change }: { value: number; change: (n: number) =>
           : difficulty[value] + ' ' + plans[value]}
       </span>
     </div>
-    <div className="skillOptions" role="radiogroup" aria-labelledby={id}>
+    <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>
       {difficulty.map((name, i) => <label key={name}>
         <input type="radio" name={id} value={i} checked={value === i} onChange={() => change(i)} />
         {skillName(i)}
       </label>)}
-    </div>
+    </ChoiceGroup>
   </div>
 }
 

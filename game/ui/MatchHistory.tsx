@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -122,6 +123,7 @@ const allMatches: Filter = { query: '', status: 0, page: 0 }
 
 function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
   const [loaded, setLoaded] = useState<{ filter: Filter; results: MatchHistoryPage }>()
+  const [waiting, showWait] = useState<Filter>()
   const [error, report] = useState('')
   // Refresh when a match enters or leaves a filter. Other live board
   // changes can update the visible rows without fetching another page.
@@ -137,21 +139,26 @@ function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
     // changes and page turns can use the submitted query immediately.
     const editing = loaded && filter.query && filter.query !== loaded.filter.query
     const delay = loaded?.filter === filter ? 600 : editing ? 300 : 0
+    // Time the request itself, excluding the debounce between keystrokes.
+    let notice: ReturnType<typeof setTimeout> | undefined
     const timer = setTimeout(async () => {
+      if (loaded?.filter !== filter) notice = setTimeout(() => showWait(filter), 180)
       try {
         const results = await rpc<MatchHistoryPage>('matchHistory', filter)
         if (active) setLoaded({ filter, results })
       } catch (e) {
         if (active) report((e as Error).message)
+      } finally {
+        clearTimeout(notice)
       }
     }, delay)
-    return () => { active = false; clearTimeout(timer) }
+    return () => { active = false; clearTimeout(timer); clearTimeout(notice) }
   }, [filter, online, membership])
   const rows = loaded?.results.games.map(g => {
     const newer = live.get(g.id)
     return newer && newer.revision > g.revision ? newer : g
   })
-  return { loaded, rows, error }
+  return { loaded, rows, error, waiting: waiting === filter }
 }
 
 export function MatchHistory({ nav, online, guest, onImport }: {
@@ -166,7 +173,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     : allMatches)
   const [exporting, exportGame] = useState<Brief>()
   const { query, status } = filter
-  const { loaded, rows, error } = useHistoryPage(filter, online, games)
+  const { loaded, rows, error, waiting } = useHistoryPage(filter, online, games)
   const results = loaded?.results
   const current = loaded?.filter === filter ? loaded.results : undefined
   const disabled = !current || !online
@@ -201,13 +208,13 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     </header>
     {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}
     {results && !empty && <div className="archiveTools">
-      <div role="group" aria-label="Match status">
+      <ChoiceGroup value={status} role="group" aria-label="Match status">
         {['All', 'In progress', 'Finished'].map((s, i) =>
           <button key={s} aria-pressed={status === i} onClick={() => search(query, i)}>
             {s} <span>{results.counts[i].toLocaleString()}</span>
           </button>
         )}
-      </div>
+      </ChoiceGroup>
       <div className="ws-search">
         <Glyph name="search" />
         <input type="search" aria-label="Find matches" placeholder="Identity, opponent or mode"
@@ -217,7 +224,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     </div>}
     {!online ? <p role="status">Connecting to your saved games…</p>
       : error ? <p role="alert">{error} <button onClick={() => choose({ ...filter })}>Try again</button></p>
-      : !current && <p className="archiveLoading" role="status">Loading matches…</p>}
+      : !current && waiting && <p className="archiveLoading" role="status">Loading matches…</p>}
     {empty && online && <div className="archiveEmpty">
       <p>No matches saved yet.</p>
       <button onClick={() => nav.open('learn')}>Learn to play</button>

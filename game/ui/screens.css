@@ -90,6 +90,7 @@ nav {
 @keyframes enter {
   from { opacity: 0; transform: translateY(12px); }
 }
+:where(.tablePage .overlay) .panel { animation: enter .38s both; }
 .panel,
 .sheet,
 dialog,
@@ -98,7 +99,6 @@ dialog,
   border: 1px solid var(--line);
   padding: clamp(18px, 3vw, 42px);
   box-shadow: 0 20px 55px #00101a76;
-  animation: enter 0.38s both;
 }
 .narrow {
   width: min(92%, 740px);

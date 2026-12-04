@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useState } from 'react'
 import { cards, fixedList, validate } from '../catalog.ts'
 import { library, skirmishOpponents, sparringSets } from '../lists.ts'
@@ -51,7 +52,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
     <section className="practice sheet">
       <header className="row">
         <h1>Skirmish</h1>
-        <div className="segments" role="group" aria-label="Your side">
+        <ChoiceGroup value={side} className="segments" role="group" aria-label="Your side">
           {sides.map((s) => (
             <button
               key={s}
@@ -67,9 +68,9 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
               {s}
             </button>
           ))}
-        </div>
+        </ChoiceGroup>
       </header>
-      <div className="deck-modes" role="group" aria-label="Deck selection">
+      <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label="Deck selection">
         <ChangeDeck {...own} all />
         {(['faction', 'advanced'] as const).map(set => <button
           key={set}
@@ -81,7 +82,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         >
           {sparringLabels[set]}
         </button>)}
-      </div>
+      </ChoiceGroup>
       {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
       {enemy && !all[enemy] && <p role="status">The opponent’s saved deck was deleted. {bots[against].name} is selected.</p>}
       <div className="duel matchSeats">
@@ -89,17 +90,17 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
           const d = all[id]
           const select = i ? setEnemy : setDeck
           const caption = i ? 'AI opponent' : 'Your deck'
-          return <section key={d.side} className={'deckSeat ' + d.side} aria-label={caption}>
+          return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + d.side} aria-label={caption}>
             <div className="seatHeading">
               <small>{caption} · {sideName(d.side)}</small>
               {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
                 <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
             </div>
-            {spar && <div className="segments factions" role="group" aria-label={caption + ' faction'}>
+            {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={caption + ' faction'}>
               {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === d.side)
                 .map(([k, list]) => <button key={k} aria-pressed={id === k}
                   onClick={() => select(k)}>{faction(list)}</button>)}
-            </div>}
+            </ChoiceGroup>}
             <DeckPreview key={id} id={id} deck={d} opponent={!!i} />
           </section>
         })}

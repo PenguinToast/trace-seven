@@ -130,7 +130,6 @@ export function Lobby(props: Props) {
   const room = live ?? (preview?.id === target ? preview : undefined)
   useEffect(() => {
     if (target !== undefined) report('')
-    window.scrollTo(0, 0)
   }, [target])
   useEffect(() => {
     setPreview(undefined)
