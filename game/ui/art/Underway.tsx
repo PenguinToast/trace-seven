@@ -22,6 +22,9 @@ const gaps = posts.slice(1).map(([x, y], i) => {
 
 // The cars were painted in perspective. Unskew three different cuts into
 // the same 100-unit carriage so each can take its turn rounding the bend.
+const consist = ['cab', 'car', 'rear', 'car', 'rear', 'car', 'cab']
+const departure = (i: number) => ({ animationDelay: i - 4.2 + 's' })
+
 function Metro() {
   const key = useId()
   const ref = (name: string) => 'url(#' + key + name + ')'
@@ -80,6 +83,28 @@ function Metro() {
       <g id={key + 'rear'} transform="matrix(1.3333 .1083 0 1.25 -312 -210.975)">
         <use href={art} clipPath={ref('rearCut')} />
       </g>
+      <clipPath id={key + 'windows'}>
+        <path d="M4 -21H95V-7H4Z" />
+      </clipPath>
+      <clipPath id={key + 'windshield'}>
+        <path d="M0 320L21 410H0Z M10 323L107 353Q124 359 132 407L32 411Z M171 376L187 380L189 405L174 407Z M191 382L202 386L205 403L192 405Z" />
+      </clipPath>
+      <linearGradient id={key + 'glass'} gradientTransform="rotate(15)">
+        <stop stopColor="#f3ffdf" stopOpacity="0" />
+        <stop offset=".45" stopColor="#fff6c5" stopOpacity=".37" />
+        <stop offset=".51" stopColor="#fff6c5" stopOpacity=".07" />
+        <stop offset=".62" stopColor="#fff6c5" stopOpacity=".22" />
+        <stop offset="1" stopColor="#ffd79a" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id={key + 'headlight'}>
+        <stop stopColor="#fff4af" stopOpacity=".85" />
+        <stop offset=".35" stopColor="#ffc052" stopOpacity=".25" />
+        <stop offset="1" stopColor="#ffb02d" stopOpacity="0" />
+      </linearGradient>
+      <radialGradient id={key + 'tail'}>
+        <stop stopColor="#ff5a1e" stopOpacity=".97" />
+        <stop offset="1" stopColor="#eb2b16" stopOpacity="0" />
+      </radialGradient>
       <radialGradient id={key + 'beam'}>
         <stop stopColor="#fffacd" stopOpacity=".93" />
         <stop offset=".28" stopColor="#ffa51b" stopOpacity=".55" />
@@ -88,19 +113,45 @@ function Metro() {
     </defs>
     <use href={empty} mask={ref('strip')} />
     <g clipPath={ref('bridge')}>
-      {['cab', 'car', 'rear', 'car', 'rear', 'car', 'cab'].map((part, i) =>
-        <g className={styles.underwayCoach} style={{ animationDelay: i - 4.2 + 's' }} key={i}>
-          <g transform={i === 6 ? 'translate(100) scale(-1 1)' : undefined}>
-            <path d="M-.4 -24H83L99 -9V10H-.4Z" fill={ref('skirt')} />
+      {consist.map((part, i) => {
+        const start = departure(i)
+        return <g className={styles.underwayCoach} style={start} key={i}>
+          <g id={key + 'coach' + i} transform={i === 6 ? 'translate(100) scale(-1 1)' : undefined}>
+            <path d="M-.5 -24H83L99 -9V10H-.5Z" fill={ref('skirt')} />
             <use href={'#' + key + part} />
-            <path d="M0 -25V9" stroke="#1c251d" strokeWidth="2" />
+            <path d="M0 -25V9" stroke="#1c251d" strokeWidth="2.8" />
             <path d="M2 1H97" stroke="#ead286" strokeWidth=".7" />
-            {i === 0 && <ellipse cx="96" cy="-4" rx="25" ry="13" fill={ref('beam')} />}
-            {i === 6 && <path d="M83 -8L91 -7V-3L83 -4Z" fill="#ff4917" />}
+            {i === 0 && <>
+              <path d="M94 -7L163 -17L171 0L95 -3Z" fill={ref('headlight')} />
+              <ellipse cx="96" cy="-5" rx="24" ry="13" fill={ref('beam')} />
+              <ellipse cx="122" cy="2" rx="36" ry="2" fill={ref('beam')} />
+              <path d="M86 -7H90V-4H86Z M96 -6H99V-4H96Z" fill="#fffbd3" />
+            </>}
+            {i === 6 && <>
+              <path d="M82 -10L99 -6V-1L83 -4Z" fill="#8b351e" />
+              <ellipse cx="92" cy="-5" rx="17" ry="12" fill={ref('tail')} />
+              <path d="M86 -7L90 -6M94 -5L97 -4" stroke="#ffbaa0" strokeWidth="2" />
+            </>}
           </g>
-        </g>)}
+          <g clipPath={ref('windows')}>
+            <path className={styles.windowSun} style={start} fill={ref('glass')} d="M-8 -25H28L15 0H-21Z" />
+          </g>
+        </g>
+      })}
       <use href={empty} clipPath={ref('vines')} />
     </g>
+    {/* The red car is stopped at the platform. The same express crosses
+        its curved glass in reverse, behind the bars of the window. */}
+    <g clipPath={ref('windshield')} className={styles.commuterGlass}>
+      <g transform="matrix(-.43 -.028 0 .72 266 306)" opacity=".23">
+        {consist.map((_, i) => <g className={styles.underwayCoach} style={departure(i)} key={i}>
+          <use href={'#' + key + 'coach' + i} />
+        </g>)}
+      </g>
+      <path className={styles.stationLight} d="M0 299H69L25 430H-44Z" fill={ref('glass')} />
+    </g>
+    <path className={styles.doorLight} pathLength="100" fill="none" stroke="#fff6b8" strokeWidth="5"
+      d="M206 404L173 410L167 423L0 466" />
   </svg>
 }
 

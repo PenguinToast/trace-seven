@@ -1,4 +1,6 @@
 import { memo, type ReactNode } from 'react'
+import { Monorail } from './art/Monorail.tsx'
+import { Sky, glass } from './art/Weather.tsx'
 import { puddle } from './art/Reflections.tsx'
 import { Projection } from './art/Projection.tsx'
 import { lamp, passing, patch, rain } from './art/atmosphere.tsx'
@@ -33,11 +35,10 @@ function details(mode: HomeScene) {
   switch (mode) {
     case 'welcome':
       return <>
+        <Sky place="welcome" />
         {lamp(255, 195, 144, 105, 'amber', 9, -2)}
         {passing(441, 190, 0, -184, 11, -3)}
-        <Detail region={[510, 500, 300, 130]} effect={styles.homeMonorail}>
-          <path pathLength="100" d="M666 600 C845 572 810 558 604 546 S667 514 777 512" />
-        </Detail>
+        <Monorail />
         {lamp(435, 212, 39, 28, 'amber', 5.8)}
       </>
     case 'practice':
@@ -50,6 +51,7 @@ function details(mode: HomeScene) {
       </>
     case 'lobby':
       return <>
+        {glass(478, 0, 139, 128)}
         {rain(473, -20, 143, 151, 1.25, -2)}
         {lamp(537, 137, 83, 100, 'rose', 6.2, -1)}
         {passing(539, 99, 54, -23, 6.4, -3)}
@@ -57,16 +59,20 @@ function details(mode: HomeScene) {
       </>
     case 'heist':
       return <>
+        <Sky place="heist" />
         {rain(218, -30, 366, 323, .8, -11)}
         {rain(527, 213, 350, 278, .62, -11)}
-        {puddle(267, 368, 146, 79)}
+        {puddle(267, 368, 146, 79, true)}
         {lamp(518, 189, 64, 85, 'mint', 4.8)}
         <Detail region={[999, 323, 76, 113]} effect={styles.homeChip}>
           <path d="M1018 405 L1051 407" />
         </Detail>
       </>
+    case 'puzzles':
+      return <>{glass(0, 0, 268, 206)}{rain(-25, -13, 311, 214, 1.1, -2)}</>
     case 'camp':
       return <>
+        <Sky place="camp" />
         {rain(32, 16, 319, 360, .89, -10)}
         {rain(494, 2, 161, 302, .77, -10)}
         {lamp(84, 148, 218, 170, 'storm', 12, -2)}
@@ -76,17 +82,8 @@ function details(mode: HomeScene) {
           <path d="M1194 482 h3 m17 0 h14 M1173 528 h10 M1231 565 h9" />
           <path d="M1153 501 h1 m23 0 h5 M1215 512 h3 m6 0 h14 M1267 552 h7" />
         </Detail>
-        {puddle(100, 357, 96, 72)}
+        {puddle(100, 357, 96, 72, true)}
         {lamp(393, 389, 56, 33, 'red', 4.6)}
-      </>
-    case 'puzzles':
-      return <>
-        <Detail region={[600, 0, 660, 680]} effect={styles.homePuzzle}>
-          <path pathLength="100" d="M783 605 L892 633 881 504 978 522 971 410 780 376 769 263 815 230 719 213 811 152 961 179 1012 137 968 130 1027 88" />
-          <path pathLength="100" d="M1238 418 L1170 483 1174 528 1121 582 1115 423 1162 379 1159 294 1126 286" />
-        </Detail>
-        {lamp(560, 135, 70, 101, 'amber', 5.3)}
-        {lamp(550, 418, 249, 52, 'amber', 5.3, -.35)}
       </>
   }
 }

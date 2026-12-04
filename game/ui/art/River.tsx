@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { cityArt } from './sources.ts'
 import { Projection } from './Projection.tsx'
 import { Wake } from './Wake.tsx'
+import { RiverRail } from './RiverRail.tsx'
 import { glow, traffic, water } from './cityArt.tsx'
 import * as styles from './river.module.css'
 
@@ -89,6 +90,7 @@ export function River({ dusk }: { dusk: boolean }) {
         </mask>
       </defs>
       <image href={src.empty} width="768" height="512" mask={'url(#' + reveal + ')'} />
+      <RiverRail dusk={dusk} empty={src.empty} />
       <Crane dusk={dusk} art={'#' + painting} />
       <Launch dusk={dusk} art={'#' + painting} />
     </svg>

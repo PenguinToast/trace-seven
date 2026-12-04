@@ -1,0 +1,8 @@
+.rain { animation: rain linear infinite; }
+@keyframes rain { to { transform: translateY(151px); } }
+.impact { animation: impact ease-out infinite; }
+@keyframes impact {
+  0% { opacity: .1; transform: scale(.08); }
+  6% { opacity: .72; }
+  48%, 100% { opacity: 0; transform: scale(1); }
+}

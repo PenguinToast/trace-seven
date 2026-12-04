@@ -1,0 +1,4 @@
+.monorail { position: absolute; }
+.monorail canvas { display: block; width: 100%; height: 100%; }
+.sun { stroke-dasharray: 12 88; animation: railSun 12s linear infinite; }
+@keyframes railSun { to { stroke-dashoffset: -100; } }

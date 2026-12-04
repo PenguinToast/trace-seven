@@ -6,6 +6,7 @@ import { Floodplain } from './Floodplain.tsx'
 import { Underway } from './Underway.tsx'
 import { glow, box, traffic, water } from './cityArt.tsx'
 import { Clouds, Rooftop } from './HarborAir.tsx'
+import { SafehouseRail } from './SafehouseRail.tsx'
 import type { District } from '../../heist/routes.ts'
 import { SceneFrame } from './SceneFrame.tsx'
 import { districtArt } from './painting.ts'
@@ -57,8 +58,8 @@ function Terminal({ dusk }: { dusk: boolean }) {
 
 function Safehouse({ dusk }: { dusk: boolean }) {
   return dusk ? <>
+    <SafehouseRail dusk />
     <Clouds scene="dusk" />
-    {traffic('M102 97 Q380 140 183 181', '#ffcb9d', 8, 7)}
     {glow(582, 114, 96, 205, '#ff664f', 4.8)}
     {water(480, 283, 137, 91)}
     {water(289, 278, 62, 62)}
@@ -67,10 +68,9 @@ function Safehouse({ dusk }: { dusk: boolean }) {
     <Rooftop dusk />
     <Terminal dusk />
     {glow(294, 387, 79, 58, '#e64532', 4.2)}
-    <div className={styles.citySteam} style={box(91, 325, 33, 67)} />
   </> : <>
+    <SafehouseRail dusk={false} />
     <Clouds scene="dawn" />
-    {traffic('M119 164 Q285 185 385 194', '#ffe2ae', 8.7, 11)}
     {glow(224, 56, 95, 65, '#ffd282', 6.8)}
     {water(504, 274, 103, 62)}
     {water(320, 249, 124, 53)}
@@ -88,16 +88,17 @@ function Beanstalk() {
     <Clouds scene="beanstalk" />
     {traffic('M373 7 C253 6 256 49 367 46', '#fff6c6', 6.2, 9)}
     {glow(437, 15, 70, 62, '#ffb445', 4.3)}
-    <div className={styles.cityLift} style={box(384.6, 88, 0, 224)}><i /></div>
     <svg className={styles.skyCabin} viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
-        <linearGradient id={id + 'fade'}>
-          <stop offset=".6" stopColor="white" stopOpacity="0" />
-          <stop offset=".77" stopColor="white" />
-        </linearGradient>
-        <mask id={id + 'sky'}><rect width="768" height="512" fill={'url(#' + id + 'fade)'} /></mask>
+        <image id={id + 'paint'} href={cityArt.beanstalk.painting} width="768" height="512" />
+        <clipPath id={id + 'spine'}>
+          <path d="M682 0H768V512H742Q643 263 682 0Z" />
+        </clipPath>
+        <clipPath id={id + 'wall'}>
+          <path d="M87 344L105 369L115 371L128 389L167 433L184 436L186 444L201 461L218 463L232 480L235 493L254 512H87Z" />
+        </clipPath>
         <clipPath id={id + 'car'}>
-          <path d="M691 0L674 68Q628 100 611 168L615 186Q595 255 596 324L604 360L624 418Q633 438 716 445L741 512H768V0Z" />
+          <path d="M768 32Q654 69 636 111L619 142Q605 163 615 186Q597 254 597 316L595 323L603 365L624 419Q656 446 768 447Z" />
         </clipPath>
         <clipPath id={id + 'glass'}>
           <path d="M615 184Q638 145 768 101V263Q625 287 600 312Q599 245 615 184" />
@@ -109,11 +110,18 @@ function Beanstalk() {
           <stop offset="1" stopColor="#fff2cb" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <image href={cityArt.beanstalk.empty} width="768" height="512" mask={'url(#' + id + 'sky)'} />
+      <use href={'#' + id + 'paint'} clipPath={'url(#' + id + 'wall)'} />
+      {/* The other side of the gantry supplies the metal behind the rails. */}
+      <g clipPath={'url(#' + id + 'spine)'} fill="none">
+        <use href={'#' + id + 'paint'} transform="translate(768 0) scale(-2.65 1)" />
+        <path d="M682 0Q643 263 742 512" stroke="#ffb452" strokeWidth="5" />
+        <path d="M692 0Q651 248 755 512" stroke="#2d1819" strokeWidth="6" strokeDasharray="36 3" />
+        <path d="M707 0Q670 241 769 502" stroke="#150f19" strokeWidth="9" />
+        <path d="M714 0Q686 228 774 458" stroke="#ffbe5a" strokeWidth="1.7" />
+        <path d="M727 0Q700 196 779 433" stroke="#0d0f19" strokeWidth="14" strokeDasharray="19 4" opacity=".7" />
+      </g>
       <g className={styles.observationLift}>
-        <g clipPath={'url(#' + id + 'car)'}>
-          <image href={cityArt.beanstalk.painting} width="768" height="512" />
-        </g>
+        <use href={'#' + id + 'paint'} clipPath={'url(#' + id + 'car)'} />
         <g clipPath={'url(#' + id + 'glass)'}>
           <path className={styles.cityGlint} d="M495 96H563L485 334H417Z" fill={'url(#' + id + 'sun)'} />
         </g>

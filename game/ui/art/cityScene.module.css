@@ -51,20 +51,15 @@
 .citySteam { background: radial-gradient(ellipse closest-side,#ffdeb577,transparent); animation: cityRise 4s ease-out infinite; }
 .skyCabin { inset: 0; width: 100%; height: 100%; }
 .observationLift {
-  transform-origin: 100% 50%;
-  animation: cityAscend 11s ease-in-out -3s infinite alternate;
+  animation: cityAscend 34s linear -11s infinite;
 }
 @keyframes cityAscend {
-  from { transform: translateY(31px) scale(1.14); }
-  to { transform: translateY(-31px) scale(1.14); }
+  0% { transform: translate(42px, 487px); animation-timing-function: cubic-bezier(.37,.55,.62,.84); }
+  23% { transform: translate(4px, 93px); }
+  56% { transform: translate(0, -93px); animation-timing-function: cubic-bezier(.42,.28,.7,.56); }
+  97%, 100% { transform: translate(26px, -458px); }
 }
 .cityGlint { animation: cityGlass 9s ease-in-out infinite; }
-.cityLift > i {
-  position: absolute; height: 6%; width: 4px; left: -2px; border-radius: 35%;
-  background: linear-gradient(#fffbd6 12%, #7e4745 22%, #431d2c 76%, #ffe093 80%);
-  box-shadow: 0 0 6px #ffc582;
-  animation: cityElevator 14s ease-in-out -5s infinite;
-}
 .koiEye { transform-origin: 165px 364px; animation: cityPulse 2.4s ease-in-out infinite alternate; }
 @keyframes cityPulse { from { opacity: .06; } to { opacity: .63; transform: scale(1.13); } }
 @keyframes cityMist { from { transform: translate(-6%, 6%) scaleY(.7); } to { transform: translate(4%,-12%); } }
@@ -75,4 +70,3 @@
   100% { transform: translate(-40%,-43%) scale(1.4); opacity: 0; }
 }
 @keyframes cityGlass { 0%, 12% { transform: translateX(0); } 80%, 100% { transform: translateX(376px); } }
-@keyframes cityElevator { 0% { opacity: 0; } 15%, 87% { opacity: 1; } 100% { transform: translateY(1560%); opacity: 0; } }

@@ -19,6 +19,14 @@ export const homeArt = {
   puzzles: home('puzzles'),
 } satisfies Record<HomeScene, { painting: string; tile?: string }>
 
+// Only request these backgrounds for animated scenes. The original
+// paintings also serve as the loading, offline and reduced-motion frames.
+export const behind = {
+  viaduct: mediaUrl('/home-art/viaduct.webp'), cirrus: mediaUrl('/home-art/cirrus.webp'),
+  workbench: mediaUrl('/home-art/workbench.webp'), pincer: mediaUrl('/home-art/pincer.webp'),
+  street: cel('bus-empty'), shoulder: cel('beads-empty'),
+}
+
 const shots = {
   radio: 'ambulance', desk: 'dispatch', roof: 'relay', windows: 'ice', clinic: 'clinic',
   storm: 'street', bench: 'workbench', stop: 'bus', poster: 'poster', blink: 'blink',
@@ -38,7 +46,7 @@ export const sitePainting = (job: SiteJob) => heist('site-' + job)
 const pair = (name: string) => ({ painting: heist(name), empty: heist(name + '-empty') })
 export const cityArt = {
   'river-dawn': pair('river-dawn'), 'river-dusk': pair('river-dusk'),
-  underway: pair('underway'), beanstalk: pair('beanstalk'), floodplain: pair('floodplain'),
+  underway: pair('underway'), beanstalk: { ...pair('beanstalk'), clouds: heist('beanstalk-clouds') }, floodplain: pair('floodplain'),
   'safehouse-dawn': { painting: heist('safehouse-dawn') },
   'safehouse-dusk': { painting: heist('safehouse-dusk') },
 }
@@ -47,6 +55,7 @@ export function scenePaths() {
   const jobs: SiteJob[] = [...prepJobs, ...landmarks, 'headquarters', 'homecoming']
   return [
     ...Object.values(homeArt).flatMap(({ painting, tile }) => tile ? [painting, tile] : [painting]),
+    ...Object.values(behind),
     ...Object.values(shots).map(cel), ...Object.values(portraits), cel('luz-body'),
     ...Object.values(cityArt).flatMap(scene => Object.values(scene)),
     ...jobs.map(sitePainting),

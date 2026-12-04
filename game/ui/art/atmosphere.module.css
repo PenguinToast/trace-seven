@@ -128,19 +128,7 @@
 }
 .celRain {
   overflow: hidden;
-  mask-image: radial-gradient(ellipse closest-side, #0004 44%, transparent);
-}
-.celRain > div {
-  height: 200%;
-  animation: cel-fall linear infinite;
-}
-@keyframes cel-fall {
-  from {
-    transform: translateY(-50%);
-  }
-  to {
-    transform: translateY(0);
-  }
+  mask-image: radial-gradient(ellipse closest-side, #000 44%, transparent);
 }
 .celSteam {
   transform-origin: center bottom;

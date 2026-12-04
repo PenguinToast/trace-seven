@@ -1,3 +1,5 @@
+import { Trolley, Earring } from '../art/StoryProps.tsx'
+import { Sky, glass, lightShaft } from '../art/Weather.tsx'
 import { puddle } from '../art/Reflections.tsx'
 import { memo } from 'react'
 import { illustrations } from '../../story/index.ts'
@@ -58,6 +60,8 @@ function details(art: number) {
     case illustrations.radio:
       return (
         <>
+          {glass(496, 0, 334, 156)}
+          {steam(568, 379, -1)}
           {scope(572, 211, 66, 49, 'voice', -5)}
           {lamp(605, 53, 106, 116, 'storm', 13, -2)}
           {passing(564, 169, 45, -10, 4, -2)}
@@ -66,6 +70,8 @@ function details(art: number) {
     case illustrations.desk:
       return (
         <>
+          {glass(25, 50, 320, 158)}
+          {puddle(157, 352, 144, 79)}
           {lamp(122, 49, 65, 78, 'red', 4)}
           {lamp(815, 75, 66, 89, 'red', 4)}
           {lamp(149, 125, 90, 125, 'storm', 13, -3)}
@@ -77,12 +83,13 @@ function details(art: number) {
     case illustrations.roof:
       return (
         <>
+          <Sky place="roof" />
           {rain(0, 37, 313, 180, 0.98, -7)}
           {rain(325, 112, 352, 160, 0.81, -7)}
           {rain(152, 181, 336, 144, 0.69, -7)}
           {lamp(184, 38, 229, 160, 'storm', 11, -1)}
-          {puddle(528, 357, 162, 109)}
-          {puddle(779, 366, 53, 101)}
+          {puddle(528, 357, 162, 109, true)}
+          {puddle(779, 366, 53, 101, true)}
           {lamp(810, 31, 63, 64, 'red', 3.4)}
           {lamp(808, 268, 42, 36, 'red', 4.7)}
           {passing(196, 292, 92, 24, 5, -3)}
@@ -92,6 +99,7 @@ function details(art: number) {
     case illustrations.windows:
       return (
         <>
+          {lightShaft(390, 110, 152, 131)}
           {scope(143, 146, 135, 82, 'ice')}
           {scope(565, 146, 115, 82, 'ice', 0, -1.35)}
           {lamp(503, 179, 110, 67, 'amber', 5)}
@@ -103,6 +111,7 @@ function details(art: number) {
     case illustrations.clinic:
       return (
         <>
+          {glass(168, 0, 174, 178)}
           {scope(747, 246, 44, 21, 'pulse', -3)}
           {lamp(275, 39, 97, 91, 'storm', 18, -2)}
           {lamp(670, 214, 42, 63, 'blue', 4.5)}
@@ -118,14 +127,16 @@ function details(art: number) {
           {lamp(730, 69, 255, 187, 'storm', 9.3)}
           {lamp(511, 233, 55, 43, 'red', 2, -1)}
           {lamp(531, 233, 52, 43, 'red', 2)}
-          {puddle(496, 304, 50, 162)}
-          {puddle(637, 412, 94, 54)}
+          {puddle(496, 304, 50, 162, true)}
+          {puddle(637, 412, 94, 54, true)}
           {lamp(533, 380, 36, 118, 'red', 2)}
         </>
       )
     case illustrations.bench:
       return (
         <>
+          {lightShaft(284, 0, 234, 209)}
+          {puddle(420, 404, 124, 66)}
           {scope(394, 209, 132, 61, 'voice')}
           {lamp(432, 161, 96, 44, 'blue', 3)}
           {lamp(580, 273, 52, 35, 'red', 4.9, -2)}
@@ -134,7 +145,8 @@ function details(art: number) {
     case illustrations.stop:
       return (
         <>
-          {puddle(612, 295, 151, 65)}
+          <Trolley />
+          {lightShaft(121, 40, 234, 250)}
           {puddle(157, 321, 72, 44)}
           {steam(353, 252, 0)}
           {steam(433, 253, -2)}
@@ -144,13 +156,21 @@ function details(art: number) {
     case illustrations.poster:
       return (
         <>
+          {lightShaft(242, -40, 146, 233)}
+          {passing(441, 276, 55, -13, 5.7, -2)}
           {lamp(360, 126, 89, 143, 'amber', 7)}
           {lamp(477, 78, 128, 115, 'amber', 6.6, -2)}
         </>
       )
+    case illustrations.blink:
+      return <>{lightShaft(0, 35, 286, 308)}{lamp(731, 207, 75, 51, 'amber', 7.2)}</>
+    case illustrations.beads:
+      return <><Earring />{lightShaft(330, -32, 245, 184)}{lamp(576, 413, 31, 25, 'red', 3.8)}</>
     case illustrations.link:
       return (
         <>
+          <Sky place="link" />
+          {glass(63, 42, 235, 193)}
           {scope(51, 284, 72, 44, 'voice', 5)}
           {lamp(157, 78, 139, 122, 'storm', 11, -1)}
           {lamp(697, 155, 60, 25, 'blue', 2.4)}
@@ -160,6 +180,8 @@ function details(art: number) {
     case illustrations.live:
       return (
         <>
+          {glass(589, 223, 141, 65)}
+          {lightShaft(438, 0, 326, 259)}
           {puddle(610, 390, 113, 79)}
           {lamp(592, 338, 71, 53, 'red', 6.5)}
           {lamp(524, 271, 35, 30, 'red', 6.5, -1)}
@@ -168,6 +190,9 @@ function details(art: number) {
     case illustrations.handover:
       return (
         <>
+          {glass(32, -12, 192, 103)}
+          {glass(448, -30, 221, 111)}
+          {steam(676, 98, -2.1)}
           {lamp(113, 46, 109, 69, 'red', 3)}
           {lamp(402, 29, 125, 72, 'blue', 3, -1.5)}
           {lamp(572, 51, 108, 85, 'red', 3, -0.35)}
