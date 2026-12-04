@@ -70,7 +70,7 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
           <p>{kit.summary}</p>
           <div className="heistLinks">
             <CardLink id={kit.identity} note="Identity" />
-            <CardLink id={kit.engine!} note={c.attempts ? '2× in deck · Pin a third' : '2× in deck'} />
+            <CardLink id={kit.engine!} note={c.attempts ? '2× in deck · 1 optional support' : '2× in deck'} />
           </div>
         </section>
         <section>

@@ -207,7 +207,6 @@ button.raidNextRunner {
 @media (prefers-reduced-motion: reduce) {
   :root:not(.still) .raidRewards, .raidTarget { animation: none; }
 }
-.nextLead .heistCard { margin-top: 16px; }
 .masterMarks { display: flex; flex-wrap: wrap; gap: 14px; margin: 24px 0 12px; font: 1rem cond; color: #c5d9e4; }
 .masterMarks b { display: block; color: #ffdc87; font: 1.42rem cond; }
 
@@ -253,7 +252,6 @@ button.raidNextRunner {
 .heistGrid[data-fitting] .raidNetwork { margin-block: 9px 0; padding-block: 8px 0; border-bottom: 0; }
 .debriefIntel { margin-block: 12px; display: grid; gap: 3px; color: #cbdce7; font: 1.05rem/1.2 cond; }
 .debriefIntel button.heistTipLink { font: 1.12rem/1.24 cond; color: #ffdc87; justify-self: start; }
-.heistGrid[data-debrief] .nextRecruit { color: #ffdc87; font: 1.03rem/1.3 cond; }
 .heistGrid[data-debrief] .raidNetwork { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
 .heistGrid[data-debrief] .heistChoices .heistCaption small { font-size: .68rem; letter-spacing: .04em; }
 @media (min-width: 641px) and (max-height: 850px) {
@@ -328,3 +326,76 @@ button.raidNextRunner {
   .raidSteps .relayLoan span { font: 1.03rem/1.2 cond; }
 }
 .mapScout .heistTipLink { color: inherit; font: inherit; }
+
+/* At the Warehouse there is only one entrance. Keep the two steps and
+   the stakes together, with the rest of the route available to inspect. */
+.raidCrew[data-first] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr); }
+.raidLayout[data-first] .raidTarget::before {
+  background: linear-gradient(0deg, #091c2b 0, #06131fc9 46%, #05142316 96%);
+}
+.warehousePath {
+  display: flex; align-items: center; gap: clamp(10px, 2.3vw, 28px);
+  margin-top: 5px; color: #d3e3ef; font: .98rem/1.14 cond;
+}
+.warehousePath > span {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 9px;
+}
+.warehousePath b { color: white; font: 1.3rem/1.15 cond; }
+.warehousePath > span > svg { grid-row: span 2; font-size: 1.72rem; color: #ccbcf4; }
+.warehousePath > span:last-child > svg { color: #ffa66e; }
+.warehousePath > svg { flex: none; color: var(--mint); font-size: 1.24rem; }
+.raidSteps p.warehouseGoal { margin-top: 0; color: #eff7fa; text-wrap: pretty; }
+.raidSteps p.warehouseLoss { color: #c0d4df; text-wrap: pretty; font-size: .98rem; }
+.raidSteps .raidMore {
+  width: 100%; margin-top: 2px; padding: 7px 0; gap: 7px; justify-content: start;
+  text-align: left; background: none; border: 0; border-top: 1px solid var(--line);
+  font: 1.07rem cond; color: var(--mint); min-height: 44px;
+}
+.raidMore > svg:last-child { margin-left: auto; }
+.raidSteps .raidMore:hover { color: #fff; }
+.warehouseDetails p { text-wrap: pretty; }
+.warehouseDetails b { color: #ffda8e; }
+.warehouseDetails .raidSystem .heistArt { width: 66px; }
+.warehouseDetails .heistOpening { margin: 12px 0; }
+@media (max-width: 640px), (orientation: landscape) and (max-height: 485px) {
+  .raidCrew[data-first] .heistSide { min-height: 40px; gap: 5px; padding-right: 5px; }
+  .raidCrew[data-first] .heistSide small { display: none; }
+  .raidCrew[data-first] .heistSide strong { font-size: 1rem; }
+  .raidCrew[data-first] .loadoutArt { width: 32px; }
+  .warehousePath { font-size: .9rem; gap: 12px; }
+  .warehousePath > span { column-gap: 5px; }
+  .warehousePath > span > svg { font-size: 1.36rem; }
+  .warehousePath b { font-size: 1.12rem; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .raidLayout { display: flex; flex-direction: column; }
+  .raidPreview { display: contents; }
+  .raidTarget { order: -1; }
+  .raidLayout[data-first] .raidMenu { order: 1; }
+  .raidLayout[data-first] .raidSteps { padding-block: 6px 0; }
+  .raidLayout[data-first] .raidRewards .heistArt { width: 44px; }
+  .raidSteps p.warehouseLoss, .raidSteps p.warehouseGoal { margin-block: 6px; font-size: .97rem; }
+}
+@media (vertical-viewport-segments: 2) {
+  .raidPreview { display: block; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .heistSheet[data-raid] .raidCrew[data-first] { grid-template-columns: var(--spread); gap: var(--gutter); }
+  .heistSheet .raidCrew[data-first] > :first-child { margin: 0; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 650px) {
+  .raidLayout[data-first] .raidTarget { padding-block: 6px; }
+  .raidLayout[data-first] .raidTarget h2 { margin-block: 3px; font-size: 1.24rem; }
+  .raidLayout[data-first] .raidSteps p { margin-block: 4px; font-size: .9rem; line-height: 1.24; }
+  .warehousePath { gap: 6px; }
+  .warehousePath > span { column-gap: 5px; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 405px) {
+  .raidLayout[data-first] .warehousePath > span { grid-template-columns: auto; font-size: .84rem; }
+  .raidLayout[data-first] .warehousePath > span > svg { display: none; }
+  .raidLayout[data-first] .warehousePath { gap: 14px; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 485px) {
+  .heistSheet[data-raid]:has(.raidLayout) .raidCrew:not([data-first]) .raidOpponent small { display: block; }
+  .heistSheet[data-raid]:has(.raidLayout) .raidCrew .raidOpponent { font-size: .9rem; }
+}

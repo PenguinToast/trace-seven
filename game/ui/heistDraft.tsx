@@ -18,7 +18,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
     <button className="bare changeLoot" aria-haspopup="dialog"
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}
       aria-label={'Change loot · ' + title(picked)}>
-      <Glyph name="swap" /> <span>{picked === options[1] ? 'Trial' : 'Loot'} · {title(picked)}</span>
+      <Glyph name="swap" /> <span>Change loot · {title(picked)}</span>
     </button>
     {open && <Modal wide label="Choose loot" close={() => show(false)}>
       <section className="lootDraft">
@@ -33,7 +33,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
             return <section key={id} data-trial={trial || undefined}>
               <HeistCard id={id} h={before} selected={picked === id}
                 select={() => { choose(id); show(false) }}
-                note={trial ? 'Trial · This heist only' : owned ? 'Site loot · Owned' : 'Site loot · Can keep at debrief'} />
+                note={trial ? 'Trial · This heist only' : owned ? 'Loot · Already unlocked' : 'Loot · Can keep at debrief'} />
               <div className="draftSupport">
                 <small>{trial ? '1×' : id === 'jeitinho' ? '3×' : '2×'} in deck · {cards[id].cost}₡ to install</small>
                 <span>Replaces {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : kept + ' and ' + outgoing}
@@ -43,7 +43,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
             </section>
           })}
         </div>
-        <p>The two supports join your sideboard options. You can change loot until you enter.</p>
+        <p>Both support cards become sideboard options. You can switch kits until the next job starts.</p>
       </section>
     </Modal>}
   </>

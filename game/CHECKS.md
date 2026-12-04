@@ -28,6 +28,15 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist planning and progression · December 3, 2026
+
+- **Walkthrough** · Used the built game with muted guest and signed-in sessions on disposable PostgreSQL schemas. Entered the Warehouse, played through three raids with the engine, checked the finale equipment choices, conceded the finale, kept Conduit and verified it after reload. Separate paths covered an early concession with no loot and one with Swift as the only reward.
+- **Planning** · Checked the first and active Safehouse, district contacts, records, the guide and Learn to play link, browser navigation, resume and cancelling abandonment. Generated route states covered all four districts, locks, skipped sites, nested previews and the veteran Runner switch.
+- **Choices** · Checked independent lead and support picks, inspecting without selecting, a site kit versus a trial, sideboard presets, replacements, removal, cancellation and applying changes. Tested free installs with starter and fully unlocked kits, including same-type swaps and replacing either slot. The late-game fixture captured the selected Headquarters loadout before submission.
+- **On the board** · Checked engine projections for ordered breaches, optional systems, raid wins and losses, lockdown, contracts and Jeitinho scoring. Verified the HQ guard appears only once after Archives and the remaining objective updates. Opened deck changes, inspected cards and checked the next action on the result screen.
+- **Coverage** · Each walkthrough covered the [66 emulated layouts](#responsive-ui-checks) across Chromium and WebKit, including short landscape, Duo, hinges and safe areas. Used touch, desktop pointer and keyboard, rotation, focus return and dismissal. A Chromium close-button timeout at 669×902 and a WebKit profile request interrupted during navigation at 951×585 passed on repeat. Physical devices were not tested.
+- **Build** · The production build, TypeScript, 473 campaign clips and all 1,804 tests passed.
+
 ## Migrating pre-digest saves · December 3, 2026
 
 - **Reconstruction** · Checked the six oldest games against their original builds and cold-started the current engine at each of their 406 positions. This included the original chapter-one deal, a priority stop and a manual trigger order that Smart now skips.

@@ -68,7 +68,7 @@ dialog.wide[open]:has(> div > .runnerRoster) { width: min(810px, 96vw); }
 .kitTabs button { min-width: 0; padding-inline: 4px; }
 .kitTabs button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); background: #102e35; }
 .contactCards[data-team] h3 { color: var(--team); }
-.heistGuide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 12px; }
+.heistGuide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 0 14px; }
 .heistGuide section { padding: 14px; border-left: 2px solid #3d727d; background: #0d2433; }
 .heistGuide h3 { color: var(--mint); display: flex; align-items: center; gap: 8px; margin: 0; }
 .heistGuide p { margin: 8px 0 0; line-height: 1.35; }
@@ -76,3 +76,9 @@ dialog.wide[open]:has(> div > .runnerRoster) { width: min(810px, 96vw); }
   .kitTabs { gap: 4px; }
   .kitTabs button { font: .96rem cond; letter-spacing: 0; }
 }
+.heistGuide details, .heistGuide > .heistLearn { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.heistGuide section { margin-bottom: 12px; }
+.heistGuide .heistLearn { color: var(--mint); padding: 10px 0; font: 1.1rem cond; white-space: normal; }
+.heistGuide summary { cursor: pointer; padding-block: 12px; color: #d8e9f5; font: 1.18rem/1.12 cond; }
+.heistGuide summary:hover, .heistGuide details[open] summary { color: var(--mint); }
+.heistGuide details p { margin: 0 0 .7em; color: #c2d8e6; }

@@ -12,43 +12,57 @@ import { runnerName } from './heistRunners.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal } from './shared.tsx'
 
-function Guide() {
+export function Guide({ learn }: { learn?: () => void }) {
   return <div className="heistGuide">
     <section>
-      <h3><Glyph name="target" /> Three raids, one finale</h3>
-      <p>You meet your opponent when you enter the first raid. Each Corp faction has three identities.</p>
-      <p>Pick one job per row. Win to take its loot. From heist {firstTrial}, you can take a surprise mastery kit instead. These trials last until debrief.</p>
-      <p>In the finale, steal 7 agenda points before the Corp scores 7. Taking more damage than cards in hand ends the whole heist.</p>
+      <h3><Glyph name="target" /> How to win</h3>
+      <p>Three raids earn loot for your deck. Lost raids still advance the heist.</p>
+      <p>In the finale, steal <b>7 agenda points</b> before the Corp scores 7.</p>
     </section>
     <section>
-      <h3><Glyph name="hq" /> Breach a server</h3>
-      <p>Run a server and get past its defenses (ice) to access cards. Icebreakers are programs that let you stop the effects printed on ice.</p>
-      <p><b>Archives</b> is the Corp’s discard pile. Breach <b>HQ</b> (hand) to learn its finale plan or <b>R&amp;D</b> (deck) to reveal the most common ice type.</p>
+      <h3><Glyph name="hq" /> How to breach</h3>
+      <p>Run a server. Getting past its ice and reaching the cards inside is a breach.</p>
+      <p><b>Archives</b> · Discard &nbsp; <b>HQ</b> · Hand &nbsp; <b>R&amp;D</b> · Deck</p>
     </section>
-    <section>
-      <h3><Glyph name="hand" /> Your opening hand</h3>
-      <p>Your <b>lead</b> is your starting signature or a loot card. Your <b>pin</b> is a card from six editable deck slots called the sideboard.</p>
-      <p>Redraw the other three cards once per job. Your lead and pin stay in hand. After heist one, you can edit all six slots.</p>
-    </section>
-    <section>
-      <h3><Glyph name="heist" /> What you keep</h3>
-      <p>Raid loot replaces cards in your deck. Steal the optional system before finishing the job for its hardware, or leave it for finale credits.</p>
-      <p>At debrief, keep one new loot kit for future heists. Recruits and contact progress stay. Hardware, credits and intel reset. Win Security IV to earn Overdrive art for stolen hardware. Bring none and you earn art for the final site you skipped.</p>
-    </section>
+    {learn && <button className="bare heistLearn" onClick={learn}><Glyph name="guide" /> New to Netrunner? Learn to play <Glyph name="arrow" /></button>}
+    <details>
+      <summary>What’s in my starting hand?</summary>
+      <p>One lead, one support card and three random cards. You can redraw the random cards once.</p>
+      <p>Your lead is your signature or a loot card. Support comes from your six-card sideboard, editable from heist 2.</p>
+    </details>
+    <details>
+      <summary>How do raids help in the finale?</summary>
+      <p>HQ breaches reveal the Corp’s plan. R&amp;D breaches reveal its main ice type. The finale starts with two free installs.</p>
+      <p>A raid win adds loot to your deck, plus either the site bonus or extra finale credits.</p>
+    </details>
+    <details>
+      <summary>What happens if I lose?</summary>
+      <p>The Corp keeps that site’s system. Your earlier loot and intel carry over.</p>
+      <p>A flatline (more damage than cards in hand) or concession ends the heist. Abandoning also skips the debrief and forfeits this heist’s progress.</p>
+    </details>
+    <details>
+      <summary>What can I keep?</summary>
+      <p>One new loot card becomes a starting kit, even after a loss. Crew, contacts and records stay. Hardware, intel and credits reset.</p>
+      <p>From heist {firstTrial}, trial kits are an alternative to loot. They expire at debrief.</p>
+    </details>
+    {!learn && <details>
+      <summary>How do I raise security?</summary>
+      <p>A finale win at your highest level unlocks the next. Security IV wins earn Overdrive art for stolen hardware, or for the last skipped site if you have none.</p>
+    </details>}
   </div>
 }
 
 export const totalKits = signatures.length + runnerIds.length
 export { kitCount }
 
-export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, guide, track }: {
-  choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey; guide?: boolean
+export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, track }: {
+  choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey
   track?: (job: Prep) => void
   choose?: (id: string, as?: RunnerKey) => void; migrated: boolean; close: () => void
 }) {
   const { unlocked, clears } = collection
   const earned = mastered(collection)
-  const [tab, show] = useState(guide ? 'guide' : signatures.includes(signature) ? 'loot' : 'mastery')
+  const [tab, show] = useState(signatures.includes(signature) ? 'loot' : 'mastery')
   return <Modal wide close={close} label={tab === 'guide' ? 'Heist guide' : 'Collection'}>
     {tab !== 'art' && tab !== 'loot' && <><small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
       {maxSecurity(collection) === 4 && <> · {Object.values(clears).filter(level => level === 4).length}/{totalKits} cleared IV</>}

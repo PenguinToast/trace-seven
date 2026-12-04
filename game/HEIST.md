@@ -6,15 +6,15 @@ The deck, systems and reports you collect travel with you until the heist ends. 
 
 ## Safehouse
 
-The Safehouse is the home of Heist. **Plan a heist** starts planning. During a heist the same button takes you to the current board, next raid, equipment choice or debrief. Your header shows the current heist. **Records** includes your route and intel while a heist is active. Leaving the board by pressing Back also brings you here.
+The first Safehouse introduces Zahya and the three raids leading to Headquarters. **Plan first raid** opens the Warehouse. During a heist, **Overview** shows the current job, the route so far and what comes next. The main button resumes play, planning or debrief. **Contacts** opens the city map. Between heists, the map is the home screen.
 
 The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects an entrance that can reach your lead. Look for the gold marker. You can change course at any open fork. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
 **Runners** shows who has joined, who is next and what each Runner brings. In **Collection**, open **Loot** to browse all eight shared kits. The number on a card is your best Security clear. A star marks a Perfect heist. Select a card to preview it, then **Inspect kit** to read the card and its faction support. **Plan with kit** takes an unlocked signature into planning. If a locked kit is on the next map, **Show route** marks its raid and keeps your starting signature. Win the raid and keep the loot at debrief to unlock it, even if you lose the finale.
 
-**Contacts** opens on the person connected to the previewed kit. Check their other kit, recruitment, sideboard card, bonus and loan. Vera joins through the Audit trail instead of a pair of kits. **Mastery** shows the signatures you can earn for each faction. **Card art** lets you preview and equip alternate prints. **Guide** explains the objectives, intel and opening hand.
+In the Loot gallery, **Contacts** opens on the person connected to the previewed kit. Check their other kit, recruitment, sideboard card, bonus and loan. Vera joins through the Audit trail instead of a pair of kits. **Mastery** shows the signatures you can earn for each faction. **Card art** lets you preview and equip alternate prints. **Guide** explains the objectives, intel and opening hand.
 
-**Records** shows your matchups, last result, security progress and next heist. Open **Corp files** there to inspect identities you’ve met, their possible plans and your best clear against each one.
+**Records** shows your last result, matchups and security progress. During a heist it also shows your route and intel. Between heists it shows career totals. Open **Corp files** there to inspect identities you’ve met, their possible plans and your best clear against each one.
 
 The Safehouse, route maps and job previews animate in separate layers. The routes and buttons stay in place. Turn on reduced motion in the game or your device settings for the still paintings.
 
@@ -70,7 +70,7 @@ Each faction has its own recruitment track. A raid win counts for the faction yo
 
 ### Personal cards and mastery
 
-Each Runner keeps two copies of their personal card throughout a heist. From heist two, pin a third copy by using one of the six sideboard slots. **Beat two different Corp factions in the finale with the same Runner** to unlock a mastery kit. Beating two NBN identities fills two files and counts as one faction. Rematches improve your security record. Every Runner in that faction can start with the new kit. For example, Hoshiko can start with Topan’s Bling once Topan has earned it.
+Each Runner keeps two copies of their personal card throughout a heist. From heist two, a third copy can take one of the six sideboard slots. **Beat two different Corp factions in the finale with the same Runner** to unlock a mastery kit. Beating two NBN identities fills two files and counts as one faction. Rematches improve your security record. Every Runner in that faction can start with the new kit. For example, Hoshiko can start with Topan’s Bling once Topan has earned it.
 
 | Runner | What changes on the board | Personal card | Mastery signature | Kit supports |
 |---|---|---|---|---|
@@ -91,12 +91,12 @@ Mastery signatures can also appear as **trials** after a raid. A trial lets you 
 
 ## First attempt
 
-Choose an **Opening card** to go with Docklands Pass. The rest of your sideboard is packed for you. You can change the opening card before every job.
+The first screen shows the Warehouse objective and its loot. **Optional bonus & starting hand** opens the hardware, cash and deck details. **Guide** explains the rules and links to **Learn to play**. The opening hand is ready as dealt. **Support** lets you change the card that starts alongside Docklands Pass.
 
 1. **Warehouse.** Breach Archives, then HQ. Finishing earns Swift. Stealing the Switchboard agenda in Server 1 before finishing earns its hardware as well.
 2. **Second raid.** Choose the Test lab or Evidence room. Leaving the Warehouse puts you on that bank for free. If you earned Swift, you can now lead with Swift or keep Docklands Pass in your opening hand.
 3. **Last raid.** Choose Relay or Exchange. The route preview shows which system the other site will give the Corp. Every recovered kit joins the list of leads and brings two support choices.
-4. **Headquarters.** Choose two free installs, your lead and your opening card. The finale has no turn limit. The first side to 7 points wins. Flatline and R&D exhaustion can also end the game.
+4. **Headquarters.** Two cards start installed for free. Your lead and support still start in hand. The finale has no turn limit. The first side to 7 points wins. Flatline and R&D exhaustion can also end the game.
 
 Win or lose, the first debrief unlocks editing all six sideboard slots for your next heist. Abandoning the attempt skips debrief.
 
@@ -129,7 +129,7 @@ From heist 6, each block of four visits every district once. You never visit the
 
 The map previews the shift when your final destination is known. An R&D breach reveals which type accounts for 11 of the Corp’s 15 ice. **View finale intel** also shows any starting guards you scouted.
 
-The solid line leads to your selection. Dashed lines show later options and gold arrows mark river crossings. Inspect a site to see its objective, loot and system before you commit. A diamond marks a signature you haven’t collected. Finished sites show what you took or left behind.
+The solid line leads to your selection. Dashed lines show later options and gold arrows mark river crossings. Only available sites can be selected. A raid in progress stays on its committed route. Inspect a site to see its objective, loot and system before you commit. A diamond marks a signature you haven’t collected. Finished sites show what you took or left behind.
 
 | Site | What wins the raid | What can beat you | Optional system |
 |---|---|---|---|
@@ -155,10 +155,10 @@ Finish your last required action and the raid closes. If you want its optional c
 
 Every job starts with two guaranteed cards and three cards drawn from your shuffled deck. Those draws can include additional copies of either guaranteed card.
 
-- **Lead** is your starting signature in raid one. After a win, you can lead with any recovered signature, including the one you just earned. That choice carries into later jobs until you change it. You can always return to the starter. Switching the lead changes only which copy starts in your hand. Your deck, pin, starter kit and records stay the same.
-- **Pin** is a card from your six-card sideboard. You can choose it independently of your lead. For example, Swift can lead while Tailgate from your starting Docklands Pass kit stays pinned.
+- **Lead** is your starting signature in raid one. After a win, you can lead with any recovered signature, including the one you just earned. That choice carries into later jobs until you change it. You can always return to the starter. Switching the lead changes only which copy starts in your hand. Your deck, support card, starter kit and records stay the same.
+- **Support** comes from your six-card sideboard. Both selectors show the chosen partner, each option’s cost and its effect. Choosing a card updates that spot immediately. The info button opens the full card.
 
-**Keep hand** starts with all five. **Redraw 3** shuffles the three unmarked cards back, then deals three replacements. You might see the same cards again. The two cards marked **Stays** never leave your grip. This decision happens once per job and costs no clicks or credits. Changing your pin before entering changes what survives the redraw.
+**Keep hand** starts with all five. **Redraw 3** shuffles the three unmarked cards back, then deals three replacements. You might see the same cards again. The two cards marked **Stays** never leave your grip. This decision happens once per job and costs no clicks or credits. You can change either pick before entering the next job.
 
 You start the Warehouse with 5 credits, Relay with 9 and other raids with 7. Every raid starts with four clicks and no installed breakers. Earned system hardware can already be installed. At Headquarters your equipment and credit rewards still apply. The Corp has its regular opening decision at Headquarters only.
 
@@ -214,7 +214,7 @@ A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands.
 | Crosslink · from heist 8 | Gain 1 click and 1 credit on your first Archives breach each turn | Gains 2 credits if you end a turn without breaching Archives |
 | Afterimage · from heist 12 | Once per turn, gain 2 credits and access two extra cards on your second HQ breach or second R&D breach | Gains 3 credits when you start your second run each turn |
 
-Ghost Probe can appear from heist five onward. The Warehouse always has it on heist six. Once stolen it marks a breaker for the next raid. Pin any available breaker to choose it. Otherwise the patch defaults to the killer at the Warehouse, the decoder at the Lab and the fracter at other sites. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
+Ghost Probe can appear from heist five onward. The Warehouse always has it on heist six. Once stolen it marks a breaker for the next raid. A breaker selected as support gets the patch. Otherwise the patch defaults to the killer at the Warehouse, the decoder at the Lab and the fracter at other sites. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
 
 Afterimage counts HQ and R&D separately. Breaching HQ, then R&D, then HQ triggers it on the third breach. The tracker shows which server you’ve visited. The Corp’s upgrade counts runs, including failed runs.
 
@@ -251,9 +251,9 @@ The reports appear as soon as the breach finishes. Hover, focus or tap an underl
 
 ## Growing your sideboard
 
-Your first heist starts with three pin choices. Finishing the Warehouse unlocks your Runner’s three spare breakers for the next job, even on a loss. Winning also puts Swift in your deck and lets you pin either of its supports, Bravado or Concerto. That gives you eight pin choices on a win, or six if the Corp wins and the heist continues. Swift itself is a lead choice. A pinned breaker still costs credits to install.
+Your first heist starts with three support choices. Finishing the Warehouse adds your Runner’s three spare breakers, even on a loss. Winning adds Swift as a lead and its supports, Bravado and Concerto. That gives you eight support choices on a win or six on a loss. A spare breaker still costs credits to install.
 
-The raid result lists each new choice under its source. Hover, focus or tap the count or source for an explanation. Hover a card name to preview its face, or select the name on the result to inspect the full rules. Source labels also work beside the opening picker. Choosing a new opener only changes the opening slot. Pick a starter again to restore the original deck. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
+The raid result shows what changed and whether the heist continues. **Deck changes** opens the outgoing cards and new options by source. Hover, focus or tap a count or source for details. Select a card name to inspect it. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
 
 From your second heist, you can edit all six slots. The count includes **all 20 starting signatures** across your crew. Docklands Pass counts as one. Every new site kit you keep and every mastery kit you earn advances the same track. You can earn both in one debrief. Every two signatures up to 16 open one new set of sideboard choices. The Safehouse and the editor show your next unlock.
 
@@ -275,7 +275,7 @@ Contacts still bring their own cards. A starting signature or pickup can give yo
 
 ## Edit your sideboard
 
-From your second heist, use **Sideboard · Pin** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The button lists the sources of new choices after a raid. In the editor, **New** marks only cards you couldn’t already choose before that raid. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
+From your second heist, use **Support** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The number beside Edit counts new choices after a raid. In the editor, **New** marks only cards you couldn’t already choose before that raid. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
 
 | Preset | Featured cards |
 |---|---|
@@ -290,11 +290,11 @@ From your second heist, use **Sideboard · Pin** to change which support card is
 2. Tap one of the selected cards at the bottom to start with it in hand. Look for the check mark.
 3. Select **Apply** to use the six cards. Select **Inspect 30 cards** to see the complete deck once all choices are ready.
 
-**Your options grow, and the six slots stay fixed.** Once you have eight signatures, finishing the first raid brings your Runner’s alternate breakers into the pool, even on a loss. Each piece of loot adds its support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
+**Your options grow, and the six slots stay fixed.** Once you have eight signatures, finishing the first raid brings your Runner’s alternate breakers into the pool, even on a loss. Each piece of loot adds its support choices for the rest of the attempt. Look for **New** on the cards. Opening the editor leaves the current six alone.
 
 You can mix any of the available tactics, your Runner’s personal cards, permanent contact cards and support cards from your signature or loot. Most cards allow three copies. You may add just one extra copy of your personal card because two are already in your deck. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
 
-**Pack one spare breaker.** After your first Warehouse you can spend one of your six slots on a native breaker. In later heists this option is available immediately. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. You pay the spare’s normal install cost, including any discounts, and it uses memory. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare. On the first heist, **Already installed** means you can switch your opening card and still start with that breaker in your rig.
+**Spare breakers.** One of the six slots can hold a native breaker after the Warehouse, or immediately in later heists. The quick swap in **Support** names the outgoing card. In **Edit sideboard** you can change which card leaves while keeping your support. A spare uses memory and costs its normal install cost after discounts. **Also installed** means another copy starts in your rig.
 
 ## Equip your rig
 
@@ -313,7 +313,7 @@ You start the finale with **7 credits plus 3 for each raid you won without takin
 | Arissana | Gauss or Pressure Spike | Euler | Echelon or Orca |
 | Lat | Gauss or Pressure Spike | Unity | Orca or Echelon |
 
-Choose a second ice class or one of your unlocked tools. You start with DreamNet. Cacophony and K2CP Turbine open at four and six signatures. Alternate breakers open at eight. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
+Each breaker group names the ice it breaks. The second slot can hold a different breaker type or a tool. DreamNet is available from the start. Cacophony and K2CP Turbine open at four and six signatures. Alternate breakers open at eight. Picking a different card in the same group swaps it immediately. Picking a third group offers a choice of which card to replace or **Cancel**. **Finale intel** lists known defenses separately from the equipment choices.
 
 | Tool | What it gives you |
 |---|---|
@@ -335,7 +335,7 @@ On the first two heists, a raid win gives you the kit shown on the map. From **h
 - **Site loot** adds two copies to your deck, or three for Jeitinho. You can keep a new site signature at debrief, even after losing the finale.
 - **Trial** adds one copy of a mastery signature, even from another faction. You can make it your lead to start with it in hand. It goes back at debrief. You still get the raid win, reports and any hardware or payout.
 
-Select a card to take its kit. Use the **Loot** or **Trial** button to change your choice until you enter the next job. Reopening the result offers the same pair. If you switch away from a kit whose supports you packed, check the sideboard before entering.
+Select a card to take its kit. Use **Change loot** to revisit the pair until you enter the next job. Reopening the result offers the same pair. If you switch away from a kit whose supports you packed, check the sideboard before entering.
 
 | From heist | New possible trials |
 |---|---|
@@ -343,9 +343,9 @@ Select a card to take its kit. Use the **Loot** or **Trial** button to change yo
 | 6 | Masterwork (v37), The Twinning and Sipa |
 | 10 | Muse, Bling and World Tree |
 
-A trial never repeats an earlier offer in that heist. It skips your starting signature and any second console among your signatures. Your lead and pin survive a redraw. You can lead with a pickup even if you never use its supports.
+A trial never repeats an earlier offer in that heist. It skips your starting signature and any second console among your signatures. Your lead and support survive a redraw. You can lead with a pickup even if you never use its supports.
 
-Each signature unlocks two support choices for the sideboard. During your first heist, select one support from **Opening card**. In later heists, open **Edit sideboard** and choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
+Each signature unlocks two support choices for the sideboard. During your first heist, select one from **Support**. In later heists, open **Edit sideboard** and choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
 
 Each of the eight shared kits has one shared support and one support from your current faction. This applies when it starts in your deck and when you find it on the map.
 
@@ -384,7 +384,7 @@ Recruiting a contact adds a permanent card to **City contacts** in the sideboard
 | Fence | Spec Work | Trash a program for credits and two cards. |
 | Journalist | Take a Dive | Give the Corp bad publicity after a successful HQ or R&D run in which a subroutine fired. |
 
-At the debrief, choose one new signature from the site loot you took, if any. Each keep shows which contact it recruits or the companion kit still needed. That signature and its supports become available as a starting kit. After a loss, the debrief records an observation from your run, such as a missing report or an active Corp upgrade. Open **Safehouse** to see the eight loot kits, twelve mastery kits, your contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
+At debrief, one new site card can become a starting kit, even after a loss. Each option shows progress toward its contact. The Safehouse panel shows new crew, security levels and sideboard unlocks. **Heist report** opens the result, route, equipment, Corp plan and any missing intel. The full kit pairs and loan cards are in the Safehouse. Unlocks apply only to Heist.
 
 Loot comes from a shuffled set of the eight signatures. Every still-locked card appears on at least one map in each block of three attempts starting with attempts 2–4. Changing your starter replaces any duplicate on the map and leaves the sites and systems in place. The Corp’s plan, ice and draws use a separate, private seed.
 
@@ -402,7 +402,7 @@ Collect both signatures from the same supplier to recruit them. Publishing the A
 
 Inviting a contact does not change your opening draw.
 
-Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Swap one** to replace a single copy, or **Replace all six** for an editable build around the loan. If you are still unlocking tactics, the loan comes with your starting kit’s supports until its full preset is available. You can swap any card or pin a different opener before choosing **Apply**. Reapplying a preset at Headquarters may change the pin. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
+Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Swap one** to replace a single copy, or **Replace all six** for an editable build around the loan. If you are still unlocking tactics, the loan comes with your starting kit’s supports until its full preset is available. You can swap any card or select another support before choosing **Apply**. Reapplying a preset at Headquarters may change your support. Swapping in a loan costs one of your existing six slots. It can be your support card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
 
 ### Grow a district
 

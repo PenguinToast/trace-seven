@@ -38,6 +38,7 @@
 .raidMarker[data-bank=left] { transform: translate(calc(-100% + var(--beacon)/2),-50%); }
 .raidMarker[data-bank=right] { transform: translate(calc(-1 * var(--beacon)/2),-50%); }
 .raidMarker[data-state=live] { --signal: var(--mint); --base: #073337fa; }
+.raidMarker[data-state=available] { --signal: #d3fff8; --base: #0b2634fa; }
 .raidMarker[data-state=taken] { --signal: #99f6da; }
 .raidMarker:is([data-state=off],[data-state=later]) { --signal: #ccdeed; --base: #0c2031df; }
 .raidMarker[data-state=passed] { --signal: #bdc5cf; --base: #0b192bc9; }
@@ -81,6 +82,23 @@
 .siteReport > span:nth-child(5) { color: #ffab96; }
 .raidLog .pinCallout > span, [data-state=passed] .pinCallout > span { color: var(--signal); }
 .raidMarker:is([data-state=later],[data-state=passed]) .pinBeacon { border-style: dashed; }
+.raidMarker[data-state=later] .pinCallout { border-style: dashed; }
+.raidMarker[data-state=later] .pinCallout > span { color: #c5d7df; }
+.raidMap[data-first] .raidMarker[data-state=later] .pinCallout {
+  min-height: 0; padding: 6px 9px; white-space: nowrap; max-width: none;
+}
+.raidMap[data-first] .raidMarker[data-state=later] .pinCallout strong { font-size: 1rem; }
+.raidMarker[data-state=available] .pinCallout {
+  border-color: var(--signal); box-shadow: 0 0 0 1px #081a26, 0 3px 16px #081a2699;
+}
+.raidMarker[data-state=available] .mapPin:is(:hover, :focus-visible) .pinCallout {
+  color: var(--mint); background: #104048;
+}
+.raidChoices .pinCallout::after {
+  content: ""; position: absolute; width: 10px; height: 10px; right: -1px; bottom: -1px;
+  background: var(--signal); clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.raidChoices [data-bank=left] .pinCallout::after { left: -1px; transform: scaleX(-1); }
 .raidMarker[data-state=live] .pinCallout { border-color: var(--mint); box-shadow: 0 0 0 1px var(--mint), 0 0 18px #53f8d83d; }
 .raidMarker[data-state=live] .pinBeacon, .mapPin:is(:hover,:focus-visible) .pinBeacon {
   color: #041d27; background: var(--signal); border-color: var(--signal);
@@ -133,6 +151,7 @@
   .pinCallout strong { font-size: 1rem; }
   .pinCallout small { left: 50%; transform: translateX(-50%); padding: 1px 3px; font-size: .64rem; }
   .pinCallout i { margin-inline: 3px 0; }
+  .raidChoices .pinCallout::after { width: 6px; height: 6px; }
   .pinCallout > span { font-size: .88rem; }
   /* Leave room for the new-kit diamond even on three-stop rows. */
   .raidMarker[data-triple] .pinCallout strong { font-size: min(1rem, 4.65cqw); }

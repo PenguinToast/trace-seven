@@ -38,9 +38,9 @@ export function liveGoal(view: View, jeitinho: boolean) {
       const count = scored.filter(c => c.id === 'jeitinho').length
       const installed = view.rig.some(c => c.id === 'jeitinho')
       if (runs.length === 3) {
-        if (installed) return count === 2 ? 'End turn to win with Jeitinho' : 'Score Jeitinho at turn end'
+        if (installed) return count === 2 ? 'Jeitinho · Win available at turn end' : 'Jeitinho ready at turn end'
         if (count === 2 && view.actions.some(a => a.kind === 'play' && a.id === 'jeitinho'))
-          return 'Install Jeitinho to win at turn end'
+          return 'Jeitinho · 2/3 scored · All centrals run'
         if (view.actions.some(a => a.kind === 'play' && a.id === 'deep_dive')) return 'Deep Dive ready'
       }
       if (runs.length && runs.length < 3 && clicks && (installed || hand.some(c => c.id === 'deep_dive'))) {
@@ -65,7 +65,7 @@ export function liveGoal(view: View, jeitinho: boolean) {
   if (route) {
     const remaining = route.slice(progress).map(id => id === 'remote' ? 'a remote' : serverName(id))
     const repeat = route.slice(0, progress).includes(route[progress])
-    return ['Breach ' + remaining.join(' → ') + (repeat ? ' again' : ''), warehouseHint(view)].filter(Boolean).join(' · ')
+    return 'Breach ' + remaining.join(' → ') + (repeat ? ' again' : '')
   }
   if (job === 'vault') {
     if (!progress) return 'Breach 2 different remotes'

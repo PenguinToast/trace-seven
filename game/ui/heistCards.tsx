@@ -24,9 +24,9 @@ export const goals: Record<Job, string> = {
 export const breakerTips: Record<string, string> = {
   makler: 'First full break each turn pays 1₡',
   curupira: '3 full breaks bank a barrier bypass',
-  sang_kancil: 'Run events buy +2 strength for 1₡',
+  sang_kancil: '+2 strength for 1₡ during run events',
   cats_cradle: 'Corp pays +1₡ to rez each code gate',
-  boi_tata: 'Trash your own install for cheaper breaks',
+  boi_tata: '−1₡ per ability after trashing your own install',
   num: 'Strength 8 · 2₡ per subroutine',
   orca: '2₡ breaks all · recharge a card',
   echelon: '+1 strength per installed breaker',
@@ -35,17 +35,25 @@ const tips: Record<string, string> = {
   ...breakerTips,
   docklands_pass: 'See an extra card on your first HQ breach each turn.',
   swift: 'Recover a click on your first run event each turn.',
-  conduit: 'Dig deeper into R&D with repeat runs.',
+  conduit: 'R&D runs build counters. Each adds an access on Conduit runs.',
   wake_implant_v2a_jrj: 'Charge up on HQ. Spend counters for extra R&D accesses.',
   pichacao: 'Gain a click when you pass the chosen ice.',
   chisel: 'Wear down a piece of ice until you trash it.',
   tsakhia_bankhar_gantulga: 'Take net damage in place of subroutines.',
-  jeitinho: 'Run all three centrals in a turn. Score three copies to win.',
-  cleaver: 'Break barriers', pressure_spike: 'Break barriers',
-  unity: 'Break code gates', buzzsaw: 'Break code gates',
-  carmen: 'Break sentries',
-  dreamnet: 'Draw on your first successful run',
-  cacophony: 'Trash or steal to fill Archives',
+  jeitinho: 'Can score at turn end after successful runs on all 3 centrals. 3 copies win.',
+  cleaver: '1₡ breaks up to 2 barrier subroutines',
+  pressure_spike: '2₡ for +3 strength, or +9 once per run at Threat 4',
+  unity: '1₡ adds 1 strength per installed breaker',
+  buzzsaw: '1₡ breaks up to 2 code gate subroutines',
+  carmen: '1₡ per sentry subroutine',
+  bukhgalter: 'First full break each turn pays 2₡',
+  marjanah: '1₡ breaks after a successful run',
+  shibboleth: '1₡ per code gate subroutine',
+  euler: '2₡ breaks up to 2 · Free on install turn',
+  gauss: '1₡ per barrier subroutine',
+  odore: '2₡ breaks all sentry subroutines',
+  dreamnet: 'Draw on the first successful run each turn',
+  cacophony: 'Steals and trashes charge Sabotage 3',
   azimat: '2 recurring credits to trash cards',
   k2cp_turbine: '+2 strength to non-AI breakers',
   // Jobs from earlier editions retain their original stock.
@@ -68,11 +76,11 @@ export function lootSwap(h: Heist, loot: string) {
 
 export function gainHelp(g: ChoiceGain) {
   const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(g.cards.map(title))
-  if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can pin ' + names + ' as your opening card.'
+  if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can choose ' + names + ' as your support card.'
   const source = g.from === 'alternates'
     ? 'Your collection unlocked alternate breakers. They become available after raid 1 of each heist.'
     : 'Finishing your first raid unlocks spare breakers, even on a loss.'
-  return source + ' Pin ' + names + ' to start with it in hand. Pay to install it.'
+  return source + ' Choose ' + names + ' as your support card to start with it in hand. Pay to install it.'
 }
 
 const sabotageTip = <section className="futureKit">
