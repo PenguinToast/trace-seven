@@ -109,6 +109,7 @@ export class Match implements Game {
   private program: Flow
   private current!: Decision
   private route?: TimingRoute
+  get replayRule() { return this.route?.legacyRule }
   private order?: number[]
   private reissued?: string
   private accessing?: { piece: Piece; access: CardAccess; audience?: 'runner' }
@@ -1765,8 +1766,9 @@ export class Match implements Game {
         throw new InvalidInstall('Invalid saved ice install')
       key = this.wireKey(index)
     }
-    this.route = new TimingRoute(input.route)
+    this.route = new TimingRoute(input.route, input.legacyRule)
     try {
+      if (input.legacyRule) this.answers.update(JSON.stringify(['legacyRule', input.legacyRule]))
       const keys = (ids?: string[]) => {
         if (!ids) return
         const menu = this.menu()

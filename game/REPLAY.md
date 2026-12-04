@@ -37,6 +37,14 @@ The next move copies its parent's original digest. A [build change](version.ts) 
 
 Play continues under the installed rules. Replaying the same choices cannot prove that changed code will compute the same future effect. A silent change to a value held only in a generator can escape verification until its consequence appears. Preserving every old behavior would require retaining and running historical rules. The current design keeps one rules engine and tests changes across the prompts they affect. Finished playback always uses the original authorized views.
 
+### Migrating an existing recording
+
+Use the release image that will serve the migrated games. Its `GAME_RELEASE_NUMBER`, `GAME_COMMIT_SHA` and `DATABASE_URL` identify the recovery build and database. Run `bun --no-env-file --no-install server/migrateRecovery.ts --dry-run` to reconstruct older recordings. Check a recovery backup before running the same command with `--apply`. Repeat the dry run to count any remaining conversions.
+
+The migration follows each retained branch from its original deal. It checks each recorded board or private digest, carries forward the original seat views and private menus, and opens the converted branch through the ordinary save reader. Each converted input carries its parent's schema 4 digest. Some older inputs also identify a historical choice sequence that the serving engine needs to reproduce. Use a release that understands these inputs when restoring or rolling back a migrated database. An unstamped original offer remains identifiable so the server can refresh its buttons upon resuming play.
+
+Each game commits separately under the match row lock. If a game changes during verification, rerun the command to use its latest state. Use `--verify` to reconstruct every retained branch again from the stored rows, including finished games. It exits unsuccessfully if a branch fails verification or an upgrade remains. The operation preserves move numbers, AI checkpoints, rewind boundaries and expiry dates.
+
 ### Checking an update
 
 From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, verifies every active ancestor and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.

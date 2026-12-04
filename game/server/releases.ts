@@ -5,13 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'breach-routes-and-hand-limits'
+const notesId = 'historical-game-recovery'
 const notes: ReleaseNotes = {
-  title: 'Follow the next breach',
+  title: 'Return to older games',
   changes: [
-    'When a job or mission calls for breaches in order, check off each visit and follow the gold diamond to the next server.',
-    'Watch your hand limit change beside your card count. Last change explains what raised or lowered it.',
-    'Redrawing a hand and discarding several cards take less work to animate. You can still make your next move while the cards are landing.',
+    'Resume older saves and revisit their recorded moves, including Archives access choices and cards shuffled back into R&D under earlier rules.',
   ],
 }
 

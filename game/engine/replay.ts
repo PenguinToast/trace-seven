@@ -10,21 +10,24 @@ export type PendingTiming = {
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
 type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
+export type HistoricalRule = 'sequential-recycle' | 'archives-order' | 'funded-curupira'
 export type ReplayInput = (
   | (Omit<MovePlan, 'pickKeys' | 'orderKeys'> & { choice: string; picks?: string[]; order?: string[]; trashIce?: string[] }) // trashIce is read-only legacy input
   | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never }
-) & { route: Point[]; timing?: PendingTiming }
+) & { route: Point[]; timing?: PendingTiming; legacyRule?: HistoricalRule }
 
 /** While restoring, advance only through the recorded decisions. A different
  * rules path must not consume a saved pass intended for another window. */
 export class TimingRoute {
   readonly points: Point[]
   readonly restoring: boolean
+  readonly legacyRule?: HistoricalRule
   private cursor = 0
 
-  constructor(saved?: Point[]) {
+  constructor(saved?: Point[], legacyRule?: HistoricalRule) {
     this.restoring = saved !== undefined
     this.points = saved ?? []
+    this.legacyRule = legacyRule
   }
 
   decide(site: string, current: () => boolean): boolean {

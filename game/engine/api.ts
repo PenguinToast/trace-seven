@@ -343,6 +343,7 @@ export type Definition = {
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
 }
 export interface Game {
+  readonly replayRule?: import('./replay.ts').HistoricalRule
   corp: PlayerState
   runner: PlayerState
   sealedBids?: { corp: number; runner?: number }

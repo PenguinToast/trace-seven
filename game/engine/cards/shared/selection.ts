@@ -47,6 +47,20 @@ export function* shuffleIntoRD(
   g: Game, source: Piece, zone: 'hand' | 'discard', count: number, options: PileChoice = {},
 ): Flow<Piece[]> {
   const pile = g.corp[zone]
+  // These two original effects moved a card before asking for the next
+  // selection. A rewind to that question must recover the actual zones.
+  if (g.replayRule === 'sequential-recycle' && (source.id === 'sprint' || source.id === 'spin_doctor')) {
+    const targets: Piece[] = []
+    const prompt = 'Shuffle a card from ' + (zone === 'hand' ? 'HQ' : 'Archives') + ' into R&D?'
+    for (let n = 0; n < count; n++) {
+      const card = yield* g.pick('corp', prompt, pile, !!options.optional, source, { purpose: 'recycle' })
+      if (!card) break
+      targets.push(card)
+      g.move(card, 'deck')
+    }
+    g.shuffle('corp', { from: zone, count: targets.length })
+    return targets
+  }
   const amount = (options.optional ? 'up to ' : '') + Math.min(count, pile.length)
   const prompt = 'Shuffle ' + amount + ' from ' + (zone === 'hand' ? 'HQ' : 'Archives') + ' into R&D'
   const targets = yield* selectCards(g, 'corp', prompt, pile, count, {
