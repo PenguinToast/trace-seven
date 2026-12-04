@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Face, View } from '../../types.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
+import { dragHint, useOrderDrag } from '../cards/useOrderDrag.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText } from '../shared.tsx'
 import { useFaceArt } from './presentation.ts'
@@ -54,6 +55,15 @@ export function TurnOrder({ board, entries, order }: {
   </section>
 }
 
+function insertAt(list: HTMLOListElement, _x: number, y: number) {
+  const nodes = list.querySelectorAll('li')
+  for (let i = 0; i < nodes.length; i++) {
+    const box = nodes[i].getBoundingClientRect()
+    if (y < box.top + box.height / 2) return i
+  }
+  return nodes.length
+}
+
 function OrderEditor({ initial, order, changes, resolve, close }: {
   initial: TriggerEntry[]; order: Order; changes: string
   resolve: (rows: TriggerEntry[]) => void; close: () => void
@@ -61,11 +71,7 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
   const faceArt = useFaceArt()
   const [rows, setRows] = useState(initial)
   const [inspect, setInspect] = useState<Face>()
-  const [drag, setDrag] = useState<number>()
-  const [gap, setGap] = useState(0)
-  const list = useRef<HTMLOListElement>(null)
-  const y = useRef(0)
-  const scrolling = useRef(0)
+  const { list, drag, grab, guards } = useOrderDrag(insertAt, (from, gap) => move(from, gap > from ? gap - 1 : gap))
   const moved = useRef<{ row: HTMLElement; focus?: HTMLButtonElement }>(undefined)
   const tops = useRef(new Map<HTMLElement, number>())
   function move(i: number, to: number, focus?: HTMLButtonElement) {
@@ -93,63 +99,25 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
         { duration: 170, easing: 'ease-out' }).id = 'boardMotion'
     }
   }, [rows])
-  function insertAt(clientY: number) {
-    const nodes = list.current!.querySelectorAll('li')
-    for (let i = 0; i < nodes.length; i++) {
-      const box = nodes[i].getBoundingClientRect()
-      if (clientY < box.top + box.height / 2) return i
-    }
-    return nodes.length
-  }
-  function trackDrop() {
-    scrolling.current = 0
-    const el = list.current!
-    const box = el.getBoundingClientRect()
-    const step = y.current < box.top + 22 ? -7 : y.current > box.bottom - 22 ? 7 : 0
-    if (step) {
-      const before = el.scrollTop
-      el.scrollTop += step
-      if (el.scrollTop !== before) scrolling.current = requestAnimationFrame(trackDrop)
-    }
-    setGap(insertAt(y.current))
-  }
-  useLayoutEffect(() => () => {
-    cancelAnimationFrame(scrolling.current)
-    scrolling.current = 0
-  }, [drag])
-
   return <Modal close={close} label="Turn start order">
     <div className="orderEditor">
       <h2>Turn start order</h2>
-      <div>Drag numbers or use arrows. Earlier effects can change later ones.
-        {changes && <strong> {changes}</strong>}
+      <div className="orderHint">
+        <span aria-hidden={!!drag}>Drag numbers or use arrows. Earlier effects can change later ones.
+          {changes && <strong> {changes}</strong>}
+        </span>
+        <span aria-hidden={!drag}>{dragHint}</span>
       </div>
-      <ol ref={list} aria-label="Resolve from top to bottom"
-        onPointerMove={e => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-          y.current = e.clientY
-          if (!scrolling.current) scrolling.current = requestAnimationFrame(trackDrop)
-        }}
-        onPointerUp={e => {
-          if (drag === undefined || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-          const next = insertAt(e.clientY)
-          move(drag, next > drag ? next - 1 : next)
-        }}
-        onLostPointerCapture={() => setDrag(undefined)}>
+      <ol ref={list} {...guards} aria-label="Resolve from top to bottom">
         {rows.map((entry, i) => {
           const { face, name, detail, place } = entry
           const badge = !changes ? '' : order.added.includes(face.uid) ? 'New' :
             order.changed.includes(face.uid) ? 'Changed' : ''
-          return <li key={face.uid} data-drag={i === drag || undefined}
-            data-drop={drag === undefined ? undefined : i === gap ? 'before' :
-              gap === rows.length && i === gap - 1 ? 'after' : undefined}>
-            <span className="triggerNumber" aria-hidden onPointerDown={e => {
-              if (!e.isPrimary || e.button !== 0 || drag !== undefined) return
-              list.current!.setPointerCapture(e.pointerId)
-              y.current = e.clientY
-              setDrag(i)
-              setGap(i)
-            }}>{i + 1}<Glyph name="handle" /></span>
+          return <li key={face.uid} data-drag={i === drag?.from || undefined}
+            data-drop={i === drag?.to ? 'before' : drag?.to === rows.length && i === rows.length - 1 ? 'after' : undefined}>
+            <span className="triggerNumber" aria-hidden onPointerDown={e => grab(e, i)}>
+              {i + 1}<Glyph name="handle" />
+            </span>
             <button className="bare" data-preview={faceArt(face)}
               aria-label={'Inspect ' + label(entry)} aria-description={detail}
               onClick={() => setInspect(face)}>

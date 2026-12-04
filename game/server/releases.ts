@@ -5,14 +5,15 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'keyboard-play'
+const notesId = 'drag-and-scroll'
 const notes: ReleaseNotes = {
-  title: 'Play from the keyboard',
+  title: 'Drag and scroll',
   changes: [
-    'Press ? to see the keys you can use now. Edit keys or restore the new defaults in Match → Keyboard shortcuts.',
-    'Use Q to prepare a private response, W to pass and E to pause next. Shift+Q asks to respond between clicks.',
-    'Press S and mark subroutines by number. F breaks with the displayed breaker. Shift+S lets the remaining subroutines fire.',
-    'Pick cards by number or move with the arrows and Enter. Shift+E confirms a ready selection or ends your turn.',
+    'Hover over a card or hold it to see where you can drag it. The drop highlight follows your pointer as you scroll.',
+    'Swipe across a server without starting a run. When the board fits vertically, use the mouse wheel to browse wide rows.',
+    'Hold a number near the edge to scroll while reordering R&D or turn-start abilities. Drop outside the list or press Escape to cancel.',
+    'Keep your place when switching between List and Gallery in the deck workshop or opening a dialog over a long page.',
+    'Keep the turn filter in reach as you scroll through replay moves. Press Escape while dragging the chat divider to undo the resize.',
   ],
 }
 

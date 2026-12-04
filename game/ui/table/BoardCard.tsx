@@ -67,7 +67,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const host = hostDrop(drop, taught)
   const quote = rigDrop?.rigHosts?.find(h => h.uid === f.uid)
   const dragHint = canDrag && (runDrag ? 'Drag to a server to run'
-    : host?.iceHosts ? 'Drag onto ice to install' : host?.rigHosts ? 'Drag onto a host to install' : undefined)
+    : host?.iceHosts ? 'Drag onto ice to install'
+    : host?.rigHosts ? 'Drag onto a host to install'
+    : !drop ? 'Drag to a highlighted server'
+    : v.side === 'corp' ? 'Drag to the server row' : 'Drag to your rig')
   const angle = i === undefined ? 0 : handAngle(i, our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || card?.side === 'runner'),

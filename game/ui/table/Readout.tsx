@@ -134,18 +134,20 @@ export function Readout({ icon, label, help, open, passive, children, ...button 
         if (e.pointerType === 'mouse' && !(e.relatedTarget instanceof Node &&
           e.currentTarget.previousElementSibling?.contains(e.relatedTarget))) hide()
       }}
-      onToggle={e => {
+      onBeforeToggle={e => {
         tracking.current?.abort()
         if (e.newState !== 'open') return
         const anchor = e.currentTarget.previousElementSibling as HTMLElement
-        place(e.currentTarget, anchor)
-        // Dismiss a fixed tip when its own panel moves, not when the
-        // board pans to the next card behind it.
+        // A scroll can arrive before the deferred toggle event. Start
+        // tracking now, and dismiss only when the anchor's panel moves.
         const { signal } = tracking.current = new AbortController()
         window.addEventListener('resize', hide, { signal })
         window.addEventListener('scroll', e => {
           if (e.target instanceof Node && e.target.contains(anchor)) hide()
         }, { capture: true, signal })
+      }}
+      onToggle={e => {
+        if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement)
       }}>
       <strong>{icon && <Icon name={icon} />}{label}</strong>
       <span id={id + '-help'}>{help}</span>

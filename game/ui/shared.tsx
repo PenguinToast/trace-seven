@@ -52,13 +52,11 @@ export function Modal({
       ref={ref}
       aria-label={label}
       className={wide ? 'wide' : ''}
+      closedby="any"
       onCancel={(e) => {
         e.stopPropagation()
         e.preventDefault()
         close()
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
       }}
     >
       <div>

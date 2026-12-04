@@ -20,7 +20,7 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   const [collapsed, collapse] = useStored('matchLogCollapsed', false)
   const [drag, setDrag] = useState<number>()
   const handle = useRef<HTMLDivElement>(null)
-  const start = useRef<{ y: number; offset: number; open: boolean }>(null)
+  const start = useRef<{ pointerId: number; y: number; offset: number; open: boolean }>(null)
   useLayoutEffect(() => {
     const streams = dock.parentElement!
     const update = () => measure(Math.max(0, streams.clientHeight - 2 * header - grip))
@@ -35,8 +35,8 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   const max = split ? 100 - minChat * 100 / space : 100
   const clamp = (n: number) => Math.max(min, Math.min(max, n))
   const share = drag ?? (collapsed ? 0 : saved)
-  const log = !expanded ? 100 : !split || !share ? 0 : clamp(share)
-  const size = expanded ? `calc(100% - ${header + Math.round(space * log / 100)}px)` : header + grip
+  const log = !expanded || drag === 100 ? 100 : !split || !share ? 0 : clamp(share)
+  const size = log === 100 ? header + grip : `calc(100% - ${header + Math.round(space * log / 100)}px)`
 
   function reset() {
     save(initial)
@@ -48,8 +48,14 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   // never on each pointer move or when temporarily closing chat.
   function resize(value: number, preview = false) {
     const next = value <= 0 || value >= 100 ? value : split ? clamp(value) : value < 50 ? 0 : 100
-    if (preview) setDrag(next)
-    else if (next < 100 && split) {
+    if (preview) {
+      // Keep the conversation mounted until release so reversing or
+      // canceling a collapse preserves the reader's place and unread count.
+      setDrag(next)
+      if (!expanded && next < 100) expand(true)
+      return
+    }
+    if (next < 100 && split) {
       collapse(!next)
       if (next) save(next)
     }
@@ -58,9 +64,18 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   function position(y: number) {
     return y <= minLog / 2 ? 0 : space - y <= minChat / 2 ? 100 : y * 100 / space
   }
+  function cancel() {
+    const before = start.current
+    if (!before) return
+    start.current = null
+    if (handle.current?.hasPointerCapture(before.pointerId)) handle.current.releasePointerCapture(before.pointerId)
+    if (expanded !== before.open) expand(before.open)
+    setDrag(undefined)
+  }
 
   return <div className="chatRail" style={{ height: size }}
-    data-dragging={drag !== undefined || undefined} data-log-hidden={!log || undefined}>
+    data-dragging={drag !== undefined || undefined} data-log-hidden={!log || undefined}
+    data-chat-hidden={drag === 100 || undefined}>
     {!log && <button className="bare expandLog" title="Expand match log" aria-label="Expand match log" onClick={() => {
       handle.current?.focus({ preventScroll: true })
       collapse(false)
@@ -68,15 +83,15 @@ export function ChatSplit({ dock, expanded, expand, children }: {
     }}><Glyph name="chevron" /></button>}
     <div className="chatGrip" ref={handle} role="separator" tabIndex={0} aria-label="Resize match log and chat"
       aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(log)}
-      aria-valuetext={!log ? 'Match log collapsed' : !expanded ? 'Chat collapsed' : Math.round(log) + '% match log'}
-      title="Drag to resize · Drag to an edge to collapse · Double-click to reset"
+      aria-valuetext={!log ? 'Match log collapsed' : log === 100 ? 'Chat collapsed' : Math.round(log) + '% match log'}
+      title="Drag to resize · Drag to an edge to collapse · Escape to cancel · Double-click to reset"
       onDoubleClick={reset}
       onPointerDown={e => {
-        if (!e.isPrimary || e.button !== 0) return
+        if (!e.isPrimary || e.button !== 0 || start.current) return
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
         e.currentTarget.focus({ preventScroll: true })
-        start.current = { y: e.clientY, offset: e.clientY - space * log / 100, open: expanded }
+        start.current = { pointerId: e.pointerId, y: e.clientY, offset: e.clientY - space * log / 100, open: expanded }
       }}
       onPointerMove={e => {
         if (start.current && e.currentTarget.hasPointerCapture(e.pointerId))
@@ -90,14 +105,14 @@ export function ChatSplit({ dock, expanded, expand, children }: {
         start.current = null
         setDrag(undefined)
       }}
-      onLostPointerCapture={() => {
-        if (start.current) expand(start.current.open)
-        start.current = null
-        setDrag(undefined)
-      }}
+      onLostPointerCapture={cancel}
+      onBlur={cancel}
       onKeyDown={e => {
         e.stopPropagation()
-        if (e.key === 'Home') resize(0)
+        if (start.current) {
+          if (e.key !== 'Escape') return
+          cancel()
+        } else if (e.key === 'Home') resize(0)
         else if (e.key === 'End') resize(100)
         else if (e.key === 'Enter') reset()
         else if (e.key === 'ArrowUp') resize(!split || log <= min ? 0 : Math.max(min, log - 5))
