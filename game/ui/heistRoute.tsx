@@ -38,12 +38,12 @@ export function Crew({ h, c, runner, signature, level }: {
   const multiple = signaturesFor(c, h.runner ?? 'criminal').length > 1
   const kit = <>
     <span className="loadoutArt" style={{backgroundImage: 'url(' + cardArt(cards[h.signature].art) + ')'}} />
-    <span><small>Signature</small><strong>{title(h.signature)}</strong></span>
+    <span><small>Signature</small><strong key={h.signature}>{title(h.signature)}</strong></span>
   </>
   const first = trainingRaid(h)
   return <div className="raidCrew" data-first={first || undefined}>
     <RunnerPicker h={h} runner={runner} collection={c} />
-    <button className="heistSide" aria-label={multiple ? 'Choose signature' : 'Your signature · ' + title(h.signature)}
+    <button className="heistSide" data-heist-slot="signature" aria-label={multiple ? 'Choose signature' : 'Your signature · ' + title(h.signature)}
       aria-haspopup="dialog" onClick={signature}>
       {kit}<Glyph name={multiple ? 'swap' : 'info'} />
     </button>

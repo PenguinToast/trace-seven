@@ -1,5 +1,6 @@
-import { useCardArt } from './cards/artwork.ts'
-import { useState } from 'react'
+import { useCardArt, type Artwork } from './cards/artwork.ts'
+import { useRef, useState } from 'react'
+import { handoff } from './heistMotion.ts'
 import { cards } from '../catalog.ts'
 import type { Collection, RunnerKey } from '../heist/model.ts'
 import { availableRunners, defeated, factionOf, factions, mastery, masteryGoal, raidWins, requirement, runnerIds, teams, type Faction } from '../heist/roster.ts'
@@ -20,9 +21,8 @@ export function masteryRequirement(c: Collection, id: RunnerKey) {
     'Win finales against two different Corp factions as ' + runnerName(id) + '.'
 }
 
-function usePortrait() {
-  const art = useCardArt()
-  return (id: RunnerKey) => ({ backgroundImage: 'url(' + art(cards[runnerKitFor(id).identity].art) + ')' })
+function portrait(art: Artwork, id: RunnerKey) {
+  return { backgroundImage: 'url(' + art(cards[runnerKitFor(id).identity].art) + ')' }
 }
 
 function recruitment(c: Collection, id: RunnerKey) {
@@ -39,7 +39,8 @@ function recruitment(c: Collection, id: RunnerKey) {
 export function RunnerRoster({ c, current, choose, close, planning }: {
   c: Collection; current: RunnerKey; choose?: (r: RunnerKey) => void; close: () => void; planning?: boolean
 }) {
-  const portrait = usePortrait()
+  const selectedPortrait = useRef<HTMLButtonElement>(null)
+  const art = useCardArt()
   const [f, showTeam] = useState(factionOf(current))
   const [picks, inspect] = useState<Partial<Record<Faction, RunnerKey>>>({ [f]: current })
   const pick = picks[f] ?? teams[f][0]
@@ -60,10 +61,11 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
         {teams[f].map((id, i) => {
           const locked = !available.includes(id)
           const selected = !planning && id === current
-          return <button key={id} aria-pressed={id === pick} aria-current={selected || undefined} data-locked={locked || undefined}
+          return <button key={id} ref={id === pick ? selectedPortrait : undefined}
+            aria-pressed={id === pick} aria-current={selected || undefined} data-locked={locked || undefined}
             aria-label={runnerName(id) + (locked ? ' · Locked' : '')} aria-description={difficulty[i]}
             onClick={() => inspect({ ...picks, [f]: id })}>
-            <span className="runnerPortrait" style={portrait(id)} />
+            <span className="runnerPortrait" style={portrait(art, id)} />
             {locked ? <Glyph name="lock" /> : selected && <Glyph name="check" />}
             <strong>{runnerName(id)}</strong>
             <span className="runnerLevel">{difficulty[i]}</span>
@@ -91,7 +93,11 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
           {!planning && <span><Glyph name="check" /> {!c.attempts ? 'Zahya leads your first heist.' :
             choose ? runnerName(current) + ' selected' : runnerName(current) + ' leads this heist through the finale.'}</span>}
           {choose && (planning || pick !== current) &&
-            <button className="primary" onClick={() => { choose(pick); close() }}>
+            <button className="primary" onClick={() => {
+              handoff(selectedPortrait.current, art(cards[kit.identity].art), 'runner')
+              choose(pick)
+              close()
+            }}>
               {planning ? 'Plan as ' : 'Choose '}{kit.title} <Glyph name="arrow" /></button>}
         </>}
       </footer>
@@ -100,7 +106,7 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
 }
 
 export function Recruitment({ before, after, runner }: { before: Collection; after: Collection; runner: RunnerKey }) {
-  const portrait = usePortrait()
+  const art = useCardArt()
   const roster = availableRunners(after)
   const recruits = roster.filter(id => !availableRunners(before).includes(id))
   const f = factionOf(runner), name = names[f]
@@ -108,7 +114,7 @@ export function Recruitment({ before, after, runner }: { before: Collection; aft
   const wins = defeated(after, runner), gained = wins > defeated(before, runner)
   return <div className="heistRecruitment">
     {recruits.map(id => <div className="newRunner" key={id} data-team={factionOf(id)}>
-      <div className="runnerPortrait" style={portrait(id)} />
+      <div className="runnerPortrait" style={portrait(art, id)} />
       <div><small>Recruited · {names[factionOf(id)]}</small>
         <strong>{runnerName(id)}</strong><span>{runnerKitFor(id).summary}</span></div>
     </div>)}

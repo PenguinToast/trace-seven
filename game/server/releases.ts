@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'safehouse-files-and-card-handling'
+const notesId = 'heist-picks-and-rewards'
 const notes: ReleaseNotes = {
-  title: 'Inside the Safehouse',
+  title: 'Bringing home the loot',
   changes: [
-    'Compare Runners, inspect their cards and see which finale wins unlock their signature kits.',
-    'Keep your place while browsing Collection. Records now separates career progress, matchups and Corp files.',
-    'Drag diagonally from a hand that fits the screen. Cancel a drag or back out of choosing a server to return to your cards.',
+    'Watch your Runner, starting kit and loot slide into place as you plan a heist.',
+    'Compare the kits you can keep at debrief and see which contacts they recruit.',
+    'New recruits, mastery kits and security levels light up as you scroll. Overdrive prints turn up one at a time.',
   ],
 }
 

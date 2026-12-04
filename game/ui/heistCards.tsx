@@ -7,6 +7,7 @@ import { factionSupport, kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
 import { heistEdition, type Heist, type Job } from '../heist/model.ts'
 import { raidGoal } from '../heist/timing.ts'
 import { Glyph } from './icons.tsx'
+import { handoff, type HeistSlot } from './heistMotion.ts'
 import { Details, Modal, identityName } from './shared.tsx'
 
 export const goals: Record<Job, string> = {
@@ -119,16 +120,21 @@ export function Kit({ id, h }: { id: string; h?: Heist }) {
   </>
 }
 
-export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h }: {
+export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h, slot }: {
   id: string; note?: string; tip?: string; select?: () => void; selected?: boolean
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
+  slot?: HeistSlot
 }) {
   const [inspect, show] = useState(false)
   const c = cards[id]
   const art = useCardArt()(c.art)
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
-    <button className="heistPick" data-preview={select ? undefined : art} onClick={select ?? read}
+    <button className="heistPick" data-preview={select ? undefined : art} onClick={e => {
+      if (slot && select) handoff(e.currentTarget.querySelector('.heistArt'), art, slot)
+      if (select) select()
+      else read()
+    }}
       aria-label={select ? c.title : 'Inspect ' + c.title}
       aria-description={[note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>

@@ -1,6 +1,6 @@
 import { Select } from './Select.tsx'
 import { network, contactIds, lenders, outpost, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
-import { jobNames, recruited, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
+import { contacts, jobNames, recruited, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
 import { CardLink, goals, title } from './heistCards.tsx'
@@ -63,9 +63,12 @@ export function Invite({ c, contact, lender, set, setLender }: {
   </div>
 }
 
-export function NewFavors({ c, next }: { c: Collection; next: Collection }) {
-  return contactIds.map(id => {
+export function NewFavors({ c, next, partner }: { c: Collection; next: Collection; partner?: string }) {
+  const preview = partner && contactIds.find(id => network[id].name === contacts[partner])
+  const changes = contactIds.map(id => {
+    if (id === preview) return null
     const newly = !recruited(c, id) && recruited(next, id)
+    const { name, card, stock } = network[id]
     const grade = next.favors?.[id]
     const unlock = c.favors?.[id] === undefined && grade !== undefined
     const upgraded = grade && grade > (c.favors?.[id] ?? 0)
@@ -73,13 +76,28 @@ export function NewFavors({ c, next }: { c: Collection; next: Collection }) {
     const joined = (next.crews?.[id]?.length ?? 0) > (c.crews?.[id]?.length ?? 0)
     const beacon = joined && next.crews?.[id]?.length === 3
     if (!newly && !unlock && !upgraded && !joined) return null
-    const { name, card } = network[id]
     return <div className="raidNewContact" role="status" key={id}>
       <b>{name} · {beacon ? 'District beacon lit' : opened ? 'Outpost opened' : newly ? 'Recruited' : unlock ? 'Loan unlocked' : upgraded ? 'Cleared ' + levels[grade! - 1] : 'Crew expanded'}</b>
-      {newly && <CardLink id={network[id].stock} note="New sideboard card · Any route" />}
+      {newly && <CardLink id={stock} note="New sideboard card · Any route" />}
       {opened ? <span>Borrow {title(card)} on any route. Choose a lender when planning.</span> :
         unlock ? <span>Invite next heist to borrow {title(card)}. Earn the bonus with another Runner to open an outpost.</span>
         : newly ? <span>Invite next heist for {contractGoal(id)}</span> : null}
     </div>
   })
+  if (!preview || !partner) return changes
+
+  // Keep the provisional recruit in one place as the player compares kits.
+  // Only a completed pair receives the unlock animation.
+  const { name, stock } = network[preview]
+  const ready = recruited(next, preview)
+  return <>{changes}
+    <div className="kitContact" aria-live="polite">
+      <div key={preview} className={ready ? 'raidNewContact' : 'kitPartner'}>
+        <b>{name} · {ready ? 'Recruited' : '1/2 kits'}</b>
+        <CardLink id={stock} note={ready ? 'New sideboard card' : 'Locked sideboard card'} />
+        <span>{ready ? 'Invite next heist for ' + contractGoal(preview)
+          : 'Keep ' + title(partner) + ' in a later heist to recruit this contact.'}</span>
+      </div>
+    </div>
+  </>
 }

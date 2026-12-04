@@ -29,8 +29,13 @@
   border: 0;
   border-bottom: 1px solid var(--line);
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .boardEntry[data-gains] { animation: pinArrive .55s ease-out; }
+/* Wait until the draft closes, including when keeping the default kit.
+   The new lead and support choices are obscured by the modal until then. */
+.heistSheet:not(:has(.lootDraft)) .boardEntry[data-gains] { animation: pinArrive .55s ease-out; }
+.heistSheet:not(:has(.lootDraft)) .boardEntry[data-gains] b { animation: pinCount .5s ease-out; }
+.heistSide strong, .openingName strong { animation: heistRead .2s ease-out; }
+@keyframes pinCount {
+  30% { color: white; text-shadow: 0 0 8px #ffcf66; }
 }
 @keyframes pinArrive {
   from { box-shadow: inset 0 2px var(--mint); }

@@ -34,7 +34,8 @@ dialog[open] > div:has(> .heistBook) { height: 100%; }
 .bookPage:not([hidden]) { display: flex; flex-direction: column; }
 .bookPage > * { flex: none; }
 .bookPage > :is(.matchupBook, .cardGallery) { margin-block: auto; }
-html:not(.still) .bookPage:not([hidden]) { animation: menuReveal .16s ease-out; }
+/* The first page opens with the dialog. Only fade subsequent page switches. */
+.heistBook:has(.bookPage[hidden]) .bookPage:not([hidden]) { animation: heistRead .16s ease-out; }
 @container book (max-width: 740px) {
   .heistBook > header h2 { display: none; }
   .bookTabs button { gap: 5px; font-size: 1.04rem; }

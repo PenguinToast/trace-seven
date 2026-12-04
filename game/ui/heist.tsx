@@ -4,6 +4,8 @@ import { ArtReward } from './heistArt.tsx'
 import { winCondition } from '../outcomes.ts'
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
+import { useCardArt } from './cards/artwork.ts'
+import { handoff } from './heistMotion.ts'
 import { SiteScene } from './art/SiteScene.tsx'
 import { CorpBrief, RivalName } from './heistOpposition.tsx'
 import { FinaleIntel, iceName } from './heistIntel.tsx'
@@ -137,7 +139,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         ? ' · ' + stockLevel(c) + '/' + upcoming.count + ' signatures to next upgrade'
         : ' · Security ' + levels[tier - 1]}</span>}
       <button onClick={() => show('runners')} aria-haspopup="dialog"><Glyph name="runner" />Runners<span>{runners.length}/{runnerIds.length}</span></button>
-      <button onClick={() => show('collection')} aria-haspopup="dialog"><Glyph name="deck" />Collection</button>
+      <button data-heist-slot="collection" onClick={() => show('collection')} aria-haspopup="dialog"><Glyph name="deck" />Collection</button>
       <button onClick={() => show('records')} aria-haspopup="dialog"><Glyph name="log" />Records</button>
     </footer>
     {!!newArt?.length && <ArtReward ids={newArt} choice={profile} close={() => reveal(undefined)} />}
@@ -241,17 +243,18 @@ function SecurityRule({ h }: { h: Heist }) {
 
 function Opening({ h }: { h: Heist }) {
   const hq = h.job === 'hq'
+  const pinned = pinnedOpening(h)
   const { rig, hand, credits } = hq
     ? { rig: rigFor(h), hand: openingGrip(h), credits: headquartersCredits(h) } : prepKit(h)
   return <section className="heistOpening">
     <div className="openingLabel">
       <small>Opening hand · {credits}₡</small>
-      {pinnedOpening(h) && <span>+ 3 drawn · Redraw once</span>}
+      {pinned && <span>+ 3 drawn · Redraw once</span>}
     </div>
-    <div className="heistLinks">{hand.map((id, i) =>
-      <CardLink key={i} id={id} note={pinnedOpening(h) ? i === 0 ? leadsFor(h).length > 1 ? 'Lead' : 'Signature' : 'Support' : undefined} />)}
+    <div className="heistLinks" data-pinned={pinned || undefined}>{hand.map((id, i) =>
+      <CardLink key={i} id={id} note={pinned ? i === 0 ? leadsFor(h).length > 1 ? 'Lead' : 'Signature' : 'Support' : undefined} />)}
     </div>
-    {!pinnedOpening(h) && hq && <p>A mulligan reshuffles your hand.</p>}
+    {!pinned && hq && <p>A mulligan reshuffles your hand.</p>}
     {!!rig.length && <><small>Installed</small>
       <div className="heistLinks">{rig.map(id => <CardLink key={id} id={id} />)}</div></>}
     {hq && hasJeitinho(h) && <p>Successful runs on all three centrals let you score Jeitinho at turn end. Three copies win.</p>}
@@ -428,6 +431,7 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
 
 export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFrame }) {
   const { profile, nav, conn } = frame
+  const art = useCardArt()
   const c = profile.heist
   const [signature, select] = useState(() => {
     const requested = 'signature' in nav.route && nav.route.signature
@@ -508,9 +512,13 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     } else if (gear.length === 2) replace(pending === id ? undefined : id)
     else equip([...gear, id])
   }
-  function advance() {
+  function advance(button: HTMLButtonElement) {
     if (done) {
       const awards = banked === c ? [] : overdriveRewards(match).filter(id => !profile.cardStyles.unlocked.includes(id))
+      if (picked && banked !== c && !awards.length) {
+        const source = button.closest('main')?.querySelector('.heistChoices [data-selected] .heistArt')
+        handoff(source ?? button, art(cards[picked].art), 'collection')
+      }
       profile.setHeist(banked, awards)
       nav.debrief(awards)
     }
@@ -643,7 +651,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
             gear.some(isTool) ? 'Pick a breaker' : gear.length ? 'Pick one more' : 'Pick two cards'}</span> :
           <InspectDeck id="heist" deck={heistDeck(h)} />}
         <button className="primary" disabled={!conn.online || !!conn.heistProblem || (fitting && !validGear(gear, h))}
-          onClick={advance}>{action}<Icon name="arrow" /></button>
+          onClick={e => advance(e.currentTarget)}>{done && picked ? <span className="keepKit" key={picked}>{action}</span> : action}<Icon name="arrow" /></button>
       </>}
     </footer>
     {abandoning && match && !done && <AbandonHeist match={match} close={() => askAbandon(false)} />}
@@ -651,7 +659,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <h2>{starters.length > 1 ? 'Choose signature' : 'Your signature'}</h2>
       <p>Your signature starts in hand. After a raid, you can give that spot to loot instead.</p>
       <div className="heistRoster">{starters.map(id =>
-        <HeistCard key={id} h={h} id={id} unlock={id} selected={h.signature === id}
+        <HeistCard key={id} h={h} id={id} unlock={id} selected={h.signature === id} slot="signature"
           note={signatures.includes(id) ? undefined : factionNames[factionOf(runner)] + ' mastery'}
           select={starters.length > 1 ? () => { select(id); edit(undefined); pickKit(false) } : undefined} />)}</div>
     </Modal>}

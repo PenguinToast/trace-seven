@@ -1,4 +1,6 @@
 import { cards } from '../catalog.ts'
+import { useEffect, useRef } from 'react'
+import { useMotionPreferences } from './motionPreferences.tsx'
 import { firstTrial } from '../heist/drafts.ts'
 import { unlocks } from '../heist/kits.ts'
 import { nextLesson } from '../heist/lesson.ts'
@@ -46,6 +48,34 @@ function pairedKit(id: string) {
   return signatures.find(other => other !== id && contacts[other] === contacts[id])
 }
 
+// A phone can open the debrief with every reward below the fold. Accent
+// each one on first sight, without hiding anything before the player scrolls.
+function useRewardReveal(picked?: string) {
+  const progress = useRef<HTMLElement>(null)
+  const { reduce } = useMotionPreferences()
+  useEffect(() => {
+    const panel = progress.current
+    if (!panel || reduce) return
+    const footer = panel.closest('main')?.querySelector('.heistActions')
+    const inset = footer?.getBoundingClientRect().height ?? 0
+    const observer = new IntersectionObserver(entries => {
+      let delay = 0
+      for (const { target, intersectionRatio } of entries) {
+        if (intersectionRatio < .4) continue
+        observer.unobserve(target)
+        const row = target as HTMLElement
+        row.style.setProperty('--reward-delay', delay + 'ms')
+        row.dataset.revealed = ''
+        delay = Math.min(delay + 95, 380)
+      }
+    }, { threshold: .4, rootMargin: '0px 0px -' + inset + 'px' })
+    for (const row of panel.querySelectorAll('.newRunner, .heistRecruitment > .heistCard, .raidNewContact, .securityUnlock'))
+      if (!row.hasAttribute('data-revealed')) observer.observe(row)
+    return () => observer.disconnect()
+  }, [picked, reduce])
+  return progress
+}
+
 export function Debrief({ match, games, before, after, options, picked, choose }: {
   match: Brief; games: Brief[]; before: Collection; after: Collection
   options: string[]; picked?: string; choose: (id: string) => void
@@ -54,6 +84,8 @@ export function Debrief({ match, games, before, after, options, picked, choose }
   const lesson = nextLesson(match)
   const unlocked = unlocks.filter(step => step.count > stockLevel(before) && step.count <= stockLevel(after))
   const security = maxSecurity(after)
+  const progress = useRewardReveal(picked)
+  const canRecruit = options.some(id => before.unlocked.includes(pairedKit(id) ?? ''))
   return <>
     <section>
       {picked ? <>
@@ -81,7 +113,7 @@ export function Debrief({ match, games, before, after, options, picked, choose }
         {h.sites?.some(s => s.result) && <Network h={h} summary />}
       </details>
     </section>
-    <aside>
+    <aside ref={progress} className="heistUnlocks">
       <small>Safehouse progress</small>
       <Recruitment before={before} after={after} runner={h.runner ?? 'criminal'} />
       {h.attempt === 1 && <div className="raidNewContact">
@@ -93,8 +125,8 @@ export function Debrief({ match, games, before, after, options, picked, choose }
       {unlocked.map(step => <div className="raidNewContact" key={step.count}>
         <b>{step.count} signatures · Sideboard</b><span>{step.reward}</span>
       </div>)}
-      <NewFavors c={before} next={after} />
-      {security > maxSecurity(before) && <p><b>Security {levels[security - 1]} unlocked.</b></p>}
+      <NewFavors c={before} next={after} partner={canRecruit && picked ? pairedKit(picked) : undefined} />
+      {security > maxSecurity(before) && <p className="securityUnlock"><b>Security {levels[security - 1]} unlocked.</b></p>}
       <p className="heistReset">Credits, hardware and intel reset each heist.</p>
     </aside>
   </>

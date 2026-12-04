@@ -28,10 +28,10 @@ export function RunnerPicker({ h, runner, collection }: {
   const current = runnerFor(h)
   const fixed = !collection.attempts
   return <>
-    <button className="heistSide" aria-label={fixed ? 'Your Runner · Zahya' : 'Choose Runner'} aria-description={current.summary}
+    <button className="heistSide" data-heist-slot="runner" aria-label={fixed ? 'Your Runner · Zahya' : 'Choose Runner'} aria-description={current.summary}
       aria-haspopup="dialog" onClick={() => show(true)}>
       <Art id={current.identity} />
-      <span><small>{factions[cards[current.identity].faction]} · Runner</small><strong>{current.title}</strong></span>
+      <span><small>{factions[cards[current.identity].faction]} · Runner</small><strong key={current.identity}>{current.title}</strong></span>
       <Glyph name={fixed ? 'info' : 'swap'} />
     </button>
     {open && <RunnerRoster c={collection} current={h.runner ?? 'criminal'} close={() => show(false)}
@@ -310,13 +310,13 @@ function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, 
   const heading = lead ? 'Choose your lead' : 'Choose your support'
   return <>
     <div className={'boardEntry' + (lead ? ' leadSlot' : !edit ? ' guidedPin' : '')} data-gains={added || undefined}>
-      <button className="openingButton" aria-label={label} aria-description={title(selected) + ' · Starts in hand'}
+      <button className="openingButton" data-heist-slot={lead ? 'lead' : 'support'} aria-label={label} aria-description={title(selected) + ' · Starts in hand'}
         aria-haspopup="dialog" onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
         <Art id={selected} />
         <span className="openingName">
           <small>{duplicate ? <b>Also installed</b> : <>{lead ? 'Lead' : 'Support'}
             {reset ? <b> · Reset</b> : added && !edit ? <b> +{fresh.length}</b> : !lead && leadsFor(h).length === 1 && ' · In hand'}</>}</small>
-          <strong>{title(selected)}</strong>
+          <strong key={selected}>{title(selected)}</strong>
         </span>
         <Glyph name="chevron" />
       </button>
@@ -337,7 +337,7 @@ function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, 
           <div>{ids.map(id => {
             const breaker = breakerSlot(h, id)
             const note = [installed.includes(id) && 'Also installed', fresh.includes(id) && 'New', breaker && breakerLabel(h, id), cards[id].cost + '₡'].filter(Boolean).join(' · ')
-            return <HeistCard key={id} id={id} note={note}
+            return <HeistCard key={id} id={id} note={note} slot={lead ? 'lead' : 'support'}
               tip={hints[id]} selected={selected === id} select={() => { choose(id); show(false) }} />
           })}</div>
         </section>)}
