@@ -112,6 +112,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         data-prepared={(!inZone && controls.preparedCard === f.uid) || undefined}
         data-suppressed={f.suppressed?.source}
         {...control(dest ? undefined : direct)}
+        data-shortcut={!dest && !inZone ? controls.runKey(direct) : undefined}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}

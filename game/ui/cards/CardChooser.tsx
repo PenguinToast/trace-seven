@@ -17,15 +17,38 @@ import { installIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
 import { IceStats } from '../table/Subroutines.tsx'
 import { matchingTypes, programRole } from '../table/runWindows.ts'
+import { focusTarget } from '../table/focus.ts'
+import { shortcutKey, slots } from '../table/shortcuts.ts'
+import { keyLabel, type TableShortcuts } from '../table/useTableShortcuts.ts'
 import { DeckOrder } from './DeckOrder.tsx'
 import { travelPick } from './pickMotion.ts'
 import { PickProgress, PickSteps } from './PickProgress.tsx'
 import { Sleeve } from './Sleeve.tsx'
 
+// Both a wrapping row of faces and a grid of search results can end with
+// a short row. Follow the nearest column in the rendered layout.
+function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
+  const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1
+  const i = cards.findIndex(card => card.parentElement?.contains(from))
+  if (i < 0) return step > 0 ? cards[0] : cards.at(-1)
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const tile = cards[i].parentElement!
+    const center = (el: HTMLElement) => el.offsetLeft + el.offsetWidth / 2
+    const column = center(tile)
+    const row = cards.map(card => {
+      const el = card.parentElement!
+      return { card, dy: step * (el.offsetTop - tile.offsetTop), dx: Math.abs(center(el) - column) }
+    }).filter(p => p.dy > 0).sort((a, b) => a.dy - b.dy || a.dx - b.dx)
+    if (row.length) return row[0].card
+  }
+  return cards[(i + step + cards.length) % cards.length]
+}
+
 export function CardChooser({
   feedback, signature, agenda, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
-  revealed = [], cardBacks,
+  revealed = [], cardBacks, keyboard,
 }: {
+  keyboard?: TableShortcuts
   revealed?: string[]
   cardBacks?: TableBacks
   feedback?: ReactNode
@@ -57,6 +80,51 @@ export function CardChooser({
   const needle = normalize(search)
   const { items, alternatives } = choices
   const ordering = draft?.ordering
+  const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled ? keyboard : undefined
+  const finish = draft?.canCommit ? shortcuts?.binding('end') : undefined
+  useLayoutEffect(() => {
+    if (!shortcuts) return
+    const { keys, toggle } = shortcuts
+    const dialog = sheet.current!.closest('dialog')!
+    // Consecutive picks can replace the focused tile without reopening the
+    // dialog. Keep the keyboard here without arming a different card.
+    if (document.activeElement === document.body && dialog.open) dialog.focus({ preventScroll: true })
+    // The dialog's Close button can have initial focus. Keep each chooser
+    // local to its dialog, including when a card detail is open above it.
+    function navigate(e: KeyboardEvent) {
+      const el = e.target
+      if (!(el instanceof HTMLElement) || el.closest('dialog') !== dialog || e.defaultPrevented ||
+          e.isComposing || e.ctrlKey || e.altKey || e.metaKey || el.isContentEditable) return
+      const down = e.key === 'ArrowDown' && !e.shiftKey && el.matches('input[type=search]')
+      if (!down && el.closest('input, textarea, select, [role=textbox]')) return
+      if (e.repeat && e.key === 'Enter') return e.preventDefault()
+      if (!e.shiftKey && e.key.startsWith('Arrow')) {
+        const cards = [...dialog.querySelectorAll<HTMLButtonElement>('.pickCard:enabled:not([aria-disabled=true])')]
+        const next = nextCard(cards, el, e.key)
+        if (next) {
+          e.preventDefault()
+          focusTarget(next)
+        }
+        return
+      }
+      const key = shortcutKey(e)
+      if (!key) return
+      const slot = slots.findIndex(id => keys[id] === key)
+      if (slot < 0 && key !== keys.hints && key !== finish) return
+      e.preventDefault()
+      if (e.repeat) return
+      if (key === finish) return dialog.querySelector<HTMLButtonElement>('[data-commit-picks]:enabled')?.click()
+      if (slot < 0) return toggle()
+      // Preserve the positions of unavailable cards and completed host picks.
+      const card = dialog.querySelectorAll<HTMLButtonElement>('.pickCard')[slot]
+      if (card?.matches(':enabled:not([aria-disabled=true])')) {
+        focusTarget(card)
+        card.click()
+      }
+    }
+    dialog.addEventListener('keydown', navigate)
+    return () => dialog.removeEventListener('keydown', navigate)
+  }, [shortcuts, finish])
   // Flip the choices themselves when they are the whole reveal. For a
   // subset (e.g. only one installable card), keep the full group separate.
   const flipChoices = !ordering && revealed.length === items.length &&
@@ -151,13 +219,14 @@ export function CardChooser({
         </div>}
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
           : <div key={step} className={'pickList' + (searchable ? ' searchable' : table ? ' pickFaces' : '')}>
-          {rows.map(item => {
+          {rows.map((item, index) => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
             const install = installIntent(view, a, editInstall)
             const picked = draft?.picked(a)
             const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
+            const binding = !chosen && !blocked ? shortcuts?.binding(slots[index]) : undefined
             const verb = pickVerb(view, a)
             const remainder = draft?.full && !picked && !duplicate ? group?.remainder : undefined
             const groupMove = picked ? (a.pickGain != null ? verb : group?.commit)
@@ -175,6 +244,7 @@ export function CardChooser({
             return (
               <div className="pickTile" key={chosen ? 'held/' + a.key : a.key} data-ice-match={matches || undefined}>
                 <button className="pickCard" data-action={chosen ? undefined : a.key} data-preview={art} disabled={disabled || chosen}
+                  aria-keyshortcuts={binding} data-keycap={binding && shortcuts?.hints ? keyLabel(binding) : undefined}
                   aria-pressed={group ? picked : undefined} aria-disabled={chosen || blocked || undefined}
                   data-action-note={install?.hint} aria-description={install?.hint}
                   aria-haspopup={install?.dialog ? 'dialog' : undefined}
@@ -219,6 +289,7 @@ export function CardChooser({
           <button className="bare" onClick={close}>View board</button>
           {draft && (draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
+              aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>
               {richText(draft.label)}
             </button> : alternatives.map(a => (

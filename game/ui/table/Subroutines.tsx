@@ -8,6 +8,8 @@ import { Readout } from './Readout.tsx'
 import { keywordText } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
+import { slots } from './shortcuts.ts'
+import type { TableShortcuts } from './useTableShortcuts.ts'
 import { breakPrice } from './presentation.ts'
 import './subroutines.css'
 
@@ -56,8 +58,9 @@ export function SubStatus({ sub, index }: {
   )
 }
 
-export function Subroutines({ controls, ice, manual, disabled }: {
+export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   controls: BoardControls
+  keyboard: TableShortcuts
   ice: Face
   manual: Action[]
   disabled: boolean
@@ -66,6 +69,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
   const multi = sources.length > 1
+  const numbered = !manual.length && keyboard.binding('subs') && keyboard.group !== 'actions'
   const max = Math.max(0, ...offers.map(a => a.breakQuote.max))
   const remaining = ice.subs!.flatMap((s, i) => s.broken || s.fired ? [] : [i])
   const live = remaining.length
@@ -97,6 +101,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
             <button
               className="subRow"
               data-sub={i}
+              data-number-key={(numbered && keyboard.keys[slots[i]] === String(i + 1)) || undefined}
               {...control(action)}
               aria-label={(action ? 'Break' : 'Select') + ' subroutine ' + (i + 1) + ' · ' + text(sub.label)}
               aria-pressed={manual.length ? undefined : selected}
@@ -135,6 +140,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
               <button
                 key={a.key}
                 className="breakConfirm"
+                {...keyboard.button(multi ? undefined : 'break')}
                 data-trash={price === 'Trash' || undefined}
                 aria-label={'Break ' + n + ' with ' + name + ' · ' + text(price)}
                 title={math && text(math)}

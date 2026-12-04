@@ -4,14 +4,18 @@ import { focusTarget } from './focus.ts'
 import { readBindings, serverShortcut, shortcutForKey, shortcutKey, slots, type Bindings, type Shortcut } from './shortcuts.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
-type Group = 'servers' | 'actions' | 'board'
-const groups: Group[] = ['actions', 'servers', 'board']
+type Group = 'servers' | 'actions' | 'board' | 'subs'
+type Area = Group | 'prepare'
+const groups: Group[] = ['subs', 'actions', 'servers', 'board']
+const waitingKeys: Shortcut[] = ['hold', 'timing', 'prepare', 'cancelPrepare', 'log']
 const locations = {
+  prepare: '.prepareChoices button[data-prepare]',
+  subs: '.breakPicker .subRow[aria-pressed]',
   servers: '.serverrow .sitename[data-action], .serverrow .addSite',
   board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
   actions: [
-    '.commands [data-action]', '.commands > button', '.commands [data-collect]',
-    '.breakPicker button:not([popovertarget])', '.traceBid [data-action]', '.fundingPanel [data-action]',
+    '.commands [data-action]', '.commands > button', '.triggerPayouts > div:first-child button', '.turnOrder > div:first-child button',
+    '.breakPicker button:not([popovertarget])', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
     '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),
 }
@@ -23,7 +27,7 @@ function available(button: HTMLButtonElement) {
 
 // The panel can group, reorder and hide actions. Use the actual buttons in
 // presentation order for both the labels and the second key of a sequence.
-function targets(table: HTMLElement, group: Group) {
+function targets(table: HTMLElement, group: Area) {
   return [...table.querySelectorAll<HTMLButtonElement>(locations[group])].filter(available)
 }
 
@@ -32,7 +36,9 @@ function hand(table: HTMLElement) {
   return [...table.querySelectorAll<HTMLButtonElement>('.hand .face, .discardHand .markDiscard')]
 }
 
-function targetKey(button: HTMLButtonElement, group: Group, index: number) {
+function targetKey(button: HTMLButtonElement, group: Area, index: number) {
+  // The printed number must not move when earlier rows become unavailable.
+  if (group === 'subs') return slots[Number(button.dataset.sub)]
   return group === 'servers' ? serverShortcut(button.closest<HTMLElement>('[data-site]')!.dataset.site!) : slots[index]
 }
 
@@ -40,7 +46,7 @@ export function keyLabel(key: string) {
   return key.replace('Shift+', '⇧')
 }
 
-function showKeys(table: HTMLElement, keys: Bindings, group: Group | undefined, playing: boolean) {
+function showKeys(table: HTMLElement, keys: Bindings, group: Area | undefined, playing: boolean) {
   const marked = new Set<HTMLElement>()
   function clear() {
     for (const el of marked) delete el.dataset.keycap
@@ -50,18 +56,20 @@ function showKeys(table: HTMLElement, keys: Bindings, group: Group | undefined, 
     // Read layout before writing any badges. A short key like C takes
     // precedence over the equivalent A + position in the full overlay.
     const labels = new Map<HTMLButtonElement, string>()
-    if (!group) {
+    if (!group || group === 'subs' || group === 'prepare') {
       for (const button of table.querySelectorAll<HTMLButtonElement>('button[data-shortcut], .logLink, .compactLog')) {
         const id = (button.dataset.shortcut ?? 'log') as Shortcut
-        if (keys[id] && available(button) && (playing || id === 'log' || id === 'hold' || id === 'timing'))
+        if (group === 'subs' && id !== 'break') continue
+        if (group === 'prepare' && id !== 'prepare' && id !== 'cancelPrepare') continue
+        if (keys[id] && available(button) && (playing || waitingKeys.includes(id)))
           labels.set(button, keyLabel(keys[id]))
       }
-      if (playing) hand(table).slice(0, slots.length).forEach((button, i) => {
+      if (playing && !group) hand(table).slice(0, slots.length).forEach((button, i) => {
         if (keys[slots[i]] && available(button)) labels.set(button, keyLabel(keys[slots[i]]))
       })
     }
-    if (playing) for (const area of group ? [group] : groups) {
-      if (!keys[area]) continue
+    if (playing || group === 'prepare') for (const area of group ? [group] : groups) {
+      if (!group && !keys[area]) continue
       targets(table, area).forEach((button, i) => {
         const id = targetKey(button, area, i)
         if (id && keys[id] && !labels.has(button))
@@ -96,6 +104,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const keys = useMemo(() => readBindings(saved), [saved])
   const [enabled, enable] = useStored('tableKeysEnabled', true)
   const [show, setShow] = useState(false)
+  const [preparing, setPreparing] = useState(false)
   const [prefix, setPrefix] = useState<{ area: Group; empty: boolean }>()
   const live = !!match.command && !match.review && !match.snap.spectator && !v.winner && !covered
   const playing = live && (onMove || !!board.responses) && !disabled && !drag
@@ -104,17 +113,21 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const cancel = () => setPrefix(undefined)
   const toggle = () => { cancel(); setShow(!show) }
   useLayoutEffect(cancel, [decisionId, chosen, playing, controls.popup, enabled])
+  useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, live])
   useLayoutEffect(() => {
-    if (group || hints) return showKeys(motion.table.current!, keys, group, playing)
+    const area = preparing && enabled && (keyboardMove.current || hints) ? 'prepare' : group
+    if (area || hints) return showKeys(motion.table.current!, keys, area, playing)
   })
   useLayoutEffect(() => {
     const table = motion.table.current!
     function keysDown(e: KeyboardEvent) {
       const target = e.target
       if (!(target instanceof HTMLElement) || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey ||
-          e.altKey || target.isContentEditable || target.closest('input, textarea, select, [role=textbox]') ||
+          e.altKey || target.isContentEditable || target.closest('input, textarea, select, [role=textbox], [role=combobox], [role=separator]') ||
           covered || drag) return
-      if (e.repeat) {
+      // Holding Enter while a move opens a dialog must not activate its
+      // newly focused button. Navigation arrows may repeat.
+      if (e.repeat && !e.key.startsWith('Arrow')) {
         if (e.key === 'Enter' && table.contains(target)) e.preventDefault()
         return
       }
@@ -122,20 +135,25 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       keyboardMove.current = true
       if (e.key === 'Escape') {
         if (document.querySelector('.statTip:popover-open')) return
-        if (group) {
+        if (preparing) {
+          e.preventDefault()
+          setPreparing(false)
+          focusTarget(table.querySelector<HTMLElement>('.prepareToggle'))
+        } else if (group) {
+          if (group === 'subs') breaks.clear()
           cancel()
           table.querySelector<HTMLElement>('.task:not([hidden]), .discardHand')?.focus({ preventScroll: true })
         } else if (target.closest('.discardHand') && table.querySelector('.resetDiscards:enabled'))
           table.querySelector<HTMLButtonElement>('.resetDiscards')!.click()
-        else if (hints) setShow(false)
         else if (breaks.picked.length) breaks.clear()
         else if (chosen || options.more || options.advice) back()
+        else if (hints) setShow(false)
         else if (target.closest('.serverrow')) table.querySelector<HTMLElement>('.task')?.focus()
         return
       }
       if (e.key === 'Tab') return cancel()
-      if (!e.shiftKey && e.key.startsWith('Arrow')) {
-        const area = group ?? (target.closest('.serverrow') ? 'servers' :
+      if (live && !e.shiftKey && e.key.startsWith('Arrow')) {
+        const area = preparing ? 'prepare' : group ?? (target.closest('.serverrow') ? 'servers' :
           target.closest('.task') && ['ArrowUp', 'ArrowDown'].includes(e.key) ? 'actions' : undefined)
         if (!area) return
         const buttons = targets(table, area)
@@ -155,14 +173,16 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         toggle()
         return
       }
-      if (group) {
-        // Consume the second key in this group only. R D must never draw
-        // a card when R&D is unavailable, even if no server is reachable.
-        cancel()
-        if (!id || prefix?.empty) return
-        const button = targets(table, group).find((b, i) => targetKey(b, group, i) === id)
-        if (!button) return
+      const slot = id ? slots.indexOf(id) : -1
+      // Preparation and subroutine selection own the number row until
+      // closed. Missing positions must never fall through to the hand.
+      const area = preparing ? 'prepare' : group
+      if (area && (slot >= 0 || (area !== 'subs' && area !== 'prepare'))) {
         e.preventDefault()
+        if (area !== 'subs') cancel()
+        if (!id || (area !== 'prepare' && prefix?.empty)) return
+        const button = targets(table, area).find((b, i) => targetKey(b, area, i) === id)
+        if (!button) return
         focusTarget(button)
         button.click()
         return
@@ -173,8 +193,9 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         open('log')
         return
       }
-      if (!live || disabled || (!playing && id !== 'hold' && id !== 'timing')) return
-      if (id === 'servers' || id === 'board' || id === 'actions') {
+      if (!live || disabled || ((!playing || preparing) && !waitingKeys.includes(id))) return
+      if (group === 'subs' && id === 'subs') return cancel()
+      if (id === 'servers' || id === 'board' || id === 'actions' || id === 'subs') {
         e.preventDefault()
         const buttons = targets(table, id)
         setPrefix({ area: id, empty: !buttons.length })
@@ -182,7 +203,6 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         focusTarget(hq || buttons[0] || table.querySelector<HTMLElement>('.task:not([hidden]), .discardHand'))
         return
       }
-      const slot = slots.indexOf(id)
       if (slot >= 0) {
         const button = hand(table)[slot]
         if (!button || !available(button)) return
@@ -193,23 +213,28 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         else select(v[v.side].hand[slot])
         return
       }
-      const button = table.querySelector<HTMLButtonElement>('button[data-shortcut="' + id + '"]')
-      if (!button || !available(button)) return
+      const button = [...table.querySelectorAll<HTMLButtonElement>('button[data-shortcut="' + id + '"]')].find(available)
+      if (!button) return
       e.preventDefault()
+      if (id === 'prepare') focusTarget(button)
       button.click()
+    }
+    function clicked(e: MouseEvent) {
+      if (group === 'subs' && e.target instanceof Element && e.target.closest(locations.subs)) return
+      cancel()
     }
     window.addEventListener('keydown', keysDown)
     window.addEventListener('blur', cancel)
-    window.addEventListener('click', cancel)
+    window.addEventListener('click', clicked, true)
     return () => {
       window.removeEventListener('keydown', keysDown)
       window.removeEventListener('blur', cancel)
-      window.removeEventListener('click', cancel)
+      window.removeEventListener('click', clicked, true)
     }
   })
   const binding = (id?: Shortcut) => id && enabled && keys[id] ? keys[id] : undefined
   const button = (id?: Shortcut) => ({ 'data-shortcut': id, 'aria-keyshortcuts': binding(id) })
-  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live }
+  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live, preparing, setPreparing }
 }
 
 export type TableShortcuts = ReturnType<typeof useTableShortcuts>

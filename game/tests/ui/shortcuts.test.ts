@@ -47,7 +47,8 @@ test('Server prefixes isolate destination keys and preserve remote numbers acros
 })
 
 test('Rebinding offers a swap only when both keys stay unambiguous in both scopes', () => {
-  const keys = shortcutDefaults
+  // H also denotes HQ inside the server sequence.
+  const keys = { ...shortcutDefaults, hold: 'H' }
   assert.deepEqual(rebind(keys, 'hq', 'C'), { bindings: { ...keys, hq: 'C' } })
   assert.deepEqual(rebind(keys, 'hq', ''), { bindings: { ...keys, hq: '' } })
   const swap = { ...keys, hq: 'D', rd: 'H' }
@@ -56,6 +57,15 @@ test('Rebinding offers a swap only when both keys stay unambiguous in both scope
   assert.deepEqual(rebind(keys, 'slot1', 'H'), { conflict: 'hold' })
   assert.deepEqual(rebind(keys, 'hq', '1'), { conflict: 'slot1' })
   assert.deepEqual(rebind(keys, 'hints', 'N'), { conflict: 'new', swap: { ...keys, hints: 'N', new: '?' } })
-  assert.deepEqual(readBindings({ hq: '1' }), keys)
-  assert.deepEqual(readBindings({ hints: 'N' }), keys)
+  assert.deepEqual(readBindings({ ...keys, hq: '1' }), shortcutDefaults)
+  assert.deepEqual(readBindings({ ...keys, hints: 'N' }), shortcutDefaults)
+})
+
+test('New shortcuts yield to saved keys without displacing swaps or resurrecting cleared bindings', () => {
+  const saved = { credit: 'Q', draw: 'Shift+W', log: '', hold: 'H', pass: 'P', end: 'E', jack: 'J', board: 'A', actions: 'B' }
+  const keys = readBindings(saved)
+  assert.deepEqual(keys, { ...shortcutDefaults, ...saved, prepare: '', approachPass: '' })
+  assert.equal(shortcutForKey(keys, 'Q', false), 'credit')
+  assert.equal(shortcutForKey(keys, 'Shift+W', false), 'draw')
+  assert.deepEqual(readBindings(keys), keys)
 })

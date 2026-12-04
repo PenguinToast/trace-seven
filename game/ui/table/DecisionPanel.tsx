@@ -199,7 +199,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         }
         key={a.key}
         {...control(a)}
-        {...keyboard.button(actionShortcut(a))}
+        {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
@@ -318,11 +318,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </strong>
           )}
           {opponentMove && responses && (
-            <button className="respondNow" data-action="respond" title={respondHint} aria-description={respondHint}
+            <button className="respondNow" {...keyboard.button('respond')} data-action="respond" title={respondHint} aria-description={respondHint}
               disabled={disabled} onClick={() => pressed('respond')}>Respond</button>
           )}
           {opponentMove && command && !snap.spectator && !snap.rewind && v.prepare &&
-            <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} disabled={disabled} choose={pressed} />}
+            <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} keyboard={keyboard} disabled={disabled} choose={pressed} />}
           {compactLog}
           {chosen && (
             <button className="bare" onClick={back} data-guide={guide?.back}>
@@ -409,7 +409,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
-        {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
+        {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual} disabled={disabled} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {source && windowAction && (
@@ -455,6 +455,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
+              {...keyboard.button(draft.canCommit ? 'end' : undefined)}
               onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(draft.label)}</button>}
           {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
@@ -483,7 +484,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
-            <Readout className="passOnApproach" label={text(approachLabel)} aria-haspopup={false}
+            <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
+              label={text(approachLabel)} aria-haspopup={false}
               help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
                 finalApproach ? 'Pass priority once as you approach ' + finalApproach + '. A new play or reveal restores your usual pauses.' :
                 'Pass once at the next ice. If the Corp just passes between ice, your pass still counts. A rez or other play restores your usual pauses.'}
@@ -559,7 +561,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             )}
           </>
         )}
-        {keyboard.live && <ShortcutGuide keyboard={keyboard} edit={() => open('shortcuts')} />}
+        {keyboard.live && <ShortcutGuide keyboard={keyboard} breakers={breaks.sources.length} edit={() => open('shortcuts')} />}
         {match.navigation && (
           <button className="playMenu" aria-label="Menu" aria-haspopup="dialog" title={match.navigation.warning}
             aria-description={match.navigation.warning} onClick={() => open('menu')}>
