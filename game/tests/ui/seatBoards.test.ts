@@ -39,3 +39,20 @@ test('stale replies and votes preserve the active view, but a private timing cha
   timing.view.manualFunding = !game.view.manualFunding
   assert.equal(receiveBoard(voted, 'live', timing).live.view, timing.view)
 })
+
+test('a private cancellation clears only the selected plan at the same revision', () => {
+  const game = board('live', 4)
+  game.view.nextAction = { key: 'next/draw', kind: 'draw', label: 'Draw 1 card' }
+  game.view.turnPasses = ['corp', 'runner']
+  const chat = structuredClone(game)
+  const same = receiveBoard({ live: game }, 'live', chat)
+  assert.equal(same.live.view, game.view)
+  const cancel = structuredClone(chat)
+  delete cancel.view.nextAction
+  const cleared = receiveBoard(same, 'live', cancel)
+  assert.equal(cleared.live.view.nextAction, undefined)
+  assert.deepEqual(cleared.live.view.turnPasses, ['corp', 'runner'])
+  const forget = structuredClone(cancel)
+  forget.view.turnPasses = ['runner']
+  assert.deepEqual(receiveBoard(cleared, 'live', forget).live.view.turnPasses, ['runner'])
+})

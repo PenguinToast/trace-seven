@@ -377,7 +377,13 @@ Choose the arrow beside **Pause next**, or open **Timing** in **Match** or **Men
 
 If you pass **after discarding**, Smart remembers choices such as Stoneship Chart Room, No Free Lunch and Self-modifying Code into the Corp turn. A normal mandatory draw leaves the pass in place. Passing on an install with Prognostic Q-Loop also covers the same offer between Corp clicks. You can still draw before turn-start damage, and Smart asks again if the choice changes. For example, an agenda score can make Neurospike dangerous, or a new power counter on Amanuensis can reward removing a tag. Set **Before and after actions** to **If able** or **Always** to keep those stops.
 
+A routine payout from Nico Campaign also leaves an unchanged install pass in place. A new target, a fresh discount or enough money to threaten damage can bring the stop back. If the Runner starts with two clicks, declining False Lead before the turn begins covers the same opportunity before their first click. A normal four-click turn still gives the Corp a stop at two. Smart keeps the bluff before a virus payout when a hidden Mavirus could be funded in the room’s format.
+
 A threat can make a particular ability useful again. For example, if the Corp can now pay for a lethal Measured Response, Smart gives you a chance to use No Free Lunch to reach 8₡. You can use a second copy if it takes both to get there.
+
+**Keep my pass.** At a Smart stop before a turn begins, choose **Keep my pass** or press **Shift+W** to pass now and at matching starts of that side’s turns. You can remember Corp and Runner starts separately. Tap the side under **Pass at start** to cancel. Only you see those controls. If the offer changes, the other player acts, or you use **Pause next**, you get a fresh decision. Passing still lets turn-start effects and the mandatory draw happen.
+
+**Plan next action.** When you have first priority before a click, choose **Plan next action** or press **Q**. Pick an action as usual. For example, the Corp can advance a card and the Runner can run HQ. Choosing sends your pass immediately. Your opponent sees the pass and can respond at their own pace. If they pass too, the action plays. If they act, the plan clears without spending your click. Choose **×** or press **X** while waiting to cancel the action. Your pass still stands. You can leave planning with **Escape** before choosing anything.
 
 **Respond between clicks.** In multiplayer, while your opponent is choosing an action, tap a highlighted paid ability or rez to use it right away. The Runner can draw with Stoneship before the next Corp click. The Corp can use Spin Doctor before the Runner starts a run. To take priority and decide afterward, choose **Respond** or press **Shift+Q**. You can do this even with nothing to play.
 
@@ -429,9 +435,9 @@ Press **?** to show the keys for the current decision. **Show keys** in **Match*
 
 | Default keys | What they do |
 | --- | --- |
-| **Q**, **X** | Prepare or change a private response. Pick a numbered option, or use the arrows and Enter. If only **Ask** is offered, **Q** sets it directly. **X** cancels the prepared response. |
+| **Q**, **X** | Prepare or change a private response. Pick a numbered option, or use the arrows and Enter. If only **Ask** is offered, **Q** sets it directly. On your own turn, **Q** opens or closes **Plan next action** when offered. **X** cancels a waiting response or action. |
 | **Shift+Q** | **Respond** to take priority before your opponent’s next click. |
-| **W**, **Shift+W** | Pass or continue, including leaving approached ice unrezzed as the Corp. **Shift+W** uses **Approach & pass** when offered. |
+| **W**, **Shift+W** | Pass or continue, including leaving approached ice unrezzed as the Corp. **Shift+W** uses **Approach & pass** during a run or **Keep my pass** before a turn begins. |
 | **E**, **Shift+E** | Toggle **Pause next**. **Shift+E** ends the turn or confirms a ready discard or card selection. |
 | **Z**, **Shift+Z** | Rez the approached ice or a card you’ve selected. **Shift+Z** uses **Rez & pass** on the approached ice when offered. |
 | **S** then numbers | Mark or unmark subroutines by their printed numbers. Broken rows keep their places. Escape clears the marks. |

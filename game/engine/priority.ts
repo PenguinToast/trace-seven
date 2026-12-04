@@ -9,6 +9,7 @@ import { def } from './pieces.ts'
 import { accessRoots, approachServers, breachServers, hasCentralReplacement, mayAccess, maySteal } from './approach.ts'
 import { central } from './state.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect } from './purge.ts'
+import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
 export const hiddenRoot = (g: Game) => g.servers.some(s => s.root.some(facedown))
@@ -30,6 +31,14 @@ function possibleDefense(g: Game, card: Card) {
 function couldFundRez(g: Game, card: Card) {
   return g.corp.credits >= (card.cost ?? 0) || g.activeCards('corp').some(p =>
     def(p).mod?.rezCost || (p.counters.credit > 0 && def(p).creditFor))
+}
+
+// A second hidden slot can supply cash or a discount before the purge.
+// Do not inspect installed identities, the deck or private credit choices.
+function purgeBluff(g: Game) {
+  const slots = g.servers.reduce((n, s) => n + s.root.filter(facedown).length, 0)
+  return slots > 0 && rezBluffs.purge.some(card => possibleDefense(g, card) &&
+    (couldFundRez(g, card) || slots > 1 || g.activeCards('corp').some(p => def(p).fundsRez)))
 }
 
 // A pre-approach pass also covers the same paid abilities and bluffs at
@@ -64,8 +73,8 @@ function boardStop(g: Game, side: Side, window: Stop) {
       return slot && possibleDefense(g, card) && couldFundRez(g, card) && useful(g, ice)
     })
   }
-  if (window === 'start-window') return (g.active === 'corp' || beforeVirusTrigger(g)) && hiddenRoot(g)
-  if (window === 'response') return beforeVirusCashOut(g) && hiddenRoot(g)
+  if (window === 'start-window') return g.active === 'corp' ? hiddenRoot(g) : beforeVirusTrigger(g) && purgeBluff(g)
+  if (window === 'response') return beforeVirusCashOut(g) && purgeBluff(g)
   if (window === 'end-window' && g.active === 'runner')
     return rezBluffs.afterDiscard.some(useful => useful(g))
   if (window === 'approach-server') {
@@ -183,17 +192,38 @@ export function samePurge(g: Game, previous: string, current: string) {
 
 // Compare only public facts. In particular, the mandatory draw itself is
 // expected, and neither its identity nor the contents of HQ enter the key.
-export function discardContext(g: Game, beforeDraw = false) {
+export function discardContext(g: Game, beforeDraw = false, corpCredits = g.corp.credits) {
   const runner = g.activeCards('runner'), corp = g.activeCards('corp')
   return JSON.stringify([
     g.runner.hand.length, g.runner.deck.length, g.runner.tags, g.runner.core,
-    g.runner.credits, g.corp.credits, g.corp.hand.length - Number(g.active === 'corp' && !beforeDraw),
+    g.runner.credits, corpCredits, g.corp.hand.length - Number(g.active === 'corp' && !beforeDraw),
     runner.map(p => [p.uid, p.counters.power || 0, !!p.marks.muted]),
     corp.map(p => p.uid),
     // The Class Act and Synapse Global can get a fresh first use.
     !!g.flags['draw:runner'] && runner.some(p => def(p).on?.beforeDraw),
     !!g.flags.removedTags && corp.some(p => def(p).on?.removeTag),
   ])
+}
+
+// Compare only after the useful option keys (including targets) match.
+// A routine payout alone need not repeat a declined install. Keep the
+// original serialized context because pending passes are part of the save.
+export function changedBeforeAction(g: Game, context: string, options: Option[]) {
+  if (g.flags.score || g.flags.revealed) return true
+  if (context === discardContext(g)) return false
+  if (g.active !== 'corp') return true
+  const credits: number = JSON.parse(context)[5]
+  return credits >= g.corp.credits || context !== discardContext(g, false, credits) ||
+    newlyFundedDamage(g, credits, true) ||
+    options.some(a => smartStop(g, 'runner', a, 'response') && !(a[sourcePiece] && def(a[sourcePiece]).responseInstall))
+}
+
+// Carry only the opportunities already urgent before the Runner's first
+// click. A normal four-click start still leaves a fresh two-click deadline.
+export function passAtRunnerStart(g: Game, options: Option[]) {
+  const useful = options.filter(a => a[sourcePiece] && def(a[sourcePiece]).carryFromStart &&
+    smartStop(g, 'corp', a, 'response'))
+  if (useful.length) return { key: passKey(g, g.serial, 'corp', useful), context: discardContext(g) }
 }
 
 export function passAfterDiscard(g: Game, options: Option[], withInstalls = false) {
@@ -219,7 +249,7 @@ export function passedInstallBeforeTurn(g: Game, pass: { key: string; context: s
 export function responseKey(g: Game, side: Side, options: Option[], legacy = false) {
   // Do not give away a hidden Mavirus by splitting the Runner's combined
   // action menu only when the purge is legal, or on each subsequent click.
-  const cover = side === 'corp' && beforeVirusCashOut(g) && hiddenRoot(g)
+  const cover = side === 'corp' && beforeVirusCashOut(g) && (legacy ? hiddenRoot(g) : purgeBluff(g))
   const useful = options.filter(a => {
     if (cover && a.kind === 'rez') return false
     const source = a[sourcePiece]

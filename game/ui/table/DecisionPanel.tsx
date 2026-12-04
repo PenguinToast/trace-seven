@@ -30,6 +30,7 @@ import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
+import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
@@ -81,7 +82,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity } = controls.decision
   const {
     v, responses, chosen, guide, taught, menu, preview, control,
-    pressed, select, cancel, open,
+    pressed, select, cancel, open, planning, togglePlan, nextAction, turnPasses,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline)
   const chat = useChatDock(!review && !!(snap.spectator ? snap.allowSpectatorChat : command && b.room))
@@ -114,7 +115,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const incoming = !chosen && v.incomingDamage
   const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
     ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
-  const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
+  const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
@@ -172,7 +173,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
   function btn(a: Action) {
     const toggle = draft && isCardPick(a)
-    const override = toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
+    const override = togglePlan && a.kind === 'continue' ? 'Pass priority'
+      : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const { label, spoken } = override ? { label: override, spoken: override } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1)
@@ -259,6 +261,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
+        {planning && <PlanningHeader board={controls.board} keyboard={keyboard} />}
         {((!trace && !funding) || opponentMove) && <div className="row">
           {opponentMove ? (
             <OpponentStatus
@@ -324,7 +327,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <button className="respondNow" {...keyboard.button('respond')} data-action="respond" title={respondHint} aria-description={respondHint}
               disabled={disabled} onClick={() => pressed('respond')}>Respond</button>
           )}
-          {opponentMove && command && !snap.spectator && !snap.rewind && v.prepare &&
+          {opponentMove && nextAction && <PendingAction board={controls.board} keyboard={keyboard} />}
+          {opponentMove && !nextAction && command && !snap.spectator && !snap.rewind && v.prepare &&
             <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} keyboard={keyboard} disabled={disabled} choose={pressed} />}
           {compactLog}
           {chosen && (
@@ -496,6 +500,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {richText(approachLabel)}
             </Readout>
           )}
+          {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
           {!guide && !selecting && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? 'Fewer options' : 'More options'}
@@ -575,6 +580,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           aria-haspopup="dialog" onClick={() => open('match')}>
           <span>Match</span><Glyph name="more" />
         </button>}
+        {!!turnPasses?.length && <KeptPasses board={controls.board} />}
       </div>
     </aside>
   )

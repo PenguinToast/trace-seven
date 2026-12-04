@@ -38,6 +38,7 @@ import type {
 import { actionKey, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
+import { turnPassQuote, type TurnPasses } from './turnPass.ts'
 import { makeRun, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
@@ -61,7 +62,7 @@ import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
   responseKey, recordRunPass, priorityStop, nextIce, privateTiming, passAfterDiscard, discardContext, hiddenRoot, type IceOffer,
-  passedInstallBeforeTurn, samePurge,
+  passedInstallBeforeTurn, samePurge, changedBeforeAction, passAtRunnerStart,
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
@@ -98,10 +99,13 @@ export class Match implements Game {
   private effectSource?: Piece
   private firingIce?: Piece
   private transitions = 0
+  // One-input receipt for the server. Even an automatically prepared play
+  // that returns to the action menu invalidates a pending click.
+  private responsePlayed = false
   private disclosure = 0
   // Timing only. Track changes to the stack and public reveals without
   // consulting the identity, order or installability of any hidden card.
-  private stackInfo: { revealed?: string } = {}
+  private stackInfo: { changes: number; revealed?: string } = { changes: 0 }
   readonly spectators: boolean
   readonly publicFormat?: string
   readonly transcript: Transcript
@@ -114,10 +118,11 @@ export class Match implements Game {
   blockedIceSubtypes?: Set<string>
   turnChoices?: Game['turnChoices']
   distinctAction?: Game['distinctAction']
-  private responsePass: string | { key: string; context: string } = ''
+  private responsePass: string | { key: string; context: string; generation?: number } = ''
   private responseRequest?: { side: Side; choice?: string }
   private pendingApproach?: string
   private prepared?: Prepared
+  private turnPasses?: TurnPasses
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
@@ -216,7 +221,7 @@ export class Match implements Game {
       ;[d[n], d[j]] = [d[j], d[n]]
     }
     for (const p of d) p.uid = this.uid()
-    if (side === 'runner') this.stackInfo = {}
+    if (side === 'runner') this.stackInfo = { changes: this.stackInfo.changes + 1 }
     // Opening draws and mulligans already have their own presentation.
     this.transcript.shuffle(side, this.resources.publicSource, batch)
   }
@@ -274,7 +279,8 @@ export class Match implements Game {
     this.disclose()
     this.transcript.reveal(side, pieces, this.resources.publicSource, options)
     if (!options?.hideOrigin && pieces.every(p => p.owner === 'runner' && p.zone === 'deck') &&
-        this.stackInfo.revealed !== pieces[0].id) this.stackInfo = { revealed: pieces[0].id }
+        this.stackInfo.revealed !== pieces[0].id)
+      this.stackInfo = { changes: this.stackInfo.changes + 1, revealed: pieces[0].id }
     for (const p of pieces) this.resources.publish(p, 'Expend')
     if (side === 'corp' && !this.flags.revealed) {
       this.flags.revealed = 1
@@ -707,7 +713,8 @@ export class Match implements Game {
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
       delete this.run.flags['retained:' + p.host.uid]
     const origin = p.zone
-    if (p.owner === 'runner' && (origin === 'deck' || zone === 'deck')) this.stackInfo = {}
+    if (p.owner === 'runner' && (origin === 'deck' || zone === 'deck'))
+      this.stackInfo = { changes: this.stackInfo.changes + 1 }
     // A heap install can reuse this UID, but restrictions imposed on the
     // previous installation must end the moment it leaves play.
     if (this.run && origin === 'installed' && p.owner === 'runner') delete this.run.flags['noBreak' + p.uid]
@@ -1213,6 +1220,61 @@ export class Match implements Game {
   private basics(side: Side) {
     return basics(this, side, this.delayed)
   }
+  private clickActions(side: Side, paid: Option[]) {
+    const clicksOnly = this[side].clicks
+      ? this.paid(side, 'action', false, false).filter(a => !paid.some(b => sameAbility(a, b)))
+      : []
+    return [...this.basics(side), ...clicksOnly].filter(
+      o => !this.distinctAction || !this.flags[actionKey(o)],
+    )
+  }
+  // Quote the menu after two ordinary passes. A rez, score or other
+  // paid play belongs in the current window and cannot be queued here.
+  private nextClicks(side: Side) {
+    const d = this.current
+    if (this.winner || this.run || this.distinctAction || this.responseRequest ||
+        side !== this.active || d.side !== side || d.window !== 'response' || d.priority !== 'first') return
+    return this.clickActions(side, this.paid(side, 'response', false, false))
+  }
+  private clickQuote(side: Side, o: Option) {
+    // The check includes the install quote, available hosts, targets and
+    // discard count. Ignore labels and wire order across a server restart.
+    const id = pricedChoice({ side, phase: 'action', options: [] }, o)
+    return createHash('sha256').update(JSON.stringify([
+      id, o.serverInstall, o.runTargets, o.iceHosts, o.rigHosts, o.discardCount, o.replaces, o.installCost,
+    ])).digest('base64url')
+  }
+  private clickKey(side: Side, o: Option) {
+    return 'next/' + this.wireGeneration + '.' + this.clickQuote(side, o)
+  }
+  private checkClickPlan(d: Decision, option: Option, plan: MovePlan) {
+    if (plan.discards) validateDiscards(d, option, this[d.side].hand, plan.discards)
+    if (plan.trashInstalled) planServerInstall(this, d, option, plan.trashInstalled)
+  }
+  validateNextClick(side: Side, key: string, plan: MovePlan) {
+    const options = this.nextClicks(side)
+    const matches = options?.filter(o => this.clickKey(side, o) === key)
+    if (!options || matches?.length !== 1) throw new InvalidPick('The action offer changed')
+    this.checkClickPlan({ side, phase: 'action', options }, matches[0], plan)
+    return this.clickQuote(side, matches[0])
+  }
+  afterClickPass(side: Side, quote: string, plan: MovePlan) {
+    const d = this.current
+    if (this.responsePlayed || this.winner || this.run || this.active !== side) return
+    if (d.side !== side && d.window === 'response' && d.priority === 'last') return 'waiting'
+    if (d.side !== side || d.phase !== 'action' || d.window || this.distinctAction) return
+    const matches = d.options.filter(o => this.clickQuote(side, o) === quote)
+    if (matches.length !== 1) return
+    try {
+      this.checkClickPlan(d, matches[0], plan)
+    } catch (error) {
+      // Restoring a stale selection must never reject the other seat's pass.
+      if (error instanceof InvalidDiscard || error instanceof InvalidInstall) return
+      throw error
+    }
+    const index = d.options.indexOf(matches[0])
+    return this.wireKey(this.order ? this.order.indexOf(index) : index)
+  }
   private paid(side: Side, phase: string, allowRez: boolean, allowScore: boolean) {
     return paidAbilities(this, side, phase, allowRez, allowScore)
   }
@@ -1240,6 +1302,10 @@ export class Match implements Game {
   private policy(side: Side, id: Stop) {
     return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
+  private canKeepTurnPass(d: Decision) {
+    return d.window === 'start-window' && this.policy(d.side, d.window) === 'smart' &&
+      !!priorityStop(this, d.side, 'smart', d.window, d.options.filter(o => o.kind !== 'continue'), false)
+  }
   private approachShortcut() {
     const d = this.current, side = d.side
     if (!this.run || this.holds[side] || (side === 'runner' && this.run.position > 1 &&
@@ -1254,25 +1320,33 @@ export class Match implements Game {
       throw new InvalidPick('Missing approach pass')
     this.next(pass)
   }
+  // The pass itself participates in the recovery digest. Earlier recordings
+  // omitted Runner install targets and covered every possible hidden purge.
+  private recordedResponseKey(side: Side, options: Option[]) {
+    const key = responseKey(this, side, options)
+    if (!this.route) return key
+    const previous = responseKey(this, side, options, true)
+    return this.route.remember('response/options', () => previous !== key) ? key : previous
+  }
   private rememberPass(side: Side, phase: string, options: Option[]) {
     if (phase === 'end-window' && side === 'runner' && this.active === side) {
       const prior = passAfterDiscard(this, options)
       if (prior && (this.route?.remember('carry/runner') ?? true)) this.responsePass = prior
       const pass = passAfterDiscard(this, options, true)
-      if (pass && pass.key !== prior?.key && (this.route?.remember('carry/install') ?? true))
+      const sameCost = () => !this.activeCards('runner').some(p => def(p).installCostResets?.(this, p))
+      if (pass && pass.key !== prior?.key && (this.route?.remember('carry/install', sameCost) ?? sameCost()))
         this.responsePass = pass
     } else if (phase === 'start-window' && side === 'runner' && this.active === 'corp') {
       const key = responseKey(this, side, options)
       if (key && (this.route?.remember('carry/start') ?? true))
         this.responsePass = { key, context: discardContext(this, true) }
+    } else if (phase === 'start-window' && side === 'corp' && this.active === 'runner') {
+      const pass = passAtRunnerStart(this, options)
+      // Even a trigger that leaves the board unchanged can interrupt this pass.
+      if (pass && (this.route?.remember('carry/corp') ?? true))
+        this.responsePass = { ...pass, generation: this.generation }
     } else if (phase === 'response' && side !== this.active) {
-      const key = responseKey(this, side, options)
-      // Saved heads include the pass itself. Older records did not include
-      // the emergency gain mode or the list of available install targets.
-      if (side === 'runner' && this.route) {
-        const previous = responseKey(this, side, options, true)
-        this.responsePass = this.route.remember('response/options', () => previous !== key) ? key : previous
-      } else this.responsePass = key
+      this.responsePass = this.recordedResponseKey(side, options)
     }
   }
   private splitActionWindow(side: Side, riskChanged: (options: Option[]) => boolean) {
@@ -1288,9 +1362,10 @@ export class Match implements Game {
     const inactive = options ? responseKey(this, opponent, options) : ''
     const narrowed = () => typeof this.responsePass === 'string' && samePurge(this, this.responsePass, inactive)
     if (side === 'runner' && (this.route?.remember('response/purge', narrowed) ?? narrowed()))
-      this.responsePass = options ? inactive : responseKey(this, opponent, paid())
+      this.responsePass = this.recordedResponseKey(opponent, options ?? paid())
     const reset = () => inactive !== this.responsePass || (!!inactive && !!options && (
-      (carry && (!!this.flags.score || !!this.flags.revealed || carry.context !== discardContext(this))) ||
+      (carry && ((carry.generation !== undefined && carry.generation !== this.generation) ||
+        changedBeforeAction(this, carry.context, options))) ||
       (side === 'corp' && riskChanged(options))
     ))
     if (this.route?.decide('reset/' + side, reset) ?? reset()) this.responsePass = ''
@@ -1335,6 +1410,7 @@ export class Match implements Game {
     // The Corp can ask to separate its own paid window. Merely passing
     // there doesn't undo the Runner's earlier pass. Playing something can.
     let runnerPassed = window === 'response' && this.active === 'corp' && !!this.responsePass
+    let untouched = true
     let side = this.active,
       passes = 0
     while (passes < 2 && !this.run?.ended) {
@@ -1371,6 +1447,13 @@ export class Match implements Game {
           (requested || (this.route?.remember('response/combine') ?? true)))
         return 'combine'
       const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', !!displaced)
+      // A kept pass is never a second pass after anyone plays. A one-off
+      // preparation or an explicit timing override also gets first refusal.
+      const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
+      const same = () => untouched && mode === 'smart' && !plan &&
+        saved === turnPassQuote(this, side, options, this.stackInfo.changes)
+      const kept = saved && (this.route?.decide('pass/turn', same) ?? same())
+      if (saved && !kept) delete this.turnPasses![side]![this.active]
       const afterOpponent = side === this.active && passes === 1
       const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
       const reason = () => this.holds[side] || request || ready ? { reason: 'held' as const }
@@ -1383,6 +1466,7 @@ export class Match implements Game {
         : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
       let stop: Decision['pause']
       const pause = () => {
+        if (kept) return false
         // On the combined menu both seats can act. If Respond arrives first,
         // Smart counts the active seat's first pass here. A hold still wins.
         // Replaying the recorded stop preserves any pending first decision.
@@ -1390,6 +1474,10 @@ export class Match implements Game {
         return !!(stop = reason())
       }
       const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
+      if (kept) {
+        this.disclose()
+        this.rememberPass(side, phase, options)
+      }
       const actor = this.current?.side
       if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&
           privateTiming(this, side, mode, window)) this.disclose()
@@ -1460,11 +1548,13 @@ export class Match implements Game {
           this.rememberPass(side, phase, options.slice(0, -1))
         else if (phase === 'response' && side !== this.active) this.responsePass = ''
         if (o.exec) {
+          if (window === 'response') this.responsePlayed = true
           // Preserve the chance to respond after the active player acts,
           // but never play the queued card against a changed board.
           if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
           runnerPassed = false
           if (offer) offer.declined = undefined
+          untouched = false
           const exec = this.selectedBreak ?? o.exec
           const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
           this.selectedBreak = undefined
@@ -1603,12 +1693,7 @@ export class Match implements Game {
       // Only combine windows while the other seat has preauthorized a pass.
       // Taking a paid option retains priority and rechecks the other seat.
       const paid = this.paid(side, 'response', combine, combine && side === 'corp')
-      const clicksOnly = pl.clicks
-        ? this.paid(side, 'action', false, false).filter(a => !paid.some(b => sameAbility(a, b)))
-        : []
-      const options = [...this.basics(side), ...clicksOnly].filter(
-        (o) => !this.distinctAction || !this.flags[actionKey(o)],
-      )
+      const options = this.clickActions(side, paid)
       if (combine && !this.distinctAction) options.push(...paid)
       if (!options.length && this.distinctAction) {
         pl.clicks--
@@ -1878,7 +1963,7 @@ export class Match implements Game {
       // Playback, UI receipts and the prior turn's ordering suggestions.
       spectators, publicFormat, stackInfo, transcript, resources, cascades, turnOrders, reason, agendaWin, failedDraw,
       // Per-input guards and the server's separate undo eligibility.
-      transitions, disclosure, reversible,
+      transitions, disclosure, reversible, responsePlayed,
       // Suspended code, transient input and the wire permutation. Rebuild
       // these from the semantic transcript and saved menu.
       program, route, selectedBreak, order, reissued, answers,
@@ -1915,7 +2000,12 @@ export class Match implements Game {
   }
   // The offered menu stays valid. These preferences first affect automatic
   // decisions reached after the outstanding choice, including on replay.
-  applyTiming({ side, settings, preparation }: PendingTiming): PendingTiming {
+  applyTiming(change: PendingTiming): PendingTiming {
+    const { side, settings, preparation, forget } = change
+    // Both seats can privately revoke a pass while one menu is open.
+    // Only an actual start-window pass may authorize a new one.
+    if (forget) for (const seat of sides)
+      for (const owner of forget[seat] ?? []) delete this.turnPasses?.[seat]?.[owner]
     if (this.prepared?.side === side && (settings.holding !== undefined || settings.manualWindows !== undefined || settings.stops))
       this.prepared = undefined
     if (settings.holding !== undefined) this.holds[side] = settings.holding
@@ -1926,9 +2016,9 @@ export class Match implements Game {
     if (prepared !== undefined || preparation !== undefined) {
       this.prepared = preparation !== undefined ? preparation ?? undefined :
         prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared!)
-      return { side, settings: rest, preparation: this.prepared ?? null }
+      return { ...change, settings: rest, preparation: this.prepared ?? null }
     }
-    return { side, settings: rest }
+    return { ...change, settings: rest }
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
@@ -1941,6 +2031,8 @@ export class Match implements Game {
       const menu = keys && this.menu()
       const picks = keys?.map(k => menu![this.wireIndex(side, k)])
       this.apply(side, key, plan)
+      if (input.choice !== undefined && plan.keepTurnPass)
+        return { choice: input.choice, keepTurnPass: true, route: this.route.points }
       if (input.choice !== undefined && plan.passOnApproach)
         return { choice: input.choice, passOnApproach: true, route: this.route.points }
       if (input.choice !== undefined && picks)
@@ -1989,13 +2081,16 @@ export class Match implements Game {
         orderKeys: 'order' in input ? keys(input.order) : undefined,
         trashInstalled: input.trashInstalled ?? input.trashIce,
         breakPlan: input.breakPlan, discards: input.discards, passOnApproach: input.passOnApproach,
+        keepTurnPass: input.keepTurnPass,
       })
       this.route.finish()
     } finally {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}) {
+  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+    if (keepTurnPass !== undefined && (keepTurnPass !== true || control(key) || passOnApproach || orderKeys ||
+        pickKeys || discards || breakPlan || trashInstalled)) throw new InvalidPick('Invalid turn pass')
     if (passOnApproach !== undefined && (passOnApproach !== true || control(key) || orderKeys || pickKeys ||
         discards || breakPlan || trashInstalled)) throw new InvalidPick('Invalid approach and pass')
     if (orderKeys !== undefined && (orderKeys[0] !== key || control(key) || !this.current.turnOrder ||
@@ -2012,6 +2107,7 @@ export class Match implements Game {
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
+    this.responsePlayed = false
     const barrier = this.disclosure
     if (responseControl(key)) {
       const options = this.responseOptions(side)
@@ -2053,6 +2149,16 @@ export class Match implements Game {
       const wire = this.wireIndex(side, key)
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
+      if (keepTurnPass) {
+        if (option.kind !== 'continue' || d.window !== 'start-window' || (!this.route?.restoring && !this.canKeepTurnPass(d)))
+          throw new InvalidPick('This turn pass cannot be kept')
+        const current = this.route?.restoring ? undefined : turnPassQuote(this, side, d.options, this.stackInfo.changes)
+        const quote = this.route ? this.route.carry('keep/turn', current) : current
+        if (!quote) throw new InvalidPick('Missing saved turn pass')
+        const saved = (this.turnPasses ??= {})[side] ??= {}
+        saved[this.active] = quote
+        this.answers.update(JSON.stringify(['keep/turn', quote]))
+      }
       const shortcut = passOnApproach && !this.route?.restoring ? this.approachShortcut() : undefined
       if (passOnApproach && !this.route?.restoring && shortcut?.option !== option)
         throw new InvalidPick('This approach cannot be passed automatically')
@@ -2104,7 +2210,7 @@ export class Match implements Game {
         if (this.route?.decide('pass/approach', matches) ?? matches()) this.passApproach(side)
         else if (side === 'runner' && this.current.side === 'corp' && this.current.window === 'inward') {
           const quote = !inwardPlay && shortcut?.window === 'approach-ice' ? shortcut.expected : undefined
-          this.pendingApproach = this.route ? this.route.carryApproach(quote) : quote
+          this.pendingApproach = this.route ? this.route.carry('carry/approach', quote) : quote
         }
       } else if (pending && side === 'corp' && d.window === 'inward' && option.kind === 'continue') {
         // A hold can be consumed by next(). Check the Runner's preferences
@@ -2163,9 +2269,16 @@ export class Match implements Game {
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project()
     const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
+    const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
       decisionView(this, d, side, face, this.reveal, this.wireGeneration, this.order)
+    const turnPasses = viewer === side && !this.winner && this.turnPasses?.[side]
+      ? sides.filter(owner => this.turnPasses?.[side]?.[owner]) : undefined
+    if (viewer === side && side === d.side && this.canKeepTurnPass(d)) {
+      const pass = decision.actions.find(a => a.kind === 'continue')
+      if (pass) pass.keepTurnPass = true
+    }
     if (viewer === side && side === d.side && r) {
       const shortcut = this.approachShortcut()
       if (shortcut) {
@@ -2175,7 +2288,9 @@ export class Match implements Game {
     }
     return {
       side,
+      ...(turnPasses?.length && { turnPasses }),
       ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
+      ...(next?.length && { nextActions: next.map(o => publicAction(this, o, this.clickKey(side, o))) }),
       ...(plan && { prepare: plan.prepare }),
       ...(plan?.prepared && { prepared: plan.prepared }),
       ...(d.window === 'response' && this.responseRequest && { responding: this.responseRequest.side }),

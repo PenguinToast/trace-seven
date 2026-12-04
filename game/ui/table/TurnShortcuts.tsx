@@ -1,0 +1,67 @@
+import { cards } from '../../catalog.ts'
+import { Glyph } from '../icons.tsx'
+import { richText } from '../shared.tsx'
+import { capitalize } from './presentation.ts'
+import { Readout } from './Readout.tsx'
+import type { BoardControls } from './useTableControls.ts'
+import type { TableShortcuts } from './useTableShortcuts.ts'
+import './turnShortcuts.css'
+
+type Props = { board: BoardControls; keyboard: TableShortcuts }
+
+export function TurnShortcuts({ board, keyboard }: Props) {
+  const { chosen, disabled, v, actions, planning, togglePlan, pressed } = board
+  if (chosen || planning) return null
+  if (togglePlan) return (
+    <Readout className="planNext" label="Plan next action" aria-haspopup={false} preferAbove
+      {...keyboard.button('prepare')} disabled={disabled} open={togglePlan}
+      help="Choose a click action privately and pass priority. If your opponent passes too, you take that action. If they act, you choose again.">
+      <Glyph name="lock" /> Plan next action
+    </Readout>
+  )
+  const pass = actions.find(a => a.kind === 'continue' && a.keepTurnPass)
+  if (!pass || v.window !== 'start-window') return null
+  return (
+    <Readout className="keepTurnPass" label="Keep my pass" aria-haspopup={false} preferAbove
+      {...keyboard.button('approachPass')} disabled={disabled} open={() => pressed(pass.key, false, { keepTurnPass: true })}
+      help={'Pass now and at future ' + capitalize(v.active) + ' turn starts while the opportunity stays the same. Cancel at the table anytime.'}>
+      Keep my pass
+    </Readout>
+  )
+}
+
+export function PlanningHeader({ board, keyboard }: Props) {
+  return <div className="planningHeader">
+    <Glyph name="lock" />
+    <div role="status"><strong>Pass &amp; play</strong>Choose an action to pass now. It plays only if they pass.</div>
+    <button className="bare" aria-label="Cancel planning" {...keyboard.button('prepare')} disabled={board.disabled}
+      onClick={board.togglePlan}>Cancel</button>
+  </div>
+}
+
+export function PendingAction({ board, keyboard }: Props) {
+  const a = board.nextAction!
+  const name = a.id && cards[a.id]?.title
+  const label = name && !a.label.includes(name) ? name + ' · ' + a.label : a.label
+  return <div className="preparedChoice" role="status">
+    <Glyph name="lock" />
+    <div><small>If they pass</small><strong>{richText(label)}</strong></div>
+    <button data-action="next/cancel" {...keyboard.button('cancelPrepare')} disabled={board.disabled}
+      aria-label="Cancel next action" title="Cancel next action" onClick={() => board.pressed('next/cancel')}>
+      <Glyph name="close" />
+    </button>
+  </div>
+}
+
+export function KeptPasses({ board }: Pick<Props, 'board'>) {
+  return <div className="keptPasses" role="group" aria-label="Remembered turn-start passes">
+    <Glyph name="lock" /> Pass at start
+    {board.turnPasses!.map(side => {
+      const label = 'Stop passing at the start of ' + capitalize(side) + ' turns'
+      return <button key={side} disabled={board.disabled} aria-label={label} title={label}
+        data-action={'forget-turn/' + side} onClick={() => board.pressed('forget-turn/' + side)}>
+        {capitalize(side)} <Glyph name="close" />
+      </button>
+    })}
+  </div>
+}

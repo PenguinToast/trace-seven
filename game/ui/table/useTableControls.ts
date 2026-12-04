@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode }
 import { choiceLinks } from './choiceLinks.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
-import { board, canKeepAll, cardChoices, discardPrompt, isCardPick } from './board.ts'
+import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
@@ -36,12 +36,19 @@ export type TableProps = {
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
 export function useTableControls({ snap, waiting, command, review, result }: TableProps) {
-  const { view: v, brief: b } = snap
-  const side = v.side
+  const { view, brief: b } = snap
+  const side = view.side
+  const decisionId = b.id + ':' + b.branch + ':' + b.revision
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
   const scripted = command && b.lesson && !snap.independent
+  const live = !!command && !review && !snap.spectator && !instruction && !scripted && !view.winner
+  const quoted = useMemo(() => live && !snap.rewind ? nextActionView(view) : undefined, [live, snap.rewind, view])
+  const [planningAt, planAt] = useState<string>()
+  const planning = !!quoted && planningAt === decisionId
+  if (planningAt && !planning) planAt(undefined)
+  const v = planning ? quoted : view
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
   const [chosen, setChosen] = useState<Face>(),
@@ -75,7 +82,6 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const links = useMemo(() => choiceLinks(v), [v])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
-  const decisionId = b.id + ':' + b.branch + ':' + b.revision
   const busy = pending === decisionId
   // Effects with a fixed server have no destination button. Let the Corp
   // request a review on their next card pick, only for this decision.
@@ -139,7 +145,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
     setReplace(undefined)
     if (a && keyboardMove.current) focusAfter.current = b.revision
-    motion.rememberPlay(a, plan.trashInstalled, drop)
+    if (!planning) motion.rememberPlay(a, plan.trashInstalled, drop)
     setPending(decisionId)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.
@@ -325,10 +331,12 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
   }, [zone?.faces, chosen])
 
-  const preparedCard = v.prepared && (v.prepare?.actions.find(a => a.key === v.prepared)?.card ?? v.prepare?.ice)
+  const nextAction = live ? view.nextAction : undefined
+  const preparedCard = nextAction?.card ?? (v.prepared && (v.prepare?.actions.find(a => a.key === v.prepared)?.card ?? v.prepare?.ice))
   return {
     board: {
-      preparedCard,
+      preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
+      togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
       v, actions, responses, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, runKey, siteRow,

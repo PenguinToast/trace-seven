@@ -90,7 +90,7 @@ const action = shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
   })),
-} satisfies Fields<Action>)
+} satisfies Fields<Omit<Action, 'keepTurnPass'>>)
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text }
 const damage = { type: damageType, amount: count, source: opt(card) }
@@ -229,7 +229,7 @@ const view = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'prepare' | 'prepared'>>)
+} satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction'>>)
 
 const envelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { Match } from '../../engine.ts'
+import { Match } from '../../engine.ts'
+import { decks } from '../../catalog.ts'
 import { add, fixture, identity, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function afterClicks() {
@@ -41,6 +42,77 @@ test('A declined install survives a quiet mandatory draw with or without a disca
         }
       }
     }
+  }
+})
+
+test('Routine Corp income keeps an installer pass unless it changes the threat or the board', () => {
+  function setup(kind: 'income' | 'damage' | 'last' | 'mixed', tool = 'prognostic_q_loop') {
+    const g = afterClicks()
+    const nico = live(g, 'nico_campaign')
+    install(g, tool)
+    g.corp.credits = 8
+    if (kind === 'last') nico.counters.credit = 3
+    if (kind === 'mixed') install(g, 'stoneship_chart_room')
+    if (kind === 'damage') {
+      g.corp.credits = 2
+      g.runner.tags = 1
+      while (g.runner.hand.length > 3) g.move(g.runner.hand[0], 'deck')
+    }
+    step(g, 'end-turn')
+    return g
+  }
+  for (const tool of ['prognostic_q_loop', 'self_modifying_code']) {
+    const g = setup('income', tool), copy = setup('income', tool)
+    assert.equal(g.project('runner').phase, 'start-window')
+    copy.resume('runner', pass(g))
+    assert.equal(copy.recoveryDigest(), g.recoveryDigest())
+    assert.equal(g.corp.credits, 11)
+    assert.equal(g.project('corp').phase, 'action')
+    assert.ok(g.project('runner').responses?.some(a => a.id === tool))
+  }
+  for (const kind of ['damage', 'last', 'mixed'] as const) {
+    const changed = setup(kind)
+    pass(changed)
+    assert.equal(changed.project('runner').phase, 'response', kind)
+    assert.ok(changed.project('runner').actions.some(a => a.id === 'prognostic_q_loop'), kind)
+  }
+})
+
+test('Idiosyncresis taking credits renews a still affordable SMC after the Corp payout', () => {
+  const g = afterClicks()
+  const smc = install(g, 'self_modifying_code')
+  live(g, 'idiosyncresis').counters.advancement = 1
+  step(g, 'end-turn')
+  assert.equal(g.project('runner').phase, 'start-window')
+  pass(g)
+  const balance = g.runner.credits
+  g.apply('corp', g.project('corp').actions.find(a => a.label === 'Yes')!.key)
+  assert.equal(g.runner.credits, balance - 2)
+  assert.equal(g.project('runner').phase, 'response')
+  assert.ok(g.project('runner').actions.some(a => a.card === smc.uid))
+})
+
+test('A fresh or expired install discount and a changed Simulchip cost reopen the start window', () => {
+  for (const tool of ['self_modifying_code', 'prognostic_q_loop', 'paules_cafe', 'simulchip']) {
+    const g = afterClicks()
+    install(g, 'stoneship_chart_room')
+    const p = install(g, tool)
+    if (tool === 'self_modifying_code') install(g, 'dzmz_optimizer')
+    if (tool === 'prognostic_q_loop') identity(g, 'az_mccaffrey_mechanical_prodigy').marks.used = g.serial
+    if (tool === 'paules_cafe') {
+      g.host(p, add(g, 'rezeki'))
+      install(g, 'beatriz_friere_gonzalez')
+    }
+    if (tool === 'simulchip') {
+      install(g, 'rezeki')
+      add(g, 'rezeki', 'discard')
+      g.flags.trashedProgram = 1
+    }
+    step(g, 'end-turn')
+    assert.ok(g.project('runner').actions.some(a => a.card === p.uid), tool)
+    pass(g)
+    assert.equal(g.project('runner').phase, 'start-window', tool)
+    assert.ok(g.project('runner').actions.some(a => a.card === p.uid), tool)
   }
 })
 
@@ -144,6 +216,7 @@ test('An automatic split covers a facedown agenda before and after a real draw',
 test('Losing False Lead as a useful play does not repeat the passed Fermenter defense', () => {
   for (const visible of [false, true]) {
     const g = fixture()
+    identity(g, 'weyland_consortium_built_to_last')
     g.active = 'runner'
     const fermenter = install(g, 'fermenter')
     fermenter.counters.virus = 2
@@ -163,6 +236,100 @@ test('Losing False Lead as a useful play does not repeat the passed Fermenter de
     }
     assert.deepEqual(stops, [4, 2])
   }
+})
+
+test('A two-click Runner turn only repeats False Lead after a change or a manual stop', () => {
+  function setup(kind: 'quiet' | 'income' | 'manual') {
+    const g = fixture()
+    g.active = 'runner'
+    scored(g, 'false_lead')
+    g.flags.nextClicks = -2 // Active Policing at threat.
+    if (kind === 'income') install(g, 'rezeki')
+    if (kind === 'manual') g.apply('corp', 'stop/response/always')
+    step(g, 'keep')
+    step(g, 'keep')
+    assert.equal(g.project('corp').phase, 'start-window')
+    assert.equal(g.runner.clicks, 2)
+    return g
+  }
+  const g = setup('quiet'), copy = setup('quiet')
+  const declined = pass(g)
+  copy.resume('corp', declined)
+  assert.equal(copy.recoveryDigest(), g.recoveryDigest())
+  assert.equal(g.project('runner').phase, 'action')
+  const lead = g.project('corp').responses!.find(a => a.id === 'false_lead')!
+  g.apply('corp', lead.key)
+  assert.equal(g.runner.clicks, 0)
+  for (const kind of ['income', 'manual'] as const) {
+    const changed = setup(kind)
+    pass(changed)
+    assert.equal(changed.project('corp').phase, 'response', kind)
+  }
+  // A save made before the start pass was remembered still owes this decision.
+  const old = setup('quiet')
+  old.resume('corp', { ...declined, route: [
+    ['reset/runner', true], ['split/runner', true], ['runner/response', false], ['corp/response', true],
+  ] })
+  assert.equal(old.project('corp').phase, 'response')
+  step(old, 'ability')
+  assert.equal(old.runner.clicks, 0)
+})
+
+function virusDefense(format: string, credits: number, root = 'offworld_office') {
+  const g = new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, true, format)
+  g.active = 'runner'
+  identity(g, 'weyland_consortium_built_to_last')
+  install(g, root, 'new')
+  g.corp.credits = credits
+  return g
+}
+
+test('A purge bluff needs a public route to rez before a turn-start virus or a Fermenter payout', () => {
+  for (const virus of ['fermenter', 'tranquilizer']) {
+    for (const [format, credits, stop] of [['system_gateway', 5, false], ['open', 2, false], ['open', 3, true]] as const) {
+      const g = virusDefense(format, credits)
+      if (virus === 'tranquilizer') live(g, 'palisade', 'rd')
+      install(g, virus).counters.virus = virus === 'fermenter' ? 1 : 2
+      step(g, 'keep')
+      step(g, 'keep')
+      assert.equal(g.project('runner').phase, !stop ? 'action' : virus === 'fermenter' ? 'response' : 'start-window')
+    }
+  }
+  for (const hidden of [false, true]) {
+    const g = virusDefense('open', 0, 'mavirus')
+    const cash = hidden ? install(g, 'charlotte_cacador', 'new') : live(g, 'charlotte_cacador')
+    cash.counters.advancement = 1
+    const virus = install(g, 'fermenter')
+    virus.counters.virus = 1
+    step(g, 'keep')
+    step(g, 'keep')
+    assert.equal(g.project('corp').phase, 'response')
+    if (hidden) step(g, 'rez', cash)
+    step(g, 'ability', cash)
+    step(g, 'rez')
+    step(g, 'ability')
+    assert.equal(virus.counters.virus, 0)
+  }
+})
+
+test('Recorded purge bluffs retain their original pass even when the format rules one out', () => {
+  function setup(format: string, manual = false) {
+    const g = virusDefense(format, 3)
+    install(g, 'fermenter').counters.virus = 1
+    if (manual) g.apply('corp', 'stop/response/always')
+    step(g, 'keep')
+    return g
+  }
+  // The previous policy covered an unknown slot in every format.
+  const old = setup('open'), replay = setup('system_gateway')
+  replay.resume('runner', old.record('runner', old.project('runner').actions.find(a => a.kind === 'keep')!.key))
+  replay.resume('corp', pass(old))
+  assert.equal(replay.recoveryDigest(), old.recoveryDigest())
+  const manual = setup('system_gateway', true), copy = setup('system_gateway', true)
+  for (const g of [manual, copy]) step(g, 'keep')
+  assert.equal(manual.project('corp').phase, 'response')
+  copy.resume('corp', pass(manual))
+  assert.equal(copy.recoveryDigest(), manual.recoveryDigest())
 })
 
 test('Measured Response emergency cash uses actual funding, remaining copies and public danger', () => {

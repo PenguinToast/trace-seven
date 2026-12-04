@@ -46,6 +46,7 @@ const subChoices = (source: Piece, list: Subroutine[]) =>
 
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
+    rezBluff: { purge: true },
     smartRez: purgeWindow,
     revealFromRD: true,
     smartStop: purgeWindow,

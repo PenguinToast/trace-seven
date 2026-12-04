@@ -2,10 +2,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
-import type { Side, Face, Frame, MissionSetup, View } from '../types.ts'
+import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
 import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
-import type { Brief, CardBack, RoomInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { BoardPlan, Brief, CardBack, RoomInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
@@ -65,6 +65,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   allowSpectatorChat?: boolean
   messages?: ChatMessage[]
   pendingTiming?: import('../engine/replay.ts').PendingTiming
+  nextAction?: { side: Side; action: Action; quote: string; plan: BoardPlan }
   rewind?: Rewind & { count?: number }
   // Earliest eligible parent on the active branch. Never project the
   // opponent's private history or the reason their window ended.
@@ -154,32 +155,48 @@ export function privateBoard(v: View, s: Side): View {
     ...v, corp,
     focus: v.focus && { ...v.focus, uid: aliases.get(v.focus.uid) ?? v.focus.uid },
     actions: v.actions.map(mask),
+    ...(v.nextActions && { nextActions: v.nextActions.map(mask) }),
     responses: v.responses?.map(mask),
     ...(v.prepare && { prepare: { ...v.prepare, actions: v.prepare.actions.map(mask) } }),
   }
 }
 // A plan belongs to a live seat. Even a shared recording or a full-info
 // viewer must not learn which responses were considered or queued.
-export function withoutPreparation(view: View): View {
+function withoutResponsePlan(view: View): View {
   if (!view.prepare && view.prepared === undefined) return view
   const { prepare, prepared, ...rest } = view
   return rest
+}
+
+export function withoutPreparation(view: View): View {
+  const plain = withoutResponsePlan(view)
+  if (!plain.nextActions && !plain.nextAction && !plain.turnPasses && !plain.actions.some(a => a.keepTurnPass)) return plain
+  const { nextActions, nextAction, turnPasses, ...rest } = plain
+  return { ...rest, actions: rest.actions.map(({ keepTurnPass, ...action }) => action) }
 }
 
 // Use the same controls for a same-revision refresh and for validation.
 // Neither a private change nor the cancellation marker mutates the frame.
 export function liveTiming(m: Match, board: View): View {
   const settings = m.pendingTiming?.side === board.side ? m.pendingTiming.settings : undefined
-  const view = settings ? { ...board, ...settings } : board
-  if (!m.room || m.rewind || m.winner) {
+  const forget = m.pendingTiming?.forget?.[board.side]
+  const view = settings || forget ? { ...board, ...settings } : board
+  if (forget) view.turnPasses = board.turnPasses?.filter(owner => !forget.includes(owner))
+  if (m.rewind || m.winner || m.puzzle || guidedLesson(m)) {
     const { responses, ...rest } = view
     return withoutPreparation(rest)
   }
-  if (!canPrepare(view)) return withoutPreparation(view)
+  const queued = m.nextAction?.side === board.side ? m.nextAction.action : undefined
+  if (!m.room) {
+    const { responses, ...rest } = view
+    return withoutResponsePlan(queued ? { ...rest, nextAction: queued } : rest)
+  }
+  if (queued) return { ...withoutResponsePlan(view), nextAction: queued }
+  if (!canPrepare(view)) return withoutResponsePlan(view)
   // During another player's payment or targeting prompt the owner can
   // cancel a request already in flight, but cannot start a new one.
   if (view.prepare?.when === 'resolve' && (!view.prepared || view.prepared !== board.prepared))
-    return withoutPreparation(view)
+    return withoutResponsePlan(view)
   if (view.prepared !== undefined && !view.prepare?.actions.some(a => a.key === view.prepared)) {
     const { prepared, ...rest } = view
     return rest

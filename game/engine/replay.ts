@@ -5,18 +5,20 @@ import type { MovePlan, Side, View } from '../types.ts'
 export type PendingTiming = {
   side: Side
   settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops' | 'prepared'>
+  forget?: Partial<Record<Side, Side[]>>
   preparation?: import('./preparedResponse.ts').Prepared | null
 }
 
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
-type Point = [site: string, taken: boolean] | [site: 'order' | 'carry/approach', identity: string]
+type QuoteSite = 'carry/approach' | 'keep/turn'
+type Point = [site: string, taken: boolean] | [site: 'order' | QuoteSite, identity: string]
 // These tags are persisted in schema 4 inputs. Each applies to one move
 // and participates in the answer hash even after its effect has finished.
 export type HistoricalRule = 'sequential-recycle' | 'archives-order' | 'funded-curupira'
 export type ReplayInput = (
   | (Omit<MovePlan, 'pickKeys' | 'orderKeys'> & { choice: string; picks?: string[]; order?: string[]; trashIce?: string[] }) // trashIce is read-only legacy input
-  | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never; passOnApproach?: never }
+  | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never; passOnApproach?: never; keepTurnPass?: never }
 ) & { route: Point[]; timing?: PendingTiming; legacyRule?: HistoricalRule }
 
 /** While restoring, advance only through the recorded decisions. A different
@@ -53,14 +55,14 @@ export class TimingRoute {
 
   // Keep the original quote across a restart. Recomputing it with today's
   // menu could silently decline a new play. Unmarked interruptions expire.
-  carryApproach(quote?: string) {
+  carry(site: QuoteSite, quote?: string) {
     if (!this.restoring) {
-      if (quote) this.points.push(['carry/approach', quote])
+      if (quote) this.points.push([site, quote])
       return quote
     }
     const point = this.points[this.cursor]
-    if (point?.[0] !== 'carry/approach') return
-    if (typeof point[1] !== 'string' || !point[1]) throw Error('Invalid saved approach')
+    if (point?.[0] !== site) return
+    if (typeof point[1] !== 'string' || !point[1]) throw Error('Invalid saved pass')
     this.cursor++
     return point[1]
   }

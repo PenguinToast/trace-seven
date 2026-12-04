@@ -100,6 +100,7 @@ export type MovePlan = {
   breakPlan?: BreakPlan
   discards?: string[]
   passOnApproach?: true
+  keepTurnPass?: true
 }
 
 export type BreakQuote = {
@@ -137,6 +138,7 @@ export type Action = {
   breakQuote?: BreakQuote
   // Also offer to pass the immediately following paid window on this approach.
   passOnApproach?: boolean
+  keepTurnPass?: boolean
   subIndex?: number
   subEffect?: SubEffect
   // Remaining selections, on a discard choice or a safe end-turn shortcut.
@@ -486,6 +488,10 @@ export type View = {
   // Only the waiting seat sees these. An empty list still permits a bluff.
   responses?: Action[]
   responding?: Side
+  // Live seat controls. A planned click is private until it is actually played.
+  nextActions?: Action[]
+  nextAction?: Action
+  turnPasses?: Side[]
   // Private, one-shot choices while the other seat decides. The selected
   // key is live only and never appears in a shared replay.
   prepare?: {

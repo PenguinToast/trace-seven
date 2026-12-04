@@ -1,7 +1,6 @@
 import { ended } from '../heist/model.ts'
 import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
-import { boardEvents } from '../logEvents.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -70,20 +69,26 @@ function parseMove(side: Side, p: Fields) {
   const key = wireKey.slice(prefix.length)
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
+  const canTarget = /^\d+\.\d+$/.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
+  if (prefix === movePrefix.keepTurn || p.keepTurnPass !== undefined) {
+    check(prefix === movePrefix.keepTurn && p.keepTurnPass === true && /^\d+\.\d+$/.test(key) &&
+      trashInstalled === undefined, 'Invalid turn pass')
+    plan.keepTurnPass = true
+  }
   if (prefix === movePrefix.approach || p.passOnApproach !== undefined) {
     check(prefix === movePrefix.approach && p.passOnApproach === true && /^\d+\.\d+$/.test(key) &&
       trashInstalled === undefined, 'Invalid approach and pass')
     plan.passOnApproach = true
   }
   if (prefix === movePrefix.run || p.runServer !== undefined) {
-    check(prefix === movePrefix.run && side === 'runner' && /^\d+\.\d+$/.test(key) && identifier(p.runServer),
+    check(prefix === movePrefix.run && side === 'runner' && canTarget && identifier(p.runServer),
       'Invalid run target')
     plan.runServer = p.runServer
   }
   if (prefix === movePrefix.host || p.iceHost !== undefined || p.rigHost !== undefined) {
     const field = p.iceHost !== undefined ? 'iceHost' : 'rigHost'
     const host = p[field]
-    check(prefix === movePrefix.host && side === 'runner' && /^\d+\.\d+$/.test(key) && identifier(host) &&
+    check(prefix === movePrefix.host && side === 'runner' && canTarget && identifier(host) &&
       (p.iceHost === undefined || p.rigHost === undefined), 'Invalid install host')
     plan[field] = host
   }
@@ -97,7 +102,7 @@ function parseMove(side: Side, p: Fields) {
   }
   if (discard || discards !== undefined) {
     check(
-      discard && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&
+      discard && canTarget && trashInstalled === undefined &&
         Array.isArray(discards) && discards.every(identifier),
       'Invalid discard selection',
     )
@@ -140,31 +145,6 @@ function vote(votes: Side[], side: Side, accept: unknown) {
   votes.push(side)
 }
 
-// A drop expresses at most two ordinary decisions. Stop at the first
-// payment, reaction or lesson prompt. Never retain an intent to answer
-// some later question, even if the same card initiates another run.
-async function playAtTarget(store: MatchStore, quota: Limits, m: Match, key: string, plan: BoardPlan) {
-  const before = (await store.displayHead(m)).frame.runner
-  const play = before.actions.find(a => a.key === key)
-  check(play?.card, 'Choose a card to play.')
-  const { runServer, iceHost, rigHost } = plan
-  if (runServer) check(play.runTargets?.includes(runServer), 'That card cannot run this server.')
-  else if (rigHost) check(play.rigHosts?.some(h => h.uid === rigHost), 'That card cannot be hosted here.')
-  else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
-  const guided = guidedLesson(m)
-  await store.move(m, 'runner', key)
-  const next = (await store.head(m)).frame.runner
-  if (guided || next.run || next.focus?.uid !== play.card) return
-  if (runServer && (next.runSource?.uid !== play.card ||
-      boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
-  const choices = next.actions.filter(a => runServer
-    ? a.pickPurpose === 'run' && a.mode === runServer
-    : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
-  if (choices.length !== 1) return
-  quota.revision(m.revision)
-  await store.move(m, 'runner', choices[0].key)
-}
-
 async function decide(
   { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
 ) {
@@ -186,13 +166,12 @@ async function decide(
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
-      if (plan.passOnApproach) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
+      if (plan.passOnApproach || plan.keepTurnPass) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
       if (key === 'free-play' && m.lesson && !m.room) {
         check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true
         await store.save(m)
-      } else if (plan.runServer || plan.iceHost || plan.rigHost) await playAtTarget(store, quota, m, key, plan)
-      else await store.move(m, side, key, plan)
+      } else await store.move(m, side, key, plan)
       break
     }
     case 'rewind':
@@ -204,7 +183,7 @@ async function decide(
       check(typeof p.agree === 'boolean')
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
-  if (op === 'move' && m.revision === p.revision && m.pendingTiming?.side === side)
+  if (op === 'move' && m.revision === p.revision && p.key !== 'free-play')
     return { match: m, value: m.revision, privateTo: m.seats[side].owner }
   const listingChanged = !!m.room && finished !== !!m.winner
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }

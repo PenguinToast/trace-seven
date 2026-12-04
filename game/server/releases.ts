@@ -5,11 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'match-log-costs-and-choices'
+const notesId = 'pass-and-play'
 const notes: ReleaseNotes = {
-  title: 'Follow the cost of a run',
+  title: 'Pass and plan your next click',
   changes: [
     'See who paid a toll, broke or bypassed ice, or stopped a run in the match log. Split payments show where the credits came from.',
+    'Choose Plan next action to pass and pick your next click in one go. If your opponent acts, you get to choose again.',
+    'Use Keep my pass before a turn begins to skip the same decision next time. A new opportunity brings the stop back.',
+    'Smart asks less often about repeat installs, False Lead and virus purges.',
     'Search the Field guide for a term, a topic or an example card. Clear the search to return to your place.',
     'Use the arrows in the deck workshop to browse a deck or search results. Add and remove copies while you read.',
     'Compare both Skirmish decks on a small screen. Open Deck details for abilities, strategy and the full list.',
