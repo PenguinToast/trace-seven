@@ -8,7 +8,7 @@ import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
-import { legacyMatches } from '../../server/legacyRecording.ts'
+import { migrateSaves, upgradeBranch } from '../../server/migrateSaves.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
@@ -23,19 +23,6 @@ async function starterTable(corp: Peer, runner: Peer) {
   const { match } = await corp.send('inspect', { room })
   return match
 }
-
-test('older boards may omit hand limit sources but must match the limit', () => {
-  const corp = { ...decks['starter-corp'], identity: 'haas_bioroid_precision_design' }
-  const g = new Game('hand-limit', corp, decks['starter-runner'])
-  for (const positional of [true, false]) {
-    const saved = g.frame()
-    assert.equal(saved.runner.corp.handSizeSources?.[0].id, corp.identity)
-    for (const seat of [saved.runner, saved.corp, saved.omni]) if (seat) delete seat.corp.handSizeSources
-    assert.ok(legacyMatches(g.frame(), saved, positional))
-    saved.runner.corp.handSize--
-    assert.ok(!legacyMatches(g.frame(), saved, positional))
-  }
-})
 
 test('saved identity actions resume with a fresh shortcut in both positional and semantic menus', async () => {
   const seat = (s: 'corp' | 'runner') => ({ owner: s, name: s, ready: true, deck: { ...decks['starter-' + s] } })
@@ -62,8 +49,8 @@ test('saved identity actions resume with a fresh shortcut in both positional and
       const input = g.record(side, key)
       record(side, positional ? key : JSON.stringify({ key, input }))
     }
-    const load = async () => new Map(steps.map(step => [step.rev, step]))
-    const resumed = await restoreGame(m, steps, load)
+    const path = await upgradeBranch(m, steps)
+    const resumed = await restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
     const view = resumed.project('corp')
     assert.equal(view.corp.identityAbility?.clickCost, 1)
     const reveal = view.actions.find(a => a.kind === 'ability' && a.card === view.corp.identity.uid)
@@ -312,10 +299,10 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
     const to = m.head
     // The pending decision predates install plans and install timing hints.
     const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, to])
-    const { frame, menu } = decode(rows[0])
+    const { frame, menu, digest } = decode(rows[0])
     for (const v of [frame.corp, frame.omni!]) for (const a of v.actions) delete a.serverInstall
     delete frame.corp.servers.find(s => s.id === 'hq')!.ice[0].installedThisTurn
-    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, to, encode(frame, menu!)])
+    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, to, encode(frame, menu!, digest, 'earlier-engine')])
     m.version = 'earlier-engine'
     await store.save(m)
     m = await store.get('matches', m.id)
@@ -367,13 +354,15 @@ test('a lesson saved during access still teaches the next move after the origina
         delete a.creditCost
       }
     }
-    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, m.head, encode(saved.frame, saved.menu!)])
+    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, m.head, encode(saved.frame, saved.menu!, saved.digest, 'earlier-engine')])
     m.version = 'earlier-engine'
     await store.save(m)
     m = await store.get('matches', m.id)
     const resumed = snapshot(m, 'runner', await store.displayHead(m))
-    assert.equal(resumed.instruction?.key, trash.key)
-    await store.move(m, 'runner', trash.key)
+    const refreshed = resumed.view.actions.find(a => a.access === 'trash')!
+    assert.notEqual(refreshed.key, trash.key)
+    assert.equal(resumed.instruction?.key, refreshed.key)
+    await store.move(m, 'runner', refreshed.key)
     const next = snapshot(m, 'runner', await store.head(m))
     assert.ok(next.view.corp.discard.some(f => f.id === 'nico_campaign'))
     assert.equal(next.instruction?.number, resumed.instruction!.number + 1)
@@ -403,9 +392,9 @@ test('a saved encounter supports selective breaks, private replay and a differen
   const encounter = await watch(runner)
   const to = encounter.brief.revision
   const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, to])
-  const { frame, menu } = decode(rows[0])
+  const { frame, menu, digest } = decode(rows[0])
   for (const v of [frame.runner, frame.omni!]) for (const a of v.actions) delete a.breakQuote
-  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, to, encode(frame, menu!)])
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, to, encode(frame, menu!, digest, 'earlier-engine')])
   await db.query(`UPDATE matches SET data=jsonb_set(data::jsonb, '{version}', '"earlier-engine"')::text WHERE id=$1`, [match])
   await restart()
   runner = await peer('a')
@@ -468,9 +457,9 @@ test('Semantic saves survive menu edits, including buttons still open on the old
       const keys = view.actions.map((a) => a.key)
       view.actions.reverse().forEach((a, i) => {
         a.key = keys[i]
-        a.label = 'Earlier wording: ' + a.kind
+        if (!row.rev) a.label = 'Earlier wording: ' + a.kind
       })
-      view.prompt = 'Earlier prompt'
+      if (!row.rev) view.prompt = 'Earlier prompt'
       view.log.push('Earlier text')
       view.servers[0].label = 'Earlier name'
     }
@@ -478,6 +467,7 @@ test('Semantic saves survive menu edits, including buttons still open on the old
       match, row.rev, deflateSync(JSON.stringify({ frame, menu })), key,
     ])
   }
+  assert.equal((await migrateSaves(db, { apply: true })).migrated, 1)
   await restart()
   runner = await peer('b')
   const pending = await watch(runner)
@@ -614,9 +604,9 @@ test('A table recorded without resource causes resumes and a rewind vote keeps t
   const before = await watch(corp)
   assert.ok(before.view.resources?.length)
   const row = (await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, before.step])).rows[0]
-  const { frame, menu } = decode(row)
+  const { frame, menu, digest } = decode(row)
   for (const v of [frame.corp, frame.runner, frame.omni!]) delete v.resources
-  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, row.rev, encode(frame, menu!)])
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, row.rev, encode(frame, menu!, digest, 'earlier-engine')])
   const record = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
   record.version = 'prior-to-resource-changes'
   await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(record)])

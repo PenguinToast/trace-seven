@@ -35,9 +35,9 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-The next move copies its parent's original digest. A [build change](version.ts) checks the entire active branch while loading only the last board and any older positions without digests. A same-build restart verifies the last position. Schema 3 digests keep their original verifier. Earlier steps keep their view and menu checks. A rewind can reach any of these formats. Recovery never creates missing evidence from the new rules.
+Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Only the final board needs to be decompressed. A same-build restart replays the inputs and verifies the last digest. Schema 3 digests still use their original verifier.
 
-When an older match resumes, its next accepted move writes a current digest. The original positions stay byte-for-byte intact. For example, a pre-digest save can lack the card names explaining a hand limit. The legacy reader still checks the actual limit, cards and pending choices. Rewinding across the transition checks the old position again. Computing a replacement digest today would only confirm what the current engine reconstructed.
+Live recovery requires a digest at every position, including rewind targets. The one-time [migration](#migrating-pre-digest-saves) handles older formats. Display changes such as adding the names of cards that affect hand size no longer require changes to the live verifier. Replays can still display recordings without digests.
 
 ### An update while someone is choosing
 

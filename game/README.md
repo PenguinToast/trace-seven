@@ -473,7 +473,7 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 [Replay storage](REPLAY.md) explains how playback and recovery work. Replays show recorded outcomes alongside current card text and art. After an erratum, the wording can differ from the effect you see.
 
-[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 4. It verifies the private board and the history of rule choices, including selections that are still waiting for a second answer. An update can refresh a changed prompt on a verified board without rolling back moves. Earlier save formats retain their original checks. The recovery format and exported replay format are unchanged.
+[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 4. It verifies the private board and the history of rule choices, including selections that are still waiting for a second answer. An update can refresh a changed prompt on a verified board without rolling back moves. Run the [one-time migration](REPLAY.md#migrating-pre-digest-saves) before switching a database with pre-digest saves to this reader. Recorded playback and exported replay files are unchanged.
 
 Run `./with-bun npm run check:saves` to [check unfinished matches](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 

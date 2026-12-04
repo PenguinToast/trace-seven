@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
+import { migrateSaves, upgradeBranch } from '../../server/migrateSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
 import { deal, decode, encode, restoreGame } from '../../server/recording.ts'
@@ -212,55 +213,59 @@ test('identical opening boards with different random cursors cannot accept a mul
   }
 })
 
-test('upgrading a mixed branch checks legacy ancestors and detects the first divergent digest without loading newer views', async t => {
+test('a mixed branch is verified once, then resumes and rewinds using only digests', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const writer = matchStore(db)
   const players = seats()
   players.corp.deck = { ...players.corp.deck!, identity: 'haas_bioroid_precision_design' }
-  const m = await writer.write(() => writer.create(players, 'Mixed saves', { seed: 'legacy-opening' }))
-  const opening = decode((await db.query('SELECT * FROM steps WHERE id=$1', [m.id])).rows[0])
+  const m = await writer.create(players, 'Mixed saves', { seed: 'legacy-opening' })
+  await writer.move(m, 'corp', 'hold')
+  await writer.move(m, 'corp', 'hold')
+  m.version = 'previous'
+  await writer.save(m)
+  const read = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
+  const [first, middle, last] = await read()
+  const opening = decode(first)
+  assert.ok(opening.frame.runner.corp.handSizeSources)
   for (const view of [opening.frame.corp, opening.frame.runner, opening.frame.omni])
     if (view) delete view.corp.handSizeSources
-  const original = encode(opening.frame, opening.menu!)
-  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, original])
-  m.version = 'schema-2'
-  await writer.save(m)
-  const next = matchStore(db)
-  const play = async () => next.write(async () => {
-    await next.move(await next.get('matches', m.id), 'corp', 'hold')
-  })
-  await play()
-  await play()
-  await next.write(async () => {
-    await next.requestRewind(await next.get('matches', m.id), 'corp', 0)
-  })
-  await play()
-  await play()
-  const game = await next.get('matches', m.id)
-  game.version = 'later-build'
-  const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND octet_length(frame)>0 ORDER BY rev', [m.id])
-  const [first, middle, last] = rows
-  assert.equal(rows.length, 3)
-  assert.deepEqual(first.frame, original)
-  assert.match(decode(middle).digest!, /^2:/)
-  assert.equal(middle.parent, 0)
-  assert.equal(JSON.parse(middle.key).parentDigest, undefined)
-  assert.equal(JSON.parse(last.key).parentDigest, decode(middle).digest)
+  first.frame = encode(opening.frame, opening.menu!, undefined, 'previous')
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [m.id, first.frame])
+  await db.query(`UPDATE steps SET key=(key::jsonb - 'parentDigest')::text WHERE id=$1 AND rev=1`, [m.id])
+  const before = await read()
+  const cold = matchStore(db)
+  await assert.rejects(cold.move(await cold.get('matches', m.id), 'corp', 'hold'), /earlier rules/)
+  await assert.rejects(restoreGame({ ...m, head: 0 }, [first], async () => new Map([[0, first]])), /revision 0/)
+
+  // An absent source explanation is fine. A different hand limit or an
+  // inconsistent digest anywhere in the signed suffix must stop conversion.
+  const wrong = structuredClone(opening.frame)
+  wrong.runner.corp.handSize--
+  await assert.rejects(upgradeBranch(m, [{ ...first, frame: encode(wrong, opening.menu!) }, ...before.slice(1)]))
+  const bad = { ...last, key: JSON.stringify({ ...JSON.parse(last.key), parentDigest: decode(last).digest }) }
+  await assert.rejects(upgradeBranch(m, [first, before[1], bad]))
+  assert.equal((await migrateSaves(db, { apply: true })).migrated, 1)
+  const path = await read()
+  assert.deepEqual(decode(path[0]).frame, opening.frame)
+  assert.equal(decode(path[0]).digest, opening.digest)
+  assert.equal(JSON.parse(path[1].key).parentDigest, opening.digest)
+  assert.deepEqual(path[1].frame, middle.frame)
+  assert.deepEqual(path[2], last)
+
   const loaded: number[] = []
-  const restore = () => restoreGame(game, rows, async revisions => {
+  const restore = () => restoreGame(m, path, async revisions => {
     loaded.push(...revisions)
-    return new Map(revisions.map(rev => [rev, rows.find(row => row.rev === rev)]))
+    return new Map([[last.rev, last]])
   })
   await restore()
-  assert.deepEqual(loaded, [0, last.rev])
-  const previous = last.key
-  last.key = JSON.stringify({ ...JSON.parse(previous), parentDigest: decode(last).digest })
-  await assert.rejects(restore(), new RegExp('revision ' + middle.rev + '\\b'))
-  last.key = previous
-  opening.frame.corp.corp.credits++
-  first.frame = encode(opening.frame, opening.menu!)
-  await assert.rejects(restore(), /revision 0/)
+  assert.deepEqual(loaded, [last.rev])
+  path[2] = bad
+  await assert.rejects(restore(), /revision 1/)
+  const reopened = await cold.get('matches', m.id)
+  await cold.requestRewind(reopened, 'corp', 0)
+  await cold.move(reopened, 'corp', 'hold')
+  assert.equal(JSON.parse((await read()).at(-1)!.key).parentDigest, opening.digest)
 })
 
 test('a changed offer with verified state gets fresh keys across replicas, off-turn settings and rewinds', async t => {

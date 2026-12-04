@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { deflateSync, gunzipSync, inflateSync } from 'node:zlib'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
+import { migrateSaves } from '../../server/migrateSaves.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
@@ -318,7 +319,7 @@ test(
 )
 
 test(
-  'mission deals resume and rewind through PostgreSQL, while earlier games keep ordinary rules',
+  'mission deals resume and rewind through PostgreSQL, while migrated chapters keep ordinary rules',
   { timeout: 20000 },
   async (t) => {
     const { peer, restart, db } = await localServer(t)
@@ -352,6 +353,7 @@ test(
       ])
     }
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [legacy, JSON.stringify(stored)])
+    assert.equal((await migrateSaves(db, { apply: true })).migrated, 1)
     await restart()
     a = await peer('a')
     await old.watch(a)

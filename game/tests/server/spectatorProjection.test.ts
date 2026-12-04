@@ -3,6 +3,7 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { type Match } from '../../server/model.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
+import { upgradeBranch } from '../../server/migrateSaves.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
 import { version } from '../../version.ts'
 
@@ -79,7 +80,7 @@ test('revoking spectators preserves saved play and never falls back to another v
   const m = table(), g = deal(m)
   const frame = g.frame()
   const head = { rev: 0, parent: -1, frame }
-  const opening: Step = { ...head, side: 'corp', key: '', frame: encode(frame, g.menu()) }
+  const opening: Step = { ...head, side: 'corp', key: '', frame: encode(frame, g.menu(), g.recoveryDigest()) }
   const restore = () => restoreGame(m, [opening], async () => new Map([[0, opening]]))
   const restored = await restore()
   assert.deepEqual(restored.frame().spectator, frame.spectator)
@@ -102,7 +103,7 @@ test('an older save between trace bids restores the public strengths and the Run
     const frame = g.frame()
     for (const view of [frame.corp, frame.runner, frame.omni!, frame.spectator!]) delete view.traceBid
     const rev = path.length
-    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu()) })
+    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu(), undefined, m.version) })
     m.head = rev
   }
   save('corp', '')
@@ -112,7 +113,8 @@ test('an older save between trace bids restores the public strengths and the Run
     assert.ok(a)
     save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
   }
-  const restored = await restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
+  const migrated = await upgradeBranch(m, path)
+  const restored = await restoreGame(m, migrated, async () => new Map(migrated.map(step => [step.rev, step])))
   const { runner, corp, spectator } = restored.frame()
   assert.deepEqual(runner.traceBid, {
     id: 'winchester', uid: runner.run!.ice, base: 4, corp: 1, link: 0, consequence: 'Trash 1 installed program',
@@ -147,7 +149,7 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
       for (const a of view.actions) delete a.pickPurpose
     }
     const rev = path.length
-    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu()) })
+    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu(), undefined, m.version) })
     m.head = rev
   }
   save('corp', '')
@@ -156,8 +158,8 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
     const a = v.actions.find(a => a.kind === kind)!
     save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
   }
-  const restore = () => restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
-  const restored = await restore()
+  const migrated = await upgradeBranch(m, path)
+  const restored = await restoreGame(m, migrated, async () => new Map(migrated.map(step => [step.rev, step])))
   const { corp, runner, spectator } = restored.frame()
   assert.deepEqual(corp.pickProgress?.orderedPrints, ['cultivate'])
   assert.deepEqual(corp.pickSteps?.map(step => step.id), ['cultivate', 'cultivate', undefined])
@@ -167,10 +169,10 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
   assert.equal(spectator!.pickProgress, undefined)
   const next = corp.actions.at(-1)!
   const copy = restored.corp.deck.find(p => p.uid === next.card)
-  assert.deepEqual(restored.record('corp', next.key), g.record('corp', next.key))
+  assert.deepEqual(restored.record('corp', next.key), g.record('corp', g.project('corp').actions.at(-1)!.key))
   assert.equal(restored.corp.deck[1], copy)
   const step = path.at(-1)!, previous = decode(step)
   previous.frame.corp.pickProgress!.picked[0] = next.card!
   step.frame = encode(previous.frame, previous.menu!)
-  await assert.rejects(restore(), /cannot resume/)
+  await assert.rejects(upgradeBranch(m, path))
 })
