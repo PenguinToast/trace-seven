@@ -13,6 +13,15 @@ For every UI change, walk through **each affected interaction** in Chromium and 
 | Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
 | Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
 
+Use the [shared Playwright runner](tests/audit/responsive.mjs) for new walkthroughs. The [replay example](tests/audit/replaySharing.mjs) checks the sharing dialog, rotation, move links, guest access, reload and revocation. Run it from the game directory with Playwright, Chromium and WebKit installed. For external installations set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` and `WEBKIT` to the corresponding executables.
+
+```sh
+npm run build
+./with-bun ./postgres run node --experimental-strip-types --test tests/audit/replaySharing.mjs
+```
+
+Call `responsive(name, walk)` with the interactions for the feature you changed. Each layout gets its own server and disposable database schema. Use `open(path, peer)` for a signed-in player, `open(path)` for a guest and `press(locator)` for taps or clicks. The runner checks the viewport and display overrides. Include assertions for the visible result and layout of your own controls. Keep the sizes here and in the runner in sync.
+
 - Start with the built game and isolated test accounts. [Mute browser audio](tests/audit/muteAudio.js) before loading the page. Use real taps and clicks, and verify the result of each action. Include the relevant signed-in, guest, empty, error and permission states.
 - Turn the same session sideways and back with a selection or dialog open. Check that state survives, text wraps, and controls stay reachable after scrolling. Check focus, dismissal and the return path. For navigation changes, also open a link in a fresh tab, reload it and try Back and Forward.
 - Inspect short landscape screens, safe areas and both hinge orientations. Check for horizontal page overflow, covered controls, controls under a notch or hinge, and dialogs that spill across panes. Use screenshots to investigate any failures.
