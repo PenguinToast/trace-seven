@@ -10,7 +10,7 @@ const notes: ReleaseNotes = {
   title: 'A city in motion',
   changes: [
     'Follow trains around the viaduct and through the Underway. Watch clouds roll past the Beanstalk lift and boats leave wakes on the river.',
-    'On the Puzzles cover, a brass key clicks into place, the plates slide apart and light runs through the maze.',
+    'On the Puzzles cover, a brass key turns and snaps into the box. Four plates slide apart and light runs through the maze.',
     'Look for the trolleybus approaching through the rain and the earring swinging from Luz’s fingers in Campaign.',
     'Rez ice as the Corp to see its stripes peel away. The Runner still sees the card flip.',
     'Compare kits and contacts at Heist debrief, then watch rewards and Overdrive prints appear as you scroll.',
