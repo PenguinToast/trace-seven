@@ -3,16 +3,22 @@ import { Modal } from '../shared.tsx'
 import { destinations, rebind, shortcutDefaults, shortcutKey, shortcutNames, slots, type Shortcut } from './shortcuts.ts'
 import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 
-const areas = { actions: 'Actions', servers: 'Servers', board: 'Board cards' }
+const areas = { actions: 'Actions', servers: 'Servers', board: 'Board cards', subs: 'Subroutines' }
 
-export function ShortcutGuide({ keyboard, edit }: { keyboard: TableShortcuts; edit: () => void }) {
+export function ShortcutGuide({ keyboard, breakers, edit }: {
+  keyboard: TableShortcuts; breakers: number; edit: () => void
+}) {
   const { group, hints } = keyboard
   if (!group && !hints) return null
   return <div className="keyGuide">
     <span role="status">{group
       ? keyboard.empty ? 'No available ' + areas[group].toLowerCase()
+        : group === 'subs' ? <>
+            <strong>{!breakers ? 'Mark by number' : breakers === 1 && keyboard.keys.break
+              ? keyLabel(keyboard.keys.break) + ' · Break selected' : 'Choose a breaker'}</strong> · Esc clears
+          </>
         : <><strong>{areas[group]}</strong> · Press a key or use arrows and Enter</>
-      : 'Press paired keys in order'}</span>
+      : keyboard.preparing ? 'Choose a response · Esc closes' : 'Press paired keys in order'}</span>
     <button className="bare" onClick={edit} aria-haspopup="dialog">Edit keys</button>
     {hints && <button className="bare" onClick={keyboard.toggle}>Hide keys</button>}
   </div>
@@ -102,16 +108,19 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; 
         {editing && <button className="bare" onClick={() => start()}>Cancel</button>}
       </div>
       <div className="keyGroups">
-        {section('During play', ['credit', 'draw', 'end', 'pass', 'jack', 'more'])}
-        {section('At the table', ['actions', 'servers', 'board', 'hold', 'timing', 'log'])}
+        {section('During play', ['credit', 'draw', 'end', 'actions', 'board', 'servers', 'more'])}
+        {section('During a run', ['pass', 'approachPass', 'rez', 'rezPass', 'subs', 'break', 'fire', 'jack'])}
+        {section('While waiting', ['prepare', 'cancelPrepare', 'respond'])}
+        {section('At the table', ['hold', 'timing', 'log'])}
       </div>
+      <p>Prepare stays private. Respond asks for priority now. Mark subroutines by number, then break with the displayed breaker. If several are available, choose one.</p>
       <div className="keyHelp">{keyButton('hints')}</div>
       <h3>Servers {keys.servers && '· after ' + keyLabel(keys.servers)}</h3>
       <div className="keyServers">{destinations.map(id => keyButton(id))}</div>
       <p>{keys.servers ? 'Use the matching position below for Servers 1–10. Arrow keys and Enter reach any server.'
         : 'Set Choose a server to use these keys.'}</p>
       <h3>Positions</h3>
-      <p>Review a hand card or mark a discard. After {keyLabel(keys.actions) || 'Choose an action'} or {keyLabel(keys.board) || 'Choose a board card'}, press the key shown on a target to choose it.</p>
+      <p>Review a hand card or mark a discard. Use the same positions in a card picker or Prepare menu. After {keyLabel(keys.actions) || 'Choose an action'} or {keyLabel(keys.board) || 'Choose a board card'}, press the key shown on a target to choose it.</p>
       <div className="keyPositions">{slots.map((id, i) => keyButton(id, i + 1))}</div>
       <div className="keyFooter">
         <span>Arrows move focus. Enter chooses. Esc backs out.</span>

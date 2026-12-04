@@ -48,6 +48,9 @@
 }
 .table .desk button[data-keycap] { gap: 6px; }
 .table .commands button[data-keycap] { padding-inline: 8px; }
+.table .desk :is(.prepareToggle, .preparedChoice button, .prepareDefaults button)[data-keycap] > svg { display: none; }
+.table .desk .prepareDefaults button[data-keycap] { gap: 3px; padding-inline: 3px; }
+.table .desk .preparedChoice button[data-keycap] { padding: 0; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] svg { display: none; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] { padding-inline: 2px; }
 .table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap] {
@@ -59,6 +62,18 @@
   top: 50%;
   left: 6px;
   translate: 0 -50%;
+}
+/* Use the matching key as the row number. A remap still needs both. */
+.table .desk .subRow[data-number-key][data-keycap] {
+  padding-left: 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.table .desk .subRow[data-number-key][data-keycap]::before { position: static; translate: none; }
+.subRow[data-number-key][data-keycap] .subNumber { display: none; }
+.table .subRow[data-number-key][data-keycap][aria-pressed=true]::before {
+  color: #071721;
+  background: var(--c);
+  border-color: var(--c);
 }
 .table :is(.cardWrap, .markDiscard, .sitename, .addSite)[data-keycap]::before {
   position: absolute;

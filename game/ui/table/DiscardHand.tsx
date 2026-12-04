@@ -56,7 +56,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
         </div>
         <button className="bare resetDiscards" aria-label="Clear discard selection" title="Clear selection (Esc)"
           disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
-        <button className="commitDiscards" data-shortcut={end ? 'end' : undefined}
+        <button className="commitDiscards" data-shortcut="end"
           {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
           <span aria-live="polite">{label}</span>
         </button>

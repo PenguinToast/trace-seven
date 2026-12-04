@@ -413,22 +413,30 @@ Smart offers an early Rime bluff when one more strength could change a breaker p
 
 ### Keyboard shortcuts
 
-Press **?** to toggle shortcut labels. You can also choose **Show keys** in **Match** or **Menu**, then **Hide keys** above the controls when you’re done. Press paired keys in order. There’s no timer. For example, **R** then **D** runs R&D. **D** alone draws a card.
+Press **?** to show the keys for the current decision. **Show keys** in **Match** or **Menu** does the same thing. Press paired keys in order, at your own pace. For example, **R** then **D** runs R&D. **D** alone draws a card.
 
 | Default keys | What they do |
 | --- | --- |
-| **C**, **D**, **E** | Gain a credit, draw, or end the turn when offered. |
-| **1** through **9**, then **0** | Review the corresponding hand card, counting from the left. **0** is the tenth card. During discard, mark or unmark a card. **E** confirms a ready end-of-turn discard. |
+| **Q**, **X** | Prepare or change a private response. Pick a numbered option, or use the arrows and Enter. If only **Ask** is offered, **Q** sets it directly. **X** cancels the prepared response. |
+| **Shift+Q** | **Respond** between clicks. Your opponent sees the request and has the first chance to act. |
+| **W**, **Shift+W** | Pass or continue, including leaving approached ice unrezzed as the Corp. **Shift+W** uses **Approach & pass** when offered. |
+| **E**, **Shift+E** | Toggle **Pause next**. **Shift+E** ends the turn or confirms a ready discard or card selection. |
+| **Z**, **Shift+Z** | Rez the approached ice or a card you’ve selected. **Shift+Z** uses **Rez & pass** on the approached ice when offered. |
+| **S** then numbers | Mark or unmark subroutines by their printed numbers. Broken rows keep their places. Escape clears the marks. |
+| **F** | Break the marked subroutines, or use **Break all** with none marked. If several breakers qualify, choose one explicitly. Breaking leaves the next decision to you. |
+| **Shift+S**, **Shift+X** | Let the remaining subroutines fire as the Runner, or jack out at a jack-out decision. **W** won’t accept live subroutines for you. |
+| **C**, **D** | Gain a credit or draw a card. |
+| **1** through **9**, then **0** | Review a hand card, mark a discard or choose a card in a picker. Count from the left. **0** is the tenth position. |
 | **R** then **H**, **D** or **A** | Choose HQ, R&D or Archives for a run, install or other server choice. |
-| **R** then a number or **N** | Choose a remote by its printed number, or choose New remote. **0** picks Server 10. Use the arrows and Enter for higher server numbers. |
-| **A** then a position | Choose an action or prompt option in the decision panel. |
-| **B** then a position | Click a highlighted board card, respecting your one-click setting. |
-| **P**, **J** | Pass priority or continue, or jack out when offered. Passing can let unbroken subroutines fire. |
-| **H**, **T**, **L**, **M** | Toggle Pause next, open Timing, open the match log, or toggle More options. |
+| **R** then a number or **N** | Choose a remote by its printed number, or choose New remote. **0** picks Server 10. Use the arrows and Enter for higher numbers. |
+| **A** or **B** then a position | Choose a panel action or a highlighted board card. Board cards follow your one-click setting. |
+| **T**, **L**, **M** | Open Timing, open the match log or toggle More options. |
 
-After **A**, **B** or **R**, the targets show their second keys. You can also move with the arrow keys and press Enter. Escape backs out. Reviewing a hand card spends nothing, even with one-click plays on. For example, press **2** to inspect the second card, then Enter to choose its focused action or **R** then **N** to install it in a new remote when legal.
+For a partial break, press **S**, **1**, **3** to mark the first and third subroutines. Check the quoted price, then press **F** if one breaker is shown. With more than one offer, press **A** and the key on the offer you want. To review your second hand card without spending anything, press **2**. Enter chooses its focused action, or **R** then **N** installs it in a new remote when legal.
 
-Select **Edit keys** with the hints visible or open **Match → Keyboard shortcuts** (**Menu** on small screens). Select a binding and press a letter, Shift plus a letter, a digit or the question mark. You can swap conflicting keys, clear a binding, restore defaults or turn shortcuts off. Changes stay in this browser. Server letters apply only after the server key. Typing in fields, using dialogs and pressing Ctrl, Command or Alt combinations leaves the board alone.
+Arrow keys move between targets and Enter chooses. In a card search, press **↓** to move from the search field into the results. Escape backs out. Closing the Prepare menu leaves an existing response in place. Keys held down won’t play additional moves.
+
+Choose **Edit keys** while the labels are visible or open **Match → Keyboard shortcuts** (**Menu** on small screens). Use a letter, Shift plus a letter, a digit or the question mark. Swap conflicting keys, clear a binding or turn shortcuts off. Changes stay in this browser. Saved keys take precedence over new shortcuts. Choose **Restore defaults** for the complete layout above. Typing, dialogs and Ctrl, Command or Alt combinations leave the board alone.
 
 ### Saving and privacy
 

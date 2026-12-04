@@ -34,6 +34,8 @@
   grid-template-columns: repeat(auto-fill, minmax(min(216px,100%),1fr));
 }
 .pickTile { position: relative; min-width: 0 }
+.pickTile .pickCard[data-keycap]::before { position: absolute; top: 5px; left: 5px }
+.pickTile .pickCard[data-keycap]:has(.pickRank)::before { top: 30px }
 .pickCard {
   display: grid;
   width: 100%;

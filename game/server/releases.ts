@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'prepare-a-response'
+const notesId = 'keyboard-play'
 const notes: ReleaseNotes = {
-  title: 'Prepare a response',
+  title: 'Play from the keyboard',
   changes: [
-    'While your opponent decides, choose Prepare to line up one paid ability, rez or pass in private. You can change or cancel it.',
-    'As the Corp, choose whether to rez the next ice while the Runner decides whether to continue. Jacking out clears your choice.',
-    'As the Runner, prepare a draw before the Corp turn or choose Ask on rez to pause only if that ice comes up.',
-    'Your opponent keeps priority. If they make a play first, you won’t spend anything automatically.',
+    'Press ? to see the keys you can use now. Edit keys or restore the new defaults in Match → Keyboard shortcuts.',
+    'Use Q to prepare a private response, W to pass and E to pause next. Shift+Q asks to respond between clicks.',
+    'Press S and mark subroutines by number. F breaks with the displayed breaker. Shift+S lets the remaining subroutines fire.',
+    'Pick cards by number or move with the arrows and Enter. Shift+E confirms a ready selection or ends your turn.',
   ],
 }
 

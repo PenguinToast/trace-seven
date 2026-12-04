@@ -1,14 +1,28 @@
+// New defaults yield to an existing player's bindings, including swaps.
+const additional = {
+  prepare: 'Q',
+  cancelPrepare: 'X',
+  respond: 'Shift+Q',
+  approachPass: 'Shift+W',
+  rez: 'Z',
+  rezPass: 'Shift+Z',
+  subs: 'S',
+  break: 'F',
+  fire: 'Shift+S',
+}
+
 export const shortcutDefaults = {
+  ...additional,
   hints: '?',
   credit: 'C',
   draw: 'D',
-  end: 'E',
-  pass: 'P',
-  jack: 'J',
+  end: 'Shift+E',
+  pass: 'W',
+  jack: 'Shift+X',
   servers: 'R',
   board: 'B',
   actions: 'A',
-  hold: 'H',
+  hold: 'E',
   log: 'L',
   more: 'M',
   timing: 'T',
@@ -40,8 +54,17 @@ export const shortcutNames: Record<Shortcut, string> = {
   hints: 'Show or hide shortcuts',
   credit: 'Gain a credit',
   draw: 'Draw',
-  end: 'End turn',
+  end: 'End turn or confirm selection',
   pass: 'Pass or continue',
+  prepare: 'Prepare or ask',
+  cancelPrepare: 'Cancel prepared response',
+  respond: 'Respond between clicks',
+  approachPass: 'Approach & pass',
+  rez: 'Rez approached or selected card',
+  rezPass: 'Rez & pass',
+  subs: 'Select subroutines',
+  break: 'Break all or selected',
+  fire: 'Let subroutines fire',
   jack: 'Jack out',
   servers: 'Choose a server',
   board: 'Choose a board card',
@@ -115,6 +138,9 @@ export function readBindings(value: unknown): Bindings {
   for (const id of shortcutIds) {
     const key = saved[id]
     if (typeof key === 'string' && (!key || /^(?:[0-9?]|(?:Shift\+)?[A-Z])$/.test(key))) bindings[id] = key
+  }
+  for (const id of Object.keys(additional) as Shortcut[]) {
+    if (!(id in saved) && conflictFor(bindings, id)) bindings[id] = ''
   }
   // Check final assignments so two actions can swap keys.
   return shortcutIds.some(id => conflictFor(bindings, id)) ? { ...shortcutDefaults } : bindings

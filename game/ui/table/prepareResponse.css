@@ -66,6 +66,12 @@
   font: 1.02rem/1.1 cond;
   text-transform: none;
 }
+.opponentTask .prepareChoices > .clearPreparation {
+  min-height: 34px;
+  justify-content: center;
+  color: var(--dim);
+  font-size: .94rem;
+}
 .prepareChoices > button span { flex: 1; min-width: 0; }
 .prepareChoices > button small, .preparedChoice small {
   display: block;

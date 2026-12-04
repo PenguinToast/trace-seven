@@ -248,7 +248,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {picking && picks && !covered && (
-        <CardChooser key={pickerKey} choices={picks} view={v}
+        <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
           revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
           agenda={signature && <ChoiceAgenda snap={snap} changes={changes} />}

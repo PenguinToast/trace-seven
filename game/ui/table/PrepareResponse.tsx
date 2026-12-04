@@ -1,20 +1,22 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { richText, text } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
+import type { TableShortcuts } from './useTableShortcuts.ts'
 import './prepareResponse.css'
 
 type Props = {
+  keyboard: TableShortcuts
   view: View
   offer: NonNullable<View['prepare']>
   disabled: boolean
   choose: (key: string) => void
 }
 
-export function PrepareResponse({ view, offer, disabled, choose }: Props) {
-  const [open, expand] = useState(false)
+export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
+  const { preparing: open, setPreparing: expand } = keyboard
   const button = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   const id = useId()
@@ -33,20 +35,8 @@ export function PrepareResponse({ view, offer, disabled, choose }: Props) {
     if (!name) return a.label
     return a.kind === 'rez' ? a.label + ' · ' + name : name + ' · ' + a.label
   }
-  useLayoutEffect(() => {
-    if (!open) return
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.stopPropagation()
-      expand(false)
-      button.current?.focus()
-    }
-    window.addEventListener('keydown', close, true)
-    return () => window.removeEventListener('keydown', close, true)
-  }, [open])
   // Keep the menu steady while the private update is in flight. A new
   // public decision unmounts it instead of focusing an unrelated control.
-  useLayoutEffect(() => expand(false), [view.prepared])
   useLayoutEffect(() => {
     if (!open && !disabled && restoreFocus.current) {
       button.current?.focus({ preventScroll: true })
@@ -60,7 +50,8 @@ export function PrepareResponse({ view, offer, disabled, choose }: Props) {
   }
   const privateHint = 'Prepare a private response. Nothing is spent until you get priority. You can change or cancel it.'
   return <>
-    {(!askOnly || !selected) && <button className="prepareToggle" ref={button} data-action="prepare" disabled={disabled}
+    {(!askOnly || !selected) && <button className="prepareToggle" ref={button} data-action="prepare"
+      {...keyboard.button('prepare')} disabled={disabled}
       data-prepare={askOnly ? 'ask' : undefined}
       aria-expanded={askOnly ? undefined : open} aria-controls={open ? id : undefined}
       title={askOnly ? event + ', pause once at your next opportunity in this window.' : privateHint}
@@ -71,7 +62,8 @@ export function PrepareResponse({ view, offer, disabled, choose }: Props) {
     {selected && !open && <div className="preparedChoice" role="status" aria-live="polite">
       <Glyph name="lock" />
       <div><small>{event}</small><strong>{richText(selected.kind === 'ask' ? 'Pause for me' : label(selected))}</strong></div>
-      <button ref={askOnly ? button : undefined} data-action="cancel-prepare" disabled={disabled} aria-label="Cancel prepared response"
+      <button ref={askOnly ? button : undefined} data-action="cancel-prepare" {...keyboard.button('cancelPrepare')}
+        disabled={disabled} aria-label="Cancel prepared response"
         title="Cancel prepared response" onClick={() => commit('prepare/cancel')}><Glyph name="close" /></button>
     </div>}
     {open && <div id={id} className="prepareChoices" role="group" aria-label={event}>
@@ -92,7 +84,9 @@ export function PrepareResponse({ view, offer, disabled, choose }: Props) {
           <Glyph name={a.key === selected?.key ? 'check' : 'chevron'} />
         </button>
       })}
-      <span className="prepareHelp">Plays once if nothing changes.</span>
+      {selected ? <button className="bare clearPreparation" data-action="cancel-prepare" {...keyboard.button('cancelPrepare')}
+        disabled={disabled} onClick={() => commit('prepare/cancel')}>Cancel prepared response</button>
+        : <span className="prepareHelp">Plays once if nothing changes.</span>}
     </div>}
   </>
 }

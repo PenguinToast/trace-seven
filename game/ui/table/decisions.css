@@ -233,6 +233,11 @@
   padding: 6px 9px;
   min-height: 36px;
 }
+/* Keep the name and turn together. With the wide response keycap,
+   put Respond below the status and log if they cannot share a line. */
+.opponentTask .row:has(.respondNow[data-keycap]) { flex-wrap: wrap; }
+.opponentTask .row:has(.respondNow[data-keycap]) .opponentStatus { flex-basis: 135px; }
+.opponentTask .respondNow[data-keycap] { order: 1; flex-grow: 1; }
 .opponentStatus strong {
   display: block;
   font: 1.18rem/1.15 cond;

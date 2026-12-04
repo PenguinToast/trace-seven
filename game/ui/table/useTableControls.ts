@@ -222,6 +222,16 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       : guidedPile
       ? { card: taught.card, hint: 'Choose ' + title(menu.cards.get(taught)!) + ' in ' + discardName(guidedPile) }
       : guidePoint(v, taught, chosen, site))
+  // A positional shortcut can choose between breakers. A single key can
+  // only use an unambiguous offer, including an inspected card's own menu.
+  const full = !breaks.picked.length && actions.filter(a => a.dynamic === 'auto-pump-and-break' &&
+    (!chosen || a.card === chosen.uid))
+  function runKey(a?: Action) {
+    if (!a || !onMove) return
+    if (full && full.length === 1 && full[0] === a) return 'break' as const
+    if (a.kind === 'rez' && a.card && a.card === (chosen?.uid ?? (v.window === 'approach-ice' && v.run?.ice)))
+      return 'rez' as const
+  }
   const control = (a?: Action) => ({
     'data-action': a?.key,
     'data-hint': a && a.key === advice?.action.key ? true : undefined,
@@ -321,7 +331,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       preparedCard,
       v, actions, responses, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
-      guide, taught, guidedPile, control, siteRow,
+      guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
