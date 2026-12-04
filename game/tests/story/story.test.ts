@@ -27,7 +27,7 @@ test('Every story route has legal decks, enough copies for its scripted board an
       assert.equal(v.mission, undefined, c.title)
       assert.deepEqual(v, new Match('route', corp, runner).project(c.side))
     } else assert.equal(v.mission?.id, c.mission)
-    const setup = scenario ? selectSetup(scenario.mission, corp, runner, () => 0) : {}
+    const setup = scenario?.mission ? selectSetup(scenario.mission, corp, runner, () => 0) : {}
     const stock = { ...corp.cards, ...runner.cards }
     for (const id of [
       ...(setup.corp?.hand ?? []),

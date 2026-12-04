@@ -42,4 +42,5 @@ export function scenarioFor({ mission, fullGame, setup }: {
   mission?: MissionId; fullGame?: boolean; setup?: MissionSetup
 }) {
   if (mission && !fullGame) return { mission, setup }
+  if (!mission && setup) return { setup }
 }
