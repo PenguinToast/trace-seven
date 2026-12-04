@@ -28,6 +28,14 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Unlock for Corp ice · December 3, 2026
+
+- **Rezzing** · On all [66 emulated layouts](#responsive-ui-checks), rezzed Palisade and resolved its subroutine with normal and reduced motion. The Corp saw the stripes open from the center and the Runner saw the sleeve flip. Both seats kept the strength shield, halo and subroutine highlights. With reduced motion the final card and shield appeared immediately. Checked Nico Campaign’s nine credits and Manegarm Skunkworks from both seats.
+- **Input** · Used muted Chromium and WebKit with engine projections, including all ten iPhone Duo sizes, short landscape phones, folds and safe areas. Taps, clicks, Enter and Space reached the expected actions. Rotated the 48 ordinary touch layouts with the rez pending. No physical devices were tested.
+- **Replay** · Imported Corp, Runner and both-sides replays in the built game at 1440×900, 382×580 and 568×320 in both browsers. Checked flipping perspectives, automatic passes, advancement counters on stacked ice, installing rezzed ice, simultaneous changes, stepping back mid-rez and seeking. WebKit sometimes left cancelled overlays in place. After the cleanup fix the 568×320 stress case passed five consecutive times.
+- **Interruptions** · On all 66 layouts, rezzed and derezzed two stacked ice, an asset and an upgrade together. After four rapid reversals, finishing or cancelling the animations left both seats with the correct card faces and no stray overlays. Reduced motion skipped the effects. Live multiplayer transport was not tested.
+- **Build** · TypeScript, 473 campaign clips and the production build passed. Three account tests timed out under load on the first run. They passed in isolation and all 1,804 tests passed on the full rerun.
+
 ## Heist choices and debrief motion · December 3, 2026
 
 - **Runners and kits** · Across all [66 emulated layouts](#responsive-ui-checks), switched among all 12 Runners, 8 loot kits and 12 mastery kits, changed factions, inspected cards, checked locked and unlocked actions and rotated with a gallery open. The grids and controls stayed in place over 16,318 selection frames and 3,556 opening frames. In Chromium and WebKit at desktop, portrait and short landscape sizes, the right thumbnail remained visible in all 988 frames awaiting delayed gallery art.

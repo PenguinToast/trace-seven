@@ -117,6 +117,12 @@ export function clearOnInteraction(last: Animation, remove: () => void, ...ancho
 
 export const playingBoardMotion = () => document.getAnimations().some(a => a.id === 'boardMotion' && a.playState === 'running')
 
+// WebKit can skip the cancel event on overlapping ice when a replay
+// seeks. The finished promise settles on both completion and cancellation.
+export function onMotionEnd(move: Animation, clear: () => void) {
+  void move.finished.then(clear, clear)
+}
+
 export function stopBoardAnimations() {
   for (const stop of watching.keys()) stop()
   // Stat flashes and memory ticks follow reduced motion and seeks,

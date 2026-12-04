@@ -2,6 +2,7 @@ import type { Face } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { previousFace } from './motionElements.ts'
+import { onMotionEnd } from './motionLifecycle.ts'
 import './cardBlackout.css'
 
 // Collapse only the previously visible art. The live card underneath already
@@ -67,11 +68,9 @@ export function showBlackout(el: Element, surface: Element, old: Face, cardArt: 
   ], { delay: duration(245), duration: duration(600), easing: 'ease-out' })
   for (const move of moves) move.id = 'boardMotion'
   label.id = 'boardMotion'
-  const clear = () => {
+  onMotionEnd(label, () => {
     for (const move of moves) move.cancel()
     layer.remove()
-  }
-  label.addEventListener('finish', clear)
-  label.addEventListener('cancel', clear)
+  })
   return label
 }

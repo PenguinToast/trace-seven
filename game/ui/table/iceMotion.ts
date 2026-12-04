@@ -15,7 +15,7 @@ function cancel(moves: Animation[]) {
   moves.length = 0
 }
 
-// Automatic priority passes can arrive during a flip. Keep the effect
+// Automatic priority passes can arrive during a rez. Keep the effect
 // until another play supersedes it, independently of the decision clock.
 export function useIceMotion(view: View, timeline: string) {
   const cardArt = useCardArt()
