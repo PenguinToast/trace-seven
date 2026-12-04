@@ -21,6 +21,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   rotary: {
+    accessBonus: () => 1,
     mod: { mu },
     when: { breach: (g) => !!(g.run?.flags['breaching:hq'] || g.run?.flags['breaching:rd']) },
     on: {

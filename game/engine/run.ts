@@ -1,5 +1,6 @@
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
+import type { IceOffer } from './priority.ts'
 import type { RunOutcome } from '../types.ts'
 import { action, creditText, def, title } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
@@ -95,7 +96,6 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   g.heistEffects?.runStart(g)
   yield* g.emit('runStart', source)
   r.position = site.ice.length
-  yield* g.window('initiation')
   const destination = yield* traverse(g, r, site)
   if (!r.ended) yield* reachServer(g, r, destination, source)
   r.phase = 'run-end'
@@ -111,9 +111,12 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
 }
 
 function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
+  let offer: IceOffer = {}
+  yield* g.window('initiation', offer)
   while (!r.ended) {
     r.pastIce = undefined
     if (r.flags.redirected) {
+      offer = {}
       r.ice = undefined
       r.flags.redirected = 0
     }
@@ -137,7 +140,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
       r.flags.noEtr = 0
       yield* g.emit('approachIce', ice)
       ice = r.ice ?? ice
-      yield* g.window('approach-ice')
+      yield* g.window('approach-ice', offer)
       if (r.flags.redirected) continue
       ice = r.ice ?? ice
       if (ice.rezzed && !r.ended) yield* g.encounterIce(ice)
@@ -189,7 +192,8 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
     r.pastIce = undefined
     r.position = Math.max(0, r.position - 1)
     r.phase = r.position ? 'movement' : 'approach-server'
-    yield* g.window(r.position ? 'inward' : 'approach-server')
+    offer = {}
+    yield* g.window(r.position ? 'inward' : 'approach-server', offer)
     if (!r.position && !r.flags.redirected && !r.ended) {
       yield* g.emit('beforeApproach')
       site = g.servers.find((s) => s.id === r.server) ?? site

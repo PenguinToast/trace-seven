@@ -5,13 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'daily-three-and-puzzle-solutions'
+const notesId = 'smart-timing-and-daily-three'
 const notes: ReleaseNotes = {
-  title: 'Daily three',
+  title: 'Smarter timing and Daily three',
   changes: [
-    'Take on 28 new one-turn puzzles, including six where you have to trash installed cards. A fresh trio rotates in every day at midnight UTC.',
-    'Search all 44 puzzles by card or title, filter by side, difficulty, goal or progress, or let Surprise me pick one.',
-    'Reveal a solution one step at a time or watch it play out on the board. Pause, scrub and return to your own attempt right where you left it.',
+    'Smart gives you a chance to react to new threats, prepare for extra accesses and defend a server before a run redirects. You can still bluff with a facedown card.',
+    'Choose which effect goes first when it can change your payout. Smart skips more routine Archives and turn-start choices.',
+    'Try three puzzles each day or search all 44. Reveal a solution step by step, watch it play out, then return to your own attempt.',
+    'On desktop, drag the divider between Chat and the match log. The game remembers your layout.',
   ],
 }
 

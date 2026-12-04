@@ -1,7 +1,7 @@
-import type { Definition, Effect, Game, Piece, Subroutine } from '../../api.ts'
+import type { Definition, Effect, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
-import { hasPurgeEffect, purge } from '../../purge.ts'
+import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
@@ -19,6 +19,13 @@ import {
 } from '../shared/resources.ts'
 
 const offerPurge = (g: Game) => g.manualTiming(C) || hasPurgeEffect(g)
+
+function purgeWindow(ctx: SmartContext) {
+  const { game: g, window } = ctx
+  if (corpTiming.beforeIceOrAccess(ctx)) return hasPurgeEffect(g)
+  if (window === 'response') return beforeVirusCashOut(g)
+  return window === 'start-window' && beforeVirusTrigger(g)
+}
 
 const hitTurn = (g: Game, p: Piece, t?: Piece) =>
   !!t &&
@@ -39,25 +46,30 @@ const subChoices = (source: Piece, list: Subroutine[]) =>
 
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
-    smartRez: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
+    smartRez: purgeWindow,
     revealFromRD: true,
-    smartStop: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
+    smartStop: purgeWindow,
 
     // Accessing this before a different card creates a virus can avoid a purge.
     // Suppress the empty purge question, but keep that access order available.
-    access: function* (g, p) {
+    access: orderAs((g, p) => !p.rezzed && !offerPurge(g) ? 'dormant' : undefined, function* (g, p) {
       if (offerPurge(g) && (yield* g.yes(C, {
         prompt: p.rezzed ? 'Purge virus counters? Mavirus does 1 net damage either way.' : 'Purge virus counters?',
         yes: 'Purge', no: 'Decline',
       }, p, 'purge'))) yield* purge(g, p)
       if (p.rezzed) yield* g.damage(1, 'net', p)
-    },
+    }),
     abilities: ability('Trash to purge virus counters', function* (g, p) {
       yield* g.trash(p)
       yield* purge(g, p)
     }),
   },
   vladisibirsk_city_grid: {
+    smartBluff: (g, p, window) => window === 'end-window' && g.active === R && once(g, p) &&
+      p.counters.advancement >= 2 && !!server(g, p)?.root.some(q => !q.rezzed && !q.faceup),
+    smartRez: ({ game: g, source: p, window }) =>
+      window === 'end-window' && g.active === R && once(g, p) && p.counters.advancement >= 2 &&
+      !!server(g, p)?.root.some(q => q !== p && ((!q.rezzed && !q.faceup) || advanceable(q))),
     smartStop: (ctx) =>
       (ctx.window === 'end-window' && ctx.game.active === 'runner') || corpTiming.advanceRoot(ctx),
 

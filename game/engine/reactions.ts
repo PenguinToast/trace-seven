@@ -155,16 +155,29 @@ function readyReactions(g: Match, side: Side, list: Pending[]) {
   return g.manualTiming(side) ? list : list.filter(p => orderHint(g, p) !== 'unavailable')
 }
 
+// Even a payout currently worth zero can increase before it resolves.
+function variableIncome(g: Match, p: Pending, list: Pending[]) {
+  return p.rule === 'on/turnStart' && def(p.card).usesAdvancementsAtTurnStart &&
+    list.some(q => def(q.card).changesTurnStartAdvancements?.(g, q.card, p.card))
+}
+
 function smartOrder(g: Match, list: Pending[]) {
   const hints = list.map(p => {
     const hint = orderHint(g, p)
-    return typeof hint === 'object' ? 'fixed' : hint
+    if (typeof hint !== 'object') return hint
+    return variableIncome(g, p, list) ? undefined : 'fixed'
   })
   const inert = hints.indexOf('inert')
   if (inert >= 0) return inert
   if (hints.every(h => h === 'noTargets' || h === 'dormant')) return 0
   if (hints.every(h => h === 'mark' || h === 'fixed' || h === 'noTargets')) return 0
   if (hints.every(h => h === 'finalPayout' || h === 'fixed')) return 0
+  // Revealing the same top card twice is safe. A draw between reveals
+  // changes what the Runner learns. Never auto-order a possible deck-out.
+  if (hints.every(h => h === 'revealRD' || h === 'fixed')) return 0
+  if (hints.every(h => h === 'corpDraw' || h === 'fixed') &&
+      g.corp.deck.length >= hints.filter(h => h === 'corpDraw').length &&
+      !g.observes('beforeDraw', g.corp.identity) && !g.observes('draw', g.corp.identity)) return 0
   if (hints.every(h => h === 'runnerDraw' || h === 'fixed') &&
       !g.observes('beforeDraw', g.runner.identity) && !g.observes('draw', g.runner.identity)) return 0
   // Optional single draws with no other consequences are interchangeable.
@@ -268,6 +281,10 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
     if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {
       if (hint.income > 0) option.triggerIncome = hint.income
       option.triggerText = 'Gain ' + hint.income + '₡.'
+      if (variableIncome(g, p, list)) {
+        option.variableIncome = true
+        option.triggerText = 'Gain ' + hint.income + '₡ now. Each advancement on this card is worth 1₡.'
+      }
     }
     const note = def(p.card).orderText?.[option.trigger!]
     if (hint === 'unavailable') option.triggerText = 'Can’t use this ability right now.'

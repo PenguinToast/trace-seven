@@ -1,7 +1,7 @@
 import { preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
-import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
+import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import { central } from '../../state.ts'
 import { arrangeRD } from '../shared/events.ts'
 import { advanceable } from '../shared/resources.ts'
@@ -89,7 +89,8 @@ export const assetCards: Record<string, Definition> = {
       yield* g.draw(C, 1)
   })),
   cybersand_harvester: {
-    smartStop: (ctx) => !!ctx.source.counters.credit && corpTiming.threatened(ctx),
+    smartStop: ctx => !!ctx.source.counters.credit &&
+      (corpTiming.threatened(ctx) || corpTiming.supplyVoid(ctx, 'credits')),
 
     creditFor: (g, p, use) => use === 'install',
     when: { rez: (g, p, t) => t?.card.type === 'ice' },
@@ -122,7 +123,7 @@ export const assetCards: Record<string, Definition> = {
         yield* g.removeTags(1, p, 'to end the run')
         g.endRun()
       },
-      (g, p) => !!g.run && !g.run.ended && p.server !== g.run.server && g.runner.tags > 0,
+      (g, p) => duringRun(g) && !g.run!.ended && p.server !== g.run!.server && g.runner.tags > 0,
     ),
   },
   warm_reception: atStart(optionalWhen((g, p) =>
@@ -185,7 +186,7 @@ export const assetCards: Record<string, Definition> = {
   },
   charlotte_cacador: {
     usesAdvancementsAtTurnStart: true,
-    smartStop: corpTiming.threatened,
+    smartStop: ctx => corpTiming.threatened(ctx) || corpTiming.supplyVoid(ctx, 'credits'),
 
     advanceable: true,
     ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {
@@ -205,42 +206,45 @@ export const assetCards: Record<string, Definition> = {
       (g, p) => adv(p) > 0,
     ),
   },
-  cohort_guidance_program: atStart(optionalWhen(g =>
-    !!g.corp.hand.length || g.corp.discard.some(t => !t.faceup), function* (g, p) {
-    const archived = g.corp.discard.filter(t => !t.faceup)
-    const held = g.corp.hand
-    const fromHQ = 'Trash from HQ to gain 2₡ and draw 1.'
-    const fromArchives = 'Turn a card faceup in Archives to place 1 advancement.'
-    const t = yield* g.pick(
-      C,
-      held.length && archived.length ? 'Choose 1 card in HQ or Archives' : 'Choose 1 card',
-      [...held, ...archived],
-      true,
-      p,
-      {
-        purpose: 'trash', declineLabel: 'Skip',
-        visibleVerb: t => t.zone === 'hand' ? 'Trash' : 'Turn faceup',
-        hint: [held.length && fromHQ, archived.length && fromArchives].filter(Boolean).join(' '),
-      },
-    )
-    if (t?.zone === 'hand') {
-      yield* g.trash(t)
-      g.gain(C, 2)
-      yield* g.draw(C, 1)
-    } else if (t) {
-      t.faceup = true
-      g.disclose()
-      const q = yield* g.pick(
+  cohort_guidance_program: {
+    changesTurnStartAdvancements: g => g.corp.discard.some(t => !t.faceup),
+    ...atStart(optionalWhen(g =>
+      !!g.corp.hand.length || g.corp.discard.some(t => !t.faceup), function* (g, p) {
+      const archived = g.corp.discard.filter(t => !t.faceup)
+      const held = g.corp.hand
+      const fromHQ = 'Trash from HQ to gain 2₡ and draw 1.'
+      const fromArchives = 'Turn a card faceup in Archives to place 1 advancement.'
+      const t = yield* g.pick(
         C,
-        'Place 1 advancement',
-        [...g.installed(C), ...g.rig],
-        false,
+        held.length && archived.length ? 'Choose 1 card in HQ or Archives' : 'Choose 1 card',
+        [...held, ...archived],
+        true,
         p,
-        { purpose: 'advance' },
+        {
+          purpose: 'trash', declineLabel: 'Skip',
+          visibleVerb: t => t.zone === 'hand' ? 'Trash' : 'Turn faceup',
+          hint: [held.length && fromHQ, archived.length && fromArchives].filter(Boolean).join(' '),
+        },
       )
-      if (q) g.placeAdvancement(q, 1, p)
-    }
-  })),
+      if (t?.zone === 'hand') {
+        yield* g.trash(t)
+        g.gain(C, 2)
+        yield* g.draw(C, 1)
+      } else if (t) {
+        t.faceup = true
+        g.disclose()
+        const q = yield* g.pick(
+          C,
+          'Place 1 advancement',
+          [...g.installed(C), ...g.rig],
+          false,
+          p,
+          { purpose: 'advance' },
+        )
+        if (q) g.placeAdvancement(q, 1, p)
+      }
+    })),
+  },
   janaina_jk_dumont_kindelan: {
     ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
@@ -251,35 +255,38 @@ export const assetCards: Record<string, Definition> = {
       yield* install(g, p)
     }),
   },
-  hearts_and_minds: atStart(optionalWhen(heartsReady, function* (g, p) {
-    const targets = g.installed(C).filter(advanceable)
-    const t = yield* g.pick(
-      C,
-      'Move 1 advancement from a card?',
-      advancementSources(g, targets),
-      true,
-      p,
-      { purpose: 'removeAdvancement' },
-    )
-    if (t) {
-      const q = yield* g.pick(
+  hearts_and_minds: {
+    changesTurnStartAdvancements: heartsReady,
+    ...atStart(optionalWhen(heartsReady, function* (g, p) {
+      const targets = g.installed(C).filter(advanceable)
+      const t = yield* g.pick(
         C,
-        'Move the advancement to',
-        targets.filter((c) => c !== t),
-        false,
+        'Move 1 advancement from a card?',
+        advancementSources(g, targets),
+        true,
         p,
-        { purpose: 'advance' },
+        { purpose: 'removeAdvancement' },
       )
-      if (q) {
-        plus(t, 'advancement', -1)
-        g.placeAdvancement(q, 1, t)
+      if (t) {
+        const q = yield* g.pick(
+          C,
+          'Move the advancement to',
+          targets.filter((c) => c !== t),
+          false,
+          p,
+          { purpose: 'advance' },
+        )
+        if (q) {
+          plus(t, 'advancement', -1)
+          g.placeAdvancement(q, 1, t)
+        }
       }
-    }
-    if (bare(g, p)) {
-      const q = yield* g.pick(C, 'Place 1 advancement?', targets, true, p, { purpose: 'advance' })
-      if (q) g.placeAdvancement(q, 1, p)
-    }
-  })),
+      if (bare(g, p)) {
+        const q = yield* g.pick(C, 'Place 1 advancement?', targets, true, p, { purpose: 'advance' })
+        if (q) g.placeAdvancement(q, 1, p)
+      }
+    })),
+  },
   the_powers_that_be: {
     on: {
       score: optionalWhen(g => !!g.corp.hand.length || !!g.corp.discard.length, function* (g, p) {

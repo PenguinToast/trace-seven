@@ -56,6 +56,10 @@ Keep pause tests pure. An opponent can see when a player stops. Avoid basing a p
 
 Use `smartRez` when a legal rez needs an extra stop. It is independent of `smartStop` for an active ability. The ordinary stops before the Corp turn and at the attacked root already cover most cards, even when the facedown card is an agenda. For exceptions, choose the narrowest useful window and check public conditions. [Spin Doctor](system_gateway/asset.ts) can defend Archives from another server, and [Dr. Vientiane Keeling](borealis/asset.ts) can force a discard after the Runner's last click. These extra pauses can give a timing clue. Keep tactical decisions about HQ, hidden agendas and whether to pay in the [Corp policy](../../AI.md#when-the-corp-rezzes).
 
+A public ability with a private target can leak information even if its timing hook never looks at the target. The legal menu might already have filtered it out. Use `smartBluff(game, source, window)` for this case. Check only the public opportunity, such as an unspent agenda counter, a nonempty HQ and a slot on the attacked server. Test the same position with an eligible and an ineligible card. Only the owner should see a difference in available plays. `afterOpponent` lets a card respond when a play changes the danger after a pass.
+
+[Approach destinations](../approach.ts) predict where a run can go before the last rez window closes. Check redirects separately from replacement and follow-up breaches. Add an `approachToll` for a known payment, or an `accessBonus` for additional HQ or R&D cards awarded later. It can return a count or a count and payment. [The credit estimate](shared/accessTiming.ts) limits extra accesses to the public pile size and considers alternative destinations separately. Keep predictions free of effects and hidden information.
+
 During a run, the deciding player can review the specific option that warranted a Smart pause. Check `option` when only one mode should pause, and name that mode and its cost in the label. Keep private targets and prices out of public waiting messages.
 
 Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
@@ -73,6 +77,8 @@ Use `onSmartPass` for temporary reminders such as declining tag removal until a 
 | `fixed` | A mandatory, independent change. No choice, nested response, random result, win, change of zone, or dependency on the other payouts, counters, marks or Runner draws. |
 | `{ income: n }` | Same guarantees as `fixed`. The only changes are gaining exactly n pool credits and optionally removing them from this source. A positive quote in a turn-start order prompt can join the player's Collect action. Never quote a payment that draws, trashes a card or could do damage. |
 | `optionalCorpDraw` | An optional single draw with no other consequences. Smart resolves fixed effects first and keeps each draw decision separate if there are no draw observers. |
+| `corpDraw` | A mandatory single Corp draw. Pair with fixed effects and other single draws when R&D has enough cards and no draw observer can intervene. |
+| `revealRD` | Reveals the top card of R&D without moving it. Keep a separate order choice alongside a draw. |
 | `recover` | May return a card from Archives to HQ. Safe after fixed effects and public no-target checks. |
 | `soloChoice` | A decision that can safely follow fixed effects. The player still makes that decision. |
 | `assignment` | Choose a target or make a plan without learning new information, opening a nested response or affecting another assignment or grid move. Fixed effects and no-target checks resolve first. |

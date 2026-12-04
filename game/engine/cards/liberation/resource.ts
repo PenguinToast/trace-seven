@@ -38,6 +38,8 @@ const alternateRAndD = (bonus: number): Effect =>
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
+    accessBonus: (g, _p, { success, server }) =>
+      success === 'archives' && server === 'rd' && threat(g) >= 3 ? 1 : 0,
     abilities: ability(
       'Spend 1 click and take a tag to run Archives',
       function* (g, p) {
@@ -122,6 +124,8 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   beatriz_friere_gonzalez: {
+    accessBonus: (g, p, { success, server }) =>
+      success === 'hq' && server === 'rd' && g.run?.source === p ? 1 : 0,
     abilities: ability(
       'Spend 2 clicks to run HQ and breach R&D',
       runAt('hq'),
@@ -214,6 +218,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   manuel_lattes_de_moura: {
+    accessBonus: (_g, _p, { tagged }) => Number(tagged),
     when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
     on: {
       breach: orderAs('fixed', function* (g) {
@@ -251,6 +256,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   pretty_mary_da_silva: {
+    extraOnMultiAccess: true,
     when: {
       accessCount: (g) => !!g.run?.flags['breaching:rd'] && g.run.extra + g.mod('access', undefined, R) >= 1,
     },

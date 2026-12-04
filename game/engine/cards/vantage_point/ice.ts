@@ -87,6 +87,7 @@ export const iceCards: Record<string, Definition> = {
   reverb: { cost: (g, p) => -defenses(g).filter((q) => q !== p && !q.rezzed).length, subs: [end, end] },
   sleipnir: { subs: [mayDraw(), shuffleCard, end] },
   vertigo: {
+    demandsRunnerClicks: () => true,
     when: { passIce: (g, p, t) => p === t },
 
     on: {

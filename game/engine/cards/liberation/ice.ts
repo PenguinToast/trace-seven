@@ -85,11 +85,13 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   jaguarundi: {
+    demandsRunnerClicks: g => threat(g) >= 4,
     when: { encounter: g => threat(g) >= 4 },
     encounter: spendOr('Take 1 tag', tag()),
     subs: [tag(), when((g) => g.runner.tags > 0, core())],
   },
   m_i_c: {
+    demandsRunnerClicks: () => true,
     smartStop: ({ game, window }) => {
       // Demand a click after the Runner spends on a break and before other subs resolve.
       return (
@@ -170,6 +172,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [gain(2), loss(2), when((g) => g.corp.credits > g.runner.credits, end)],
   },
   lycian_multi_munition: {
+    demandsRunnerClicks: (g, p) => g.subtype(p, 'code gate'),
     rezMarkPrefix: 'gained:',
     choice: (_g, p) => {
       const types = iceTypes.filter(t => p.marks['gained:' + t])

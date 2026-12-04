@@ -4,6 +4,18 @@ import { def } from './pieces.ts'
 
 const infected = (p: Piece) => p.counters.virus > 0
 
+export function beforeVirusCashOut(g: Game) {
+  return g.active === 'runner' && g.runner.clicks > 0 &&
+    g.rig.some(p => p.faceup && !p.marks.muted && p.id === 'fermenter' && p.counters.virus >= 2)
+}
+
+export function beforeVirusTrigger(g: Game) {
+  return g.active === 'runner' && g.rig.some(p => p.faceup && !p.marks.muted && (
+    (p.id === 'tranquilizer' && p.counters.virus >= 2 && p.host?.rezzed) ||
+    (p.id === 'the_nihilist' && g.rig.reduce((n, q) => n + (q.counters.virus || 0), 0) >= 2)
+  ))
+}
+
 // Record the public counters before reactions can trash a host or place
 // new counters. A purge of an empty board still fires those reactions.
 export function* purge(g: Game, source?: Piece) {

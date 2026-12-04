@@ -185,7 +185,8 @@ export function runView(g: Game, r: Run): View['run'] {
 // Never send an executable effect, private rule identity or reference to a
 // live card. Copy the selection limits used to validate a subsequent move.
 function publicAction(g: Game, option: Option, key: string): Action {
-  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  const { exec, breakSelected, variableIncome, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  if (variableIncome) delete action.triggerIncome
   const { breakQuote, serverInstall } = action
   if (action.runTargets) action.runTargets = action.runTargets.slice()
   if (action.iceHosts) action.iceHosts = action.iceHosts.slice()

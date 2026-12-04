@@ -37,6 +37,7 @@ export const hardwareCards: Record<string, Definition> = {
         : [],
   },
   docklands_pass: {
+    accessBonus: (g, _p, { server }) => server === 'hq' && !g.flags['breach:hq'] ? 1 : 0,
     mod: { access: (g) => (g.run?.flags['breaching:hq'] && g.flags['breach:hq'] === 1 ? 1 : 0) },
   },
   pennyshaver: {

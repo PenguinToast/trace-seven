@@ -82,6 +82,7 @@ export const programCards: Record<string, Definition> = {
   },
   read_write_share: {
     smartStop: runnerTiming.beforeStackDraw,
+    readsStackAtTurnStart: (g, p) => !!g.runner.hand.length && g.hosted(p).length < 4,
 
     install: turnHand,
     ...turn(turnHand),

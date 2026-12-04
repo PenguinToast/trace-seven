@@ -1,4 +1,4 @@
-import { optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
+import { duringRun, optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
 import {
   C,
   R,
@@ -122,7 +122,7 @@ export const identityCards: Record<string, Definition> = {
           g.endRun()
         }
       },
-      (g) => !!g.run && !!bioroids(g).length,
+      (g) => duringRun(g) && !!bioroids(g).length,
     ),
   },
   poetri_luxury_brands_all_the_rage: {

@@ -118,10 +118,10 @@ export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, ser
   a.installCost = fee
 }
 
-// A single eligible card can install without opening the picker. Give
-// the player its name and the quoted cost before they use the host.
-export function hostedInstallLabel(g: Game, host: Piece, discount: number, activation = 0) {
-  const choices = g.hosted(host).filter(q => {
+// Both the Smart stop and the quote must account for the activation
+// cost before treating a faceup hosted card as an install candidate.
+export function hostedInstallChoices(g: Game, host: Piece, discount: number, activation = 0) {
+  return g.hosted(host).filter(q => {
     if (!g.canInstall(q, discount)) return false
     if (!activation) return true
     // The activation and install may draw on different sources. Count
@@ -131,6 +131,12 @@ export function hostedInstallLabel(g: Game, host: Piece, discount: number, activ
     const shared = Math.max(0, activation - exclusive.reduce((n, p) => n + p.counters.credit, 0))
     return g.canInstall(q, discount - shared)
   })
+}
+
+// A single eligible card can install without opening the picker. Give
+// the player its name and the quoted cost before they use the host.
+export function hostedInstallLabel(g: Game, host: Piece, discount: number, activation = 0) {
+  const choices = hostedInstallChoices(g, host, discount, activation)
   const price = activation ? activation + '₡ + ' : ''
   if (!choices.length) return 'Pay ' + activation + '₡ · No card can be installed now'
   if (choices.length > 1) return 'Install a hosted card · ' + price + 'install cost'

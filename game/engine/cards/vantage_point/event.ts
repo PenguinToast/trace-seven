@@ -63,6 +63,7 @@ export const eventCards: Record<string, Definition> = {
   },
   sell_out: additionalCost('resource', 4, 2),
   tailgate: {
+    accessBonus: (_g, _p, { success }) => success === 'hq' ? 2 : 0,
     cost: (g) => -g.servers[0].ice.length,
     play: runAt('hq'),
     when: { success: g => g.run?.server === 'hq' },

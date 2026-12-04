@@ -117,6 +117,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   finality: {
+    accessBonus: (_g, _p, { success }) => success === 'rd' ? 3 : 0,
     payExtra: coreCost,
     when: { success: g => g.run?.server === 'rd' },
     play: function* (g, p) {

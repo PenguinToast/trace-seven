@@ -49,6 +49,7 @@ const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['succes
 
 export const hardwareCards: Record<string, Definition> = {
   solidarity_badge: {
+    readsStackAtTurnStart: (_g, p) => p.counters.power > 0,
     when: { trash: firstTrash, turnStart: (g, p) => own(g) && p.counters.power > 0 },
     on: {
       trash: increment,

@@ -56,7 +56,8 @@ import { accessAudience, boardView, decisionView, isVisible, runSource, runView,
 import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
-import { responseKey, recordRunPass, priorityStop } from './priority.ts'
+import { responseKey, recordRunPass, priorityStop, nextIce, privateTiming, type IceOffer } from './priority.ts'
+import { beforeVirusCashOut } from './purge.ts'
 import { semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
@@ -1181,17 +1182,18 @@ export class Match implements Game {
   private policy(side: Side, id: Stop) {
     return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
-  private splitActionWindow(side: Side) {
+  private splitActionWindow(side: Side, riskChanged: boolean) {
     const opponent = other(side)
     const mode = this.policy(opponent, 'response')
+    if (this.current?.side === side && privateTiming(this, opponent, mode, 'response')) this.disclose()
     // Historical splits and resets are authoritative. Build a fresh opponent
     // menu only when a new decision can actually depend on today's policy.
     const inactive =
       !this.route?.restoring && mode === 'smart'
-        // After the last click a rez can still change the upcoming discard.
-        ? responseKey(this, opponent, this.paid(opponent, 'response', !this[side].clicks, false))
+        // A rez can preempt the very next click, e.g. a virus cash-out.
+        ? responseKey(this, opponent, this.paid(opponent, 'response', !this[side].clicks || beforeVirusCashOut(this), false))
         : ''
-    const reset = () => inactive !== this.responsePass
+    const reset = () => inactive !== this.responsePass || (riskChanged && !!this.responsePass)
     if (this.route?.decide('reset/' + side, reset) ?? reset()) this.responsePass = ''
     const split = () =>
       this.policy(side, 'response') !== 'smart' ||
@@ -1200,7 +1202,7 @@ export class Match implements Game {
       (!!inactive && !this.responsePass)
     return this.route?.decide('split/' + side, split) ?? split()
   }
-  *window(window: Stop): Flow {
+  *window(window: Stop, offer?: IceOffer): Flow {
     const r = this.run
     if (
       r?.ended ||
@@ -1210,13 +1212,13 @@ export class Match implements Game {
       return
     this.windowDepth++
     try {
-      yield* this.priority(window)
+      yield* this.priority(window, offer)
     } finally {
       this.windowDepth--
     }
     this.check()
   }
-  private *priority(window: Stop): Flow {
+  private *priority(window: Stop, offer?: IceOffer): Flow {
     // The movement windows straddle the jack-out decision. Only the
     // inward window permits a rez. Both are movement for card abilities.
     const phase = window === 'inward' ? 'movement' : window
@@ -1255,20 +1257,24 @@ export class Match implements Game {
         (allPumps || (r && this.rig.some((p) => def(p).mod?.retainBoost)))
       )
         options.push(...outsidePumps(this, allPumps))
+      const afterOpponent = side === this.active && passes === 1
       const reason = () => this.holds[side] ? { reason: 'held' as const }
-        : priorityStop(this, side, mode, window, options, !!displaced)
+        : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
       let stop: Decision['pause']
       const pause = () => !!(stop = reason())
-      if (this.route?.decide(side + '/' + window, pause) ?? pause()) {
+      const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
+      const actor = this.current?.side
+      if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&
+          privateTiming(this, side, mode, window)) this.disclose()
+      if (paused) {
         // The recorded route owns the stop. Restore its explanation when
         // today's policy still calls for it, before consuming Pause next.
         if (!stop) stop = reason()
         // Approaching facedown ice always pauses, independent of what it
         // is. A stop caused solely by an unseen rez option leaks eligibility.
-        const actor = this.current?.side
         if (actor && actor !== side && (stop?.reason === 'ability' || stop?.reason === 'able')) {
           const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
-          if (visible.length !== options.length && !priorityStop(this, side, mode, window, visible, !!displaced))
+          if (visible.length !== options.length && !priorityStop(this, side, mode, window, visible, !!displaced, afterOpponent, offer))
             this.disclose()
         }
         this.holds[side] = false
@@ -1291,9 +1297,15 @@ export class Match implements Game {
           ? rezShortfallHint(this, ice) : undefined
         const o = options[yield { side, phase, options, window, pause: r ? stop : undefined, pickHint }]
         if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
+        if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
+          offer.ice = nextIce(this)
+          if (offer.ice?.rezzed)
+            offer.declined = new Set(options.flatMap(a => a.kind === 'rez' && a.card ? [a.card] : []))
+        }
         if (phase === 'response' && side !== this.active)
           this.responsePass = o.kind === 'continue' ? responseKey(this, side, options.slice(0, -1)) : ''
         if (o.exec) {
+          if (offer) offer.declined = undefined
           const exec = this.selectedBreak ?? o.exec
           const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
           this.selectedBreak = undefined
@@ -1406,9 +1418,14 @@ export class Match implements Game {
   }
   private *actionPhase(side: Side, pl: PlayerState): Flow {
     this.flags.actionPhase = 1
+    // A pass on a draw or tag answer can become unsafe after the next
+    // action. Keep the reset on the recorded route, without changing the
+    // saved pass key or invalidating it for routine credit clicks.
+    let grip = this.runner.hand.length, tags = this.runner.tags
     for (;;) {
       if (this.payments.pending) yield* this.payments.settle(this)
-      const explicit = this.splitActionWindow(side)
+      const riskChanged = side === 'corp' && (this.runner.hand.length < grip || this.runner.tags > tags)
+      const explicit = this.splitActionWindow(side, riskChanged)
       if (explicit && !this.distinctAction) yield* this.window('response')
       // Only combine windows while the other seat has preauthorized a pass.
       // Taking a paid option retains priority and rechecks the other seat.
@@ -1426,6 +1443,8 @@ export class Match implements Game {
         this.distinctAction = undefined
         continue
       }
+      grip = this.runner.hand.length
+      tags = this.runner.tags
       const choice = yield { side, phase: 'action', options, window: explicit ? undefined : 'response' }
       // A stop armed on the combined menu separates this still-open window.
       if (choice === -1) continue

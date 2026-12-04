@@ -148,6 +148,13 @@ export class Effects {
     g.gain('runner', probeCredits, systems.probe.name)
     yield* g.draw('runner', 1)
   }
+  // Estimate before the breach ordinal increments, without consuming a system.
+  extraAccess(g: Game, server: string) {
+    const runner = this.active.runner
+    const ready = (key: System) => runner.includes(key) && !g.flags['system:' + key]
+    return Number(ready(server === 'hq' ? 'switchboard' : 'index')) +
+      (g.flags['breach:' + server] === 1 && ready('afterimage') ? afterimageAccess : 0)
+  }
   breach(g: Game, server: string) {
     if (server === 'archives' && this.trigger(g, 'crosslink', 'Runner gains 1 click and 1 credit')) {
       g.changeClicks('runner', 1, this.pieces?.get(systemId('crosslink', 'hardware')))

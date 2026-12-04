@@ -2,12 +2,14 @@ import { trashFromHand } from '../shared/selection.ts'
 import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { attacked } from '../shared/gateway.ts'
 
+const toll = 5
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
+    approachToll: () => toll,
+    demandsRunnerClicks: () => true,
     when: { approachServer: attacked },
     on: {
       approachServer: function* (g, p) {
-        const toll = 5
         const labels = [
           { value: 'end', label: 'End the run' },
           ...(g.runner.clicks >= 2 ? [{ value: 'click', label: 'Spend 2 clicks', clickCost: 2 }] : []),

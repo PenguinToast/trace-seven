@@ -136,7 +136,7 @@ function openingAssets(...ids: string[]) {
 }
 
 test('A saved order uses copy identities, stops for fresh choices and can be canceled after restore', () => {
-  const setup = () => openingAssets('nico_campaign', 'nico_campaign', 'csr_campaign', 'public_health_portal')
+  const setup = () => openingAssets('csr_campaign', 'nico_campaign', 'csr_campaign', 'public_health_portal')
   const {g, assets, view, keys} = setup(), {g: copy} = setup()
   const orderKeys = keys(1, 2, 3, 0)
   const before = g.frame()
@@ -147,7 +147,7 @@ test('A saved order uses copy identities, stops for fresh choices and can be can
   copy.restoreMenu(copy.menu().reverse())
   copy.resume('corp', move)
   assert.deepEqual(copy.frame(), g.frame())
-  assert.equal(assets[0].counters.credit, 9)
+  assert.equal(view().focus?.uid, assets[2].uid)
   assert.equal(assets[1].counters.credit, 6)
   assert.deepEqual(view().reaction?.queued?.map(c => c.uid), [assets[3].uid, assets[0].uid])
   assert.equal(g.project('runner').reaction?.queued, undefined)
@@ -162,6 +162,7 @@ test('A saved order uses copy identities, stops for fresh choices and can be can
   g.apply('corp', decline.key)
   assert.ok(view().reaction?.ordering)
   g.apply('corp', keys(0)[0])
+  g.apply('corp', view().actions.find(a => a.answer === false)!.key)
   // Play to the next turn. Remember the actual finish, including the
   // automatic Portal, instead of the plan the player canceled.
   for (let n = 0; !view().reaction?.order; n++) {

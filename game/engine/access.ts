@@ -1,4 +1,4 @@
-import { choiceValue, sourcePiece, type Flow, type Game, type Piece, type Option } from './api.ts'
+import { choiceValue, sourcePiece, type Decision, type Flow, type Game, type Piece, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
@@ -45,6 +45,14 @@ function needsAccessOrder(g: Match, p: Piece, observers: Piece[]) {
   return g.run?.freeStealTitles?.has(p.id) || stealOptions(g, p, []).some(o => o.exec)
 }
 
+// A dormant effect still needs its normal access. It is safe to choose a
+// first card only when none of the remaining choices can enable another.
+function dormantAccess(g: Match, p: Piece) {
+  if (p.zone !== 'discard' || !p.faceup || p.card.type === 'agenda') return false
+  const hint = accessAbility(g, p)?.order
+  return (typeof hint === 'function' ? hint(g, p, p) : hint) === 'dormant'
+}
+
 export function* breachCards(g: Match, server: string): Flow {
   const r = g.run!,
     site = g.servers.find((s) => s.id === server)
@@ -85,6 +93,7 @@ export function* breachCards(g: Match, server: string): Flow {
       (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
     const visible = site.root.filter(newCard)
     const automatic: Piece[] = []
+    let independent = false
     if (server === 'archives') {
       const smart = !legacyOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
       const observers = smart ? archivesObservers(g) : []
@@ -93,6 +102,7 @@ export function* breachCards(g: Match, server: string): Flow {
         if (smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
         else visible.push(p)
       }
+      independent = smart && !observers.length && visible.length > 1 && visible.every(p => dormantAccess(g, p))
     }
     if (legacyOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
         visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
@@ -158,11 +168,15 @@ export function* breachCards(g: Match, server: string): Flow {
           label: server === 'hq' ? 'Random card from HQ' : 'Next card from R&D',
           [choiceValue]: 'central/' + server,
         })
-      i = yield {
+      const decision: Decision = {
         side: 'runner', phase: 'choice', options, priorAccess,
         prompt: site.label + ' · Choose access ' + (accessed + 1) + (total ? ' of ' + total : ''),
         pickHint: limited ? title(limited) + ' limits you to 1 other card.' : automaticHint,
       }
+      // Record each choice against the original menu. Older recordings
+      // that stopped to ask for an order still reopen that exact question.
+      const selected = independent ? g.effectOrder('runner', () => 0, () => decision) : undefined
+      i = selected ?? (yield decision)
     }
     let p = visible[i]
     if (!p) {

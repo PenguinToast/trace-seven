@@ -32,21 +32,26 @@ const epiphany: Effect = orderAs('fixed', function* (_g, p) {
 })
 
 export const identityCards: Record<string, Definition> = {
-  mercury_chrome_libertador: trigger(
-    'breach',
-    function* (g, p) {
-      if (yield* g.yes(R, 'Access 1 additional card this breach?', p)) {
-        stamp(g, p)
-        g.run!.extra++
-      }
-    },
-    (g, p) =>
-      once(g, p) &&
-      !g.run!.flags.offRun &&
-      !g.run!.flags.broken &&
-      !!(g.run!.flags['breaching:rd'] || g.run!.flags['breaching:hq']),
-  ),
+  mercury_chrome_libertador: {
+    accessBonus: (g, p, { followUp }) => !followUp && once(g, p) && !g.run?.flags.broken ? 1 : 0,
+    ...trigger(
+      'breach',
+      function* (g, p) {
+        if (yield* g.yes(R, 'Access 1 additional card this breach?', p)) {
+          stamp(g, p)
+          g.run!.extra++
+        }
+      },
+      (g, p) =>
+        once(g, p) &&
+        !g.run!.flags.offRun &&
+        !g.run!.flags.broken &&
+        !!(g.run!.flags['breaching:rd'] || g.run!.flags['breaching:hq']),
+    ),
+  },
   arissana_rocha_nahu_street_artist: {
+    smartBluff: (g, p, window) => duringRun(g) && once(g, p) && !!g.runner.hand.length &&
+      (window === 'approach-ice' || window === 'approach-server' || !!g.run!.flags.vanished),
     smartStop: (ctx) => {
       // Act before the Corp can pass on unrezzed ice, without disclosing what is in the grip.
       if (ctx.window === 'approach-ice' && ctx.game.run?.ice && !ctx.game.run.ice.rezzed) return true

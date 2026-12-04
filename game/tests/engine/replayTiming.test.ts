@@ -5,6 +5,7 @@ import { decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
 import type { ReplayInput } from '../../engine/replay.ts'
 import type { Action, Side } from '../../types.ts'
+import { add, fixture, install } from '../rulings/corpRulingsHelpers.ts'
 
 type Step = { side: Side; input: ReplayInput }
 
@@ -22,6 +23,33 @@ function place(game: Match, id: string, server?: string) {
   assert.ok(game.install(p, server, Infinity).next().done)
   if (server) assert.ok(game.rez(p, Infinity).next().done)
 }
+
+test('A saved response pass survives a credit click but expires after Hypoxia changes lethal damage', () => {
+  function position() {
+    const g = fixture()
+    install(g, 'stoneship_chart_room')
+    g.runner.tags = 1
+    g.move(g.runner.hand[0], 'deck')
+    add(g, 'hypoxia')
+    add(g, 'end_of_the_line')
+    return g
+  }
+  const g = position()
+  const prior = [act(g, 'keep'), act(g, 'keep'), act(g, 'continue'), act(g, 'credit')]
+  assert.equal(g.project('corp').phase, 'action')
+  const h = position()
+  for (const { side, input } of prior) h.resume(side, input)
+  assert.equal(h.recoveryDigest(), g.recoveryDigest())
+  for (const game of [g, h]) {
+    act(game, a => a.kind === 'play' && a.id === 'hypoxia')
+    assert.equal(game.runner.hand.length, 3)
+    assert.equal(game.project('runner').window, 'response')
+    act(game, a => a.id === 'stoneship_chart_room' && a.label.includes('draw 2'))
+    act(game, a => a.kind === 'play' && a.id === 'end_of_the_line')
+    assert.equal(game.winner, undefined)
+    assert.equal(game.runner.hand.length, 1)
+  }
+})
 
 function buffered(active: Side) {
   const game = new Match('replay timing', decks['starter-corp'], {

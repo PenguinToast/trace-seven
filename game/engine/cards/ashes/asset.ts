@@ -38,10 +38,10 @@ export const assetCards: Record<string, Definition> = {
       if (yield* g.yes(C, 'Gain 2 credits?', p)) g.gain(C, 2)
     }),
   },
-  public_health_portal: atStart(function* (g) {
+  public_health_portal: atStart(orderAs('revealRD', function* (g) {
     g.revealCards(C, g.corp.deck.slice(0, 1))
     g.gain(C, 2)
-  }),
+  })),
   storgotic_resonator: {
     oncePerTrash: true,
     when: {
@@ -125,7 +125,8 @@ export const assetCards: Record<string, Definition> = {
   },
   prana_condenser: {
     smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
-      game.subs(game.run.ice).some(s => !!s.effect.subEffect?.damage && !s.effect.subEffect.core),
+      game.subs(game.run.ice).some(({ effect: { subEffect: hit } }) =>
+        (!!hit?.damage && !hit.core) || (!!hit?.damagePerTag && game.runner.tags > 0)),
     when: { beforeDamage: (g) => g.flags['damage:net'] > 0 },
     on: {
       beforeDamage: function* (g, p) {

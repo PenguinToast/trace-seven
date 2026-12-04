@@ -166,6 +166,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [core(), trash('program'), trash('program')],
   },
   pulse: {
+    demandsRunnerClicks: () => true,
     rez: when(attacked, click),
     subs: [
       risk({ credit: true }, function* (g, p) {

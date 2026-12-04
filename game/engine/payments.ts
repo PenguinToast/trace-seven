@@ -13,6 +13,16 @@ export function creditSources(g: Game, side: Side, purpose: string, target?: Pie
   )
 }
 
+// Some credits are just waiting to pay out. Only a usable source can
+// trigger Shackleton during an encounter.
+export function canSpendOutsidePool(g: Game) {
+  return !!g.run?.credits || !!creditSources(g, 'runner', '').length || g.rig.some(t => {
+    if (!t.faceup) return false
+    const d = def(t)
+    return (d.abilities || d.breaker || d.on?.encounter) && !!creditSources(g, 'runner', 'ability', t).length
+  })
+}
+
 function poolCredits(g: Game, side: Side, purpose: string) {
   return purpose === 'stealth' || (side === 'runner' && g.flags.freezePool) ? 0 : g[side].credits
 }

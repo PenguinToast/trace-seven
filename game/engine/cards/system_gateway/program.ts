@@ -83,6 +83,8 @@ export const programCards: Record<string, Definition> = {
     )),
   },
   conduit: {
+    accessBonus: (g, p, { success, server }) =>
+      success && server === 'rd' && source(g, p) ? p.counters.virus || 0 : 0,
     abilities: click('Run R&D · extra access per virus', runAt('rd')),
     mod: {
       access: (g, p) =>

@@ -37,6 +37,15 @@ const virtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtua
 
 const currentTurn = (g: Game, p: Piece) => p.installed === g.serial
 
+// Saci and Pichação need to be installed before a rez or pass. Both cost
+// 1 and use the same funding rules as SMC. Never search the stack to decide
+// whether to prompt. Reserve the activation from any shared credits.
+function canSetUpTrojan(g: Game, p: Piece) {
+  const install = g.money('runner', 'install', p)
+  const abilityOnly = money(g, p) - g.money('runner')
+  return install - Math.max(0, 2 - abilityOnly) >= Math.max(0, 1 + g.mod('installCost', p))
+}
+
 const free: Effect = function* () {}
 
 const virtualBreak = (type: string, cost: number) =>
@@ -236,7 +245,18 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   self_modifying_code: {
-    smartStop: runnerTiming.installWindow,
+    smartStop: ctx => {
+      const { game: g, source, window } = ctx
+      const r = g.run
+      if (window !== 'approach-ice' || !r?.ice || r.ice.rezzed) return runnerTiming.installWindow(ctx)
+      return !r.flags.passedTrojanSetup && canSetUpTrojan(g, source)
+    },
+    onSmartPass: ({ game: g, source, window }) => {
+      // Remember the first affordable setup only. A newly rezzed ice
+      // still gets the ordinary chance to install before the encounter.
+      if (window === 'approach-ice' && g.run?.ice && !g.run.ice.rezzed && canSetUpTrojan(g, source))
+        g.run.flags.passedTrojanSetup = 1
+    },
 
     abilities: paid(
       'Trash + pay 2₡ · Find a program and pay its install cost',
