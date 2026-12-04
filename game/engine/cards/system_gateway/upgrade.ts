@@ -26,6 +26,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   anoetic_void: {
+    approachCost: { cards: 2, credits: 2 },
     when: { approachServer: attacked },
     on: {
       approachServer: optionalWhen(g => !g.run!.ended && g.corp.hand.length >= 2 && g.money('corp') >= 2, function* (g, p) {

@@ -68,6 +68,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
+    rezBluff: { beforeSteal: true },
     smartRez: ctx => (own(ctx.game) && ctx.window === 'end-window') || firstSteal(ctx),
     when: { turnEnd: own, steal: firstAgenda, score: firstAgenda },
     on: { turnEnd: power, score: phat, steal: phat },

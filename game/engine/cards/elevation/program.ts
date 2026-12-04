@@ -37,6 +37,7 @@ export const programCards: Record<string, Definition> = {
   azimat: { recurring: 2, creditFor: (g, p, purpose) => purpose === 'trash' },
   chromatophores: {
     hostIce: true,
+    installBefore: 'encounter',
     mod: { 'subtype:barrier': opposite, 'subtype:code gate': opposite, 'subtype:sentry': opposite },
   },
   devadatta_drone: {

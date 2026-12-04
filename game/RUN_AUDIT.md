@@ -48,6 +48,26 @@ Smart offers two optional shortcuts alongside the ordinary controls. Each lasts 
 
 The [engine checks](tests/engine/approachPass.test.ts) cover the paid menus, interruptions and manual timing. The [room check](tests/server/approachPass.test.ts) covers stale moves, restart and private history. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A pass before a rezzed ice covers the same offer at approach. A new ice, intervening play or matching Mitra Aman trigger can reopen it. M.I.C. still gets its decision after each break.
 
+## Remaining passes with both shortcuts · December 4, 2026
+
+These counts come from scripted positions and simulated games. A pass-only menu can protect a bluff or confirm a dangerous outcome. The last column describes possible changes to explore. The live shortcuts still expire at the next decision.
+
+| Position | What happened | What to try |
+| --- | --- | --- |
+| Six rezzed barriers, a facedown agenda, charged Project Yagi-Uda, only Hedge Fund in HQ, Arissana with Hush or only events | Seven Corp and six Runner passes. A simple Corp pass between ice interrupted five of the Runner’s six **Approach & pass** attempts. | Keep that one Runner pass through an opponent's plain pass on the same approach. Recheck the ice, destination, prices and options. Stop after a play, reveal, trigger, changed offer or manual hold. |
+| Add a rezzed Mitra Aman to that remote | Thirteen pass-only Corp prompts, six decisions to decline Mitra and six Runner passes. Declining the trigger brings back the Yagi bluff at each ice. | Preserve the first bluff per ice. Offer **Decline & pass** for a no-effect decline. A real swap, a gain of 3₡ or a Runner install must give the affected seat a fresh decision. |
+| Starter HQ behind three Palisades, two Tithes and Diviner. Corp has 0₡ and no alternative funding. | Six Corp passes without a possible rez. The same occurred with three Palisades and three Whitespace in System Gateway. | Skip the generic rez prompt only when the public pool and public funding exclude every rez. Keep independent paid abilities and holds. Standard has Rime and Loot Box. Reverb can discount itself in Startup. |
+| Tagged Runner with Self-modifying Code, No Free Lunch and Carmen facing three Lethe and three Phoneutria, all freshly rezzed | Fourteen Runner passes. Initiation and first approach show the same three choices before the first rez. The next twelve follow six reveals and six new tags. | Carry the initial decline through the unchanged pre-rez menu. Keep every fresh install and tag-removal decision. |
+
+### Where the volume comes from
+
+We took either shortcut whenever the selected action offered it. Two samples used legal Open decks from the [game sampler](fuzz.ts). The first ran 2,400 games from seed 721100, favoring a rez and a full break, then passing in paid windows. The second used Medium bots on both sides on the first 400 seeds. Counts describe those policies. They do not estimate human play or guaranteed savings.
+
+- In the first sample, 11,924 Corp turn starts offered only Pass. Of these, 8,087 followed another such start on the preceding Corp turn. In Medium the counts were 1,089 and 474. Consecutive empty menus alone do not establish an unchanged board. A private, cancelable **Pass before my draw until something changes** could expire on new installs, counters, funding thresholds or threats. Show it for both real and bluff opportunities.
+- The first sample had 8,322 pass-only Corp ice approaches and 3,518 pass-only Corp server approaches. In 1,719 sequences an empty ice prompt led directly to a Runner continue and another empty Corp prompt. Let the Corp privately mark a specific ice or the server to stop there even for a bluff. A new action, changed route or manual hold would cancel the plan.
+- Open servers are a separate movement cost. In Medium, the Runner immediately approached on 4,198 of 4,361 basic runs against a server without ice. The first sample had 13,724 immediate approaches and 2,664 immediate jack-outs on 17,065 such runs. An optional **Run & approach** could take just the unchanged movement choice. Keep ordinary Run, all fees, intervention, and the paid window before success.
+- All 6,802 pass-only Runner encounters in the first sample and all 964 in Medium still had unresolved subroutines. Keep the decision and name the consequence, for example **Let Palisade end the run**, when the outcome is certain.
+
 ## Animation and interaction follow-up
 
 [Follow-up checks](CHECKS.md) used rules fingerprint `2-db144506770eb7c0`.

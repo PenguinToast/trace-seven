@@ -17,6 +17,7 @@ import {
 } from '../shared/events.ts'
 
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
+const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, 3)
 
 function* payAtThreat(g: Game, p: Piece, fee: number, benefit: string): Flow<boolean> {
   if (
@@ -46,6 +47,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mindscaping: {
+    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < mindscapingDamage(g) },
     play: function* (g, p) {
       yield* modes(g, p, 1, {
         'gain-4-credits-draw-2-return-1-to-r-d': {
@@ -60,10 +62,10 @@ export const operationCards: Record<string, Definition> = {
           },
         },
         'deal-net-damage-per-tag-up-to-3': {
-          label: 'Deal ' + Math.min(g.runner.tags, 3) + ' net damage',
+          label: 'Deal ' + mindscapingDamage(g) + ' net damage',
           warning: () => g.runner.tags ? undefined : 'No tags',
           effect: function* (g, p) {
-            yield* g.damage(Math.min(g.runner.tags, 3), 'net', p)
+            yield* g.damage(mindscapingDamage(g), 'net', p)
           },
         },
       })

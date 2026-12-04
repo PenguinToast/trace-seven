@@ -1,6 +1,6 @@
 import type { Definition, Effect, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
-import { prevented } from '../../pieces.ts'
+import { def, prevented } from '../../pieces.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
@@ -65,6 +65,11 @@ export const upgradeCards: Record<string, Definition> = {
     }),
   },
   vladisibirsk_city_grid: {
+    rezBluff: {
+      afterDiscard: g => g.servers.some(s => !s.root.some(p => p.rezzed && g.subtype(p, 'region')) &&
+        s.root.some(p => !p.rezzed && !p.faceup && p.counters.advancement >= 2 &&
+          s.root.some(q => q !== p && ((!q.rezzed && !q.faceup) || q.card.type === 'agenda' || def(q).advanceable)))),
+    },
     smartBluff: (g, p, window) => window === 'end-window' && g.active === R && once(g, p) &&
       p.counters.advancement >= 2 && !!server(g, p)?.root.some(q => !q.rezzed && !q.faceup),
     smartRez: ({ game: g, source: p, window }) =>
@@ -156,6 +161,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   yakov_erikovich_avdakov: { when: { trash: hitTurn }, on: { trash: payout } },
   zato_city_grid: {
+    rezBluff: { beforeApproach: true },
     smartRez: ({ game, source, window }) =>
       window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed,
     location: remote,

@@ -104,7 +104,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
-    responseInstall: (g, p) => hostedInstallChoices(g, p, 0),
+    responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, 0) }),
     smartStop: runnerTiming.installWindow,
 
     abilities: both(

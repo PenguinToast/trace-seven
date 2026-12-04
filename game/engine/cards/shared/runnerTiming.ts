@@ -1,40 +1,38 @@
 import { def, encounterAbility } from '../../pieces.ts'
 import { accessRoots, approachServers } from '../../approach.ts'
 import { needsAccessCredits } from './accessTiming.ts'
-import { registry, type Game, type Piece, type SmartContext } from '../../api.ts'
+import { registry, type Definition, type Game, type Piece, type SmartContext } from '../../api.ts'
 import { cards } from '../../../catalog.ts'
 
-// A routine credit click shouldn't repeat a pass. Check the public damage
-// thresholds it could unlock, even if HQ is entirely harmless.
-export function newlyFundedDamage(g: Game, before: number, canDraw: boolean) {
-  if (!g.corp.clicks || !g.corp.hand.length || g.corp.credits <= before) return false
-  const grip = g.runner.hand.length
-  const funded = (id: string) => {
-    const cost = cards[id].cost!
-    return before < cost && cost <= g.corp.credits
-  }
-  if (g.runner.tags && (
-    (grip < 1 && funded('hypoxia')) ||
-    (grip < Math.min(g.runner.tags, 3) && funded('mindscaping')) ||
-    (grip < 4 && funded('end_of_the_line'))
-  )) return true
-  if (!canDraw) return false
-  if (g.flags.scoredPoints > grip && funded('neurospike')) return true
-  return !!g.flags.lastSuccess && (
-    (g.runner.points >= 3 && funded('complete_image')) ||
-    (Math.max(g.runner.points, g.corp.points) >= 4 && grip < 4 && g.money('runner') < 8 && funded('measured_response'))
-  )
+// The registry is populated after the packs load. Index their public
+// damage conditions once, without inspecting any of the cards in HQ.
+type Threat = NonNullable<Definition['damageThreat']> & { cost: number }
+let threats: Threat[] | undefined
+function damageOperations() {
+  return threats ??= Object.entries(registry).flatMap(([id, d]) =>
+    d.damageThreat ? [{ ...d.damageThreat, cost: cards[id].cost! }] : [])
 }
 
-// Measured Response checks for 8 credits during resolution. There is no
-// paid window then. Count only active copies and recalculate after each use.
-export function gainsForDamage(g: Game) {
-  if (g.active !== 'corp' || !g.corp.clicks || !g.corp.hand.length || !g.flags.lastSuccess ||
-      Math.max(g.runner.points, g.corp.points) < 4 || g.runner.hand.length >= 4 ||
-      g.corp.credits < cards.measured_response.cost! || g.flags.freezePool || g.flags.noSpend) return 0
-  const needed = Math.ceil((8 - g.money('runner')) / 3)
-  return needed > 0 && needed <= g.rig.filter(p =>
-    p.faceup && !p.marks.muted && p.id === 'no_free_lunch').length ? needed : 0
+// Only renew a declined draw or tag removal if the newly funded threat
+// is one this response could address.
+export function newlyFundedDamage(g: Game, before: number, canDraw: boolean) {
+  if (!g.corp.clicks || !g.corp.hand.length || g.corp.credits <= before) return false
+  return damageOperations().some(({ cost, applies, requiresTag, preventCost }) =>
+    before < cost && cost <= g.corp.credits &&
+    (requiresTag ? g.runner.tags > 0 : canDraw) && applies(g) &&
+    (!preventCost || g.money('runner') < preventCost))
+}
+
+// There is no paid window during the operation itself.
+export function damageShortfall(g: Game) {
+  if (g.active !== 'corp' || !g.corp.clicks || !g.corp.hand.length || g.flags.freezePool || g.flags.noSpend)
+    return 0
+  let price = 0
+  for (const { cost, applies, preventCost, requiresTag } of damageOperations()) {
+    if (preventCost && cost <= g.corp.credits && (!requiresTag || g.runner.tags) && applies(g))
+      price = Math.max(price, preventCost)
+  }
+  return price ? Math.max(0, price - g.money('runner')) : 0
 }
 
 // Smart passes are visible to both seats. Don't look at facedown ice,
@@ -43,7 +41,7 @@ export function encounterEffect(g: Game, ice: Piece | undefined) {
   return (
     !!ice?.rezzed &&
     (!!encounterAbility(g, ice) ||
-      g.servers.some((s) => s.id === ice.server && s.root.some((p) => p.rezzed && p.id === 'zato_city_grid')))
+      g.servers.some((s) => s.id === ice.server && s.root.some((p) => p.rezzed && registry[p.id]?.on?.encounter)))
   )
 }
 
@@ -94,7 +92,7 @@ export function installWindow(ctx: SmartContext): boolean {
   // Encounter triggers resolve before the paid window. When the source is
   // public we can tell if an install can help now or can wait for the subs.
   const targets = def(ctx.source).responseInstall
-  const candidates = typeof targets === 'function' ? targets(g, ctx.source) : undefined
+  const candidates = typeof targets === 'function' ? targets(g, ctx.source).targets : undefined
   if (candidates && !candidates.length) return false
   if (r?.flags.vanished) return true
   const setup = !candidates || candidates.some((p) => !p.card.subtypes.includes('icebreaker'))
@@ -102,31 +100,23 @@ export function installWindow(ctx: SmartContext): boolean {
   if (!r.ice) return false
   if (!r.ice.rezzed)
     return !ctx.afterOpponent && !!candidates?.some(p =>
-      registry[p.id]?.mod?.rezCost || p.id === 'saci' || p.id === 'pichacao')
+      registry[p.id]?.mod?.rezCost || registry[p.id]?.installBefore === 'rez')
   return (
     !candidates ||
     (setup && encounterEffect(g, r.ice)) ||
-    candidates.some((p) => registry[p.id]?.on?.encounter || p.id === 'hush' || p.id === 'chromatophores')
+    candidates.some((p) => registry[p.id]?.on?.encounter || registry[p.id]?.installBefore === 'encounter')
   )
 }
 
 export function emergencyCredits({ game: g, source, window }: SmartContext): boolean {
   const ice = g.run?.ice
-  if (window === 'response' && source.id === 'no_free_lunch') return !!gainsForDamage(g)
+  if (window === 'response') return !!def(source).emergencyGain?.(g, source)
   // A card installed from this discard by Magdalene missed the action window.
   if (window === 'end-window' && source.marks.discarded === g.serial) return true
   if (window === 'approach-server') return needsAccessCredits(g)
   if (window !== 'approach-ice' || !ice?.rezzed) return false
   if (encounterEffect(g, ice) && g.money('runner') < 3) return true
-  return (
-    !g.subtype(ice, 'barrier') &&
-    g.rig.some(
-      (p) =>
-        p.id === 'physarum_entangler' &&
-        p.host === ice &&
-        g.money('runner', 'ability', p) < g.subs(ice).length,
-    )
-  )
+  return g.rig.some(p => registry[p.id]?.needsEncounterCredits?.(g, p, ice))
 }
 
 // A tag can turn on an immediate Corp response like B-1001. Give the Runner

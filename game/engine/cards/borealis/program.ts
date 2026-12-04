@@ -102,6 +102,7 @@ export const programCards: Record<string, Definition> = {
   },
   hush: {
     hostIce: true,
+    installBefore: 'encounter',
     suppressHost: true,
     install: hush,
     abilities: click(

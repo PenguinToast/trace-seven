@@ -47,6 +47,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   the_red_room: {
+    rezBluff: { beforeSteal: true },
     smartRez: corpTiming.firstSteal,
     smartStop: corpTiming.endRunWindow,
 
@@ -97,8 +98,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   shackleton_grid: {
-    smartRez: ({ game, source, window }) =>
-      window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed && canSpendOutsidePool(game),
+    ...corpTiming.encounterRez('root', (g, ice) => ice.rezzed && canSpendOutsidePool(g)),
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
       spendOutside: function* (g, p) {

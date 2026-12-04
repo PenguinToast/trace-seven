@@ -28,6 +28,7 @@ import {
 } from '../shared/events.ts'
 
 const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.includes('lockdown'))
+const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
 
 export const operationCards: Record<string, Definition> = {
   fully_operational: {
@@ -70,7 +71,8 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   complete_image: {
-    canPlay: (g) => g.runner.points >= 3 && !!g.flags.lastSuccess,
+    canPlay: canPlayCompleteImage,
+    damageThreat: { applies: canPlayCompleteImage },
     play: function* (g, p) {
       // The menu comes from the public library, never the actual opponent list.
       const all = Object.values(cards).filter((c) => c.side === R && c.type !== 'identity')

@@ -104,6 +104,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   maintenance_access: {
+    approachTargets: g => g.run?.server === 'archives' ? ['hq'] : undefined,
     play: runAt('archives'),
     on: {
       beforeApproach: function* (g) {

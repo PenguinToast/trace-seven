@@ -1,4 +1,4 @@
-import type { Definition, Piece } from '../../api.ts'
+import type { Definition, Game, Piece } from '../../api.ts'
 import { prevented, priced } from '../../pieces.ts'
 import { choosePrints } from '../../api.ts'
 import {
@@ -19,6 +19,9 @@ import {
   threat,
   types,
 } from '../shared/events.ts'
+
+const canPlayMeasuredResponse = (g: Game) => threat(g) >= 4 && !!g.flags.lastSuccess
+const preventionCost = 8
 
 export const operationCards: Record<string, Definition> = {
   nanomanagement: {
@@ -161,13 +164,17 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   measured_response: {
-    canPlay: (g) => threat(g) >= 4 && !!g.flags.lastSuccess,
+    canPlay: canPlayMeasuredResponse,
+    damageThreat: {
+      applies: g => canPlayMeasuredResponse(g) && g.runner.hand.length < 4,
+      preventCost: preventionCost,
+    },
     play: function* (g, p) {
-      if (g.money(R) >= 8 && (yield* g.yes(R, {
+      if (g.money(R) >= preventionCost && (yield* g.yes(R, {
         prompt: 'Prevent 4 meat damage? You have ' + g.runner.hand.length + ' in grip.',
-        yes: 'Pay 8₡', no: g.runner.hand.length < 4 ? 'Take 4 · flatline' : 'Take 4',
+        yes: 'Pay ' + preventionCost + '₡', no: g.runner.hand.length < 4 ? 'Take 4 · flatline' : 'Take 4',
       }, p))) {
-        yield* g.fund(R, 8)
+        yield* g.fund(R, preventionCost)
         prevented(g, p, 'Prevented 4 meat damage', R)
       } else yield* g.damage(4, 'meat', p)
     },

@@ -33,6 +33,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   neurospike: {
+    damageThreat: { applies: g => g.flags.scoredPoints > g.runner.hand.length },
     playWarning: g => g.flags.scoredPoints ? undefined : '0 damage',
     play: function* (g, p) {
       yield* g.damage(g.flags.scoredPoints || 0, 'net', p)

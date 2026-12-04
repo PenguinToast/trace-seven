@@ -233,6 +233,15 @@ export function optionalWhen(ready: (g: Game, p: Piece, target?: Piece) => boole
   )
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
+// A mandatory replacement with no breach or single access suppresses the
+// ordinary breach altogether. Only consult public facts before resolution.
+export type BreachPreview = {
+  from?: 'archives' | 'hq' | 'rd'
+  breach?: string
+  single?: 'otherRoot' | 'rd'
+  canAccess?: (g: Game) => boolean
+  revealsPile?: true
+}
 export type Definition = {
   // The current declaration of an active card. Effects that survive losing
   // the source use runChoice or turnChoice at resolution instead.
@@ -247,20 +256,38 @@ export type Definition = {
   // A facedown card can matter outside the ordinary public rez stops.
   // Its active paid abilities may have quite different timing.
   smartRez?: (ctx: SmartContext) => boolean
+  // Public cover for an unidentified slot. Never consult its identity.
+  // The ice passed to useful() is always rezzed.
+  rezBluff?: {
+    beforeApproach?: true
+    beforeSteal?: true
+    atIce?: { from: 'ice' | 'root' | 'remote'; useful: (g: Game, ice: Piece) => boolean }
+    afterDiscard?: (g: Game) => boolean
+  }
+  purgeBefore?: Partial<Record<'response' | 'start-window', (g: Game, source: Piece) => boolean>>
   onSmartPass?: (ctx: SmartContext) => void
   // A deliberate post-discard pass can cover this same mode before the
   // Corp's first action, provided the public situation stays the same.
   carryFromDiscard?: (option: Option) => boolean
   // A blind install from the top, a stack search or public install targets.
-  responseInstall?: 'top' | 'search' | ((g: Game, source: Piece) => Piece[])
+  responseInstall?: 'top' | 'search' | ((g: Game, source: Piece) => { targets: Piece[]; costWaived?: boolean })
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
   approachToll?: (g: Game, source: Piece) => number
+  approachCost?: { cards: number; credits: number }
+  approachTargets?: (g: Game, source: Piece) => string[] | undefined
+  breachPreview?: BreachPreview
+  followUpBreach?: (g: Game, approach: string) => 'hq' | 'rd' | undefined
+  tagsBeforeAccess?: (success?: string) => boolean
   // Preview delayed HQ and R&D bonuses without consuming triggers or counters.
   accessBonus?: (g: Game, source: Piece, path: {
     server: string; success?: string; followUp: boolean; tagged: boolean
   }) => number | { cards: number; cost: number }
   extraOnMultiAccess?: boolean
+  // Public changes that make one more advancement, charge or draw urgent.
+  boostsAdvancedIce?: (source: Piece, ice: Piece) => boolean
+  chargeBefore?: (g: Game, source: Piece, window: 'start-window' | 'approach-ice') => boolean
+  threatensTurnStartDamage?: (g: Game, source: Piece) => boolean
   usesAdvancementsAtTurnStart?: boolean
   changesTurnStartAdvancements?: (g: Game, source: Piece, target: Piece) => boolean
   readsStackAtTurnStart?: (g: Game, source: Piece) => boolean
@@ -272,6 +299,16 @@ export type Definition = {
     reduction?: number
     stealthReduction?: number
   }
+  // Public conditions only. The operation need not actually be in HQ.
+  damageThreat?: {
+    applies: (g: Game) => boolean
+    requiresTag?: true
+    preventCost?: number
+  }
+  // How many uses can still cover the cost of preventing damage?
+  emergencyGain?: (g: Game, source: Piece) => number
+  installBefore?: 'rez' | 'encounter'
+  needsEncounterCredits?: (g: Game, source: Piece, ice: Piece) => boolean
   // Does this breaker have an interface available against this ice?
   pumpTarget?: (g: Game, source: Piece, ice: Piece) => boolean
   // Other reasons to highlight a boost in an already open private menu.

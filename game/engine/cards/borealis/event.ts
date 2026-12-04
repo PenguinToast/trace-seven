@@ -31,6 +31,7 @@ const coreCost: Effect = function* (g, p) {
 
 export const eventCards: Record<string, Definition> = {
   chastushka: {
+    breachPreview: { from: 'hq' },
     play: runAt('hq'),
     when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
@@ -59,6 +60,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   pinhole_threading: {
+    breachPreview: { single: 'otherRoot' },
     play: freeRun,
     on: {
       replaceBreach: function* (g, p) {

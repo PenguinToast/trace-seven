@@ -1,5 +1,6 @@
 import { runChoice } from '../../persistentChoices.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { encounterRez } from '../shared/corpTiming.ts'
 import { psi } from '../shared/events.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
@@ -17,6 +18,8 @@ import {
   threat,
   used,
 } from '../shared/resources.ts'
+
+const boostsAdvancedIce = (source: Piece, target: Piece) => ice(target) && target.server === source.server
 
 const move: Effect = orderAs(g => g.observes('moveGrid') ? undefined : 'moveGrid', function* (g, p) {
   yield* moveGrid(g, p)
@@ -156,10 +159,10 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   isaac_liberdade: {
-    smartRez: ({ game, source, window }) =>
-      (window === 'end-window' && game.active === C) ||
-      (window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.counters.advancement),
-    mod: { strength: (_g, p, t) => (t && ice(t) && t.server === p.server && t.counters.advancement ? 2 : 0) },
+    ...encounterRez('root', (_g, ice) => !!ice.counters.advancement,
+      ({ game, window }) => window === 'end-window' && game.active === C),
+    boostsAdvancedIce,
+    mod: { strength: (_g, p, t) => (t && boostsAdvancedIce(p, t) && t.counters.advancement ? 2 : 0) },
     when: { turnEnd: own, moveGrid: (_g, p, t) => p === t },
     on: { turnEnd: move, moveGrid: movedCard },
   },

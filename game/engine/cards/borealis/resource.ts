@@ -1,6 +1,6 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { risk } from '../../encounterData.ts'
-import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
@@ -24,6 +24,7 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
 const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + site] === g.serial
+const lunchCredits = 3
 
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus(function* (g) {
@@ -96,6 +97,11 @@ export const resourceCards: Record<string, Definition> = {
   },
   no_free_lunch: {
     carryFromDiscard: option => option.abilityMode === 'remove-tag',
+    emergencyGain: (g, source) => {
+      const needed = Math.ceil(runnerTiming.damageShortfall(g) / lunchCredits)
+      return needed && needed <= g.rig.filter(p =>
+        p.faceup && !p.marks.muted && p.id === source.id).length ? needed : 0
+    },
     smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
       ? runnerTiming.tagRemoval(ctx) : runnerTiming.emergencyCredits(ctx),
     onSmartPass: runnerTiming.passTagRemoval,
@@ -103,9 +109,9 @@ export const resourceCards: Record<string, Definition> = {
     abilities: both(
       abilityMode(
         'gain',
-        ability('Trash to gain 3 credits', function* (g, p) {
+        ability('Trash to gain ' + lunchCredits + ' credits', function* (g, p) {
           yield* g.trash(p)
-          g.gain(R, 3)
+          g.gain(R, lunchCredits)
         }),
       ),
       abilityMode(
@@ -138,22 +144,15 @@ export const resourceCards: Record<string, Definition> = {
       if (window === 'start-window') {
         if (g.active === 'runner')
           return option.abilityMode === 'charge' && g.rig.some(p => p.faceup && !p.marks.muted &&
-            (p.id === 'time_bomb' || p.id === 'amelia_earhart') && power(p) === 2)
+            registry[p.id].chargeBefore?.(g, p, window))
         return option.abilityMode === 'draw' && !!g.runner.deck.length && g.activeCards('corp').some(p =>
-          p.id === 'reaper_function' || (p.id === 'clearinghouse' && p.counters.advancement > 0) ||
-          (p.id === 'bladderwort' && g.corp.credits < 4))
+          registry[p.id].threatensTurnStartDamage?.(g, p))
       }
       // Waiting until after discard lets the Runner keep the extra cards.
       if (window === 'end-window') return g.active === 'runner' && g.runner.deck.length > 0
       if (window === 'response') return g.runner.deck.length > 0
-      if (
-        window === 'approach-ice' &&
-        ice?.rezzed &&
-        g.subtype(ice, 'barrier') &&
-        option.abilityMode === 'charge' &&
-        g.rig.some((p) => p.id === 'curupira' && p.counters.power === 2)
-      )
-        return true
+      if (window === 'approach-ice' && ice?.rezzed && option.abilityMode === 'charge' &&
+          g.rig.some(p => registry[p.id].chargeBefore?.(g, p, window))) return true
       return (
         (window === 'approach-ice' && runnerTiming.encounterEffect(g, ice) && g.runner.deck.length > 0) ||
         (window === 'approach-server' &&
