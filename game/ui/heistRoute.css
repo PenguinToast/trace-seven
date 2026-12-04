@@ -68,7 +68,6 @@ button.raidNextRunner {
 .raidBoss > div { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .raidBoss { margin: 8px 0 12px; font-size: .94rem; }
 .heistSheet .raidBoss > h3 { color: #ffdc87; }
-.heistRecords td[data-level="4"] { color: #ffa499; }
 .heistSheet:has(.raidLayout) {
   width: min(96%, 1240px);
   background: #071623;
@@ -207,8 +206,6 @@ button.raidNextRunner {
 @media (prefers-reduced-motion: reduce) {
   :root:not(.still) .raidRewards, .raidTarget { animation: none; }
 }
-.masterMarks { display: flex; flex-wrap: wrap; gap: 14px; margin: 24px 0 12px; font: 1rem cond; color: #c5d9e4; }
-.masterMarks b { display: block; color: #ffdc87; font: 1.42rem cond; }
 
 .raidInvite, .raidWatch, .raidNewContact {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;

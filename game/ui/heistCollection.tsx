@@ -2,22 +2,22 @@ import { CardGallery, collectedArt, type ArtChoice } from './heistArt.tsx'
 import { systemIds } from '../heist/systems.ts'
 import { firstTrial } from '../heist/drafts.ts'
 import { useState } from 'react'
-import { contactIds } from '../heist/contacts.ts'
-import { maxSecurity, signatures, type Collection, type Prep, type RunnerKey } from '../heist/model.ts'
-import { defeated, factionOf, factions, kitCount, mastered, mastery, masteryGoal, runnerIds, teams } from '../heist/roster.ts'
+import { signatures, type Collection, type Prep, type RunnerKey } from '../heist/model.ts'
+import { defeated, factionOf, mastered, mastery, masteryGoal, runnerIds } from '../heist/roster.ts'
 import { factions as factionNames } from './deckPicker.tsx'
-import { HeistCard } from './heistCards.tsx'
-import { LootGallery } from './heistLoot.tsx'
-import { runnerName } from './heistRunners.tsx'
+import { HeistBook } from './heistBook.tsx'
+import { KitGallery, KitTile, LootGallery } from './heistLoot.tsx'
+import { masteryRequirement, runnerName } from './heistRunners.tsx'
+import { title } from './heistCards.tsx'
 import { Glyph } from './icons.tsx'
-import { Modal } from './shared.tsx'
+import './heistCollection.css'
 
 export function Guide({ learn }: { learn?: () => void }) {
   return <div className="heistGuide">
     <section>
       <h3><Glyph name="target" /> How to win</h3>
-      <p>Three raids earn loot for your deck. Lost raids still advance the heist.</p>
-      <p>In the finale, steal <b>7 agenda points</b> before the Corp scores 7.</p>
+      <p>Win raids to add loot to your deck. After three raids, you face the Corp in the finale.</p>
+      <p>Steal <b>7 agenda points</b> before the Corp scores 7.</p>
     </section>
     <section>
       <h3><Glyph name="hq" /> How to breach</h3>
@@ -37,12 +37,12 @@ export function Guide({ learn }: { learn?: () => void }) {
     </details>
     <details>
       <summary>What happens if I lose?</summary>
-      <p>The Corp keeps that site’s system. Your earlier loot and intel carry over.</p>
+      <p>Lose a raid and the route continues. The Corp keeps that site’s system. You keep your earlier loot and intel.</p>
       <p>A flatline (more damage than cards in hand) or concession ends the heist. Abandoning also skips the debrief and forfeits this heist’s progress.</p>
     </details>
     <details>
       <summary>What can I keep?</summary>
-      <p>One new loot card becomes a starting kit, even after a loss. Crew, contacts and records stay. Hardware, intel and credits reset.</p>
+      <p>At debrief, keep one new loot card as a starting kit, even after a loss. Your crew, contacts and records stay. Hardware, intel and credits reset.</p>
       <p>From heist {firstTrial}, trial kits are an alternative to loot. They expire at debrief.</p>
     </details>
     {!learn && <details>
@@ -52,42 +52,50 @@ export function Guide({ learn }: { learn?: () => void }) {
   </div>
 }
 
-export const totalKits = signatures.length + runnerIds.length
-export { kitCount }
+type ChooseKit = (id: string, as?: RunnerKey) => void
+
+function MasteryGallery({ c, runner, signature, choose }: {
+  c: Collection; runner?: RunnerKey; signature: string; choose?: ChooseKit
+}) {
+  const [pick, select] = useState(() => runnerIds.find(r => mastery[r] === signature) ?? runner ?? 'criminal')
+  const id = mastery[pick], faction = factionOf(pick)
+  const as = runner && factionOf(runner) === faction ? runner : pick
+  const earned = mastered(c)
+  const unlocked = earned.includes(pick)
+  return <KitGallery id={id} mastery
+    header={<small>Runner signatures · {earned.length}/{runnerIds.length}</small>}
+    status={runnerName(pick) + ' · ' + factionNames[faction]}
+    footer={<>
+      <span>{!unlocked ? masteryRequirement(c, pick) : !choose && signature === id ? 'Your current signature' :
+        'Available to all ' + factionNames[faction] + ' Runners.'}</span>
+      {unlocked && choose && <button className="primary" onClick={() => choose(id, as)}>
+        {runner === as ? 'Use this kit' : 'Plan as ' + runnerName(as)} <Glyph name="arrow" />
+      </button>}
+    </>}>
+    {runnerIds.map(r => {
+      const owned = earned.includes(r)
+      const count = defeated(c, r) + '/' + masteryGoal
+      return <KitTile key={r} id={mastery[r]} selected={pick === r} locked={!owned} team={factionOf(r)}
+        label={runnerName(r) + ' · ' + title(mastery[r]) + ' · ' + (owned ? 'Unlocked' : count + ' factions')}
+        mark={owned ? <Glyph name="check" /> : count} caption={runnerName(r)} onClick={() => select(r)} />
+    })}
+  </KitGallery>
+}
 
 export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, track }: {
   choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey
   track?: (job: Prep) => void
-  choose?: (id: string, as?: RunnerKey) => void; migrated: boolean; close: () => void
+  choose?: ChooseKit; migrated: boolean; close: () => void
 }) {
-  const { unlocked, clears } = collection
-  const earned = mastered(collection)
-  const [tab, show] = useState(signatures.includes(signature) ? 'loot' : 'mastery')
-  return <Modal wide close={close} label={tab === 'guide' ? 'Heist guide' : 'Collection'}>
-    {tab !== 'art' && tab !== 'loot' && <><small>{kitCount(collection)}/{totalKits} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
-      {maxSecurity(collection) === 4 && <> · {Object.values(clears).filter(level => level === 4).length}/{totalKits} cleared IV</>}
-    </small>
-    <h2>{tab === 'guide' ? 'Heist guide' : 'Collection'}</h2></>}
-    <div className="kitTabs collectionTabs" role="group" aria-label="Heist collection">
-      <button aria-pressed={tab === 'loot'} onClick={() => show('loot')}>Loot<span> · {unlocked.length}/{signatures.length}</span></button>
-      <button aria-pressed={tab === 'mastery'} onClick={() => show('mastery')}>Mastery<span> · {earned.length}/{runnerIds.length}</span></button>
-      <button aria-pressed={tab === 'art'} onClick={() => show('art')}>Card art<span> · {collectedArt(choice.cardStyles).length}/{systemIds.length}</span></button>
-      <button aria-pressed={tab === 'guide'} onClick={() => show('guide')}>Guide</button>
-    </div>
-    {tab === 'art' ? <CardGallery choice={choice} /> : tab === 'guide' ? <Guide /> : tab === 'mastery' ? <>
-      <p>Beat two Corp factions with one Runner to unlock their signature for the whole faction. A trial lets you use the kit for one heist.</p>
-      {factions.map(f => <section className="contactCards" key={f} data-team={f}>
-        <h3>{factionNames[f]}</h3>
-        {teams[f].map(r => {
-          const id = mastery[r], owned = earned.includes(r)
-          const as = runner && factionOf(runner) === f ? runner : r
-          return <HeistCard key={id} id={id} unlock={id} selected={id === signature}
-            note={!owned ? runnerName(r) + ' · ' + defeated(collection, r) + '/' + masteryGoal + ' factions' :
-              choose ? 'Plan as ' + runnerName(as) : 'Unlocked by ' + runnerName(r)}
-            select={choose && owned ? () => { choose(id, as); close() } : undefined} />
-        })}
-      </section>)}
-    </> : <LootGallery c={collection} signature={signature} migrated={migrated} planning={!!runner} track={track}
-      choose={choose && (id => { choose(id); close() })} />}
-  </Modal>
+  const chooseKit = choose && ((id: string, as?: RunnerKey) => { choose(id, as); close() })
+  return <HeistBook title="Collection" close={close} initial={signatures.includes(signature) ? 'Loot' : 'Mastery'}
+    pages={[
+      { name: 'Loot', count: collection.unlocked.length + '/' + signatures.length,
+        content: <LootGallery c={collection} signature={signature} migrated={migrated} planning={!!runner} track={track} choose={chooseKit} /> },
+      { name: 'Mastery', count: mastered(collection).length + '/' + runnerIds.length,
+        content: <MasteryGallery c={collection} runner={runner} signature={signature} choose={chooseKit} /> },
+      { name: 'Card art', count: collectedArt(choice.cardStyles).length + '/' + systemIds.length,
+        content: <CardGallery choice={choice} /> },
+      { name: 'Guide', content: <Guide /> },
+    ]} />
 }

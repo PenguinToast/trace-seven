@@ -196,10 +196,6 @@
   margin: auto;
   padding: 6px;
 }
-.rig > div,
-.hand > div {
-  gap: clamp(10px, 1.4vw, 24px);
-}
 .sites {
   --site-gap: clamp(10px, 1.4vw, 24px);
   /* The run marker overhangs the first server. Keep its gutter in both states. */
@@ -657,10 +653,9 @@ button[data-aimed] {
   /* Tighten the fan before scrolling. Even in a large hand, keep a
      touch target and the inspect button exposed on each card. */
   --step: calc((100cqw - 2 * var(--fan-edge) - var(--card-width)) / max(1, var(--hand-count) - 1));
-  --exposed: max(43px, clamp(var(--card-width) * .5, var(--step), var(--card-width) * .8));
+  --exposed: max(40px, clamp(var(--card-width) * .45, var(--step), var(--card-width) * .8));
   --fan-overlap: max(0px, var(--card-width) - var(--exposed));
   flex: none;
-  gap: 0;
   margin: auto auto 0;
   padding: calc(var(--headroom) + var(--card-height) * .04) var(--fan-edge) calc(4px + var(--card-height) * .13);
 }
@@ -668,12 +663,13 @@ button[data-aimed] {
   height: var(--card-height);
 }
 .hand .cardWrap {
-  transform: translateY(min(var(--rise), 7%)) rotate(var(--angle));
+  --resting-pose: translateY(min(var(--rise), 7%)) rotate(var(--angle));
+  transform: var(--resting-pose);
 }
 .hand .cardWrap + .cardWrap {
   margin-left: calc(-1 * var(--fan-overlap));
 }
-.hand .cardWrap:is(.picked, :has(:focus-visible)) {
+.hand .cardWrap.picked {
   transform: translateY(var(--hand-lift));
 }
 

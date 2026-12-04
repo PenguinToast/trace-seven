@@ -134,9 +134,7 @@
   .heistSheet .heistActions > :is(span,button.deck-inspect) { grid-column: -3; }
   .heistSheet .boardEntry .loadoutArt, .heistSheet .boardEntry .boardEditWord { display: none; }
   .heistSheet .boardEntry { padding-inline: 8px; }
-  .boardGroup, .runnerDossier, .contactCards { grid-template-columns: minmax(0, 1fr); }
-  .runnerFiles .runnerPortrait { height: 76px; }
-  .runnerTeams button, .runnerFiles button > span:last-child { font-size: 1rem; padding-inline: 4px; }
+  .boardGroup { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* A horizontal fold is a boundary between two independent reading areas.

@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'room-for-the-opening-hand'
+const notesId = 'safehouse-files-and-card-handling'
 const notes: ReleaseNotes = {
-  title: 'Room for all six cards',
+  title: 'Inside the Safehouse',
   changes: [
-    'In the opening lessons, your cards can spread beyond the score bars on wide screens.',
-    'In landscape on phones with a notch, the board gets more room alongside the instructions and action buttons.',
+    'Compare Runners, inspect their cards and see which finale wins unlock their signature kits.',
+    'Keep your place while browsing Collection. Records now separates career progress, matchups and Corp files.',
+    'Drag diagonally from a hand that fits the screen. Cancel a drag or back out of choosing a server to return to your cards.',
   ],
 }
 

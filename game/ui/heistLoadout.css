@@ -221,11 +221,6 @@ dialog.wide[open]:has(> div > .boardEditor) {
   .boardRow { grid-template-columns: minmax(0, 1fr) 36px 18px 36px; }
 }
 
-.heistRecords { width: 100%; border-collapse: collapse; margin-top: 6px; font: .92rem cond; }
-.heistRecords :is(th,td) { text-align: center; padding: 5px 2px; border-bottom: 1px solid var(--line); }
-.heistRecords th:first-child { text-align: left; }
-.heistRecords td[data-level] { color: var(--mint); }
-.heistRecords td[data-level="3"] { color: #ffda8e; }
 .boardKit { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .boardKit button { color: var(--mint); min-height: 36px; padding: 5px 10px; font: 1rem cond; }
 

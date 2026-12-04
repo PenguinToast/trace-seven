@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import { runnerFor } from '../heist/kits.ts'
-import { heistEdition, ended, jobNames, raid, raidCount, souvenirs, type Collection, type Heist } from '../heist/model.ts'
+import { heistEdition, ended, isPerfect, jobNames, raid, raidCount, souvenirs, type Collection, type Heist } from '../heist/model.ts'
 import { hasRoutes, nextChoices, routePosition } from '../heist/routes.ts'
 import type { Brief } from '../protocol.ts'
 import { CityScene } from './art/CityScene.tsx'
@@ -8,6 +8,13 @@ import { useCardArt } from './cards/artwork.ts'
 import { goals, title } from './heistCards.tsx'
 import { missionGoal, missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
+
+export function debrief(m: Brief) {
+  if (isPerfect(m)) return 'Perfect heist'
+  if (m.heist?.job === 'hq') return m.winner === 'runner' ? 'Heist complete' : 'Heist failed'
+  if (ended(m)) return 'Heist ended'
+  return m.winner === 'runner' ? (m.heist?.bonus ? 'Bonus secured' : 'Job complete') : 'Job lost'
+}
 
 export function HeistPath({ h, winner }: { h: Heist; winner?: Brief['winner'] }) {
   const raids = raidCount(h)

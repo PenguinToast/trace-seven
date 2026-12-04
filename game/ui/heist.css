@@ -192,8 +192,6 @@
 .heistGear .heistLane .heistArt { aspect-ratio: 5; min-height: 38px; }
 .heistGear .heistCaption { padding: 9px 10px; font-size: .88rem; }
 .futureKit { border-top: 1px solid var(--line); margin: .8em 0; padding-top: .8em; }
-.contactCards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-.contactCards h3 { grid-column: 1 / -1; }
 .heistIntel { margin: 16px 0; }
 .heistIntel:first-child { margin: 0; }
 .heistSignals { display: grid; grid-template-columns: 1.18fr 1fr; margin-top: 8px; background: #1c3341; }
@@ -207,7 +205,7 @@
 .heistIceList .heistLink { display: grid; justify-items: start; padding: 6px 8px; }
 .heistIceList .heistLink > span { font-size: .84rem; }
 @media (max-width: 820px) {
-  .heistGrid, .contactCards { display: flex; flex-direction: column; }
+  .heistGrid { display: flex; flex-direction: column; }
   .heistGrid > aside { border-left: 0; }
   .heistGrid > * + * { border-top: 1px solid var(--line); }
   .heistSheet { --inset: 16px; margin-top: 10px; }
@@ -236,7 +234,7 @@
   .heistChoices .heistPick { flex-direction: row; }
   .heistChoices .heistArt { width: 23%; background-size: auto 280%; aspect-ratio: auto; }
   .heistChoices .heistCaption { min-height: 92px; }
-  .heistChoices small, .contactCards small { margin-right: 30px; }
+  .heistChoices small small { margin-right: 30px; }
   .heistGear .heistArt { aspect-ratio: 2; }
   .heistGear .heistCaption { padding: 8px 6px; }
   .heistGear .heistCaption strong { font-size: 1rem; }

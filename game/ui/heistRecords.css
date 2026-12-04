@@ -1,0 +1,73 @@
+.heistOverview { display: grid; grid-template-rows: 1fr; min-height: 100%; gap: clamp(12px, 2.8cqh, 20px); }
+.securityTrack {
+  display: flex; flex-direction: column; justify-content: end;
+  padding: clamp(14px, 3cqw, 28px);
+  background: linear-gradient(12deg, #041724f7 5%, #071b2a96 40%, #06121f04 75%),
+    url(/heist-art/site-headquarters.webp) 72% 42% / cover;
+  border: 1px solid #355666;
+}
+.securityTrack small { display: flex; align-items: center; gap: 8px; }
+.securityTrack h3 { font: clamp(2rem, 6.8cqw, 3.25rem)/1 cond; margin: .22em 0; }
+.securityTrack p, .nextLead p, .matchupBook p { margin: 8px 0 0; line-height: 1.3; text-wrap: pretty; }
+.securityTrack p { max-width: 24em; color: white; text-shadow: 0 1px 3px #03101a; }
+.securityTrack > div { display: flex; gap: 5px; width: min(248px, 72%); }
+.securityTrack > div span { flex: 1; height: 4px; background: #496174; }
+.securityTrack > div [data-open] { background: var(--mint); }
+.masterMarks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.masterMarks span {
+  display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 8px; align-items: center;
+  padding: 2px 0 2px 12%; color: #c0d6e2; font: 1.08rem cond;
+}
+.masterMarks span + span { border-left: 1px solid var(--line); }
+.masterMarks svg { width: 18px; height: 18px; color: var(--mint); }
+.masterMarks b { grid-column: 2; font: 1.75rem/1 cond; color: white; }
+.lastHeist, .nextUpgrade, .nextLead, .careerBest {
+  padding-top: clamp(10px, 2.4cqh, 17px); border-top: 1px solid var(--line);
+}
+.heistOverview strong { display: block; font: 1.3rem/1.2 cond; margin-top: 4px; }
+.nextUpgrade small, .careerBest small { color: #ffda8e; }
+.lastHeist { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.lastHeist button { white-space: nowrap; color: var(--mint); font: 1.06rem cond; }
+.nextLead h3 { margin: 5px 0; }
+.careerBest { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; }
+.careerBest small { grid-column: 1/-1; }
+.careerBest span { display: flex; justify-content: space-between; gap: 8px; color: #c3d9e6; }
+
+.matchupBook h3 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; }
+.matchupBook h3 small { color: var(--mint); }
+.heistRecords { width: 100%; table-layout: fixed; border-spacing: 3px; font: 1.04rem/1 cond; }
+.heistRecords :is(th,td) { padding: clamp(4px, 1.1cqh, 8px) 2px; }
+.heistRecords th:first-child { width: 27%; text-align: left; }
+.heistRecords thead th { color: #bed3df; position: sticky; top: -4px; background: #102836; z-index: 1; }
+.heistRecords tr th:first-child { padding-inline-start: 10px; }
+.heistRecords tbody th { border-inline-start: 3px solid var(--team); }
+.heistRecords tr[data-locked] th { color: #a4bac7; }
+.heistRecords th svg { width: 13px; height: 13px; margin-left: 3px; }
+.heistRecords td { text-align: center; color: #627d8c; background: #16314288; }
+.heistRecords td[data-level] { color: var(--mint); background: #104041; font-family: credit, monospace; }
+.heistRecords td[data-level="2"] { color: #94d8ff; background: #164364; }
+.heistRecords td[data-level="3"] { color: #ffda8e; background: #48391f; }
+.heistRecords td[data-level="4"] { color: #ffb29e; background: #542e30; }
+.heistRecords tr:is(:hover, :focus-within) { background: #a4e0ff12; }
+.matchupBook p { color: var(--dim); font-size: .97rem; }
+@container book (max-width: 530px) {
+  .masterMarks span { display: flex; flex-direction: column; gap: 5px; padding: 0; font-size: 1rem; }
+  .masterMarks b { font-size: 1.38rem; }
+  .careerBest { grid-template-columns: 1fr; }
+  .lastHeist button { padding-inline: 8px; gap: 4px; }
+  .heistRecords { font-size: .94rem; border-spacing: 2px 3px; }
+  .heistRecords tr th:first-child { padding-inline-start: 5px; }
+}
+@container book (max-width: 330px) {
+  .heistRecords { font-size: .85rem; }
+  .heistRecords th svg { display: none; }
+  .lastHeist { flex-wrap: wrap; }
+}
+@container book (max-height: 425px) {
+  .securityTrack { padding: 10px 14px; }
+  .securityTrack h3 { font-size: 1.6rem; }
+  .securityTrack p, .matchupBook p { margin-top: 5px; font: 1rem/1.16 cond; }
+  .masterMarks b { font-size: 1.34rem; }
+  .masterMarks span { gap: 2px 5px; padding-left: 6%; font-size: 1rem; }
+  .heistOverview strong { font-size: 1.1rem; }
+}

@@ -157,7 +157,9 @@ Drag a run event from your grip or an installed card like **Conduit** onto a hig
 
 During a run, tap the ability named in the timing panel to review it without paying. Other legal abilities stay available on the board. When both cards are visible, a brief trail connects the rig card to the ice. Secret bids reveal together with the outcome. During a breach, check the current location and costs, and the result of the previous access. Paid choices can show your pool balance after payment when no other source can cover the cost. A missed steal in Archives appears in **Recent changes** even when play continues automatically. See the [run and access walkthroughs](RUN_AUDIT.md).
 
-For other plays, drag a Runner card to the rig, an ice-hosted program onto highlighted ice, a connection onto Hackerspace at the displayed price, a Corp operation onto the play area, or a Corp install to a server or **New remote**. Use the server’s **Trash installed…** tab to review optional removals. On touch, start by dragging upward. Hold near the edge of a crowded row to scroll. Release outside a highlighted destination or press Escape to cancel.
+For other plays, drag a Runner card to the rig, an ice-hosted program onto highlighted ice, a connection onto Hackerspace at the displayed price, a Corp operation onto the play area, or a Corp install to a server or **New remote**. Use the server’s **Trash installed…** tab to review optional removals.
+
+On touch, drag up or diagonally from a hand that fits the screen. If the hand scrolls, swipe sideways to browse or start upward to play. Hold a dragged card near the edge to scroll the board. Drop outside a highlighted destination or press Escape to cancel and return to where you started. When choosing a server for a card in hand, **Back** or Escape brings that card back into view.
 
 A shortcut can choose the first destination immediately after playing. Extra fees, reactions, guided choices and later runs still have their own prompts. When a play and its destination are separate decisions, they remain separate in replay and rewind. Discards and required replacements keep their confirmation steps.
 
