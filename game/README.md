@@ -335,6 +335,8 @@ When an effect offers cards outside the board, choose one directly, use ⓘ to r
 
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
+Cards overlap more as your hand fills. A faded edge and an arrow mean there are more cards on that side. Swipe along the hand or use the arrow to see them. The arrow disappears at the end. Opening a card’s actions keeps it in view unless you need to pick a target elsewhere on the board.
+
 **Cleaver ×3** means three interchangeable copies are available. Select the tile to take one. **Shuffle only** finishes a search without taking a card. If you can take another copy, the next choice shows how many remain. Positions in a known deck order, faceup and facedown cards in Archives, and cards you can select together still have separate tiles.
 
 **Your chance to act** appears at a pause for abilities. Hover or tap it to see the timing rule and what comes next. Choosing the next step, such as **Start turn**, passes without spending a click. Both players must pass in a row to move on. Turn-start effects resolve before the Corp draws a card for free.

@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-raid-planner-and-debrief'
+const notesId = 'hand-edges-and-lesson-layout'
 const notes: ReleaseNotes = {
-  title: 'Plan your heist',
+  title: 'See more of your hand',
   changes: [
-    'See the raid objective, available routes and rewards together. The Safehouse remembers where you left off.',
-    'Compare opening cards by cost and effect. Choose your lead and support independently.',
-    'See what you keep at debrief, with the full heist report one tap away.',
+    'Cards overlap a little more when space is tight. Faded edges and arrows show when there’s more to scroll through.',
+    'Keep your selected card in view when opening its actions or turning your phone.',
+    'The opening lessons give your hand a full row, even after you install your first program.',
   ],
 }
 

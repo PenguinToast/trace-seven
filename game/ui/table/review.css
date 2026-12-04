@@ -183,12 +183,11 @@
   .table[data-playback] .accessFace { margin: 0; }
   .table[data-playback] .accessCard { min-height: 48px; padding: 4px 8px; }
 }
-/* Reserve the same space before the first install and after the last card
-   leaves the hand. Scores open from the rail without growing a new row. */
+/* Reserve space before the first install. Scores open from the rail
+   without growing a new row. */
 @media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
   .table[data-playback] .divider small { letter-spacing: 0; }
   .table[data-playback] .rig { min-height: calc(var(--h) + 16px); }
-  .table[data-playback] .hand { min-height: calc(var(--h) * 1.34 + 28px); }
   .table[data-playback] .players { --tablet-scores: 0; }
 }
 @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),

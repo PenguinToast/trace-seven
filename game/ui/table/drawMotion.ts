@@ -1,5 +1,6 @@
 import { cardFlight, handLanding } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
+import { handInset } from './focus.ts'
 import type { Draw } from './drawFeedback.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cancelCardFlip, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
@@ -27,8 +28,9 @@ export function markHandArrivals(cards: ReadonlySet<string>, keepScroll = false)
   if (!keepScroll && row && row.scrollWidth > row.clientWidth &&
       !row.querySelector('.picked, [data-guide], [data-hint], :focus-visible')) {
     const bounds = row.getBoundingClientRect()
-    const left = marked[0].getBoundingClientRect().left - bounds.left - 8
-    const right = marked.at(-1)!.getBoundingClientRect().right - bounds.right + 8
+    const inset = handInset(row)
+    const left = marked[0].getBoundingClientRect().left - bounds.left - inset
+    const right = marked.at(-1)!.getBoundingClientRect().right - bounds.right + inset
     row.scrollLeft += Math.min(left, Math.max(0, right))
   }
 }

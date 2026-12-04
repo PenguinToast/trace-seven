@@ -242,7 +242,7 @@ label.timingOption:has(select) {
   .table:not(.guided) .focusCard img {
     height: 50px;
   }
-  .table .hand { --fan-overlap: 12px; --hand-lift: -9px; }
+  .table .hand { --hand-lift: -9px; }
   .cardChip {
     font-size: 0.85rem;
     padding: 2px 6px;
