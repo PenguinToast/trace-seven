@@ -5,7 +5,6 @@
   background: #0b1e2b;
   border: 1px solid var(--line);
   box-shadow: 0 18px 60px #05101bb3;
-  animation: enter .28s both;
 }
 .heistSheet > header {
   position: relative;
@@ -284,13 +283,25 @@ button.mobileGearIntel { display: none; }
   .heistGear .heistCaption > span { font: .96rem/1.12 cond; }
   .heistGrid[data-debrief] p { margin-block: .42em; }
   .heistGrid[data-debrief] .heistChoices .heistArt { height: clamp(50px, 8vh, 80px); aspect-ratio: auto; }
-  .heistGrid[data-debrief] .raidNewContact { padding-block: 7px; }
+  .heistGrid[data-debrief] :is(.raidNewContact, .kitPartner) { padding-block: 7px; }
 }
 .raidEffect .guardCost { color: #ffcd89; }
 .heistOpening { padding-top: 10px; border-top: 1px solid var(--line); }
 .openingLabel { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
 .openingLabel span { font: .93rem cond; color: var(--dim); }
 .heistOpening .heistLinks { margin-block: 6px; }
+
+.kitContact > div {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px;
+  margin: 8px 0; font: 1rem/1.25 cond; color: #ccdde6;
+}
+.kitContact .kitPartner { border-left: 2px solid #6891a4; background: #102737; }
+.kitContact .heistLink { justify-self: start; }
+.kitContact div > span { min-height: 2lh; }
+.securityUnlock {
+  border-left: 2px solid currentColor; color: #ffda8e; background: #3a3123;
+  padding: 10px 12px; font: 1.17rem/1.15 cond;
+}
 
 /* Inline help stays recognizable in both the result overlay and the briefing. */
 button.heistTipLink, .gainNames button.heistLink {

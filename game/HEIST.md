@@ -21,9 +21,11 @@ The **New Angeles** map belongs to your whole crew. The city alternates between 
 
 **Records** opens on **Overview** with your Security level, next upgrade and career totals. It also shows your current route and intel during a heist. **View result** opens the last heist’s final board while the replay is available. **Matchups** shows the highest Security beaten by each Runner against each Corp faction. **Corp files** remembers the identity you picked in each faction while browsing. Inspect an identity you’ve met, check your best clear or tap a plan for details.
 
-The Safehouse, route maps and job previews animate in separate layers. The routes and buttons stay in place. Turn on reduced motion in the game or your device settings for the still paintings.
+The Safehouse, route maps and job previews animate in separate layers. Choose a Runner, signature, opening card or loot to see it move into your plan. On split screens the destination lights up instead. You can make another choice immediately. Turn on reduced motion in the game or your device settings for still art and instant changes.
 
 Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck, scout reports, credits and system control last for this heist. Finish the debrief to keep one new signature permanently.
+
+At debrief, switch between kits to preview which contact would join and which sideboard card they bring. **Keep** saves your choice and returns you to the Safehouse. If you also earned Overdrive prints, they appear together for inspection, with one reveal per new print.
 
 ## Overdrive card art
 

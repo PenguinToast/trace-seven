@@ -8,6 +8,10 @@
 }
 .changeLoot svg { flex: none; }
 .changeLoot:hover { text-decoration: underline; }
+/* The longer of the two names sets the width before the player picks. */
+.lootNames { display: grid; }
+.lootNames > span { grid-area: 1 / 1; }
+.lootNames > [aria-hidden=true] { visibility: hidden; }
 dialog.wide[open]:has(> div > .lootDraft) {
   width: min(94vw, 750px);
   padding: clamp(12px, 2.4vw, 26px);
@@ -40,8 +44,18 @@ dialog.wide[open]:has(> div > .lootDraft) {
 .draftSupport .heistLinks { margin: 0; gap: 4px; }
 .draftSupport .heistLink { text-align: left; font: 1rem/1.06 cond; }
 .lootDraft p { margin: 12px 0 0; text-wrap: pretty; }
-:root:not(.still) .draftPair > section { animation: enter .2s both; }
-:root:not(.still) .draftPair > [data-trial] { animation-delay: .08s; }
+.draftPair > section { animation: heistRead .22s ease-out backwards; }
+.draftPair > [data-trial] { animation-delay: 55ms; }
+.draftPair .heistArt::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(120deg, #ffda8e8c, transparent 75%);
+  animation: draftDeal .4s ease-out both;
+}
+.draftPair [data-trial] .heistArt::before {
+  background: linear-gradient(120deg, #acb6ff8c, transparent 75%);
+  animation-delay: 55ms;
+}
+@keyframes draftDeal { from { transform: translateX(-55%); opacity: 1; } to { transform: translateX(50%); opacity: 0; } }
 @container (max-width: 475px) {
   .draftPair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .draftPair .heistPick { flex-direction: row; }

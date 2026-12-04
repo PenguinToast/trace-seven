@@ -1,0 +1,88 @@
+/* Keep the real buttons at their final coordinates throughout a pick. */
+.heistSheet, dialog[open]:has(> div > :is(.runnerRoster, .heistBook, .heistRoster, .openingMenu, .lootDraft, .artReward)) {
+  animation: heistOpen .18s ease-out;
+}
+@keyframes heistOpen { from { opacity: .88; } }
+
+.heistReceipt { position: fixed; z-index: 30; pointer-events: none; }
+.heistReceipt > div {
+  position: absolute; inset: 0;
+  border: 1px solid var(--mint);
+  background: linear-gradient(100deg, #88ffe546, #6cffdf08);
+  box-shadow: inset 0 0 14px #71ffe243, 0 0 9px #62ffda2b;
+}
+.heistReceipt img {
+  position: absolute; width: clamp(54px, 11vmin, 96px); aspect-ratio: 5 / 7; border-radius: 6%;
+  box-shadow: 0 0 0 1px #caffef, 0 0 16px #57ffde57, 0 12px 20px #03101ec4;
+  opacity: 0;
+}
+.still .heistReceipt { display: none; }
+
+/* The portrait, kit and selected loot share a brief streak inside the art.
+   Never sweep across the name or the rules text. */
+:is(.runnerFiles, .lootShelf) button[aria-pressed=true]::after,
+.heistCard[data-selected] .heistArt::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(110deg, transparent 12%, #eeffff4a 42%, #e9ffff88 48%, transparent 51%);
+  animation: heistGlint .36s ease-out;
+}
+.heistArt { position: relative; overflow: clip; }
+:is(.runnerFiles, .lootShelf) button[aria-pressed=true]::after { z-index: -1; }
+@keyframes heistGlint {
+  from { transform: translateX(-75%); opacity: 0; }
+  27% { opacity: .88; }
+  to { transform: translateX(80%); opacity: 0; }
+}
+.heistChosen { animation: heistCheck .24s cubic-bezier(.2,.84,.36,1.4); transform-origin: top left; }
+@keyframes heistCheck { from { transform: scale(.65); opacity: .48; } }
+
+.runnerDossier > section { animation: heistRead .21s ease-out backwards; }
+.runnerDossier > section + section { animation-delay: 35ms; }
+.runnerFiles button .runnerPortrait { animation: heistPortrait .28s ease-out backwards; }
+.runnerFiles button:nth-child(2) .runnerPortrait { animation-delay: 25ms; }
+.runnerFiles button:nth-child(3) .runnerPortrait { animation-delay: 50ms; }
+.runnerFiles button:nth-child(4) .runnerPortrait { animation-delay: 75ms; }
+@keyframes heistPortrait { from { transform: scale(1.07); opacity: .52; } }
+@keyframes heistRead { from { opacity: .52; } }
+
+.lootStage img {
+  background: center / cover no-repeat;
+  animation: kitDraw .26s cubic-bezier(.17,.78,.29,1);
+}
+.lootInfo > div { animation: heistRead .18s ease-out; }
+@keyframes kitDraw {
+  from { transform: perspective(680px) translate(8%, -2%) rotateY(-18deg) rotate(3deg) scale(.92); opacity: .55; }
+  70% { transform: perspective(680px) translate(-.6%, 0) rotateY(2deg) rotate(-.6deg) scale(1); }
+}
+
+/* The check and the updated action acknowledge a provisional choice.
+   Only Keep sends the card back to the Safehouse. */
+.keepKit { animation: heistRead .16s ease-out; }
+.heistChoices .heistCard:nth-child(2) { --deal: 45ms; }
+.heistChoices .heistCard:nth-child(3) { --deal: 90ms; }
+.heistChoices .heistArt { animation: heistRead .26s ease-out var(--deal, 0ms) backwards; }
+
+.heistUnlocks [data-revealed] {
+  position: relative;
+  --award: var(--team, var(--mint));
+}
+.heistUnlocks :is(.securityUnlock, .heistCard)[data-revealed] { --award: #ffda8e; }
+.heistUnlocks [data-revealed]::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(95deg, color-mix(in srgb, var(--award) 26%, transparent), transparent 80%);
+  box-shadow: inset 0 0 0 1px var(--award);
+  transform-origin: left;
+  animation: heistUnlock .66s cubic-bezier(.22,.64,.26,1) var(--reward-delay);
+}
+.heistUnlocks [data-revealed] :is(.runnerPortrait, .heistArt) {
+  animation: rewardPortrait .52s ease-out var(--reward-delay);
+}
+@keyframes heistUnlock {
+  from { transform: scaleX(.015); opacity: 1; }
+  45% { transform: scaleX(1); opacity: .9; }
+  to { transform: scaleX(1); opacity: 0; }
+}
+@keyframes rewardPortrait {
+  0% { opacity: .72; }
+  42% { opacity: 1; }
+}

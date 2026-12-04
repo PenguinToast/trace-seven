@@ -76,12 +76,26 @@ button.bare.printCard {
 .artReward p { color: #cee0ed; margin: 18px auto; text-wrap: balance; }
 .rewardPrints, .artReward footer { display: flex; gap: 12px; justify-content: center; }
 .rewardPrints .printCard { max-width: min(32dvh, 235px, 56%); min-width: 0; }
-html:not(.still) :is(.printCard img, .printInfo) { animation: artPick .24s ease-out both; }
-html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24,.82,.28,1.08) both; }
-.rewardPrints button:nth-child(2) { animation-delay: .09s; }
-.rewardPrints button:nth-child(3) { animation-delay: .18s; }
+.cardGallery :is(.printCard img, .printInfo) { animation: artPick .24s ease-out both; }
+/* Deal the new prints, leaving their inspect targets and any nested dialog still. */
+.rewardPrints > .printCard { --deal: 0ms; }
+.rewardPrints > .printCard:nth-child(2) { --deal: 90ms; }
+.rewardPrints > .printCard:nth-child(3) { --deal: 180ms; }
+.rewardPrints > .printCard > img {
+  animation: artLift .46s cubic-bezier(.19,.75,.24,1.04) var(--deal) backwards;
+}
+.rewardPrints > .printCard::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg, transparent 33%, #a6fff585 46%, #fff9 49%, transparent 55%) 100% / 320% 100%;
+  animation: overdriveFoil .5s ease-out calc(var(--deal) + 160ms);
+}
+@keyframes overdriveFoil {
+  from { opacity: 0; background-position: 100%; }
+  35% { opacity: 1; }
+  to { opacity: 0; background-position: 0%; }
+}
 @keyframes artPick { from { opacity: .55; transform: translateY(3px); } }
-@keyframes artLift { from { opacity: 0; transform: perspective(550px) translateY(35px) rotateY(-25deg) scale(.86); } }
+@keyframes artLift { from { opacity: .42; transform: perspective(550px) translateY(6%) rotateY(-32deg) scale(.86); } }
 @container (max-width: 675px) {
   .cardGallery { grid-template-columns: 33% 1fr; gap: 12px; }
   .printForms button, .printSwitch button, .systemSwatches button { font-size: .94rem; }

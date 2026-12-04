@@ -15,10 +15,12 @@ export function LootDraft({ before, options, picked, choose, owned }: {
   const kept = title(trialKeeps[before.loot.length])
   const outgoing = before.loot.length === 2 ? 'Clean Getaway' : kept
   return <>
-    <button className="bare changeLoot" aria-haspopup="dialog"
+    <button className="bare changeLoot" data-heist-slot="loot" aria-haspopup="dialog"
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}
       aria-label={'Change loot · ' + title(picked)}>
-      <Glyph name="swap" /> <span>Change loot · {title(picked)}</span>
+      <Glyph name="swap" />
+      <span className="lootNames">{options.map(id =>
+        <span key={id} aria-hidden={id !== picked}>Change loot · {title(id)}</span>)}</span>
     </button>
     {open && <Modal wide label="Choose loot" close={() => show(false)}>
       <section className="lootDraft">
@@ -31,7 +33,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
             const trial = index === 1
             const { support } = kitFor(before, id)
             return <section key={id} data-trial={trial || undefined}>
-              <HeistCard id={id} h={before} selected={picked === id}
+              <HeistCard id={id} h={before} selected={picked === id} slot="loot"
                 select={() => { choose(id); show(false) }}
                 note={trial ? 'Trial · This heist only' : owned ? 'Loot · Already unlocked' : 'Loot · Can keep at debrief'} />
               <div className="draftSupport">

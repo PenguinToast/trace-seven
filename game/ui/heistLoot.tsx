@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { contactIds, network, type Contact } from '../heist/contacts.ts'
 import type { Faction } from '../heist/roster.ts'
@@ -11,6 +11,7 @@ import { districtInfo, districtKits, districts } from './heistCity.tsx'
 import { contractGoal, missionName } from './heistContracts.tsx'
 import { levels } from './heistSymbols.ts'
 import { Glyph } from './icons.tsx'
+import { handoff } from './heistMotion.ts'
 import { Modal } from './shared.tsx'
 import './heistLoot.css'
 
@@ -67,10 +68,12 @@ export function KitTile({ id, caption, label, mark, team, locked, selected, onCl
   </button>
 }
 
-export function KitGallery({ id, header, status, footer, children, mastery, migrated }: {
+export function KitGallery({ id, header, status, footer, plan, children, mastery, migrated }: {
   id: string; header: ReactNode; status: string; footer: ReactNode; children: ReactNode; mastery?: boolean; migrated?: boolean
+  plan?: { label: string; choose: () => void } | false
 }) {
-  const cardArt = useCardArt()
+  const thumbnail = useCardArt()(cards[id].art)
+  const face = useRef<HTMLImageElement>(null)
   const [reading, inspect] = useState(false)
   return <div className="lootGallery" data-mastery={mastery || undefined}>
     <header>{header}</header>
@@ -79,7 +82,9 @@ export function KitGallery({ id, header, status, footer, children, mastery, migr
     </div>
     <button className="bare lootStage" aria-label={'Inspect ' + cards[id].title + ' and support cards'}
       aria-haspopup="dialog" onClick={() => inspect(true)}>
-      <img key={id} src={fullArt(cardArt(cards[id].art))} draggable="false" alt="" />
+      {/* The shelf has already loaded this print. Keep it visible while the large file decodes. */}
+      <img ref={face} key={id} src={fullArt(thumbnail)} style={{ backgroundImage: 'url(' + thumbnail + ')' }}
+        draggable="false" alt="" />
       <span><Glyph name="search" />Inspect kit</span>
     </button>
     <section className="lootInfo" aria-live="polite">
@@ -89,7 +94,13 @@ export function KitGallery({ id, header, status, footer, children, mastery, migr
         <p>{kits[id].plan}</p>
       </div>
     </section>
-    <footer>{footer}</footer>
+    <footer>
+      {footer}
+      {plan && <button className="primary" onClick={() => {
+        handoff(face.current, thumbnail, 'signature')
+        plan.choose()
+      }}>{plan.label}<Glyph name="arrow" /></button>}
+    </footer>
     {migrated && <p>Your unlocks and records carry over to these kits.</p>}
     {reading && <HeistDetails id={id} unlock={id} close={() => inspect(false)} />}
   </div>
@@ -111,6 +122,7 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
   }
   return <>
     <KitGallery id={id} migrated={migrated} status={record(id) + (!c.clears[id] ? ' · ' + contacts[id] : '')}
+      plan={owned && choose && { label: planning ? 'Use this kit' : 'Plan with kit', choose: () => choose(id) }}
       header={<>
         <small>Shared kits<span> · {c.unlocked.length}/{signatures.length}</span></small>
         <button className="bare" aria-haspopup="dialog" onClick={() => visit(true)}>
@@ -120,14 +132,9 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
       footer={site ? <>
         <span><b>{missionName(site)}</b> · Keep at debrief</span>
         <button className="primary" onClick={() => track(site.job)}>Show route<Glyph name="arrow" /></button>
-      </> : <>
-        <span>{!owned ? 'Keep this loot at debrief, even after a loss.' :
-          !choose && id === signature ? 'Your current signature' :
-          !choose ? 'Available next heist' : 'Starts in hand'}</span>
-        {owned && choose && <button className="primary" onClick={() => choose(id)}>
-          {planning ? 'Use this kit' : 'Plan with kit'}<Glyph name="arrow" />
-        </button>}
-      </>}>
+      </> : <span>{!owned ? 'Keep this loot at debrief, even after a loss.' :
+        !choose && id === signature ? 'Your current signature' :
+        !choose ? 'Available next heist' : 'Starts in hand'}</span>}>
       {byContact.map(kit => {
         const locked = !c.unlocked.includes(kit), clear = c.clears[kit]
         const mark = locked ? <Glyph name="lock" /> :

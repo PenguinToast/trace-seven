@@ -7,13 +7,11 @@
 }
 .heistRecruitment { display: grid; gap: 8px; margin-block: 12px; font: 1.04rem/1.25 cond; color: #cee3f1; }
 .newRunner { display: grid; grid-template-columns: 26% 1fr; border: 1px solid var(--team); background: #102b3a; color: white; }
-.newRunner .runnerPortrait { background-size: max(155%, 28vh) auto; }
+/* The artwork spans the same part of the card however tall its summary gets. */
+.newRunner .runnerPortrait { background-size: auto 242%; background-position: center 23%; }
 .newRunner > div + div { padding: 10px 13px; }
 .newRunner strong { display: block; font: 1.4rem cond; margin: 3px 0; }
 .newRunner small { color: var(--team); }
-@media (max-width: 640px) {
-  .newRunner .runnerPortrait { background-size: max(186%, 185px) auto; }
-}
 
 /* Keep the crew and the action in place while browsing even the longest file. */
 dialog.wide[open]:has(> div > .runnerRoster) {
@@ -111,8 +109,6 @@ dialog[open] > div:has(> .runnerRoster) { height: 100%; }
 .recruitGoals strong { color: #ffda8e; }
 .recruitGoals > div { flex-wrap: wrap; gap: 2px 18px; }
 @media (prefers-reduced-motion: no-preference) {
-  .runnerDossier, .newRunner { animation: runnerArrives .18s ease-out; }
-  @keyframes runnerArrives { from { opacity: .65; transform: translateY(3px); } }
   .runnerFiles .runnerPortrait { transition: filter .18s, scale .22s ease-out; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {

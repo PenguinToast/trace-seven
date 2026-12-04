@@ -101,7 +101,6 @@ button.bare.lootStage {
 .lootPair .heistLink { flex-direction: column; align-items: start; gap: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) :is(.lootStage img, .lootInfo > div) { animation: artPick .22s ease-out; }
   :root:not(.still) .lootCrop { transition: filter .2s, scale .2s; }
   :root:not(.still) .lootShelf button:hover .lootCrop { scale: 1.05; }
 }
