@@ -110,7 +110,7 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
   const previous = useRef<{ x: number; y: number; width: number; viewport: number }>(undefined)
   const { reduce } = useMotionPreferences()
   useLayoutEffect(() => {
-    const logo = button.current!.querySelector('.wordmark svg')!
+    const logo = button.current!.querySelector('.wordmark')!
     const from = previous.current
     const { x, y, width } = logo.getBoundingClientRect()
     const top = y + scrollY

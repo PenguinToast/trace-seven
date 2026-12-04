@@ -1,4 +1,5 @@
-.celFigures { inset: 0; width: 100%; height: 100%; }
+.celFigures, .celFigures div { position: absolute; inset: 0; }
+.celFigures svg { display: block; }
 .celBreath, .celAccent { transform-origin: var(--hinge); }
 .celBreath { animation: celInhale var(--cycle) var(--offset) ease-in-out infinite; }
 .celAccent { transition: transform .82s cubic-bezier(.4,0,.3,1); }

@@ -9,7 +9,7 @@ export const ScenePlaying = createContext(false)
 // The still painting always works on its own. A cutout moving away from
 // an object must wait for the exposed paint beneath it, too. WebKit can
 // deliver cached SVG load events before React connects the handlers.
-function Motion({ src, children }: { src: string; children: ReactNode }) {
+function Motion({ src, paused, children }: { src: string; paused: boolean; children: ReactNode }) {
   const layer = useRef<HTMLDivElement>(null)
   const [ready, show] = useState(false)
   const [inView, visible] = useState(false)
@@ -27,18 +27,19 @@ function Motion({ src, children }: { src: string; children: ReactNode }) {
     })).then(() => { if (current) show(true) }, () => {})
     return () => { current = false; watch.disconnect() }
   }, [src])
-  const playing = ready && inView && !blocked
+  const playing = ready && inView && !blocked && !paused
   return <div className="sceneFit sceneMotion" ref={layer} data-ready={ready || undefined} data-playing={playing || undefined}>
     <ScenePlaying value={playing}>{children}</ScenePlaying>
   </div>
 }
 
-export function SceneFrame({ src, size = landscape, stretch, preview, backlight, children }: {
+export function SceneFrame({ src, size = landscape, stretch, preview, backlight, playback = 'playing', children }: {
   src: string
   size?: typeof landscape
   stretch?: boolean
   preview?: string
   backlight?: ReactNode
+  playback?: 'playing' | 'paused' | 'still'
   children: ReactNode
 }) {
   const { animateArt } = useMotionPreferences()
@@ -50,6 +51,6 @@ export function SceneFrame({ src, size = landscape, stretch, preview, backlight,
     <img className="sceneFit sceneBase" alt="" src={src} fetchPriority="high"
       onLoad={event => { event.currentTarget.dataset.ready = '' }} />
     {backlight}
-    {animateArt && <Motion src={src}>{children}</Motion>}
+    {animateArt && playback !== 'still' && <Motion src={src} paused={playback === 'paused'}>{children}</Motion>}
   </div>
 }

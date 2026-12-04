@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, type CSSProperties } from 'react'
 import { districtArt } from './painting.ts'
 import { cityArt } from './sources.ts'
 import * as styles from './harborAir.module.css'
@@ -22,39 +22,49 @@ function Feather({ id, width, overlap, x = 0, end = 0 }: {
 // Overlap the ends of a strip of sky. The next copy gradually takes over
 // the trailing edge, so travelling one pitch gives exactly the first frame.
 // The skyline matte stays put while the cloud tops billow behind it.
-export function CloudBank({ art, strip, span, shape, wind, softness, children }: {
+export type Bank = {
   art: string; strip: [number, number]; span: [number, number]; shape: string
-  wind: number; softness: number; children?: ReactNode
-}) {
-  const id = useId()
+  wind: number; softness: number
+}
+
+export function cloudStrip(id: string, { art, strip, span, wind, softness, shape }: Bank) {
   const [x, width] = strip, [left, right] = span
   const pitch = Math.round(width * .78)
   const seconds = pitch / Math.abs(wind)
-  const motion = {
-    '--pitch': -pitch + 'px', animationDuration: seconds + 's', animationDelay: -seconds * (wind < 0 ? .09 : .91) + 's',
+  const drift = {
+    animationDuration: seconds + 's', animationDelay: -seconds * (wind < 0 ? .09 : .91) + 's',
     animationDirection: wind < 0 ? 'normal' : 'reverse',
-  } as CSSProperties
-  return <>
+  }
+  const rise = { animationDuration: 5 + softness * .42 + 's' }
+  const tiles = <>
     <defs>
       <Feather id={id + 'tile'} width={width} overlap={width - pitch} />
       <g id={id + 'strip'} mask={'url(#' + id + 'tile)'}>
         <use href={art} x={-x} />
       </g>
-      <filter id={id + 'fade'} x="-25%" y="-50%" width="150%" height="200%">
-        <feGaussianBlur stdDeviation={softness} />
-      </filter>
-      <mask id={id + 'sky'} maskUnits="userSpaceOnUse" x={left} y="0" width={right - left} height="512">
-        <path d={shape} fill="white" filter={'url(#' + id + 'fade)'} />
-      </mask>
     </defs>
-    <g mask={'url(#' + id + 'sky)'}>
-      <g className={styles.cloudRise} style={{ animationDuration: 5 + softness * .42 + 's' }}>
-        <g className={styles.cloudWind} style={motion}>
-          {Array.from({ length: Math.ceil((right - left) / pitch) + 2 }, (_, i) =>
-            <use key={i} href={'#' + id + 'strip'} x={left + (i - 1) * pitch} />)}
-        </g>
+    {Array.from({ length: Math.ceil((right - left) / pitch) + 2 }, (_, i) =>
+      <use key={i} href={'#' + id + 'strip'} x={left + (i - 1) * pitch} />)}
+  </>
+  const skyline = <>
+    <filter id={id + 'fade'} x="-25%" y="-50%" width="150%" height="200%">
+      <feGaussianBlur stdDeviation={softness} />
+    </filter>
+    <path d={shape} fill="white" filter={'url(#' + id + 'fade)'} />
+  </>
+  return { pitch, drift, rise, tiles, skyline }
+}
+
+export function CloudBank(bank: Bank) {
+  const id = useId()
+  const [left, right] = bank.span
+  const { pitch, drift, rise, tiles, skyline } = cloudStrip(id, bank)
+  return <>
+    <mask id={id} maskUnits="userSpaceOnUse" x={left} y="0" width={right - left} height="512">{skyline}</mask>
+    <g mask={'url(#' + id + ')'}>
+      <g className={styles.cloudRise} style={rise}>
+        <g className={styles.cloudWind} style={{ ...drift, '--pitch': -pitch + 'px' } as CSSProperties}>{tiles}</g>
       </g>
-      {children}
     </g>
   </>
 }

@@ -1,49 +1,71 @@
 .puzzleHand {
   inset: 0;
-  width: 100%;
-  height: 100%;
+  overflow: hidden;
+  container-type: size;
   --cycle: 8.4s;
+  /* SceneFrame fits the art to a 1672 × 940 frame. */
+  --unit: calc(100cqw / 1672);
 }
+.puzzleHand div { position: absolute; }
+.puzzleHand svg { display: block; width: 100%; height: 100%; }
+.float, .insert, .withdraw, .level, .reflection { inset: 0; }
 
 /* Open the fingers just before the key snaps free. Keep the hand
    in place on the return until the spring has ejected the key. */
-.float { animation: hover var(--cycle) ease-in-out infinite; transform-origin: 914px 405px; }
+.float {
+  animation: hover var(--cycle) ease-in-out infinite;
+  transform-origin: calc(914 * var(--unit)) calc(405 * var(--unit));
+}
 @keyframes hover {
-  0%, 100% { transform: translateY(-1px) rotate(.35deg); }
-  18% { transform: translateY(-12px) rotate(-.45deg); }
-  24.1% { transform: translate(-4px, -8px) rotate(-.65deg); }
-  24.9% { transform: translate(-12px, -8px) rotate(-1.3deg); }
-  27% { transform: translate(-7px, -7px) rotate(-.9deg); }
-  34% { transform: translate(-2px, -3px); }
-  53% { transform: translateY(-15px) rotate(.5deg); }
-  76% { transform: translateY(-5px) rotate(-.3deg); }
-  88% { transform: translate(3px, -10px) rotate(.4deg); }
+  0%, 100% { transform: translateY(calc(-1 * var(--unit))) rotate(.35deg); }
+  18% { transform: translateY(calc(-12 * var(--unit))) rotate(-.45deg); }
+  24.1% { transform: translate(calc(-4 * var(--unit)), calc(-8 * var(--unit))) rotate(-.65deg); }
+  24.9% { transform: translate(calc(-12 * var(--unit)), calc(-8 * var(--unit))) rotate(-1.3deg); }
+  27% { transform: translate(calc(-7 * var(--unit)), calc(-7 * var(--unit))) rotate(-.9deg); }
+  34% { transform: translate(calc(-2 * var(--unit)), calc(-3 * var(--unit))); }
+  53% { transform: translateY(calc(-15 * var(--unit))) rotate(.5deg); }
+  76% { transform: translateY(calc(-5 * var(--unit))) rotate(-.3deg); }
+  88% { transform: translate(calc(3 * var(--unit)), calc(-10 * var(--unit))) rotate(.4deg); }
 }
 .insert { animation: seat var(--cycle) cubic-bezier(.44, 0, .25, 1) infinite; }
 @keyframes seat {
   0%, 100% { transform: translate(0, 0); }
-  7% { transform: translate(6px, -4px); }
-  19% { transform: translate(-70px, 8px); }
-  22%, 77% { transform: translate(-72px, 12px); }
-  93% { transform: translate(8px, -4px); }
+  7% { transform: translate(calc(6 * var(--unit)), calc(-4 * var(--unit))); }
+  19% { transform: translate(calc(-70 * var(--unit)), calc(8 * var(--unit))); }
+  22%, 77% { transform: translate(calc(-72 * var(--unit)), calc(12 * var(--unit))); }
+  93% { transform: translate(calc(8 * var(--unit)), calc(-4 * var(--unit))); }
 }
+
+/* The fingers stop at (-72, 12). Pivot at the lower corner of the
+   key, carry it the last 50 units, and register its three outer
+   corners with the socket at (1111,331), (1173,277) and (1169,172). */
+.turn { animation: snap var(--cycle) ease-in-out infinite; }
+@keyframes snap {
+  0%, 22.25%, 74.5%, 100% { transform: none; animation-timing-function: cubic-bezier(.53, 0, .88, .58); }
+  24.1%, 72.5% {
+    transform: translate(calc(-52 * var(--unit)), calc(-21 * var(--unit))) matrix(.65,-.78,.12,1.105,0,0);
+    animation-timing-function: ease-out;
+  }
+  25%, 72% { transform: translate(calc(-50 * var(--unit)), calc(-20 * var(--unit))) matrix(.653,-.779,.12,1.105,0,0); }
+}
+
 .withdraw { animation: release var(--cycle) ease-in-out infinite; }
 @keyframes release {
   0%, 24%, 70%, 100% { transform: translate(0, 0); }
-  45% { transform: translate(138px, -7px); }
-  58% { transform: translate(145px, -2px); }
+  45% { transform: translate(calc(138 * var(--unit)), calc(-7 * var(--unit))); }
+  58% { transform: translate(calc(145 * var(--unit)), calc(-2 * var(--unit))); }
 }
-.index { transform-origin: 1496px 94px; --open: 9deg; }
-.thumb { transform-origin: 1456px 394px; --open: -11deg; }
+.index { --open: 9deg; }
+.thumb { --open: -11deg; }
 .index, .thumb { animation: pinch var(--cycle) ease-in-out infinite; }
 @keyframes pinch {
   0%, 21%, 75%, 100% { transform: rotate(0); }
   26%, 71% { transform: rotate(var(--open)); }
 }
-.bolt { --throw: translate(-44px, -7px); --lag: 0s; }
-.cap { --throw: translate(-37px, -6px); --lag: .32s; }
-.catchPlate { --throw: translate(3px, 29px); --lag: .69s; }
-.tumbler { --throw: translate(3px, 24px); --lag: .96s; }
+.bolt { --throw: translate(calc(-44 * var(--unit)), calc(-7 * var(--unit))); --lag: 0s; }
+.cap { --throw: translate(calc(-37 * var(--unit)), calc(-6 * var(--unit))); --lag: .32s; }
+.catchPlate { --throw: translate(calc(3 * var(--unit)), calc(29 * var(--unit))); --lag: .69s; }
+.tumbler { --throw: translate(calc(3 * var(--unit)), calc(24 * var(--unit))); --lag: .96s; }
 .bolt, .cap, .catchPlate, .tumbler {
   animation: slide var(--cycle) cubic-bezier(.61,0,.19,1.09) var(--lag) infinite;
 }
@@ -78,10 +100,18 @@
   34%, 63% { opacity: calc(var(--peak) * .4); }
 }
 
-/* Keep the grain of the painted reflection as its footprint contracts
-   and brightens when the box dips towards the workbench. */
+/* Tilt just the elliptical mask. The painted grain stays level as its
+   footprint contracts and brightens under the floating box. */
+.grain {
+  rotate: -5deg;
+  mask-image: radial-gradient(ellipse closest-side, black 54%, transparent);
+}
+.level { rotate: 5deg; }
 .reflection {
-  transform-origin: 1050px 840px;
+  background-image: var(--scene-art);
+  background-repeat: no-repeat;
+  clip-path: inset(calc(100% * 24 / 252) 0 0);
+  transform-origin: calc(480 * var(--unit)) calc(110 * var(--unit));
   animation: focus var(--cycle) ease-in-out infinite;
 }
 @keyframes focus {

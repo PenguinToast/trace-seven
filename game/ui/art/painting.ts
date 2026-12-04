@@ -7,6 +7,14 @@ export function painting(width: number, height: number) {
       return { left: 100 * x / width + '%', top: 100 * y / height + '%',
         width: 100 * w / width + '%', height: 100 * h / height + '%' }
     },
+    // CSS positions the image within the space left after sizing it.
+    sample(x: number, y: number, w: number, h: number) {
+      const offset = (start: number, space: number) => (space ? 100 * start / space : 0) + '%'
+      return {
+        backgroundSize: 100 * width / w + '% ' + 100 * height / h + '%',
+        backgroundPosition: offset(x, width - w) + ' ' + offset(y, height - h),
+      }
+    },
   }
 }
 

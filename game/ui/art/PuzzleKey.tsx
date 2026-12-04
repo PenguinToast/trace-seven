@@ -8,19 +8,15 @@ const sides = 'M1204 237L1226 227.5 1268 235 1267 250Z M1249 186L1270 176.5 1327
 
 export function PuzzleKey({ art }: { art: string }) {
   const id = useId()
-  return <g transform="translate(1295 285)">
-    <g className={styles.turn}>
-      <g transform="translate(-1295 -285)">
-        <clipPath id={id + 'sides'}><path d={sides} /></clipPath>
-        <clipPath id={id + 'face'}><path d={face} /></clipPath>
-        <g className={styles.rim}><use href={art} clipPath={'url(#' + id + 'sides)'} /></g>
-        <use href={art} clipPath={'url(#' + id + 'face)'} />
-        <path className={styles.patina} d={face} fill="#612300" stroke="#250f02" strokeWidth="3" strokeLinejoin="round" />
-        <path className={styles.edge} d="M1205 267L1208 239 1268 251 1274 219 1250 213 1253 187 1303 196"
-          fill="none" stroke="#fff7b0" strokeWidth="3" />
-      </g>
-    </g>
-  </g>
+  return <>
+    <clipPath id={id + 'sides'}><path d={sides} /></clipPath>
+    <clipPath id={id + 'face'}><path d={face} /></clipPath>
+    <g className={styles.rim}><use href={art} clipPath={'url(#' + id + 'sides)'} /></g>
+    <use href={art} clipPath={'url(#' + id + 'face)'} />
+    <path className={styles.patina} d={face} fill="#612300" stroke="#250f02" strokeWidth="3" strokeLinejoin="round" />
+    <path className={styles.edge} d="M1205 267L1208 239 1268 251 1274 219 1250 213 1253 187 1303 196"
+      fill="none" stroke="#fff7b0" strokeWidth="3" />
+  </>
 }
 
 // The upper bevel closes over the recess. Project a patch of the original
