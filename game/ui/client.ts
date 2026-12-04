@@ -3,6 +3,7 @@ import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
+import { receiveBoard } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import type { Brief, Lobby, ReleaseInfo, Snapshot, WatchTarget } from '../protocol.ts'
@@ -45,6 +46,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   // placeholder says nothing about whether this player is new.
   const [lobbySession, startLobby] = useState(0)
   const followingLobby = useRef(false)
+  const watched = useRef<string>(undefined)
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   const [observed, observe] = useState<Snapshot>()
   const [closed, close] = useState<string>()
@@ -64,18 +66,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
       observe(snapshot)
       return
     }
-    set((x) => {
-      const prev = x[g.id]
-      if (prev?.brief.revision > g.revision) return x
-      // Chat and votes keep selections intact. Switching to free play
-      // changes what's visible without advancing the decision number.
-      // Private timing preferences can change while the other seat decides.
-      const view = prev?.brief.revision === g.revision && prev.openHands === snapshot.openHands &&
-        prev.view.holding === snapshot.view.holding && prev.view.manualWindows === snapshot.view.manualWindows &&
-        prev.view.manualFunding === snapshot.view.manualFunding &&
-        JSON.stringify(prev.view.stops) === JSON.stringify(snapshot.view.stops) ? prev.view : snapshot.view
-      return { ...x, [g.id]: { ...snapshot, view } }
-    })
+    const table = watched.current
+    set(boards => receiveBoard(boards, table, snapshot))
     setLobby((l) => ({ ...l, games: [g, ...l.games.filter((m) => m.id !== g.id)] }))
   }
   useEffect(() => {
@@ -209,7 +201,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
       close(undefined)
       if (ready) void rpc('unfollow', { match }).catch(() => {})
     },
-    watch: async (match: string) => update(await rpc<Snapshot>('watch', { match })),
+    watch: async (match: string) => {
+      watched.current = match
+      update(await rpc<Snapshot>('watch', { match }))
+    },
   }
 }
 export type Connection = ReturnType<typeof useConnection>

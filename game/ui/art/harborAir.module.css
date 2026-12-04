@@ -1,5 +1,9 @@
 .harborAir { inset: 0; width: 100%; height: 100%; }
 :global(.cityMap) .harborAir { filter: saturate(.88) brightness(.92); }
+svg.definitions { position: absolute; width: 0; height: 0; }
+.bank { position: absolute; overflow: hidden; }
+.bank > div, .bank .cloudWind { height: 100%; }
+.cloudWind > svg { display: block; width: 100%; height: 100%; }
 .cloudWind { animation: cloudWind linear infinite; }
 @keyframes cloudWind { to { transform: translateX(var(--pitch)); } }
 .cloudRise { transform-origin: center; animation: cloudRise ease-in-out infinite alternate; }

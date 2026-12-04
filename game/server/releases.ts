@@ -5,15 +5,15 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'named-rooms-and-diagonal-sweep'
+const notesId = 'named-rooms-and-smoother-play'
 const notes: ReleaseNotes = {
-  title: 'Named rooms and smoother scenes',
+  title: 'Named rooms and smoother play',
   changes: [
     'Name a public or invite-only room when you create it. Look for the same name in Multiplayer and Match history.',
     'A diagonal sweep of light reveals each new scene on the home screen. You can switch again or start playing while the art loads.',
-    'Follow trains around the viaduct and through the Underway. Watch clouds roll past the Beanstalk lift and boats leave wakes on the river.',
+    'Search a long list or change card counts in Deck Workshop with less delay.',
+    'Watch clouds drift over the Safehouse and trains wind through the Underway. Heist and Campaign scenes move more smoothly.',
     'On the Puzzles cover, a brass key turns and snaps into the box. Four plates slide apart and light runs through the maze.',
-    'Look for the trolleybus approaching through the rain and the earring swinging from Luz’s fingers in Campaign.',
     'Rez ice as the Corp to see its stripes peel away. The Runner still sees the card flip.',
     'Compare kits and contacts at Heist debrief, then watch rewards and Overdrive prints appear as you scroll.',
     'Identity portraits fade in as they load. A quick sweep follows your selection as you switch decks, browse puzzles or turn to another chapter.',

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
@@ -10,7 +11,9 @@ export const factionName = (id: string) => factions[id] ?? 'Neutral'
 export const byTitle = (a: Card, b: Card) => a.title.localeCompare(b.title)
 const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter', 'decoder', 'killer', 'ai'])
 
-export function restriction(deck: Deck, card: Card) {
+type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
+
+export function restriction(deck: DeckRules, card: Card) {
   if (card.side !== deck.side) return prettify(card.side) + ' only'
   if (!supported.has(card.id)) return 'Catalog only'
   if (fixedList(deck.format)) {
@@ -25,14 +28,15 @@ export function restriction(deck: Deck, card: Card) {
 }
 
 export type CardActions = {
-  deck: Deck
+  deck: DeckRules
   setCount: (id: string, n: number) => void
   inspect: (id: string) => void
   choose: (id: string) => void
 }
 
-export function Quantity({ card, deck, setCount, choose }: CardActions & { card: Card }) {
-  const n = deck.cards[card.id] || 0
+type CardRowProps = CardActions & { card: Card; count: number; compact?: boolean }
+
+export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProps) {
   const blocked = restriction(deck, card)
   if (card.type === 'identity' && !n) {
     if (card.id === deck.identity) return <span className="ws-current">Your identity</span>
@@ -54,12 +58,14 @@ export function Quantity({ card, deck, setCount, choose }: CardActions & { card:
   </div>
 }
 
-export function CardRow({ card, actions, compact }: { card: Card; actions: CardActions; compact?: boolean }) {
+// Each row depends on the deck rules and its own count. Expanding the
+// catalog or editing a different card leaves the existing rows alone.
+export const CardRow = memo(function CardRow(props: CardRowProps) {
   const cardArt = useCardArt()
-  const { deck, inspect } = actions
+  const { card, compact, count, deck, inspect } = props
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
-  const warning = restriction(deck, card) || (deck.cards[card.id] > max ? 'Limit ' + max : '')
+  const warning = restriction(deck, card) || (count > max ? 'Limit ' + max : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
   const perCopy = influence ? influence + ' influence per copy' : undefined
   const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
@@ -84,6 +90,6 @@ export function CardRow({ card, actions, compact }: { card: Card; actions: CardA
           </span>}
       </span>
     </button>
-    <Quantity {...actions} card={card} />
+    <Quantity {...props} />
   </div>
-}
+})

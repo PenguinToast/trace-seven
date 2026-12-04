@@ -16,6 +16,11 @@
   box-shadow: 0 0 5px var(--c), 0 0 10px var(--c);
   opacity: 0;
 }
+.clickRipple > i > span {
+  display: block;
+  height: 100%;
+  background: var(--c);
+}
 .clickRipple > i + i {
   background: transparent;
   border: 1px solid #f3ffff;

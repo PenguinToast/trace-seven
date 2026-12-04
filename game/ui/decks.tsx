@@ -1,7 +1,7 @@
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cards, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
@@ -46,7 +46,10 @@ export function Editor({ all, put, play, room }: {
       return { type, group, count: group.reduce((sum, c) => sum + deck.cards[c.id], 0) }
     })
   }, [deck.cards])
-  const actions = { deck, setCount, inspect, choose: (identity: string) => edit({ identity }) }
+  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity }),
+    [deck.side, deck.format, deck.identity])
+  const choose = useCallback((identity: string) => edit({ identity }), [edit])
+  const actions = { deck: rules, setCount, inspect, choose }
   const close = () => { open(''); notify(undefined) }
   const manage: ManageDeck = (action, id) => {
     if (all[id]) setChange({ action, id, saved: all[id], draft: dialog === 'library' ? undefined : deck })
@@ -131,7 +134,7 @@ export function Editor({ all, put, play, room }: {
       </div>}
       {groups.map(({ type, group, count }) => <section className="ws-group" key={type}>
         <h3>{prettify(type)}<span>{count}</span></h3>
-        {group.map(card => <CardRow key={card.id} card={card} actions={actions} compact />)}
+        {group.map(card => <CardRow key={card.id} card={card} count={deck.cards[card.id]} {...actions} compact />)}
       </section>)}
     </article>
     <footer className="workshop-save">
@@ -145,7 +148,7 @@ export function Editor({ all, put, play, room }: {
           }}><Glyph name="play" /> Test</button>
       </div>
     </footer>
-    <DeckCatalog key={session} actions={actions} input={search} focus={catalog} />
+    <DeckCatalog key={session} actions={actions} counts={deck.cards} input={search} focus={catalog} />
     {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load}
       manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
@@ -170,7 +173,7 @@ export function Editor({ all, put, play, room }: {
     {info && <Modal close={() => inspect('')} wide label={cards[info].title}>
       <Details card={cards[info]}>
         <div className="ws-detail">
-          <Quantity {...actions} card={cards[info]} />
+          <Quantity {...actions} card={cards[info]} count={deck.cards[info] ?? 0} />
           <span className="ws-warning">{restriction(deck, cards[info])}</span>
         </div>
       </Details>

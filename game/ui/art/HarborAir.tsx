@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { districtArt } from './painting.ts'
 import { cityArt } from './sources.ts'
 import * as styles from './harborAir.module.css'
@@ -27,7 +27,7 @@ export type Bank = {
   wind: number; softness: number
 }
 
-export function cloudStrip(id: string, { art, strip, span, wind, softness, shape }: Bank) {
+function cloudStrip(id: string, { art, strip, span, wind, softness, shape }: Bank) {
   const [x, width] = strip, [left, right] = span
   const pitch = Math.round(width * .78)
   const seconds = pitch / Math.abs(wind)
@@ -55,17 +55,33 @@ export function cloudStrip(id: string, { art, strip, span, wind, softness, shape
   return { pitch, drift, rise, tiles, skyline }
 }
 
-export function CloudBank(bank: Bank) {
+// Translate the painted cloud strip inside a stationary, feathered skyline.
+// A moving SVG group under a blur would rasterize the entire map on each frame.
+export function CloudBank({ frame, height, children, ...bank }: Bank & {
+  frame: typeof districtArt
+  height: number
+  children?: ReactNode
+}) {
   const id = useId()
-  const [left, right] = bank.span
+  const [left, right] = bank.span, width = right - left
   const { pitch, drift, rise, tiles, skyline } = cloudStrip(id, bank)
+  const travel = width + pitch
   return <>
-    <mask id={id} maskUnits="userSpaceOnUse" x={left} y="0" width={right - left} height="512">{skyline}</mask>
-    <g mask={'url(#' + id + ')'}>
-      <g className={styles.cloudRise} style={rise}>
-        <g className={styles.cloudWind} style={{ ...drift, '--pitch': -pitch + 'px' } as CSSProperties}>{tiles}</g>
-      </g>
-    </g>
+    <svg className={styles.definitions}>
+      <mask id={id} maskContentUnits="objectBoundingBox">
+        <g transform={`scale(${1 / width} ${1 / height}) translate(${-left} 0)`}>{skyline}</g>
+      </mask>
+    </svg>
+    <div className={styles.bank} style={{ ...frame.box(left, 0, width, height), maskImage: 'url(#' + id + ')' }}>
+      <div className={styles.cloudRise} style={rise}>
+        <div className={styles.cloudWind} style={{
+          ...drift, width: 100 * travel / width + '%', '--pitch': -100 * pitch / travel + '%',
+        } as CSSProperties}>
+          <svg viewBox={`${left} 0 ${travel} ${height}`} preserveAspectRatio="none">{tiles}</svg>
+        </div>
+      </div>
+      {children}
+    </div>
   </>
 }
 
@@ -122,25 +138,25 @@ function HighClouds() {
 export function Clouds({ scene }: { scene: 'dawn' | 'dusk' | 'beanstalk' }) {
   const id = useId(), art = '#' + id
   if (scene === 'beanstalk') return <HighClouds />
-  return <svg className={styles.harborAir} viewBox="0 0 768 512" preserveAspectRatio="none">
-    <defs>
+  return <div className={styles.harborAir}>
+    <svg className={styles.definitions}><defs>
       {scene === 'dawn'
         ? <image id={id} href={cityArt['safehouse-dawn'].painting} width="768" height="512" />
         : <image id={id} href={cityArt['safehouse-dusk'].clouds} x="241" width="306" height="172" />}
-    </defs>
+    </defs></svg>
     {scene === 'dawn' && <>
-      <CloudBank art={art} strip={[269, 210]} span={[242, 477]} wind={-2.1} softness={4}
+      <CloudBank frame={districtArt} height={174} art={art} strip={[269, 210]} span={[242, 477]} wind={-2.1} softness={4}
         shape="M259 -12H468V51L380 62L281 55L259 56Z" />
-      <CloudBank art={art} strip={[348, 131]} span={[326, 480]} wind={-3.4} softness={5}
+      <CloudBank frame={districtArt} height={174} art={art} strip={[348, 131]} span={[326, 480]} wind={-3.4} softness={5}
         shape="M344 62Q392 65 438 47L470 54V119L333 124L354 94Z" />
     </>}
     {scene === 'dusk' && <>
-      <CloudBank art={art} strip={[256, 273]} span={[326, 511]} wind={1.25} softness={3.5}
+      <CloudBank frame={districtArt} height={174} art={art} strip={[256, 273]} span={[326, 511]} wind={1.25} softness={3.5}
         shape="M346 27L380 -12H505L499 30Q441 16 379 37Z" />
-      <CloudBank art={art} strip={[265, 232]} span={[278, 478]} wind={2.9} softness={5}
+      <CloudBank frame={districtArt} height={174} art={art} strip={[265, 232]} span={[278, 478]} wind={2.9} softness={5}
         shape="M296 94L341 76Q411 57 461 69L439 92L423 122L374 130L320 148Z" />
     </>}
-  </svg>
+  </div>
 }
 
 // Sample a sliver of open water directly beside each curl or frond to

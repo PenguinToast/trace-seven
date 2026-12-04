@@ -14,17 +14,8 @@ const depths = [
   { drops: layer(48, 8), width: .4, opacity: .28, duration: .51 },
 ]
 
-export function Shower({ seconds = .94, weight = 1 }) {
-  return <g stroke="#d5eeff" strokeLinecap="round" fill="none">
-    {depths.map(({ drops, width, opacity, duration }) =>
-      <g key={duration} className={styles.rain} style={{ animationDuration: seconds * duration + 's' }}
-        opacity={opacity} strokeWidth={width * weight}>{drops}</g>)}
-  </g>
-}
-
-// Outside a nested SVG, move each static sheet in CSS. The lower half starts
-// in view, then the identical upper half takes its place over one cycle.
-export function RainSheets({ seconds, weight }: { seconds: number; weight: number }) {
+// The identical upper half takes over as the lower one leaves the frame.
+export function RainSheets({ seconds = .94, weight = 1 }: { seconds?: number; weight?: number }) {
   return <>{depths.map(({ drops, width, opacity, duration }) =>
     <div key={duration} className={styles.sheet} style={{ animationDuration: seconds * duration + 's', opacity }}>
       <svg viewBox="0 -151 360 302" preserveAspectRatio="none" fill="none"
@@ -46,18 +37,13 @@ function impacts({ x, y, w, h, count }: Patch) {
   })
 }
 
-export function RainRings(patch: Patch) {
+export function RainRings({ frame, ...patch }: Patch & { frame: ReturnType<typeof painting> }) {
   return <>{impacts(patch).map(({ x, y, scale, timing }, i) =>
-    <g key={i} transform={`translate(${x} ${y}) scale(${scale})`}>
-      <g className={styles.impact} style={timing}>{ring}</g>
-    </g>)}</>
+    <span key={i} className={styles.impact} style={{ ...frame.box(x - 6 * scale, y - 2 * scale, 12 * scale, 4 * scale), ...timing }}>
+      <svg viewBox="-6 -2 12 4" preserveAspectRatio="none">{ring}</svg>
+    </span>)}</>
 }
 
 export function PuddleDrops({ w, h }: { w: number; h: number }) {
-  const { box } = painting(w, h)
-  const drops = impacts({ x: w * .11, y: h * .22, w: w * .78, h: h * .56, count: 8 })
-  return <>{drops.map(({ x, y, scale, timing }, i) =>
-    <span key={i} className={styles.impact} style={{ ...box(x - 6 * scale, y - 2 * scale, 12 * scale, 4 * scale), ...timing }}>
-      <svg viewBox="-6 -2 12 4" preserveAspectRatio="none">{ring}</svg>
-    </span>)}</>
+  return <RainRings frame={painting(w, h)} x={w * .11} y={h * .22} w={w * .78} h={h * .56} count={8} />
 }

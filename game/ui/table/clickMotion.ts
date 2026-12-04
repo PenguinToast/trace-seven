@@ -59,10 +59,15 @@ function ripple(slot: HTMLElement, gain: boolean, delay: number, overflow: numbe
   light.append(core, ring)
   slot.append(light)
   const timing = { delay: duration(delay), duration: duration(245) }
+  if (!gain) {
+    // Fade the side color off the white core without repainting its glow every frame.
+    const tint = core.appendChild(document.createElement('span'))
+    moves.push(tint.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: 'both' }))
+  }
   moves.push(core.animate(gain ? [
     { opacity: 0, scale: .18 }, { opacity: 1, scale: 1.38, offset: .39 }, { opacity: 0, scale: 1 },
   ] : [
-    { opacity: 1, scale: 1, background: 'var(--c)' }, { opacity: 1, scale: 1.25, offset: .18 },
+    { opacity: 1, scale: 1 }, { opacity: 1, scale: 1.25, offset: .18 },
     { opacity: 0, scale: .16, offset: .72 }, { opacity: 0 },
   ], { ...timing, fill: 'backwards' }))
   moves.push(ring.animate([
