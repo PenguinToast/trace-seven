@@ -8,9 +8,9 @@ const room: RoomInfo = {
   id: 'room', side: 'corp', title: 'Testing', private: true, format: 'standard', seats: {},
   chatId: 'pair',
   chat: [
-    { n: 7, side: 'runner', text: 'Hello' },
-    { n: 8, side: 'corp', text: 'Hi' },
-    { n: 9, side: 'runner', text: 'Ready?' },
+    { n: 7, at: 7, name: 'Iara', side: 'runner', text: 'Hello' },
+    { n: 8, at: 8, name: 'Celia', side: 'corp', text: 'Hi', mine: true },
+    { n: 9, at: 9, name: 'Luz', text: 'Ready?' },
   ],
 }
 

@@ -87,7 +87,7 @@ test('room presence follows the last open tab across replicas and ignores unrela
   await bystander.send('followLobby', { watch: true })
   const second = await left.peer('runner')
   await second.send('inspect', { room })
-  assert.deepEqual(bystander.lobby().rooms, [])
+  assert.deepEqual(bystander.lobby().rooms[0].seats, {})
   const leaving = once(second.ws, 'close')
   second.ws.close()
   await leaving
@@ -100,7 +100,7 @@ test('room presence follows the last open tab across replicas and ignores unrela
   assert.deepEqual(updates, [false, true])
 })
 
-test('only the current pair can exchange room messages, which follow that pair into the match', { timeout: 30000 }, async t => {
+test('changing opponents clears the conversation and invalidates old room messages', { timeout: 30000 }, async t => {
   const { left, right } = await accountNodes(t)
   const corp = await left.peer('corp')
   const runner = await right.peer('runner')
@@ -108,23 +108,27 @@ test('only the current pair can exchange room messages, which follow that pair i
   const policy = { private: false, spectators: true, fullInfo: true }
   const room = await corp.send('room', { ...policy, side: 'corp', format: 'starter' })
   const inspect = (p: Peer): Promise<RoomInfo> => p.send('inspect', { room })
-  assert.equal((await inspect(corp)).chatId, undefined)
+  const initial = (await inspect(corp)).chatId
+  assert.ok(initial)
   await runner.send('join', { room, side: 'runner' })
   const { chatId } = await inspect(corp)
-  assert.ok(chatId)
-  const note = { room, chatId, text: 'Private note', side: 'runner' }
+  assert.equal(chatId, initial)
+  const note = { room, chatId, text: 'Remember to ready up', side: 'runner' }
   await assert.rejects(viewer.send('roomChat', note))
   const notice = delivered(runner, e => !!e.rooms?.some(r => r.id === room && r.chat?.length === 1))
   await corp.send('roomChat', note)
   await notice
   const listed = (p: Peer): RoomInfo => p.lobby().rooms.find((r: RoomInfo) => r.id === room)
-  assert.deepEqual(listed(runner).chat, [{ side: 'corp', text: 'Private note', n: 1 }])
+  const sent = listed(runner).chat!
+  assert.deepEqual(sent, [{ side: 'corp', text: note.text, n: 1, name: 'corp', at: sent[0].at }])
   for (const info of [await inspect(viewer), listed(viewer)]) {
     assert.equal(info.chatId, undefined)
     assert.equal(info.chat, undefined)
   }
   await runner.send('leave', { room })
-  assert.equal((await inspect(corp)).chat, undefined)
+  const waiting = await inspect(corp)
+  assert.deepEqual(waiting.chat, [])
+  assert.notEqual(waiting.chatId, initial)
   await viewer.send('join', { room, side: 'runner' })
   const replacement = await inspect(viewer)
   assert.deepEqual(replacement.chat, [])
@@ -141,10 +145,11 @@ test('only the current pair can exchange room messages, which follow that pair i
   assert.equal((await inspect(runner)).chatId, undefined)
   const match = active.match
   const { watch, move, stamp } = session(match)
-  assert.deepEqual((await watch(corp)).chat, [{ n: 1, side: 'runner', text: 'Good luck!' }])
+  const start = (await watch(corp)).chat!
+  assert.deepEqual(start, [{ n: 1, side: 'runner', text: 'Good luck!', name: 'viewer', at: start[0].at }])
   assert.equal(await corp.send('chat', { match, text: 'Thanks!' }), 2)
   const spectator = await runner.send('spectate', { match, perspective: 'omni', fullKey: (await watch(viewer)).fullKey })
-  assert.equal(spectator.chat, undefined)
+  assert.deepEqual(spectator.chat.map((line: { text: string }) => line.text), ['Good luck!', 'Thanks!'])
   await move(corp, 'concede')
   for (const p of [corp, viewer]) await p.send('rematch', stamp(await watch(p)))
   const fresh = await inspect(corp)

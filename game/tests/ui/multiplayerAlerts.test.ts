@@ -39,10 +39,13 @@ test('Only the directory announces new public seats and other waiting tables', (
   assert.equal(lobbyAlert(lobby(away), lobby(pair)), undefined)
 })
 
-test('Private chat tracks the current pair, message numbers and echoes within batched updates', () => {
-  const prior = { ...pair, chat: [{ n: 64, side: 'runner' as const, text: 'Hi' }] }
-  const reply = { ...pair, chat: [{ n: 65, side: 'corp' as const, text: 'Hi there' }] }
-  const batch = { ...pair, chat: [{ n: 66, side: 'runner' as const, text: 'Ready?' }, { ...reply.chat[0], n: 67 }] }
+test('Room chat announces spectators before the second seat fills and ignores echoes in a batch', () => {
+  const spectator = { n: 64, at: 1, name: 'Luz', text: 'Hi' }
+  const solo = { ...waiting, spectators: true, chatId: 'one', chat: [] }
+  assert.equal(lobbyAlert(lobby(solo), lobby({ ...solo, chat: [spectator] })), 'chat')
+  const prior = { ...pair, chat: [spectator] }
+  const reply = { ...pair, chat: [{ n: 65, at: 2, name: corp.name, side: 'corp' as const, text: 'Hi there', mine: true }] }
+  const batch = { ...pair, chat: [{ ...spectator, n: 66, text: 'Ready?' }, { ...reply.chat[0], n: 67 }] }
   assert.equal(lobbyAlert(lobby(pair), lobby(prior)), 'chat')
   assert.equal(lobbyAlert(lobby(prior), lobby(reply)), undefined)
   assert.equal(lobbyAlert(lobby(reply), lobby(batch)), 'chat')
@@ -66,7 +69,7 @@ test('Reconnecting announces a new opponent, private message or deal at a known 
   const joined = listening(lobby(pair), 2)
   assert.equal(alertFor(listening(lobby(waiting)), joined), 'join')
   assert.equal(alertFor(joined, listening(lobby(pair), 3)), undefined)
-  const message = { ...pair, chat: [{ n: 1, side: 'runner' as const, text: 'Still here?' }] }
+  const message = { ...pair, chat: [{ n: 1, at: 1, name: runner.name, side: 'runner' as const, text: 'Still here?' }] }
   assert.equal(alertFor(joined, listening(lobby(message), 3)), 'chat')
   assert.equal(alertFor(listening(lobby(message), 3), listening(lobby(message), 4)), undefined)
   const ready = { ...pair, seats: { corp: { ...corp, ready: true }, runner } }

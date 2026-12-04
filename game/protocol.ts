@@ -48,16 +48,24 @@ export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
 export const roomTitleLimit = 64
 export const tableName = (name: string) => name + '’s table'
 export type RoomInfo = {
+  /** A private directory entry has an opaque ID that cannot be used as an invitation. */
   id: string
   title: string
   private: boolean
+  status?: 'open' | 'preparing' | 'playing'
   spectators?: boolean
+  /** Invite-only seats with public-card viewing from the directory. */
+  publicSpectators?: boolean
+  /** Spectators may always chat while waiting. This controls chat once play starts. */
+  allowSpectatorChat?: boolean
   watchKey?: string
   fullInfo?: boolean
   format: string
   seats: Partial<Record<Side, SeatInfo>>
+  /** Selected identity codes are visible even when the seats are invite-only. */
+  identities?: Partial<Record<Side, string>>
   side?: Side
-  /** Private to the two seats. Only the ID follows them into play here. */
+  /** Seats use this ID to guard sends against opponent changes. */
   chatId?: string
   chat?: ChatLine[]
   deck?: Deck
@@ -145,8 +153,15 @@ export type HistoryPoint = {
   // A consequence from the requesting seat's log, never stored with a shared proposal.
   event?: string
 }
-export type ChatLine = { side: Side; text: string; n: number }
 export type LobbyChatLine = { n: number; at: number; name: string; text: string; mine?: boolean }
+export type ChatLine = LobbyChatLine & { side?: Side }
+export type SpectatorRoom = {
+  id: string
+  lines: ChatLine[]
+  match?: string
+  watchKey?: string
+  closed?: boolean
+}
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
@@ -157,6 +172,7 @@ export type Snapshot = {
   spectator?: Record<Side, string>
   perspective?: Perspective
   viewing?: 'public' | 'invite'
+  canCloseViewing?: boolean
   watchKey?: string
   fullKey?: string
   // The decision that produced this board. A rewind vote can advance
@@ -173,6 +189,7 @@ export type Snapshot = {
   undo: boolean
   botError?: string
   chat?: ChatLine[]
+  allowSpectatorChat?: boolean
   rewind?: Rewind
   lastRewind?: RewindNotice
 }

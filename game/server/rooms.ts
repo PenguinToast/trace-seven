@@ -3,7 +3,7 @@ import { rival, roomTitleLimit, tableName } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { id, roomChat, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
+import { id, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
@@ -18,8 +18,12 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
     'Use up to ' + roomTitleLimit + ' characters for the room name, without control characters.')
   check(p.private === undefined || typeof p.private === 'boolean')
   check(p.spectators === undefined || typeof p.spectators === 'boolean')
+  check(p.publicSpectators === undefined || typeof p.publicSpectators === 'boolean')
+  check(p.allowSpectatorChat === undefined || typeof p.allowSpectatorChat === 'boolean')
+  check(!p.publicSpectators || (p.private !== false && p.spectators === true))
   check(p.fullInfo === undefined || typeof p.fullInfo === 'boolean')
-  check(!p.fullInfo || p.spectators)
+  const spectators = p.private === false || p.spectators === true
+  check(!p.fullInfo || spectators)
   await quota.table([player.owner])
   const side = selectSide(p.side)
   const title = p.title?.trim()
@@ -31,7 +35,10 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
     title: title || tableName(player.name),
     format: p.format,
     private: p.private ?? true,
-    spectators: p.spectators === true,
+    spectators,
+    chatId: spectators ? id() : undefined,
+    publicSpectators: p.publicSpectators || undefined,
+    allowSpectatorChat: p.allowSpectatorChat !== false,
     fullInfo: p.fullInfo === true,
   }
   await store.saveRoom(room)
@@ -45,8 +52,10 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
   check(ready || us.ready, 'You are already unready.')
-  const consent = room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
+  const consent = room.publicSpectators ? (room.fullInfo ? 'publicFull' : 'publicBoard')
+    : room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
   check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
+  check(!ready || !room.publicSpectators || p.publicSpectators === true, 'Both players must agree to public spectators.')
   check(!ready || !room.fullInfo || p.fullInfo === true, 'Both players must agree to the full-information link.')
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
@@ -65,21 +74,28 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
     'Your opponent needs to choose a legal deck again.',
   )
   await quota.start(us.owner, opponent.owner)
-  const chat = roomChat(room)?.lines
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
     room: room.id, spectators: room.spectators, listed: !room.private,
-    chat: chat?.length ? chat : undefined,
-    watchKey: room.private && room.spectators ? id() : undefined,
+    publicSpectators: room.publicSpectators,
+    allowSpectatorChat: room.allowSpectatorChat,
+    messages: room.messages,
+    watchKey: room.private && room.spectators && !room.publicSpectators ? id() : undefined,
     fullKey: room.fullInfo ? id() : undefined,
   })
   // The ID lets a reconnecting tab carry its read marker over to this
   // match only. From here on the message text lives at the table.
-  delete room.chat
+  delete room.messages
   room.match = match.id
   return match
 }
 
 type RoomChange = 'join' | 'leave' | 'deck' | 'ready' | 'switch' | 'roomChat'
+
+export async function postRoomChat(store: MatchStore, room: Room, player: Seat, side: Side | undefined, text: unknown) {
+  const value = appendChat(room, player, side, text)
+  await store.saveRoom(room)
+  return { rooms: true, roomChat: seatOwners([room]), spectatorRoom: room.spectators ? room.id : undefined, value }
+}
 
 export async function changeRoom(
   store: MatchStore, quota: Limits, room: Room, player: Seat, op: RoomChange, p: Fields,
@@ -92,19 +108,16 @@ export async function changeRoom(
     check(!side && !room.seats[free], 'Seat is occupied')
     await quota.table([player.owner], true)
     room.seats[free] = newSeat(player, free, room.format)
-    room.pairing = id()
-    delete room.chat
+    // A shared conversation can already be open between the host and spectators.
+    room.chatId ??= id()
   } else {
     check(side)
     const us = room.seats[side]!
     switch (op) {
       case 'roomChat': {
-        const chat = roomChat(room)
-        check(chat && chat.id === p.chatId, 'The seats changed. Check who joined before sending.')
-        const n = appendChat(chat.lines, side, p.text)
-        room.chat = chat
-        await store.saveRoom(room)
-        return { rooms: true, roomChat: seatOwners([room]), value: n }
+        const { chatId } = room
+        check(chatId && chatId === p.chatId, 'The seats changed. Check who joined before sending.')
+        return postRoomChat(store, room, player, side, p.text)
       }
       case 'deck':
         us.deck = cleanDeck(p.deck, side, room.format)
@@ -124,16 +137,18 @@ export async function changeRoom(
           room.title = tableName(room.seats[other].name)
         }
         delete room.seats[side]
-        delete room.chat
-        delete room.pairing
+        delete room.messages
+        room.chatId = room.spectators ? id() : undefined
         if (room.seats[other]) room.seats[other].ready = false
         break
       }
     }
   }
-  if (Object.keys(room.seats).length) await store.saveRoom(room)
+  const occupied = Object.keys(room.seats).length > 0
+  if (occupied) await store.saveRoom(room)
   else await store.deleteRoom(room.id)
-  return { rooms: true, match, value: room.id }
+  const refreshViewers = room.spectators && (match || op === 'leave' || op === 'switch' || op === 'join')
+  return { rooms: true, match, value: room.id, spectatorRoom: refreshViewers ? room.id : undefined }
 }
 
 export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
@@ -146,8 +161,9 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
     delete m.fullKey
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
-    delete room.chat
-    room.pairing = id()
+    if (!room.private) room.spectators = true
+    delete room.messages
+    room.chatId = id()
     if (m.swapSides) {
       // Move the players, never the opposing player's private deck.
       room.seats = {

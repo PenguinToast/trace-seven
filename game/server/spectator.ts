@@ -1,20 +1,21 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import { matchBacks, seatView, type Head, type Match } from './model.ts'
+import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
-export type Subscription = WatchTarget & { revision: number }
+export type Subscription = WatchTarget & { revision: number; chatNumber?: number }
 
 function matches(expected?: string, supplied?: string) {
   return !!expected && !!supplied && supplied.length === expected.length &&
     timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))
 }
 
-// Match IDs are visible in board and replay URLs. Only legacy unlisted
-// matches predate the separate key protecting their public-card view.
+// Match IDs appear in replay URLs. A private feed needs its own key.
 export function permitsViewing(m: Match, s: Subscription) {
   if (m.id !== s.match || !m.room || m.spectators !== true) return false
-  if (s.perspective === 'public' && (m.listed || m.watchKey === undefined || matches(m.watchKey, s.watchKey))) return true
+  if (s.perspective === 'public' &&
+      (m.listed || m.publicSpectators || matches(m.watchKey, s.watchKey))) return true
   return matches(m.fullKey, s.fullKey)
 }
 
@@ -23,7 +24,8 @@ export function subscribe(m: Match, p: Fields): Subscription {
   check(perspective === 'public' || perspective === 'runner' || perspective === 'corp' || perspective === 'omni')
   check(p.fullKey === undefined || identifier(p.fullKey))
   check(p.watchKey === undefined || identifier(p.watchKey))
-  const s: Subscription = { match: m.id, revision: m.revision, perspective, fullKey: p.fullKey, watchKey: p.watchKey }
+  const s: Subscription = { match: m.id, revision: m.revision, perspective, fullKey: p.fullKey,
+    watchKey: p.watchKey, chatNumber: spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined }
   check(permitsViewing(m, s), 'This watch link is unavailable.')
   return s
 }
@@ -37,6 +39,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
     !view.corp.deckOrder && !view.runner.deckOrder, 'Spectating unavailable')
   return {
     spectator: { corp: playerName(m.seats.corp), runner: playerName(m.seats.runner) },
+    allowSpectatorChat: spectatorChatEnabled(m),
     cardBacks: matchBacks(m),
     step: head.rev,
     view,
