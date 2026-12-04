@@ -20,13 +20,13 @@
   pointer-events: none;
 }
 .homeBackdrop { z-index: -2; contain: strict; overflow: hidden; }
-.homeLayer { background: #050f1a; }
+.homeLayer { overflow: hidden; background: #050f1a; }
 .homeScene { --x: 72%; --y: 32%; container-type: size; overflow: hidden; }
 .homeScene[data-scene="practice"] { --x: 73%; --y: 38%; }
 .homeScene[data-scene="heist"] { --x: 76%; }
 .homeScene[data-scene="lobby"] { --x: 69%; --y: 30%; }
 .homeScene[data-scene="puzzles"] { --x: 62%; --y: 37%; }
-.homeScene .sceneBase:not([data-ready]), .homeScene .sceneMotion:not([data-ready]) { opacity: 0; }
+.homeScene .sceneBase[data-loading], .homeScene .sceneMotion:not([data-ready]) { opacity: 0; }
 .homeScene::after {
   content: '';
   background:
@@ -174,8 +174,26 @@
     --pan: 1;
   }
   .home [data-backward=true] { --pan: -1; }
-  .homeLayer[data-entering] { animation: homeReveal .23s ease-in-out; }
-  .homeScene .sceneMotion { transition: opacity .16s; }
+  /* Move the window and counter-move its painting by the same distance.
+     Only the lit edge travels. Leave the old scene visible during decode. */
+  .homeLayer[data-entering]:has([data-loading]) { opacity: 0; }
+  .homeLayer[data-entering]:not(:has([data-loading])) {
+    --wipe: .36s cubic-bezier(.26,.59,.23,1);
+    animation: homeReveal var(--wipe);
+    & > .homeScene { animation: homeAnchor var(--wipe); }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: min(10vw, 110px);
+      background: linear-gradient(90deg, #cdfff8c9 1px, #89ffed38 2px, transparent);
+      mask-image: linear-gradient(#000 45%, transparent 82%);
+      opacity: 0;
+      animation: homeEdge var(--wipe);
+    }
+    &[data-backward=true]::after { inset-inline: auto 0; transform: scaleX(-1); }
+  }
+  .homeLayer:not([data-entering]) .sceneMotion { transition: opacity .24s; }
   .homeMode::after { transition: opacity .15s; }
   .homeMode img { transition: transform .4s var(--arrive), opacity .18s; }
   :root:not(.still) .homeMode:is(:hover,:focus-visible) img { transform: scale(1.06); }
@@ -184,7 +202,9 @@
   .homeMessage :is(strong, p) { animation: homeCopy .31s .035s var(--arrive) backwards; }
   .homeStart, .homeIntro, .homeStar, .homeReturn { animation: homeControls .24s ease-out; }
 }
-@keyframes homeReveal { from { opacity: 0; } }
+@keyframes homeReveal { from { transform: translateX(calc(var(--pan) * 100%)); } }
+@keyframes homeAnchor { from { transform: translateX(calc(var(--pan) * -100%)); } }
+@keyframes homeEdge { from { opacity: 1; } }
 @keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * min(20px, 3.5vw))); } }
 @keyframes homeCopy { from { opacity: 0; transform: translateX(calc(var(--pan) * 11px)); } }
 @keyframes homeControls { from { opacity: .4; } }

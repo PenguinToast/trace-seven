@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'room-names-and-city-scenes'
+const notesId = 'named-rooms-and-home-wipe'
 const notes: ReleaseNotes = {
-  title: 'Named rooms and smoother scenes',
+  title: 'Named rooms and a city in motion',
   changes: [
     'Name a public or invite-only room when you create it. Look for the same name in Multiplayer and Match history.',
-    'Switch modes quickly on the home screen. The paintings fade into one another, and your last selection stays ready when you return.',
+    'A line of light reveals the next scene as you switch modes on the home screen. You can start playing while the artwork loads.',
     'Follow trains around the viaduct and through the Underway. Watch clouds roll past the Beanstalk lift and boats leave wakes on the river.',
     'On the Puzzles cover, a brass key turns and snaps into the box. Four plates slide apart and light runs through the maze.',
     'Look for the trolleybus approaching through the rain and the earring swinging from Luz’s fingers in Campaign.',
