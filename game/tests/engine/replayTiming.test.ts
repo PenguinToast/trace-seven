@@ -5,7 +5,7 @@ import { decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
 import type { ReplayInput } from '../../engine/replay.ts'
 import type { Action, Side } from '../../types.ts'
-import { add, fixture, install } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
 type Step = { side: Side; input: ReplayInput }
 
@@ -23,6 +23,158 @@ function place(game: Match, id: string, server?: string) {
   assert.ok(game.install(p, server, Infinity).next().done)
   if (server) assert.ok(game.rez(p, Infinity).next().done)
 }
+
+function lastClick(game: Match) {
+  game.active = 'runner'
+  act(game, 'keep')
+  act(game, 'keep')
+  while (game.runner.clicks) act(game, 'credit')
+}
+
+test('An explicit discard pass covers the same draw and tag options, including after a reload', () => {
+  function position() {
+    const g = fixture()
+    lastClick(g)
+    install(g, 'stoneship_chart_room')
+    install(g, 'no_free_lunch')
+    g.runner.tags = 1
+    g.move(g.runner.hand[0], 'deck')
+    add(g, 'hypoxia')
+    act(g, 'end-turn')
+    assert.equal(g.project('runner').window, 'end-window')
+    return g
+  }
+  const g = position(), restored = position()
+  const pass = act(g, 'continue')
+  restored.resume(pass.side, pass.input)
+  assert.equal(restored.recoveryDigest(), g.recoveryDigest())
+  for (const game of [g, restored]) {
+    assert.equal(game.project('corp').phase, 'action')
+    act(game, 'credit')
+    assert.equal(game.project('corp').phase, 'action')
+    act(game, a => a.kind === 'play' && a.id === 'hypoxia')
+    assert.equal(game.project('runner').window, 'response')
+    assert.ok(game.project('runner').actions.some(a => a.abilityMode === 'draw'))
+  }
+
+  // Older recordings explicitly opened that first response.
+  const old = position()
+  old.resume(pass.side, { ...pass.input, route: [
+    ['corp/end-window', false], ['corp/start-window', false], ['runner/start-window', false],
+    ['reset/corp', true], ['split/corp', true], ['corp/response', false], ['runner/response', true],
+  ] })
+  assert.equal(old.project('runner').window, 'response')
+})
+
+test('A skipped discard, a manual stop or an unrelated install still gets the first Corp response', () => {
+  for (const mode of ['skip', 'always', 'able', 'hold', 'install']) {
+    const g = fixture()
+    lastClick(g)
+    install(g, 'stoneship_chart_room')
+    if (mode === 'install') install(g, 'self_modifying_code')
+    if (mode === 'skip') g.apply('runner', 'stop/end-window/pass')
+    act(g, 'end-turn')
+    if (mode === 'always' || mode === 'able') g.apply('runner', 'stop/response/' + mode)
+    if (mode !== 'skip') act(g, 'continue')
+    if (mode === 'install') {
+      assert.equal(g.project('runner').window, 'start-window')
+      act(g, 'continue')
+    }
+    if (mode === 'hold') {
+      assert.equal(g.project('corp').phase, 'action')
+      g.apply('runner', 'hold')
+    }
+    assert.equal(g.actingSeat, 'runner', mode)
+    assert.equal(g.project('runner').window, 'response', mode)
+  }
+})
+
+test('Stoneship still answers early damage and a score enabling Neurospike before the first click', () => {
+  function position(score: boolean) {
+    const g = fixture()
+    lastClick(g)
+    install(g, 'stoneship_chart_room')
+    while (g.runner.hand.length > 1) g.move(g.runner.hand[0], 'deck')
+    if (score) {
+      agenda(g, 'luminal_transubstantiation')
+      add(g, 'neurospike')
+    } else install(g, 'reaper_function', 'new')
+    act(g, 'end-turn')
+    return g
+  }
+  for (const timing of ['rez', 'early score', 'late score']) {
+    const score = timing !== 'rez'
+    const original = position(score), g = position(score)
+    const before = act(original, 'continue')
+    g.resume(before.side, before.input)
+    assert.equal(g.recoveryDigest(), original.recoveryDigest())
+    assert.equal(g.project('corp').window, 'start-window')
+    if (timing === 'late score') act(g, 'continue')
+    act(g, score ? 'score' : 'rez')
+    assert.equal(g.actingSeat, 'runner')
+    assert.equal(g.project('runner').window, score ? 'response' : 'start-window')
+    act(g, a => a.abilityMode === 'draw')
+    act(g, a => score ? a.id === 'neurospike' : a.label === 'Yes')
+    assert.equal(g.winner, undefined)
+    assert.equal(g.runner.hand.length, 1)
+  }
+})
+
+test('An open credit click breaks a pass only at the public damage threshold, regardless of HQ', () => {
+  for (const id of ['end_of_the_line', 'hedge_fund']) {
+    const g = fixture()
+    lastClick(g)
+    install(g, 'stoneship_chart_room')
+    g.runner.tags = 1
+    while (g.runner.hand.length > 3) g.move(g.runner.hand[0], 'deck')
+    g.corp.credits = 1
+    add(g, id)
+    act(g, 'end-turn')
+    g.apply('corp', 'stop/response/always')
+    act(g, 'continue')
+    for (let credits = 1; credits < 3; credits++) {
+      assert.equal(g.project('corp').window, 'response')
+      act(g, 'continue')
+      assert.equal(g.project('corp').phase, 'action')
+      act(g, 'credit')
+    }
+    act(g, 'continue')
+    assert.equal(g.actingSeat, 'runner')
+    assert.equal(g.project('runner').window, 'response')
+    act(g, a => a.abilityMode === 'draw')
+    if (id === 'end_of_the_line') {
+      act(g, 'continue') // Corp still has Always after the Runner responds.
+      act(g, a => a.kind === 'play' && a.id === id)
+      assert.equal(g.runner.hand.length, 1)
+    }
+  }
+})
+
+test('New draw value, power, funds or tag counts reopen an otherwise identical response', () => {
+  for (const id of ['the_class_act', 'amanuensis', 'nihilo_agent', 'nico_campaign']) {
+    const g = fixture()
+    lastClick(g)
+    const draw = id === 'the_class_act' || id === 'nico_campaign'
+    install(g, draw ? 'stoneship_chart_room' : 'no_free_lunch')
+    g.runner.tags = id === 'nihilo_agent' ? 2 : 1
+    if (id === 'the_class_act') {
+      install(g, id).installed = g.serial - 1
+      g.flags['draw:runner'] = 1
+    } else if (id === 'amanuensis') install(g, id)
+    else {
+      live(g, id, 'new')
+      if (id === 'nico_campaign') g.corp.credits = 0
+    }
+    act(g, 'end-turn')
+    act(g, 'continue')
+    assert.equal(g.actingSeat, 'runner', id)
+    assert.equal(g.project('runner').window, 'response', id)
+    act(g, a => a.abilityMode === (draw ? 'draw' : 'remove-tag'))
+    if (id === 'the_class_act' || id === 'amanuensis') assert.equal(g.project('runner').focus?.id, id)
+    if (id === 'nihilo_agent') assert.equal(g.runner.tags, 0)
+    if (id === 'nico_campaign') assert.equal(g.corp.credits, 3)
+  }
+})
 
 test('A saved response pass survives a credit click but expires after Hypoxia changes lethal damage', () => {
   function position() {

@@ -3,6 +3,28 @@ import { accessRoots, approachServers } from '../../approach.ts'
 import { needsAccessCredits } from './accessTiming.ts'
 import { hostedInstallChoices } from '../../installPlan.ts'
 import { registry, type Game, type Piece, type SmartContext } from '../../api.ts'
+import { cards } from '../../../catalog.ts'
+
+// A routine credit click shouldn't repeat a pass. Check the public damage
+// thresholds it could unlock, even if HQ is entirely harmless.
+export function newlyFundedDamage(g: Game, before: number) {
+  if (!g.corp.clicks || !g.corp.hand.length || g.corp.credits <= before) return false
+  const grip = g.runner.hand.length
+  const funded = (id: string) => {
+    const cost = cards[id].cost!
+    return before < cost && cost <= g.corp.credits
+  }
+  if (g.runner.tags && (
+    (grip < 1 && funded('hypoxia')) ||
+    (grip < Math.min(g.runner.tags, 3) && funded('mindscaping')) ||
+    (grip < 4 && funded('end_of_the_line'))
+  )) return true
+  if (g.flags.scoredPoints > grip && funded('neurospike')) return true
+  return !!g.flags.lastSuccess && (
+    (g.runner.points >= 3 && funded('complete_image')) ||
+    (Math.max(g.runner.points, g.corp.points) >= 4 && grip < 4 && funded('measured_response'))
+  )
+}
 
 // Smart passes are visible to both seats. Don't look at facedown ice,
 // unknown accesses or the order of the stack to predict a useful play.

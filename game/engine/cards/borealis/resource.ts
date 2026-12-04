@@ -95,6 +95,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   no_free_lunch: {
+    carryFromDiscard: option => option.abilityMode === 'remove-tag',
     smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
       ? runnerTiming.tagRemoval(ctx) : runnerTiming.emergencyCredits(ctx),
     onSmartPass: runnerTiming.passTagRemoval,
@@ -131,6 +132,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   stoneship_chart_room: {
+    carryFromDiscard: () => true,
     smartStop: ({ game: g, window, option }) => {
       const ice = g.run?.ice
       if (window === 'start-window') {

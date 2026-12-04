@@ -31,6 +31,8 @@ export class TimingRoute {
   }
 
   decide(site: string, current: () => boolean): boolean {
+    // Older histories left the existing response pass untouched at discard.
+    if (this.restoring && site === 'carry/runner' && this.points[this.cursor]?.[0] !== site) return false
     if (!this.restoring) {
       const taken = current()
       this.points.push([site, taken])

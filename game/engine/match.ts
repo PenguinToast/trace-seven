@@ -56,8 +56,11 @@ import { accessAudience, boardView, decisionView, isVisible, runSource, runView,
 import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
-import { responseKey, recordRunPass, priorityStop, nextIce, privateTiming, type IceOffer } from './priority.ts'
+import {
+  responseKey, recordRunPass, priorityStop, nextIce, privateTiming, passAfterDiscard, discardContext, type IceOffer,
+} from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
+import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
 import { semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
@@ -101,7 +104,7 @@ export class Match implements Game {
   blockedIceSubtypes?: Set<string>
   turnChoices?: Game['turnChoices']
   distinctAction?: Game['distinctAction']
-  private responsePass = ''
+  private responsePass: string | { key: string; context: string } = ''
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
@@ -1185,6 +1188,12 @@ export class Match implements Game {
   private splitActionWindow(side: Side, riskChanged: boolean) {
     const opponent = other(side)
     const mode = this.policy(opponent, 'response')
+    // Turn-start priority is independent. Only hand off the declined modes
+    // once, after start effects and the mandatory draw have resolved.
+    if (typeof this.responsePass !== 'string') {
+      riskChanged ||= !!this.flags.revealed || !!this.flags.score || this.responsePass.context !== discardContext(this)
+      this.responsePass = this.responsePass.key
+    }
     if (this.current?.side === side && privateTiming(this, opponent, mode, 'response')) this.disclose()
     // Historical splits and resets are authoritative. Build a fresh opponent
     // menu only when a new decision can actually depend on today's policy.
@@ -1224,6 +1233,9 @@ export class Match implements Game {
     const phase = window === 'inward' ? 'movement' : window
     const allowRez = window !== 'movement' && window !== 'encounter-ice'
     const allowScore = this.active === 'corp' && (window === 'response' || window === 'start-window')
+    // The Corp can ask to separate its own paid window. Merely passing
+    // there doesn't undo the Runner's earlier pass. Playing something can.
+    let runnerPassed = window === 'response' && this.active === 'corp' && !!this.responsePass
     let side = this.active,
       passes = 0
     while (passes < 2 && !this.run?.ended) {
@@ -1259,6 +1271,7 @@ export class Match implements Game {
         options.push(...outsidePumps(this, allPumps))
       const afterOpponent = side === this.active && passes === 1
       const reason = () => this.holds[side] ? { reason: 'held' as const }
+        : runnerPassed && side === 'runner' && mode === 'smart' ? undefined
         : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
       let stop: Decision['pause']
       const pause = () => !!(stop = reason())
@@ -1306,9 +1319,14 @@ export class Match implements Game {
           if (offer.ice?.rezzed)
             offer.declined = new Set(options.flatMap(a => a.kind === 'rez' && a.card ? [a.card] : []))
         }
+        if (phase === 'end-window' && side === 'runner' && this.active === side && o.kind === 'continue') {
+          const pass = passAfterDiscard(this, options)
+          if (pass && (this.route?.decide('carry/runner', () => true) ?? true)) this.responsePass = pass
+        }
         if (phase === 'response' && side !== this.active)
           this.responsePass = o.kind === 'continue' ? responseKey(this, side, options.slice(0, -1)) : ''
         if (o.exec) {
+          runnerPassed = false
           if (offer) offer.declined = undefined
           const exec = this.selectedBreak ?? o.exec
           const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
@@ -1425,10 +1443,14 @@ export class Match implements Game {
     // A pass on a draw or tag answer can become unsafe after the next
     // action. Keep the reset on the recorded route, without changing the
     // saved pass key or invalidating it for routine credit clicks.
-    let grip = this.runner.hand.length, tags = this.runner.tags
+    let grip = this.runner.hand.length, tags = this.runner.tags, credits = this.corp.credits
+    let scores = this.flags.score, revealed = this.flags.revealed
     for (;;) {
       if (this.payments.pending) yield* this.payments.settle(this)
-      const riskChanged = side === 'corp' && (this.runner.hand.length < grip || this.runner.tags > tags)
+      const riskChanged = side === 'corp' && !!this.responsePass && (
+        this.runner.hand.length < grip || this.runner.tags !== tags || this.flags.score !== scores ||
+        this.flags.revealed !== revealed || newlyFundedDamage(this, credits)
+      )
       const explicit = this.splitActionWindow(side, riskChanged)
       if (explicit && !this.distinctAction) yield* this.window('response')
       // Only combine windows while the other seat has preauthorized a pass.
@@ -1449,6 +1471,9 @@ export class Match implements Game {
       }
       grip = this.runner.hand.length
       tags = this.runner.tags
+      credits = this.corp.credits
+      scores = this.flags.score
+      revealed = this.flags.revealed
       const choice = yield { side, phase: 'action', options, window: explicit ? undefined : 'response' }
       // A stop armed on the combined menu separates this still-open window.
       if (choice === -1) continue

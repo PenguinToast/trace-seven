@@ -248,6 +248,9 @@ export type Definition = {
   // Its active paid abilities may have quite different timing.
   smartRez?: (ctx: SmartContext) => boolean
   onSmartPass?: (ctx: SmartContext) => void
+  // A deliberate post-discard pass can cover this same mode before the
+  // Corp's first action, provided the public situation stays the same.
+  carryFromDiscard?: (option: Option) => boolean
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
   approachToll?: (g: Game, source: Piece) => number
