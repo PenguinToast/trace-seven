@@ -164,7 +164,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const rez = approach && approach.kind === 'rez' ? approach : undefined
   const approachLabel = rez ? ['Rez & pass', priceLabel(rez)].filter(Boolean).join(' · ') : 'Approach & pass'
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
-  const respondHint = 'Ask to act before the next click. You can also choose a highlighted card to use it as soon as your opponent passes.'
+  const respondHint = 'Take priority before the next click, or use a highlighted card directly. If your opponent held priority, they go first.'
   const holdHint = (v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +

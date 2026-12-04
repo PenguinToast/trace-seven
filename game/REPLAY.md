@@ -25,7 +25,7 @@ If the Corp has priority between ice, the Runner’s input can carry a private f
 
 Recovery restores the recorded fingerprint and pass outcome. An interruption recorded without a fingerprint still expires. The fingerprint contributes to the private state digest while pending, and a completed pass contributes its own semantic choice. Neither the fingerprint nor the timing route appears in exported views.
 
-A multiplayer **Respond** request takes a revision and closes free Undo. The waiting seat’s view can include the available responses. The recording binds a direct request to the current decision, card copy, mode, target and price. Its caption omits the selection. If the active player acts before passing, the request becomes an ordinary priority decision. A saved request resumes through the same priority checks.
+A multiplayer **Respond** takes a revision and closes free Undo. A direct response is bound to the current decision, card copy, mode, target and price. Its caption omits the selection. When the waiting player responds first on a combined Smart menu, the timing route records the active player’s automatic pass. Replay follows that route, including a recorded stop if a game was already waiting for the active player. An intervening play at such a stop clears the selection and lets the responder choose again.
 
 **Prepare** is private to the waiting seat. Selecting, replacing or cancelling a response updates the same revision, without notifying the opponent or changing free Undo. Only the final setting accompanies the next input. The engine records a rule choice and a fingerprint of the offered plays, prices and destination. The live button key, display order and captions do not decide whether a play repeats on recovery.
 

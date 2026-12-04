@@ -1365,7 +1365,13 @@ export class Match implements Game {
           typeof this.responsePass !== 'string' && passedInstallBeforeTurn(this, this.responsePass, options) ? undefined
         : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
       let stop: Decision['pause']
-      const pause = () => !!(stop = reason())
+      const pause = () => {
+        // On the combined menu both seats can act. If Respond arrives first,
+        // Smart counts the active seat's first pass here. A hold still wins.
+        // Replaying the recorded stop preserves any pending first decision.
+        if (requested && side === this.active && this.current.phase === 'action' && mode === 'smart') return false
+        return !!(stop = reason())
+      }
       const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
       const actor = this.current?.side
       if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&

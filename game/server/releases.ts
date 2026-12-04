@@ -5,10 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'drag-and-scroll'
+const notesId = 'quick-responses-and-dragging'
 const notes: ReleaseNotes = {
-  title: 'Drag and scroll',
+  title: 'Quick responses and smoother drags',
   changes: [
+    'Between clicks, use a highlighted ability or rez immediately as either player. Choose Respond or press Shift+Q to take priority and decide afterward.',
+    'With Smart timing, the first play to arrive goes through. Use Pause next to keep your first chance to act.',
     'Hover over a card or hold it to see where you can drag it. The drop highlight follows your pointer as you scroll.',
     'Swipe across a server without starting a run. When the board fits vertically, use the mouse wheel to browse wide rows.',
     'Hold a number near the edge to scroll while reordering R&D or turn-start abilities. Drop outside the list or press Escape to cancel.',

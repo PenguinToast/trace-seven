@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { decks } from '../../catalog.ts'
+import type { Tape } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, nextRevision, session, type Peer } from './testServer.ts'
 
@@ -56,15 +57,17 @@ test('a bluff and a credit cannot both claim the same open window', async t => {
   assert.ok(!(await history(corp)).some(p => p.free))
 })
 
-for (const interrupt of [false, true]) test('a private rez request ' +
-  (interrupt ? 'returns to the Corp after a Runner play' : 'survives restart and rezzes exactly the selected copy'),
+for (const side of ['corp', 'runner'] as const) test(side + ' takes priority or plays a direct response before the next click',
 { timeout: 20000 }, async t => {
   const { peer, db, restart } = await localServer(t)
-  let corp = await peer('a'), runner = await peer('b')
+  const corp = await peer('a'), runner = await peer('b')
+  const seats = { corp, runner }
+  const turn = side === 'corp' ? 'runner' : 'corp'
+  const active = seats[turn], responder = seats[side]
   const store = matchStore(db)
   const room = await store.get('rooms', await table(corp, runner))
-  // Give the active Runner a paid option and give the Corp two identical
-  // rezzes. Both seats play through the ordinary WebSocket move path.
+  // Both players could act in the paid window. The two copies also make
+  // it possible to catch a rez that falls back to the first matching card.
   const deck = decks['starter-runner']
   const match = await store.create({
     corp: { ...room.seats.corp!, ready: true },
@@ -80,65 +83,102 @@ for (const interrupt of [false, true]) test('a private rez request ' +
   const { watch, stamp, move, history } = session(match.id)
   await move(corp, 'keep')
   await move(runner, 'keep')
-  for (const kind of ['continue', 'credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
-  const expired = (await watch(corp)).view.responses![0].key
-  await move(runner, 'credit')
-  const before = await watch(runner)
-  assert.equal(before.undo, true)
-  assert.equal(before.view.phase, 'action')
-  assert.equal(before.view.window, 'response')
-  assert.equal(before.view.responses, undefined)
-  await move(corp, 'stop/encounter-ice/always')
-  const offered = await watch(corp)
+  await move(corp, 'continue')
+  if (turn === 'runner') {
+    for (const kind of ['credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
+  }
+
+  // If the click arrives first, a fresh revision cannot revive the old key.
+  const previous = await watch(responder)
+  const expired = previous.view.responses![0].key
+  await move(active, 'credit')
+  const open = await watch(active)
+  assert.equal(open.undo, true)
+  assert.equal(open.view.phase, 'action')
+  assert.equal(open.view.window, 'response')
+  assert.equal(open.view.responses, undefined)
+  const paid = open.view.actions.find(a => turn === 'runner'
+    ? a.kind === 'ability' && a.id === 'no_free_lunch'
+    : a.kind === 'rez' && a.id === 'nico_campaign')
+  assert.ok(paid)
+  await assert.rejects(responder.send('move', { ...stamp(previous), key: expired }), /board changed/)
+  await assert.rejects(responder.send('move', { ...stamp(open), key: expired }))
+
+  // A plain Respond claims the window, even when the active player has
+  // an unused paid ability. Their old button cannot race in afterward.
+  const offers = (await watch(responder)).view.responses!
+  const notice = nextRevision(active.ws, match.id, open.brief.revision + 1)
+  await move(responder, 'respond')
+  const waiting = await notice
+  assert.equal(waiting.view.decision, side)
+  assert.deepEqual(waiting.view.actions, [])
+  assert.equal(waiting.view.responses, undefined)
+  assert.equal(waiting.undo, false)
+  await assert.rejects(active.send('move', { ...stamp(open), key: paid.key }), /board changed/)
+  const prompt = await watch(responder)
+  assert.equal(prompt.view.phase, 'response')
+  assert.deepEqual(prompt.view.actions.filter(a => a.kind !== 'continue').map(a => a.card), offers.map(a => a.card))
+  assert.equal(prompt.view.responses, undefined)
+  assert.equal((await history(responder)).at(-1)!.label, 'Respond between clicks')
+  assert.doesNotMatch(JSON.stringify([(await watch(runner)).view, await history(runner)]), /nico_campaign|Nico Campaign|respond\//)
+  await move(responder, 'continue')
+  const closed = await watch(active)
+  assert.equal(closed.view.decision, turn)
+  assert.equal(closed.view[turn].clicks, open.view[turn].clicks)
+  await assert.rejects(move(responder, 'respond'))
+
+  // Reopen the same decision by agreement and play directly this time.
+  await active.send('rewind', { ...stamp(closed), to: open.step })
+  const vote = await watch(responder)
+  assert.equal(vote.view.responses, undefined)
+  await responder.send('answer', { ...stamp(vote), proposal: vote.rewind!.proposal, agree: true })
+  const before = await watch(active)
+  assert.deepEqual(before.view, open.view)
+  await move(responder, 'stop/encounter-ice/always')
+  const offered = await watch(responder)
   assert.equal(offered.brief.revision, before.brief.revision)
   assert.equal(offered.view.stops?.['encounter-ice'], 'always')
-  assert.deepEqual((await watch(runner)).view, before.view)
-  const rezzes = offered.view.responses!.filter(a => a.kind === 'rez' && a.id === 'nico_campaign')
-  assert.equal(rezzes.length, 2)
-  assert.notEqual(rezzes[0].key, rezzes[1].key)
-  const request = { ...stamp(offered), key: rezzes[1].key }
-  await assert.rejects(corp.send('move', { ...request, key: expired }))
-  await assert.rejects(runner.send('move', request))
-  await assert.rejects(corp.send('move', { ...request, key: request.key + 'x' }))
-  await assert.rejects(corp.send('move', { ...request, branch: request.branch + 1 }), /board changed/)
-  const receipt = randomUUID()
-  const notice = nextRevision(runner.ws, match.id, before.brief.revision + 1)
-  const rev = await corp.send('move', request, receipt)
-  assert.equal(rev, before.brief.revision + 1)
-  assert.equal(await corp.send('move', request, receipt), rev)
-  await assert.rejects(corp.send('move', request), /board changed/)
-  const pending = await notice
-  assert.equal(pending.view.responding, 'corp')
-  assert.equal(pending.view.decision, 'runner')
-  assert.equal(pending.view.window, 'response')
-  assert.equal(pending.view.runner.clicks, before.view.runner.clicks)
-  assert.equal(pending.view.corp.credits, before.view.corp.credits)
-  assert.equal(pending.undo, false)
-  assert.equal((await watch(corp)).undo, false)
-  assert.equal((await watch(corp)).view.responses, undefined)
-  assert.doesNotMatch(JSON.stringify([pending.view, await history(runner)]), /nico_campaign|Nico Campaign|respond\//)
-  await assert.rejects(move(corp, 'respond'))
-  if (interrupt) {
-    await move(runner, 'ability')
-    const choice = await watch(corp)
-    assert.equal(choice.view.decision, 'corp')
-    assert.equal(choice.view.runner.credits, before.view.runner.credits + 3)
-    assert.equal(choice.view.corp.credits, before.view.corp.credits)
-    assert.deepEqual(choice.view.actions.filter(a => a.kind === 'rez').map(a => a.card), rezzes.map(a => a.card))
-    await move(corp, 'continue')
-    assert.ok((await watch(runner)).view.servers.every(s => s.root.every(f => !f.rezzed)))
-  } else {
-    await restart()
-    corp = await peer('a')
-    runner = await peer('b')
-    assert.deepEqual((await watch(runner)).view, pending.view)
-    assert.equal((await watch(corp)).view.stops?.['encounter-ice'], 'always')
-    await move(runner, 'continue')
-    const resolved = await watch(runner)
-    assert.equal(resolved.view.responding, undefined)
-    assert.equal(resolved.view.runner.clicks, before.view.runner.clicks)
-    assert.equal(resolved.view.corp.credits, before.view.corp.credits - 2)
-    assert.deepEqual(resolved.view.servers.flatMap(s => s.root.filter(f => f.rezzed).map(f => f.uid)), [rezzes[1].card])
-    assert.equal(resolved.undo, false)
+  assert.deepEqual((await watch(active)).view, before.view)
+  assert.deepEqual(offered.view.responses, offers)
+  if (side === 'corp') {
+    assert.deepEqual(offers.map(a => a.id), ['nico_campaign', 'nico_campaign'])
+    assert.notEqual(offers[0].key, offers[1].key)
   }
+  const chosen = offers.at(-1)!
+  const request = { ...stamp(offered), key: chosen.key }
+  await assert.rejects(active.send('move', request))
+  await assert.rejects(responder.send('move', { ...request, key: request.key + 'x' }))
+  await assert.rejects(responder.send('move', { ...request, branch: open.brief.branch }), /board changed/)
+  const receipt = randomUUID()
+  const next = nextRevision(active.ws, match.id, before.brief.revision + 1)
+  const rev = await responder.send('move', request, receipt)
+  assert.equal(rev, before.brief.revision + 1)
+  assert.equal(await responder.send('move', request, receipt), rev)
+  await assert.rejects(responder.send('move', request), /board changed/)
+  await assert.rejects(active.send('move', { ...stamp(before), key: paid.key }), /board changed/)
+  const resolved = await next
+  assert.equal(resolved.view.phase, 'action')
+  assert.equal(resolved.view.decision, turn)
+  assert.equal(resolved.view[turn].clicks, open.view[turn].clicks)
+  assert.ok(resolved.view.actions.some(a => a.kind === paid.kind && a.card === paid.card))
+  assert.equal(resolved.view.corp.credits, before.view.corp.credits - (side === 'corp' ? 2 : 0))
+  assert.equal(resolved.view.runner.credits, before.view.runner.credits + (side === 'runner' ? 3 : 0))
+  const rezzed = resolved.view.servers.flatMap(s => s.root.filter(f => f.rezzed).map(f => f.uid))
+  assert.deepEqual(rezzed, side === 'corp' ? [chosen.card] : [])
+  if (side === 'runner') assert.ok(resolved.view.runner.discard.some(f => f.uid === chosen.card))
+  assert.equal(resolved.undo, false)
+  assert.equal((await watch(responder)).undo, false)
+  assert.equal((await history(responder)).at(-1)!.label, 'Respond between clicks')
+  assert.equal((await history(active)).at(-1)!.label, side === 'corp' ? 'Corp decision' : 'Runner decision')
+  await assert.rejects(move(responder, 'respond'))
+
+  await restart()
+  const current = await peer(active.token), other = await peer(responder.token)
+  assert.deepEqual((await watch(current)).view, resolved.view)
+  assert.equal((await watch(other)).view.stops?.['encounter-ice'], 'always')
+  await move(current, 'concede')
+  const tape: Tape = await current.send('replay', { match: match.id, perspective: turn })
+  assert.deepEqual(tape.views.at(-2), resolved.view)
+  assert.deepEqual(tape.views.at(-3), open.view)
+  assert.doesNotMatch(JSON.stringify(tape.decisions), /respond\//)
 })

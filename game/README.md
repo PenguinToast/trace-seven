@@ -373,9 +373,11 @@ If you pass **after discarding**, Smart remembers choices such as Stoneship Char
 
 A threat can make a particular ability useful again. For example, if the Corp can now pay for a lethal Measured Response, Smart gives you a chance to use No Free Lunch to reach 8₡. You can use a second copy if it takes both to get there.
 
-**Respond between clicks.** In multiplayer, while your opponent is choosing an action and the paid window is still open, use a highlighted ability or rez. For example, the Runner can draw with Stoneship before the Corp spends its next click. The Corp can use Spin Doctor before a run starts. Choose **Respond** to ask for priority first, even with nothing to play. If you do nothing, your opponent can play immediately.
+**Respond between clicks.** In multiplayer, while your opponent is choosing an action, tap a highlighted paid ability or rez to use it right away. The Runner can draw with Stoneship before the next Corp click. The Corp can use Spin Doctor before the Runner starts a run. To take priority and decide afterward, choose **Respond** or press **Shift+Q**. You can do this even with nothing to play.
 
-The active player has first priority. If they have a decision, they see who wants to respond. Your selection stays private. A facedown card can give the Corp a chance to bluff even with nothing to rez. Passing lets your selected ability or rez go through. If they play something first, you get to choose again. When you pass back, Smart lets the active player use a paid ability or spend a click from the same menu. A request closes free Undo. If their click reached the game first, your request expires. Use **Pause next** ahead of time when you need a guaranteed stop.
+When Smart shows paid abilities and clicks together, the first valid play to reach the game wins. If you respond first, Smart counts your opponent’s first pass for them. Passing without acting closes the window. If you use an ability or rez and then pass, your opponent can use a paid ability or spend a click from the same menu. If your opponent acts first, your response expires.
+
+Use **Pause next** in advance to reserve your chance to act. Set **Before and after actions** to **Always** for a separate stop each time. Responding closes free Undo. Both players can agree to rewind.
 
 **Prepare while your opponent decides.** In multiplayer with Smart timing, choose **Prepare** to set up one play, pass or pause. Only you see the choice and the outline on its card. Use **Change** to pick a different response or **×** to cancel before it takes effect. Your opponent keeps playing at their own pace.
 
@@ -383,7 +385,7 @@ The active player has first priority. If they have a decision, they see who want
 - **Runner** · While the Corp decides before the mandatory draw, prepare a Stoneship draw if they pass. At unrezzed ice, **Ask on rez** pauses for you if that ice comes up. Rezzing a different card first leaves the request in place.
 - **Either seat** · If a pass would close the window, **Ask if they act** pauses only if their play gives you another chance. You can ask with nothing to play. When you have a choice of copies, check the number or server on the card in the menu.
 
-Nothing is paid until you have priority. If your opponent plays first, a prepared ability or rez becomes a pause if you get priority in that window. A prepared pass expires. You still choose targets, payments and follow-ups as usual. **Pause next** or changing your timing stops cancels the preparation. Between clicks, use **Respond** to ask for priority immediately.
+Nothing is paid until you have priority. If your opponent plays first, a prepared ability or rez becomes a pause if you get priority in that window. A prepared pass expires. You still choose targets, payments and follow-ups as usual. **Pause next** or changing your timing stops cancels the preparation. Between clicks, **Respond** takes priority immediately.
 
 Smart checks possible redirects and extra accesses before the last chance to rez or raise credits. A new threat can reopen a decision, such as using Flip Switch after the Corp rezzes Angélique. Sometimes you’ll see only a pass. For instance, Project Yagi-Uda gets the same opportunity whether or not HQ contains a legal replacement. The other player can’t tell which plays you have.
 
@@ -422,7 +424,7 @@ Press **?** to show the keys for the current decision. **Show keys** in **Match*
 | Default keys | What they do |
 | --- | --- |
 | **Q**, **X** | Prepare or change a private response. Pick a numbered option, or use the arrows and Enter. If only **Ask** is offered, **Q** sets it directly. **X** cancels the prepared response. |
-| **Shift+Q** | **Respond** between clicks. Your opponent sees the request and has the first chance to act. |
+| **Shift+Q** | **Respond** to take priority before your opponent’s next click. |
 | **W**, **Shift+W** | Pass or continue, including leaving approached ice unrezzed as the Corp. **Shift+W** uses **Approach & pass** when offered. |
 | **E**, **Shift+E** | Toggle **Pause next**. **Shift+E** ends the turn or confirms a ready discard or card selection. |
 | **Z**, **Shift+Z** | Rez the approached ice or a card you’ve selected. **Shift+Z** uses **Rez & pass** on the approached ice when offered. |

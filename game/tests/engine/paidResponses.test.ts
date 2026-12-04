@@ -43,26 +43,24 @@ test('after a carried pass, Stoneship can draw between clicks without a hold or 
   assert.equal(replay.recoveryDigest(), g.recoveryDigest())
 })
 
-test('a requested draw and an open request look identical until the Corp passes or acts', () => {
+test('Respond takes priority immediately, and passing without acting closes the window', () => {
   const { g, ship } = afterDiscard('nico_campaign')
-  const other = afterDiscard('nico_campaign').g
-  const size = g.runner.hand.length
-  g.apply('runner', g.project('runner').responses![0].key)
-  other.apply('runner', 'respond')
-  assert.equal(g.project('corp').responding, 'runner')
-  for (const seat of ['corp', 'spectator', 'omni'] as const) assert.deepEqual(g.project(seat), other.project(seat))
-  assert.equal(ship.zone, 'installed')
-  step(g, 'rez')
+  const before = g.project('corp')
+  const rez = before.actions.find(a => a.kind === 'rez')!
+  g.apply('runner', 'respond')
   assert.equal(g.actingSeat, 'runner')
+  assert.equal(g.project('runner').phase, 'response')
   assert.ok(g.project('runner').actions.some(a => a.card === ship.uid))
+  assert.throws(() => g.apply('corp', rez.key), /stale/)
   step(g, 'continue')
   assert.equal(ship.zone, 'installed')
-  assert.equal(g.runner.hand.length, size)
   assert.equal(g.corp.clicks, 3)
+  assert.equal(g.project('corp').phase, 'action')
+  assert.ok(!g.project('corp').actions.some(a => a.kind === 'rez'))
   assert.throws(() => g.apply('runner', 'respond'), /closed/)
 })
 
-test('asking to respond cannot probe a facedown root, including after drawing', () => {
+test('Stoneship resolves before the next Corp click without probing a facedown root', () => {
   const asset = afterDiscard('nico_campaign').g
   const agenda = afterDiscard('offworld_office').g
   const same = () => {
@@ -72,21 +70,55 @@ test('asking to respond cannot probe a facedown root, including after drawing', 
   for (const g of [asset, agenda]) {
     g.apply('runner', g.project('runner').responses![0].key)
     assert.equal(g.actingSeat, 'corp')
-    assert.equal(g.project('corp').responding, 'runner')
-  }
-  same()
-  for (const g of [asset, agenda]) {
-    step(g, 'continue')
     assert.equal(g.project('corp').phase, 'action')
     assert.equal(g.project('runner').responses, undefined)
     assert.equal(g.runner.hand.length, 7)
   }
   same()
-  assert.ok(asset.project('corp').actions.some(a => a.kind === 'rez'))
+  // The draw returned priority to the Corp. They can rez or take a click.
   step(asset, 'rez')
   assert.equal(asset.corp.clicks, 3)
   step(agenda, 'credit')
   assert.equal(agenda.corp.clicks, 2)
+})
+
+test('an active paid play, hold or manual stop that lands first protects first priority', () => {
+  for (const first of ['rez', 'hold', 'stop/response/always', 'windows']) {
+    const { g, ship } = afterDiscard('nico_campaign')
+    const draw = g.project('runner').responses![0].key
+    if (first === 'rez') step(g, 'rez')
+    else {
+      g.apply('corp', first)
+      assert.equal(g.actingSeat, 'corp')
+      assert.equal(g.project('corp').phase, 'response')
+      assert.equal(g.project('runner').responses, undefined)
+      assert.throws(() => g.apply('runner', 'respond'), /closed/)
+    }
+    assert.throws(() => g.apply('runner', draw), /closed|stale/)
+    assert.equal(ship.zone, 'installed')
+    assert.equal(g.corp.clicks, 3)
+  }
+})
+
+test('a recorded first-priority stop resumes its pending response and rechecks an intervening rez', () => {
+  for (const first of ['continue', 'rez']) {
+    const { g, ship } = afterDiscard('nico_campaign')
+    const control = g.project('runner').responses![0].key
+    g.resume('runner', { control, route: [['reset/corp', false], ['split/corp', false], ['corp/response', true]] })
+    assert.equal(g.project('corp').responding, 'runner')
+    assert.equal(ship.zone, 'installed')
+    step(g, first)
+    if (first === 'continue') {
+      assert.equal(ship.zone, 'discard')
+      assert.equal(g.runner.hand.length, 7)
+    } else {
+      assert.equal(g.actingSeat, 'runner')
+      assert.ok(g.project('runner').actions.some(a => a.card === ship.uid))
+      step(g, 'continue')
+      assert.equal(ship.zone, 'installed')
+      assert.equal(g.runner.hand.length, 5)
+    }
+  }
 })
 
 test('off-turn play preserves modes, costs and follow-up choices, even after an automatic pass', () => {

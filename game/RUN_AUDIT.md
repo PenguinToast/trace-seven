@@ -28,12 +28,12 @@ See [encounters](tests/engine/encounterOrder.test.ts), [Archives](tests/engine/a
 
 ## Responding while the other seat is choosing
 
-In a room, **Respond** asks for the still-open paid window before an action. Both players can also choose a highlighted ability or legal rez directly. The active player has first priority. An uninterrupted pass lets the requested play resolve. An intervening play clears the selection and preserves the chance to respond. Other choices such as payment or an install still get their own prompts.
+In a room, **Respond** takes priority in the paid window before an action. Either seat can also choose a highlighted ability or legal rez directly. On a combined Smart menu, a response that arrives first counts as the active player passing. Payments, targets and other follow-up choices still get their own prompts.
 
-- The active player sees the same request for a selected card or a bluff. A request closes free Undo. **Pause next** remains a private preference.
-- With a facedown root, Smart gives the Corp the same chance to act first for an agenda and a rezzable asset. Once the responder acts and passes back, the active player can use a paid ability or take the next click from one menu.
-- The first input for that board revision and branch wins. A late request cannot change the previous click or carry into another window. Ignoring the option adds no stop or timer.
-- Only combined action menus with a paid window accept a request. Mirrormorph’s special action, runs, resolutions and already closed windows use their usual controls.
+- **Respond** works even with nothing to play. Passing immediately closes the window. Acting and then passing gives the active player another chance to use a paid ability or spend a click from one menu.
+- A facedown agenda and an unrezzed asset look the same to the Runner. Neither adds a confirmation before Stoneship draws. Responding closes free Undo. The players can still agree to rewind.
+- The first valid input for that board revision and branch wins. A late response cannot change the previous click or carry into another window. Ignoring the option adds no stop or timer.
+- **Pause next** and manual stops preserve first priority. Smart still checks for changes before combining menus. Mirrormorph’s special action, runs, resolutions and closed windows use their usual controls.
 
 See the [engine tests](tests/engine/paidResponses.test.ts) and [room tests](tests/server/paidResponses.test.ts) for the click race, privacy, restart and interruption cases.
 
