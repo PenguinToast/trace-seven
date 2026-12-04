@@ -41,9 +41,6 @@
     .tools > .perspectives:has(+ .flipBoard) { flex-basis: calc(100% - 5em); }
   }
 }
-.watchLinks { display: grid; gap: 10px; }
-.watchLinks :is(h2, h3, p) { margin: 0; }
-.watchLinks h3 { color: #ffc49e; border-top: 1px solid var(--line); padding-top: 12px; }
 .task {
   margin-top: auto;
   border-top: 2px solid var(--c);

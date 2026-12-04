@@ -13,7 +13,7 @@ export function RoomSpectators({ room, conn, nav, close }: {
   const [feed, receive] = useState<SpectatorRoom>()
   useEffect(() => conn.followSpectators(room.id, receive), [conn.lobbySession, room.id])
   useEffect(() => {
-    if (feed?.match) nav.spectate({ match: feed.match, perspective: 'public', watchKey: feed.watchKey })
+    if (feed?.match) nav.spectate({ match: feed.match, perspective: feed.publicFullInfo ? 'omni' : 'public', watchKey: feed.watchKey })
   }, [feed?.match])
   return <Modal label="Room chat" close={close}>
     {feed?.closed ? <>

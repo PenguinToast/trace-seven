@@ -127,7 +127,7 @@ Tap a card for details and rulings. Hover or hold to enlarge it. Adjust quantiti
 
 **Lobby chat** is public to signed-in players. Ask for a game or agree on a format. The directory shows the last 32 messages from the past 24 hours. On smaller screens, tap the message preview to chat or catch up on unread messages.
 
-Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. Rooms default to Standard and invite-only. The directory shows every waiting and active room, including private rooms, with its name, format, status and selected identities. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
+Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. Rooms default to Standard and invite-only. The directory shows every waiting and active room, including private rooms, with its name, format, status, selected identities and spectator count. Hover over a room or tap its info icon to check seat access, viewing, full information and in-game chat. The same settings appear in the waiting room and in the game’s top bar or **Menu**. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
 
 Send the link from **Copy invite** or use **Show code** if the clipboard is unavailable. The other player can open the link directly or paste the link or code into Multiplayer. Viewing a room does not claim a seat. Select **Join as Corp** or **Join as Runner**.
 
@@ -135,7 +135,9 @@ Send the link from **Copy invite** or use **Show code** if the clipboard is unav
 
 **Room chat** is shared by the players and everyone watching that room. Each message names the sender and marks them as Corp, Runner or Spectator. The last 64 messages follow you into the game. Leaving a seat or switching sides clears the conversation. If viewing is off, chat opens when both seats are filled and stays between the players. The host can uncheck **Allow spectator chat during play** to make chat players-only at the deal while spectators keep watching.
 
-During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Table chat**. Dismissing the preview leaves the messages unread. A rematch starts a new conversation.
+Room and table chat show live arrivals and departures. These notices do not trigger alerts or count as unread messages. Players can see the current spectators under the room settings before the deal. During play, select the room title or open **Menu** to see who’s watching. On compact screens, expand **Share and manage viewing** for links and revocation. Watching from two tabs counts once.
+
+During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. On desktop, chat stays beside the board while you play. You can still open **Match log** and make decisions. Close the panel with **Chat** or press Escape while typing. Dismissing a message preview leaves it unread. A rematch starts a new conversation.
 
 **Background alerts** are on by default. In Multiplayer, listen for a new open table, an opponent joining or getting ready, or a new message. Inside a room or game, only that table can alert you. If you opened an invite directly, tap **Enable alerts** when prompted. Muting the game or turning Effects down to zero silences all alerts. To silence only those in other tabs, turn off **Multiplayer alerts in background** under **Settings → Audio**. The tab must stay open and the browser must allow background audio.
 
@@ -148,14 +150,14 @@ In **Multiplayer**, choose **Watch** on a live game to follow its public board a
 **Who can join** controls seats. Public rooms let anyone in the lobby watch. For invite-only seats, choose **Who can watch** when creating the room.
 
 - **Off** keeps the game between the two players.
-- **By link** lets people watch with an invite or a separate watch link. Copy the watch link from **Spectators** at the table to keep your room code private.
+- **By link** lets people watch with an invite or a separate watch link. Copy the watch link from **Room settings** at the table to keep your room code private.
 - **Anyone** lets people watch directly from the lobby. They still need an invite to play.
 
-Either player can close viewing in an invite-only room. Hosts can also choose **Allow a full-info link**. Both players must agree when they ready up. Either can copy the separate link or revoke it under **Spectators**. Revoking it leaves public-card viewing available.
+Under **Who can see hidden cards**, choose **No one** (the default), **By link** or **Anyone**. The last option requires public viewing and adds **Watch full** to the listing, even for invite-only seats. Both players must explicitly agree to full information before the deal. Either can copy a full-info link or revoke full access in **Room settings**. Revoking it disconnects full-info viewers and leaves public-card viewing available. Either player can close all viewing in an invite-only room.
 
-Use **Flip** to turn the board around. With the full-info link, choose **Corp**, **Runner** or **Both**. In Both, inspect either deck to see its draw order. Spectators can follow the log for their selected perspective. They can use **Chat** when the host allows it. They cannot play or vote. A watch link also opens the final board until viewing closes or the players agree to a rematch.
+Use **Flip** to turn the board around. With full information, choose **Corp**, **Runner** or **Both**. In Both, inspect either deck to see its draw order. Spectators can follow the log for their selected perspective. They can use **Chat** when the host allows it. They cannot play or vote. A watch link also opens the final board until viewing closes or the players agree to a rematch.
 
-Anyone who receives the full-info link can see secrets, including a player using a second account. Use public cards only for competitive games. See [Live spectators](SECURITY.md#live-spectators) for what each link shares.
+Full information reveals secrets to anyone who has the link, or to every lobby viewer if you chose **Anyone**. A player could watch from a second account. Use public cards only for competitive games. See [Live spectators](SECURITY.md#live-spectators) for what each link shares.
 
 ### Controls and timing
 

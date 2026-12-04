@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { rival, type ChatLine, type RoomInfo, type SpectatorRoom } from '../../protocol.ts'
-import { ChatLog } from '../ChatLog.tsx'
+import { ChatEventLine, ChatLog, useChatTimeline } from '../ChatLog.tsx'
 import { roomReadKey } from '../chatRead.ts'
 import { rpc, type Connection } from '../client.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { tab } from '../storage.ts'
+import { RoomSettings } from './RoomSettings.tsx'
 import './chat.css'
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
@@ -14,6 +15,7 @@ const sender = (line: ChatLine) => line.mine ? 'You' : '@' + line.name
 
 export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomInfo; feed?: SpectatorRoom }) {
   const [open, show] = useState(false)
+  const [settings, showSettings] = useState(false)
   const [draft, edit] = useState('')
   const [sending, send] = useState(false)
   const [error, report] = useState('')
@@ -22,6 +24,7 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   const waiting = room?.side && !room.spectators && !room.seats[rival(room.side)]
   const title = room ? 'Room chat' : 'Lobby chat'
   const lines: ChatLine[] | undefined = watching ? feed?.lines : room ? room.chat : conn.lobby.chat
+  const { entries, activity } = useChatTimeline(room?.id, lines ?? [])
   const last = lines?.at(-1)
   const latest = last?.n ?? 0
   const unread = read === undefined ? 0 : lines?.filter(line => line.n > read && !line.mine).length ?? 0
@@ -64,12 +67,19 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   const panel = <section className="mpChat" aria-label={title}>
     <div className="mpChatHead">
       <h2><Icon name={icon} />{title}</h2>
-      {watching && <strong className="mpWatching">{room.title}</strong>}
+      {watching && <button className="bare mpWatching" aria-label="Room settings" aria-haspopup="dialog"
+        onClick={() => showSettings(true)}>
+        <strong>{room.title}</strong><Glyph name="info" />
+      </button>}
+      {watching && settings && <Modal label="Room settings" close={() => showSettings(false)}>
+        <h2>Room settings</h2>
+        <RoomSettings room={room} />
+      </Modal>}
       <span>{hint}</span>
     </div>
-    <ChatLog label={title + ' messages'} latest={last?.n} own={last?.mine} unread={unread} read={mark}>
-      {!lines?.length && <p className="mpChatEmpty">{empty}</p>}
-      {lines?.map(line => <div className={'mpMessage ' + (line.side ?? '')} key={line.n} data-mine={line.mine}>
+    <ChatLog label={title + ' messages'} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={mark}>
+      {!entries.length && <p className="mpChatEmpty">{empty}</p>}
+      {entries.map(line => 'joined' in line ? <ChatEventLine key={line.key} event={line} /> : <div className={'mpMessage ' + (line.side ?? '')} key={line.n} data-mine={line.mine}>
         <div>
           <bdi>{sender(line)}{room && <> · {line.side ? sideName(line.side) : 'Spectator'}</>}</bdi>
           <time dateTime={new Date(line.at).toISOString()} title={new Date(line.at).toLocaleString()}>
@@ -93,11 +103,11 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   </section>
   if (watching) return panel
   return <>
-    {!waiting && <button className="mpChatToggle" aria-haspopup="dialog"
+    {(!waiting || !!entries.length) && <button className="mpChatToggle" aria-haspopup="dialog"
       onClick={() => show(true)}>
       <Icon name={icon} /><strong>{title}</strong>
       <span>{last ? <><bdi>{sender(last)}</bdi> · <bdi>{last.text}</bdi></>
-        : !room ? 'Public' : room.spectators ? 'Shared' : 'Players only'}</span>
+        : waiting ? 'Waiting for a player' : !room ? 'Public' : room.spectators ? 'Shared' : 'Players only'}</span>
       {!!unread && <b>{unread} new</b>}
       <Glyph name="chevron" />
     </button>}

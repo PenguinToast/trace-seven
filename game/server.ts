@@ -30,9 +30,9 @@ import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
-import type { Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
+import type { ChatEvent, Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -66,9 +66,10 @@ function online(owner: string) {
   }
   return latest
 }
-async function publish(matchId: string, { reopened, renamed, privateTo }: {
-  reopened?: boolean; renamed?: boolean; privateTo?: string
+async function publish(matchId: string, { reopened, renamed, rooms, privateTo, audienceEvent }: {
+  reopened?: boolean; renamed?: boolean; rooms?: boolean; privateTo?: string; audienceEvent?: ChatEvent
 } = {}) {
+  let revoked = false
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
@@ -79,6 +80,7 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
     if (recipients.size) {
       const prev = await store.displayHead(m)
       const boards = new Map<Perspective, Snapshot>()
+      const viewers = cluster.audience.names(m.id)
       const chatNumber = spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined
       // Reopening a result can reveal earlier wins or lesson completions
       // omitted from the compact lobby. Refresh once per affected seat.
@@ -89,13 +91,21 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
         const s = seat(m, c.owner)
         if (s) {
           if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner, !c.user))
-          send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)), games: progress?.get(s) })
+          send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id), viewers), games: progress?.get(s) })
+          if (audienceEvent) send(ws, { spectatorEvent: audienceEvent })
         }
         if (c.following?.match !== m.id) continue
         if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
           delete c.following
+          revoked = true
           send(ws, { viewingClosed: m.id })
-        } else if (renamed || c.following.revision !== m.revision || c.following.chatNumber !== chatNumber) {
+          continue
+        }
+        if (audienceEvent && spectatorChatEnabled(m) && c.user !== audienceEvent.name)
+          send(ws, { spectatorEvent: audienceEvent })
+        // A viewing policy change refreshes the directory and may remove
+        // the perspective switcher without advancing the board.
+        if (rooms || renamed || c.following.revision !== m.revision || c.following.chatNumber !== chatNumber) {
           const { perspective } = c.following
           if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
           const board = boards.get(perspective)!
@@ -108,6 +118,7 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
     }
     if (m.winner) store.release(m.id)
   })
+  if (revoked) await cluster.audience.update(connections.values())
 }
 // Match snapshots update the two players' game lists. Only a newly
 // connected client needs the recent and resumable games and progress.
@@ -119,7 +130,7 @@ function presenceChanged(current: Set<string>) {
 async function refreshPresence() {
   if (trackedRoomOwners.length && presenceChanged(await cluster.present(trackedRoomOwners))) await roomsChanged()
 }
-async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: string[]) {
+async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: string[], event?: ChatEvent) {
   const players = [...connections].filter(([, c]) => c.user && (!roomChat || roomChat.includes(c.owner))).map(([ws]) => ws)
   if (!players.length) {
     if (!roomChat) trackedRoomOwners = []
@@ -142,13 +153,21 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
       trackedOnline = current
     }
     const present = (owner: string) => current.has(owner)
-    const directory = all.map(r => roomInfo(r, present))
+    const viewers = all.map(r => cluster.audience.names(r.match ?? r.id))
+    const directory = all.map((r, i) => roomInfo(r, present, undefined, viewers[i]))
+    const waiting = event?.room && all.find(r => r.id === event.room && !r.match && (event.side || isViewer(r, event.name)))
     for (const ws of recipients) {
       if (ws !== initial && !broadcast) continue
-      const o = connections.get(ws)?.owner
-      if (!o) continue
-      const rooms = all.map((r, i) => seat(r, o) ? roomInfo(r, present, o) : directory[i])
+      const c = connections.get(ws)
+      if (!c) continue
+      const rooms = all.map((r, i) => seat(r, c.owner) ? roomInfo(r, present, c.owner, viewers[i]) : directory[i])
       send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms })
+      if (event && waiting && c.user !== event.name) {
+        const sub = c.spectatorRoom
+        if (seat(waiting, c.owner)) send(ws, { spectatorEvent: event })
+        else if (sub?.room === waiting.id && allowsSpectatorChat(waiting, sub.id))
+          send(ws, { spectatorEvent: { ...event, room: sub.id } })
+      }
     }
   })
 }
@@ -178,6 +197,7 @@ async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
       if (match.room !== room.id || !match.spectators || replayExpired(match)) state.closed = true
       else {
         state.match = match.id
+        if (publicFullViewing(match)) state.publicFullInfo = true
         if (id === room.id && room.private && !room.publicSpectators) state.watchKey = match.watchKey
       }
     } else {
@@ -190,7 +210,9 @@ async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
 }
 async function spectatorRoomChanged(room: string) {
   const players = [...connections].filter(([, c]) => c.spectatorRoom?.room === room).map(([ws]) => ws)
-  if (players.length) await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room))
+  if (!players.length) return
+  await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room))
+  await cluster.audience.update(connections.values())
 }
 let tail = Promise.resolve()
 function enqueue(fn: () => Promise<void>) {
@@ -252,6 +274,7 @@ const commands = {
   store, quota, schedule, reportBug: submitBugReport.bind(null, db),
   postLobbyChat: postLobbyChat.bind(null, db),
   present: (owners: string[]) => cluster.present(owners),
+  spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
@@ -318,6 +341,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         outcome = 'rejected'
         return
       }
+      if (command.op === 'spectate' || command.op === 'unfollow' || command.op === 'followSpectators')
+        await cluster.audience.update(connections.values())
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
@@ -377,7 +402,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       return
     }
     const { reply, response } = result
-    if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat)
+    if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
     if (reply?.lobbyChat) await lobbyChatChanged()
     if (reply?.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom)
     if (reply?.match) await publish(reply.match.id, reply)
@@ -404,8 +429,13 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 const cluster = await clusterEvents(db, change => {
   if (!connections.size) return
   enqueue(async () => {
-    if (change.presenceOnly) await refreshPresence()
-    else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat)
+    if (change.audienceEvent) {
+      const { room, match } = change.audienceEvent
+      const event = change.sync ? undefined : change.audienceEvent
+      await roomsChanged(undefined, undefined, undefined, room ? event : undefined)
+      if (match) await publish(match, { audienceEvent: event })
+    } else if (change.presenceOnly) await refreshPresence()
+    else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
     if (change.lobbyChat) await lobbyChatChanged()
     if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom)
     // Recheck subscriptions after any in-flight spectate request on this pod.
@@ -418,6 +448,7 @@ const cluster = await clusterEvents(db, change => {
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
   if (connections.size && trackedRoomOwners.length) enqueue(refreshPresence)
+  enqueue(cluster.audience.prune)
 }, 10000).unref()
 let release: ReleaseInfo
 const stopListening = await listen(port, {
@@ -428,6 +459,7 @@ const stopListening = await listen(port, {
     const player = connections.get(ws)
     if (!connections.delete(ws)) return
     enqueue(async () => {
+      if (player?.following || player?.spectatorRoom) await cluster.audience.update(connections.values())
       await cluster.leave(ws)
       if (player?.user) await refreshPresence()
     })

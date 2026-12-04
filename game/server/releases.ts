@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'live-tables-and-chat'
+const notesId = 'live-tables-and-spectators'
 const notes: ReleaseNotes = {
-  title: 'Live tables and chat',
+  title: 'At the table',
   changes: [
-    'See every room and its chosen identities. Filter for open seats or watch live games with hidden cards kept secret.',
-    'Keep seats invite-only while letting anyone watch. A separate full-info link still needs both players to agree.',
-    'Players and spectators share room chat. Hosts can make chat players-only when the game starts.',
-    'Read incoming messages on the board and choose Reply without losing your place.',
+    'Browse every room, its identities and spectator count. Hover or tap the info icon to check the room settings.',
+    'Invite players privately and still let anyone watch. Hidden cards stay secret unless both players allow full info by link or from the lobby.',
+    'Select the room title or open Menu to see who’s watching and manage links. Chat shows arrivals and departures.',
+    'Read incoming messages on the board or keep chat open beside it on desktop. Spectators share the conversation unless the host turns it off during play.',
   ],
 }
 

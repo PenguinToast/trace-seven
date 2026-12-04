@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ReportButton, ReportForm } from './BugReport.tsx'
-import type { BugReport } from '../protocol.ts'
+import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
+import type { BugReport, Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
 import { BuildBadge } from './ReleaseNotes.tsx'
@@ -79,7 +80,8 @@ function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFra
   )
 }
 
-export function PlayNavigation({ frame, title, side, back, destination, warning, close, log }: {
+export function PlayNavigation({ frame, title, side, back, destination, warning, close, log, room }: {
+  room?: Snapshot
   frame: SessionFrame
   title: string
   side: View['side']
@@ -93,6 +95,7 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
     <section className="playNavigation">
       <h2>Game menu</h2>
       <div className="playContext"><small>{title}</small><Signal warning={warning} /></div>
+      {room && <RoomDetails snap={room} offline={!frame.conn.online} compact />}
       <div className="playLinks">
         <button className="bare" onClick={back}><Icon name="back" />{destination}</button>
         <button className="bare" aria-haspopup="dialog" onClick={log}><Icon name="log" />Match log</button>
@@ -129,12 +132,13 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
 }
 
 export function Frame({
-  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, opponentOffline,
+  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, opponentOffline, room,
   back = () => nav.go('home'),
 }: SessionFrame & {
   title: string
   children?: ReactNode
   shown?: View
+  room?: Snapshot
   position?: BugReport['position']
   guideChapter?: Chapter
   opponentOffline?: boolean
@@ -155,6 +159,7 @@ export function Frame({
         <HomeButton home={page === 'home'} go={go} />
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
+          : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
           : <small key={page} className="context">{title}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />

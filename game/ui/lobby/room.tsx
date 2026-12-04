@@ -16,7 +16,8 @@ import { LobbyChat } from './chat.tsx'
 import { RoomIdentity } from './identity.tsx'
 import { RoomSpectators } from './spectators.tsx'
 import { RoomDeck } from './decks.tsx'
-import { formatNote, usePlayer, viewingNotice } from './setup.tsx'
+import { RoomSettings, fullInfoWarning } from './RoomSettings.tsx'
+import { formatNote, usePlayer } from './setup.tsx'
 
 function Invite({ id }: { id: string }) {
   const [copied, setCopied] = useState(false)
@@ -115,6 +116,8 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     }
   }
 
+  const consent = r.publicFullInfo ? 'Ready · Public full info' : r.fullInfo ? 'Allow full info & ready'
+    : r.spectators ? 'Allow viewers & ready' : 'Ready'
   const status = !conn.online ? 'Reconnecting…'
     : ready ? !opponent ? 'Waiting for a player to join.' : 'Waiting for ' + sideName(other) + ' to ready up.'
     : opponent?.ready ? opponent.online ? 'Your opponent is ready. Ready up to start.'
@@ -150,12 +153,17 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     </section>
     {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
     <div className="mpContent">
-      {r.spectators && <aside className="mpViewing">
-        <span>{viewingNotice(r)}</span>
-        {!r.side && <button aria-haspopup="dialog" disabled={disabled} onClick={() => watch(true)}>
+      <aside className="mpViewing">
+        <RoomSettings room={r} />
+        {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo)}</span>}
+        {r.spectators && r.side && <div className="mpAudience">
+          <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? (r.spectatorCount ?? 0) + ' watching' : 'Reconnecting…'}</span>
+          {conn.online && r.spectatorNames?.map(name => <bdi key={name}>@{name}</bdi>)}
+        </div>}
+        {r.spectators && !r.side && <button aria-haspopup="dialog" disabled={disabled} onClick={() => watch(true)}>
           <Glyph name="watch" />Watch room
         </button>}
-      </aside>}
+      </aside>
       {error && <p role="alert">{error}</p>}
       {r.side ? <>
         {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
@@ -164,8 +172,8 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
           <span role="status">{status}</span>
           <button className={ready ? '' : 'primary'} disabled={disabled}
             onClick={() => send('ready', { ready: !ready, cardBack: backs.current,
-              spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo })}>
-            {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
+              spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
+            {ready ? 'Cancel ready' : <><Glyph name="check" />{consent}</>}
           </button>
         </div>}
         <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}

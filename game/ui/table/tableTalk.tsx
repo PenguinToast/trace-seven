@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
 import { chatReadKey } from '../chatRead.ts'
@@ -59,9 +59,10 @@ export function RewindNotice({ snap }: { snap: Snapshot }) {
 
 // Let a player finish their move without opening chat or losing their place
 // in the conversation. Only ChatLog advances the read marker.
-function ChatPreview({ recent, shared, dismiss, reply }: {
+function ChatPreview({ recent, shared, inline, dismiss, reply }: {
   recent: ChatLine[]
   shared: boolean
+  inline: boolean
   dismiss: (n: number) => void
   reply: () => void
 }) {
@@ -98,12 +99,29 @@ function ChatPreview({ recent, shared, dismiss, reply }: {
           <p dir="auto">{m.text}</p>
         </Fragment>)}
       </div>
-      <button aria-haspopup="dialog" onClick={reply}>Reply</button>
+      <button aria-haspopup={inline ? undefined : 'dialog'} onClick={reply}>Reply</button>
       <button className="bare" aria-label="Dismiss message preview" onClick={() => dismiss(n)}>
         <Icon name="close" />
       </button>
     </div>
   )
+}
+
+// The same conversation moves between the right rail and a dialog. Keep
+// short desktops with a full-height desk, but leave touch layouts and
+// split screens their full decision area and space for a virtual keyboard.
+export function useChatDock(enabled: boolean) {
+  const [wide, show] = useState(false)
+  const [dock, attach] = useState<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (!enabled) return
+    const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (hover: none), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
+    const update = () => show(!compact.matches)
+    update()
+    compact.addEventListener('change', update)
+    return () => compact.removeEventListener('change', update)
+  }, [enabled])
+  return { slot: enabled && wide && <div className="chatDock" ref={attach} />, dock }
 }
 
 // Spectators can flip the board or change perspective without losing a
@@ -113,16 +131,18 @@ export function useTableChat({ brief: b, chat, spectator, allowSpectatorChat }: 
   const [read, seen] = useState(() => readKey ? Number(tab.get(readKey)) : chat?.at(-1)?.n ?? 0)
   const [through, dismiss] = useState(0)
   const [draft, edit] = useState('')
+  const [page, open] = useState<'chat' | 'history' | ''>('')
   const unread = chat?.filter(m => m.n > read && !m.mine) ?? []
   useEffect(() => {
     if (readKey && read) tab.set(readKey, String(read))
   }, [readKey, read])
   useEffect(() => { edit('') }, [allowSpectatorChat])
-  return { draft, edit, seen, unread, dismiss, recent: unread.slice(-2).filter(m => m.n > through) }
+  return { page, open, draft, edit, seen, unread, dismiss, recent: unread.slice(-2).filter(m => m.n > through) }
 }
 
 type TalkProps = {
   snap: Snapshot
+  dock?: HTMLDivElement | null
   offline?: boolean
   opponentOnline?: boolean
 }
@@ -133,15 +153,16 @@ export function TableTalk(props: TalkProps) {
 }
 
 // Seats can agree on a correction in the same conversation while paused.
-export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkProps & {
+export function TableTalkControls({ snap, dock, offline, opponentOnline, chat }: TalkProps & {
   chat: ReturnType<typeof useTableChat>
 }) {
   const { brief: b, rewind: r, spectator } = snap
-  const { draft, edit, seen, unread, recent, dismiss } = chat
+  const { page, open, draft, edit, seen, unread, recent, dismiss } = chat
   const blocked = rewindBlock(b)
   const canRewind = !spectator && !blocked
   const canChat = !r && !b.rematched && (spectator ? snap.allowSpectatorChat : b.room)
-  const [page, open] = useState<'chat' | 'history' | ''>('')
+  const panel = page === 'chat' && !r && dock
+  const id = useId()
   const [error, report] = useState('')
   const [sending, send] = useState(false)
   const [notice, setNotice] = useState('')
@@ -153,6 +174,7 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
   const close = () => {
     open('')
     report('')
+    if (panel) chatButton.current?.focus({ preventScroll: true })
   }
   const openHistory = () => {
     historyRevision.current = b.revision
@@ -193,8 +215,8 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    if (page === 'chat' && !r && matchMedia('(hover: hover)').matches) input.current?.focus()
-  }, [page])
+    if (page === 'chat' && !r && matchMedia('(hover: hover)').matches) input.current?.focus({ preventScroll: true })
+  }, [page, panel])
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
   const opponent = b.side === 'corp' ? 'Runner' : 'Corp'
@@ -205,6 +227,43 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
     : page === 'history'
     ? 'Rewind match'
     : 'Table chat'
+  const conversation = page === 'chat' && (
+    <>
+      <Conversation snap={snap} docked={!!panel} offline={offline} opponentOnline={opponentOnline}
+        unread={unread.length} read={seen} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!draft.trim() || disabled || b.rematched) return
+          submit(async () => {
+            await rpc(spectator ? 'spectatorChat' : 'chat', { match: b.id, text: draft.trim() })
+            edit((current) => (current === draft ? '' : current))
+          })
+        }}
+      >
+        <input
+          ref={input}
+          autoComplete="off"
+          enterKeyHint="send"
+          maxLength={500}
+          aria-label="Table message"
+          placeholder={snap.allowSpectatorChat ? 'Message everyone' : 'Message the ' + opponent}
+          value={draft}
+          onChange={(e) => { edit(e.currentTarget.value); report('') }}
+        />
+        <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
+      </form>
+      {!r && !panel && (
+        <div className="chatFoot">
+          <span>{b.rematched ? 'Chat closed for the rematch.' : snap.allowSpectatorChat
+            ? 'Keep hidden cards secret.' : 'Only the two players can read this chat.'}</span>
+          {canRewind && b.revision > 0 && (
+            <button className="bare" disabled={disabled} onClick={openHistory}>Rewind…</button>
+          )}
+        </div>
+      )}
+    </>
+  )
   return (
     <>
       {!r && canRewind && (
@@ -215,19 +274,21 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
       {canChat && (
         <button
           ref={chatButton}
-          aria-haspopup="dialog"
+          aria-haspopup={dock ? undefined : 'dialog'}
+          aria-expanded={dock ? !!panel : undefined}
+          aria-controls={panel ? id : undefined}
           className={'chatButton' + (unread.length ? ' incoming' : '')}
           aria-label="Chat"
           aria-description={unread.length ? unread.length + ' unread' : undefined}
           title={unread.at(-1)?.text}
-          onClick={() => open('chat')}
+          onClick={panel ? close : () => open('chat')}
         >
           <Glyph name="chat" /> Chat
-          {!!unread.length && <b className="unreadBadge" aria-live="polite">{unread.length}</b>}
+          {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
         </button>
       )}
-      {canChat && !b.winner && !!recent.length && (
-        <ChatPreview recent={recent} shared={!!snap.allowSpectatorChat} dismiss={dismiss}
+      {canChat && !panel && !b.winner && !!recent.length && (
+        <ChatPreview recent={recent} shared={!!snap.allowSpectatorChat} inline={!!dock} dismiss={dismiss}
           reply={() => {
             // Return focus to a stable control when the dialog closes.
             chatButton.current?.focus({ preventScroll: true })
@@ -243,7 +304,29 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
           {notice}
         </small>
       )}
-      {page &&
+      {panel ? createPortal(
+        <section className={'talk chatPanel ' + b.side} aria-label={title} id={id}
+          onKeyDown={e => {
+            e.stopPropagation()
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              close()
+            }
+          }}>
+          <header>
+            <h2><Glyph name="chat" /> Chat</h2>
+            <span className={snap.allowSpectatorChat ? 'audience' : undefined}
+              title={snap.allowSpectatorChat ? 'Keep hidden cards secret.' : undefined}>
+              {snap.allowSpectatorChat ? 'Players and spectators' : 'Players only'}
+            </span>
+            <button className="bare" aria-label="Close chat" onClick={close}><Icon name="close" /></button>
+          </header>
+          {conversation}
+          {offline && <small role="status">Reconnecting…</small>}
+          {error && <p role="alert">{error}</p>}
+        </section>,
+        panel,
+      ) : page &&
         createPortal(
           <Modal close={close} label={title}>
             <div className={'talk ' + b.side}>
@@ -262,43 +345,7 @@ export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkP
                   rewind={(to) => submit(() => boardCommand(b, 'rewind', { to }))}
                 />
               ))}
-              {page === 'chat' && (
-                <>
-                  <Conversation snap={snap} offline={offline} opponentOnline={opponentOnline}
-                    unread={unread.length} read={seen} />
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!draft.trim() || disabled || b.rematched) return
-                      submit(async () => {
-                        await rpc(spectator ? 'spectatorChat' : 'chat', { match: b.id, text: draft.trim() })
-                        edit((current) => (current === draft ? '' : current))
-                      })
-                    }}
-                  >
-                    <input
-                      ref={input}
-                      autoComplete="off"
-                      enterKeyHint="send"
-                      maxLength={500}
-                      aria-label="Table message"
-                      placeholder={snap.allowSpectatorChat ? 'Message everyone' : 'Message the ' + opponent}
-                      value={draft}
-                      onChange={(e) => { edit(e.currentTarget.value); report('') }}
-                    />
-                    <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
-                  </form>
-                  {!r && (
-                    <div className="chatFoot">
-                      <span>{b.rematched ? 'Chat closed for the rematch.' : snap.allowSpectatorChat
-                        ? 'Keep hidden cards secret.' : 'Only the two players can read this chat.'}</span>
-                      {canRewind && b.revision > 0 && (
-                        <button className="bare" disabled={disabled} onClick={openHistory}>Rewind…</button>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
+              {conversation}
               {error && <p role="alert">{error}</p>}
             </div>
           </Modal>,

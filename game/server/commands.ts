@@ -1,5 +1,5 @@
 import { ended } from '../heist/model.ts'
-import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
+import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { boardEvents } from '../logEvents.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
@@ -206,6 +206,7 @@ async function decide(
 type Reply = {
   privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape
   lobbyChat?: boolean; roomChat?: string[]; spectatorRoom?: string
+  roomEvent?: ChatEvent
 }
 export type PlayerConnection = {
   connectionId?: string
@@ -221,6 +222,7 @@ type CommandContext = {
   postLobbyChat: (owner: string, value: unknown) => Promise<number>
   schedule: (m: Match, head: Head) => void
   present: (owners: string[]) => Promise<Set<string>>
+  spectatorNames: (id: string) => string[] | undefined
 }
 
 function logRevision(m: Match, p: Fields) {
@@ -323,7 +325,7 @@ export async function handleCommand(
       check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
-        const value = roomInfo(room, who => online.has(who), owner)
+        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id))
         // A room invitation also permits public-card viewing. Never put a
         // private viewing key in the directory or disclose the full key.
         if (room.private && room.spectators && room.match && !value.side) {
@@ -387,6 +389,8 @@ export async function handleCommand(
         delete m.watchKey
       }
       room.fullInfo = false
+      room.publicFullInfo = false
+      delete m.publicFullInfo
       delete m.fullKey
       await store.saveRoom(room)
       await store.save(m)
@@ -396,7 +400,7 @@ export async function handleCommand(
       store.botErrors.delete(m.id)
       const head = await store.displayHead(m)
       context.schedule(m, head)
-      return { value: snapshot(m, side, head, store.botErrors.get(m.id)) }
+      return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
     }
     case 'log':
       return { value: await store.matchLog(m, side, logRevision(m, p)) }

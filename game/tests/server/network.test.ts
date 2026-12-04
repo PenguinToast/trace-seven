@@ -103,7 +103,10 @@ test(
     assert.equal(invite.seats.corp.name, 'Player_a')
     const id = others[0].lobby().rooms[0].id
     const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
-    const listing = { id, title, format: 'starter', private: true, seats: {}, identities }
+    const listing = {
+      id, title, format: 'starter', private: true, seats: {}, identities,
+      viewing: 'off', fullInfo: false, publicFullInfo: false, allowSpectatorChat: false,
+    }
     assert.ok(!id.includes(room))
     assert.deepEqual(others[0].lobby().rooms, [{ ...listing, status: 'open', identities: { corp: identities.corp } }])
     await assert.rejects(others[0].send('inspect', { room: id }))
