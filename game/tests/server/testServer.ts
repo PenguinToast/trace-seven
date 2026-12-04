@@ -103,6 +103,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: user ? undefined : token.repeat(64) }))
     return {
       token,
+      cookie,
       ws,
       lobby: () => lobby,
       send: (op: string, data: any = {}, id: string = randomUUID()) =>
