@@ -49,6 +49,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   dzmz_optimizer: {
+    installCostResets: g => !!g.flags['install:program'],
     mod: {
       mu,
       installCost: (g, p, t) => (t?.card.type === 'program' && !g.flags['install:program'] ? -1 : 0),

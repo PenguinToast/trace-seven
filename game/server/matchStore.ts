@@ -3,12 +3,15 @@ import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
-import { guestExpired, replayExpired, sides } from '../protocol.ts'
+import { forgetTurn } from '../engine/turnPass.ts'
+import { boardEvents } from '../logEvents.ts'
+import { canRecord, checkRevision } from './limits.ts'
+import { guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
-import type { Frame, MovePlan, Side, View } from '../types.ts'
+import type { Action, Frame, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming,
@@ -339,6 +342,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
     m.head = to
     delete m.pendingTiming
+    delete m.nextAction
     if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
     m.revision++
     m.branch++
@@ -385,7 +389,38 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     await save(m)
     observations?.push(metrics => metrics.rewound(m))
   }
-  async function move(m: Match, s: Side, key: string, plan: MovePlan = {}) {
+  function target(play: Action | undefined, { runServer, iceHost, rigHost }: BoardPlan): asserts play is Action {
+    check(play?.card, 'Choose a card to play.')
+    if (runServer) check(play.runTargets?.includes(runServer), 'That card cannot run this server.')
+    else if (rigHost) check(play.rigHosts?.some(h => h.uid === rigHost), 'That card cannot be hosted here.')
+    else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
+  }
+
+  // A drop expresses at most two ordinary decisions. Stop at the first
+  // payment, reaction or lesson prompt. Never retain an intent to answer
+  // some later question, even if the same card initiates another run.
+  async function move(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
+    const { runServer, iceHost, rigHost } = plan
+    if (key.startsWith('next/') || !(runServer || iceHost || rigHost)) return moveOne(m, s, key, plan)
+    check(s === 'runner')
+    const before = (await displayHead(m)).frame.runner
+    const play = before.actions.find(a => a.key === key)
+    target(play, plan)
+    const guided = guidedLesson(m)
+    await moveOne(m, 'runner', key)
+    const next = (await head(m)).frame.runner
+    if (guided || next.run || next.focus?.uid !== play.card) return
+    if (runServer && (next.runSource?.uid !== play.card ||
+        boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
+    const choices = next.actions.filter(a => runServer
+      ? a.pickPurpose === 'run' && a.mode === runServer
+      : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
+    if (choices.length !== 1) return
+    checkRevision(m.revision)
+    await moveOne(m, 'runner', choices[0].key)
+  }
+
+  async function moveOne(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
       if (m.puzzle) {
@@ -399,11 +434,20 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     } else {
       const parent = await head(m)
       const v = parent.frame[s]
+      if (key === 'next/cancel') {
+        check(m.nextAction?.side === s && !Object.keys(plan).length, 'No action is waiting.')
+        delete m.nextAction
+        await save(m)
+        return
+      }
+      const forget = forgetTurn(key)
+      if (forget) check(!Object.keys(plan).length, 'Invalid turn pass')
       const stop = parseStop(key)
       const preparing = key.startsWith('prepare/')
       const waiting = m.room && v.decision !== s
       if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
-      if (waiting && (preparing || (stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
+      const cancelPlan = m.nextAction?.side === s && (key === 'hold' || key === 'windows' || stop?.name === 'response')
+      if (forget || waiting && (preparing || (stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
         // A rewind or update can leave us on a frame with an older offer.
@@ -412,7 +456,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         if (preparing) check(key === 'prepare/cancel' ? live.prepared :
           live.prepare?.actions.some(a => a.key === key), 'That response is unavailable.')
         if (stop) check((live.stops?.[stop.name] ?? 'smart') !== stop.mode, 'That timing policy is already selected.')
-        const settings = (m.pendingTiming ??= { side: s, settings: {} }).settings
+        const timing = m.pendingTiming ??= { side: rival(v.decision), settings: {} }
+        const { settings } = timing
+        if (forget) {
+          check(live.turnPasses && live.turnPasses.includes(forget), 'No saved turn pass.')
+          const forgetBySeat = timing.forget ??= {}
+          ;(forgetBySeat[s] ??= []).push(forget)
+          await save(m)
+          return
+        }
+        if (cancelPlan) delete m.nextAction
         if (preparing) settings.prepared = key
         else if (key !== 'funding' && (settings.prepared || board.prepared)) settings.prepared = 'prepare/cancel'
         if (stop) settings.stops = { ...live.stops, [stop.name]: stop.mode }
@@ -434,6 +487,22 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         throw error
       }
       const before = refresh ? game.project(s, false) : v
+      // A plan sends an ordinary pass. The private intent is neither an
+      // engine decision nor a replay move. Only a subsequent play is recorded.
+      if (key.startsWith('next/')) {
+        const action = before.nextActions?.find(a => a.key === key)
+        const pass = before.actions.find(a => a.kind === 'continue')
+        check(action && pass && !m.nextAction && !guidedLesson(m) && !m.puzzle &&
+          !plan.breakPlan && !plan.pickKeys && !plan.orderKeys && !plan.passOnApproach && !plan.keepTurnPass,
+          'That next action is unavailable.')
+        if (plan.runServer || plan.iceHost || plan.rigHost) target(action, plan)
+        const quote = game.validateNextClick(s, key, plan)
+        m.nextAction = { side: s, action, quote, plan }
+        key = pass.key
+        plan = {}
+      }
+      if (plan.keepTurnPass) check(!guidedLesson(m) && !m.puzzle &&
+        before.actions.some(a => a.key === key && a.keepTurnPass), 'Cannot keep that pass.')
       check(
         key === 'concede' ||
           (key === 'cancel-order' && !!before.reaction?.queued?.length) ||
@@ -454,6 +523,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       )
       if (m.pendingTiming) m.pendingTiming = game.applyTiming(m.pendingTiming)
       const input = game.record(s, key, plan)
+      const queued = m.nextAction
+      const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
+        ? game.afterClickPass(queued.side, queued.quote, queued.plan) : undefined
+      const preference = stop || key === 'hold' || key === 'funding' || key === 'windows'
+      if (cancelPlan || (!preference && next !== 'waiting'))
+        delete m.nextAction
       if (m.pendingTiming) {
         input.timing = m.pendingTiming
         delete m.pendingTiming
@@ -484,6 +559,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       check(parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
       const frame = await add(m, game, s, { key, input, parentDigest: parent.digest })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
+      if (queued && next && next !== 'waiting') {
+        // An optional follow-up must never roll back the opponent's pass.
+        const { runServer, iceHost, rigHost } = queued.plan
+        const last = m.revision + (runServer || iceHost || rigHost ? 1 : 0)
+        if (canRecord(last)) await move(m, queued.side, next, queued.plan)
+      }
     }
   }
 
@@ -510,6 +591,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         '₡ · Runner ' +
         before.runner.credits +
         '₡'
+      delete m.nextAction
       m.rewind = { by: s, to, count: back, proposal: id(), point: historyPoint(target, frame), context }
       m.revision++
       await save(m)

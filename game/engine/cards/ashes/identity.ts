@@ -18,6 +18,7 @@ const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'ha
 
 export const identityCards: Record<string, Definition> = {
   az_mccaffrey_mechanical_prodigy: {
+    installCostResets: (g, p) => !once(g, p),
     mod: { installCost: (g, p, t) => (once(g, p) && az(t) ? -1 : 0) },
     ...trigger(
       'install',

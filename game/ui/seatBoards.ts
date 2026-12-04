@@ -14,6 +14,8 @@ export function receiveBoard(boards: Record<string, Snapshot>, watched: string |
     prev.view.holding === incoming.view.holding && prev.view.manualWindows === incoming.view.manualWindows &&
     prev.view.manualFunding === incoming.view.manualFunding &&
     prev.view.prepared === incoming.view.prepared &&
+    prev.view.nextAction?.key === incoming.view.nextAction?.key &&
+    JSON.stringify(prev.view.turnPasses) === JSON.stringify(incoming.view.turnPasses) &&
     JSON.stringify(prev.view.stops) === JSON.stringify(incoming.view.stops)
   const next = { [id]: sameView ? { ...incoming, view: prev.view } : incoming }
   if (watched && watched !== id && Object.hasOwn(boards, watched)) next[watched] = boards[watched]

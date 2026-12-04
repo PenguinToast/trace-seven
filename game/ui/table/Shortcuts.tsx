@@ -110,10 +110,11 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; 
       <div className="keyGroups">
         {section('During play', ['credit', 'draw', 'end', 'actions', 'board', 'servers', 'more'])}
         {section('During a run', ['pass', 'approachPass', 'rez', 'rezPass', 'subs', 'break', 'fire', 'jack'])}
-        {section('While waiting', ['prepare', 'cancelPrepare', 'respond'])}
+        {section('Priority', ['prepare', 'cancelPrepare', 'respond'])}
         {section('At the table', ['hold', 'timing', 'log'])}
       </div>
-      <p>Prepare stays private. Respond takes priority unless your opponent held it. Mark subroutines by number, then break with the displayed breaker. If several are available, choose one.</p>
+      <p>Prepare stays private. Respond takes priority unless your opponent held it. Plan next action lets you pass and play if they pass too. At turn start, the Approach &amp; pass key keeps your pass.</p>
+      <p>Mark subroutines by number, then break with the displayed breaker. If several are available, choose one.</p>
       <div className="keyHelp">{keyButton('hints')}</div>
       <h3>Servers {keys.servers && '· after ' + keyLabel(keys.servers)}</h3>
       <div className="keyServers">{destinations.map(id => keyButton(id))}</div>

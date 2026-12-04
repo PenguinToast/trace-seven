@@ -271,16 +271,22 @@ export type Definition = {
   rezBluff?: {
     beforeApproach?: true
     beforeSteal?: true
+    purge?: true
     atIce?: { from: 'ice' | 'root' | 'remote'; useful: (g: Game, ice: Piece) => boolean }
     afterDiscard?: (g: Game) => boolean
   }
   purgeBefore?: Partial<Record<'response' | 'start-window', (g: Game, source: Piece) => boolean>>
+  // A paid ability can bring another rez within reach in the same window.
+  fundsRez?: true
   onSmartPass?: (ctx: SmartContext) => void
   // A deliberate post-discard pass can cover this same mode before the
   // Corp's first action, provided the public situation stays the same.
   carryFromDiscard?: (option: Option) => boolean
+  carryFromStart?: true
   // A blind install from the top, a stack search or public install targets.
   responseInstall?: 'top' | 'search' | ((g: Game, source: Piece) => { targets: Piece[]; costWaived?: boolean })
+  // A discount can change across turns without changing any eligible card.
+  installCostResets?: (g: Game, source: Piece) => boolean
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
   approachToll?: (g: Game, source: Piece) => number

@@ -41,6 +41,7 @@ const defenses = Object.entries(registry).flatMap(([id, d]) =>
 export const rezBluffs = {
   beforeApproach: defenses.filter(d => d.beforeApproach).map(d => d.card),
   beforeSteal: defenses.filter(d => d.beforeSteal).map(d => d.card),
+  purge: defenses.filter(d => d.purge).map(d => d.card),
   atIce: defenses.flatMap(d => d.atIce ? [{ card: d.card, ...d.atIce }] : []),
   afterDiscard: defenses.flatMap(d => d.afterDiscard ?? []),
 }

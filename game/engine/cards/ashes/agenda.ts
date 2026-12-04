@@ -177,6 +177,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   false_lead: {
     scoreEffect: 'corp',
+    carryFromStart: true,
     smartStop: ({ game: g, window }) => {
       if (g.active !== 'runner' || g.runner.clicks < 2) return false
       if (window === 'start-window' || (window === 'response' && g.runner.clicks === 2)) return true

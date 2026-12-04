@@ -279,6 +279,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
+    installCostResets: (g, p) => cafeDiscount(g, p) > 0,
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), 1) }),
     smartStop: runnerTiming.installWindow,
 

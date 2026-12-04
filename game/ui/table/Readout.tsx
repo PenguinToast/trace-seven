@@ -8,11 +8,12 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
   help: ReactNode
   open?: () => void
   passive?: boolean
+  preferAbove?: boolean
 }
 
 // The top layer escapes clipped, scrolling panels. Keep the
 // tip touching the button so the pointer can move onto it to read.
-function place(tip: HTMLElement, anchor: HTMLElement) {
+function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const { top, bottom, left, right } = anchor.getBoundingClientRect()
   const { width, height } = tip.getBoundingClientRect()
   // A modal already avoids hinges and safe areas. Its popovers enter
@@ -29,12 +30,14 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
   // Reserve the action row below a raid receipt. A wide screen can show
   // the explanation beside the result while leaving the rewards readable.
   const receipt = anchor.closest('.raidReceipt')?.getBoundingClientRect()
-  const above = (desk && top - desk.top >= height + 8) ||
+  const above = (preferAbove && aboveSpace >= height) ||
+    (desk && top - desk.top >= height + 8) ||
     (receipt && bottom + height > receipt.bottom && aboveSpace >= height) ||
     (belowSpace < height && belowSpace < aboveSpace)
   // On a short screen a longer definition can cover its own button.
   // If it fits alongside, keep the button clear and tappable to close.
-  const beside = (receipt || Math.max(aboveSpace, belowSpace) < height) && Math.max(left - xMin, xMax - right) >= width
+  const beside = (receipt || (preferAbove && !above) || Math.max(aboveSpace, belowSpace) < height) &&
+    Math.max(left - xMin, xMax - right) >= width
   let y = beside ? (receipt ? bottom - height : (top + bottom - height) / 2) : above ? top - height : bottom
   // Touch needs no pointer path to the tip. Use spare space above the
   // lesson so the player can tap a second name without closing this one.
@@ -51,7 +54,7 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
 // click or Enter. A stationary hold reads it without opening the pile.
 // Inside an action, a passive span supports hover and hold. A sibling
 // help button offers the same definitions by keyboard or a single tap.
-export function Readout({ icon, label, help, open, passive, children, ...button }: Props) {
+export function Readout({ icon, label, help, open, passive, preferAbove, children, ...button }: Props) {
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   const tracking = useRef<AbortController | undefined>(undefined)
@@ -102,10 +105,12 @@ export function Readout({ icon, label, help, open, passive, children, ...button 
         }
       }}
       onPointerMove={e => {
-        // A new instruction can land beneath a stationary cursor.
-        // Wait for a real hover before opening help over the next move.
+        // On touch WebKit, dismissing a dialog can send a synthetic mouse
+        // move to the control underneath the last tap. Keep long-press help
+        // on touch and allow hover when a mouse or trackpad is available.
         if (e.pointerType === 'mouse') {
-          if (!e.buttons) timer.current ??= window.setTimeout(show, 240)
+          if (!e.buttons && matchMedia('(any-hover: hover)').matches)
+            timer.current ??= window.setTimeout(show, 240)
         } else if (Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10)
           cancel()
       }}
@@ -147,7 +152,7 @@ export function Readout({ icon, label, help, open, passive, children, ...button 
         }, { capture: true, signal })
       }}
       onToggle={e => {
-        if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement)
+        if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
       }}>
       <strong>{icon && <Icon name={icon} />}{label}</strong>
       <span id={id + '-help'}>{help}</span>

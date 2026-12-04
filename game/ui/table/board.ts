@@ -51,6 +51,16 @@ const cardMoves = new Set([
 
 export const runDestination = (a: Action) => a.kind === 'run' || a.pickPurpose === 'run' || !!a.runTargets?.length
 
+// The next click and the current paid ability can use the same card.
+// All board inputs, including drag destinations and Quick Play, must see
+// just one complete menu. Keep the actual snapshot for history and motion.
+export function nextActionView(v: View): View | undefined {
+  if (v.winner || v.run || v.phase !== 'response' || v.active !== v.side ||
+      v.decision !== v.side || !v.nextActions?.length) return
+  return { ...v, phase: 'action', actions: v.nextActions, nextActions: undefined,
+    window: undefined, pause: undefined, prompt: undefined, focus: undefined }
+}
+
 // Installs specify their server directly. A choice exposes its destination
 // as a mode only for these purposes. Other modes can also be named “HQ”.
 export function targetSite(a: Action) {

@@ -185,6 +185,7 @@ export const assetCards: Record<string, Definition> = {
     ],
   },
   charlotte_cacador: {
+    fundsRez: true,
     usesAdvancementsAtTurnStart: true,
     smartStop: ctx => corpTiming.threatened(ctx) || corpTiming.approachShortfall(ctx, 'credits'),
 

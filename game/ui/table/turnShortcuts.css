@@ -1,0 +1,41 @@
+.desk .commands :is(.keepTurnPass, .planNext) {
+  justify-content: center;
+  color: var(--mint);
+  border-color: #397267;
+  gap: 5px;
+}
+.planningHeader, .keptPasses {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 1rem/1.12 cond;
+}
+.planningHeader {
+  padding: 5px 4px 5px 7px;
+  margin-bottom: 6px;
+  border-left: 2px solid var(--mint);
+  background: linear-gradient(90deg, #60edd31c, #60edd307);
+}
+.planningHeader strong { display: block; color: var(--mint); }
+.planningHeader button { flex: none; margin-left: auto; padding: 5px; min-height: 34px; }
+.planNext svg, .planningHeader > svg, .keptPasses > svg { width: 14px; flex: none; color: var(--mint); }
+.table .playerTools .keptPasses {
+  flex: 1 0 100%;
+  justify-content: center;
+  gap: 4px;
+  color: var(--mint);
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.table .keptPasses button {
+  flex: 0 1 auto;
+  min-height: 32px;
+  gap: 4px;
+  padding: 3px 7px;
+  font: inherit;
+}
+.keptPasses button svg { width: 12px; }
+@container tools (max-width: 240px) {
+  .keptPasses > svg { display: none; }
+  .table .keptPasses button { padding-inline: 4px; }
+}

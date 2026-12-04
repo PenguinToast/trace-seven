@@ -4,6 +4,10 @@ import { publicOrigin } from './network.ts'
 import { check } from './validation.ts'
 
 export type Limits = ReturnType<typeof limits>
+export const canRecord = (rev: number) => !publicOrigin || rev < 4000
+export function checkRevision(rev: number) {
+  check(canRecord(rev), 'This match has reached its recording limit. You can still concede.')
+}
 
 // Keep the lock and bucket digest compatible with older pods. A guest burst
 // and a full account pool must never consume each other's allocation.
@@ -58,9 +62,6 @@ export function limits(db: Client) {
         'Leave an open table before taking another seat.',
       )
   }
-  function revision(rev: number) {
-    check(!publicOrigin || rev < 4000, 'This match has reached its recording limit. You can still concede.')
-  }
   async function guestStart(network: string) {
     check(await takeAttempt(db, 'guest-start:' + network, 60, 'guest'),
       'Guest game limit reached on this network. Resume an existing game, sign in, or try again in an hour.')
@@ -70,6 +71,6 @@ export function limits(db: Client) {
     start: (...owners: string[]) => admit(owners, true),
     reopen: (...owners: string[]) => admit(owners, false),
     table,
-    revision,
+    revision: checkRevision,
   }
 }
