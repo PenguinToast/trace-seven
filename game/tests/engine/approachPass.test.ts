@@ -4,7 +4,7 @@ import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { add, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 
-function movement(hand = 'malandragem', swap = false, inner = 'palisade') {
+function opening(hand: string) {
   const g = new Match('approach', decks.mirror, { ...decks.docklands, identity: 'arissana_rocha_nahu_street_artist' })
   g.active = 'runner'
   start(g)
@@ -12,6 +12,11 @@ function movement(hand = 'malandragem', swap = false, inner = 'palisade') {
   for (const p of g.runner.hand.slice()) g.move(p, 'deck')
   if (hand) add(g, hand)
   install(g, 'cleaver')
+  return g
+}
+
+function movement(hand = 'malandragem', swap = false, inner = 'palisade') {
+  const g = opening(hand)
   install(g, inner, 'rd')
   live(g, 'palisade', 'rd')
   if (swap) {
@@ -62,20 +67,77 @@ test('A Runner shortcut covers one approach and a fresh rez reopens the install 
   assert.equal(bluff.project('runner').phase, 'access')
 })
 
-test('An intervening Corp decision cancels the shortcut even on a pass and after replay', () => {
-  const g = movement(), restored = movement()
-  for (const m of [g, restored]) m.apply('corp', 'stop/inward/always')
+test('Yagi still gets the same swap window with a real Arissana install or a bluff', () => {
+  const games = ['hush', 'sure_gamble'].map(hand => {
+    const g = opening(hand)
+    const server = install(g, 'superconducting_hub', 'new').server!
+    live(g, 'palisade', server)
+    live(g, 'palisade', server)
+    scored(g, 'project_yagi_uda', 1)
+    add(g, 'diviner')
+    step(g, 'credit')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === server)!.key)
+    step(g, 'continue') // Corp before the outer ice
+    step(g, 'continue') // Runner on approach
+    step(g, 'dynamic-ability')
+    shortcut(g)
+    assert.equal(g.project('corp').window, 'inward')
+    assert.ok(g.project('corp').actions.some(a => a.id === 'project_yagi_uda'))
+    return g
+  })
+  assert.deepEqual(games[0].project('corp'), games[1].project('corp'))
+  for (const g of games) {
+    step(g, 'continue')
+    assert.equal(g.project('runner').window, 'encounter-ice')
+    assert.ok(g.project('runner').actions.some(a => a.dynamic === 'auto-pump-and-break'))
+  }
+})
+
+test('A plain Corp pass preserves the quoted approach, including across replay and a reordered menu', () => {
+  const g = movement(), restored = movement(), prior = movement()
+  for (const m of [g, restored, prior]) m.apply('corp', 'stop/inward/always')
   g.restoreMenu(g.menu().reverse())
   const input = shortcut(g)
-  assert.ok(input.route.some(([site, taken]) => site === 'pass/approach' && !taken))
   restored.resume('runner', input)
   assert.equal(g.recoveryDigest(), restored.recoveryDigest())
-  for (const m of [g, restored]) {
-    assert.equal(m.project('corp').window, 'inward')
-    step(m, 'continue')
-    assert.equal(m.actingSeat, 'runner')
-    assert.equal(m.project('runner').window, 'approach-ice')
-  }
+  assert.equal(g.project('corp').window, 'inward')
+  // A saved interruption without an instruction to keep passing still expires.
+  prior.resume('runner', { ...input, route: input.route.filter(([site]) => site !== 'carry/approach') })
+  assert.deepEqual(prior.project('corp'), g.project('corp'))
+  step(prior, 'continue')
+  assert.equal(prior.actingSeat, 'runner')
+  assert.equal(prior.project('runner').window, 'approach-ice')
+
+  const pass = g.project('corp').actions.find(a => a.kind === 'continue')!
+  restored.resume('corp', g.record('corp', pass.key))
+  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  assert.equal(g.actingSeat, 'corp')
+  assert.equal(g.project('corp').window, 'approach-ice')
+  step(g, 'rez')
+  assert.ok(g.project('runner').actions.some(a => a.id === 'arissana_rocha_nahu_street_artist'))
+})
+
+test('An intervening rez cancels the Runner pass even when the install options stay the same', () => {
+  const g = movement()
+  const asset = install(g, 'nico_campaign', 'new')
+  g.apply('corp', 'stop/inward/always')
+  shortcut(g)
+  step(g, 'rez', asset)
+  if (g.actingSeat === 'corp') step(g, 'continue')
+  assert.equal(g.actingSeat, 'runner')
+  assert.equal(g.project('runner').window, 'approach-ice')
+  assert.ok(g.project('runner').actions.some(a => a.id === 'arissana_rocha_nahu_street_artist'))
+})
+
+test('A saved pass for a bluff cannot decline a newly available install', () => {
+  const bluff = movement('sure_gamble'), restored = movement('hush')
+  for (const g of [bluff, restored]) g.apply('corp', 'stop/inward/always')
+  // Simulate resuming with the same movement choice but a different set of legal plays.
+  restored.resume('runner', shortcut(bluff))
+  step(restored, 'continue')
+  assert.equal(restored.actingSeat, 'runner')
+  assert.equal(restored.project('runner').window, 'approach-ice')
+  assert.ok(restored.project('runner').actions.some(a => a.id === 'arissana_rocha_nahu_street_artist'))
 })
 
 test('Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi', () => {

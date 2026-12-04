@@ -481,9 +481,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
             <Readout className="passOnApproach" label={text(approachLabel)} aria-haspopup={false}
-              help={(rez ? 'Rez this ice and pass priority once before the encounter.' :
-                'Pass priority once as you approach ' + (finalApproach ?? 'the next ice') + '.') +
-                ' A new rez, reveal or decision restores your usual pauses.'}
+              help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
+                finalApproach ? 'Pass priority once as you approach ' + finalApproach + '. A new play or reveal restores your usual pauses.' :
+                'Pass once at the next ice. If the Corp just passes between ice, your pass still counts. A rez or other play restores your usual pauses.'}
               open={() => pressed(approach.key, false, { passOnApproach: true })}>
               {richText(approachLabel)}
             </Readout>

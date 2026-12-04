@@ -375,9 +375,9 @@ The active player has first priority. If they have a decision, they see who want
 
 Smart checks possible redirects and extra accesses before the last chance to rez or raise credits. A new threat can reopen a decision, such as using Flip Switch after the Corp rezzes Angélique. Sometimes you’ll see only a pass. For instance, Project Yagi-Uda gets the same opportunity whether or not HQ contains a legal replacement. The other player can’t tell which plays you have.
 
-**Approach & pass** takes you toward the next ice or the server and passes once if you still have the same choice. Use the ordinary approach to keep your first chance to install. A fresh rez gives Arissana another chance before the encounter. **Jack out** stays separate.
+**Approach & pass** passes once at the next ice or server. If the Corp pauses between ice and simply passes, your pass still counts. You can change your mind with **Pause next** while the Corp decides. A play, reveal or change to your options restores your usual pauses. A fresh rez gives Arissana another chance to install before the encounter. Use the ordinary approach to keep your first chance to install. **Jack out** stays separate.
 
-**Rez & pass** pays the displayed cost to rez the approached ice and passes your next opportunity in that window. Use the regular **Rez** to keep it, for example to swap with Project Yagi-Uda. Both shortcuts appear only when Smart expects a follow-up. An intervening decision cancels the pass. Neither shortcut changes your timing settings.
+**Rez & pass** pays the displayed cost to rez the approached ice and passes your next opportunity in that window. Use the regular **Rez** to keep it, for example to swap with Project Yagi-Uda. Both shortcuts appear only when Smart expects a follow-up. Neither changes your timing settings.
 
 **No break right now** means you can’t break a subroutine with the plays currently offered. You can still review available tools, such as Self-modifying Code, before letting the ice fire. The panel updates if you install a breaker or weaken the ice. Reviewing a tool spends nothing.
 

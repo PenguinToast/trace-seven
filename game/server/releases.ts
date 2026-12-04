@@ -5,11 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'smart-approach-and-rez'
+const notesId = 'keep-approach-pass'
 const notes: ReleaseNotes = {
-  title: 'Fewer passes during runs',
+  title: 'Your pass holds between ice',
   changes: [
-    'Choose Approach & pass to pass once at the next ice or server. If the Corp rezzes ice, Arissana still gets a chance to install before the encounter.',
+    'Choose Approach & pass to pass once at the next ice or server. If the Corp pauses between ice and just passes, you won’t have to pass again.',
+    'Changed your mind? Use Pause next while the Corp decides. A fresh rez still gives Arissana a chance to install.',
     'Choose Rez & pass to rez ice and pass once. Use the regular Rez button to keep your next decision.',
     'Smart remembers more passes across turn changes and stops repeating unchanged choices like Project Yagi-Uda and Prognostic Q-Loop.',
     'If Measured Response could flatline you, Smart gives you a chance to use enough copies of No Free Lunch to pay 8₡.',
