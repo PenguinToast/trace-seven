@@ -9,7 +9,7 @@ const notesId = 'smart-timing-and-daily-three'
 const notes: ReleaseNotes = {
   title: 'Smarter timing and Daily three',
   changes: [
-    'Smart gives you a chance to react to new threats, prepare for extra accesses and defend a server before a run redirects. You can still bluff with a facedown card.',
+    'Smart gives you a chance to react to new threats, prepare for extra accesses and defend a server before a run redirects. Use Pause next to bluff a rez without Undo giving it away.',
     'Choose which effect goes first when it can change your payout. Smart skips more routine Archives and turn-start choices.',
     'Try three puzzles each day or search all 44. Reveal a solution step by step, watch it play out, then return to your own attempt.',
     'On desktop, drag the divider between Chat and the match log. The game remembers your layout.',

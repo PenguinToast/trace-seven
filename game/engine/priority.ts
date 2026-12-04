@@ -92,7 +92,8 @@ export function privateTiming(g: Game, side: Side, mode: Policy, window: Stop) {
     return side === 'corp' && window !== 'movement' && window !== 'encounter-ice' &&
       (hiddenRoot(g) || !!g.run?.ice && !g.run.ice.rezzed)
   }
-  if (mode !== 'smart' || side !== 'corp') return false
+  // Always and Pause next can stand in for the same hidden Smart option.
+  if (mode === 'pass' || side !== 'corp') return false
   const r = g.run
   if (window === 'initiation' || window === 'inward')
     return !!r?.position && (g.servers.some(s => s.id === r.server && s.root.some(facedown)) ||
