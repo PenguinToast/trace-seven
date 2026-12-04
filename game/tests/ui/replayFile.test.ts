@@ -426,7 +426,7 @@ test('S-Dobrado replays show the bypass even when the run starts and passes ice 
   assert.equal(after.run?.traversal?.bypassed, ice.uid)
   const { rows } = summarizeChanges(before, after)
   const summary = seatSummary([{ step: 1, turn: after.turn, rows, mode: 'replay' }], 'runner')
-  assert.ok(summary.visible.some(row => row.label === 'Bypassed Palisade'))
+  assert.ok(summary.visible.some(row => row.label === 'Bypassed Palisade · S-Dobrado'))
 })
 
 test('Replays attribute purge losses separately to ice and its hosted program, even on a shared socket', async () => {

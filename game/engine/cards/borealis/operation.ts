@@ -126,7 +126,7 @@ export const operationCards: Record<string, Definition> = {
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < 1 },
     play: function* (g, p) {
       yield* g.damage(1, 'core', p)
-      actionChange(g, -1)
+      actionChange(g, p, -1)
       remove(g, p)
     },
   },

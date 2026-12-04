@@ -1,4 +1,5 @@
 import { hasPrintedType as is } from '../../pieces.ts'
+import { publicCard } from '../../projection.ts'
 import { central as isCentral } from '../../state.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -40,6 +41,27 @@ export const remove = (g: Game, p: Piece) => {
   g.removeFromGame(p, 'Removed ' + p.card.title + ' from the game')
 }
 
+// The Runner buys an access allowance. A small HQ, a replacement or a
+// later restriction can still reduce how many cards are actually accessed.
+export function accessBonusText(g: Game, n: number) {
+  const r = g.run!
+  const hq = r.flags['breaching:hq'] || (!r.flags['breaching:rd'] && r.server === 'hq')
+  return n + ' extra ' + (hq ? 'HQ' : 'R&D') + (n === 1 ? ' access' : ' accesses')
+}
+
+export function spendPower(g: Game, p: Piece, n: number, purpose?: string) {
+  p.counters.power -= n
+  if (!purpose) return
+  g.log('Runner spends ' + n + (n === 1 ? ' power counter ' : ' power counters ') + purpose +
+    (publicCard(p) ? ' · ' + p.card.title : ''))
+}
+
+export function spendForAccess(g: Game, p: Piece, n: number) {
+  if (!n) return
+  spendPower(g, p, n, 'for ' + accessBonusText(g, n))
+  g.run!.extra += n
+}
+
 export const extra = (max: number): Effect =>
   function* (g, p) {
     const n = Math.min(max, p.counters.power || 0)
@@ -49,8 +71,7 @@ export const extra = (max: number): Effect =>
       Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, label: i ? 'Spend ' + i : 'None' })),
       p,
     )
-    p.counters.power -= choice
-    g.run!.extra += choice
+    spendForAccess(g, p, choice)
     if (choice && p.card.type === 'hardware') yield* g.emit('usedHardware', p)
   }
 
@@ -82,7 +103,7 @@ export const money = (g: Game, p: Piece, stealth = false) =>
   g.money('runner', stealth ? 'stealth' : 'ability', p)
 
 export const pay = (g: Game, p: Piece, n: number, stealth = false) =>
-  g.fund('runner', n, stealth ? 'stealth' : 'ability', p)
+  g.fund('runner', n, { purpose: stealth ? 'stealth' : 'ability', target: p })
 
 export const runCredit = duringRun
 
@@ -91,8 +112,9 @@ export const sabotage = (n: number): Effect =>
     yield* doSabotage(g, n)
   }
 
-export const expend: Effect = function* (g, p) {
-  if (--p.counters.power === 0) yield* g.trash(p)
+export function* expend(g: Game, p: Piece, purpose?: string) {
+  spendPower(g, p, 1, purpose)
+  if (!p.counters.power) yield* g.trash(p)
 }
 
 export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)

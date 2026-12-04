@@ -72,6 +72,13 @@ export class Transcript {
     if (!audience) this.publicHistory?.push(text, event)
   }
 
+  // A payment is public even when an interrupt happens before the card
+  // leaves R&D. Only the Runner knows which access option they chose.
+  accessPayment(publicText: string, runnerText: string) {
+    for (const history of this.histories)
+      history.push(history.hasSeatView('runner') ? runnerText : publicText)
+  }
+
   // Ordinary event/operation cleanup needs no second line in the log.
   movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
     if (text) this.append(text, undefined, event)

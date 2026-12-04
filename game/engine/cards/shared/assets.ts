@@ -55,7 +55,7 @@ export const ability =
             kind: 'ability',
             label,
             exec: function* () {
-              g.changeClicks('corp', -n, p)
+              g.spendClicks('corp', n, p)
               p.marks.used = g.serial
               yield* fx(g, p)
             },

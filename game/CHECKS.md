@@ -28,6 +28,13 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match log payments and run outcomes · December 4, 2026
+
+- **Table and replay** · Checked the two-click payment, five-credit payment and end-the-run branches of Manegarm Skunkworks from both seats, and replayed the click payment. Verified log order, search, card inspection, dismissal, wrapping and retained search on rotation. All 37 Chromium and 29 WebKit layouts passed, including short landscape phones, safe areas and all ten iPhone Duo sizes. Two Chromium taps timed out under load at 382×580 and 667×320 with safe areas. Both passed unchanged in isolated reruns.
+- **Sources and visibility** · Checked a manual payment split across run credits, Penumbral Toolkit and the pool, and compared player, spectator and full-information logs. At 320×568 and 1440×900 in both browsers, opened both card links when Lucky Charm prevented Manegarm from ending a run and followed Makler's boost, break and refund in order.
+- **Scope** · Used the game engine and table with the history request supplied from each viewer's recorded log. The browser checks used emulated devices with audio muted. No physical devices were tested. The build and database suite ran in a separate copy to exclude concurrent timing changes.
+- **Verification** · TypeScript, 473 campaign clips, the production build and all 1,951 tests passed, including the PostgreSQL server suite.
+
 ## First visit, rules and table readability · December 4, 2026
 
 - **Home and Skirmish** · Passed all 66 [responsive layouts](#responsive-ui-checks) as guests and signed-in players across the matrix. Tried both tutorial endings, skipping the introduction, all five modes, favorites, keyboard navigation, What’s new, the guest sign-in prompt and the signed-in lobby. Checked both deck names above the sticky controls, deck details, guide and card inspection, changing factions and opponents, switching sides, difficulty, starting a game, reload, Back and Forward, and resuming from Home and filtered history.

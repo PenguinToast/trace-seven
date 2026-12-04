@@ -22,7 +22,7 @@ test('Ping into B-1001 explains how the run ended and does not pay Valentina', (
     assert.deepEqual(g.project(seat).log.slice(-3), [
       'Runner takes 1 tag · Ping',
       'Corp uses B-1001 · removes 1 tag to end the run',
-      'Run ends',
+      'B-1001 ends the run',
     ])
   }
 })

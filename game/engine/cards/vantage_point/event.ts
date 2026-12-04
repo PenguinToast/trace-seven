@@ -56,6 +56,7 @@ export const eventCards: Record<string, Definition> = {
         )
         if (q) {
           q.rezzed = false
+          g.log('Corp derezzes ' + q.card.title + ' · ' + p.card.title)
           yield* g.emit('derez', q)
         } else yield* g.badPublicity(1)
       }),

@@ -132,6 +132,8 @@ For an ongoing choice, use `Definition.choice` to read the same marks and flags 
 
 Credit effects should use the engine’s gain helpers. The [credit ledger](../../TRIGGER_FEEDBACK.md) supplies the log and payout cue, including gains that exactly offset a payment.
 
+Use `g.spendClicks` for a voluntary cost and `g.changeClicks` for an effect that gives or takes clicks. Use `yield* g.fund(side, amount, { clicks, reason })` for a combined cost. The log records the completed payment once, before the next payment trigger. Set `purpose` and `target` when credit restrictions depend on them. Use `receipt: 'included'` only when the outcome already reports the cost, as with a psi game. Never copy private prompts or card names into public text. Check the log at each interrupt, especially when a hidden card will become public later.
+
 For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) and its log entry share a position in each viewer's history. Specify the audience for a private entry. Use `g.log` for prose alone. Keep feedback separate from rule triggers and saved inputs.
 
 Use [priced](../pieces.ts) when offering a credit price, including `null` for X. Keep the actual payment in the effect. Supply a pick purpose, access intent or ability mode when the UI or AI needs to distinguish otherwise similar options. Static ability modes are visible in the deciding player's menu. Keep secret rule values in `[choiceValue]`. The [lesson selectors](../../story/lessonSteps.ts) use these menu fields to find the intended play.

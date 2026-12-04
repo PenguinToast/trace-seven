@@ -56,13 +56,13 @@ export const eventCards: Record<string, Definition> = {
   creative_commission: {
     play: function* (g, p) {
       yield* gain(5)(g, p)
-      if (g.runner.clicks) g.runner.clicks--
+      if (g.runner.clicks) g.changeClicks('runner', -1, p)
     },
   },
   vrcation: {
-    play: function* (g) {
+    play: function* (g, p) {
       yield* g.draw('runner', 4)
-      if (g.runner.clicks) g.runner.clicks--
+      if (g.runner.clicks) g.changeClicks('runner', -1, p)
     },
   },
   jailbreak: {

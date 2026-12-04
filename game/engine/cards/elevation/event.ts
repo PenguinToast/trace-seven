@@ -63,7 +63,7 @@ export const eventCards: Record<string, Definition> = {
     mod: { interceptEndRun: (g) => g.run?.flags.corpEndAttempts ? 0 : 1 },
     when: { wouldEndRun: (g) => !g.run?.flags.runnerEnd && g.run?.flags.corpEndAttempts === 1 },
     on: {
-      wouldEndRun: function* (g, p) {
+      wouldEndRun: function* (g, p, t) {
         const n = site(g)?.root.length ?? 0
         const count = n + ' random HQ ' + (n === 1 ? 'card' : 'cards')
         if (
@@ -80,7 +80,7 @@ export const eventCards: Record<string, Definition> = {
           g.revealCards(C, set)
           yield* g.trashMany(set, C, 'faceup')
         } else {
-          preventRunEnd(g, p)
+          preventRunEnd(g, p, t)
         }
       },
     },

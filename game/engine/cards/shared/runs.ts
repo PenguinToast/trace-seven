@@ -6,9 +6,20 @@ import { central } from '../../state.ts'
 type Filter = (site: Site, g: Game) => boolean
 const any = () => true
 
+// Commit the caption together with the bypass, while the encountered ice
+// is still public. Reactions (e.g. Capybara) can derez it immediately.
+export function bypass(g: Game, p: Piece, cost?: string) {
+  const r = g.run!
+  r.flags.bypass = 1
+  const ice = publicCard(r.ice) ? r.ice.card.title : 'ice'
+  const via = publicCard(p) || (r.source === p && r.publicSource) ? ' · ' + p.card.title : ''
+  g.report({ kind: 'run', side: 'runner', bypass: true },
+    'Bypassed ' + ice + via + (cost ? ' · ' + cost : ''))
+}
+
 // Record the public source only once its replacement is committed. An
 // optional offer (Cataloguer) and an off-run breach are separate actions.
-export function replaceBreach(g: Game, p: Piece, target?: string) {
+export function replaceBreach(g: Game, p: Piece, target?: string, cost?: string) {
   const r = g.run!
   r.flags.noBreach = 1
   const source = r.source === p && r.publicSource
@@ -18,7 +29,8 @@ export function replaceBreach(g: Game, p: Piece, target?: string) {
   const name = (id: string) => g.servers.find(s => s.id === id)?.label ?? 'the server'
   const effect = target ? 'Breach ' + name(target) + ' instead of ' + name(r.server)
     : 'Replaces the breach of ' + name(r.server)
-  g.report({ kind: 'run', side: 'runner', replacement: r.replacement }, p.card.title + ' · ' + effect)
+  g.report({ kind: 'run', side: 'runner', replacement: r.replacement },
+    p.card.title + ' · ' + effect + (cost ? ' · ' + cost : ''))
 }
 
 // Only account for public costs. makeRun still offers each payment.

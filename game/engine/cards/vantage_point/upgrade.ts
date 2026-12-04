@@ -36,6 +36,7 @@ export const upgradeCards: Record<string, Definition> = {
         })
         if (q) {
           increase(p, 'power', -1)
+          g.log('Corp spends 1 power counter to protect copies of the revealed card · ' + p.card.title)
           g.revealCards(C, [q])
           const titles = g.run!.protectedTitles ??= new Map()
           titles.set(q.id, p.card.title)
@@ -58,6 +59,7 @@ export const upgradeCards: Record<string, Definition> = {
       'Spend 1 power to end this run',
       function* (g, p) {
         increase(p, 'power', -1)
+        g.log('Corp spends 1 power counter · ' + p.card.title)
         g.endRun()
       },
       0,

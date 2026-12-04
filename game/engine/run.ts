@@ -2,7 +2,7 @@ import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { IceOffer } from './priority.ts'
 import type { RunOutcome } from '../types.ts'
-import { action, creditText, def, title } from './pieces.ts'
+import { action, clickText, creditText, def, title } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
 
@@ -35,47 +35,54 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
   if (kind === 'jack') {
     const site = g.servers.find(s => s.id === r.server)
     text = 'Runner jacks out' + (site ? ' of ' + site.label : '')
-  } else if (kind === 'ice' && source) text = title(source) + ' ends the run'
+  } else if (source) text = title(source) + ' ends the run'
   g.report({ kind: 'run', side: 'runner', outcome }, text)
   r.flags.reportedStop = 1
 }
 
+type RunFees = { credits: Piece[]; clicks: Piece[] }
+
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
-export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), fees?: Piece[]) {
+export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), fees?: RunFees) {
   let total = 0, clicks = 0
-  let clickSource: Piece | null = null
   for (const p of sources) {
     const rule = def(p)
     const cost = rule.runCost?.(g, p, server) ?? 0
-    if (cost) fees?.push(p)
+    if (cost) fees?.credits.push(p)
     total += cost
     const toll = rule.runClicks?.(g, p, server) ?? 0
-    if (toll) clickSource = clicks ? null : p
+    if (toll) fees?.clicks.push(p)
     clicks += toll
   }
-  return { fee: Math.max(0, total), clicks, clickSource }
+  return { fee: Math.max(0, total), clicks }
 }
 export function* makeRun(g: Match, server: string, source?: Piece, props?: Partial<Run>): Flow {
   const site = g.servers.find((s) => s.id === server)
   if (!site) return
   if (!props?.flags?.freeRun) {
-    const fees: Piece[] = []
-    const { fee: cost, clicks, clickSource } = runCosts(g, server, undefined, fees)
+    const fees: RunFees = { credits: [], clicks: [] }
+    const { fee: cost, clicks } = runCosts(g, server, undefined, fees)
     if (cost || clicks) {
-      const price = [cost && creditText(cost), clicks && (clicks === 1 ? '1 click' : clicks + ' clicks')]
+      const price = [cost && creditText(cost), clicks && clickText(clicks)]
         .filter(Boolean).join(' and ')
       // An event can spend the last click or credits before the run begins.
       // Explain why the run failed even if the destination was automatic.
       if (g.money('runner') < cost || g.runner.clicks < clicks) {
-        if (source) yield* g.choose('runner', 'You can’t pay ' + price + ' to run ' + site.label + '.',
-          [{ value: 'skip', label: 'Continue without running' }], source)
+        if (source) {
+          g.logSelection('runner', 'Runner can’t pay ' + price + ' to run ' + site.label)
+          yield* g.choose('runner', 'You can’t pay ' + price + ' to run ' + site.label + '.',
+            [{ value: 'skip', label: 'Continue without running' }], source)
+        }
         return
       }
-      if (source && !(yield* g.yes('runner', 'Pay ' + price + ' to run ' + site.label + '?', source))) return
+      if (source && !(yield* g.yes('runner', 'Pay ' + price + ' to run ' + site.label + '?', source))) {
+        g.logSelection('runner', 'Runner declines to pay ' + price + ' to run ' + site.label)
+        return
+      }
     }
-    if (cost) yield* g.payFee(cost, fees, 'run')
-    if (clicks) g.changeClicks('runner', -clicks, clickSource)
+    if (cost) yield* g.payFee(cost, fees.credits, 'run')
+    if (clicks) g.spendClicks('runner', clicks, fees.clicks)
   }
   const r = createRun(server, { source, position: site.ice.length, ...props })
   const previousRun = g.run
@@ -214,8 +221,11 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
 function* reachServer(g: Match, r: Run, site: Site, source?: Piece): Flow {
   r.phase = 'success'
   r.flags.reachedServer = 1
-  if (g.mod('noSuccess')) r.flags.noSuccess = 1
-  if (!r.flags.noSuccess) {
+  const blockers: Piece[] = []
+  if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
+  if (r.flags.noSuccess) {
+    g.log('Run on ' + site.label + ' does not count as successful' + g.resources.attribution(blockers))
+  } else {
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1

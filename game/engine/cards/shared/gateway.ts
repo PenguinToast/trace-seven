@@ -96,6 +96,6 @@ export const tagUnless = (cost: number): Effect =>
         'mode',
       ))
     )
-      yield* g.fund('runner', cost)
+      yield* g.fund('runner', cost, { reason: 'to avoid 1 tag' })
     else yield* g.tag(1)
   })

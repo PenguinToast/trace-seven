@@ -4,6 +4,94 @@ import {
   add, exercise, fixture, identity, idx, install, live, pass, run, standIn, start, step,
 } from '../rulings/corpRulingsHelpers.ts'
 
+test('Manegarm charges only the selected cost and names the outcome before the breach for every viewer', () => {
+  for (const [choice, clicks, credits, receipt] of [
+    ['click', 2, 0, 'runner spends 2 clicks · Manegarm Skunkworks'],
+    ['pay', 0, 5, 'runner pays 5 credits · Manegarm Skunkworks'],
+    ['end', 0, 0, 'Manegarm Skunkworks ends the run'],
+  ] as const) {
+    const g = fixture(true)
+    const toll = live(g, 'manegarm_skunkworks')
+    g.active = 'runner'
+    g.runner.clicks = 3
+    g.runner.credits = 7
+    exercise(g.makeRun(toll.server!), d => {
+      const i = d.options.findIndex(o => o.mode === choice)
+      return d.focus === toll && i >= 0 ? i : pass(d)
+    })
+    assert.equal(g.runner.clicks, 3 - clicks)
+    assert.equal(g.runner.credits, 7 - credits)
+    for (const seat of ['corp', 'runner', 'spectator', 'omni'] as const) {
+      const { log } = g.project(seat)
+      const start = log.indexOf('Runner runs Server 1')
+      const stop = log.findIndex(line => line.startsWith('Successful run'))
+      assert.ok(start >= 0)
+      assert.equal(stop === -1, choice === 'end')
+      assert.deepEqual(log.slice(start + 1, stop < 0 ? undefined : stop), [receipt])
+    }
+  }
+})
+
+test('Thule combines both resources in one receipt only when the Runner buys out of core damage', () => {
+  for (const accept of [true, false]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    const thule = identity(g, 'thule_subsea_safety_below')
+    g.runner.clicks = 2
+    const before = g.runner.credits
+    exercise(g.access(add(g, 'offworld_office', 'deck')), d =>
+      d.focus === thule ? d.options.findIndex(o => o.answer === accept) : pass(d))
+    assert.equal(g.runner.clicks, accept ? 1 : 2)
+    assert.equal(g.runner.credits, before - (accept ? 2 : 0))
+    const log = g.project('spectator').log
+    assert.deepEqual(log.filter(s => /runner (pays|spends)/.test(s)),
+      accept ? ['runner spends 1 click and 2 credits to avoid 1 core damage · ' + thule.card.title] : [])
+    assert.equal(log.some(s => s.startsWith('Runner suffers 1 core damage')), !accept)
+  }
+})
+
+test('M.I.C. distinguishes an accepted demand from losing the last available click', () => {
+  for (const demand of [true, false]) {
+    const g = fixture()
+    g.active = 'runner'
+    g.runner.clicks = 1
+    if (demand) g.apply('corp', 'windows')
+    const ice = live(g, 'm_i_c', 'hq')
+    exercise(g.makeRun('hq'), d => {
+      if (demand && d.side === 'corp' && idx(d, ice) >= 0) return idx(d, ice)
+      return idx(d, 'Spend 1 click') >= 0 ? idx(d, 'Spend 1 click') : pass(d)
+    })
+    assert.equal(g.runner.clicks, 0)
+    const { log } = g.project('runner')
+    assert.deepEqual(log.filter(line => /^runner (loses|spends) /.test(line)),
+      ['runner ' + (demand ? 'spends' : 'loses') + ' 1 click · M.I.C.'])
+  }
+})
+
+test('A full break explains each actual Makler cost before its once-per-turn refund', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const ice = live(g, 'palisade')
+  install(g, 'makler')
+  g.runner.credits = 8
+  for (const first of [true, false]) {
+    const before = g.runner.credits
+    exercise(g.makeRun(ice.server!), d => {
+      const i = idx(d, /^Fully break/)
+      return i >= 0 ? i : pass(d)
+    })
+    assert.equal(g.runner.credits, before - (first ? 3 : 4))
+    for (const seat of ['runner', 'corp', 'spectator'] as const) {
+      const { log } = g.project(seat)
+      assert.deepEqual(log.slice(log.lastIndexOf('Encounter Palisade') + 1, log.lastIndexOf('Successful run on Server 1')), [
+        'runner pays 2 credits for +2 strength · Makler',
+        'Makler breaks 1 subroutine · 2 credits',
+        ...(first ? ['runner gains 1 credit · Makler'] : []),
+      ])
+    }
+  }
+})
+
 test('Run taxes belong to the charging copy even when a different card started the run', () => {
   const g = fixture(true)
   g.active = 'runner'
@@ -226,7 +314,7 @@ test('A Synapse interrupt before rez hides the ice paying the tag and credit cos
 })
 
 test('Paying a steal cost before a Shackleton interrupt keeps the R&D access private from the Corp', () => {
-  const g = fixture()
+  const g = fixture(true)
   const grid = live(g, 'shackleton_grid', 'rd')
   const agenda = add(g, 'bellona', 'deck')
   g.active = 'runner'
@@ -242,6 +330,12 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
       { side: 'runner', kind: 'credits', reason: 'paid', amount: -4, source: agenda.card.title, sourceId: agenda.id },
     ])
     assert.deepEqual(g.project('corp').resources, own.map(({ sourceId, ...e }) => ({ ...e, source: 'Access' })))
+    for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
+      const detail = seat === 'runner' || seat === 'omni' ? 'to steal · Bellona' : 'on access'
+      const log = g.project(seat).log
+      assert.ok(log.includes('runner pays 5 credits ' + detail + ' · 1 from run credits · 4 from pool'))
+      if (detail === 'on access') assert.ok(!log.some(s => /Bellona|steal/.test(s)))
+    }
     interrupted = true
     return pass(d)
   })

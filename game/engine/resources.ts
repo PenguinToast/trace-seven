@@ -26,6 +26,19 @@ function causeLabel(source: Cause, viewer: Viewer) {
     : label(source, viewer)
 }
 
+// Match log text is shared with spectators. Reuse the original visibility
+// snapshot, even if the card has moved or changed face during resolution.
+export function attribution(cause?: Cause, viewer: Viewer = 'spectator') {
+  if (!cause) return ''
+  if (!Array.isArray(cause))
+    return typeof cause !== 'string' && disclosed(cause, viewer) ? ' · ' + cause.title : ''
+  const names = new Set<string>()
+  for (const name of cause) {
+    if (typeof name !== 'string' && disclosed(name, viewer)) names.add(name.title)
+  }
+  return names.size ? ' · ' + [...names].join(' · ') : ''
+}
+
 function singleCard(cause?: Cause) {
   const source = Array.isArray(cause) ? (cause.length === 1 ? cause[0] : undefined) : cause
   if (typeof source === 'object') return source
@@ -116,6 +129,10 @@ export class Resources {
 
   cause(p: Piece): Name {
     return typeof this.current === 'object' && this.current.card === p ? this.current : this.card(p)
+  }
+
+  attribution(source?: Piece | Piece[]) {
+    return attribution(Array.isArray(source) ? source.map(p => this.cause(p)) : source ? this.cause(source) : this.current)
   }
 
   // Costs can resolve before the card becomes public. Disclose only

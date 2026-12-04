@@ -44,8 +44,10 @@ export const programCards: Record<string, Definition> = {
               label: 'Trash with Lampades · 1 power counter and ' + creditText(cost, 'stealth'),
               pickVerb: 'Trash · 1 power + ' + cost + '₡ stealth',
               exec: function* () {
-                yield* pay(g, p, cost, true)
+                yield* g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' })
                 p.counters.power--
+                const credits = cost ? ' and ' + creditText(cost, 'stealth') : ''
+                g.log('Runner spends 1 power counter' + credits + ' · ' + p.card.title)
                 yield* g.trash(t, true)
               },
             },

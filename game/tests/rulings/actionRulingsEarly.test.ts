@@ -69,7 +69,7 @@ test('NRDB 364 · Fencer can fund a program in a forced encounter after success 
   assert.equal(g.money('runner', 'ability', b), 0)
   r.successful = true
   r.phase = 'encounter-ice'
-  advance(g.fund('runner', 2, 'ability', b))
+  advance(g.fund('runner', 2, { purpose: 'ability', target: b }))
   assert.equal(f.counters.credit, 0)
 })
 test('NRDB 365 · An empty R&D cannot pay to stop The Nihilist draw', () => {

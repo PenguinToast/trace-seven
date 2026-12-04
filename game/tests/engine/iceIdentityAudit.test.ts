@@ -53,6 +53,7 @@ test('Unsmiling Tsarevna permits a Thunderbolt break in addition to one printed 
   const flow = g.encounterIce(ice)
   assert.equal(flow.next().value?.phase, 'encounter-ice')
   assert.equal(g.breakLimit(ice, breaker), 2)
+  assert.ok(g.project('runner').log.includes('Unsmiling Tsarevna · Runner can break only 1 printed subroutine per encounter this run'))
   play(g.breakSubs(breaker, 4, true))
   assert.deepEqual(r.subs.map(s => s.broken), [true, false, false, true])
 })
@@ -70,6 +71,9 @@ test('Anvil locks printed subroutines only. Its second subroutine makes the Runn
     step = flow.next(Math.max(0, step.value.options.findIndex(a => a.card === payment.uid)))
   assert.equal(payment.zone, 'discard')
   assert.equal(g.breakLimit(ice, dec), 1)
+  const log = g.project('runner').log
+  assert.ok(log.includes('Anvil · Runner can’t break printed subroutines this encounter'))
+  assert.ok(!log.some(line => line.includes(payment.card.title)))
   play(g.breakSubs(dec, 3, true))
   assert.deepEqual(r.subs.map(s => s.broken), [true, false, false])
   play(g.fireSub(ice, r.subs[2]), d => d.options.findIndex(o => o.card === extra.uid))
@@ -97,11 +101,44 @@ test('Hafrún expires even if it is trashed before run end', () => {
   add(g, 'hedge_fund')
   const r = run(g, blocker)
   play(g.rez(blocker))
+  assert.ok(g.project('corp').log.includes('Hafrún · Cleaver · Can’t break subroutines this run'))
   play(g.trash(blocker))
   assert.ok(r.flags['noBreak' + breaker.uid])
   const second = run(g, barrier)
   play(g.breakSubs(breaker, 1, true))
   assert.equal(second.subs[0].broken, true)
+})
+
+test('Hafrún keeps both the HQ payment and a facedown Runner target private', () => {
+  const g = fixture()
+  const ice = put(g, 'hafrun', 'hq')
+  const tool = put(g, 'cleaver')
+  tool.faceup = false
+  const cost = add(g, 'offworld_office')
+  run(g, ice)
+  const start = g.project('corp').log.length
+  play(g.rez(ice, Infinity))
+  assert.equal(cost.zone, 'discard')
+  assert.ok(g.run!.flags['noBreak' + tool.uid])
+  for (const seat of ['corp', 'runner'] as const) {
+    const lines = g.project(seat).log.slice(start)
+    assert.ok(lines.includes('Hafrún · A facedown card · Can’t break subroutines this run'))
+    assert.ok(!lines.some(line => /Cleaver|Offworld Office/.test(line)))
+  }
+})
+
+test('Encounter type declarations identify the actual choice before any subroutine fires', () => {
+  for (const id of ['saisentan', 'engram_flush']) {
+    const g = fixture()
+    const ice = rez(g, id)
+    run(g, ice)
+    const flow = g.encounterIce(ice)
+    const choice = flow.next().value!
+    const window = flow.next(label(choice, /^Hardware$/)).value!
+    assert.equal(window.phase, 'encounter-ice')
+    assert.equal(g.project('runner').choices?.find(c => c.source === ice.uid)?.value, 'hardware')
+    assert.equal(g.project('runner').log.at(-1), 'Corp chooses Hardware · ' + ice.card.title)
+  }
 })
 
 test('Bloop distinguishes ignoring all costs from ignoring only the credit cost', () => {

@@ -3,6 +3,7 @@ import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
 import { abilityMode, choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
+import { publicCard } from '../../projection.ts'
 import { link } from '../shared/events.ts'
 import { campaignOrder } from '../shared/gateway.ts'
 import {
@@ -100,15 +101,17 @@ export const resourceCards: Record<string, Definition> = {
           )
           if (q) increase(q, 'virus', -1)
         }
+        g.log('Runner spends 2 virus counters to draw 2 cards · ' + p.card.title)
         if (
           g.corp.deck.length &&
           (yield* g.yes(C, {
             prompt: 'Trash the top card of R&D to stop the Runner drawing 2?',
             yes: 'Trash top card', no: 'Let Runner draw',
           }, p))
-        )
+        ) {
+          g.log('Corp trashes the top card of R&D to stop the draw · ' + p.card.title)
           yield* g.trash(g.corp.deck[0])
-        else yield* g.draw(R, 2)
+        } else yield* g.draw(R, 2)
       }),
     },
   },
@@ -142,7 +145,10 @@ export const resourceCards: Record<string, Definition> = {
             p,
           ))
         yield* g.trash(p)
-        if (g.strength(t) <= x) {
+        const derez = g.strength(t) <= x
+        const outcome = derez ? 'Derezzed ' + (publicCard(t) ? t.card.title : 'ice') : 'No derez'
+        g.log('Runner spends ' + x + (x === 1 ? ' power counter' : ' power counters') + ' · ' + p.card.title + ' · ' + outcome)
+        if (derez) {
           t.rezzed = false
           yield* g.emit('derez', t)
         }

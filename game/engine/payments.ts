@@ -1,7 +1,8 @@
 import type { Funding, Side } from '../types.ts'
-import { duringRun, type Flow, type Game, type Piece } from './api.ts'
+import { duringRun, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { creditText, def, modifierSources, sub, title } from './pieces.ts'
+import { clickText, creditText, def, modifierSources, sub, title } from './pieces.ts'
+import { attribution } from './resources.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
 
@@ -86,11 +87,10 @@ export function* gainFrom(g: Match, source: Piece, n: number): Flow {
     yield* g.emit('agendaOpCredit', source)
 }
 
-type Payment = {
+type Payment = Omit<FundingOptions, 'purpose'> & {
   side: Side
   amount: number
   purpose: string
-  target?: Piece
   causedBy?: Side
   extraPlayCost?: boolean
   stealFee?: boolean
@@ -194,18 +194,26 @@ export class Payments {
     return this.events.size > 0 || this.emptied.size > 0
   }
 
-  private spend(g: Match, { side, purpose, target, fees }: Payment, accounts: Account[]) {
+  private spend(g: Match, payment: Payment, accounts: Account[]) {
+    const { side, amount, purpose, target, fees, stealFee, clicks } = payment
     const cause = g.resources.payment(purpose, target, fees)
+    // A card's separate demands need their own receipt. Ordinary plays,
+    // installs and rez costs already have an action entry. Keep the total
+    // together even when a player allocates it across several accounts.
+    const receipt = !payment.receipt && (!purpose || purpose === 'trash' || purpose === 'ability' || purpose === 'stealth')
+    let funds = ''
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
       if (!used) continue
       g.resources.spent(side, used, cause, source)
       if (source === 'pool') {
+        if (funds) funds += ' · ' + used + ' from pool'
         g[side].credits -= used
         g.cascades.balance('credits', side, g[side].credits + used, g[side].credits)
       } else if (source === 'run') {
         g.run!.credits -= used
         outside = true
+        if (receipt) funds += ' · ' + used + ' from run credits'
       } else {
         source.counters.credit -= used
         if (side === 'runner') {
@@ -217,8 +225,19 @@ export class Payments {
         }
         if (!source.counters.credit && def(source).empty) this.emptied.add(source)
         if (sub(source, 'companion')) companion = true
-        g.log('Spent ' + used + ' from ' + title(source))
+        if (receipt) funds += ' · ' + used + ' from ' + title(source)
+        else g.log('Spent ' + used + ' from ' + title(source))
       }
+    }
+    if (receipt) {
+      const reason = payment.reason ?? (stealFee ? 'to steal' : fees ? 'to run' : purpose === 'trash' ? 'to trash' : '')
+      const cost = creditText(amount, purpose === 'stealth' ? 'stealth' : undefined)
+      const verb = clicks ? ' spends ' + clickText(clicks) + ' and ' : ' pays '
+      const paid = side + verb + cost
+      if ((stealFee || purpose === 'trash') && g.privateAccess)
+        g.transcript.accessPayment(paid + ' on access' + attribution(cause) + funds,
+          paid + ' ' + reason + attribution(cause, 'runner') + funds)
+      else g.log(paid + (reason && ' ' + reason) + attribution(cause) + funds)
     }
     if (outside) this.note('spendOutside')
     if (installed) {

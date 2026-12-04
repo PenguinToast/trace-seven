@@ -24,8 +24,7 @@ const handAbility =
             card: p.uid,
             label: 'Reveal and trash ' + p.card.title + ' · 1₡',
             exec: function* () {
-              g.corp.clicks--
-              yield* g.fund(s, 1)
+              yield* g.fund(s, 1, { clicks: 1, reason: 'to expend' })
               g.revealCards('corp', [p])
               yield* g.trash(p, true)
               yield* effect(g, p)
@@ -82,7 +81,7 @@ export const agendaCards: Record<string, Definition> = {
               kind: 'ability',
               label: 'Remove a tag to recover Oracle Thinktank',
               exec: function* () {
-                g.corp.clicks--
+                g.spendClicks('corp', 1, p)
                 yield* g.removeTags(1, p)
                 g.move(p, 'deck')
                 g.shuffle('corp')
@@ -105,6 +104,7 @@ export const agendaCards: Record<string, Definition> = {
         const server = g.run!.server
         if (!(yield* g.yes('corp', 'Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.', p))) return
         p.counters.agenda--
+        g.log('Corp spends 1 agenda counter to rez ice for free · ' + p.card.title)
         p.marks.used = g.serial
         p.marks['ice:' + server] = g.serial
         const ice = iceAt(g, server).filter(t => !t.rezzed)

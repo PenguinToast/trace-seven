@@ -45,7 +45,7 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   // CR 8.1.2e. Choose the additional cost first. Its reactions see the
   // credits paid and the card still facedown.
   const extra = d.additionalRezCost && discount !== Infinity ? yield* d.additionalRezCost(g, p) : undefined
-  yield* g.fund('corp', cost, 'rez', p)
+  yield* g.fund('corp', cost, { purpose: 'rez', target: p })
   if (extra) {
     yield* g.controlled('corp', extra, p, 'Rez')
     if (p.zone !== 'installed' || p.rezzed) return

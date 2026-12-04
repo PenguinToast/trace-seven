@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 
 export type LogPart = {
-  kind: 'text' | 'card' | 'damage' | 'points' | 'credits' | 'tags' | 'counter' | 'server'
+  kind: 'text' | 'card' | 'damage' | 'points' | 'credits' | 'clicks' | 'tags' | 'counter' | 'server'
   text: string
   id?: string
   face?: number
@@ -27,10 +27,11 @@ for (const card of Object.values(cards)) {
 export const namedCard = (name: string) => names.get(name)
 
 const terms = {
-  counter: /[+−-]?\b\d+ (?:(?:virus|advancement|power|agenda|bad publicity) )?counters?\b/,
+  counter: /[+−-]?\b\d+ (?:(?:(?:virus|advancement|power|agenda|bad publicity) )?counters?|bad publicity)\b/,
   damage: /\b\d+ (?:net|meat|core) damage\b/,
   points: /\b\d+ (?:agenda )?points?\b/,
   credits: /\b\d+ (?:stealth )?credits?\b/,
+  clicks: /\b\d+ clicks?\b/,
   tags: /\b\d+ tags?\b/,
   server: /\b(?:HQ|R&D|Archives|Server \d+)\b/,
 }
@@ -71,12 +72,19 @@ function list(parts: LogPart[], text: string) {
 // Restrict links to known card slots. E.g. "End the run." is an instruction,
 // and a capitalized verb like "Shred" may also be a card name.
 const object =
-  /^((?:Corp|Runner) (?:plays|uses|scores|steals|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
+  /^((?:Corp|Runner) (?:plays|uses|scores|steals|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|saved|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Bypassed |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from |\d+ from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
 const subject =
-  /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
+  /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| ends the run|’s subroutines can’t end the run this encounter| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
 const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])
 
 function segment(parts: LogPart[], text: string) {
+  const prevented = /^Prevented (.+) from ending the run$/.exec(text)
+  if (prevented) {
+    prose(parts, 'Prevented ')
+    nameOrText(parts, prevented[1])
+    prose(parts, ' from ending the run')
+    return
+  }
   const action = object.exec(text)
   if (action) {
     prose(parts, action[1])
@@ -105,9 +113,9 @@ function classify(line: string, parts: LogPart[]): LogEvent['kind'] {
   if (/^(Corp|Runner) (scores |steals |forfeits |adds .+ to the score area\b)/.test(line)) return 'score'
   if (/^Runner suffers /.test(line)) return 'damage'
   if (/^(Access |Successful run |Run |Runner (runs |jacks out|redirects the run))/.test(line)) return 'run'
-  if (/^Encounter | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'
+  if (/^(?:Encounter|Bypassed) | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'
   if (parts.some((p) => p.id && cards[p.id].type === 'ice')) return 'ice'
-  if (/^Spent |\b(?:gains?|loses) \d+ credits?\b/.test(line)) return 'economy'
+  if (/^Spent |\b(?:gains?|loses|spends|pays) \d+ (?:clicks?|(?:stealth )?credits?)\b/.test(line)) return 'economy'
   return 'other'
 }
 
@@ -131,7 +139,7 @@ export function parseLog(raw: string): LogEvent {
   const kind = tagChange ? 'tags' : classify(line, parts)
   const side = /^Corp\b/.test(line)
     ? 'corp'
-    : /^Runner\b|^Encounter /.test(line) || kind === 'run'
+    : /^Runner\b|^Encounter |^Bypassed /.test(line) || kind === 'run'
     ? 'runner'
     : parts[0]?.id
     ? cards[parts[0].id].side

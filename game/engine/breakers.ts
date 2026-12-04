@@ -2,7 +2,7 @@ import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
 import { canBreak as canUseTool, choiceValue } from './api.ts'
-import { action, def, priced, title } from './pieces.ts'
+import { action, clickText, def, priced, title } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -52,7 +52,7 @@ export function outsidePumps(g: Game, all: boolean) {
         dynamic: 'pump',
         creditCost: fee,
         ...action('ability', '+' + pump + ' strength · ' + fee + '₡' + suffix, p, function* () {
-          yield* g.fund('runner', fee, 'ability', p)
+          yield* g.fund('runner', fee, { purpose: 'ability', target: p, reason: 'for +' + pump + ' strength' })
           g.boost(p, pump)
         }),
       })
@@ -119,9 +119,9 @@ export function singleBreak(
   const r = g.run!, ice = r.ice!
   const use = function* (subs?: number[]) {
     const batch = subs?.map((i) => r.subs[i])
-    if (perSub) yield* g.fund('runner', per, 'ability', p)
+    if (perSub) yield* g.fund('runner', per, { purpose: 'ability', target: p, receipt: 'included' })
     yield* pay(g, p)
-    if (!batch || available(g, p, ice, batch)) yield* g.breakSubs(p, per, batch)
+    if (!batch || available(g, p, ice, batch)) yield* g.breakSubs(p, per, batch, perSub ? per : 0)
   }
   if (r.subs.length < 2) return { exec: use, breakCount: per }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
@@ -161,11 +161,11 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     g.breakLimit(ice, ice) > 0
   ) {
     const per = self === -2 ? 2 : 1
-    const price = self >= 0 ? self + '₡' : -self + (self === -1 ? ' click' : ' clicks')
+    const price = self >= 0 ? self + '₡' : clickText(-self)
     const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
     const use = function* (batch?: Run['subs']) {
       if (self < 0) {
-        g.changeClicks('runner', self, ice)
+        g.changeClicks('runner', self, ice, 'included')
         yield* g.emit('iceBreakClick', ice)
       } else yield* payIceCost(self)
       if (!batch || available(g, ice, ice, batch)) yield* g.breakSubs(ice, per, batch)
@@ -210,7 +210,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       !g.run?.flags['noBreak' + p.uid] &&
       (b.type === 'all' || g.subtype(ice, b.type))
     const boost = function* () {
-      yield* g.fund('runner', pumpCost, 'ability', p)
+      yield* g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: 'for +' + pump + ' strength' })
       g.boost(p, pump)
     }
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
@@ -246,9 +246,9 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
             g.money('runner', 'ability', p) < breakCost
           )
             return
-          yield* g.fund('runner', breakCost, 'ability', p)
+          yield* g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
           if (!available(g, p, ice, pending)) return
-          yield* g.breakSubs(p, breaks, pending.splice(0, breaks))
+          yield* g.breakSubs(p, breaks, pending.splice(0, breaks), breakCost)
         }
       }
       const spend = times * pumpCost
@@ -268,8 +268,8 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
             'Break ' + (breaks === 1 ? '1' : breaks >= 999 ? 'any number' : 'up to ' + breaks),
             p,
             function* () {
-              yield* g.fund('runner', breakCost, 'ability', p)
-              yield* g.breakSubs(p, breaks)
+              yield* g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
+              yield* g.breakSubs(p, breaks, undefined, breakCost)
             },
           ), breakCost),
           ...selective,

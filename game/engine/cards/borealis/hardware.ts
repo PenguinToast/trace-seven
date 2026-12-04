@@ -97,7 +97,7 @@ export const hardwareCards: Record<string, Definition> = {
     install: place(3),
     abilities: toolBreak(
       'Break up to 2 subroutines · 1 power counter', 2, '1 power',
-      expend,
+      (g, p) => expend(g, p),
       (g, p) => p.counters.power > 0 && g.run!.subs.some((q) => q.broken),
     ),
   },

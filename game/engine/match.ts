@@ -18,6 +18,7 @@ import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
+  FundingOptions,
   ModifierObserver,
   Piece,
   PickDetails,
@@ -43,7 +44,7 @@ import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
 import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
-import { accessAbility, breachCards, accessDecision, payGrip, type BreachStep } from './access.ts'
+import { accessAbility, breachCards, accessDecision, payTrashGrip, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
 import { observes, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
@@ -55,7 +56,7 @@ import {
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
-import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
+import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources, clickText } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -130,6 +131,7 @@ export class Match implements Game {
   private reissued?: string
   private accessing?: { piece: Piece; access: CardAccess; audience?: 'runner' }
   private get reveal() { return this.accessing?.piece }
+  get privateAccess() { return this.accessing?.audience === 'runner' }
   private mission?: Mission
   private heist?: HeistRules
   get heistEffects() { return this.heist?.effects }
@@ -302,16 +304,25 @@ export class Match implements Game {
   gain(side: Side, n: number, source?: Piece | string) {
     gain(this, side, n, this.effectSide, source)
   }
-  changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null) {
+  changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null, receipt?: 'included') {
     if (!amount) return
     this.resources.click(side, this[side].clicks, amount, source)
     this[side].clicks += amount
+    if (!receipt)
+      this.log(side + (amount > 0 ? ' gains ' : ' loses ') + clickText(Math.abs(amount)) + this.resources.attribution(source ?? undefined))
+  }
+  spendClicks(side: Side, amount: number, source: Piece | Piece[]) {
+    if (!amount) return
+    const card = Array.isArray(source) ? (source.length === 1 ? source[0] : null) : source
+    this.changeClicks(side, -amount, card, 'included')
+    this.log(side + ' spends ' + clickText(amount) + this.resources.attribution(source))
   }
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
   }
-  fund(side: Side, amount: number, purpose = '', target?: Piece, extraPlayCost = false): Flow {
-    return this.payments.fund(this, { side, amount, purpose, target, extraPlayCost, causedBy: this.effectSide })
+  fund(side: Side, amount: number, options: FundingOptions & { extraPlayCost?: boolean } = {}): Flow {
+    if (options.clicks) this.changeClicks(side, -options.clicks, undefined, 'included')
+    return this.payments.fund(this, { side, amount, ...options, purpose: options.purpose ?? '', causedBy: this.effectSide })
   }
   payFee(amount: number, fees: Piece[], kind: 'steal' | 'run'): Flow {
     return this.payments.fund(this, { side: 'runner', amount, purpose: '', fees, stealFee: kind === 'steal', causedBy: this.effectSide })
@@ -690,8 +701,7 @@ export class Match implements Game {
   }
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner, context?: MoveContext) {
     if (p.counters.hostedBadPub && this.activeCards('corp').includes(p)) {
-      this.corp.badPub += p.counters.hostedBadPub
-      this.resources.record('corp', 'badPub', p.counters.hostedBadPub, this.resources.card(p))
+      this.changeBadPublicity(p.counters.hostedBadPub, p)
       this.payments.note('badPub')
     }
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
@@ -785,9 +795,7 @@ export class Match implements Game {
         continue
       }
       if (this.reveal === p) continue
-      const fee = this.mod('trashGrip', p)
-      if (fee > this.runner.hand.length) direct.delete(p)
-      else if (fee) payGrip(this, fee)
+      if (!payTrashGrip(this, p)) direct.delete(p)
     }
     if (!direct.size) return
     const affected = new Set(direct.keys())
@@ -844,7 +852,11 @@ export class Match implements Game {
       // hardware trash still gets its own line and flight to the Heap.
       if (sabotaged && p.owner === 'corp' && direct.has(p)) sabotaged.push(p)
       else if (!before.marks.resolving) {
-        const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card')
+        // Keep one receipt per card, including its normal trash animation.
+        // The log groups identical HQ lines without disclosing those cards.
+        const hand = m.fromHand && !m.damage && who === p.owner
+        const context = hand ? (who === 'corp' ? ' · From HQ' : ' · From grip') + this.resources.attribution() : ''
+        const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card') + context
         if (m.damage) this.log(line) // Already part of the damage receipt.
         else this.transcript.trash(line, before, p)
       }
@@ -1009,7 +1021,7 @@ export class Match implements Game {
     return lost
   }
   *tag(n: number, asCost = false, source?: Piece): Flow {
-    const attribution = source && !this.sourceAudience(source) ? ' · ' + title(source) : ''
+    const attribution = this.resources.attribution(source)
     this.flags.incomingTags = n
     if (!asCost) yield* this.emit('beforeTag')
     n = this.flags.incomingTags
@@ -1039,10 +1051,15 @@ export class Match implements Game {
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     yield* this.emit('removeTag')
   }
-  *badPublicity(n: number): Flow {
+  private changeBadPublicity(n: number, source?: Piece) {
     n = Math.max(-this.corp.badPub, n)
+    if (!n) return
     this.corp.badPub += n
-    this.resources.record('corp', 'badPub', n)
+    this.resources.record('corp', 'badPub', n, source && this.resources.card(source))
+    this.log('Corp ' + (n > 0 ? 'takes ' : 'removes ') + Math.abs(n) + ' bad publicity' + this.resources.attribution(source))
+  }
+  *badPublicity(n: number): Flow {
+    this.changeBadPublicity(n)
     if (n > 0) yield* this.emit('badPub')
   }
   destinations(p: Piece) {
@@ -1153,7 +1170,7 @@ export class Match implements Game {
   }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    this.changeClicks(p.owner, -this.extraClicks(p), p)
+    this.changeClicks(p.owner, -this.extraClicks(p), p, 'included')
     yield* this.operation(p, this.playCost(p), removeAfter)
   }
   *operation(p: Piece, cost: number, removeAfter = false): Flow {
@@ -1169,7 +1186,7 @@ export class Match implements Game {
     // inactive when resolving reactions to the entire play cost.
     this.move(p, 'other')
     p.marks.playing = 1
-    yield* this.fund(p.owner, cost, 'play', p, !!d.payExtra)
+    yield* this.fund(p.owner, cost, { purpose: 'play', target: p, extraPlayCost: !!d.payExtra })
     if (d.variableCost) p.marks.x = x
     if (d.payExtra) yield* this.resources.from(p, () => d.payExtra!(this, p))
     yield* this.payments.finishPlayCost(this)
@@ -1682,8 +1699,8 @@ export class Match implements Game {
   breakLimit(ice: Piece, source: Piece): number {
     return breakLimit(this, ice, source)
   }
-  breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow {
-    return breakSubs(this, p, n, auto)
+  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number): Flow {
+    return breakSubs(this, p, n, auto, creditsPaid)
   }
   private stopRun(r: Run, cause?: Piece | 'jack', row?: CascadeRow) {
     if (r.ended) return

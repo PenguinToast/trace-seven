@@ -92,7 +92,10 @@ export const iceCards: Record<string, Definition> = {
 
     on: {
       passIce: oncePass(function* (g, p) {
-        if (g.runner.clicks === 0) yield* lockAccess(g, p)
+        if (g.runner.clicks === 0 && g.run) {
+          if (!g.run.accessLock) g.log(p.card.title + ' · No clicks left. Runner can’t steal or trash Corp cards this run.')
+          yield* lockAccess(g, p)
+        }
       }),
     },
     subs: [click],
@@ -115,7 +118,7 @@ export const iceCards: Record<string, Definition> = {
                   p,
                 )
                 if (q) {
-                  g.corp.clicks--
+                  g.spendClicks('corp', 1, p)
                   swapIce(g, p, q, 'corp')
                 }
               },

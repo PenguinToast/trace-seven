@@ -92,8 +92,7 @@ export const identityCards: Record<string, Definition> = {
           g.money(R) >= 2 &&
           (yield* g.yes(R, 'Spend 1 click and 2 credits to avoid 1 core damage?', p))
         ) {
-          g.runner.clicks--
-          yield* g.fund(R, 2)
+          yield* g.fund(R, 2, { clicks: 1, reason: 'to avoid 1 core damage' })
         } else yield* g.damage(1, 'core', p)
       },
     },

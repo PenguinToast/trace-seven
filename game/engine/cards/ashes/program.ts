@@ -1,5 +1,5 @@
 import { runAt, searchAndInstall } from '../shared/events.ts'
-import { replaceBreach } from '../shared/runs.ts'
+import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
@@ -55,7 +55,7 @@ const virtualBreak = (type: string, cost: number) =>
     (g, p) => virtual(g) >= 3 && g.money('runner', 'ability', p) >= cost,
     cost,
     function* (g, p) {
-      yield* g.fund('runner', cost, 'ability', p)
+      yield* g.fund('runner', cost, { purpose: 'ability', target: p })
     },
   )
 
@@ -161,7 +161,7 @@ export const programCards: Record<string, Definition> = {
         const encounter = r.boosts
         runChoice(g, p, { card: target, value: iceKinds[i], effect: 'This ice gains ' + iceKinds[i] + ' for this encounter.' },
           r => r.boosts === encounter)
-        g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter')
+        g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter · ' + p.card.title + ' · 1 virus counter')
       },
       (g, p) => g.run?.phase === 'encounter-ice' && alone(g, p) && p.counters.virus > 0,
       'Add type',
@@ -179,8 +179,8 @@ export const programCards: Record<string, Definition> = {
       encounter: optionalWhen((g, p) => extraBreak(g, p, 2, 'stealth'), function* (g, p) {
         if (yield* g.yes('runner', 'Pay 2 stealth credits to bypass ' + g.run!.ice!.card.title + '?', p)) {
           p.marks.used = g.serial
-          yield* g.fund('runner', 2, 'stealth', p)
-          g.run!.flags.bypass = 1
+          yield* g.fund('runner', 2, { purpose: 'stealth', target: p, receipt: 'included' })
+          bypass(g, p, '2 stealth credits')
         }
       }),
     },
@@ -213,6 +213,7 @@ export const programCards: Record<string, Definition> = {
         if (b) {
           p.marks.used = g.serial
           p.counters.virus--
+          g.log('Runner spends 1 virus counter to swap ice · ' + p.card.title)
           swapIce(g, a, b, 'runner')
         }
       },
@@ -240,7 +241,7 @@ export const programCards: Record<string, Definition> = {
         (g, p) => currentTurn(g, p) && extraBreak(g, p, 1, 'ability'),
         1,
         function* (g, p) {
-          yield* g.fund('runner', 1, 'ability', p)
+          yield* g.fund('runner', 1, { purpose: 'ability', target: p })
         },
       ),
     ),

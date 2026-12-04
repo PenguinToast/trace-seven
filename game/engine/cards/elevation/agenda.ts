@@ -1,6 +1,7 @@
 import { optionalWhen, orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { redirectRun } from '../../run.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
+import { actionChange } from '../shared/events.ts'
 import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 
@@ -15,6 +16,7 @@ const dividends = (n: number, benefit: string, fn: Effect, hasTarget?: (g: Game)
     turnEnd: optionalWhen(g => !hasTarget || g.manualTiming('corp') || hasTarget(g), function* (g, p) {
       if (yield* g.yes('corp', 'Spend 1 agenda counter to ' + benefit + '?', p)) {
         p.counters.agenda--
+        g.log('Corp spends 1 agenda counter · ' + p.card.title)
         yield* fn(g, p)
       }
     }),
@@ -31,8 +33,8 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       trash: function* (g, p) {
         if (g.runner.clicks && (yield* g.yes('runner', 'Spend a click to deny the Corp an extra click?', p)))
-          g.runner.clicks--
-        else g.flags.nextClicks = (g.flags.nextClicks || 0) + 1
+          g.spendClicks('runner', 1, p)
+        else actionChange(g, p, 1)
       },
     },
   },

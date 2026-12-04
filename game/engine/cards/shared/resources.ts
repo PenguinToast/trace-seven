@@ -65,7 +65,7 @@ const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Optio
     ...(fx.runTargets && { runTargets: fx.runTargets(g, clicks) }),
     ...(fx.runTargets && clicks > 1 ? { clickCost: clicks } : {}),
     exec: function* () {
-      g.changeClicks(p.owner, -clicks, p)
+      g.spendClicks(p.owner, clicks, p)
       yield* fx(g, p)
     },
   },

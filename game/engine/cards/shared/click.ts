@@ -21,7 +21,7 @@ export function click(
       ...(dynamic && { dynamic }),
       ...(effect.runTargets && { runTargets: effect.runTargets(g, 1) }),
       exec: function* () {
-        g[side].clicks--
+        g.spendClicks(side, 1, p)
         if (markUsed) p.marks.used = g.serial
         yield* effect(g, p)
       },

@@ -25,8 +25,8 @@ export const assetCards: Record<string, Definition> = {
   wage_workers: {
     when: { action: (g) => own(g) && g.flags.actionRepeat === 3 },
     on: {
-      action: orderAs('fixed', function* (g) {
-        g.corp.clicks++
+      action: orderAs('fixed', function* (g, p) {
+        g.changeClicks('corp', 1, p)
       }),
     },
   },

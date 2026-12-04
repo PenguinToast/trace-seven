@@ -53,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
         )
       ) {
         g.distinctAction = { fallbackCredits: 1, source: p }
-        g.corp.clicks++
+        g.changeClicks('corp', 1, p)
       } else g.gain(C, 1)
     },
     (g) => g.active === C && g.flags.actions === 3 && g.flags.distinct === 3,

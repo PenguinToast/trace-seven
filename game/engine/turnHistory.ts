@@ -56,6 +56,6 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
 }
 
 export function gainRunClick(g: Game) {
-  g.runner.clicks++
+  g.changeClicks('runner', 1)
   return (g.flags.gainedRunClick = (g.flags.gainedRunClick || 0) + 1)
 }
