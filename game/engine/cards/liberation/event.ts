@@ -95,12 +95,14 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   joy_ride: {
+    readsStackOnSuccess: g => g.run?.server === 'rd',
     orderText: { success: 'Draw 5 cards.' },
     when: { success: (g) => g.run?.server === 'rd' },
     play: runAt('rd'),
     on: { success: orderAs('runnerDraw', draw(R, 5)) },
   },
   bahia_bands: {
+    readsStackOnSuccess: () => true,
     creditFor: (_g, _p, k) => k === 'trash',
     play: freeRun,
     on: {
@@ -132,6 +134,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   eye_for_an_eye: {
+    accessBonus: (_g, _p, { success }) => success === 'hq' ? 1 : 0,
     when: { success: (g) => g.run?.server === 'hq' },
     canPlay: (g) => !hasTag(g),
     play: runAt('hq'),
@@ -323,6 +326,7 @@ export const eventCards: Record<string, Definition> = {
         : [],
   },
   trick_shot: {
+    accessBonus: (_g, p, { success }) => success === 'rd' && !p.marks.again ? 1 : 0,
     creditFor: duringRun,
     play: runAt('rd', function* (g, p) { g.store(p, 4) }),
     when: {

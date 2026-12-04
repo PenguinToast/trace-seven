@@ -19,6 +19,8 @@ import {
 } from '../shared/resources.ts'
 
 const runTax = (_g: Game, p: Piece, id: string) => (p.server === id ? power(p) : 0)
+const cayambeToll = (g: Game, p: Piece) =>
+  2 * (server(g, p)?.ice.filter(q => q.counters.advancement > 0).length || 0)
 
 export const upgradeCards: Record<string, Definition> = {
   cold_site_server: {
@@ -117,6 +119,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   la_costa_grid: {
     location: remote,
+    changesTurnStartAdvancements: (_g, p, target) => p.server === target.server,
     ...onStart(orderAs('soloChoice', function* (g, p) {
       const q = yield* g.pick(
         C,
@@ -130,6 +133,7 @@ export const upgradeCards: Record<string, Definition> = {
     })),
   },
   cayambe_grid: {
+    approachToll: cayambeToll,
     when: { turnStart: own, approachServer: attacks },
     on: {
       turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
@@ -144,7 +148,7 @@ export const upgradeCards: Record<string, Definition> = {
         if (q) g.placeAdvancement(q, 1, p)
       }),
       approachServer: function* (g, p) {
-        const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)
+        const n = cayambeToll(g, p)
         if (g.money(R) >= n && (yield* g.yes(R, {
           prompt: n ? 'Pay 2₡ per advanced ice to continue?' : 'No ice is advanced. Continue for free?',
           yes: n ? 'Pay ' + n + '₡' : 'Continue run', no: 'End the run',

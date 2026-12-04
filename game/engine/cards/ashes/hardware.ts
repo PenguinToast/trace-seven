@@ -39,7 +39,7 @@ export const hardwareCards: Record<string, Definition> = {
   flip_switch: {
     smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
       ? runnerTiming.tagRemoval(ctx)
-      : ctx.window === 'approach-ice' && runnerTiming.encounterEffect(ctx.game, ctx.game.run?.ice),
+      : runnerTiming.jackOut(ctx),
     onSmartPass: runnerTiming.passTagRemoval,
 
     abilities: both(
@@ -237,6 +237,10 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   mu_safecracker: {
+    accessBonus: (g, p, { success, server }) => {
+      const cost = server === 'hq' ? 1 : 2
+      return server === success && money(g, p, true) >= cost ? { cards: 1, cost } : 0
+    },
     when: { success: g => at('hq')(g) || at('rd')(g) },
     on: {
       success: optionalWhen((g, p) => money(g, p, true) >= (at('rd')(g) ? 2 : 1), function* (g, p) {

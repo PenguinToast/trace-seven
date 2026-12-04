@@ -79,6 +79,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
   the_nihilist: {
+    readsStackAtTurnStart: canSpendViruses,
     orderText: { turnStart: g => canSpendViruses(g)
       ? 'May spend 2 virus counters to draw 2 unless the Corp trashes the top card of R&D.'
       : 'Needs 2 virus counters. Resolving now has no effect.' },
@@ -271,7 +272,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
-    smartStop: runnerTiming.hostedInstall,
+    smartStop: ctx => runnerTiming.hostedInstall(ctx, cafeDiscount(ctx.game, ctx.source), 1),
 
     abilities: both(
       abilityMode(
@@ -324,6 +325,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   dreamnet: {
+    readsStackOnSuccess: g => !g.flags.success,
     when: { success: (g) => g.flags.success === 1 },
     on: {
       success: orderAs('runnerDraw', function* (g) {

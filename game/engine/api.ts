@@ -125,6 +125,9 @@ export type RuleChoice = string | ({
 export type Option = Omit<Action, 'key'> & {
   exec?: () => Flow
   breakSelected?: (subs: number[]) => Flow
+  // A prior recording may have collected this at its current amount.
+  // Keep the quote for replay, but offer it individually on the board.
+  variableIncome?: boolean
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
 }
@@ -144,6 +147,8 @@ export type SmartContext = {
   source: Piece
   option: Option
   window: Stop
+  /** Priority returned after the opponent acted in this window. */
+  afterOpponent?: boolean
 }
 export type Question = string | {
   prompt: string
@@ -200,6 +205,7 @@ export type OrderClass =
   | { income: number }
   | 'inert' | 'unavailable' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice'
   | 'mark' | 'runnerDraw' | 'optionalCorpDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
+  | 'revealRD' | 'corpDraw'
 export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
@@ -235,12 +241,25 @@ export type Definition = {
   orderText?: Record<string, string | ((g: Game, p: Piece) => string)>
   // Only consulted for legal plays. A false result never removes the play.
   smartStop?: (ctx: SmartContext) => boolean
+  // A public source with a private target needs the same window even if
+  // no legal activation can be generated. Inspect public facts only.
+  smartBluff?: (g: Game, source: Piece, window: Stop) => boolean
   // A facedown card can matter outside the ordinary public rez stops.
   // Its active paid abilities may have quite different timing.
   smartRez?: (ctx: SmartContext) => boolean
   onSmartPass?: (ctx: SmartContext) => void
+  // A public click demand can make this the last chance to use False Lead.
+  demandsRunnerClicks?: (g: Game, source: Piece) => boolean
+  approachToll?: (g: Game, source: Piece) => number
+  // Preview delayed HQ and R&D bonuses without consuming triggers or counters.
+  accessBonus?: (g: Game, source: Piece, path: {
+    server: string; success?: string; followUp: boolean; tagged: boolean
+  }) => number | { cards: number; cost: number }
+  extraOnMultiAccess?: boolean
   usesAdvancementsAtTurnStart?: boolean
+  changesTurnStartAdvancements?: (g: Game, source: Piece, target: Piece) => boolean
   readsStackAtTurnStart?: (g: Game, source: Piece) => boolean
+  readsStackOnSuccess?: (g: Game, source: Piece) => boolean
   // Smart can combine independent reductions to reach a trash or derez
   // threshold. Stealth credits can only be spent once across all copies.
   iceRemoval?: (g: Game, source: Piece, ice: Piece) => {
@@ -343,6 +362,8 @@ export type Definition = {
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
 }
 export interface Game {
+  readonly goal: number
+  readonly heistEffects?: { extraAccess(g: Game, server: string): number }
   readonly replayRule?: import('./replay.ts').HistoricalRule
   corp: PlayerState
   runner: PlayerState

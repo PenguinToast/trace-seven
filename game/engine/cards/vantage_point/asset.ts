@@ -1,6 +1,6 @@
 import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
-import { approachingCentral } from '../shared/corpTiming.ts'
+import { beforeSteal } from '../shared/corpTiming.ts'
 
 export const assetCards: Record<string, Definition> = {
   synchrocyclotron: {
@@ -11,13 +11,13 @@ export const assetCards: Record<string, Definition> = {
   },
   esca: {
     revealFromRD: true,
-    access: function* (g, p) {
+    access: orderAs(g => !g.runner.credits && !g.runner.tags ? 'dormant' : undefined, function* (g, p) {
       g.gain(R, -1)
       if (g.runner.tags) yield* g.damage(1, 'net', p)
-    },
+    }),
   },
   magistrate_revontulet: {
-    smartRez: approachingCentral,
+    smartRez: beforeSteal,
     mod: { stealCost: () => 3 },
     on: {
       score: function* (g) {

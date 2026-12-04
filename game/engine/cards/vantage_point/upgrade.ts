@@ -1,4 +1,6 @@
-import type { Definition } from '../../api.ts'
+import { duringRun, type Definition } from '../../api.ts'
+import { mayAccessDuringRun } from '../../approach.ts'
+import { canSpendOutsidePool } from '../../payments.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { firstAgenda } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -20,8 +22,8 @@ import {
 
 export const upgradeCards: Record<string, Definition> = {
   perfect_recall: {
-    smartRez: ({ game, window }) => window === 'approach-server' && !!game.corp.hand.length,
-    smartStop: ({ window }) => window === 'approach-server',
+    smartRez: ({ game, window }) => window === 'approach-server' && !!game.corp.hand.length && mayAccessDuringRun(game),
+    smartStop: ({ game, window }) => window === 'approach-server' && mayAccessDuringRun(game),
 
     rez: earned,
     when: { score: fromHere, steal: fromHere },
@@ -41,11 +43,11 @@ export const upgradeCards: Record<string, Definition> = {
         }
       },
       0,
-      (g, p) => !!g.run && power(p) > 0 && g.corp.hand.length > 0,
+      (g, p) => duringRun(g) && power(p) > 0 && g.corp.hand.length > 0,
     ),
   },
   the_red_room: {
-    smartRez: ({ game, window }) => window === 'approach-server' && !game.flags.steal,
+    smartRez: corpTiming.firstSteal,
     smartStop: corpTiming.endRunWindow,
 
     location: central,
@@ -58,7 +60,7 @@ export const upgradeCards: Record<string, Definition> = {
         g.endRun()
       },
       0,
-      (g, p) => !!g.run && !attacks(g, p) && power(p) > 0,
+      (g, p) => duringRun(g) && !attacks(g, p) && power(p) > 0,
     ),
   },
   hype_machine: {
@@ -96,8 +98,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   shackleton_grid: {
     smartRez: ({ game, source, window }) =>
-      window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed &&
-      (!!game.run!.credits || game.activeCards('runner').some(t => !!t.counters.credit)),
+      window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed && canSpendOutsidePool(game),
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
       spendOutside: function* (g, p) {

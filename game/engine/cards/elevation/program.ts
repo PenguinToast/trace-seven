@@ -40,6 +40,7 @@ export const programCards: Record<string, Definition> = {
     mod: { 'subtype:barrier': opposite, 'subtype:code gate': opposite, 'subtype:sentry': opposite },
   },
   devadatta_drone: {
+    accessBonus: (_g, p, { server }) => server === 'rd' && p.counters.power > 0 ? 1 : 0,
     install: place(2),
     when: { breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
     on: { breach: extra(1) },

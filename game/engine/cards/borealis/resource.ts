@@ -60,6 +60,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_twinning: {
+    accessBonus: (_g, p) => Math.min(2, power(p)),
     when: {
       spendInstalled: (g) => g.flags.spendInstalled === 1,
       breach: breachMain,
@@ -132,6 +133,14 @@ export const resourceCards: Record<string, Definition> = {
   stoneship_chart_room: {
     smartStop: ({ game: g, window, option }) => {
       const ice = g.run?.ice
+      if (window === 'start-window') {
+        if (g.active === 'runner')
+          return option.abilityMode === 'charge' && g.rig.some(p => p.faceup && !p.marks.muted &&
+            (p.id === 'time_bomb' || p.id === 'amelia_earhart') && power(p) === 2)
+        return option.abilityMode === 'draw' && !!g.runner.deck.length && g.activeCards('corp').some(p =>
+          p.id === 'reaper_function' || (p.id === 'clearinghouse' && p.counters.advancement > 0) ||
+          (p.id === 'bladderwort' && g.corp.credits < 4))
+      }
       // Waiting until after discard lets the Runner keep the extra cards.
       if (window === 'end-window') return g.active === 'runner' && g.runner.deck.length > 0
       if (window === 'response') return g.runner.deck.length > 0

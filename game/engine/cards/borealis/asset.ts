@@ -44,8 +44,13 @@ export const assetCards: Record<string, Definition> = {
     })),
   },
   moon_pool: {
-    smartRez: ({ game, window }) => window === 'approach-server' && game.run?.server === 'archives' &&
-      game.corp.discard.some(t => !t.faceup),
+    smartRez: ({ game: g, window }) => {
+      if (window !== 'approach-server') return false
+      const targets = corpTiming.threatenedPiles(g)
+      const facedown = g.corp.discard.some(t => !t.faceup)
+      return (targets.includes('archives') && facedown) || targets.includes('hq') ||
+        (targets.includes('rd') && (facedown || !!g.corp.hand.length))
+    },
     smartStop: (ctx) => {
       if (corpTiming.beforeDraw(ctx)) return !ctx.game.corp.deck.length || corpTiming.earlyAdvance(ctx.game)
       return corpTiming.approachingCentral(ctx) || corpTiming.threatened(ctx)
@@ -176,7 +181,10 @@ export const assetCards: Record<string, Definition> = {
     }
     g.shuffle(C)
   }),
-  vera_ivanovna_shuyskaya: { smartRez: corpTiming.approachingCentral, on: { score: vera, steal: vera } },
+  vera_ivanovna_shuyskaya: {
+    smartRez: ctx => !!ctx.game.runner.hand.length && corpTiming.beforeSteal(ctx),
+    on: { score: vera, steal: vera },
+  },
   hostile_architecture: {
     smartRez: ({ game, window }) => window === 'approach-server' && !game.flags.firstInstalledCorpTrash &&
       game.servers.some(s => s.id === game.run?.server && s.root.some(t => t.card.trash != null)),

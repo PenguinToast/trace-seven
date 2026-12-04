@@ -201,7 +201,11 @@ export function rezUpgrade(x: Context, position: ScoringPosition, f: Face): Plan
   if (target === s) {
     if (f.id === 'mitra_aman' && (v.window === 'initiation' || v.window === 'inward') && v.run!.position)
       return plan(18, 'Gain three credits when the Runner approaches the next ice.')
-    const layer = v.window === 'approach-ice' && x.face(v.run?.ice)
+    // Smart can group the remote's encounter defenses with the last
+    // chance to rez Mitra, immediately before an already rezzed layer.
+    const upcoming = v.window === 'initiation' || v.window === 'inward'
+      ? s.ice[v.run!.position - 1] : undefined
+    const layer = v.window === 'approach-ice' ? x.face(v.run?.ice) : upcoming?.rezzed ? upcoming : undefined
     if (layer && layer.rezzed) {
       if (f.id === 'isaac_liberdade' && advanced(layer) && Number.isFinite(price(x, layer, s)))
         return plan(12, 'Raise the strength of this advanced ice before the encounter.')

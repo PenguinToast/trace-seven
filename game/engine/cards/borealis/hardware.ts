@@ -45,6 +45,8 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   virtuoso: {
+    accessBonus: (g, _p, { success, server }) =>
+      success === 'hq' && server === 'hq' && !g.flags.markSuccess && g.flags['mark:hq'] ? 1 : 0,
     mod: { mu },
     when: {
       turnStart: own,
@@ -97,11 +99,14 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   wake_implant_v2a_jrj: {
+    accessBonus: (_g, p, { server, success }) =>
+      server === 'rd' ? Math.min(3, (p.counters.power || 0) + Number(success === 'hq')) : 0,
     install: hurt('meat'),
     when: { success: at('hq'), breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
     on: { success: increment, breach: extra(3) },
   },
   zenit_chip_jz_2mj: {
+    readsStackOnSuccess: g => central(g) && !successes(g),
     orderText: { success: 'Draw 1 card.' },
     install: hurt('core'),
     when: { success: (g) => central(g) && successes(g) === 1 },

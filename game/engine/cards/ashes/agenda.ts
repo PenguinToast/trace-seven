@@ -1,7 +1,8 @@
-import { printed } from '../../pieces.ts'
+import { def, printed } from '../../pieces.ts'
+import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
-import { orderAs, registry } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaGainOrder, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -33,6 +34,10 @@ export const agendaCards: Record<string, Definition> = {
   },
   project_yagi_uda: {
     smartStop: ({ window }) => window === 'approach-ice' || window === 'approach-server',
+    smartBluff: (g, p, window) =>
+      (window === 'approach-ice' || window === 'approach-server') && duringRun(g) &&
+      p.counters.agenda > 0 && !!g.corp.hand.length &&
+      g.servers.some(s => s.id === g.run!.server && (s.root.length || s.ice.length)),
 
     score: orderAs((_g, p) => p.marks.advanced > 3 ? 'fixed' : 'inert', function* (g, p) {
       p.counters.agenda = Math.max(0, p.marks.advanced - 3)
@@ -53,7 +58,7 @@ export const agendaCards: Record<string, Definition> = {
         yield* g.swapCorpCard(a, b, 'hq')
         if (yield* g.yes('runner', 'Corp replaced ' + slot + ' in ' + site.label + '. Jack out?', p, 'jackOut')) yield* g.jackOut()
       },
-      (g) => !!g.run && swappable(g).length > 0,
+      (g) => duringRun(g) && swappable(g).length > 0,
     ),
   },
   sting: both(function* (g, p) {
@@ -67,7 +72,11 @@ export const agendaCards: Record<string, Definition> = {
     smartStop: (ctx) => {
       const { game: g, window } = ctx
       if (corpTiming.beforeDraw(ctx)) return corpTiming.earlyAdvance(g)
-      if (window === 'approach-ice' && g.run?.ice?.rezzed) return !!registry[g.run.ice.id].advanceable
+      if (window === 'approach-ice' && g.run?.ice?.rezzed) {
+        const ice = g.run.ice
+        return !!def(ice).advanceable || (!ice.counters.advancement &&
+          g.activeCards('corp').some(t => t.id === 'isaac_liberdade' && t.server === ice.server))
+      }
       return (
         window === 'approach-server' && g.servers.some((s) => s.id === g.run?.server && s.root.length > 0)
       )
@@ -123,10 +132,9 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   flower_sermon: {
-    smartStop: ({ game: g, window }) =>
-      g.corp.deck.length >= 2 &&
-      (window === 'end-window' ||
-        (window === 'approach-server' && (g.run?.server === 'rd' || g.run?.server === 'hq'))),
+    smartStop: ctx => ctx.game.corp.deck.length >= 2 &&
+      (ctx.window === 'end-window' || corpTiming.supplyVoid(ctx, 'cards') ||
+        (ctx.window === 'approach-server' && corpTiming.threatenedPiles(ctx.game).some(s => s === 'rd' || s === 'hq'))),
 
     score: count(5),
     abilities: paid(
@@ -151,7 +159,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g) {
         g.run!.flags.noSuccess = 1
       },
-      (g, p) => !!g.run && once(g, p),
+      (g, p) => duringRun(g) && once(g, p),
     ),
   },
   cyberdex_sandbox: {
@@ -172,8 +180,16 @@ export const agendaCards: Record<string, Definition> = {
     smartStop: ({ game: g, window }) => {
       if (g.active !== 'runner' || g.runner.clicks < 2) return false
       if (window === 'start-window' || (window === 'response' && g.runner.clicks === 2)) return true
-      // Act before the Runner can spend clicks to break a bioroid.
-      return window === 'approach-ice' && !!g.run?.ice?.rezzed && g.subtype(g.run.ice, 'bioroid')
+      if (window === 'approach-server' && g.runner.clicks < 4) {
+        const servers = approachServers(g)
+        return g.activeCards('corp').some(t => t.card.type === 'upgrade' && !!t.server &&
+          servers.includes(t.server) && def(t).demandsRunnerClicks?.(g, t))
+      }
+      const ice = g.run?.ice
+      if (window !== 'approach-ice' || !ice?.rezzed) return false
+      const d = def(ice)
+      return ((d.iceBreakCost ?? 0) < 0 && !g.blockedIceSubtypes?.has('bioroid')) ||
+        !!d.demandsRunnerClicks?.(g, ice)
     },
 
     abilities: (g, p, s) =>

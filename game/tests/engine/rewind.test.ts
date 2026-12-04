@@ -3,7 +3,7 @@ import test from 'node:test'
 import { Match } from '../../engine.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { atRaid } from '../heist/finish.ts'
-import { add, fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function runnerTurn() {
   const g = fixture()
@@ -71,6 +71,34 @@ test('Approaching any facedown ice is safe. Its rez or a pause that depends on a
   step(other, 'continue')
   assert.equal(other.project('corp').pause?.reason, 'ability')
   assert.equal(other.frame().reversible, false)
+})
+
+test('Yagi’s public bluff is reversible. If able protects both a pause and a skip from probing HQ', () => {
+  for (const mode of ['smart', 'able']) for (const target of ['palisade', 'hedge_fund']) {
+    const g = runnerTurn()
+    live(g, 'tithe', 'hq')
+    scored(g, 'project_yagi_uda', 1)
+    g.corp.hand.length = 0
+    add(g, target)
+    if (mode === 'able') g.apply('corp', 'stop/approach-ice/able')
+    run(g, 'hq')
+    assert.equal(g.actingSeat === 'corp', mode === 'smart' || target === 'palisade')
+    assert.equal(g.project('runner').pause?.key, undefined)
+    assert.equal(g.frame().reversible, mode === 'smart')
+  }
+})
+
+test('Passing a possible hidden pre-approach rez cannot be probed by a free rewind', () => {
+  for (const id of ['mitra_aman', 'manegarm_skunkworks']) {
+    const g = runnerTurn()
+    g.goal = 7
+    const root = install(g, id, 'new')
+    install(g, 'palisade', root.server)
+    step(g, 'credit')
+    run(g, root.server!)
+    assert.equal(g.project('corp').window, id === 'mitra_aman' ? 'initiation' : 'approach-ice')
+    assert.equal(g.frame().reversible, false)
+  }
 })
 
 test('Revealing Archives locks the breach only when the cards were facedown', () => {

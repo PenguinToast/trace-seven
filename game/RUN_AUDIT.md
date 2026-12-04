@@ -14,6 +14,10 @@ We set up positions in the engine and played through the animated Chromium table
 
 ## When a pause helps
 
+- The final paid window covers possible destinations before Maintenance Access or Baker redirects. It also covers roots exposed by Pinhole Threading, an alternate R&D breach or Virtuoso’s later HQ breach. The Corp decides before learning which way the Runner will go.
+- In the full pool, an unrevealed remote root can get one early bluff against already rezzed ice. This lets Mitra Aman act before approach and ZATO City Grid act before encounter. A pass covers the same rez options until someone acts or the ice changes. A facedown ice can represent Rime at a public breaker strength threshold.
+- Smart still offers specialty rezzes outside those shared windows. Asking every time an unrelated root might contain a defense would interrupt many otherwise open runs. These pauses can still give timing clues. The game restricts free undo when even a skipped opportunity could disclose private eligibility. Use **Pause next** or set a specific window to **Always** to hold a less common bluff.
+
 - Smart pauses before unbroken subroutines, even with an empty rig. Unity’s strength boost cannot break a barrier. The Runner can review Leech or Self-modifying Code without paying and see the break options change after using the ability.
 - A forced zero in a trace or psi game still shows the stakes. An unaffordable Manegarm Skunkworks shows the missing toll before the run ends. ZATO names the subroutine before AirbladeX can interrupt it.
 - Curupira needs a barrier and 3 power counters. Malandragem’s counter ability needs strength 3 or lower and its once-per-turn use. Its Threat 4 ability is a separate option. Check again if Chisel lowers the strength, and stop the encounter if it trashes the ice.

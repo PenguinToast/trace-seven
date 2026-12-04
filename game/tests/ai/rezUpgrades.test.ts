@@ -125,6 +125,7 @@ test('Mr. Hendrik works facedown while Angélique needs both a rez and two credi
 
 test('Zato gets a smart stop before encountering already rezzed, breakable ice', () => {
   const m = fixture()
+  m.goal = 7
   const grid = put(m, 'zato_city_grid', 'new')
   const wall = rez(m, 'palisade', grid.server)
   put(m, 'cleaver')

@@ -24,16 +24,18 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   spin_doctor: {
-    smartRez: ({ game, window }) =>
-      window === 'approach-server' && game.run?.server === 'archives' && game.corp.discard.length > 0,
+    smartRez: ctx => {
+      const { game: g, window } = ctx
+      if (window !== 'approach-server' || g.corp.deck.length < 2) return false
+      const targets = corpTiming.threatenedPiles(g)
+      return targets.includes('rd') || targets.includes('archives') || corpTiming.supplyVoid(ctx, 'cards')
+    },
     smartStop: (ctx) => {
       const { game: g, window } = ctx
       if (corpTiming.beforeDraw(ctx)) return !g.corp.deck.length && g.corp.discard.length > 0
-      return (
-        corpTiming.threatened(ctx) ||
-        (window === 'approach-server' &&
-          (g.run?.server === 'rd' || (g.run?.server === 'archives' && g.corp.discard.length > 0)))
-      )
+      if (window !== 'approach-server') return false
+      const targets = corpTiming.threatenedPiles(g)
+      return corpTiming.threatened(ctx) || targets.includes('rd') || targets.includes('archives')
     },
 
     rez: function* (g) {

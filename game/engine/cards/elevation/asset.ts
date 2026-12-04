@@ -2,6 +2,7 @@ import { amounts } from '../shared/events.ts'
 import { optionalWhen, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
 import { campaignOrder } from '../shared/gateway.ts'
+import { firstSteal } from '../shared/corpTiming.ts'
 import { selectCards } from '../shared/selection.ts'
 import {
   C,
@@ -67,7 +68,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
-    smartRez: ({ game, window }) => own(game) && window === 'end-window',
+    smartRez: ctx => (own(ctx.game) && ctx.window === 'end-window') || firstSteal(ctx),
     when: { turnEnd: own, steal: firstAgenda, score: firstAgenda },
     on: { turnEnd: power, score: phat, steal: phat },
   },
@@ -94,11 +95,11 @@ export const assetCards: Record<string, Definition> = {
     rez: orderAs('fixed', function* (g, p) {
       g.store(p, 8)
     }),
-    ...atStart(function* (g, p) {
+    ...atStart(orderAs((_g, p) => p.counters.credit > 4 ? 'corpDraw' : undefined, function* (g, p) {
       g.gain(C, Math.min(p.counters.credit, 4))
       if (g.store(p, -4) <= 0) yield* g.trash(p)
       yield* g.draw(C, 1)
-    }),
+    })),
   },
   plutus: {
     canRez: (g, _p, discount) =>

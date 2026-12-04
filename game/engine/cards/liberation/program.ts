@@ -213,6 +213,8 @@ export const programCards: Record<string, Definition> = {
     },
   },
   cupellation: {
+    accessBonus: (g, p, { server }) =>
+      server === 'hq' && g.hosted(p).length ? { cards: 2, cost: 1 } : 0,
     nonTrashAccess: true,
     accessAbilities: (g, p, t) =>
       !is(t, 'agenda') && money(g, p) > 0 && !g.hosted(p).length
