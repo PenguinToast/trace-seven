@@ -1,8 +1,10 @@
 import { type Artwork } from '../cards/artwork.ts'
-import type { Face, View } from '../../types.ts'
+import type { View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { previousFace } from './motionElements.ts'
+import { onMotionEnd } from './motionLifecycle.ts'
 import { showBlackout } from './cardBlackout.ts'
+import { unlock } from './rootPower.ts'
 
 export function animateHalo(el: Element, color: string, delay: number, moves: Animation[]) {
   const halo = document.createElement('span')
@@ -15,12 +17,22 @@ export function animateHalo(el: Element, color: string, delay: number, moves: An
     { opacity: 0.85, scale: 1, offset: 0.2 },
     { opacity: 0, scale: 1.12 },
   ], { duration: duration(250), delay: duration(delay), easing: 'ease-out' })
-  glow.onfinish = glow.oncancel = () => halo.remove()
+  onMotionEnd(glow, () => halo.remove())
   moves.push(glow)
 }
 
-function flip(el: Element, front: Element, old: Face, moves: Animation[], cardArt: Artwork) {
-  const back = previousFace('corp', old, cardArt)
+function unlockIce(front: Element, back: Element, hadEye: boolean) {
+  const layer = document.createElement('span')
+  layer.className = 'iceUnlock'
+  layer.setAttribute('aria-hidden', 'true')
+  layer.append(back)
+  front.after(layer)
+  const opening = unlock(layer, back, hadEye, 'ice')
+  onMotionEnd(opening, () => layer.remove())
+  return opening
+}
+
+function flip(front: Element, back: Element, moves: Animation[]) {
   back.classList.add('iceReverse')
   back.setAttribute('aria-hidden', 'true')
   front.after(back)
@@ -37,8 +49,11 @@ function flip(el: Element, front: Element, old: Face, moves: Animation[], cardAr
     { transform: turn(-5), offset: 0.73 },
     { transform: turn(0) },
   ], { delay: duration(85), duration: duration(155), easing: 'ease-out', fill: 'backwards' })
-  reveal.onfinish = reveal.oncancel = () => back.remove()
+  onMotionEnd(reveal, () => back.remove())
   moves.push(away, reveal)
+}
+
+function showStrength(el: Element, moves: Animation[]) {
   const strength = el.querySelector('.tokens [data-stat="strength"]')
   if (strength) moves.push(strength.animate([
     { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 },
@@ -59,7 +74,12 @@ export function animateIceFaces(previous: View, current: View, moves: Animation[
         continue
       }
       // Ice installed rezzed enters faceup with the regular install motion.
-      if (old) flip(el, surface, old, moves, cardArt)
+      if (old) {
+        const back = previousFace('corp', old, cardArt)
+        if (current.side === 'corp') moves.push(unlockIce(surface, back, !!old.facedown))
+        else flip(surface, back, moves)
+        showStrength(el, moves)
+      }
       animateHalo(el, 'var(--ember)', 155, moves)
     }
   }

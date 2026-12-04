@@ -1,19 +1,22 @@
 /* The button can be a narrow strip. Match the art's full footprint,
    including the lift and paint order of duplicate remote servers. */
-.rootPower {
+.rootPower, .iceUnlock {
   --unit: clamp(19px, calc(var(--h) * .19), 27px);
   position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--card-width, var(--copy-art, 100%));
+  inset: 0;
   border-radius: inherit;
   pointer-events: none;
+}
+.rootPower {
+  right: auto;
+  width: var(--card-width, var(--copy-art, 100%));
 }
 .site[data-copy-group] .rootPower {
   z-index: var(--copy-depth, 2);
   translate: 0 var(--copy-lift, 0px);
   transition: translate 135ms cubic-bezier(.2,.72,.3,1);
 }
-.rootPower > :is(.cardback, .cardart), .rootPowerRim, .pivotGlint, .unlockBeam {
+:is(.rootPower, .iceUnlock) > :is(.cardback, .cardart), .rootPowerRim, .pivotGlint, .unlockBeam {
   position: absolute;
   inset: 0;
   border-radius: inherit;
@@ -39,6 +42,11 @@
   background: #fff9da;
   box-shadow: 0 0 4px 1px #ffad61, 0 0 12px #ff9243;
 }
+.iceUnlock .unlockBeam::before {
+  inset: -2px auto -2px calc(50% - 1px);
+  width: 2px;
+  height: auto;
+}
 .unlockEye {
   position: absolute;
   left: -1px;
@@ -46,5 +54,6 @@
   opacity: 0;
 }
 .unlockEye svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.iceUnlock .unlockEye { left: 0; bottom: 0; rotate: -90deg; }
 .rootStack .rootPower { --unit: clamp(15px, calc(.33 * var(--strip)), 22px); }
-.still .rootPower { display: none; }
+.still :is(.rootPower, .iceUnlock) { display: none; }

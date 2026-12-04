@@ -45,29 +45,34 @@ function pivot(layer: Element, back: Element, front: Element) {
   return reveal
 }
 
-// Unlock opens a slit in the original striped face. The two illuminated
-// edges follow the same easing as the opening, even as the card resizes.
-function unlock(layer: Element, back: Element, hadEye: boolean) {
-  const seam = (top: number, bottom: number) =>
-    `polygon(0 0,100% 0,100% ${top}%,0 ${top}%,0 ${bottom}%,100% ${bottom}%,100% 100%,0 100%)`
+// Keep the seam horizontal on screen. Ice is already rotated 90°, so
+// its illuminated edges move along the card's local X axis.
+export function unlock(layer: Element, back: Element, hadEye: boolean, area: 'root' | 'ice') {
+  const sideways = area === 'ice'
+  const down = (distance: string) => sideways ? distance + ' 0' : '0 ' + distance
+  const seam = (top: number, bottom: number) => sideways
+    ? `polygon(0 0,0 100%,${top}% 100%,${top}% 0,${bottom}% 0,${bottom}% 100%,100% 100%,100% 0)`
+    : `polygon(0 0,100% 0,100% ${top}%,0 ${top}%,0 ${bottom}%,100% ${bottom}%,100% 100%,0 100%)`
   const easing = 'cubic-bezier(.23,.83,.36,1)'
-  play(back, [
+  const opening = play(back, [
     { clipPath: seam(50, 50), opacity: 1, easing },
     { clipPath: seam(0, 100), opacity: 1 },
   ], 228, 44)
   for (const direction of [-1, 1]) {
     const beam = part(layer, 'unlockBeam')
     play(beam, [
-      { scale: '0 1', opacity: 0 }, { scale: '1 1', opacity: 1, offset: .16 },
+      { scale: sideways ? '1 0' : '0 1', opacity: 0 }, { scale: '1 1', opacity: 1, offset: .16 },
       { opacity: 1, offset: .72 }, { opacity: 0 },
     ], 272)
-    play(beam, [{ translate: '0 0', easing }, { translate: '0 ' + direction * 50 + '%' }], 228, 44)
+    play(beam, [{ translate: '0 0', easing }, { translate: down(direction * 50 + '%') }], 228, 44)
   }
-  if (!hadEye) return
-  const eye = part(layer, 'token unlockEye')
-  eye.dataset.stat = 'facedown'
-  eye.append(counterIcon('facedown'))
-  play(eye, [{ opacity: 1, scale: 1 }, { opacity: 0, translate: '0 9px', scale: .55 }], 118)
+  if (hadEye) {
+    const eye = part(layer, 'token unlockEye')
+    eye.dataset.stat = 'facedown'
+    eye.append(counterIcon('facedown'))
+    play(eye, [{ opacity: 1, scale: 1 }, { opacity: 0, translate: down('9px'), scale: .55 }], 118)
+  }
+  return opening
 }
 
 export function showRootPower(card: Element, { from, viewer }: RootPower, cardArt: Artwork) {
@@ -86,7 +91,7 @@ export function showRootPower(card: Element, { from, viewer }: RootPower, cardAr
   const back = previousFace('corp', from, cardArt)
   layer.append(back)
   const moves: Animation[] = []
-  if (viewer === 'corp') unlock(layer, back, !!from.facedown)
+  if (viewer === 'corp') unlock(layer, back, !!from.facedown, 'root')
   else moves.push(pivot(layer, back, front))
   for (const token of card.querySelectorAll<HTMLElement>(':scope > .tokens > [data-stat]')) {
     if (from.counters?.[token.dataset.stat!]) continue
