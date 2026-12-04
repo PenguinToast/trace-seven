@@ -62,6 +62,9 @@ export function* breachCards(g: Match, server: string): Flow {
   yield* g.emit('accessCount')
   let n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
+  // A migrated input can reopen the original Archives ordering for this
+  // breach only, including when a player rewinds to the suspended question.
+  const legacyOrder = server === 'archives' && g.replayRule === 'archives-order'
   let priorAccess: View['priorAccess']
   const visited = new Set<string>()
   if (server === 'archives') {
@@ -83,13 +86,19 @@ export function* breachCards(g: Match, server: string): Flow {
     const visible = site.root.filter(newCard)
     const automatic: Piece[] = []
     if (server === 'archives') {
-      const smart = !limited && !r.flags.accessLimit && !g.manualTiming('runner')
+      const smart = !legacyOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
       const observers = smart ? archivesObservers(g) : []
       for (const p of g.corp.discard) {
         if (!newCard(p)) continue
         if (smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
         else visible.push(p)
       }
+    }
+    if (legacyOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
+        visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
+        !archivesObservers(g).length) {
+      automatic.push(...visible)
+      visible.length = 0
     }
     const hidden =
       n <= 0

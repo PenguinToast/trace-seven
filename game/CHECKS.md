@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Historical save migration · December 3, 2026
+
+The original release engines reproduced all 4,416 retained boards and private menus in 69 schema 2 games. Four games crossed a presentation update, so their earlier captions were checked with the preceding release. The schema 4 conversion preserved every recorded perspective. The current reader also reopened each of the 4,416 revisions as a rewind target and verified its private digest.
+
+The cleanup removed 1,158 empty rewind positions and their matching decision rows after checking the encrypted backup, active ancestry, AI checkpoint references and bug reports. The retained revision numbers and parent links stayed intact.
+
 ## Route, Ratchet and board motion · December 3, 2026
 
 - **Route** · Checked both Skyhook handoffs in live play, forward replay, a seek, reduced motion and immediate input. Also checked Warehouse, Sluice and the campaign’s HQ to Archives sequence. The visit labels keep their positions as checkmarks appear. A gone or ambiguous source leaves the new marker at its destination.

@@ -30,6 +30,18 @@ function board(frame: Frame) {
 // Frozen fallback for positions written before private state digests.
 // A branch can contain both formats, regardless of the match-level version.
 export function legacyMatches(actual: Frame, savedFrame: Frame, positional: boolean, spectators = false) {
+  // These optional summaries identify modifiers already represented by
+  // the cards, counters, points and hand limit. Old projections lack them.
+  for (const perspective of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const view = actual[perspective], saved = savedFrame[perspective]
+    if (!view || !saved) continue
+    for (const side of ['corp', 'runner'] as const) {
+      const p = view[side], old = saved[side]
+      if (!old.handSizeSources) delete p.handSizeSources
+      for (const [i, card] of p.scored.entries())
+        if (old.scored[i]?.scoreEffect === undefined) delete card.scoreEffect
+    }
+  }
   // Rewind can reach an older frame after a match has upgraded. Compare
   // every selection and limit present before order and hosting summaries.
   for (const seat of ['corp', 'runner', 'omni'] as const) {
