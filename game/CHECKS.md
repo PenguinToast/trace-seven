@@ -28,6 +28,13 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Mouse hover in hand · December 4, 2026
+
+- **Desktop** · Reproduced the missing lift with the production stylesheet in Chromium. Adding a coarse pointer alongside a mouse prevented the card from rising while the full preview still opened. With the fix, the first, middle and last cards in both hands lifted and showed the right preview at all five desktop sizes, 2560×1440 and 3840×2160. Checked cancellation, resuming mouse movement and switching to a touch hold. At 4K one frame took longer than the initial 100 ms check. Waiting for release confirmed the lift cleared.
+- **Switching inputs** · Hovered a card with a mouse, then tapped ⓘ on that card or a different one with motion on and off. Before preserving the raised card through the tap, six of eight taps missed the button. All eight now opened the intended card without a play.
+- **Table** · All 37 Chromium and 29 WebKit [responsive layouts](#responsive-ui-checks) passed in disposable two-player matches, including short landscape phones, all ten iPhone Duo sizes, hinges and safe areas. Checked inspection and Back without advancing the game, desktop hover, keyboard focus, number keys and Escape, touch holds and dismissal, and rotation on 48 touch layouts. WebKit holds used synthetic pointer events. These were emulated checks with no physical Windows or mobile device testing.
+- **Checks** · TypeScript, 473 campaign clips, the production build and 218 UI and server initialization tests passed. Verified the local HTTP bundles and WebSocket release on port 4310.
+
 ## Smart passes and planning a click · December 4, 2026
 
 - **Smart** · A routine Nico Campaign payout from 8₡ to 11₡ left one install decision with Self-modifying Code or Prognostic Q-Loop. A newly funded damage threat, a changed target or discount and an extra draw restored the decision. A quiet two-click start gave False Lead one stop. An ordinary four-click start still stopped at two. A possible Mavirus kept its bluff before a virus payout, including a discount or funding from another root. A format that excludes it and a lone unaffordable slot skipped that bluff.

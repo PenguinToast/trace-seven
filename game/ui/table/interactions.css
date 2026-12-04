@@ -125,23 +125,29 @@ label.timingOption:has(select) {
   left: auto;
   right: 2px;
 }
-@media (hover: hover) and (not (any-pointer: coarse)) {
-  /* On touch, a tap can clear keyboard focus and synthesize a hover
-     before click. Keep the inspect button in place through both. */
-  .hand .cardWrap:is(:hover, :has(:focus-visible)) {
-    --lift-scale: 1.07;
-    transform: translateY(var(--hand-lift));
-    scale: var(--lift-scale);
-  }
-  .table .hand .cardWrap:hover { z-index: 9; }
-  /* The raised face can leave the pointer behind, especially at the low
-     end of the fan. Keep its original footprint part of the same button. */
-  .hand .cardWrap:hover > .face::before {
+/* Follow the mouse even when the browser also reports touch. Keep a
+   lifted card still if the player switches to tapping it. */
+.arena:is([data-lift=hover], [data-lift=pressed]) .hand .cardWrap:hover {
+  --lift-scale: 1.07;
+  transform: translateY(var(--hand-lift));
+  scale: var(--lift-scale);
+  z-index: 9;
+  /* Keep the original footprint clickable when the face lifts away from
+     the pointer, especially at the low end of the fan. */
+  & > .face::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     transform: scale(calc(1 / var(--lift-scale))) translateY(calc(-1 * var(--hand-lift))) var(--resting-pose);
+  }
+}
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  /* On touch, a tap can clear keyboard focus and synthesize a hover
+     before click. Keep the inspect button in place through both. */
+  .hand .cardWrap:has(:focus-visible) {
+    transform: translateY(var(--hand-lift));
+    scale: 1.07;
   }
   :is(.site, .hand, .rig, .pile:not(.eligible)) .peek {
     transition: opacity 0.14s;
