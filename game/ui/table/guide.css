@@ -451,7 +451,9 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 @container intro (height < 510px) {
   .tablePage .table[data-intro-board] .arena .hand { --hand-size: clamp(72px, 29cqh, 122px); }
   .tablePage .table[data-intro-board~=hq] .arena {
-    .serverrow { grid-area: 1 / 1 / 3 / 2; }
+    /* A stretched server spans the gap between both rows. WebKit can
+       count that gap again when the ice glow disappears and shift the hand. */
+    .serverrow { grid-area: 1 / 1 / 3 / 2; align-self: center; }
     .divider { grid-area: 1 / 2; align-self: center; margin: 0; }
     .divider small { padding: 4px; letter-spacing: 0; line-height: 1.15; text-wrap: balance; }
     &:not(:has(.rig)) .divider { grid-row: 1 / 3; }

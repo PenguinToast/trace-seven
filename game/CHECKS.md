@@ -32,6 +32,7 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 
 - **Guided play** · Followed the first three lessons on the real board with engine snapshots across the [66 emulated layouts](#responsive-ui-checks). Checked each guided input against its expected command, measured the outer cards and checked the hand against the lesson panel. Also ran all nine lessons at 1440×900, 390×844 and 568×320 with motion on and reduced.
 - **Get past a barrier** · Sampled the hand, rig and server through the Cleaver install and the next run. Checked the break and continue steps at HQ and Archives on short screens. At 667×320 with safe areas, the six-card fan scrolls and the highlighted card is visible. At 2560×1440 and 3440×1440 all six cards fit.
+- **WebKit** · Watched through the end of the ice glow on Archives. On the split board, centering the server row keeps the hand and rig in place when the glow disappears.
 - **Regular games** · Walked both seats through the same 66 layouts with one, five and ten cards and a three-card discard from eight. Checked individual card and inspect targets, selection, server targeting and rotation. Paged each overflowing hand both ways and checked keyboard focus, Enter and Space. Used muted Chromium and WebKit with projected states. Physical devices were not tested.
 - **Build** · The production build, TypeScript, 473 campaign clips and all 1,804 tests passed.
 
