@@ -835,6 +835,8 @@ export class Match implements Game {
     }
     if (sabotaged) this.transcript.sabotage(sabotaged, this.resources.publicSource)
     if (mode === 'damage') receipts.push({ event: 'damage' })
+    // Count only direct trashes, once the entire simultaneous batch has moved.
+    if (this.objective?.trashed(direct)) this.finish(this.objective.position.side, 'puzzleSolved')
     this.check()
     if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash)) yield* this.heist.effects.collected(this)
     yield* this.triggers({ event: 'trash', batch: receipts, retained })

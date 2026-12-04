@@ -58,7 +58,6 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   // Keep the chosen spotlight across Back and Forward. A new session
   // still opens on the player's favorite or most recent activity.
   const [spotlight, selectMode] = useState<HomeMode>()
-  const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
   const backs = {
@@ -113,7 +112,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
+      {page === 'puzzles' && <PuzzleLibrary visit={route.puzzles} games={conn.lobby.games} play={nav.playPuzzle} offline={!conn.online || !conn.lobbyReady} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor

@@ -100,6 +100,7 @@ export type Brief = {
   heistReveal?: import('./heist/plans.ts').Profile
   puzzle?: string
   solved?: boolean
+  puzzleSolvedAt?: number
   chapter?: number
   campaign?: string
   runId?: string

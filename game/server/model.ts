@@ -207,6 +207,7 @@ export function brief(m: Match, s: Side): Brief {
       ? corpProfile(m.heistSeed, divisionFor(m.heist)) : undefined,
     puzzle: m.puzzle,
     solved: m.solved,
+    puzzleSolvedAt: m.puzzleSolvedAt,
     chapter,
     campaign: m.campaign,
     runId,

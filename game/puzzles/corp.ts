@@ -18,7 +18,11 @@ export const corpPuzzles: Puzzle[] = [
       'Open Archives before taking your first action. Read the last line of Petty Cash.',
     ],
     insight: 'The same operation is worth an extra click in Archives. Petty Cash pays for Nanomanagement without using up a click you need to score.',
-    solution: 'Play Petty Cash from Archives first. It refunds your click and leaves you with 7 credits. Play Nanomanagement, install Project Ingatan, advance it three times and score.',
+    solution: [
+      'Play Petty Cash from Archives first. It refunds your click and leaves you with 7 credits.',
+      'Play Nanomanagement and install Project Ingatan.',
+      'Advance it three times and score.',
+    ],
     target: { kind: 'score', card: 'project_ingatan' },
     clicks: 3,
     corp: {
@@ -44,7 +48,11 @@ export const corpPuzzles: Puzzle[] = [
       'Use Prāna Condenser to pay for Neurospike. You can decline the same ability later.',
     ],
     insight: 'Prāna can turn damage into credits. Preventing 1 damage on the first hit buys 3 damage on the second.',
-    solution: 'Advance Fujii Asset Retrieval twice and score it. Use Prāna Condenser to prevent 1 of the 2 net damage and gain 3 credits. Play Neurospike and decline prevention. The 3 damage exceeds the two cards left in the grip.',
+    solution: [
+      'Advance Fujii Asset Retrieval twice and score it.',
+      'Use Prāna Condenser to prevent 1 of the 2 net damage and gain 3 credits.',
+      'Play Neurospike and decline prevention. The 3 damage exceeds the two cards left in the grip.',
+    ],
     target: { kind: 'flatline' },
     clicks: 3,
     corp: {
@@ -72,7 +80,11 @@ export const corpPuzzles: Puzzle[] = [
       'Trash Palisade to search for a card that costs 2. Where The Holo Man comes from determines how many counters you get.',
     ],
     insight: 'Trashing ice to score Azef can fetch The Holo Man through Ob. Installing it from R&D keeps its three-counter ability intact.',
-    solution: 'Advance Azef Protocol twice. Score it, trashing the rezzed Palisade. Use Ob to install and rez The Holo Man from R&D in Server 2. Spend your last click and 4 credits on its ability to place three counters on Off the Books. Score it.',
+    solution: [
+      'Advance Azef Protocol twice. Score it, trashing the rezzed Palisade.',
+      'Use Ob to install and rez The Holo Man from R&D in Server 2.',
+      'Spend your last click and 4 credits on its ability to place three counters on Off the Books. Score it.',
+    ],
     target: { kind: 'score', count: 2 },
     clicks: 3,
     corp: {
@@ -100,7 +112,12 @@ export const corpPuzzles: Puzzle[] = [
       'Score Freedom of Information before paying for IP Enforcement. Bring Stoke the Embers back to the server with Hype Machine.',
     ],
     insight: 'A tag can do double duty. It lowers Freedom of Information’s requirement and, once you score, you can spend it on IP Enforcement.',
-    solution: 'Advance Freedom of Information once and score it. Rez Hype Machine for free. Spend 2 tags on IP Enforcement, returning Stoke the Embers to Server 1. Reveal it and put its counter on itself. The remaining tag gives it a second counter. Trash Hype Machine for the third, advance once and score.',
+    solution: [
+      'Advance Freedom of Information once and score it. Rez Hype Machine for free.',
+      'Spend 2 tags on IP Enforcement, returning Stoke the Embers to Server 1.',
+      'Reveal it and put its counter on itself. The remaining tag gives it a second counter.',
+      'Trash Hype Machine for the third, advance once and score.',
+    ],
     target: { kind: 'score', count: 2 },
     clicks: 3,
     corp: {
@@ -125,7 +142,12 @@ export const corpPuzzles: Puzzle[] = [
       'Moon Pool can recycle the two agendas in HQ. Once Fujii scores, how many counters will Blood in the Water need?',
     ],
     insight: 'Placing counters through card effects keeps both agendas eligible for Issuaq. Fujii also shrinks the grip that sets Blood in the Water’s requirement.',
-    solution: 'Rez Moon Pool and use it to trash both agendas from HQ, then shuffle both back into R&D. Give each installed agenda one counter. Use Business As Usual to add one to each again. Use Seamless Launch on Fujii and score it. The 2 net damage lowers Blood in the Water’s requirement to two. Score it. Issuaq’s two power counters make 5 points enough to win.',
+    solution: [
+      'Rez Moon Pool and use it to trash both agendas from HQ, then shuffle both back into R&D. Give each installed agenda one counter.',
+      'Use Business As Usual to add one to each again.',
+      'Use Seamless Launch on Fujii and score it. The 2 net damage lowers Blood in the Water’s requirement to two.',
+      'Score it. Issuaq’s two power counters make 5 points enough to win.',
+    ],
     target: { kind: 'points' },
     clicks: 2,
     corp: {

@@ -14,7 +14,10 @@ export const runnerPuzzles: Puzzle[] = [
       'Clean Getaway pays out on a successful run, even if there’s nothing to steal there.',
     ],
     insight: 'An empty server can still pay. The successful run earns Clean Getaway’s credits before you have to pay Manegarm at the remote.',
-    solution: 'Play Clean Getaway on Archives for 6 credits. Run Server 1, pay 5 credits to pass Manegarm and steal Offworld Office.',
+    solution: [
+      'Play Clean Getaway on Archives for 6 credits.',
+      'Run Server 1, pay 5 credits to pass Manegarm and steal Offworld Office.',
+    ],
     target: { kind: 'steal', card: 'offworld_office', server: 'remote1' },
     clicks: 2,
     corp: {
@@ -43,7 +46,11 @@ export const runnerPuzzles: Puzzle[] = [
       'Unity can break Flyswatter for 1 credit. You have enough to break it twice.',
     ],
     insight: 'Tāo can move ice that’s impossible to break to a server you’ve already looted. One decoder can open both servers.',
-    solution: 'Run HQ, break Flyswatter with Unity and steal Project Ingatan. Use Tāo to swap Flyswatter and Palisade. Run Server 1, break Flyswatter again and steal Offworld Office.',
+    solution: [
+      'Run HQ, break Flyswatter with Unity and steal Project Ingatan.',
+      'Use Tāo to swap Flyswatter and Palisade.',
+      'Run Server 1, break Flyswatter again and steal Offworld Office.',
+    ],
     target: { kind: 'steal', count: 2 },
     clicks: 2,
     corp: {
@@ -72,7 +79,11 @@ export const runnerPuzzles: Puzzle[] = [
       'Gourmand can trash Hedge Fund. Loup’s reward pays for another run, and Conduit lets you see past Ping.',
     ],
     insight: 'Gourmand takes a card off the top. Conduit lets you reach a card deeper. Together they turn the third card into a steal on your second run.',
-    solution: 'Run R&D and break Palisade with Cleaver. Trash Hedge Fund with Gourmand and take the virus counter on Conduit. Start the next run from Conduit. Spend Loup’s credit to break Palisade, leave Ping and steal Orbital Superiority.',
+    solution: [
+      'Run R&D and break Palisade with Cleaver.',
+      'Trash Hedge Fund with Gourmand and take the virus counter on Conduit.',
+      'Start the next run from Conduit. Spend Loup’s credit to break Palisade, leave Ping and steal Orbital Superiority.',
+    ],
     target: { kind: 'steal', card: 'orbital_superiority', server: 'rd' },
     clicks: 2,
     corp: {
@@ -101,7 +112,12 @@ export const runnerPuzzles: Puzzle[] = [
       'A successful run discounts Carmen and lets Mutual Favor install her. Pennyshaver can cover the cost of breaking Ballista.',
     ],
     insight: 'An extra HQ access earns Zahya another credit even if you find nothing worth stealing. The same run unlocks Carmen’s discount.',
-    solution: 'Play Jailbreak on HQ. Draw Mutual Favor, access all three cards and claim 3 credits with Zahya. Take 3 more from Pennyshaver. Play Mutual Favor to install Carmen for 3. Run Server 1, spend the last 3 to break Ballista and steal Project Ingatan.',
+    solution: [
+      'Play Jailbreak on HQ. Draw Mutual Favor, access all three cards and claim 3 credits with Zahya.',
+      'Take 3 more from Pennyshaver.',
+      'Play Mutual Favor to install Carmen for 3.',
+      'Run Server 1, spend the last 3 to break Ballista and steal Project Ingatan.',
+    ],
     target: { kind: 'steal', card: 'project_ingatan', server: 'remote1' },
     clicks: 4,
     corp: {
@@ -132,7 +148,12 @@ export const runnerPuzzles: Puzzle[] = [
       'Keep 2 credits for Deep Dive. On Pharos, select just the subroutines that would stop you.',
     ],
     insight: 'Leaving the tag subroutine intact keeps the break within Overclock’s 5 credits. Your own credits can pay for Deep Dive.',
-    solution: 'Use Red Team on Archives for 3 credits, then run R&D. Play Overclock on HQ to get a click back from Swift. Select both “End the run” rows on Pharos and choose Cleaver for 5 credits, including the boosts. Let the tag subroutine fire. Play Deep Dive and spend the spare click to steal both agendas.',
+    solution: [
+      'Use Red Team on Archives for 3 credits, then run R&D.',
+      'Play Overclock on HQ to get a click back from Swift.',
+      'Select both “End the run” rows on Pharos and choose Cleaver for 5 credits, including the boosts. Let the tag subroutine fire.',
+      'Play Deep Dive and spend the spare click to steal both agendas.',
+    ],
     target: { kind: 'points' },
     clicks: 4,
     corp: {

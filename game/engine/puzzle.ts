@@ -83,6 +83,16 @@ export class Objective {
     return ++this.count >= (t.count ?? 1)
   }
 
+  trashed(batch: ReadonlyMap<Piece, Side | 'game'>) {
+    const { side, target } = this.position
+    if (target.kind !== 'trash') return false
+    for (const [card, actor] of batch) {
+      if (actor !== side || card.owner === side || !card.marks.fromInstalled) continue
+      if (!target.card || target.card === card.id) this.count++
+    }
+    return this.count >= (target.count ?? 1)
+  }
+
   accepts(condition: import('../outcomes.ts').WinCondition) {
     const { kind } = this.position.target
     return condition === 'puzzleSolved' || condition === kind

@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'table-controls-and-saved-split'
+const notesId = 'daily-three-and-puzzle-solutions'
 const notes: ReleaseNotes = {
-  title: 'More room to play',
+  title: 'Daily three',
   changes: [
-    'Desktop Chat and the match log remember your layout between games in this browser. Drag the divider to resize, pull it to either edge to collapse a panel, or double-click to reset.',
-    'Undo takes back one move. Use the arrow beside it for Rewind, or the arrow beside Pause next for Timing.',
-    'Press ? to see shortcuts, or choose Show keys in Match or Menu.',
+    'Take on 28 new one-turn puzzles, including six where you have to trash installed cards. A fresh trio rotates in every day at midnight UTC.',
+    'Search all 44 puzzles by card or title, filter by side, difficulty, goal or progress, or let Surprise me pick one.',
+    'Reveal a solution one step at a time or watch it play out on the board. Pause, scrub and return to your own attempt right where you left it.',
   ],
 }
 

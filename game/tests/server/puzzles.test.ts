@@ -18,6 +18,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(opening.undo, false)
   const other = await peer('b')
   await assert.rejects(game.watch(other), /Table unavailable/)
+  await assert.rejects(other.send('puzzleSolution', { match }), /Table unavailable/)
   for (const id of ['petty_cash', 'nanomanagement', 'project_ingatan']) {
     const state = await game.watch(player)
     const action = state.view.actions.find((a) => a.kind === 'play' && a.id === id &&
@@ -25,11 +26,22 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
     assert.ok(action, id)
     await player.send('move', { ...game.stamp(state), key: action.key })
   }
+  const midway = await game.watch(player)
+  const tape = await player.send('puzzleSolution', { match, puzzle: 'seed-money', perspective: 'omni' })
+  assert.equal(tape.perspective, 'corp')
+  assert.deepEqual(tape.views[0], opening.view)
+  assert.equal(tape.views.at(-1).winner, 'corp')
+  const unchanged = await game.watch(player)
+  assert.deepEqual(unchanged.view, midway.view)
+  assert.equal(unchanged.brief.revision, midway.brief.revision)
+  assert.equal(unchanged.brief.puzzleSolvedAt, undefined)
+  assert.ok(!unchanged.brief.solved)
   for (let i = 0; i < 3; i++) await game.move(player, 'advance')
   await game.move(player, 'score')
   const solved = await game.watch(player)
   assert.equal(solved.brief.winner, 'corp')
   assert.equal(solved.brief.solved, true)
+  assert.ok(solved.brief.puzzleSolvedAt)
   assert.ok(solved.undo)
   await player.send('rewind', { ...game.stamp(solved), to: 0 })
   await assert.rejects(player.send('move', { ...game.stamp(solved), key: 'undo' }), /board changed/)
@@ -44,6 +56,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const resumed = await game.watch(player)
   assert.equal(resumed.view.corp.credits, opening.view.corp.credits + 1)
   assert.equal(resumed.brief.solved, true)
+  assert.equal(resumed.brief.puzzleSolvedAt, solved.brief.puzzleSolvedAt)
   assert.ok(player.lobby().games.some((g: typeof resumed.brief) => g.puzzle === puzzle && g.solved))
 
   await game.move(player, 'concede')

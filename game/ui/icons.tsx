@@ -73,6 +73,7 @@ const paths = {
   handle: 'M5 9h14M5 15h14',
   chevron: 'M9 5l7 7-7 7',
   previous: 'M15 5l-7 7 7 7',
+  shuffle: 'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-4c1-2 2-4 4-4h3m-3-3 3 3-3 3',
   swap: 'M3 8h18l-5-5M21 16H3l5 5',
   watch: 'M2 12q10-15 20 0-10 15-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
 }

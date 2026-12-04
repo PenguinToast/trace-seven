@@ -12,6 +12,7 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
+import { puzzleSolution } from './puzzleSolution.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
@@ -28,7 +29,7 @@ const operations = {
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
-  replayLink: read, setReplayLink: write, linkedReplay: { ...read, cost: 20 },
+  replayLink: read, setReplayLink: write, linkedReplay: { ...read, cost: 20 }, puzzleSolution: { ...read, cost: 20 },
   spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
@@ -39,7 +40,7 @@ type Operation = keyof typeof operations
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<Operation>([
   'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
-  'replayLink', 'setReplayLink', 'linkedReplay',
+  'replayLink', 'setReplayLink', 'linkedReplay', 'puzzleSolution',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean) {
@@ -420,6 +421,11 @@ export async function handleCommand(
     case 'rewind':
     case 'answer':
       return decide(context, m, side, op, p)
+    case 'puzzleSolution': {
+      check(m.puzzle, 'This table isn’t a puzzle.')
+      const tape = puzzleSolution(m.puzzle)
+      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+    }
     case 'replay': {
       check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
       const tape = await store.replay(m, side, p.perspective)
