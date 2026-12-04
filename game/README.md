@@ -139,7 +139,7 @@ Room and table chat show live arrivals and departures. These notices do not trig
 
 During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. Dismissing a preview leaves the message unread. A rematch starts a new conversation.
 
-On desktop, select **Chat** below **Match log**. Drag the divider to resize the two lists or drag to an edge to collapse one. Select **Chat** again or press Escape while typing to collapse chat and keep your draft. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
+On desktop, **Chat** starts open below **Match log**. Drag the divider to resize the two lists or drag to an edge to collapse one. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
 
 With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. The split is saved in this browser.
 

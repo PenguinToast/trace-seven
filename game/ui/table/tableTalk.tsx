@@ -6,7 +6,7 @@ import { rewindBlock, type ChatLine, type RewindNotice as Receipt, type Snapshot
 import type { Side } from '../../types.ts'
 import { Modal } from '../shared.tsx'
 import { Glyph, Icon } from '../icons.tsx'
-import { tab } from '../storage.ts'
+import { tab, useStored } from '../storage.ts'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { ChatByline, Conversation } from './Conversation.tsx'
 import { RewindControls } from './rewind.tsx'
@@ -164,7 +164,10 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const blocked = rewindBlock(b)
   const canRewind = !spectator && !blocked
   const canChat = !r && !b.rematched && (spectator ? snap.allowSpectatorChat : b.room)
-  const panel = page === 'chat' && !r && dock
+  // The desktop preference must never open a dialog on a compact layout.
+  // Only an explicit conversation follows the player between layouts.
+  const [dockOpen, setDockOpen] = useStored('tableChatOpen', true)
+  const panel = dock && !r && (page === 'chat' || (!page && dockOpen))
   const id = useId()
   const [error, report] = useState('')
   const [sending, send] = useState(false)
@@ -172,12 +175,22 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const prev = useRef(snap)
   const historyRevision = useRef(b.revision)
   const input = useRef<HTMLInputElement>(null)
+  const focusChat = useRef(false)
   const chatButton = useRef<HTMLButtonElement>(null)
   const proposal = r?.proposal
   const close = () => {
     open('')
     report('')
-    if (panel) chatButton.current?.focus({ preventScroll: true })
+  }
+  const showChat = () => {
+    if (dock) setDockOpen(true)
+    focusChat.current = true
+    open('chat')
+  }
+  const collapseChat = () => {
+    setDockOpen(false)
+    close()
+    chatButton.current?.focus({ preventScroll: true })
   }
   const openHistory = () => {
     historyRevision.current = b.revision
@@ -218,8 +231,9 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    if (page === 'chat' && !r && !document.activeElement?.matches('.chatGrip') && matchMedia('(hover: hover)').matches)
-      input.current?.focus({ preventScroll: true })
+    if (!focusChat.current) return
+    focusChat.current = false
+    if (matchMedia('(hover: hover)').matches) input.current?.focus({ preventScroll: true })
   }, [page, panel])
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
@@ -231,7 +245,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     : page === 'history'
     ? 'Rewind match'
     : 'Table chat'
-  const conversation = page === 'chat' && (
+  const conversation = (panel || page === 'chat') && (
     <>
       <Conversation snap={snap} docked={!!panel} offline={offline} opponentOnline={opponentOnline}
         unread={unread.length} read={seen} />
@@ -253,6 +267,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
           aria-label="Table message"
           placeholder={snap.allowSpectatorChat ? 'Message everyone' : 'Message the ' + opponent}
           value={draft}
+          onFocus={() => { if (panel) open('chat') }}
           onChange={(e) => { edit(e.currentTarget.value); report('') }}
         />
         <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
@@ -274,7 +289,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
       className={'chatButton' + (dock ? ' bare' : '') + (unread.length ? ' incoming' : '')}
       aria-description={unread.length ? unread.length + ' unread' : undefined}
       title={unread.at(-1)?.text ?? (dock ? panel ? 'Collapse chat' : 'Expand chat' : undefined)}
-      onClick={panel ? close : () => open('chat')}>
+      onClick={panel ? collapseChat : showChat}>
       <Glyph name="chat" /><span>Chat</span>
       {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
       {dock && <>
@@ -302,7 +317,10 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
             </Readout>}
           </div>)}
       {canChat && (dock ? createPortal(
-        <ChatSplit dock={dock} expanded={!!panel} expand={value => open(value ? 'chat' : '')}>
+        <ChatSplit dock={dock} expanded={!!panel} expand={value => {
+          setDockOpen(value)
+          open('')
+        }}>
           <section className={'talk ' + (panel ? 'chatPanel ' : 'chatBar ') + b.side}
             aria-label={panel ? title : undefined}
             onKeyDown={e => {
@@ -310,7 +328,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
               e.stopPropagation()
               if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                close()
+                collapseChat()
               }
             }}>
             {toggle}
@@ -328,7 +346,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
           reply={() => {
             // Return focus to a stable control when the dialog closes.
             chatButton.current?.focus({ preventScroll: true })
-            open('chat')
+            showChat()
           }} />
       )}
       {r ? (
