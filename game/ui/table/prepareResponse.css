@@ -1,0 +1,119 @@
+/* Use the waiting panel's own scroll area. The mat and every other
+   player keep their controls while a private response is open. */
+.opponentTask .row:has(.prepareToggle, .preparedChoice) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 5px;
+  align-items: center;
+  --plan: var(--mint);
+}
+.opponentTask .row:has(.prepareToggle, .preparedChoice) .opponentStatus,
+.opponentTask .row:has(.prepareToggle, .preparedChoice) .opponentStatus > div { display: contents; }
+.opponentTask .row:has(.prepareToggle, .preparedChoice) .opponentStatus strong + span {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+}
+.opponentTask .row:has(.prepareToggle, .preparedChoice) .opponentStatus strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.opponentTask .row:has(.prepareChoices) .opponentStatus strong + span { display: none; }
+.opponentTask .row:has(.preparedChoice):not(:has(.prepareToggle)) .opponentStatus strong { grid-column: span 2; }
+.opponentTask .row:has(.prepareToggle, .preparedChoice) .statusLight { display: none; }
+.opponentTask .prepareToggle {
+  flex: none;
+  min-height: 36px;
+  padding: 5px 9px;
+  gap: 5px;
+}
+.prepareToggle svg, .preparedChoice > svg, .prepareChoices svg { width: 15px; flex: none; }
+.opponentTask .prepareToggle[aria-expanded=true] {
+  color: var(--plan);
+  border-color: var(--plan);
+}
+.preparedChoice, .prepareChoices {
+  grid-column: 1 / -1;
+  order: 2;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.prepareChoices {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 5px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.prepareHeading, .prepareHeading small, .preparedChoice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.prepareHeading { justify-content: space-between; font: 1.05rem/1.15 cond; }
+.prepareHeading small { flex: none; white-space: nowrap; font: .8rem bar; gap: 3px; color: var(--plan); }
+.prepareHeading svg { width: 12px; }
+.opponentTask .prepareChoices > button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  max-width: 100%;
+  min-height: 43px;
+  padding: 5px 7px;
+  font: 1.02rem/1.1 cond;
+  text-transform: none;
+}
+.prepareChoices > button span { flex: 1; min-width: 0; }
+.prepareChoices > button small, .preparedChoice small {
+  display: block;
+  color: var(--plan);
+  font: .85rem/1.2 bar;
+  margin-bottom: 2px;
+}
+.prepareChoices > button img {
+  width: 26px;
+  height: 34px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.prepareChoices button[aria-pressed=true] { border-color: var(--plan); }
+.prepareDefaults { display: flex; gap: 5px; }
+.opponentTask .prepareDefaults button {
+  flex: 1 1 auto;
+  padding: 5px;
+  gap: 4px;
+  min-height: 38px;
+  font: .97rem/1.1 cond;
+}
+.prepareHelp { color: #b4c7d6; font: .86rem/1.22 bar; }
+.preparedChoice {
+  padding: 4px 4px 4px 8px;
+  border-left: 2px solid var(--plan);
+  background: linear-gradient(90deg, #60edd31c, #60edd307);
+}
+.preparedChoice > div { flex: 1; min-width: 0; }
+.preparedChoice small { text-transform: none; letter-spacing: normal; font-size: .9rem; }
+.preparedChoice strong { display: block; font: 1.03rem/1.15 cond; text-wrap: pretty; }
+.preparedChoice > svg { color: var(--plan); }
+.opponentTask .preparedChoice button { width: 36px; height: 36px; flex: none; padding: 6px; }
+.opponentTask .preparedChoice button svg { width: 16px; }
+.table [data-uid][data-prepared] {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prepareChoices, .preparedChoice { animation: prepareIn 150ms ease-out; }
+  .preparedChoice > svg { animation: prepareLock 280ms ease-out; }
+  @keyframes prepareIn { from { transform: translateY(4px); opacity: .4; } }
+  @keyframes prepareLock { 40% { transform: scale(1.25); } }
+  .prepareChoices button img { transition: transform 150ms ease-out; }
+  @media (hover: hover) { .prepareChoices button:is(:hover,:focus-visible) img { transform: scale(1.06); } }
+}
+
+@media (max-height: 420px) {
+  .prepareChoices { padding-top: 5px; }
+  .prepareHelp { font-size: .81rem; }
+}

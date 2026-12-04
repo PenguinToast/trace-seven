@@ -5,15 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'keep-approach-pass'
+const notesId = 'prepare-a-response'
 const notes: ReleaseNotes = {
-  title: 'Your pass holds between ice',
+  title: 'Prepare a response',
   changes: [
-    'Choose Approach & pass to pass once at the next ice or server. If the Corp pauses between ice and just passes, you won’t have to pass again.',
-    'Changed your mind? Use Pause next while the Corp decides. A fresh rez still gives Arissana a chance to install.',
-    'Choose Rez & pass to rez ice and pass once. Use the regular Rez button to keep your next decision.',
-    'Smart remembers more passes across turn changes and stops repeating unchanged choices like Project Yagi-Uda and Prognostic Q-Loop.',
-    'If Measured Response could flatline you, Smart gives you a chance to use enough copies of No Free Lunch to pay 8₡.',
+    'While your opponent decides, choose Prepare to line up one paid ability, rez or pass in private. You can change or cancel it.',
+    'As the Corp, choose whether to rez the next ice while the Runner decides whether to continue. Jacking out clears your choice.',
+    'As the Runner, prepare a draw before the Corp turn or choose Ask on rez to pause only if that ice comes up.',
+    'Your opponent keeps priority. If they make a play first, you won’t spend anything automatically.',
   ],
 }
 

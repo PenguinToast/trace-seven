@@ -70,11 +70,16 @@ We took either shortcut whenever the selected action offered it. Two samples use
 - Open servers are a separate movement cost. In Medium, the Runner immediately approached on 4,198 of 4,361 basic runs against a server without ice. The first sample had 13,724 immediate approaches and 2,664 immediate jack-outs on 17,065 such runs. An optional **Run & approach** could take just the unchanged movement choice. Keep ordinary Run, all fees, intervention, and the paid window before success.
 - All 6,802 pass-only Runner encounters in the first sample and all 964 in Medium still had unresolved subroutines. Keep the decision and name the consequence, for example **Let Palisade end the run**, when the outcome is certain.
 
-### Ideas for Respond
+### Preparing a response · December 4, 2026
 
-These are proposals. Today **Respond** is available only before a click in a combined action window.
+Both seats can now [prepare one private response](README.md) while waiting in multiplayer. **Respond** still opens the shared window between clicks. **Prepare** leaves the current player’s decision alone. It never adds a timer or a confirmation for the opponent.
 
-- **Prepare a response.** While the Runner decides whether to continue, let the Corp select the next ice and choose **Leave down**, **Rez** at the displayed price or **Ask me**. The choice stays private and executes only when the Corp legally gets priority. A jack-out discards it. The Runner could similarly mark **Ask me if they rez** before choosing to approach.
+- Before a jack-out decision, the Corp can quote the next ice, the inward window before faceup ice or the server. A matching approach trigger prevents quoting through it. A real inward play interrupts **Approach & pass**, even when the Runner’s legal installs still look identical. An inward pass keeps the shortcut.
+- At an open paid window, either seat can prepare a legal paid ability, rez, pass or **Ask me** for its next priority. If another pass would end the window, the waiting seat can ask only on a play or on the rez of the approached ice. A request survives a cost or target prompt. The Corp can rez a different card first without satisfying **Ask on rez**.
+- The engine uses the [same offers](engine/actions.ts) as ordinary priority. The [one-shot instruction](engine/preparedResponse.ts) checks the copy, mode, price, targets, server, position and ice state. An intervening play disarms automatic spending. A new stop can stand in for a bluff, including in the opponent’s Undo state. The menu omits scoring, automatic breaker combinations and a Runner pass that would let unresolved subroutines fire.
+
+### Further ideas for Respond
+
 - **Choose a destination.** Let the Corp tap an ice to stop there or choose **Pass to server** for an unchanged stretch of rezzed ice. Keep the final server decision. For an open server, pair the Runner’s **Run & approach** with the Corp’s private **Pass here once**. In Medium, 1,765 basic runs went straight to an open server and a Corp prompt. The Corp passed 1,660 times, rezzed 92 times and used an ability 13 times. A preselected pass could save the handoff. A preselected rez mainly saves waiting.
 - **Put the likely response on the table.** Keep generic **Respond** for a bluff and offer a named action like **Draw 2 · Stoneship** beside it. Of 7,795 nonempty Runner response menus across both samples, 7,422 had one option and 2,342 offered only pumps. Keep situational pumps on the card. Of 29,039 nonempty Corp menus, 26,017 offered only rezzes. Show the price on the card. These are optional actions, not mandatory stops.
 - **Let a card remember one decline.** On Mitra Aman, try **Decline & pass** at the current ice or **Ask at this ice** on a chosen later ice. A useful ability could declare the public events that reset a decline. Preserve unrelated plays and the option to bluff.

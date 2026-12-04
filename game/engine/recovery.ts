@@ -8,7 +8,7 @@ import { TurnOrder } from './turnOrder.ts'
 // state travels automatically. New structured prompts need a decision here.
 export function pendingState(decision: Decision) {
   const {
-    options, prompt, pickHint, pickSteps, priorAccess, pause, pickGroup, effectChoices,
+    options, prompt, pickHint, pickSteps, priorAccess, pause, priority, pickGroup, effectChoices,
     focus, turnOrder, funding, traceBid, psiBid, pickProgress, ...state
   } = decision
   state satisfies Record<string, string | number | boolean | undefined>

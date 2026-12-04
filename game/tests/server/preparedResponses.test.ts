@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test, { type TestContext } from 'node:test'
+import { library } from '../../lists.ts'
+import type { Tape } from '../../protocol.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import type { Side, View } from '../../types.ts'
+import { localServer, nextRevision, session } from './testServer.ts'
+
+// The Runner can draw before the Corp's turn begins. On the run, Arissana
+// gets real priority between continuing and the Corp's prepared Tithe.
+async function waitingTable(t: TestContext, side: Side) {
+  const { db, peer, restart } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const id = await corp.send('room', { side: 'corp', format: 'open', private: true, spectators: true, fullInfo: true })
+  await runner.send('join', { room: id, side: 'runner' })
+  const store = matchStore(db)
+  const room = await store.get('rooms', id)
+  const rig = side === 'corp' ? 'carmen' : 'stoneship_chart_room'
+  const deck = side === 'corp' ? library['adv-shaper'] : library.depthsounder
+  const match = await store.create({
+    corp: { ...room.seats.corp!, ready: true, deck: { ...library.built, format: 'open' } },
+    runner: { ...room.seats.runner!, ready: true, deck: { ...deck, format: 'open' } },
+  }, room.title, {
+    room: id, spectators: true, watchKey: randomUUID(), fullKey: randomUUID(), seed: 'wire-approach',
+    setup: {
+      servers: [{ id: 'remote1', ice: ['tithe', 'tithe'], root: ['superconducting_hub'] }],
+      rig: [rig], runner: { hand: ['unity'] },
+    },
+  })
+  room.match = match.id
+  await store.saveRoom(room)
+  const table = session(match.id)
+  const { move, watch } = table
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  if (side === 'corp') {
+    for (const kind of ['continue', 'credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
+    const turn = await watch(runner)
+    await move(runner, turn.view.actions.find(a => a.kind === 'run' && a.server === 'remote1')!.key)
+    await move(runner, 'continue')
+    await move(corp, 'continue')
+  }
+  return { ...table, corp, runner, peer, restart, db, match: match.id }
+}
+
+function noPlan(v: View) {
+  assert.ok(!('prepare' in v) && !('prepared' in v))
+}
+
+test('preparing a rez is private across devices, restarts and opposing decisions, then fires exactly once',
+{ timeout: 20000 }, async t => {
+  const table = await waitingTable(t, 'corp')
+  const { watch, move, peer, restart, stamp, history, match, db } = table
+  let { corp, runner } = table
+  const viewer = await peer('c'), tablet = await peer('a')
+  const waiting = await watch(corp), moving = await watch(runner)
+  assert.equal(waiting.view.prepare?.when, 'continue')
+  const rez = waiting.view.prepare!.actions.find(a => a.kind === 'rez' && a.id === 'tithe')!
+  const plan = { ...stamp(waiting), key: rez.key }
+  await assert.rejects(viewer.send('move', plan), /unavailable/)
+  await assert.rejects(runner.send('move', plan))
+  await assert.rejects(corp.send('move', { ...plan, branch: plan.branch + 1 }), /board changed/)
+  await assert.rejects(corp.send('move', { ...plan, key: plan.key + 'x' }))
+  await assert.rejects(corp.send('move', { ...plan, trashInstalled: [] }))
+  const before = await history(corp)
+  let interruptions = 0
+  runner.ws.on('message', data => {
+    if (JSON.parse(String(data)).snapshot?.brief.id === match) interruptions++
+  })
+  const refresh = nextRevision(tablet.ws, match, plan.revision)
+  assert.equal(await corp.send('move', plan), plan.revision)
+  const queued = await refresh
+  assert.deepEqual(queued.view, { ...waiting.view, prepared: rez.key })
+  assert.equal(queued.undo, waiting.undo)
+  assert.deepEqual(await history(corp), before)
+  assert.deepEqual((await watch(runner)).view, moving.view)
+  assert.equal(interruptions, 0)
+  for (const perspective of ['public', 'corp', 'runner', 'omni']) {
+    const board = await viewer.send('spectate', { match, perspective, fullKey: waiting.fullKey })
+    noPlan(board.view)
+  }
+
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  assert.deepEqual((await watch(corp)).view, queued.view)
+  // A control input persists the plan without answering the Runner's
+  // movement decision. A subsequent pass still leaves Arissana priority.
+  await move(runner, 'funding')
+  const changed = await watch(corp)
+  assert.ok(changed.view.prepared)
+  assert.equal(changed.view.prepared, changed.view.prepare?.actions.find(a => a.card === rez.card)?.key)
+  const { rows } = await db.query('SELECT key FROM steps WHERE id=$1 AND rev=$2', [match, changed.step])
+  assert.equal(JSON.parse(rows[0].key).input.timing.preparation.side, 'corp')
+  assert.doesNotMatch(rows[0].key, /prepare\//)
+  noPlan((await watch(runner)).view)
+  await assert.rejects(corp.send('move', plan), /board changed/)
+  await move(runner, 'continue')
+  const approach = await watch(runner)
+  assert.equal(approach.view.window, 'approach-ice')
+  assert.ok(approach.view.actions.some(a => a.id === 'arissana_rocha_nahu_street_artist'))
+  assert.equal(approach.view.corp.credits, waiting.view.corp.credits)
+  assert.ok((await watch(corp)).view.prepared)
+
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  await move(runner, 'continue')
+  const paid = await watch(runner)
+  assert.equal(paid.brief.revision, approach.brief.revision + 1)
+  assert.equal(paid.view.corp.credits, waiting.view.corp.credits - 1)
+  assert.deepEqual(paid.view.servers.flatMap(s => s.ice.filter(f => f.rezzed).map(f => f.uid)), [rez.card])
+  assert.equal((await watch(corp)).view.prepared, undefined)
+  assert.equal(paid.undo, false)
+  await assert.rejects(move(runner, 'undo'), /locked/)
+
+  // This exact frame contains the Corp's previous plan. Restoring the
+  // board must not authorize another rez on a different branch.
+  await runner.send('rewind', { ...stamp(paid), to: approach.step })
+  const vote = await watch(corp)
+  noPlan(vote.view)
+  await corp.send('answer', { ...stamp(vote), proposal: vote.rewind!.proposal, agree: true })
+  const restored = await watch(corp)
+  assert.ok(restored.view.prepare)
+  assert.equal(restored.view.prepared, undefined)
+  await move(runner, 'continue')
+  const manual = await watch(corp)
+  assert.equal(manual.view.corp.credits, waiting.view.corp.credits)
+  assert.ok(manual.view.actions.some(a => a.kind === 'rez' && a.card === rez.card))
+  await move(corp, 'concede')
+  for (const perspective of ['corp', 'runner', 'omni']) {
+    const tape: Tape = await corp.send('replay', { match, perspective })
+    tape.views.forEach(noPlan)
+    assert.doesNotMatch(JSON.stringify(tape.decisions), /prepare\//)
+    if (perspective === 'corp') assert.ok(tape.views.some(v => v.responses))
+  }
+})
+
+test('a prepared Stoneship waits for the Corp pass and survives recovery without reopening Undo',
+{ timeout: 20000 }, async t => {
+  const table = await waitingTable(t, 'runner')
+  const { watch, move, stamp, history, peer, restart } = table
+  let { corp, runner } = table
+  const start = await watch(runner)
+  assert.equal(start.view.prepare?.window, 'start-window')
+  const draw = start.view.prepare!.actions.find(a => a.id === 'stoneship_chart_room')!
+  const plan = { ...stamp(start), key: draw.key }
+  const count = (await history(runner)).length
+  await runner.send('move', plan)
+  assert.deepEqual((await watch(runner)).view, { ...start.view, prepared: draw.key })
+  await move(corp, 'continue')
+  const result = await watch(runner)
+  assert.equal(result.brief.revision, plan.revision + 1)
+  assert.equal(result.view.runner.hand.length, start.view.runner.hand.length + 2)
+  assert.ok(result.view.runner.discard.some(f => f.uid === draw.card))
+  assert.equal(result.view.prepared, undefined)
+  assert.equal((await history(runner)).length, count + 1)
+  assert.equal((await watch(corp)).undo, false)
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  assert.deepEqual((await watch(runner)).view, result.view)
+  // Drawing changed the board. The facedown root still offers the Corp a bluff.
+  assert.equal((await watch(corp)).view.window, 'start-window')
+  await move(corp, 'continue')
+  await move(corp, 'credit')
+  assert.equal((await watch(runner)).view.runner.hand.length, result.view.runner.hand.length)
+})
+
+test('cancellation, manual stops and rewind cannot resurrect a private response', async t => {
+  const { corp, runner, watch, move, stamp } = await waitingTable(t, 'runner')
+  const start = await watch(runner)
+  const draw = start.view.prepare!.actions.find(a => a.id === 'stoneship_chart_room')!
+  const plan = { ...stamp(start), key: draw.key }
+  const receipt = randomUUID()
+  await runner.send('move', plan, receipt)
+  await move(runner, 'prepare/cancel')
+  await runner.send('move', plan, receipt) // a delayed retry of the original click
+  assert.deepEqual((await watch(runner)).view, start.view)
+  for (const [on, off] of [['hold', 'hold'], ['windows', 'windows'], ['stop/start-window/always', 'stop/start-window/smart']]) {
+    await runner.send('move', plan)
+    await move(runner, on)
+    noPlan((await watch(runner)).view)
+    await assert.rejects(runner.send('move', plan))
+    await move(runner, off)
+    const open = await watch(runner)
+    assert.ok(open.view.prepare)
+    assert.equal(open.view.prepared, undefined)
+  }
+  await runner.send('move', plan)
+  await move(runner, 'funding')
+  assert.equal((await watch(runner)).view.prepared, draw.key)
+  await runner.send('rewind', { ...stamp(start), to: 0 })
+  const vote = await watch(corp)
+  noPlan((await watch(runner)).view)
+  assert.equal(vote.rewind?.by, 'runner')
+  await assert.rejects(runner.send('move', { ...stamp(vote), key: draw.key }), /rewind/)
+  await corp.send('answer', { ...stamp(vote), proposal: vote.rewind!.proposal, agree: true })
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  const restored = await watch(runner)
+  assert.ok(restored.view.prepare)
+  assert.equal(restored.view.prepared, undefined)
+  await assert.rejects(runner.send('move', { ...plan, revision: restored.brief.revision }), /board changed/)
+  await move(corp, 'continue')
+  assert.equal((await watch(runner)).view.runner.hand.length, start.view.runner.hand.length)
+})
+
+test('a prepared rez racing a jack out cannot carry over or spend credits', async t => {
+  const { corp, runner, watch, stamp } = await waitingTable(t, 'corp')
+  const movement = await watch(runner), offer = await watch(corp)
+  const rez = offer.view.prepare!.actions.find(a => a.kind === 'rez')!
+  const jack = movement.view.actions.find(a => a.kind === 'jack-out')!
+  const [plan, revision] = await Promise.all([
+    corp.send('move', { ...stamp(offer), key: rez.key }).catch((e: Error) => e.message),
+    runner.send('move', { ...stamp(movement), key: jack.key }),
+  ])
+  if (plan !== offer.brief.revision) assert.match(plan, /board changed/)
+  const after = await watch(corp)
+  assert.equal(revision, movement.brief.revision + 1)
+  assert.equal(after.view.run, undefined)
+  assert.equal(after.view.prepared, undefined)
+  assert.equal(after.view.corp.credits, movement.view.corp.credits)
+  assert.ok(after.view.servers.every(s => s.ice.every(f => !f.rezzed)))
+})

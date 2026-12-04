@@ -373,6 +373,14 @@ A threat can make a particular ability useful again. For example, if the Corp ca
 
 The active player has first priority. If they have a decision, they see who wants to respond. Your selection stays private. A facedown card can give the Corp a chance to bluff even with nothing to rez. Passing lets your selected ability or rez go through. If they play something first, you get to choose again. When you pass back, Smart lets the active player use a paid ability or spend a click from the same menu. A request closes free Undo. If their click reached the game first, your request expires. Use **Pause next** ahead of time when you need a guaranteed stop.
 
+**Prepare while your opponent decides.** In multiplayer with Smart timing, choose **Prepare** to set up one play, pass or pause. Only you see the choice and the outline on its card. Use **Change** to pick a different response or **×** to cancel before it takes effect. Your opponent keeps playing at their own pace.
+
+- **Corp** · While the Runner decides whether to continue, line up a rez at the shown price, **Leave unrezzed** or **Ask me**. You can also prepare an ability or a rez before they reach the server. If they jack out, the choice expires. The Runner still gets their first chance to install with Arissana.
+- **Runner** · While the Corp decides before the mandatory draw, prepare a Stoneship draw if they pass. At unrezzed ice, **Ask on rez** pauses for you if that ice comes up. Rezzing a different card first leaves the request in place.
+- **Either seat** · If a pass would close the window, **Ask if they act** pauses only if their play gives you another chance. You can ask with nothing to play. When you have a choice of copies, check the number or server on the card in the menu.
+
+Nothing is paid until you have priority. If your opponent plays first, a prepared ability or rez becomes a pause if you get priority in that window. A prepared pass expires. You still choose targets, payments and follow-ups as usual. **Pause next** or changing your timing stops cancels the preparation. Between clicks, use **Respond** to ask for priority immediately.
+
 Smart checks possible redirects and extra accesses before the last chance to rez or raise credits. A new threat can reopen a decision, such as using Flip Switch after the Corp rezzes Angélique. Sometimes you’ll see only a pass. For instance, Project Yagi-Uda gets the same opportunity whether or not HQ contains a legal replacement. The other player can’t tell which plays you have.
 
 **Approach & pass** passes once at the next ice or server. If the Corp pauses between ice and simply passes, your pass still counts. You can change your mind with **Pause next** while the Corp decides. A play, reveal or change to your options restores your usual pauses. A fresh rez gives Arissana another chance to install before the encounter. Use the ordinary approach to keep your first chance to install. **Jack out** stays separate.

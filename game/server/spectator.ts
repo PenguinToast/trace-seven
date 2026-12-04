@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
-import { matchBacks, matchViewing, publicFullViewing, seatView, type Head, type Match } from './model.ts'
+import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPreparation, type Head, type Match } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -42,7 +42,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
     ...matchViewing(m),
     cardBacks: matchBacks(m),
     step: head.rev,
-    view,
+    view: withoutPreparation(view),
     undo: false,
     brief: {
       id: m.id, title: m.title, at: m.at, revision: m.revision, branch: m.branch,
@@ -60,7 +60,7 @@ export function viewingSnapshot(m: Match, head: Head, s: Subscription): Snapshot
   if (perspective !== 'public') {
     const view = perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
     check(view, 'Perspective unavailable')
-    const { holding, manualFunding, manualWindows, stops, responses, ...board } = view
+    const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPreparation(view)
     snap.view = { ...board, actions: [] }
     snap.brief.side = view.side
     if (perspective !== 'omni') snap.decklist = m.seats[perspective].deck?.cards

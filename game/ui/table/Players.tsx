@@ -93,7 +93,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
         {intro ? <div className="introSeat">{s} · {player ? 'You' : 'Opponent'}</div> : <div className="seatHead">
-          <IdentityMasthead side={s} identity={p.identity} match={match}
+          <IdentityMasthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
             active={active} ready={ready} expanded={expanded} toggle={() => expand(!expanded)} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}

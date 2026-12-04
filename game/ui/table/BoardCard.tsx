@@ -109,6 +109,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       {quote && <span aria-hidden="true" className="rigDropLabel">{richText('Host · ' + quote.cost + '₡')}</span>}
       <button
         data-uid={f.uid}
+        data-prepared={(!inZone && controls.preparedCard === f.uid) || undefined}
         data-suppressed={f.suppressed?.source}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}

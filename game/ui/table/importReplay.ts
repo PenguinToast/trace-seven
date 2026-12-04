@@ -229,7 +229,7 @@ const view = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<View>)
+} satisfies Fields<Omit<View, 'prepare' | 'prepared'>>)
 
 const envelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,

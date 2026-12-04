@@ -315,8 +315,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
   }, [zone?.faces, chosen])
 
+  const preparedCard = v.prepared && (v.prepare?.actions.find(a => a.key === v.prepared)?.card ?? v.prepare?.ice)
   return {
     board: {
+      preparedCard,
       v, actions, responses, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
