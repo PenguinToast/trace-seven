@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hand-edges-and-lesson-layout'
+const notesId = 'room-for-the-opening-hand'
 const notes: ReleaseNotes = {
-  title: 'See more of your hand',
+  title: 'Room for all six cards',
   changes: [
-    'Cards overlap a little more when space is tight. Faded edges and arrows show when there’s more to scroll through.',
-    'Keep your selected card in view when opening its actions or turning your phone.',
-    'The opening lessons give your hand a full row, even after you install your first program.',
+    'In the opening lessons, your cards can spread beyond the score bars on wide screens.',
+    'In landscape on phones with a notch, the board gets more room alongside the instructions and action buttons.',
   ],
 }
 

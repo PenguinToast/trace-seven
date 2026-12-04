@@ -303,7 +303,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 }
 /* Reserve room for both the live target and the explanation on short phones. */
 @media (max-height: 480px) and (orientation: landscape) and (min-width: 500px) {
-  .tablePage .table:is([data-lesson], [data-intro-board]) { --desk-width: clamp(240px, 44vw, 356px); }
+  .tablePage .table:is([data-lesson], [data-intro-board]) { --desk-width: clamp(240px, var(--usable-width) * .44, 356px); }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.23; }
   .guided .desk .task .row { flex-wrap: nowrap; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
@@ -393,13 +393,15 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 .tablePage:has([data-intro-board]) .boardJumps { display: none; }
 @media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
   .tablePage .table[data-intro-board] {
-    /* Cards grow with the viewport height. Give a tall desktop room
-       for the sixth card without stretching the reading column too far. */
-    max-width: clamp(1220px, 110dvh, 1400px);
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
+    /* Size the mat for the whole opening fan. Six cards at the usual
+       overlap, including the tilted edges, fit in four card heights.
+       Keep the lesson nearby on ultrawides and the grid steady on draws. */
+    --fan-width: max(800px, 4 * var(--hand-max));
+    grid-template-columns: minmax(0, var(--fan-width)) clamp(340px, 31%, 420px);
     grid-template-rows: auto minmax(0, 1fr);
-    .players { flex-direction: row; gap: 10px; }
+    justify-content: center;
+    column-gap: min(1.6vw, 28px);
+    .players { flex-direction: row; gap: 10px; width: min(100%, 920px); justify-self: center; }
     .pilot { flex: 1; padding: 8px 16px; }
     .desk { grid-area: 1 / 2 / -1; }
     /* Keep the fan the same size when the first program lands. Give
