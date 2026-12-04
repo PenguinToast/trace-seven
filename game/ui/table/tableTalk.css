@@ -301,40 +301,83 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   min-width: 15px;
   font: 12px/15px cond;
 }
-/* On desktop, share the desk with the current decision. The live controls
-   stay at the bottom and the full match log is still one click away. */
-.chatDock { display: contents; }
-.desk:has(.chatPanel) .tape { flex: 0 0 38px; }
-.desk:has(.chatPanel) .recentStream { display: none; }
-.tools .chatButton[aria-expanded=true] {
-  border-color: var(--c);
-  color: var(--c);
-  background: color-mix(in srgb, var(--c) 10%, #102230);
-}
-.chatPanel {
+/* On desktop, use the space above the current decision for both streams.
+   The fixed headers and the grab area match ChatSplit's geometry. */
+.deskFeeds, .chatDock { display: contents; }
+.deskFeeds:has(.chatRail) {
+  position: relative;
   display: flex;
   flex-direction: column;
-  flex: 1 0 clamp(170px, 27dvh, 290px);
+  flex: 1 0 204px;
   min-height: 0;
-  background: linear-gradient(145deg, #102536f7, #06141ef7);
-  border: 1px solid var(--line);
   margin-bottom: 8px;
 }
-.chatPanel > header, .chatPanel h2 {
+.table .deskFeeds:has(.chatRail) .tape {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex: 1 1 0;
+  max-height: none;
 }
-.chatPanel > header { padding: 2px 4px 2px 10px; }
-.chatPanel h2 { font: 1.06rem cond; margin: 0; }
-.chatPanel h2 svg { width: 17px; color: var(--c); }
-.chatPanel > header span {
+.table .desk:has(.deskFeeds .tape) .compactLog { display: none; }
+.deskFeeds:has([data-log-hidden]) .recentStream { visibility: hidden; }
+.deskFeeds:has([data-log-hidden]) .logLink { margin-right: 36px; }
+.chatRail .expandLog {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-left: 1px solid var(--line);
   color: var(--c);
-  font: .88rem cond;
-  margin-left: auto;
 }
-.chatPanel > header button { width: 30px; min-height: 30px; padding: 4px; }
-.chatPanel > header button svg { width: 16px; }
+.expandLog svg { width: 16px; rotate: 90deg; }
+.chatRail, .chatBody, .chatRail .talk {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chatRail { flex: 0 1 auto; }
+.chatGrip {
+  display: grid;
+  place-content: center;
+  height: 14px;
+  flex: none;
+  color: #7994a7;
+  cursor: row-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.chatGrip:focus-visible { outline-offset: -3px; }
+.chatGrip::after {
+  content: '';
+  width: 38px;
+  height: 4px;
+  border-block: 1px solid;
+}
+.chatGrip:is(:hover, :focus-visible), [data-dragging] .chatGrip { color: var(--mint); background: #73f5d70f; }
+.chatRail .talk {
+  background: linear-gradient(145deg, #102536f7, #06141ef7);
+  border: 1px solid var(--line);
+}
+.chatPanel, .chatBody { flex: 1; }
+.chatBody { overflow: clip; }
+.chatRail .chatButton {
+  flex: none;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 11px;
+  gap: 7px;
+  font: 1rem cond;
+  color: #dfedf5;
+}
+.chatRail .chatButton svg { width: 18px; color: var(--c); }
+.chatRail .chatButton svg:last-child { width: 16px; rotate: -90deg; }
+.chatRail .chatButton[aria-expanded=true] svg:last-child { rotate: 90deg; }
+.chatPanel .chatButton { border-bottom: 1px solid var(--line); }
+.chatRail .chatWith { font: .88rem cond; margin-left: auto; color: var(--c); }
+.chatRail .unreadBadge { position: static; }
 .chatPanel .chatScroll { display: flex; min-height: 0; flex: 1; }
 .chatPanel :is(.chatLines, .chatEmpty) {
   flex: 1;
@@ -354,9 +397,11 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 .chatPanel form button { color: var(--c); font: 1rem cond; }
 .chatPanel :is([role=alert], small) { margin: 0; padding: 0 8px 6px; font-size: .88rem; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .chatPanel { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
-  :root:not(.still) .desk:has(.chatDock:empty) .recentStream { animation: chatLogIn .18s ease-out; }
-  .tools .chatButton { transition: background-color .18s, border-color .18s, color .18s; }
+  :root:not(.still) .chatBody { animation: chatPanelIn .22s cubic-bezier(.18,.68,.28,1); }
+  :root:not(.still) .chatRail:not([data-dragging]) { transition: height .18s ease-out; }
+  .chatGrip, .chatRail .chatButton svg { transition: color .16s, background .16s, rotate .2s; }
+  :root:not(.still) .deskFeeds:has(.chatBar) .recentStream { animation: chatLogIn .18s ease-out; }
+  .chatButton { transition: background-color .18s, border-color .18s, color .18s; }
 }
 @keyframes chatPanelIn {
   from { opacity: .55; translate: 0 -5px; }

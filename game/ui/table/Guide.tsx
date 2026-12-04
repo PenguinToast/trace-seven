@@ -318,17 +318,22 @@ function Topics() {
           On small screens, <b>Menu</b> includes navigation, settings and match controls.
         </p>
         <p>
-          <b>Pause next</b> stops once at your next chance to act. <b>Timing</b> lets you choose when to pause,
-          even on the other player’s turn.
+          <b>Pause next</b> <Glyph name="pause" /> stops once at your next chance to act.
+          Use the arrow beside it to open <b>Timing</b> and choose when to pause, even on the other player’s turn.
         </p>
         <p>
-          Select <b>Keys</b> or press <b>?</b> by default to see shortcuts on the table.
+          Press <b>?</b> or select <b>Show keys</b> in <b>Match</b> or <b>Menu</b> to see shortcuts on the table.
           Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out.
           Change or disable shortcuts in <b>Match → Keyboard shortcuts</b> or in <b>Menu</b> on small screens.
         </p>
         <p>
-          <b>Undo</b> takes back your last eligible decision. In <b>Rewind</b>, choose the first decision to
-          undo. Set Timing before replaying to catch a skipped window.
+          <b>Undo</b> takes back one decision immediately. Its arrow opens <b>Rewind</b>.
+          When you can’t undo directly, select <b>Rewind</b> in the same spot.
+          Choose the first decision to undo. Set Timing before replaying to catch a skipped window.
+        </p>
+        <p>
+          In multiplayer on desktop, select <b>Chat</b> below the match log. Drag the divider to give either
+          panel more room. Drag to an edge to collapse a panel or double-click the divider to reset the split.
         </p>
         <p>
           In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal,

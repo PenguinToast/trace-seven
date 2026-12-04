@@ -1,6 +1,7 @@
 import { ChoiceInspector } from './ChoiceBadge.tsx'
 import { Select } from '../Select.tsx'
 import { ReportButton } from '../BugReport.tsx'
+import { Glyph } from '../icons.tsx'
 import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
@@ -21,6 +22,7 @@ import { InstallPreference } from './InstallPreference.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
+import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation'>
@@ -102,7 +104,7 @@ function TimingDialog({ match, controls }: Props) {
   )
 }
 
-function SettingsDialog({ match, controls }: Props) {
+function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
   const { snap, command } = match
   const { brief: b } = snap
   const { v, open, quick, pressed } = controls.board
@@ -117,20 +119,31 @@ function SettingsDialog({ match, controls }: Props) {
   const navigation = controls.popup === 'menu' && match.navigation
   const close = () => open('')
   const log = () => open('log')
+  const hintsKey = keyboard.binding('hints')
   if (snap.spectator) return <Modal label="Game menu" close={close}>{match.navigation?.render(close, log)}{stacking}</Modal>
   return (
     <Modal label={navigation ? 'Game menu' : 'Match'} close={close}>
       {navigation ? navigation.render(close, log) : (
-        <>
+        <div className="matchHeading">
           <h2>Match</h2>
-          <div className="matchLinks">
-            <button onClick={log}>Match log</button>
-            {match.navigation?.report && <ReportButton open={() => { close(); match.navigation?.report?.() }} />}
-          </div>
-        </>
+          {match.navigation?.report && <ReportButton open={() => { close(); match.navigation?.report?.() }} />}
+        </div>
       )}
-      <h3>{navigation ? 'Match controls' : 'Controls'}</h3>
-      <button aria-haspopup="dialog" onClick={() => open('shortcuts')}>Keyboard shortcuts</button>
+      {navigation && <h3>Match controls</h3>}
+      <div className="matchControls">
+        {!navigation && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" />Match log</button>}
+        {command && !v.winner && !scripted && v.stops && (
+          <button aria-haspopup="dialog" disabled={controls.busy || match.waiting || !!snap.rewind}
+            onClick={() => open('timing')}><Glyph name="pause" />Timing</button>
+        )}
+        <button aria-haspopup="dialog" onClick={() => open('shortcuts')}><Glyph name="settings" />Keyboard shortcuts</button>
+        {keyboard.live && keyboard.enabled && (
+          <button className="keyToggle" aria-label="Show keyboard shortcuts" aria-pressed={keyboard.hints}
+            aria-keyshortcuts={hintsKey} onClick={() => { keyboard.toggle(); close() }}>
+            {hintsKey ? <kbd>{keyLabel(hintsKey)}</kbd> : <Glyph name="grid" />} {keyboard.hints ? 'Hide keys' : 'Show keys'}
+          </button>
+        )}
+      </div>
       <label>
         <input
           type="checkbox"
@@ -179,7 +192,7 @@ function SettingsDialog({ match, controls }: Props) {
         </p>
       )}
       {command && !v.winner && (
-        <div className="row">
+        <div className="row matchExit">
           <button disabled={!!snap.rewind} onClick={() => open('exit')}>
             {b.heist ? 'Concede heist' : 'Concede'}
           </button>
@@ -191,7 +204,7 @@ function SettingsDialog({ match, controls }: Props) {
   )
 }
 
-export function TableDialogs({ match, controls, changes }: Props & { changes: Feedback }) {
+export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
@@ -369,7 +382,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           </button>
         </Modal>
       )}
-      {(popup === 'match' || popup === 'menu') && <SettingsDialog match={match} controls={controls} />}
+      {(popup === 'match' || popup === 'menu') && <SettingsDialog match={match} controls={controls} keyboard={keyboard} />}
     </>
   )
 }

@@ -137,7 +137,11 @@ Send the link from **Copy invite** or use **Show code** if the clipboard is unav
 
 Room and table chat show live arrivals and departures. These notices do not trigger alerts or count as unread messages. Players can see the current spectators under the room settings before the deal. During play, select the room title or open **Menu** to see who’s watching. On compact screens, expand **Share and manage viewing** for links and revocation. Watching from two tabs counts once.
 
-During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. On desktop, chat stays beside the board while you play. You can still open **Match log** and make decisions. Close the panel with **Chat** or press Escape while typing. Dismissing a message preview leaves it unread. A rematch starts a new conversation.
+During play, the latest incoming messages appear briefly on the board. Choose **Reply** to open **Chat**. Dismissing a preview leaves the message unread. A rematch starts a new conversation.
+
+On desktop, select **Chat** below **Match log**. Drag the divider to resize the two lists or drag to an edge to collapse one. Select **Chat** again or press Escape while typing to collapse chat and keep your draft. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
+
+With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. The split is saved in this browser.
 
 **Background alerts** are on by default. In Multiplayer, listen for a new open table, an opponent joining or getting ready, or a new message. Inside a room or game, only that table can alert you. If you opened an invite directly, tap **Enable alerts** when prompted. Muting the game or turning Effects down to zero silences all alerts. To silence only those in other tabs, turn off **Multiplayer alerts in background** under **Settings → Audio**. The tab must stay open and the browser must allow background audio.
 
@@ -359,7 +363,7 @@ Cards overlap more as your hand fills. A faded edge and an arrow mean there are 
 
 **Your chance to act** appears at a pause for abilities. Hover or tap it to see the timing rule and what comes next. Choosing the next step, such as **Start turn**, passes without spending a click. Both players must pass in a row to move on. Turn-start effects resolve before the Corp draws a card for free.
 
-**Timing** sets private preferences for nine paid ability windows, grouped by turn and run. Settings that override Smart are highlighted. Smart skips routine choices until they’re likely to matter. It remembers passes between opposing clicks and skips repeats of a declined effect during a full break. Unresolved subroutines, jack-out decisions and facedown cards on the attacked server still get stops. Selecting a card shows its other available plays.
+Choose the arrow beside **Pause next**, or open **Timing** in **Match** or **Menu**. **Timing** sets private preferences for nine paid ability windows, grouped by turn and run. Settings that override Smart are highlighted. Smart skips routine choices until they’re likely to matter. It remembers passes between opposing clicks and skips repeats of a declined effect during a full break. Unresolved subroutines, jack-out decisions and facedown cards on the attacked server still get stops. Selecting a card shows its other available plays.
 
 **No break right now** means you can’t break a subroutine with the plays currently offered. You can still review available tools, such as Self-modifying Code, before letting the ice fire. The panel updates if you install a breaker or weaken the ice. Reviewing a tool spends nothing.
 
@@ -377,7 +381,7 @@ Both seats see the incoming damage, grip size and flatline risk during preventio
 
 For an unusual play, such as trashing a grip card to Audrey before access or rezzing Rime early, select **Pause next** (default **H**). A check mark means the pause is set. When another player is choosing, your timing and credit-source changes apply after their current choice. You can change your mind without interrupting their move. Select it again to cancel. To pause at a specific window, choose **If able** or **Always**. If able pauses for any legal play. Always pauses even with no plays. **Pass** skips that window, including rez, score and break opportunities. **Stop at all windows** includes more granular choices. **Choose credit sources** in Match lets you allocate payments manually. Automatic payment prefers eligible temporary and hosted credits.
 
-**Undo** takes back one eligible decision. In **Rewind**, choose the first decision to undo. For example, if you draw, install a program and take a credit, you can rewind both later moves and keep the draw. A draw, reveal, new scout report, visible random outcome or opponent decision closes the earlier window. An opponent choosing to pass counts as a decision. Timing settings roll back too. Set the relevant window to If able or Always before repeating a move.
+**Undo** takes back one eligible decision immediately. Choose its arrow to open **Rewind** and select an earlier decision. When an immediate undo is unavailable, **Rewind** fills the same space. Hover or hold either arrow to see what it does. For example, if you draw, install a program and take a credit, you can rewind both later moves and keep the draw. A draw, reveal, new scout report, visible random outcome or opponent decision closes the earlier window. An opponent choosing to pass counts as a decision. Timing settings roll back too. Set the relevant window to If able or Always before repeating a move.
 
 - **Multiplayer** marks your recent decisions **Instant**. Both players see who rewound, how many decisions were undone and which turn resumed. The latest notice stays in Chat and Rewind. Rows marked **Ask** pause play for the other player’s approval. You can cancel the request. Chat stays open and keeps the latest 64 messages. Opponent rows show only consequences from your own match log.
 - **Heist** allows instant rewinds during a live raid. Earlier decisions and completed jobs stay locked.
@@ -387,7 +391,7 @@ For an unusual play, such as trashing a grip card to Audrey before access or rez
 
 ### Keyboard shortcuts
 
-Press **?** or select **Keys** at a live table to show or hide the keys on the controls you can use. Press paired keys in order. There’s no timer. For example, **R** then **D** runs R&D. **D** alone draws a card.
+Press **?** to toggle shortcut labels. You can also choose **Show keys** in **Match** or **Menu**, then **Hide keys** above the controls when you’re done. Press paired keys in order. There’s no timer. For example, **R** then **D** runs R&D. **D** alone draws a card.
 
 | Default keys | What they do |
 | --- | --- |

@@ -5,14 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'live-tables-and-spectators'
+const notesId = 'table-controls-and-split-chat'
 const notes: ReleaseNotes = {
-  title: 'At the table',
+  title: 'More room to play',
   changes: [
-    'Browse every room, its identities and spectator count. Hover or tap the info icon to check the room settings.',
-    'Invite players privately and still let anyone watch. Hidden cards stay secret unless both players allow full info by link or from the lobby.',
-    'Select the room title or open Menu to see who’s watching and manage links. Chat shows arrivals and departures.',
-    'Read incoming messages on the board or keep chat open beside it on desktop. Spectators share the conversation unless the host turns it off during play.',
+    'Open Chat below the match log on desktop. Drag the divider to resize, pull it to either edge to collapse a panel, or double-click to reset.',
+    'Undo takes back one move. Use the arrow beside it for Rewind, or the arrow beside Pause next for Timing.',
+    'Press ? to see shortcuts, or choose Show keys in Match or Menu.',
   ],
 }
 

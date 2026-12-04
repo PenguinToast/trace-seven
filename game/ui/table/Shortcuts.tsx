@@ -5,24 +5,17 @@ import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 
 const areas = { actions: 'Actions', servers: 'Servers', board: 'Board cards' }
 
-export function ShortcutTools({ keyboard, edit }: { keyboard: TableShortcuts; edit: () => void }) {
-  const { group, hints, toggle, enabled, binding } = keyboard
-  const key = binding('hints')
-  return <>
-    {(group || hints) && <div className="keyGuide">
-      <span role="status">{group
-        ? keyboard.empty ? 'No available ' + areas[group].toLowerCase()
-          : <><strong>{areas[group]}</strong> · Press a key or use arrows and Enter</>
-        : 'Press paired keys in order'}</span>
-      <button className="bare" onClick={edit} aria-haspopup="dialog">Edit keys</button>
-    </div>}
-    <button className="keyToggle" aria-pressed={enabled ? hints : undefined} aria-keyshortcuts={key}
-      aria-label={enabled ? 'Show keyboard shortcuts' : 'Keyboard shortcuts'}
-      title={enabled ? 'Show or hide keyboard shortcuts' : 'Customize keyboard shortcuts'}
-      onClick={enabled ? toggle : edit}>
-      {key && <kbd>{keyLabel(key)}</kbd>} Keys
-    </button>
-  </>
+export function ShortcutGuide({ keyboard, edit }: { keyboard: TableShortcuts; edit: () => void }) {
+  const { group, hints } = keyboard
+  if (!group && !hints) return null
+  return <div className="keyGuide">
+    <span role="status">{group
+      ? keyboard.empty ? 'No available ' + areas[group].toLowerCase()
+        : <><strong>{areas[group]}</strong> · Press a key or use arrows and Enter</>
+      : 'Press paired keys in order'}</span>
+    <button className="bare" onClick={edit} aria-haspopup="dialog">Edit keys</button>
+    {hints && <button className="bare" onClick={keyboard.toggle}>Hide keys</button>}
+  </div>
 }
 
 export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; close: () => void }) {
