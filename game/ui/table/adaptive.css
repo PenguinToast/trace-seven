@@ -6,6 +6,8 @@
        (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .tablePage .table {
     --h: clamp(82px, 12dvh, 145px);
+    /* The screen already sets aside the notch and rounded corners. */
+    --usable-width: calc(100vw - var(--safe-left) - var(--safe-right));
     --gutter: clamp(6px, 1vw, 12px);
     --bottom: max(6px, env(safe-area-inset-bottom));
     --mat-height: calc(100dvh - var(--nav) - var(--bottom));
@@ -98,7 +100,7 @@
   @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
          (horizontal-viewport-segments: 2) {
     .tablePage .table {
-      --desk-width: clamp(229px, 32vw, 356px);
+      --desk-width: clamp(229px, var(--usable-width) * .32, 356px);
       grid-template-columns: minmax(0, 1fr) var(--desk-width);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'players desk' 'arena desk';
@@ -273,10 +275,9 @@
 /* A reported physical hinge separates the board and controls. */
 @media (horizontal-viewport-segments: 2) {
   .tablePage:has(.arena:not([inert])) .boardJumps { display: none; }
-  /* A wide foldable also matches the two-to-one desktop lesson layout. */
+  /* A wide foldable can also match the desktop lesson layout. */
   .tablePage .table,
   .tablePage .table[data-intro-board] {
-    max-width: none;
     grid-template-columns: calc(env(viewport-segment-width 0 0) - env(safe-area-inset-left) - 2 * var(--gutter)) minmax(0, 1fr);
     column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2 * var(--gutter));
   }

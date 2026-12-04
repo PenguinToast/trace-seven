@@ -5,6 +5,7 @@
 }
 .table {
   --h: clamp(90px, 14.8vh, 177px);
+  --hand-max: clamp(150px, 24dvh, 280px);
   height: calc(100dvh - var(--nav));
   min-height: 600px;
   display: grid;
@@ -637,7 +638,6 @@ button[data-aimed] {
   /* Grid rows supply the available height. On a scrolling mat reserve
      the same footprint explicitly, including the raised and tilted edges. */
   container-type: size;
-  --hand-max: clamp(150px, 24dvh, 280px);
   --hand-size: var(--hand-max);
   --hand-lift: -16px;
   --headroom: calc(4px - var(--hand-lift));

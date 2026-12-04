@@ -28,10 +28,18 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Width available to the opening hand · December 3, 2026
+
+- **Opening lessons** · Checked all 30 player decisions on each of the [66 emulated layouts](#responsive-ui-checks). All three opening lessons fit every card without horizontal scrolling, arrows or fading. No clipped edges or overflow in the instructions.
+- **Motion** · Sampled 13,982 frames across 32 animated walkthroughs from drawing Cleaver through breaking the ice. The arrows stayed hidden and the hand held its position after the install.
+- **Desktop** · Checked the draw, install, run, break and continue sequence at 13 window sizes from 1081×651 to 5120×1440 in both Chromium and WebKit. The hand, player headers and lesson panel held their widths. At 1920×1080 the hand has 1,037px instead of 742px. At 3440×1440 it has 1,120px instead of 805px.
+- **Landscape safe areas** · At 667×320 with 47px insets, the opening hand now gets 301px instead of 260px. Checked regular games on both seats at all three landscape inset sizes, including paging larger hands, selection, installs and discards. All 15 payment walkthroughs passed. These checks used muted browser emulation, without physical devices.
+- **Build** · The production build, TypeScript, 473 campaign clips and all 1,804 tests passed.
+
 ## Hand layout and the first install · December 3, 2026
 
 - **Guided play** · Followed the first three lessons on the real board with engine snapshots across the [66 emulated layouts](#responsive-ui-checks). Checked each guided input against its expected command, measured the outer cards and checked the hand against the lesson panel. Also ran all nine lessons at 1440×900, 390×844 and 568×320 with motion on and reduced.
-- **Get past a barrier** · Sampled the hand, rig and server through the Cleaver install and the next run. Checked the break and continue steps at HQ and Archives on short screens. At 667×320 with safe areas, the six-card fan scrolls and the highlighted card is visible. At 2560×1440 and 3440×1440 all six cards fit.
+- **Get past a barrier** · Sampled the hand, rig and server through the Cleaver install and the next run. Checked the break and continue steps at HQ and Archives on short screens. At 667×320 with safe areas, the six-card fan still needed scrolling in this pass. The width adjustment above resolved it. At 2560×1440 and 3440×1440 all six cards fit.
 - **WebKit** · Watched through the end of the ice glow on Archives. On the split board, centering the server row keeps the hand and rig in place when the glow disappears.
 - **Regular games** · Walked both seats through the same 66 layouts with one, five and ten cards and a three-card discard from eight. Checked individual card and inspect targets, selection, server targeting and rotation. Paged each overflowing hand both ways and checked keyboard focus, Enter and Space. Used muted Chromium and WebKit with projected states. Physical devices were not tested.
 - **Build** · The production build, TypeScript, 473 campaign clips and all 1,804 tests passed.
