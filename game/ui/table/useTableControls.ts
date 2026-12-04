@@ -56,8 +56,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<number | undefined>(undefined)
-  // A response is a request to act before the opponent's next click. Route
-  // it like a normal card play without taking over their decision or timing.
+  // The first play from either seat claims the combined menu. Route
+  // an off-turn ability through the same card controls as an ordinary play.
   const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
     ? v.responses : undefined
   const allActions = useMemo(

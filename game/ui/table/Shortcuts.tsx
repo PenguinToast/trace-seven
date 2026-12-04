@@ -113,7 +113,7 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; 
         {section('While waiting', ['prepare', 'cancelPrepare', 'respond'])}
         {section('At the table', ['hold', 'timing', 'log'])}
       </div>
-      <p>Prepare stays private. Respond asks for priority now. Mark subroutines by number, then break with the displayed breaker. If several are available, choose one.</p>
+      <p>Prepare stays private. Respond takes priority unless your opponent held it. Mark subroutines by number, then break with the displayed breaker. If several are available, choose one.</p>
       <div className="keyHelp">{keyButton('hints')}</div>
       <h3>Servers {keys.servers && '· after ' + keyLabel(keys.servers)}</h3>
       <div className="keyServers">{destinations.map(id => keyButton(id))}</div>
