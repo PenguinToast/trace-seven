@@ -59,7 +59,9 @@ test('private seats on active replicas receive moves and resume the same command
   const messageId = randomUUID()
   const answers = await Promise.all([restored, secondDevice].map(p => p.send('chat', message, messageId)))
   assert.deepEqual(answers, [1, 1])
-  assert.deepEqual((await watch(runner)).chat, [{ side: 'corp', n: 1, text: message.text }])
+  const chat = (await watch(runner)).chat!
+  assert.deepEqual(chat, [{ side: 'corp', n: 1, text: message.text, name: 'corp_player', at: chat[0].at }])
+  assert.equal((await watch(secondDevice)).chat?.[0].mine, true)
   const impostor = await left.signed('corp_player', runnerAccount.cookie)
   assert.equal((await once(impostor.ws, 'close'))[0], 4001)
   const revoked = once(runner.ws, 'close')

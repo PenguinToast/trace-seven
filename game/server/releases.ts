@@ -5,19 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'named-rooms-and-smoother-play'
+const notesId = 'live-tables-and-chat'
 const notes: ReleaseNotes = {
-  title: 'Named rooms and smoother play',
+  title: 'Live tables and chat',
   changes: [
-    'Name a public or invite-only room when you create it. Look for the same name in Multiplayer and Match history.',
-    'A diagonal sweep of light reveals each new scene on the home screen. You can switch again or start playing while the art loads.',
-    'Search a long list or change card counts in Deck Workshop with less delay.',
-    'Watch clouds drift over the Safehouse and trains wind through the Underway. Heist and Campaign scenes move more smoothly.',
-    'On the Puzzles cover, a brass key turns and snaps into the box. Four plates slide apart and light runs through the maze.',
-    'Rez ice as the Corp to see its stripes peel away. The Runner still sees the card flip.',
-    'Compare kits and contacts at Heist debrief, then watch rewards and Overdrive prints appear as you scroll.',
-    'Identity portraits fade in as they load. A quick sweep follows your selection as you switch decks, browse puzzles or turn to another chapter.',
-    'In multiplayer, switch sides right below the seats. Ready stays above the preview when you change decks.',
+    'See every room and its chosen identities. Filter for open seats or watch live games with hidden cards kept secret.',
+    'Keep seats invite-only while letting anyone watch. A separate full-info link still needs both players to agree.',
+    'Players and spectators share room chat. Hosts can make chat players-only when the game starts.',
+    'Read incoming messages on the board and choose Reply without losing your place.',
   ],
 }
 

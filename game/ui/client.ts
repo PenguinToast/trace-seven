@@ -6,7 +6,7 @@ import { retryConnection } from './reconnect.ts'
 import { receiveBoard } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
-import type { Brief, Lobby, ReleaseInfo, Snapshot, WatchTarget } from '../protocol.ts'
+import type { Brief, Lobby, ReleaseInfo, Snapshot, SpectatorRoom, WatchTarget } from '../protocol.ts'
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
@@ -46,6 +46,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   // placeholder says nothing about whether this player is new.
   const [lobbySession, startLobby] = useState(0)
   const followingLobby = useRef(false)
+  const spectators = useRef<{ room: string; receive: (feed: SpectatorRoom) => void }>(undefined)
   const watched = useRef<string>(undefined)
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   const [observed, observe] = useState<Snapshot>()
@@ -135,6 +136,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
           startLobby(n => n + 1)
         }
         if (msg.lobbyChat && followingLobby.current) setLobby(l => ({ ...l, chat: msg.lobbyChat }))
+        if (msg.spectatorRoom && spectators.current?.room === msg.spectatorRoom.id)
+          spectators.current?.receive(msg.spectatorRoom)
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -186,6 +189,19 @@ export function useConnection({ session, check: changed }: SessionControl) {
         followingLobby.current = false
         subscribe(false)
         setLobby(l => ({ ...l, chat: undefined }))
+      }
+    },
+    followSpectators: (room: string, receive: (feed: SpectatorRoom) => void) => {
+      if (!lobbySession || !user || !ready) return
+      const ws = socket
+      const subscribe = (watch: boolean) => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ op: 'followSpectators', room, watch, id: uid() }))
+      }
+      spectators.current = { room, receive }
+      subscribe(true)
+      return () => {
+        spectators.current = undefined
+        subscribe(false)
       }
     },
     snaps,

@@ -9,7 +9,7 @@
   border-top: 2px solid var(--mint);
   overflow-wrap: anywhere;
 }
-.mpHead, .mpRoom footer, .mpInvite, .mpMeta {
+.mpRoom footer, .mpInvite, .mpMeta {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -17,64 +17,181 @@
   flex-wrap: wrap;
 }
 .mp h1 { font-size: clamp(2rem, 6vw, 3.4rem); margin: 0; }
-.mpHead {
+.mpBanner {
+  position: relative;
+  isolation: isolate;
   margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 0;
-  padding: var(--inset);
+  padding: min(var(--inset), 24px) var(--inset);
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(95deg, #091925f0, #091a2652), url(/cel-ice.webp) center 34% / cover;
+  background: linear-gradient(115deg, #0d2635, #091925 44%);
+}
+.mpBanner::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 65%;
+  background: url(/home-art/multiplayer-tile.webp) right 32% / cover no-repeat;
+  mask-image: linear-gradient(108deg, transparent 7%, #000 48%);
+}
+.mpHead {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 16px;
+}
+.mpHead h1 {
+  font: clamp(1.92rem, 6.8vw, 3.3rem)/.96 slant;
+  text-shadow: 0 2px 10px #030912;
+}
+.mpHead .primary { min-height: 44px; padding: 9px 20px; }
+.mpRoom .mpBanner::before { opacity: .42; }
+.mpRoom .mpBanner { text-shadow: 0 1px 6px #030912; }
+.mpRoom .mpBanner h1 {
+  font-size: clamp(1.68rem, 4vw, 2.45rem);
+  text-transform: none;
+  margin: 2px 0 5px;
+}
+.mpBanner .mpSoundStart {
+  background: #091925d9;
+  font-family: cond;
+}
+.mpHead .mpSoundStart {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding-inline: 7px;
 }
 .mp h2, .mpSetup h2 { margin: 0 0 8px; }
 .mpJoin { display: flex; gap: 8px; }
 .mpJoin button { flex: none; }
-.mpViewing { display: flex; align-items: baseline; gap: 10px; color: var(--dim); }
-.mpViewing svg { flex: none; color: var(--mint); }
+.mpFilters { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.mpFilters button {
+  flex: auto;
+  gap: 10px;
+  padding: 6px;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  font: 1.12rem cond;
+}
+.mpFilters b { font: .85rem bar; color: inherit; font-variant-numeric: tabular-nums; }
+.mpFilters button[aria-pressed=true] { box-shadow: inset 0 -3px var(--mint); }
+.mpFilters + .mpListings:not(:has(h2)) { margin-top: -6px; }
+.mpViewing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  color: var(--dim);
+  font-size: .94rem;
+}
+.mpViewing > span { flex: 1 1 240px; }
+.mpViewing strong { display: block; font: 1.1rem cond; color: #f0f6f3; margin-bottom: 3px; }
+.mpViewing .mpFullInfo { display: block; margin-top: 4px; }
+.mpViewing button { flex: 1 0 auto; color: var(--mint); }
 .mp [role=alert], .mpSetup [role=alert] { margin: 0; color: #ffc49e; }
-.mpEmpty, .mpRow { display: flex; align-items: center; gap: 14px; padding: 16px; width: 100%; }
-.mpEmpty { background: #1126379c; border: 1px dashed var(--line); color: var(--dim); }
-.mpEmpty svg { color: var(--mint); }
+.mpEmpty {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(16px, 4vw, 32px);
+  background: linear-gradient(115deg, #13324495, #0a192580);
+  border: 1px dashed var(--line);
+  color: var(--dim);
+}
+.mpEmpty strong { display: block; color: #f0f6f3; font-size: 1.32rem; margin-bottom: 5px; }
+.mpEmpty svg { flex: none; color: var(--mint); width: 34px; height: 34px; }
 .mpRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon title action' 'icon info action';
+  align-items: center;
+  width: 100%;
+  gap: 3px 14px;
+  padding: 12px 16px;
   border-left: 3px solid var(--c);
   text-align: left;
   overflow-wrap: anywhere;
-  padding-block: 10px;
 }
-.mpRow + .mpRow { margin-top: 6px; }
-.mpRow > svg, .mpRow b { color: var(--c); }
-.mpRow b { flex: none; }
-.mpRow > span {
-  display: grid;
+.mpRow:has(.mpMatchup) {
+  grid-template-areas: 'icon title action' 'icon info action' '. ids action';
+}
+.mpMatchup {
+  grid-area: ids;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 18px;
+  margin-top: 5px;
+}
+.mpIdentity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--c);
+  font: 1.03rem/1.12 cond;
   min-width: 0;
-  flex: 1;
-  color: var(--dim);
-  font-size: .91rem;
 }
-.mpRow strong { font-size: 1.31rem; color: #f0f6f3; }
+.mpPortrait {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 32px;
+  height: 30px;
+  border-radius: 3px;
+  border-left: 2px solid var(--c);
+  background: #091925;
+}
+.mpPortrait img {
+  position: absolute;
+  width: 135%;
+  max-width: none;
+  top: 25%;
+  left: 50%;
+  transform: translate(-50%, -25%);
+}
+.mpRow.watch { --c: #a8c9ff; }
+.mpRow + .mpRow { margin-top: 6px; }
+.mpLocked {
+  --c: var(--dim);
+  background: #1126379c;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+}
+.mpRow > svg { grid-area: icon; color: var(--c); }
+.mpRow b { grid-area: action; display: flex; align-items: center; gap: 4px; font: 1.11rem cond; }
+.mpRow > .mpDetail { grid-area: info; color: var(--dim); font-size: .91rem; }
+.mpRow strong { grid-area: title; font: 1.31rem/1.15 cond; color: #f0f6f3; }
+.mpRow b svg { width: .85em; }
+.mpLocked b { color: var(--dim); }
+.mpListings h2 { font-size: 1.4rem; }
+.mpSetup h2 svg { color: var(--mint); margin-right: .14em; }
+.mpSetup h2 { padding-right: 32px; }
 .mpSetup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .mpSetup label, .mpEnter label { margin: 0; }
 .mpSetup input { color: #f0f6f3; }
 .mpSetup input::placeholder { color: #93a9b9; }
 .mpSetup legend { padding: 0 0 6px; color: var(--dim); }
 .mpAccessNote { color: var(--dim); font-size: .94rem; }
-.mpAccessNote > span { display: block; min-height: 2lh; }
-.mpAccessNote .mpFullInfo {
-  display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease-out;
-}
-.mpAccessNote .mpFullInfo[aria-hidden=true] { grid-template-rows: 0fr; }
-.mpAccessNote .mpFullInfo span { overflow: hidden; }
-.mpAccessNote .mpFullInfo span::before { content: ''; display: block; height: 4px; }
+.mpAccessNote > div:first-child { min-height: 2lh; }
+.mpAccessNote > div > span { display: block; }
+.mpPermissions { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 5px; }
+.mpPermissions label { min-height: 40px; color: #f0f6f3; cursor: pointer; }
+.mpPermissions input { margin: 0 2px 0 0; flex: none; }
+.mpPermissions .mpShare { color: #ffd7bb; --c: var(--ember); }
+.mpPermissions > span { width: 100%; padding-block: 4px; }
 .mpPlayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; align-items: end; }
 .mpAccount, .mpEnter > span { color: var(--dim); }
 .mpAccount { align-self: center; overflow-wrap: anywhere; }
 .mpPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.mpViewers { grid-template-columns: .6fr 1fr 1.2fr; }
-.mpViewers button:last-child { --c: var(--ember); }
+.mpViewers { grid-template-columns: .65fr 1fr 1.35fr; }
 .mpFullInfo { color: #ffc49e; }
 .mpPair > button { padding-inline: 4px; }
 .mpPair button[aria-pressed=true] {
   box-shadow: inset 0 -3px var(--c);
   background: color-mix(in srgb, var(--c) 10%, #081928);
 }
-.mpRoom header h1 { margin: 5px 0; }
 .mpMeta { color: var(--dim); row-gap: 0; justify-content: start; }
 .mpSeat {
   position: relative;
@@ -107,10 +224,28 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.mpSeat > span, .mpFootnote { font-size: .9rem; color: var(--dim); }
+.mpSeat > [data-online], .mpFootnote { font-size: .9rem; color: var(--dim); }
+.mpSeat[data-open] {
+  border: 1px dashed color-mix(in srgb, var(--c) 38%, transparent);
+  background: #071b2999;
+  box-shadow: none;
+  justify-content: center;
+}
+.mpSeat[data-open] strong { color: var(--dim); }
+.mpSeat:not([data-ready]) > [data-online]::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--dim);
+  vertical-align: .1em;
+}
+.mpSeat > [data-online=true]::before { background: var(--mint); }
 .mpSeat[data-ready] { box-shadow: inset 0 0 0 1px var(--c); }
-.mpSeat[data-ready] > span { color: var(--c); }
-.mpSeat > span svg { margin-right: .3em; }
+.mpSeat[data-ready] > [data-online] { color: var(--c); }
+.mpSeat > [data-online] svg { margin-right: .3em; }
 .mpSeat:has(.seatBack) { padding-right: 78px; min-height: 96px; }
 .mpSeat .seatBack {
   position: absolute;
@@ -133,7 +268,7 @@
   border-radius: 50%;
 }
 .seatBack:is(button:hover, button:focus-visible) .cardback { outline: 2px solid var(--c); }
-.mpInvite { justify-content: end; }
+.mpInvite { justify-content: start; }
 /* Room controls belong to the seats. Keep the deck preview free to grow below. */
 .mpRoom footer {
   justify-content: start;
@@ -158,14 +293,13 @@
 .mpChoose { justify-self: start; }
 @media (max-width: 680px), (max-height: 570px), (horizontal-viewport-segments: 2) {
   .mp.sheet { --inset: 14px; margin-block: 8px 16px; width: min(96%, 800px); gap: 12px; }
-  .mpRoom h1 { font-size: 1.78rem; }
   .mp h2 { font-size: 1.45rem; }
-  .mpRoom header h1 { margin: 3px 0; }
   .mpSeat { padding: 10px; gap: 4px; }
   .mpSeat small { font-size: .7rem; letter-spacing: .05em; }
   .mpSeat strong { font-size: 1.15rem; }
   .mpSeat > svg { right: 6px; opacity: .1; }
-  .mpJoin :is(button, input), .mpRow { padding-inline: 8px; gap: 8px; }
+  .mpJoin :is(button, input), .mpRow { padding-inline: 8px; column-gap: 8px; }
+  .mpFilters button { font-size: 1rem; gap: 6px; }
   .mpFootnote { margin-top: -4px; }
   .mpSetup { gap: 10px; }
   .mpPair { gap: 6px; }
@@ -175,20 +309,39 @@
 @media (max-width: 540px), (horizontal-viewport-segments: 2) {
   .mpSeat:has(.seatBack) { padding-right: 10px; }
   .mpSeat .seatBack { top: auto; bottom: 9px; transform: none; width: 35px; right: 10px; }
-  .mpSeat:has(.seatBack) > span { margin-top: auto; min-height: 50px; padding-right: 39px; align-content: center; }
+  .mpSeat:has(.seatBack) > [data-online] { margin-top: auto; min-height: 50px; padding-right: 39px; align-content: center; }
   .seatBack > svg { width: 20px; height: 20px; }
   .mpViewers button { font-family: cond; }
-  .mpReady button, .mpHead .primary, .mpChoose, .mpEnter button { width: 100%; }
+  .mpReady button, .mpChoose, .mpEnter button { width: 100%; }
   .mpRoom footer { flex-wrap: nowrap; font: 1rem cond; }
   .mpReady { grid-template-columns: minmax(0, 1fr); font-size: .9rem; text-align: center; }
   .mpRow > svg { width: 18px; }
-  .mpHead { padding-top: 22px; gap: 14px; }
+  .mpHead { gap: 14px; }
+  .mpHead .primary { padding-inline: 12px; font-size: 1.06rem; gap: 6px; }
+  .mpHead h1 { font-size: clamp(1.62rem, 8vw, 2.24rem); }
+  .mpRow { grid-template-areas: 'icon title title' '. info action'; padding-block: 10px; }
+  .mpRow:has(.mpMatchup) { grid-template-areas: 'icon title title' '. info action' 'ids ids ids'; }
+  .mpMatchup { gap: 5px 10px; }
+  .mpIdentity { font-size: .95rem; gap: 5px; }
+  .mpPortrait { width: 27px; height: 26px; }
+  .mpRow b { font-size: 1rem; }
+  .mpRow strong { font-size: 1.2rem; }
+  .mpRow > .mpDetail { font-size: .85rem; }
+  .mpFilters button { padding-inline: 3px; }
+  .mpFilters b { font-size: .75rem; }
+  .mpViewing { gap: 6px; }
+  .mpViewing button { min-height: 38px; }
 }
 @media (max-height: 650px), (vertical-viewport-segments: 2) {
   .mpSetup, .mpPlayer { row-gap: 6px; }
   .mpSetup h2 { margin: 0; }
   .mpSetup legend { padding-bottom: 4px; }
   .mpSetup label { gap: 6px; }
+}
+@media (max-width: 375px) {
+  .mpRoom footer button { padding-inline: 4px; font-size: .94rem; }
+  .mpRoom footer button svg { display: none; }
+  .mpSeat > [data-online] { font: .97rem cond; }
 }
 @media (min-width: 630px) and (max-height: 570px), (vertical-viewport-segments: 2) {
   .mpSetup { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
@@ -197,4 +350,50 @@
 }
 @media (horizontal-viewport-segments: 2) {
   .lobbyPage .mp.sheet { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px); margin-inline: 8px; }
+}
+
+/* Light moves across the artwork and the edge of a new listing. Keep the
+   controls stationary, including when an opponent joins or changes decks. */
+@media (prefers-reduced-motion: no-preference) {
+  .mpBanner::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    transform-origin: left;
+    background: linear-gradient(90deg, #73f5d733, #73f5d7 42%, #ffbbcf 76%, transparent);
+    animation: mpTrace .65s cubic-bezier(.12,.68,.32,1) both;
+  }
+  .mpHead::before { animation: mpLights .6s ease-out; }
+  .mpRow, .mpEmpty, .mpViewing, .mpInvite, .mpMessage:last-child { animation: mpArrive .24s ease-out; }
+  .mpRow::before, .mpSeat[data-ready]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    pointer-events: none;
+    transform-origin: left;
+    background: linear-gradient(90deg, var(--c), transparent);
+    animation: mpTrace .42s ease-out both;
+  }
+  .mpSeat[data-ready]::after { background: var(--c); animation-name: mpReady; }
+  .mpIdentity, .mpSeat strong, .mpSeat > [data-online], .mpAccessNote span, .mpPermissions { animation: mpText .22s ease-out; }
+  .mpSeat > [data-online] svg { animation: mpCheck .28s ease-out; }
+  .mpRow b svg, .mpHead button svg { transition: transform .18s ease-out; }
+  .mpRow:is(:hover, :focus-visible) b svg { transform: translateX(3px); }
+  .mpHead button:is(:hover, :focus-visible) svg { transform: rotate(90deg); }
+}
+@keyframes mpLights { from { opacity: .36; } }
+@keyframes mpArrive { from { opacity: .5; } }
+@keyframes mpText { from { opacity: .45; translate: 0 3px; } }
+@keyframes mpReady { from { transform: scaleX(0); } }
+@keyframes mpTrace {
+  from { transform: scaleX(.05); opacity: .3; }
+  48% { opacity: 1; }
+  to { transform: scaleX(1); opacity: 0; }
+}
+@keyframes mpCheck {
+  from { transform: scale(.3); }
+  60% { transform: scale(1.25); }
 }

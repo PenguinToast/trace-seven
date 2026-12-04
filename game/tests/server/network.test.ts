@@ -29,6 +29,43 @@ async function afterBot(watch: () => Promise<Snapshot>) {
   throw Error('Bot did not pass control to the player')
 }
 
+test('room identities track deck changes and departing seats without publishing private lists', async t => {
+  const { peer } = await localServer(t)
+  const corp = await peer('corp'), runner = await peer('runner'), viewer = await peer('viewer')
+  const room = await corp.send('room', { format: 'standard', private: true, side: 'corp' })
+  // An inspection on the other socket waits for preceding pushes without
+  // refreshing the viewer's copy of the directory.
+  async function listed() {
+    await viewer.send('inspect', { room })
+    return viewer.lobby().rooms[0]
+  }
+  assert.equal((await listed()).identities, undefined)
+  await corp.send('deck', { room, deck: library.switchyard })
+  assert.deepEqual((await listed()).identities, { corp: library.switchyard.identity })
+  await corp.send('deck', { room, deck: library.undertow })
+  await runner.send('join', { room, side: 'runner' })
+  await runner.send('deck', { room, deck: library.nightshift })
+  const identities = { corp: library.undertow.identity, runner: library.nightshift.identity }
+  const guest = await viewer.send('inspect', { room })
+  const listing = viewer.lobby().rooms[0]
+  assert.deepEqual(listing.identities, identities)
+  assert.deepEqual(listing.seats, {})
+  assert.notEqual(listing.id, room)
+  assert.deepEqual(guest.identities, identities)
+  for (const info of [listing, guest]) {
+    assert.equal(info.deck, undefined)
+    assert.ok(!JSON.stringify(info).includes(library.undertow.name))
+    assert.ok(!JSON.stringify(info).includes('"cards"'))
+  }
+  const own = await corp.send('inspect', { room })
+  assert.deepEqual(own.identities, identities)
+  assert.deepEqual(own.deck.cards, library.undertow.cards)
+  await runner.send('leave', { room })
+  assert.deepEqual((await listed()).identities, { corp: identities.corp })
+  await corp.send('switch', { room })
+  assert.equal((await listed()).identities, undefined)
+})
+
 test('A waiting Standard table rechecks both decks without revealing private cards', async (t) => {
   const { peer, db } = await localServer(t)
   const corp = await peer('a'), runner = await peer('b')
@@ -60,13 +97,23 @@ test(
 
     let a = await peer('a')
     const others = await Promise.all(['b', 'c'].map(peer))
-    const room = await a.send('room', { format: 'starter', side: 'corp', private: true })
+    const title = 'Late night draft'
+    const room = await a.send('room', { format: 'starter', side: 'corp', private: true, title })
+    const invite = await others[0].send('inspect', { room })
+    assert.equal(invite.seats.corp.name, 'Player_a')
+    const id = others[0].lobby().rooms[0].id
+    const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
+    const listing = { id, title, format: 'starter', private: true, seats: {}, identities }
+    assert.ok(!id.includes(room))
+    assert.deepEqual(others[0].lobby().rooms, [{ ...listing, status: 'open', identities: { corp: identities.corp } }])
+    await assert.rejects(others[0].send('inspect', { room: id }))
+    await assert.rejects(others[0].send('join', { room: id, side: 'runner' }))
     const races = await Promise.allSettled(others.map((p) => p.send('join', { room, side: 'runner' })))
     assert.equal(races.filter((x) => x.status === 'fulfilled').length, 1)
     const idx = races.findIndex((x) => x.status === 'fulfilled')
     let b = others[idx],
       stranger = others[1 - idx]
-    assert.equal(stranger.lobby().rooms.length, 0)
+    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, status: 'preparing' }])
     const d = { room, deck: decks['starter-corp'] }
     await a.send('deck', d)
     await a.send('ready', { room, ready: true })
@@ -124,13 +171,13 @@ test(
     await restart()
     ;[a, b, stranger] = await Promise.all([a, b, stranger].map((p) => peer(p.token)))
     assert.deepEqual(await watch(b), before)
-    // Restoring presence must not make a started room discoverable.
+    // The same listing survives restart without disclosing private access.
     await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
     const restored = b.lobby().rooms.find((r: { id: string }) => r.id === room)
     assert.equal(restored.match, match)
     assert.equal(restored.side, 'runner')
     assert.equal(restored.seats.corp.deck, undefined)
-    assert.equal(stranger.lobby().rooms.length, 0)
+    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, status: 'playing' }])
     const saved = b.lobby().games.find((g: { id: string }) => g.id === match)
     assert.deepEqual(saved.identities, { corp: first.corp.identity.id, runner: first.runner.identity.id })
     assert.deepEqual(saved.score, { turn: before.view.turn, corp: before.view.corp.points, runner: before.view.runner.points })
@@ -573,8 +620,11 @@ test(
     assert.equal(await a.send('chat', message, receipt), 65)
     const chat = (await watch(b)).chat!
     assert.equal(chat.length, 64)
-    assert.deepEqual(chat[0], { n: 2, text: 'Note 1', side: 'runner' })
-    assert.deepEqual(chat.at(-1), { n: 65, text: 'Can we redo the discard?', side: 'corp' })
+    assert.ok(chat[0].at > 0 && chat.at(-1)!.at >= chat[0].at)
+    assert.deepEqual(chat[0], { n: 2, text: 'Note 1', side: 'runner', name: 'Player_b', mine: true, at: chat[0].at })
+    assert.deepEqual(chat.at(-1), {
+      n: 65, text: 'Can we redo the discard?', side: 'corp', name: 'Player_a', at: chat.at(-1)!.at,
+    })
     assert.deepEqual(stamp(await watch(b)), stamp(table))
     await a.send('rewind', { ...stamp(table), to: discard.brief.revision })
     const pending = await watch(b)

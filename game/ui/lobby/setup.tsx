@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { fixedList } from '../../catalog.ts'
-import { roomTitleLimit, sides, tableName } from '../../protocol.ts'
+import { roomTitleLimit, sides, tableName, type RoomInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { rpc } from '../client.ts'
+import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
@@ -35,16 +36,19 @@ export function CreateRoom({ user, close, enter, online }: {
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>('runner')
   const [format, select] = useState(defaultFormat)
-  const [listed, list] = useState(false)
-  const [viewers, allow] = useState<'off' | 'board' | 'full'>('off')
+  const [isPublic, setPublic] = useState(false)
+  const [audience, allow] = useState<'off' | 'link' | 'public'>('off')
+  const viewers = isPublic ? 'public' : audience
+  const [allowSpectatorChat, setSpectatorChat] = useState(true)
+  const [fullInfo, share] = useState(false)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   async function create() {
     if (busy || !online) return
     wait(true)
     try {
-      enter(await rpc<string>('room', { name, title, format, side, private: !listed,
-        spectators: viewers !== 'off', fullInfo: viewers === 'full' }))
+      enter(await rpc<string>('room', { name, title, format, side, private: !isPublic,
+        spectators: viewers !== 'off', publicSpectators: !isPublic && viewers === 'public', allowSpectatorChat, fullInfo }))
     } catch (e) {
       report((e as Error).message)
       wait(false)
@@ -53,7 +57,7 @@ export function CreateRoom({ user, close, enter, online }: {
   return (
     <Modal close={close} label="Create room">
       <div className="mpSetup">
-        <h2>Create room</h2>
+        <h2><Glyph name="lobby" /> Create room</h2>
         <label>Room name (optional)
           <input autoComplete="off" maxLength={roomTitleLimit} placeholder={tableName(name.trim() || 'Guest')}
             value={title} readOnly={busy} onChange={e => { setTitle(e.target.value); report('') }}
@@ -63,36 +67,56 @@ export function CreateRoom({ user, close, enter, online }: {
         </label>
         <div className="mpPlayer">
           {field}
-          <div role="group" aria-label="Your side" className="mpPair">
+          <ChoiceGroup value={side} role="group" aria-label="Your side" className="mpPair">
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => choose(s)}>
                 <Icon name={s} />{sideName(s)}
               </button>)}
-          </div>
+          </ChoiceGroup>
         </div>
         <FormatPicker format={format} onChange={select} describe includeFixed />
         <fieldset>
           <legend>Who can join</legend>
-          <div className="mpPair">
-            <button aria-pressed={!listed} onClick={() => list(false)}><Glyph name="lock" />Invite only</button>
-            <button aria-pressed={listed} onClick={() => list(true)}><Glyph name="lobby" />Public</button>
-          </div>
+          <ChoiceGroup value={isPublic} className="mpPair">
+            <button aria-pressed={!isPublic} onClick={() => {
+              setPublic(false)
+              if (audience === 'off') share(false)
+            }}><Glyph name="lock" />Invite only</button>
+            <button aria-pressed={isPublic} onClick={() => setPublic(true)}><Glyph name="lobby" />Public</button>
+          </ChoiceGroup>
         </fieldset>
         <fieldset>
-          <legend>Spectators</legend>
-          <div className="mpPair mpViewers">
-            <button aria-pressed={viewers === 'off'} onClick={() => allow('off')}>None</button>
-            <button aria-pressed={viewers === 'board'} onClick={() => allow('board')}>Public cards</button>
-            <button aria-pressed={viewers === 'full'} aria-label="Public cards + full-info link"
-              onClick={() => allow('full')}>+ Full-info link</button>
-          </div>
+          <legend>Who can watch</legend>
+          <ChoiceGroup value={viewers} className="mpPair mpViewers">
+            <button disabled={isPublic} aria-pressed={viewers === 'off'}
+              onClick={() => { allow('off'); share(false) }}>Off</button>
+            <button disabled={isPublic} aria-pressed={viewers === 'link'} onClick={() => allow('link')}>By link</button>
+            <button aria-pressed={viewers === 'public'} onClick={() => { if (!isPublic) allow('public') }}>
+              <Glyph name="watch" />Anyone
+            </button>
+          </ChoiceGroup>
         </fieldset>
-        <div className="mpAccessNote" aria-live="polite">
-          <span>{listed ? 'Anyone in the lobby' : 'Anyone with the invite'} can join{viewers === 'off'
-            ? '. Spectating is off.' : ' or, if both players agree, watch public cards.'}</span>
-          <div className="mpFullInfo" aria-hidden={viewers !== 'full'}>
-            <span>{fullInfoWarning}</span>
+        <div className="mpAccessNote">
+          <div aria-live="polite">
+            <span key={isPublic ? 'open' : viewers}>{isPublic
+              ? 'Anyone can join or watch public cards. Hands and facedown cards stay hidden.'
+              : viewers === 'public' ? 'Seats require an invite. Anyone can see chosen identities, watch public cards and join room chat.'
+              : viewers === 'link' ? 'Everyone sees the room name and chosen identities. Only people with an invite or watch link can watch public cards.'
+              : 'Everyone sees the room name and chosen identities. Seats require an invite and spectating is off.'}</span>
           </div>
+          {viewers !== 'off' && <div className="mpPermissions">
+            <label>
+              <input type="checkbox" checked={allowSpectatorChat}
+                onChange={e => setSpectatorChat(e.currentTarget.checked)} />
+              Allow spectator chat during play
+            </label>
+            <label className="mpShare">
+              <input type="checkbox" checked={fullInfo} onChange={e => share(e.currentTarget.checked)} />
+              Allow a full-info link
+            </label>
+            {!allowSpectatorChat && <span>Chat becomes players-only when the game starts.</span>}
+            {fullInfo && <span className="mpFullInfo">{fullInfoWarning}</span>}
+          </div>}
         </div>
         {error && <span role="alert">{error}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
@@ -103,11 +127,16 @@ export function CreateRoom({ user, close, enter, online }: {
   )
 }
 
-const fullInfoWarning = 'Either player can share a separate full-info link. It reveals both hands, facedown cards and draw order, even to a player using a second account. Share only with people you trust.'
+const fullInfoWarning = 'Anyone with this separate link can see both hands, facedown cards and draw order. Both players must agree and either can revoke it.'
 
-export function viewingNotice(inviteOnly: boolean, full?: boolean) {
+export function viewingNotice(room: RoomInfo) {
   return <>
-    {inviteOnly ? 'Invite holders' : 'Anyone in the lobby'} can watch public cards once both players agree.
-    {full && <span className="mpFullInfo"> {fullInfoWarning}</span>}
+    <strong>{room.private && !room.publicSpectators ? 'Spectators by link' : 'Public spectators'}</strong>
+    {room.private && !room.publicSpectators
+      ? 'An invite or watch link shows public cards.'
+      : 'Anyone in the lobby can watch public cards.'}
+    {room.allowSpectatorChat ? ' Players and spectators share chat.' : ' Only players can chat during play.'}
+    {room.private && ' Either player can close viewing.'}
+    {room.fullInfo && <span className="mpFullInfo"> {fullInfoWarning}</span>}
   </>
 }

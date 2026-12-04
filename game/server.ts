@@ -21,7 +21,7 @@ import { budget, listen, send } from './server/transport.ts'
 import { createTelemetry, type CommandKind, type CommandOutcome } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
-import { postLobbyChat, readLobbyChat } from './server/chat.ts'
+import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
@@ -30,9 +30,9 @@ import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
-import type { Perspective, Snapshot } from './protocol.ts'
+import type { Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { isSolo, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -79,6 +79,7 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
     if (recipients.size) {
       const prev = await store.displayHead(m)
       const boards = new Map<Perspective, Snapshot>()
+      const chatNumber = spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined
       // Reopening a result can reveal earlier wins or lesson completions
       // omitted from the compact lobby. Refresh once per affected seat.
       const progress = reopened ? new Map<Side, Brief[]>() : undefined
@@ -94,11 +95,13 @@ async function publish(matchId: string, { reopened, renamed, privateTo }: {
         if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
           delete c.following
           send(ws, { viewingClosed: m.id })
-        } else if (renamed || c.following.revision !== m.revision) {
+        } else if (renamed || c.following.revision !== m.revision || c.following.chatNumber !== chatNumber) {
           const { perspective } = c.following
           if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
-          send(ws, { snapshot: boards.get(perspective) })
+          const board = boards.get(perspective)!
+          send(ws, { snapshot: board.allowSpectatorChat ? { ...board, chat: chatLines(m, c.owner) } : board })
           c.following.revision = m.revision
+          c.following.chatNumber = chatNumber
         }
       }
       if (!m.winner) schedule(m, prev)
@@ -124,28 +127,27 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
   }
   await store.read(async () => {
     const recipients = await auth.authorizedSockets(players, db)
-    const connected = new Set([...recipients].flatMap(ws => connections.get(ws)?.owner ?? []))
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
-    const all = await store.listRooms([...connected], starting)
+    const all = await store.listRooms(starting)
     const owners = [...new Set(seatOwners(all))]
     const current = await cluster.present(owners)
     // A new socket needs its own lobby. Existing players only need to
     // hear about a connection if a seat they can see changed presence.
     const broadcast = !initial || presenceChanged(current)
-    // A private chat delivery covers just two accounts. Keep tracking
+    // A room chat delivery covers just the seats. Keep tracking
     // presence for every other room on this pod.
     if (!roomChat) {
       trackedRoomOwners = owners
       trackedOnline = current
     }
     const present = (owner: string) => current.has(owner)
+    const directory = all.map(r => roomInfo(r, present))
     for (const ws of recipients) {
       if (ws !== initial && !broadcast) continue
       const o = connections.get(ws)?.owner
       if (!o) continue
-      const rooms = all.filter((r) => seat(r, o) || (!r.private && (!r.match || r.spectators)))
-        .map((r) => roomInfo(r, o, present))
+      const rooms = all.map((r, i) => seat(r, o) ? roomInfo(r, present, o) : directory[i])
       send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms })
     }
   })
@@ -160,6 +162,35 @@ async function sendLobbyChat(recipients: Iterable<WebSocket>) {
 async function lobbyChatChanged() {
   const players = [...connections].filter(([, c]) => c.user && c.inLobby).map(([ws]) => ws)
   if (players.length) await store.read(async () => sendLobbyChat(await auth.authorizedSockets(players, db)))
+}
+// A waiting-room subscription ends at the deal. Only the real invitation
+// grants a private watch key. Live chat then follows the board subscription.
+async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
+  const room = await store.spectatorRoom(key)
+  const match = room?.match && room.spectators ? await store.get('matches', room.match) : undefined
+  for (const ws of recipients) {
+    const c = connections.get(ws)
+    if (!c?.spectatorRoom) continue
+    const { id } = c.spectatorRoom
+    const state: SpectatorRoom = { id, lines: [] }
+    if (!room || seat(room, c.owner) || !allowsSpectatorChat(room, id)) state.closed = true
+    else if (match) {
+      if (match.room !== room.id || !match.spectators || replayExpired(match)) state.closed = true
+      else {
+        state.match = match.id
+        if (id === room.id && room.private && !room.publicSpectators) state.watchKey = match.watchKey
+      }
+    } else {
+      c.spectatorRoom.room = room.id
+      state.lines = chatLines(room, c.owner)
+    }
+    if (state.closed || state.match) delete c.spectatorRoom
+    send(ws, { spectatorRoom: state })
+  }
+}
+async function spectatorRoomChanged(room: string) {
+  const players = [...connections].filter(([, c]) => c.spectatorRoom?.room === room).map(([ws]) => ws)
+  if (players.length) await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room))
 }
 let tail = Promise.resolve()
 function enqueue(fn: () => Promise<void>) {
@@ -280,6 +311,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
         const result = await handleCommand(commands, command.op, p, connection)
         if (result.lobbyChat) await sendLobbyChat([ws])
+        if (result.spectatorRoom !== undefined) await sendSpectatorRoom([ws], result.spectatorRoom)
         return result
       })
       if (!reply) {
@@ -347,6 +379,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const { reply, response } = result
     if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat)
     if (reply?.lobbyChat) await lobbyChatChanged()
+    if (reply?.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom)
     if (reply?.match) await publish(reply.match.id, reply)
     send(ws, response)
     outcome = 'ok'
@@ -374,6 +407,7 @@ const cluster = await clusterEvents(db, change => {
     if (change.presenceOnly) await refreshPresence()
     else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat)
     if (change.lobbyChat) await lobbyChatChanged()
+    if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
       change.seats?.includes(c.owner) || (!change.privateTo && c.following?.match === change.match)))

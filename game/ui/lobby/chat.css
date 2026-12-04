@@ -16,6 +16,14 @@
 .mpChatHead h2 { display: flex; align-items: center; gap: 10px; font-size: 1.65rem; }
 .mpChatHead svg, .mpChatToggle > svg:first-child { color: var(--mint); }
 .mpChatHead span { display: block; color: var(--dim); font-size: .89rem; line-height: 1.35; }
+.mpWatching {
+  display: block;
+  color: var(--mint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 4px;
+}
 .mpChat .chatScroll {
   min-height: 0;
   flex: 1;
@@ -40,8 +48,8 @@
 }
 .mpMessage:first-child { margin-top: auto; }
 .mpMessage > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.mpMessage bdi { color: var(--mint); font-size: .92rem; }
-.mpMessage[data-mine] bdi { color: var(--ember); }
+.mpMessage bdi { color: var(--c); font-size: .92rem; }
+.mpMessage[data-mine]:not(.corp, .runner) bdi { color: var(--ember); }
 .mpMessage time {
   flex: none;
   color: var(--dim);
@@ -129,6 +137,6 @@ dialog .mpChatHead { padding-right: 28px; }
   dialog .mpChat { gap: 8px; }
   dialog .mpChatHead h2 { margin-bottom: 2px; }
   dialog .mpChatHead span { font-size: .8rem; }
-  dialog .mpChatHead { display: flex; align-items: center; gap: 12px; }
+  dialog .mpChatHead:not(:has(.mpWatching)) { display: flex; align-items: center; gap: 12px; }
   dialog .mpChatHead h2 { flex: none; }
 }

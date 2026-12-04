@@ -19,13 +19,14 @@ import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
-import { check, Invalid, roomUnavailable } from './validation.ts'
+import { check, identifier, Invalid, roomUnavailable } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
+
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'chat' | 'spectators' | 'watchKey' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
+  'room' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'watchKey' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize
@@ -66,19 +67,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':heist'), hashtext($1))", [owner])
     return (await archive.lobbyGames(owner, true)).find(m => m.heist)
   }
-  // Filter before returning private records to the lobby builder. The
-  // broadcaster narrows the result again to the recipient of each message.
-  async function listRooms(owners: string[], starting?: string): Promise<Room[]> {
+  async function listRooms(starting?: string): Promise<Room[]> {
     const { rows } = await db.query(
       `SELECT data FROM rooms
-       WHERE (data::json->>'match' IS NULL OR id=$2 OR EXISTS (
+       WHERE data::json->>'match' IS NULL OR id=$1 OR EXISTS (
          SELECT 1 FROM matches m WHERE m.id=rooms.data::json->>'match'
            AND m.data::json->>'winner' IS NULL
-       ))
-         AND ((data::json->>'private' = 'false' AND (data::json->>'match' IS NULL OR data::json->>'spectators' = 'true'))
-           OR data::json#>>'{seats,corp,owner}' = ANY($1::text[])
-           OR data::json#>>'{seats,runner,owner}' = ANY($1::text[]))`,
-      [owners, starting ?? null],
+       )`,
+      [starting ?? null],
     )
     const rooms: Room[] = rows.map(row => JSON.parse(row.data))
     await refreshSeatNames(db, ...rooms)
@@ -86,6 +82,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   async function deleteRoom(key: string) {
     await db.query('DELETE FROM rooms WHERE id=$1', [key])
+  }
+  // Resolve a directory alias only for spectator access. Never use it for
+  // inspect, join or any command that can return the private invitation.
+  async function spectatorRoom(key: string): Promise<Room | undefined> {
+    const alias = /^private:([A-Za-z0-9_-]{43})$/.exec(key)
+    if (!alias && !identifier(key)) return
+    const { rows } = alias
+      ? await db.query(`SELECT data FROM rooms WHERE data::json->>'publicSpectators'='true'
+          AND sha256(convert_to(id, 'UTF8'))=$1`, [Buffer.from(alias[1], 'base64url')])
+      : await db.query('SELECT data FROM rooms WHERE id=$1', [key])
+    return rows[0] && JSON.parse(rows[0].data)
   }
   async function save(m: Match) {
     await db.query(
@@ -509,7 +516,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     }
   }
   return {
-    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms,
+    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms, spectatorRoom,
     head, displayHead, read, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }

@@ -6,9 +6,9 @@ import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
-import { changeRoom, openRoom, voteRematch } from './rooms.ts'
-import { appendChat } from './chat.ts'
+import { allowsSpectatorChat, brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { changeRoom, openRoom, postRoomChat, voteRematch } from './rooms.ts'
+import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
@@ -26,6 +26,7 @@ const operations = {
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
+  followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
   replayLink: read, setReplayLink: write, linkedReplay: { ...read, cost: 20 },
   spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
@@ -198,18 +199,19 @@ async function decide(
   }
   if (op === 'move' && m.pendingTiming?.side === side)
     return { match: m, value: m.revision, privateTo: m.seats[side].owner }
-  const listingChanged = !!m.room && (finished ? !m.winner : !!m.winner && !!m.spectators)
+  const listingChanged = !!m.room && finished !== !!m.winner
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
 type Reply = {
   privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape
-  lobbyChat?: boolean; roomChat?: string[]
+  lobbyChat?: boolean; roomChat?: string[]; spectatorRoom?: string
 }
 export type PlayerConnection = {
   connectionId?: string
   owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
+  spectatorRoom?: { id: string; room: string }
   inLobby?: boolean
 }
 type CommandContext = {
@@ -290,6 +292,25 @@ export async function handleCommand(
     case 'lobbyChat':
       check(connection.inLobby, 'Open Multiplayer to chat in the lobby.')
       return { value: await context.postLobbyChat(owner, p.text), lobbyChat: true }
+    case 'followSpectators': {
+      check(typeof p.watch === 'boolean' && typeof p.room === 'string' && p.room.length <= 80)
+      if (!p.watch) {
+        if (connection.spectatorRoom?.id === p.room) delete connection.spectatorRoom
+        return {}
+      }
+      // The first delivery resolves an opaque directory entry to the room
+      // ID used by notifications. Echo only the client's original address.
+      connection.spectatorRoom = { id: p.room, room: p.room }
+      return { spectatorRoom: p.room }
+    }
+    case 'spectatorChat': {
+      if (p.room === undefined) break
+      const sub = connection.spectatorRoom
+      check(p.match === undefined && sub && sub.id === p.room, 'Open spectator chat first.')
+      const room = await store.get('rooms', sub.room)
+      check(!room.match && !seat(room, owner) && allowsSpectatorChat(room, sub.id), roomUnavailable)
+      return postRoomChat(store, room, player, undefined, p.text)
+    }
     case 'inspect':
     case 'roomChat':
     case 'join':
@@ -302,7 +323,7 @@ export async function handleCommand(
       check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
-        const value = roomInfo(room, owner, who => online.has(who))
+        const value = roomInfo(room, who => online.has(who), owner)
         // A room invitation also permits public-card viewing. Never put a
         // private viewing key in the directory or disclose the full key.
         if (room.private && room.spectators && room.match && !value.side) {
@@ -328,6 +349,15 @@ export async function handleCommand(
     const tape = await store.replay(m, grant.side, grant.perspective)
     return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
   }
+  if (op === 'chat' || op === 'spectatorChat') {
+    if (op === 'chat') check(side, 'Table unavailable')
+    else check(!side && connection.following && permitsViewing(m, connection.following) && spectatorChatEnabled(m),
+      'Spectator chat is unavailable.')
+    check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
+    const value = appendChat(m, player, side, p.text)
+    await store.save(m)
+    return { match: m, value }
+  }
   if (op === 'spectate' || op === 'spectatorLog') {
     check(m.room && m.spectators === true, 'Table unavailable')
     check(!side, 'You have a seat at this table. Select Resume to play.')
@@ -338,6 +368,7 @@ export async function handleCommand(
     }
     const sub = subscribe(m, p)
     const value = viewingSnapshot(m, await store.head(m), sub)
+    if (value.allowSpectatorChat) value.chat = chatLines(m, owner)
     connection.following = sub
     return { value }
   }
@@ -349,7 +380,10 @@ export async function handleCommand(
       check(room.match === m.id, 'This room has moved on')
       check(p.scope === 'all' || (p.scope === 'full' && m.fullKey))
       if (p.scope === 'all') {
+        check(room.private, 'Public games always allow public-card viewing.')
         room.spectators = m.spectators = false
+        delete room.publicSpectators
+        delete m.publicSpectators
         delete m.watchKey
       }
       room.fullInfo = false
@@ -377,12 +411,6 @@ export async function handleCommand(
       // Both seats need the new rewind policy. Only the creator receives
       // the link itself, as the private command response.
       return { match: m, privateTo: before === m.replayRevealed ? owner : undefined, value }
-    }
-    case 'chat': {
-      check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
-      const n = appendChat(m.chat ??= [], side, p.text)
-      await store.save(m)
-      return { match: m, value: n }
     }
     case 'move':
     case 'rewind':

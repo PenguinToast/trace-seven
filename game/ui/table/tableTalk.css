@@ -53,12 +53,17 @@ body:has(dialog[open] .lastRewind) .rewindNotice { visibility: hidden; }
   font-size: 1rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .rewindNotice:popover-open {
-    animation: rewindIn .2s ease-out;
+  :root:not(.still) :is(.rewindNotice:popover-open, .chatPreview) {
+    animation: tableNoticeIn .2s ease-out;
   }
+  :root:not(.still) :is(.chatPreview p ~ *, .talk .chatLine:last-child) { animation: chatLineIn .16s ease-out; }
+  :root:not(.still) .talk:has(.chatSeat):not(:has(.proposal)) { animation: enter .18s ease-out; }
 }
-@keyframes rewindIn {
+@keyframes tableNoticeIn {
   from { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes chatLineIn {
+  from { opacity: 0; transform: translateY(4px); }
 }
 .historyNav,
 .rewindButtons,
@@ -208,6 +213,77 @@ button.chatButton {
   position: relative;
   gap: 6px;
 }
+/* Keep the decision rail clear, including on landscape phones.
+   Incoming lines never shift the board or take focus. */
+.chatPreview {
+  position: fixed;
+  z-index: 30;
+  top: calc(var(--safe-top) + 6px);
+  left: calc(var(--safe-left) + 8px);
+  right: max(var(--modal-right) + 8px, var(--safe-right) + var(--desk-width, 0px) + 2 * var(--gutter, 4px));
+  margin-inline: auto;
+  max-width: 27rem;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 4px 8px 12px;
+  color: #f0f6f3;
+  border: 1px solid color-mix(in srgb, var(--c) 56%, #0b1a24);
+  border-left: 3px solid var(--c);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 13%, #0d2131), #081623 65%);
+  box-shadow: 0 6px 22px #020810b3;
+}
+body:has(dialog[open], .rewindNotice:popover-open) .chatPreview { visibility: hidden; }
+.chatPreview > div { flex: 1; min-width: 0; }
+.audience { --c: #c2bcff; }
+.chatByline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 1rem/1.15 cond;
+  color: var(--c);
+}
+.chatByline bdi {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatByline span { flex: none; color: var(--dim); font: .8rem bar; }
+.chatByline .chatAudience {
+  margin-left: auto;
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+  font: .74rem cond;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.chatPreview p {
+  margin: 2px 0 0;
+  font: 1rem/1.22 bar;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.chatPreview p:not(:last-child) { -webkit-line-clamp: 1; color: #bdd1df; }
+.table .tools .chatPreview button {
+  flex: none;
+  min-height: 36px;
+  min-width: 36px;
+  background: transparent;
+}
+.table .tools .chatPreview button:not(.bare) {
+  padding-inline: 10px;
+  border-color: var(--c);
+  color: var(--c);
+  font: 1rem cond;
+}
+.table .tools .chatPreview button:hover { background: #17303b; }
+@media (vertical-viewport-segments: 2) {
+  .chatPreview { right: calc(var(--safe-right) + 8px); }
+}
 dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 .chatButton .unreadBadge {
   position: absolute;
@@ -263,8 +339,8 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 }
 .chatLine:first-child { margin-top: auto; }
 .chatLine[data-own] { margin-left: auto; }
-.chatLine small { display: block; margin: 5px 0; font-size: .74rem; }
-.chatLine[data-own] small { text-align: right; }
+.chatLine .chatByline { margin: 4px 0; }
+.chatLine[data-own] .chatByline { justify-content: end; }
 .chatLine p {
   font: 1rem/1.32 bar;
   color: #f0f6f3;

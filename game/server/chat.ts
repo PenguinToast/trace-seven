@@ -1,5 +1,6 @@
 import type { Client } from 'pg'
 import type { ChatLine, LobbyChatLine } from '../protocol.ts'
+import type { Match, Room, Seat } from './model.ts'
 import type { Side } from '../types.ts'
 import { check, plain } from './validation.ts'
 
@@ -10,11 +11,35 @@ function chatText(value: unknown) {
   return text
 }
 
-export function appendChat(lines: ChatLine[], side: Side, value: unknown) {
+export type ChatMessage = Omit<ChatLine, 'mine'> & { owner: string }
+
+// The room or match row is locked across replicas. Keep the burst limit,
+// sender identity and sequence across the deal. Only viewers use the
+// audience quota so they cannot prevent either player from posting.
+export function appendChat(table: Room | Match, player: Seat, side: Side | undefined, value: unknown) {
+  const text = chatText(value)
+  const lines = table.messages ??= []
+  const at = Date.now()
+  if (!side) {
+    const recent = lines.filter(line => !line.side && line.at > at - 10_000)
+    check(recent.length < 32 && recent.filter(line => line.owner === player.owner).length < 6,
+      'Spectator chat is busy. Try again in a few seconds.')
+  }
   const n = 1 + (lines.at(-1)?.n ?? 0)
-  lines.push({ side, text: chatText(value), n })
+  lines.push({ n, at, text, name: player.name, owner: player.owner, side })
   if (lines.length > 64) lines.shift()
   return n
+}
+
+export function chatLines(table: Room | Match, owner: string): ChatLine[] {
+  return (table.messages ?? []).map(line => ({
+    n: line.n, at: line.at, text: line.text, name: line.name, side: line.side,
+    mine: line.owner === owner || undefined,
+  }))
+}
+
+export function spectatorChatEnabled(table: Room | Match) {
+  return table.spectators === true && table.allowSpectatorChat !== false
 }
 
 // Serialize the directory's short history across replicas. Assign n in

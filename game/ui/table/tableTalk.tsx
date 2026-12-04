@@ -1,13 +1,14 @@
-import { useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
 import { chatReadKey } from '../chatRead.ts'
-import { rewindBlock, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
+import { rewindBlock, type ChatLine, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { Modal } from '../shared.tsx'
-import { Glyph } from '../icons.tsx'
+import { Glyph, Icon } from '../icons.tsx'
 import { tab } from '../storage.ts'
-import { Conversation } from './Conversation.tsx'
+import { obscured, watchVisibility } from '../visibility.ts'
+import { ChatByline, Conversation } from './Conversation.tsx'
 import { RewindControls } from './rewind.tsx'
 import './tableTalk.css'
 
@@ -56,27 +57,99 @@ export function RewindNotice({ snap }: { snap: Snapshot }) {
   )
 }
 
-// One place to agree on a correction, even while the table is paused.
-// Every label comes from this player's own historical perspective.
-export function TableTalk({ snap, offline, opponentOnline }: {
+// Let a player finish their move without opening chat or losing their place
+// in the conversation. Only ChatLog advances the read marker.
+function ChatPreview({ recent, shared, dismiss, reply }: {
+  recent: ChatLine[]
+  shared: boolean
+  dismiss: (n: number) => void
+  reply: () => void
+}) {
+  const [held, hold] = useState(false)
+  const preview = useRef<HTMLDivElement>(null)
+  const last = recent.at(-1)!
+  const n = last.n
+  useEffect(() => {
+    if (held) return
+    let timer: number | undefined
+    const update = () => {
+      if (obscured(preview.current)) {
+        clearTimeout(timer)
+        timer = undefined
+      } else {
+        timer ??= window.setTimeout(() => dismiss(n), 9000)
+      }
+    }
+    update()
+    const stop = watchVisibility(update)
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [n, held, dismiss])
+  return (
+    <div className={'chatPreview ' + (last.side ?? 'audience')} ref={preview}
+      onFocus={() => hold(true)} onBlur={() => hold(false)}>
+      <div role="status">
+        {recent.map((m, i) => <Fragment key={m.n}>
+          {(!i || m.name !== recent[i - 1].name || m.side !== recent[i - 1].side) && (
+            <ChatByline line={m} audience={i ? undefined : shared ? 'Everyone' : 'Players only'} />
+          )}
+          <p dir="auto">{m.text}</p>
+        </Fragment>)}
+      </div>
+      <button aria-haspopup="dialog" onClick={reply}>Reply</button>
+      <button className="bare" aria-label="Dismiss message preview" onClick={() => dismiss(n)}>
+        <Icon name="close" />
+      </button>
+    </div>
+  )
+}
+
+// Spectators can flip the board or change perspective without losing a
+// draft or seeing old messages as new. Only seats carry reads from the room.
+export function useTableChat({ brief: b, chat, spectator, allowSpectatorChat }: Snapshot) {
+  const readKey = !spectator && b.room ? chatReadKey(b.id, b.side) : undefined
+  const [read, seen] = useState(() => readKey ? Number(tab.get(readKey)) : chat?.at(-1)?.n ?? 0)
+  const [through, dismiss] = useState(0)
+  const [draft, edit] = useState('')
+  const unread = chat?.filter(m => m.n > read && !m.mine) ?? []
+  useEffect(() => {
+    if (readKey && read) tab.set(readKey, String(read))
+  }, [readKey, read])
+  useEffect(() => { edit('') }, [allowSpectatorChat])
+  return { draft, edit, seen, unread, dismiss, recent: unread.slice(-2).filter(m => m.n > through) }
+}
+
+type TalkProps = {
   snap: Snapshot
   offline?: boolean
   opponentOnline?: boolean
+}
+
+export function TableTalk(props: TalkProps) {
+  const chat = useTableChat(props.snap)
+  return <TableTalkControls {...props} chat={chat} />
+}
+
+// Seats can agree on a correction in the same conversation while paused.
+export function TableTalkControls({ snap, offline, opponentOnline, chat }: TalkProps & {
+  chat: ReturnType<typeof useTableChat>
 }) {
-  const { brief: b, chat, rewind: r } = snap
+  const { brief: b, rewind: r, spectator } = snap
+  const { draft, edit, seen, unread, recent, dismiss } = chat
   const blocked = rewindBlock(b)
+  const canRewind = !spectator && !blocked
+  const canChat = !r && !b.rematched && (spectator ? snap.allowSpectatorChat : b.room)
   const [page, open] = useState<'chat' | 'history' | ''>('')
-  const [draft, edit] = useState('')
-  const readKey = chatReadKey(b.id, b.side)
-  const [read, seen] = useState(() => b.room ? Number(tab.get(readKey)) : 0)
   const [error, report] = useState('')
   const [sending, send] = useState(false)
   const [notice, setNotice] = useState('')
   const prev = useRef(snap)
   const historyRevision = useRef(b.revision)
   const input = useRef<HTMLInputElement>(null)
+  const chatButton = useRef<HTMLButtonElement>(null)
   const proposal = r?.proposal
-  const unread = chat?.filter((m) => m.n > read && m.side !== b.side) || []
   const close = () => {
     open('')
     report('')
@@ -105,7 +178,7 @@ export function TableTalk({ snap, offline, opponentOnline }: {
       open('chat')
       report('')
       setNotice('')
-    } else if (was.brief.branch !== b.branch) {
+    } else if (!spectator && was.brief.branch !== b.branch) {
       // Keep a conversation and its draft open during an instant rewind.
       if (was.rewind || page !== 'chat') close()
       setNotice(snap.lastRewind ? '' : 'Rewound · Check Timing before replaying')
@@ -119,9 +192,6 @@ export function TableTalk({ snap, offline, opponentOnline }: {
     const t = setTimeout(() => setNotice(''), 4200)
     return () => clearTimeout(t)
   }, [notice])
-  useEffect(() => {
-    if (read) tab.set(readKey, String(read))
-  }, [readKey, read])
   useEffect(() => {
     if (page === 'chat' && !r && matchMedia('(hover: hover)').matches) input.current?.focus()
   }, [page])
@@ -137,13 +207,14 @@ export function TableTalk({ snap, offline, opponentOnline }: {
     : 'Table chat'
   return (
     <>
-      {!r && !blocked && (
+      {!r && canRewind && (
         <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>
           Rewind
         </button>
       )}
-      {!r && b.room && !b.rematched && (
+      {canChat && (
         <button
+          ref={chatButton}
           aria-haspopup="dialog"
           className={'chatButton' + (unread.length ? ' incoming' : '')}
           aria-label="Chat"
@@ -154,6 +225,14 @@ export function TableTalk({ snap, offline, opponentOnline }: {
           <Glyph name="chat" /> Chat
           {!!unread.length && <b className="unreadBadge" aria-live="polite">{unread.length}</b>}
         </button>
+      )}
+      {canChat && !b.winner && !!recent.length && (
+        <ChatPreview recent={recent} shared={!!snap.allowSpectatorChat} dismiss={dismiss}
+          reply={() => {
+            // Return focus to a stable control when the dialog closes.
+            chatButton.current?.focus({ preventScroll: true })
+            open('chat')
+          }} />
       )}
       {r ? (
         <button aria-haspopup="dialog" className="incoming tableNote" onClick={() => open('chat')}>
@@ -192,7 +271,7 @@ export function TableTalk({ snap, offline, opponentOnline }: {
                       e.preventDefault()
                       if (!draft.trim() || disabled || b.rematched) return
                       submit(async () => {
-                        await rpc('chat', { match: b.id, text: draft.trim() })
+                        await rpc(spectator ? 'spectatorChat' : 'chat', { match: b.id, text: draft.trim() })
                         edit((current) => (current === draft ? '' : current))
                       })
                     }}
@@ -203,16 +282,17 @@ export function TableTalk({ snap, offline, opponentOnline }: {
                       enterKeyHint="send"
                       maxLength={500}
                       aria-label="Table message"
-                      placeholder={'Message the ' + opponent}
+                      placeholder={snap.allowSpectatorChat ? 'Message everyone' : 'Message the ' + opponent}
                       value={draft}
-                      onChange={(e) => edit(e.currentTarget.value)}
+                      onChange={(e) => { edit(e.currentTarget.value); report('') }}
                     />
                     <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
                   </form>
                   {!r && (
                     <div className="chatFoot">
-                      <span>{b.rematched ? 'Chat closed for the rematch.' : 'The last 64 messages stay through rewinds.'}</span>
-                      {!blocked && b.revision > 0 && (
+                      <span>{b.rematched ? 'Chat closed for the rematch.' : snap.allowSpectatorChat
+                        ? 'Keep hidden cards secret.' : 'Only the two players can read this chat.'}</span>
+                      {canRewind && b.revision > 0 && (
                         <button className="bare" disabled={disabled} onClick={openHistory}>Rewind…</button>
                       )}
                     </div>

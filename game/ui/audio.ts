@@ -218,7 +218,7 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
     previous.current = { snap, view, playback }
     replayScene = playback ? tableScene(view) : undefined
     const { brief: b, rewind } = snap
-    if (b.room && !snap.spectator && !reviewing && incomingChat(old.snap.chat, snap.chat, b.side)) {
+    if (!reviewing && incomingChat(old.snap.chat, snap.chat)) {
       void playAlert('chat')
     }
     if (b.branch !== old.snap.brief.branch) {

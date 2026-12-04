@@ -9,7 +9,7 @@ export function clusterChannel(schema: string, topic: 'account' | 'game') {
 
 type Change = {
   privateTo?: string; renamed?: boolean; reopened?: boolean; rooms?: boolean; starting?: string; match?: string; seats?: string[]
-  lobbyChat?: boolean; roomChat?: string[]; presenceOnly?: boolean
+  lobbyChat?: boolean; roomChat?: string[]; spectatorRoom?: string; presenceOnly?: boolean
 }
 
 export async function clusterEvents(game: pg.Client, onChange: (change: Change) => void,
@@ -94,9 +94,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     },
     // Call inside the command transaction. PostgreSQL delivers this only
     // after commit, even if the originating pod dies before sending a reply.
-    changed(db: pg.Client, { match, rooms, reopened, privateTo, lobbyChat, roomChat }:
-      Pick<Change, 'rooms' | 'reopened' | 'privateTo' | 'lobbyChat' | 'roomChat'> & { match?: Match }) {
-      return notify(db, { privateTo, reopened, rooms, lobbyChat, roomChat, starting: rooms && !match?.winner ? match?.room : undefined,
+    changed(db: pg.Client, { match, rooms, reopened, privateTo, lobbyChat, roomChat, spectatorRoom }:
+      Pick<Change, 'rooms' | 'reopened' | 'privateTo' | 'lobbyChat' | 'roomChat' | 'spectatorRoom'> & { match?: Match }) {
+      return notify(db, { privateTo, reopened, rooms, lobbyChat, roomChat, spectatorRoom, starting: rooms && !match?.winner ? match?.room : undefined,
         match: match?.id, seats: privateTo ? [privateTo] : match && [match.seats.corp.owner, match.seats.runner.owner] })
     },
     close: () => listener.end(),

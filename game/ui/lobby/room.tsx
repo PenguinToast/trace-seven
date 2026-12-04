@@ -13,6 +13,8 @@ import { playerName, sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { LobbySound } from '../audio/LobbySound.tsx'
 import { LobbyChat } from './chat.tsx'
+import { RoomIdentity } from './identity.tsx'
+import { RoomSpectators } from './spectators.tsx'
 import { RoomDeck } from './decks.tsx'
 import { formatNote, usePlayer, viewingNotice } from './setup.tsx'
 
@@ -47,10 +49,10 @@ function Invite({ id }: { id: string }) {
   </>
 }
 
-function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine?: BackChoice }) {
+function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; identity?: string; mine?: BackChoice }) {
   const [choosing, choose] = useState(false)
   const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
-  return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined}>
+  return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined} data-open={!seat || undefined}>
     {!back ? <Icon name={side} /> : mine && !seat?.ready ? (
       <button className="bare seatBack" aria-haspopup="dialog" aria-label={'Change card back · ' + back}
         title="Change your card back" onClick={() => choose(true)}>
@@ -67,8 +69,9 @@ function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine?: BackCh
       <BackGallery {...mine} side={side} />
     </Modal>}
     <small>{sideName(side)}{mine && ' · You'}</small>
-    <strong title={seat && playerName(seat)}>{seat ? playerName(seat) : 'Open seat'}</strong>
-    {seat && <span>
+    <strong key={seat?.name} title={seat && playerName(seat)}>{seat ? playerName(seat) : 'Open seat'}</strong>
+    {identity && <RoomIdentity key={identity} id={identity} />}
+    {seat && <span key={String(seat.ready)} data-online={seat.online}>
       {seat.ready && <Glyph name="check" />}
       {seat.ready ? 'Ready' : seat.online ? 'Preparing' : 'Offline'}
       {seat.ready && !seat.online && ' · Offline'}
@@ -83,6 +86,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   const [closing, confirmClose] = useState(false)
+  const [watching, watch] = useState(false)
   const disabled = !conn.online || busy
   const first = r.side || (r.seats.corp ? 'runner' : 'corp')
   const other = rival(first)
@@ -119,17 +123,18 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
 
   return <main className="mp mpRoom sheet">
     <section className="mpLead">
-      <header>
+      <header className="mpBanner">
         <div className="mpAccess">
-          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}</small>
+          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}
+            {!r.spectators && ' · No spectators'}</small>
           <LobbySound />
         </div>
         <h1>{r.title}</h1>
         <div className="mpMeta"><FormatLabel format={r.format} /> · {points(r.format)}</div>
       </header>
-      <section className="mpPair" aria-label="Players" aria-live="polite">
-        <Seat side={first} seat={r.seats[first]} mine={r.side ? backs : undefined} />
-        <Seat side={other} seat={opponent} />
+      <section className="mpPair mpSeats" aria-label="Players" aria-live="polite">
+        <Seat side={first} seat={r.seats[first]} identity={r.identities?.[first]} mine={r.side ? backs : undefined} />
+        <Seat side={other} seat={opponent} identity={r.identities?.[other]} />
       </section>
       <footer>
         <button className="bare" onClick={back}><Glyph name="back" />All rooms</button>
@@ -145,8 +150,12 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     </section>
     {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
     <div className="mpContent">
-      {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
-        <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
+      {r.spectators && <aside className="mpViewing">
+        <span>{viewingNotice(r)}</span>
+        {!r.side && <button aria-haspopup="dialog" disabled={disabled} onClick={() => watch(true)}>
+          <Glyph name="watch" />Watch room
+        </button>}
+      </aside>}
       {error && <p role="alert">{error}</p>}
       {r.side ? <>
         {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
@@ -154,7 +163,8 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         {(valid || ready) && <div className={'mpReady ' + first}>
           <span role="status">{status}</span>
           <button className={ready ? '' : 'primary'} disabled={disabled}
-            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
+            onClick={() => send('ready', { ready: !ready, cardBack: backs.current,
+              spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo })}>
             {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
           </button>
         </div>}
@@ -176,6 +186,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
           : ' Automatic replay sharing is off in your Player profile.'}
       </div>}
     </div>
+    {watching && <RoomSpectators room={r} conn={conn} nav={nav} close={() => watch(false)} />}
     {closing && !opponent && <Modal label="Close room" close={() => confirmClose(false)}>
       <h2>Close this room?</h2>
       <p>You’re the only player here. Leaving will close the room and invalidate its invite.</p>

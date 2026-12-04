@@ -1,5 +1,4 @@
 import { rival, type ChatLine, type Lobby } from '../../protocol.ts'
-import type { Side } from '../../types.ts'
 
 export type MultiplayerAlert = 'join' | 'ready' | 'chat'
 
@@ -16,9 +15,9 @@ export function alertLimiter() {
 
 // One update can contain several messages, including an echo of our own.
 // Conversation numbers keep increasing when the history fills up.
-export function incomingChat(before: ChatLine[] | undefined, after: ChatLine[] | undefined, side: Side) {
+export function incomingChat(before: ChatLine[] | undefined, after: ChatLine[] | undefined) {
   const last = before?.at(-1)?.n ?? 0
-  return after?.some(line => line.n > last && line.side !== side)
+  return after?.some(line => line.n > last && !line.mine)
 }
 
 type Listening = { user: string | null; lobbySession: number; lobby: Lobby; target?: string }
@@ -42,12 +41,11 @@ export function lobbyAlert(before: Listening, after: Listening): MultiplayerAler
     if (prev?.side !== side || prev.match) continue
     const other = rival(side)
     const them = seats[other]
-    if (!them) continue
     const then = prev.seats[other]
     // The update that starts the match can also be the first ready signal.
-    if (them.ready && !then?.ready) return 'ready'
-    if (!then || (room.chatId && room.chatId !== prev.chatId)) notice = 'join'
-    else if (incomingChat(prev.chat, room.chat, side)) notice ??= 'chat'
+    if (them?.ready && !then?.ready) return 'ready'
+    if (them && (!then || (room.chatId && room.chatId !== prev.chatId))) notice = 'join'
+    else if (prev.chatId === room.chatId && incomingChat(prev.chat, room.chat)) notice ??= 'chat'
   }
   if (notice || !directory || !before.lobby.chat) return notice
   const last = before.lobby.chat.at(-1)?.n ?? 0

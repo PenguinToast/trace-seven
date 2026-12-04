@@ -15,7 +15,8 @@ function table(): Match {
       corp: { name: 'A', owner: 'owner-c', account: true, ready: true, deck: decks['starter-corp'] },
       runner: { name: 'B', owner: 'owner-r', ready: true, deck: decks['starter-runner'] },
     },
-    memory: {}, shares: [], votes: [], chat: [{ side: 'corp', text: 'chat-secret', n: 1 }],
+    memory: {}, shares: [], votes: [], allowSpectatorChat: false,
+    messages: [{ side: 'corp', text: 'chat-secret', n: 1, at: 1, name: 'A', owner: 'owner-c' }],
   }
 }
 

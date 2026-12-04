@@ -8,7 +8,7 @@ export const roomReadKey = (r: RoomInfo) => 'roomRead.' + r.chatId + '.' + r.sid
 export function roomUnread(r: RoomInfo) {
   if (!r.chatId || !r.side || !r.chat?.length) return 0
   const read = Number(tab.get(roomReadKey(r)))
-  return r.chat.filter(line => line.n > read && line.side !== r.side).length
+  return r.chat.filter(line => line.n > read && !line.mine).length
 }
 
 // Only a deal for this pair continues the waiting-room conversation.

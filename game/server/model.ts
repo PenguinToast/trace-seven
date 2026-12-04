@@ -4,12 +4,13 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
-import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { Brief, CardBack, RoomInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
 import { divisionFor } from '../heist/plans.ts'
 import { check } from './validation.ts'
+import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 
 // Room and Match are serialized verbatim. Return only the requesting seat's
 // fields when preparing lobby, history and board views.
@@ -18,25 +19,30 @@ export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
-  viewingConsent?: 'board' | 'full'
+  viewingConsent?: 'board' | 'full' | 'publicBoard' | 'publicFull'
 }
 export type Room = {
   id: string
   title: string
   private: boolean
   spectators?: boolean
+  publicSpectators?: boolean
   fullInfo?: boolean
   format: string
   seats: Partial<Record<Side, Seat>>
   match?: string
-  pairing?: string
-  chat?: { id: string; lines: ChatLine[] }
+  // Stable while the conversation continues. Rotate when a player leaves or switches.
+  chatId?: string
+  allowSpectatorChat?: boolean
+  // Use a distinct storage field so earlier seat-only chat stays private.
+  messages?: ChatMessage[]
 }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
   spectators?: boolean
   listed?: boolean
+  publicSpectators?: boolean
   watchKey?: string
   fullKey?: string
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
@@ -53,7 +59,8 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   adaptive?: Adaptation
   initialSkill?: Skill
   adaptiveFinished?: number
-  chat?: ChatLine[]
+  allowSpectatorChat?: boolean
+  messages?: ChatMessage[]
   pendingTiming?: import('../engine/replay.ts').PendingTiming
   rewind?: Rewind & { count?: number }
   // Earliest eligible parent on the active branch. Never project the
@@ -223,18 +230,30 @@ export function brief(m: Match, s: Side): Brief {
     swapSides: m.swapSides,
   }
 }
-// Key the conversation to this pairing and both current seats. A waiting
-// room may predate chat, or an older replica may have changed its seats.
-export function roomChat(r: Room) {
-  const { corp, runner } = r.seats
-  if (!corp || !runner) return
-  const id = createHash('sha256').update(JSON.stringify([r.id, r.pairing, corp.owner, runner.owner])).digest('base64url')
-  return r.chat?.id === id ? r.chat : { id, lines: [] }
+// The colon keeps the opaque directory ID outside the invitation alphabet.
+export const privateRoomId = (id: string) => 'private:' + createHash('sha256').update(id).digest('base64url')
+
+export function allowsSpectatorChat(room: Room, key: string) {
+  return room.spectators && (key === room.id || (room.private && room.publicSpectators && key === privateRoomId(room.id)))
 }
 
-export function roomInfo(r: Room, o: string, online: (owner: string) => boolean): RoomInfo {
-  const side = seat(r, o)
-  const chat = side && roomChat(r)
+// Only supply an owner for a seat or a direct inspection with the real invitation.
+export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string): RoomInfo {
+  const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
+  const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
+  const identities = corp || runner ? { corp, runner } : undefined
+  if (r.private && owner === undefined) {
+    const id = privateRoomId(r.id)
+    const info: RoomInfo = { id, title: r.title, format: r.format, private: true, status, identities, seats: {} }
+    if (r.spectators && r.publicSpectators) {
+      info.spectators = info.publicSpectators = true
+      info.allowSpectatorChat = spectatorChatEnabled(r)
+      info.match = r.match
+    }
+    return info
+  }
+  const side = owner === undefined ? undefined : seat(r, owner)
+  const chatId = side && r.chatId
   const seats = Object.fromEntries(
     sides
       .filter((s) => r.seats[s])
@@ -249,12 +268,16 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
     title: r.title,
     format: r.format,
     private: r.private,
+    status,
     spectators: r.spectators,
+    publicSpectators: r.publicSpectators,
+    allowSpectatorChat: spectatorChatEnabled(r),
     fullInfo: r.fullInfo,
+    identities,
     side,
     seats,
-    chatId: chat?.id,
-    chat: r.match ? undefined : chat?.lines,
+    chatId,
+    chat: chatId && !r.match ? chatLines(r, owner!) : undefined,
     match: side || r.spectators ? r.match : undefined,
     // In play, the seat already receives its decklist on the match snapshot.
     deck: side && !r.match ? r.seats[side]?.deck : undefined,
@@ -306,7 +329,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     brief: brief(m, s),
     cardBacks: matchBacks(m),
     botTier: m.adaptive?.tier,
-    viewing: m.spectators ? (m.listed ? 'public' : 'invite') : undefined,
+    viewing: m.spectators ? (m.listed || m.publicSpectators ? 'public' : 'invite') : undefined,
+    canCloseViewing: m.spectators ? !m.listed : undefined,
     watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
@@ -318,7 +342,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
-    chat: m.chat,
+    chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
+    allowSpectatorChat: m.room ? spectatorChatEnabled(m) : undefined,
     lastRewind: m.lastRewind,
     rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
     botError,

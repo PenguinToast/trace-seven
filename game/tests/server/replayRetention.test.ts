@@ -46,7 +46,7 @@ test('a finished game expires on both seats before cleanup and retains its resul
   for (const key of ['id', 'title', 'at', 'winner', 'reason', 'score', 'identities'] as const)
     assert.deepEqual(result[key], done.brief[key])
   const saved = await store.get('matches', match)
-  assert.ok(!saved.seed && !saved.chat && !saved.rewind && !saved.seats.runner.deck)
+  assert.ok(!saved.seed && !saved.messages && !saved.rewind && !saved.seats.runner.deck)
   for (const table of ['steps', 'decisions'])
     assert.equal((await db.query('SELECT rev FROM ' + table + ' WHERE id=$1', [match])).rowCount, 0)
   assert.equal((await db.query('SELECT id FROM rooms WHERE id=$1', [room])).rowCount, 0)

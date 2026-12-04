@@ -28,7 +28,7 @@ export function ViewingLinks({ snap, offline }: { snap: Snapshot; offline?: bool
     {page && <Modal close={close} label="Spectators">
       {page === 'links' ? <div className="watchLinks">
         <h2>Spectators</h2>
-        <p>{snap.viewing === 'public' ? 'Anyone in Multiplayer' : 'Anyone with an invite'} can follow public cards and the public log. Table chat stays between players.</p>
+        <p>{snap.viewing === 'public' ? 'Anyone in Multiplayer' : 'Anyone with an invite'} can follow public cards and the public log. {snap.allowSpectatorChat ? 'Spectators can read and join table chat.' : 'Table chat is for players only.'}</p>
         <WatchLink url={location.origin + watchPath({ match, perspective: 'public', watchKey: snap.watchKey })} name="public cards link" />
         {snap.fullKey && <>
           <h3>Full information</h3>
@@ -36,7 +36,8 @@ export function ViewingLinks({ snap, offline }: { snap: Snapshot; offline?: bool
           <WatchLink url={location.origin + watchPath({ match, perspective: 'omni', fullKey: snap.fullKey })} name="full-info link" />
           <button className="bare" disabled={offline} onClick={() => open('full')}>Revoke full-info link</button>
         </>}
-        <button className="bare" disabled={offline} onClick={() => open('all')}>Close all viewing</button>
+        {snap.canCloseViewing &&
+          <button className="bare" disabled={offline} onClick={() => open('all')}>Close all viewing</button>}
       </div> : <>
         <h2>{page === 'full' ? 'Revoke full-info link?' : 'Close all viewing?'}</h2>
         <p>{page === 'full' ? 'Full-info viewers will disconnect. Public cards will remain available.' : 'All spectators will disconnect.'} This cannot be reopened in this room. Any cards already seen will still be known.</p>

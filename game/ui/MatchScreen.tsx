@@ -19,7 +19,7 @@ import { MatchResult } from './table/MatchResult.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
-import { RewindNotice } from './table/tableTalk.tsx'
+import { RewindNotice, TableTalkControls, useTableChat } from './table/tableTalk.tsx'
 
 export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
   const { nav, conn } = frame
@@ -33,6 +33,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const title = 'Spectating · ' + snap.brief.title
   const back = () => nav.go('lobby')
   const warning = connectionWarning(conn.online, false)
+  const chat = useTableChat(snap)
   useTableAudio(shown)
   return <Frame {...frame} title={title} back={back} shown={shown.view}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
@@ -50,6 +51,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title="Flip the board">
           <Glyph name="swap" />Flip
         </button>}
+        {snap.allowSpectatorChat && <TableTalkControls snap={snap} chat={chat} offline={!conn.online} />}
         <button className="bare" onClick={back}>Leave</button>
       </>}
     />
