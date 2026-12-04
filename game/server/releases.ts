@@ -9,7 +9,7 @@ const notesId = 'table-controls-and-split-chat'
 const notes: ReleaseNotes = {
   title: 'More room to play',
   changes: [
-    'Open Chat below the match log on desktop. Drag the divider to resize, pull it to either edge to collapse a panel, or double-click to reset.',
+    'Chat starts open below the match log on desktop and remembers if you close it. Drag the divider to resize, pull it to either edge to collapse a panel, or double-click to reset.',
     'Undo takes back one move. Use the arrow beside it for Rewind, or the arrow beside Pause next for Timing.',
     'Press ? to see shortcuts, or choose Show keys in Match or Menu.',
   ],

@@ -332,8 +332,8 @@ function Topics() {
           Choose the first decision to undo. Set Timing before replaying to catch a skipped window.
         </p>
         <p>
-          In multiplayer on desktop, select <b>Chat</b> below the match log. Drag the divider to give either
-          panel more room. Drag to an edge to collapse a panel or double-click the divider to reset the split.
+          On desktop, <b>Chat</b> starts open below the match log. Select its header to close or reopen it.
+          Drag the divider to resize, drag to an edge to collapse a panel or double-click to reset the split.
         </p>
         <p>
           In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal,
