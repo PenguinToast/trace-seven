@@ -1,16 +1,21 @@
 import { useId } from 'react'
 import { CloudBank } from './HarborAir.tsx'
 import { patch } from './atmosphere.tsx'
-import { behind, cityArt, homeArt, sceneArt } from './sources.ts'
+import { Shower } from './Rain.tsx'
+import { behind, cityArt } from './sources.ts'
 import * as styles from './weather.module.css'
 
 // The sun, lightning, tower cables and skyline stay on the base painting.
 // Sample different altitudes so the faster low layer can overtake the high one.
 export function Sky({ place }: { place: 'welcome' | 'camp' | 'roof' | 'heist' | 'link' }) {
   const id = useId(), art = '#' + id
-  const src = place === 'roof' || place === 'link' ? sceneArt(place) : homeArt[place].painting
   return <svg viewBox="0 0 836 470" preserveAspectRatio="none" className={styles.sky}>
-    <defs><image id={id} href={src} width="836" height="470" preserveAspectRatio="xMinYMin slice" /></defs>
+    <defs>
+      {place === 'camp' && <image id={id} href={behind.storm} width="300" height="148" />}
+      {place === 'link' && <image id={id} href={behind.storm} x="102" y="34" width="204" height="101" />}
+      {place === 'roof' && <image id={id} href={behind.sunset} x="172" width="576" height="115" />}
+      {place === 'heist' && <image id={id} href={behind.jade} x="243" width="216" height="126" />}
+    </defs>
     {place === 'welcome' && <>
       <clipPath id={id + 'upper'}>
         <path d="M345 0H439V118H296L327 94Z M443 0H824V53L641 64 599 98 443 130Z" />
@@ -31,21 +36,33 @@ export function Sky({ place }: { place: 'welcome' | 'camp' | 'roof' | 'heist' | 
       </g>
     </>}
     {place === 'camp' && <>
-      <CloudBank art={art} strip={[124, 163]} span={[116, 293]} wind={-4.2} softness={6}
-        shape="M119 0H290L260 86 191 116 122 84Z" />
-      <CloudBank art={art} strip={[0, 87]} span={[0, 84]} wind={-6.7} softness={5}
-        shape="M0 0H79L63 131H0Z" />
+      <CloudBank art={art} strip={[85, 214]} span={[96, 304]} wind={-4.2} softness={6}
+        shape="M105 -12H291L274 83 191 116 106 84Z">
+        <g transform="translate(83 0) skewX(-10)"><Shower seconds={.8} /></g>
+      </CloudBank>
+      <CloudBank art={art} strip={[0, 125]} span={[0, 115]} wind={-6.7} softness={5}
+        shape="M-10 -10H108L76 124H-10Z">
+        <g transform="skewX(-10)"><Shower seconds={.63} /></g>
+      </CloudBank>
     </>}
     {place === 'roof' && <>
       <CloudBank art={art} strip={[221, 238]} span={[184, 504]} wind={-4.6} softness={5}
-        shape="M236 0H502L437 74 217 81Z" />
+        shape="M236 -12H502L437 74 217 81Z">
+        <g transform="translate(175 0) skewX(-7)"><Shower seconds={.97} /></g>
+      </CloudBank>
       <CloudBank art={art} strip={[480, 224]} span={[431, 734]} wind={-2.7} softness={6}
-        shape="M474 0H714L672 62 454 78Z" />
+        shape="M474 -12H714L672 62 454 78Z">
+        <g transform="translate(416 0) skewX(-7)"><Shower seconds={.84} /></g>
+      </CloudBank>
     </>}
-    {place === 'heist' && <CloudBank art={art} strip={[274, 159]} span={[248, 442]} wind={-4} softness={6}
-      shape="M268 0H414L383 68 272 87Z" />}
-    {place === 'link' && <CloudBank art={art} strip={[175, 72]} span={[167, 299]} wind={-3.5} softness={3}
-      shape="M180 76L266 95V104L187 98Z" />}
+    {place === 'heist' && <CloudBank art={art} strip={[243, 216]} span={[248, 460]} wind={-4} softness={6}
+      shape="M267 -12H449L431 53 378 89 273 115Z">
+      <g transform="translate(229 0) skewX(-11)"><Shower seconds={.73} weight={1.5} /></g>
+    </CloudBank>}
+    {place === 'link' && <CloudBank art={art} strip={[128, 168]} span={[167, 299]} wind={-3.5} softness={3}
+      shape="M180 76L266 95V104L187 98Z">
+      <g transform="translate(94 0) skewX(-6)"><Shower seconds={.75} weight={1.8} /></g>
+    </CloudBank>}
   </svg>
 }
 

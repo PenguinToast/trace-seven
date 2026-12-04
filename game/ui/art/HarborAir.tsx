@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { districtArt } from './painting.ts'
 import { cityArt } from './sources.ts'
 import * as styles from './harborAir.module.css'
@@ -22,9 +22,9 @@ function Feather({ id, width, overlap, x = 0, end = 0 }: {
 // Overlap the ends of a strip of sky. The next copy gradually takes over
 // the trailing edge, so travelling one pitch gives exactly the first frame.
 // The skyline matte stays put while the cloud tops billow behind it.
-export function CloudBank({ art, strip, span, shape, wind, softness }: {
+export function CloudBank({ art, strip, span, shape, wind, softness, children }: {
   art: string; strip: [number, number]; span: [number, number]; shape: string
-  wind: number; softness: number
+  wind: number; softness: number; children?: ReactNode
 }) {
   const id = useId()
   const [x, width] = strip, [left, right] = span
@@ -54,6 +54,7 @@ export function CloudBank({ art, strip, span, shape, wind, softness }: {
             <use key={i} href={'#' + id + 'strip'} x={left + (i - 1) * pitch} />)}
         </g>
       </g>
+      {children}
     </g>
   </>
 }
@@ -112,7 +113,11 @@ export function Clouds({ scene }: { scene: 'dawn' | 'dusk' | 'beanstalk' }) {
   const id = useId(), art = '#' + id
   if (scene === 'beanstalk') return <HighClouds />
   return <svg className={styles.harborAir} viewBox="0 0 768 512" preserveAspectRatio="none">
-    <defs><image id={id} href={cityArt[`safehouse-${scene}`].painting} width="768" height="512" /></defs>
+    <defs>
+      {scene === 'dawn'
+        ? <image id={id} href={cityArt['safehouse-dawn'].painting} width="768" height="512" />
+        : <image id={id} href={cityArt['safehouse-dusk'].clouds} x="241" width="306" height="172" />}
+    </defs>
     {scene === 'dawn' && <>
       <CloudBank art={art} strip={[269, 210]} span={[242, 477]} wind={-2.1} softness={4}
         shape="M259 -12H468V51L380 62L281 55L259 56Z" />
@@ -120,9 +125,9 @@ export function Clouds({ scene }: { scene: 'dawn' | 'dusk' | 'beanstalk' }) {
         shape="M344 62Q392 65 438 47L470 54V119L333 124L354 94Z" />
     </>}
     {scene === 'dusk' && <>
-      <CloudBank art={art} strip={[368, 123]} span={[326, 511]} wind={1.25} softness={3.5}
+      <CloudBank art={art} strip={[256, 273]} span={[326, 511]} wind={1.25} softness={3.5}
         shape="M346 27L380 -12H505L499 30Q441 16 379 37Z" />
-      <CloudBank art={art} strip={[316, 121]} span={[278, 478]} wind={2.9} softness={5}
+      <CloudBank art={art} strip={[265, 232]} span={[278, 478]} wind={2.9} softness={5}
         shape="M296 94L341 76Q411 57 461 69L439 92L423 122L374 130L320 148Z" />
     </>}
   </svg>

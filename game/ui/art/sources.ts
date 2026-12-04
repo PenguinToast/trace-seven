@@ -23,6 +23,7 @@ export const homeArt = {
 // paintings also serve as the loading, offline and reduced-motion frames.
 export const behind = {
   viaduct: mediaUrl('/home-art/viaduct.webp'), cirrus: mediaUrl('/home-art/cirrus.webp'),
+  jade: mediaUrl('/home-art/heist-clouds.webp'), storm: cel('storm-clouds'), sunset: cel('relay-clouds'),
   workbench: mediaUrl('/home-art/workbench.webp'), pincer: mediaUrl('/home-art/pincer.webp'),
   street: cel('bus-empty'), shoulder: cel('beads-empty'),
 }
@@ -48,7 +49,7 @@ export const cityArt = {
   'river-dawn': pair('river-dawn'), 'river-dusk': pair('river-dusk'),
   underway: pair('underway'), beanstalk: { ...pair('beanstalk'), clouds: heist('beanstalk-clouds') }, floodplain: pair('floodplain'),
   'safehouse-dawn': { painting: heist('safehouse-dawn') },
-  'safehouse-dusk': { painting: heist('safehouse-dusk') },
+  'safehouse-dusk': { painting: heist('safehouse-dusk'), clouds: heist('dusk-clouds') },
 }
 
 export function scenePaths() {
