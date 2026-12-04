@@ -141,7 +141,7 @@ During play, the latest incoming messages appear briefly on the board. Choose **
 
 On desktop, **Chat** starts open below **Match log**. Drag the divider to resize the two lists or drag to an edge to collapse one. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
 
-With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. The split is saved in this browser.
+With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. This browser remembers the proportions and which lists you collapsed across matches. The saved split returns whenever both lists are open and there’s enough room.
 
 **Background alerts** are on by default. In Multiplayer, listen for a new open table, an opponent joining or getting ready, or a new message. Inside a room or game, only that table can alert you. If you opened an invite directly, tap **Enable alerts** when prompted. Muting the game or turning Effects down to zero silences all alerts. To silence only those in other tabs, turn off **Multiplayer alerts in background** under **Settings → Audio**. The tab must stay open and the browser must allow background audio.
 
