@@ -102,10 +102,10 @@
   .mp > .mpChat { display: none; }
   .mpChatToggle { display: inline-flex; }
 }
-/* Keep seats and chat above the fold. Invites, Ready and the deck can
-   scroll together in the lower pane without sliding under the hinge. */
+/* Keep the lobby controls or seats above the fold. Named rooms and
+   the deck controls scroll within the lower pane, clear of the hinge. */
 @media (vertical-viewport-segments: 2) {
-  .lobbyPage .mp.mpRoom.sheet {
+  .lobbyPage .mp.sheet:has(> .mpLead) {
     --fold: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
     height: calc(100dvh - var(--nav) - var(--safe-bottom));
     grid-template-rows: minmax(0, 1fr) auto var(--fold) calc(env(viewport-segment-height 0 1) - var(--safe-bottom));
@@ -114,9 +114,10 @@
     padding-block: 0;
     row-gap: 0;
   }
-  .mpRoom :is(.mpLead, .mpContent) { overflow: auto; padding: 12px 4px; gap: 16px; }
-  .mpRoom .mpChatToggle { grid-row: 2; margin-bottom: 8px; }
-  .mpRoom .mpContent { grid-row: 4; }
+  .mpLead:has(.mpHead) { grid-template-rows: 1fr auto; gap: 16px; padding-block: var(--inset) 16px; }
+  .mpRoom .mpLead, .mp .mpContent { overflow: auto; padding: 12px 4px; gap: 16px; }
+  .mp .mpChatToggle { grid-row: 2; margin-bottom: 8px; }
+  .mp .mpContent { grid-row: 4; }
 }
 dialog[open]:has(.mpChat) {
   width: min(95%, 520px);

@@ -1,11 +1,10 @@
 import { decks, fixedList, formats, validate } from '../catalog.ts'
-import { rival } from '../protocol.ts'
+import { rival, roomTitleLimit, tableName } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, roomChat, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
-import { tableName } from './seatNames.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
@@ -15,7 +14,8 @@ function newSeat(player: Seat, side: Side, format: string): Seat {
 
 export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
-  check(p.title === undefined || plain(p.title, 64))
+  check(p.title === undefined || plain(p.title, roomTitleLimit),
+    'Use up to ' + roomTitleLimit + ' characters for the room name, without control characters.')
   check(p.private === undefined || typeof p.private === 'boolean')
   check(p.spectators === undefined || typeof p.spectators === 'boolean')
   check(p.fullInfo === undefined || typeof p.fullInfo === 'boolean')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fixedList } from '../../catalog.ts'
-import { sides } from '../../protocol.ts'
+import { roomTitleLimit, sides, tableName } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { rpc } from '../client.ts'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
@@ -32,6 +32,7 @@ export function CreateRoom({ user, close, enter, online }: {
   enter: (room: string) => void
 }) {
   const { name, field } = usePlayer(user)
+  const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>('runner')
   const [format, select] = useState(defaultFormat)
   const [listed, list] = useState(false)
@@ -39,10 +40,10 @@ export function CreateRoom({ user, close, enter, online }: {
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   async function create() {
-    if (busy) return
+    if (busy || !online) return
     wait(true)
     try {
-      enter(await rpc<string>('room', { name, format, side, private: !listed,
+      enter(await rpc<string>('room', { name, title, format, side, private: !listed,
         spectators: viewers !== 'off', fullInfo: viewers === 'full' }))
     } catch (e) {
       report((e as Error).message)
@@ -53,6 +54,13 @@ export function CreateRoom({ user, close, enter, online }: {
     <Modal close={close} label="Create room">
       <div className="mpSetup">
         <h2>Create room</h2>
+        <label>Room name (optional)
+          <input autoComplete="off" maxLength={roomTitleLimit} placeholder={tableName(name.trim() || 'Guest')}
+            value={title} readOnly={busy} onChange={e => { setTitle(e.target.value); report('') }}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) create()
+            }} />
+        </label>
         <div className="mpPlayer">
           {field}
           <div role="group" aria-label="Your side" className="mpPair">

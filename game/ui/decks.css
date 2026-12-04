@@ -230,7 +230,7 @@
       / minmax(0, 1fr);
   }
   /* Allow anything behind a horizontal seam to scroll fully above it. */
-  .screen:is(.practicePage, .lobbyPage, .archivePage, .puzzlesPage) {
+  .screen:is(.practicePage, .archivePage, .puzzlesPage) {
     min-height: calc(100dvh + env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 100px);
   }
 }

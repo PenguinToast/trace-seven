@@ -125,7 +125,9 @@ Tap a card for details and rulings. Hover or hold to enlarge it. Adjust quantiti
 
 **Lobby chat** is public to signed-in players. Ask for a game or agree on a format. The directory shows the last 32 messages from the past 24 hours. On smaller screens, tap the message preview to chat or catch up on unread messages.
 
-Choose **Create room**, your side and a format. Rooms default to Standard and invite-only. Send the link from **Copy invite** or use **Show code** if the clipboard is unavailable. The other player can open the link directly or paste the link or code into Multiplayer. Viewing a room does not claim a seat. Select **Join as Corp** or **Join as Runner**.
+Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. Rooms default to Standard and invite-only.
+
+Send the link from **Copy invite** or use **Show code** if the clipboard is unavailable. The other player can open the link directly or paste the link or code into Multiplayer. Viewing a room does not claim a seat. Select **Join as Corp** or **Join as Runner**.
 
 **First game** assigns preset decks and plays to 6 points. **Boosted starter** assigns larger preset decks and plays to 7. In other formats, **Choose deck** shows your legal decks with each identity’s ability and a game plan or summary. Select the artwork or a card named in the plan to inspect it. **Use** selects the deck. Your opponent can’t see your choice in the room. The match begins when both players select **Ready**. Changing your deck or side cancels readiness. **All rooms** keeps your seat and readiness. **Leave seat** frees it. If you are alone, **Close room** also invalidates the invite.
 

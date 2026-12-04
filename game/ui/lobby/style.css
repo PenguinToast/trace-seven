@@ -51,6 +51,8 @@
 .mpRow strong { font-size: 1.31rem; color: #f0f6f3; }
 .mpSetup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .mpSetup label, .mpEnter label { margin: 0; }
+.mpSetup input { color: #f0f6f3; }
+.mpSetup input::placeholder { color: #93a9b9; }
 .mpSetup legend { padding: 0 0 6px; color: var(--dim); }
 .mpAccessNote { color: var(--dim); font-size: .94rem; }
 .mpAccessNote > span { display: block; min-height: 2lh; }
@@ -182,12 +184,15 @@
   .mpRow > svg { width: 18px; }
   .mpHead { padding-top: 22px; gap: 14px; }
 }
-@media (min-width: 630px) and (max-height: 570px) {
-  .mpSetup { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); row-gap: 6px; }
-  .mpSetup > :not(fieldset) { grid-column: 1 / -1; }
-  .mpSetup:has(input) h2 { margin: 0; }
+@media (max-height: 650px), (vertical-viewport-segments: 2) {
+  .mpSetup, .mpPlayer { row-gap: 6px; }
+  .mpSetup h2 { margin: 0; }
   .mpSetup legend { padding-bottom: 4px; }
-  .mpPlayer label { gap: 4px; }
+  .mpSetup label { gap: 6px; }
+}
+@media (min-width: 630px) and (max-height: 570px), (vertical-viewport-segments: 2) {
+  .mpSetup { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
+  .mpSetup > :not(fieldset) { grid-column: 1 / -1; }
   .mpViewers button { font-family: cond; }
 }
 @media (horizontal-viewport-segments: 2) {
