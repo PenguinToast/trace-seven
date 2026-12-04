@@ -165,6 +165,7 @@ const view = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
   actions: list(action, 4096), log: list(text, 1024), logCount: opt(count), events: opt(list(byKind(events), 2048)),
+  responses: opt(list(action, 4096)), responding: opt(side),
   decklist: opt(dictionary(card, count)), prompt: opt(text), focus: opt(face), traceBid: opt(shape(trace)),
   pickGroup: opt(shape({ commit: text, distinct: opt(bool), remainder: opt(text) })),
   pickHint: opt(text),

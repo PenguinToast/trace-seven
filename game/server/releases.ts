@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'smart-passes-and-daily-three'
+const notesId = 'respond-between-clicks-and-daily-three'
 const notes: ReleaseNotes = {
-  title: 'Fewer repeat pauses and Daily three',
+  title: 'Respond between clicks and Daily three',
   changes: [
+    'In multiplayer, use a highlighted ability or rez while your opponent considers their next click. Choose Respond to ask for priority, even if you just want to bluff.',
     'Smart gives you a chance to react to new threats, prepare for extra accesses and defend a server before a run redirects. Use Pause next to bluff a rez without Undo giving it away.',
     'Pass on Stoneship Chart Room or No Free Lunch after discarding and Smart remembers it into the Corp turn. A new threat can give you another chance to act.',
     'Choose which effect goes first when it can change your payout. Smart skips more routine Archives and turn-start choices.',

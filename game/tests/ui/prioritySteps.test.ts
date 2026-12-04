@@ -36,6 +36,23 @@ test('Start turn offers the other player a response before the free draw and spe
   assert.equal(priorityStep(view()), undefined)
 })
 
+test('Passing to a requested response means the same thing on screen with or without a private selection', () => {
+  const request = (direct: boolean) => {
+    const { m, choose } = game()
+    choose('keep')
+    choose('keep')
+    put(m, 'nico_campaign', 'new')
+    const lunch = put(m, 'no_free_lunch')
+    const ability = m.project('runner').responses!.find(a => a.card === lunch.uid)!
+    m.apply('runner', direct ? ability.key : 'respond')
+    const priority = priorityStep(m.project('corp'))
+    assert.equal(choose('continue'), 'Let Runner respond')
+    assert.equal(lunch.zone, direct ? 'discard' : 'installed')
+    return priority
+  }
+  assert.deepEqual(request(true), request(false))
+})
+
 test('Only a live encounter warns about firing. Passing during movement still allows jacking out', () => {
   const { m, choose, view } = game()
   rez(m, 'palisade', 'hq')

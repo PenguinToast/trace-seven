@@ -121,7 +121,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
   async function add(m: Match, game: Game, side?: Side, move?: Move) {
-    const f = game.frame()
+    const f = game.frame(!!m.room)
     summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
       // Snapshot the preferences at the finish. Later profile edits must
@@ -207,7 +207,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.winner || !needsProjection(m, prev)) return prev
     try {
       const game = await restore({ ...m })
-      return { ...prev, frame: game.frame() }
+      return { ...prev, frame: game.frame(!!m.room) }
     } catch (error) {
       if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
       // A divergent match is still inspectable and can be rewound.
@@ -431,6 +431,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
           key === 'hold' ||
           key === 'funding' ||
           key === 'windows' ||
+          (m.room && before.responses && (key === 'respond' || before.responses.some(a => a.key === key))) ||
           (before.stops && typeof key === 'string' && parseStop(key)) ||
           before.actions.some((a) => a.key === key),
         game.reissuedMenu ? 'This choice changed after an update. Refresh the board and choose again.' : 'That action is unavailable',

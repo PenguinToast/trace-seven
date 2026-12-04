@@ -60,7 +60,7 @@ export function viewingSnapshot(m: Match, head: Head, s: Subscription): Snapshot
   if (perspective !== 'public') {
     const view = perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
     check(view, 'Perspective unavailable')
-    const { holding, manualFunding, manualWindows, stops, ...board } = view
+    const { holding, manualFunding, manualWindows, stops, responses, ...board } = view
     snap.view = { ...board, actions: [] }
     snap.brief.side = view.side
     if (perspective !== 'omni') snap.decklist = m.seats[perspective].deck?.cards

@@ -10,7 +10,7 @@ import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect } from './purge.
 import { canSpendOutsidePool } from './payments.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
-const hiddenRoot = (g: Game) => g.servers.some(s => s.root.some(facedown))
+export const hiddenRoot = (g: Game) => g.servers.some(s => s.root.some(facedown))
 const hiddenRemote = (g: Game) => g.servers.some(s => !central(s.id) && s.root.some(facedown))
 
 // A facedown ice could be Rime. Ask only if one more strength can

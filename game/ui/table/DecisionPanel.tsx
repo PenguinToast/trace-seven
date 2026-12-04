@@ -78,7 +78,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const { picks, showPicks } = controls.picker
   const { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity } = controls.decision
   const {
-    v, chosen, guide, taught, menu, preview, control,
+    v, responses, chosen, guide, taught, menu, preview, control,
     pressed, select, cancel, open,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline)
@@ -159,6 +159,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
     ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
+  const respondHint = 'Ask to act before the next click. You can also choose a highlighted card to use it as soon as your opponent passes.'
   const holdHint = (v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +
@@ -310,6 +311,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <strong className="clickCount">
               {our.clicks} {our.clicks === 1 ? 'click' : 'clicks'} left
             </strong>
+          )}
+          {opponentMove && responses && (
+            <button className="respondNow" data-action="respond" title={respondHint} aria-description={respondHint}
+              disabled={disabled} onClick={() => pressed('respond')}>Respond</button>
           )}
           {compactLog}
           {chosen && (

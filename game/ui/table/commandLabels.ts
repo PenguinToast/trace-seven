@@ -20,7 +20,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
   const notes = choiceLabels(v, list)
   const owner = v[v.side]
   // Multiple modes must retain their own prices and distinct labels.
-  const singleIdentity = owner.identityAbility && v.actions.filter(a =>
+  const singleIdentity = owner.identityAbility && (v.responses ?? v.actions).filter(a =>
     a.card === owner.identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'),
   ).length === 1 ? owner.identityAbility : undefined
   function shortLabel(a: Action) {

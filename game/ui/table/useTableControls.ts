@@ -56,9 +56,13 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<number | undefined>(undefined)
+  // A response is a request to act before the opponent's next click. Route
+  // it like a normal card play without taking over their decision or timing.
+  const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
+    ? v.responses : undefined
   const allActions = useMemo(
-    () => (!command ? [] : instruction ? v.actions.filter((a) => a.key === instruction.key) : v.actions),
-    [v, !!command, instruction?.key],
+    () => (!command ? [] : instruction ? v.actions.filter((a) => a.key === instruction.key) : responses ?? v.actions),
+    [v, !!command, instruction?.key, responses],
   )
   const coachingDeck = learning && tutorial && side === 'runner' ? snap.decklist : undefined
   const discard = useMemo(() => {
@@ -313,7 +317,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, responses, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,

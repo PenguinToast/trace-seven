@@ -474,6 +474,9 @@ export type View = {
   rig: Face[]
   servers: Server[]
   actions: Action[]
+  // Only the waiting seat sees these. An empty list still permits a bluff.
+  responses?: Action[]
+  responding?: Side
   log: string[]
   // Total events visible to this viewer on this branch. Absent on older recordings.
   logCount?: number

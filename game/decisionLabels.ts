@@ -53,6 +53,14 @@ export function priorityStep(v: View): PriorityStep | undefined {
           : 'Turn-start effects resolve before the Runner’s first action.',
       }
     case 'response':
+      if (own && v.responding) {
+        const requester = v.responding === 'corp' ? 'Corp' : 'Runner'
+        return {
+          phase: requester + ' wants to respond',
+          label: 'Let ' + requester + ' respond',
+          detail: 'You can act first. Passing lets the ' + requester + ' respond immediately.',
+        }
+      }
       return v[v.active].clicks
         ? { phase: 'Before the next action', label: own ? 'Choose next action' : 'Let ' + active + ' act' }
         : { phase: 'After the last click', label: 'Continue to turn end' }
