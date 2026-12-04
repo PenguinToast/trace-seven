@@ -1,4 +1,5 @@
 import type { Heist, Site } from './model.ts'
+import { shuffler } from './deal.ts'
 
 export const hasRoutes = (h: Pick<Heist, 'edition'>) => (h.edition ?? 0) >= 17
 
@@ -10,15 +11,39 @@ export const districts = {
 } as const
 export type District = keyof typeof districts
 
-// The first two deals teach the river. Later circuits visit all four
-// districts, swapping slots so every district gets both Audit and ordinary deals.
-export function districtFor(attempt: number): District {
+const districtIds = Object.keys(districts) as District[]
+
+// Learn each landmark once. After that every circuit visits each
+// district twice, once on an Audit night and once without one.
+export function districtFor(attempt: number, citySeed?: number): District {
   if (attempt <= 2) return 'river'
-  const circuit = ['underway', 'beanstalk', 'floodplain', 'river',
-    'beanstalk', 'underway', 'river', 'floodplain'] as const
-  return circuit[(attempt - 3) % circuit.length]
+  if (attempt <= 5 || citySeed === undefined) {
+    const original = ['underway', 'beanstalk', 'floodplain', 'river',
+      'beanstalk', 'underway', 'river', 'floodplain'] as const
+    return original[(attempt - 3) % original.length]
+  }
+  const round = Math.floor((attempt - 6) / 8)
+  const tour = (n: number) => {
+    const shuffle = shuffler(citySeed + Math.imul(n + 1, 0x85ebca6b))
+    const [a, b, c, d] = shuffle(districtIds)
+    // Start the return trip on b to avoid repeating d.
+    const [x, y] = shuffle([a, c])
+    return [a, b, c, d, b, x, d, y]
+  }
+  // Swap stops with the same Audit status at a boundary. The last
+  // stop never changes, so we need only the previous draw.
+  const stops = tour(round)
+  const previous = round ? tour(round - 1)[7] : 'floodplain'
+  if (stops[0] === previous) [stops[0], stops[2]] = [stops[2], stops[0]]
+  return stops[(attempt - 6) % 8]
 }
-export const district = (h: Heist) => (h.edition ?? 0) >= 19 ? districtFor(h.attempt) : 'river'
+
+// The board itself records its district. Replays and resumes never need
+// the player's collection, or the schedule used to deal that board.
+export function district(h: Heist): District {
+  if ((h.edition ?? 0) < 19) return 'river'
+  return districtIds.find(id => h.sites?.some(site => site.job === districts[id].landmark)) ?? 'river'
+}
 
 // Each district inserts its landmark between the left and right sites
 // of one row. The Warehouse tutorial has only one way in.

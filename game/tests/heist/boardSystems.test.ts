@@ -91,6 +91,21 @@ test('Taking the actual agenda earns hardware. An overwritten copy can be recove
   assert.equal(view(unclaimed).bonus, true)
 })
 
+test('Haven accounts for the extra hand space only while the stolen hardware is installed', () => {
+  const h = start()
+  raid(h)!.system = 'haven'
+  const g = deal(nextHeist({ ...h, bonus: true }, raid(h)!.loot))
+  const haven = g.rig.find(c => c.id === 'heist_hardware_haven')!
+  for (const side of ['runner', 'corp'] as const) {
+    const { handSize, handSizeSources } = g.project(side).runner
+    assert.equal(handSize, 7)
+    assert.deepEqual(handSizeSources, [{ id: haven.id, uid: haven.uid, amount: 2 }])
+  }
+  exercise(g.trashMany([haven], 'corp', 'faceup'))
+  assert.equal(g.project('runner').runner.handSize, 5)
+  assert.equal(g.project('runner').runner.handSizeSources, undefined)
+})
+
 test('A Corp score gives a real trashable upgrade even if the Runner completes the raid for cash', () => {
   const h = start()
   const g = deal(h)

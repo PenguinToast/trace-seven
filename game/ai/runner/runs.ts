@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import { goal } from '../../story/setup.ts'
 import type { Server, View } from '../../types.ts'
-import { expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
+import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, iceEffects, openIce, price } from '../encounters.ts'
@@ -83,7 +83,7 @@ function targetValue(x: Context, s: Server, via: string) {
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
   const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
-  const extra = extraAccesses(x, via)
+  const extra = extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0)
   const lone = remote(s) && s.root.length === 1 ? s.root[0] : undefined
   const hostile = v.heist?.systems && dangerousAssets.has(lone?.id ?? '')
   const asset = hard && v.heist?.job === 'hq' && (hostile || incomeAssets.has(lone?.id ?? '')) ? lone : undefined
@@ -261,9 +261,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const { event } = target
   const grip = target.grip + target.shield
   let { reward, risk } = target
-  const funding = runFunding(v, s, via)
   const priceToPlay =
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
+  const capacitor = systemReady(v, 'capacitor') && r.credits - priceToPlay <= capacitorLimit
+  const funding = runFunding(v, s, via) + (capacitor ? capacitorCredits : 0)
   const entry = priceToPlay - slipstreamIncome(v, via)
   const budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
   let cost = 0,

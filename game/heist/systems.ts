@@ -10,6 +10,11 @@ export const probeRefund = 2
 export const slipstreamCredits = 4
 export const slipstreamPayout = 2
 export const workbenchCredits = 2
+export const capacitorCredits = 3
+export const capacitorLimit = 2
+export const havenCredits = 2
+export const havenCards = 5
+export const afterimageAccess = 2
 
 export const systems = {
   switchboard: {
@@ -62,9 +67,32 @@ export const systems = {
     boon: `The first time you install a program each turn, gain ${workbenchCredits} credits and draw 1 card.`,
     threat: `The first time the Runner installs a card each turn, the Corp gains ${workbenchCredits} credits.`,
   },
+  haven: {
+    name: 'Haven',
+    boon: `Your maximum hand size is increased by 2. End your turn with at least ${havenCards} cards in your grip to gain ${havenCredits} credits.`,
+    threat: `If the Runner ends their turn with fewer than 3 cards in their grip, the Corp gains ${havenCredits} credits.`,
+  },
+  capacitor: {
+    name: 'Capacitor',
+    boon: `The first time each turn you start a run with ${capacitorLimit} credits or fewer in your pool, get ${capacitorCredits} credits for that run.`,
+    threat: 'The Corp pays 1 credit less to rez each piece of ice.',
+  },
+  crosslink: {
+    name: 'Crosslink',
+    boon: 'On your first Archives breach each turn, gain 1 click and 1 credit.',
+    threat: 'End a turn without breaching Archives and the Corp gains 2 credits.',
+  },
+  afterimage: {
+    name: 'Afterimage',
+    boon: `On your second breach of HQ or your second breach of R&D, gain 2 credits and access ${afterimageAccess} extra cards. Once per turn.`,
+    threat: 'When the Runner starts their second run each turn, the Corp gains 3 credits.',
+  },
 } as const
 export type System = keyof typeof systems
 export const systemIds = Object.keys(systems) as System[]
+const introduced: Partial<Record<System, number>> = { haven: 3, probe: 5, capacitor: 5, crosslink: 8, afterimage: 12 }
+export const legacySystemIds = systemIds.slice(0, 10)
+export const systemPool = (attempt: number) => systemIds.filter(id => attempt >= (introduced[id] ?? 1))
 
 export type Control = { runner: System[]; corp: System[] }
 export function control(h: import('./model.ts').Heist): Control {

@@ -380,7 +380,7 @@ export class Match implements Game {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
     let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target) : 0
-    if (this.heist?.effects) total += this.heist.effects.mod(key, target)
+    if (this.heist?.effects) total += this.heist.effects.mod(key, target, contribute)
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
       if (value) contribute?.(p, value)

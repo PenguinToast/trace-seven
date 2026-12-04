@@ -231,7 +231,7 @@ function careers(prefix: string, count: number, start: number) {
         const signature = featuredSignature(c)
         const chase = policy === 'perfect' && full && !c.perfect.includes(signature)
         const security = chase && before.ivSig === kits && before.ivPair === pairs ? 3 : maxSecurity(c)
-        const map = { ...planHeist(signature, security, attempt), ...supplyFor(c) }
+        const map = { ...planHeist(signature, security, c), ...supplyFor(c) }
         if (last) map.runner = last.runner
         const suggestion = full && challenge(c, map)
         if (suggestion) map.runner = suggestion.runner
@@ -264,7 +264,7 @@ function careers(prefix: string, count: number, start: number) {
           h = nextHeist(end.heist, take, undefined, (unowned || planned)?.job)
         }
         const newCard = souvenirs(c, end.heist)[0]
-        const saved = bank(c, end, newCard)
+        const saved = bank(c, { ...end, id: prefix + '/map/' + i }, newCard)
         if (!validCollection(saved) || saved.attempts !== attempt) throw Error('Invalid career ' + i)
         const r = records(saved), pair = h.runner + '/' + h.corp
         const progress = !!newCard || r.perfect > before.perfect ||

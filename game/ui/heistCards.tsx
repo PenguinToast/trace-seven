@@ -70,7 +70,7 @@ export function gainHelp(g: ChoiceGain) {
   const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(g.cards.map(title))
   if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can pin ' + names + ' as your opening card.'
   const source = g.from === 'alternates'
-    ? 'Keeping four loot kits unlocked alternate breakers. They become available after raid 1 of each heist.'
+    ? 'Your collection unlocked alternate breakers. They become available after raid 1 of each heist.'
     : 'Finishing your first raid unlocks spare breakers, even on a loss.'
   return source + ' Pin ' + names + ' to start with it in hand. Pay to install it.'
 }

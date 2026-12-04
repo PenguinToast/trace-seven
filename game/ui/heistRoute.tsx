@@ -1,4 +1,5 @@
 import { useCardArt } from './cards/artwork.ts'
+import { canDraft } from '../heist/drafts.ts'
 import { SiteScene } from './art/SiteScene.tsx'
 import { Readout } from './table/Readout.tsx'
 import { Select } from './Select.tsx'
@@ -186,7 +187,8 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
         {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
         <p className="raidPayout">Leave {site.audit ? 'the project' : name} for <b>+{safeExitCredits}₡ in the finale</b>.</p>
         {guard && <span className="guardCost">On theft · {guard}</span>}
-        <p className="raidCarry">{random ? lootSwap(h, site.loot) : 'Loot starts in hand next job.'}
+        <p className="raidCarry">{canDraft(h) ? 'On a win, take this loot or try a surprise mastery kit.' :
+          random ? lootSwap(h, site.loot) : 'Loot starts in hand next job.'}
           {first && pinOnly(h) && <><br />After raid 1, breakers join your opening choices.</>}
         </p>
         {opening}

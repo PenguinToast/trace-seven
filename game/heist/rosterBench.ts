@@ -40,10 +40,10 @@ if (mode === 'career') {
       const runner = roster.sort((a, b) => rank(a) - rank(b))[0]
       const kits = masteryKits(c, factionOf(runner))
       const signature = kits.find(k => !c.clears[k]) ?? featuredSignature(c)
-      const h: Heist = { ...planHeist(signature, 1, n), ...supplyFor(c), runner, ...drawOpponent(seed, c, last) }
+      const h: Heist = { ...planHeist(signature, 1, c), ...supplyFor(c), runner, ...drawOpponent(seed, c, last) }
       last = h.corp
       const result = attempt(h, seed, c)
-      c = bank(c, result, souvenirs(c, result.heist)[0])
+      c = bank(c, { ...result, id: prefix + '/map/' + i }, souvenirs(c, result.heist)[0])
       if (!validCollection(c) || c.attempts !== n) throw Error('Invalid career ' + seed)
       const total = runnerIds.filter(id => defeated(c, id) >= masteryGoal).length
       console.log([i, n, runner, last, +(result.winner === 'runner'), result.heist.loot.length, c.unlocked.length,

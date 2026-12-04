@@ -44,7 +44,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
 async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
   check(isRecord(p))
   check(p.division === undefined, 'The Corp identity is drawn at entry.')
-  check(p.suppliers === undefined && p.kitCount === undefined, 'Sideboard contacts and kits come from your collection.')
+  check(p.suppliers === undefined && p.kitCount === undefined && p.guests === undefined, 'Sideboard contacts and kits come from your collection.')
   const latest = await store.latestHeist(player.owner)
   let heist: Heist, heistSeed: string
   if (p.previous !== undefined) {
@@ -98,7 +98,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(contact === undefined || (isContact(contact) && recruited(collection, contact)), 'Invite an unlocked contact.')
       check(lender === undefined || (isContact(lender) && recruited(collection, lender) &&
         chooseLender(collection, contact, lender) === lender), 'Open an outpost to borrow on another route.')
-      heist = { ...planHeist(signature, security, attempt, job as Prep, contact), ...supplyFor(collection) }
+      heist = { ...planHeist(signature, security, collection, job as Prep, contact), ...supplyFor(collection) }
       const selected = chooseLender(collection, contact, lender)
       if (selected) heist.lender = selected
     } else {

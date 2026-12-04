@@ -22,7 +22,7 @@ for (let i = start; i < start + count; i++) {
     const seed = prefix + '/' + i + '/' + attempt
     const sig = featuredSignature(c)
     const security = maxSecurity(c)
-    const base = planHeist(sig, security, attempt)
+    const base = planHeist(sig, security, c)
     // Prioritize an unclaimed natural Audit over inserting a new site.
     const audit = !recruited(c, 'journalist') && base.sites!.some(s => s.audit)
     // Recruit and earn each first loan, then revisit a district with
@@ -34,7 +34,7 @@ for (let i = start; i < start + count; i++) {
     const roster = availableRunners(c)
     const eligible = roster.includes(pair.runner!) ? [pair.runner!, ...roster] : roster
     const runner = eligible.find(id => !crew?.includes(id)) ?? eligible[0]
-    const h = { ...planHeist(sig, security, attempt, undefined, invited), ...supplyFor(c), runner, ...drawOpponent(seed, c, lastCorp),
+    const h = { ...planHeist(sig, security, c, undefined, invited), ...supplyFor(c), runner, ...drawOpponent(seed, c, lastCorp),
       lender: chooseLender(c, invited) }
     lastCorp = h.corp
     const objective = audit ? 'evidence' : invited ? network[invited].job : undefined
@@ -53,7 +53,7 @@ for (let i = start; i < start + count; i++) {
       win = finale.winner === 'runner'
       winCondition = finale.winCondition
     }
-    const result = { heist: current, winner: win ? 'runner' as const : 'corp' as const, winCondition }
+    const result = { id: prefix + '/map/' + i, heist: current, winner: win ? 'runner' as const : 'corp' as const, winCondition }
     const next = bank(c, result, souvenirs(c, current)[0])
     if (!validCollection(next) || next.attempts !== attempt) throw Error('Invalid career on ' + seed)
     const countLoans = (v: Collection) => Object.keys(v.favors ?? {}).length

@@ -5,7 +5,7 @@
   flex: 1;
   min-height: 316px;
   background: #081929;
-  container-type: inline-size;
+  container-type: size;
 }
 .raidMap::after {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -109,21 +109,34 @@
   .pinCallout strong { font-size: 1.05rem; }
   .pinCallout > span { font-size: .92rem; }
 }
+/* Wide, shallow maps can fit the beacons, but a full-height callout
+   would cover the next row's lead or contact, especially across a fold. */
+@container (min-width: 511px) and (max-height: 350px) {
+  .mapTower { padding-block: 3px; font-size: .86rem; }
+  .pinCallout { gap: 1px; padding: 2px 7px; }
+  .pinCallout small { padding: 1px 3px; font-size: .64rem; }
+  .pinCallout strong { font-size: 1.025rem; }
+  .pinCallout > span { font-size: .92rem; }
+  .gridFeed { font-size: .84rem; margin-top: 0; padding-top: 1px; }
+}
 @container (max-width: 510px) {
-  .mapTower { top: max(17px, 6%); padding: 4px 6px; font-size: .78rem; }
+  .mapTower { top: max(13px, 5%); padding: 3px 6px; font-size: .78rem; }
   .mapTower svg { display: none; }
   .raidMap .raidMarker[data-bank] { transform: translate(-50%,-50%); }
   .raidMap .raidMarker[data-bank] .mapPin { gap: 0; }
   .raidMarker .pinBeacon { display: none; }
   .pinCallout, [data-bank=left] .pinCallout {
+    gap: 1px; padding: 2px 3px;
     max-width: 37cqw; min-height: 44px; align-content: center;
     text-align: center; white-space: normal; text-wrap: balance;
   }
   .pinCallout strong { font-size: 1rem; }
-  .pinCallout small { left: 50%; transform: translateX(-50%); }
-  .raidMarker[data-bank=left] .pinCallout small { left: auto; right: 0; transform: none; }
-  .raidMarker[data-bank=right] .pinCallout small { left: 0; transform: none; }
+  .pinCallout small { left: 50%; transform: translateX(-50%); padding: 1px 3px; font-size: .64rem; }
+  .pinCallout i { margin-inline: 3px 0; }
   .pinCallout > span { font-size: .88rem; }
+  /* Leave room for the new-kit diamond even on three-stop rows. */
+  .raidMarker[data-triple] .pinCallout strong { font-size: min(1rem, 4.65cqw); }
+  .raidMarker[data-triple] .pinCallout > span { font-size: min(.88rem, 4.25cqw); }
   .raidMap .gridFeed { justify-content: center; font-size: .84rem; padding-top: 2px; }
   .gridFeed svg { display: none; }
 }

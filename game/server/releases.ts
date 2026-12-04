@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'replay-links-and-bookmarks'
+const notesId = 'heist-city-mastery-trials'
 const notes: ReleaseNotes = {
-  title: 'Share a replay',
+  title: 'Borrow a signature',
   changes: [
-    'Share a replay from match history, a result or a specific move. Choose whether guests can watch, and revoke the link at any time.',
-    'Your opponent gets your replay view when the game ends. Turn this off in your player profile before the result to keep your view private.',
-    'Bookmark a screen, match or replay position and use Back and Forward to return to it.',
+    'From your third heist, win a raid to choose between the loot on the map and a surprise mastery kit for this heist. Either can lead your opening hand.',
+    'After the first Warehouse route, your crew gets its own city deals. Steal four new systems, from Haven’s extra hand space to Afterimage’s repeat breaches.',
+    'Recruit Loup and Padma first. Collect signatures to open new sideboard choices and borrow personal cards from Runners you’ve mastered.',
   ],
 }
 

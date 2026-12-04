@@ -15,6 +15,7 @@ const styles = {
   anarch: 'Trash Corp cards, spread viruses and turn damage into opportunities.',
   shaper: 'Build a rig, move ice and install programs in the middle of a run.',
 }
+const difficulty = ['Starter', 'Intermediate', 'Advanced', 'Expert']
 export const runnerName = (id: RunnerKey) => runnerKitFor(id).title
 function usePortrait() {
   const art = useCardArt()
@@ -64,7 +65,7 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
       </div>
       <div className="runnerDossier" key={pick} aria-live="polite">
         <section>
-          <small>{names[f]} · {kit.name}</small>
+          <small>{kit.name} · {difficulty[teams[f].findIndex(id => id === pick)]}</small>
           <h3>{name}</h3>
           <p>{kit.summary}</p>
           <div className="heistLinks">

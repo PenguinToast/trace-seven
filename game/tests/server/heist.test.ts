@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers, planHeist } from '../../heist/model.ts'
+import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers, planHeist, validCollection } from '../../heist/model.ts'
 import { corps, divisions, lineups } from '../../heist/plans.ts'
 import { sideboardFor } from '../../heist/kits.ts'
+import { mastery } from '../../heist/roster.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { report } from '../../heist/setup.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
@@ -42,6 +43,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start({ ...plan, corp: 'hb' }), /Corp is drawn/)
     await assert.rejects(start({ ...plan, division: 'au' }), /Corp identity is drawn/)
     await assert.rejects(start({ ...plan, kitCount: 5 }), /come from your collection/)
+    await assert.rejects(start({ ...plan, guests: ['loup'] }), /come from your collection/)
     await assert.rejects(start({ ...plan, signature: 'swift' }), /signature from your collection/)
     await assert.rejects(start({ ...plan, sideboard: ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation'] }), /six cards/)
     const { value: id } = await start(plan)
@@ -178,7 +180,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(maxSecurity(c), 1)
     assert.equal(bank(c, finale, request.reward), c)
     assert.deepEqual(JSON.parse(serializeProfile({}, serializeProfile({ heist: c }))).heist, c)
-    const invitation = { ...plan, job: 'lab', signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
+    const invitation = { ...plan, job: planHeist(request.reward, 1, c).job, signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
     await assert.rejects(start(invitation), /unlocked contact/)
     const available = { ...c, unlocked: [...c.unlocked, 'wake_implant_v2a_jrj'] }
     const support = ['bravado', 'concerto', 'concerto', 'vrcation', 'vrcation']
@@ -198,6 +200,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
       favors: { dockworker: 0, courier: 0 }, crews: { courier: ['criminal'] } }
     await assert.rejects(start({ ...invitation, collection: rider, lender: 'courier' }), /outpost/)
     const linked = { ...rider, crews: { courier: ['criminal', 'anarch'] } }
+    assert.ok(validCollection(linked))
     await assert.rejects(start({ ...invitation, collection: linked, lender: 'courier', sideboard: loan }), /six cards/)
     const { value: retry } = await start({ ...invitation, collection: linked, lender: 'courier',
       sideboard: ['virtuoso', ...loan.slice(1)] })
@@ -207,6 +210,8 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(opening.lender, 'courier')
     assert.equal(opening.sideboard?.[0], 'virtuoso')
     assert.equal(opening.sites!.find(s => s.job === 'relay')?.contract, 'dockworker')
+    const preview = planHeist(request.reward, 1, linked, undefined, 'dockworker')
+    assert.deepEqual(opening.sites, preview.sites)
     assert.equal(opening.sites!.length, 6)
     assert.ok(opening.sites!.every(site => !site.result))
     assert.deepEqual(opening.loot, [])
@@ -240,13 +245,24 @@ test('The server remembers the reachable lines after a reload in each district',
       await assert.rejects(start({ ...plan, job: 'warehouse' }), /current route/)
       const { value: first } = await start({ ...plan, job: entry })
       const opening = await store.get('matches', first)
+      assert.equal(offers(opening.heist!).length, 1)
       await clearCentralRaid(store, opening)
       store = matchStore(db)
-      const second = { previous: first, reward: offers(opening.heist!)[0] }
+      const choices = offers(opening.heist!)
+      assert.equal(choices.length, 2)
+      assert.deepEqual(offers((await store.get('matches', first)).heist!), choices)
+      const second = { previous: first, reward: choices[1], lead: choices[1] }
+      const forged = Object.values(mastery).find(id => id !== choices[1])
+      await assert.rejects(start({ ...second, job: 'warehouse', reward: forged }), /Choose a reward/)
+      await assert.rejects(start({ ...second, job: 'warehouse', lead: choices[0] }), /kit recovered/)
       await assert.rejects(start({ ...second, job: blockedMiddle }), /reachable site/)
       const { value: id } = await start({ ...second, job: 'warehouse' })
       const warehouse = await store.get('matches', id)
+      assert.deepEqual(warehouse.heist!.loot, [choices[1]])
+      assert.equal(warehouse.heist!.sites!.find(s => s.job === entry)!.loot, choices[1])
+      assert.equal((await store.head(warehouse)).frame.runner.runner.hand[0].id, choices[1])
       await clearCentralRaid(store, warehouse)
+      assert(!offers(warehouse.heist!).includes(choices[1]))
       store = matchStore(db)
       const last = { previous: id, reward: offers(warehouse.heist!)[0] }
       await assert.rejects(start({ ...last, job: blockedLast }), /reachable site/)
@@ -422,7 +438,7 @@ test('Starts require a recruited Runner and a shared or earned in-faction kit', 
         edition: heistEdition, attempt, security: 1, runner, collection, signature, job: planHeist(signature, 1, attempt).job,
       } }))
     await assert.rejects(launch('mercury', 'docklands_pass'), /Recruit this Runner/)
-    await assert.rejects(launch('anarch', 'pan_weave'), /this faction/)
+    await assert.rejects(launch('loup', 'pan_weave'), /this faction/)
     await assert.rejects(launch('sable', 'masterwork_v37'), /this faction/)
     const { value } = await launch('sable', 'pan_weave')
     const match = await store.get('matches', value)

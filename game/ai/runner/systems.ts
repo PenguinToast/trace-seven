@@ -22,6 +22,10 @@ export function upgradeValue(v: View, source: string) {
     case 'express': return firstRemote?.root.length ? 8 : 4
     case 'salvage': return v.servers.filter(s => remote(s) && s.root.length).length >= 2 ? 8 : 4
     case 'index':
+    case 'haven':
+    case 'capacitor':
+    case 'crosslink':
+    case 'afterimage':
     case 'switchboard':
     case 'slipstream':
     case 'workbench':
@@ -56,6 +60,16 @@ export function systemRun(x: Context, s: Server, via: string, extra: number, cli
   if (remote(s) && s.ice.length && systemReady(v, 'perimeter'))
     reason = `Perimeter gives you ${perimeterCredits(s.ice.length)} run credit${s.ice.length === 1 ? '' : 's'} here.`
   if (replaces.has(via)) return { bonus, income, reason }
+  if (s.id === 'archives' && systemReady(v, 'crosslink')) {
+    income++
+    bonus += s.ice.length ? 3 : 6.5
+    reason = 'Breach Archives to recover a click and gain a credit from Crosslink.'
+  }
+  if (v.heist?.systems?.repeatTargets?.includes(s.id)) {
+    income += 2
+    if ((s.id === 'rd' ? c.deck : c.hand.length) > 1) bonus += 4.5
+    reason = 'Breach this server again for two more accesses from Afterimage.'
+  }
   const fromHQ = 1 + extra + Number(has(v.rig, 'docklands_pass'))
   if (s.id === 'hq' && systemReady(v, 'switchboard')) {
     income += centralCredits

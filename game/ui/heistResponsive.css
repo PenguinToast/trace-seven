@@ -40,7 +40,9 @@
   .raidMap .cityTraces { transform: scaleY(-1); }
   .raidMap .raidMarker { top: calc(100% - var(--map-y)); }
   .raidMenu .raidMap .mapTower { top: auto; bottom: 2px; padding-block: 1px; transform: translateX(-50%); }
-  .raidMenu .pinCallout { gap: 1px; padding: 4px 6px; }
+  /* On the inverted map, leave space above the last row for lead and contact labels. */
+  .raidMap .raidMarker:has(.gridFeed) { top: 76%; }
+  .raidMenu .pinCallout { gap: 1px; padding: 2px 3px; }
   .raidMenu .gridFeed { padding-top: 1px; }
   .raidCrew:has(.raidFixedLevel) { grid-template-columns: 1fr 1.15fr 1fr; }
   .raidCrew .raidFixedLevel { display: none; }

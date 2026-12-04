@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
+import { availablePresets, breakerSlot, guestCards, guestLimit, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
+import { guestGoals } from '../heist/roster.ts'
 import { jobNames, leadFor, leadsFor, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, factionKeys, planFor } from '../heist/plans.ts'
@@ -174,6 +175,13 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
   const pool = poolFor(h)
   const recipes = availablePresets(h)
   const next = nextUnlock(h.kitCount ?? Infinity)
+  const guests = guestCards(h)
+  const owners = new Map(guests.map(g => [g.card, runnerName(g.id)]))
+  const limit = guestLimit(h)
+  const guestCount = list.filter(id => owners.has(id)).length
+  const guestFull = (id: string) => owners.has(id) && guestCount >= limit
+  const mustReplaceGuest = incoming && guestFull(incoming)
+  const canReplace = (id: string) => id !== incoming && (!mustReplaceGuest || owners.has(id))
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
   const rig = h.job === 'hq' ? rigFor(h) : prepKit(h).rig
@@ -194,6 +202,8 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
       lootKit: id !== h.signature && h.sites ? id : undefined,
     })),
     { label: identityName(cards[runner.identity].title), ids: personalFor(h) },
+    { label: 'Guest cards · ' + guestCount + '/' + limit + ((h.kitCount ?? 0) < guestGoals.all ? ' · Mastered teammates' : ' · Mastered Runners'),
+      ids: guests.map(g => g.card) },
     ...(h.lender ? [{ label: 'Loan · ' + network[h.lender].name, ids: [network[h.lender].card] }] : []),
     ...(h.suppliers?.length ? [{ label: 'City contacts · Any route · 1 copy each', ids: h.suppliers.map(id => network[id].stock) }] : []),
     { label: 'Tactics', ids: pool },
@@ -220,7 +230,8 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
         {h.job !== 'hq' && <p>Your six cards carry over to the next job.</p>}
-        {next && <p className="boardNext">At {next.count} loot kits · {next.reward}</p>}
+        {next && <p className="boardNext">At {next.count} signatures · {next.reward}</p>}
+        {!!h.guests?.length && !guests.length && <p className="boardNext">Guest cards come from other Runners you’ve mastered in this faction. Their cards are already listed if your kit includes them.</p>}
         {recipes.length > 1 && <div className="boardPresets" role="group" aria-label="Presets">
           {recipes.map(([key, ids]) => <button key={key}
             aria-pressed={matches(ids)}
@@ -261,18 +272,18 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
               <button aria-label={'Inspect ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
                 <Art id={id} />
                 <span><strong>{card.title}{additions.includes(id) && <em className="boardAdded"> · New</em>}</strong>
-                  {card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
+                  {owners.has(id) && owners.get(id) + ' · '}{card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? 'Only one console at a time'
                       : spares.includes(id) ? (rig.includes(id) ? 'Already installed' : guaranteed.includes(id) ? 'Already in hand' :
                         [breakerLabel(h, id) + ' · ' + card.cost + '₡', breakerTips[id]].filter(Boolean).join(' · ')) : hints[id]}</span>
               </button>
-              <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
+              <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || !canReplace(id)}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>
               <span aria-label={count + ' copies'}>{count}</span>
               <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id, h) || (spares.includes(id) && (rig.includes(id) || guaranteed.includes(id)))} aria-pressed={incoming === id}
                 onClick={() => spares.includes(id) && carried ? update(list.map(card => card === carried ? id : card))
-                  : list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
+                  : list.length < 6 && !guestFull(id) ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
                 <Glyph name="plus" /></button>
             </div>
           })}</div>
@@ -280,14 +291,14 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
       </div>
       <div className="boardSave">
         <div>
-          <strong aria-live="polite">{incoming ? 'Swap one for ' + cards[incoming].title : 'Pick one to start in hand'}</strong>
+          <strong aria-live="polite">{incoming ? (mustReplaceGuest ? 'Swap a guest for ' : 'Swap one for ') + cards[incoming].title : 'Pick one to start in hand'}</strong>
           {incoming ? <button onClick={() => swap(undefined)}>Cancel</button> :
             <button className="primary" disabled={!validSideboard(list, h)} onClick={() => { save(list); close() }}>
               {list.length === 6 ? 'Apply' : 'Add ' + (6 - list.length) + ' more'}
             </button>}
         </div>
         <div className="boardTargets" role="group" aria-label={incoming ? 'Replace one copy' : 'Starting card'}>
-          {active.map(id => <button key={id} disabled={id === incoming}
+          {active.map(id => <button key={id} disabled={!canReplace(id)}
             aria-label={(incoming ? 'Swap out ' : 'Start with ') + cards[id].title}
             aria-pressed={incoming ? undefined : id === list[0]}
             onClick={() => incoming ? remove(id) : update(startWith(list, id))}>

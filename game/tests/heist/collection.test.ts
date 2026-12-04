@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { toHeadquarters } from './finish.ts'
 import type { CorpKey } from '../../heist/plans.ts'
-import { availableRunners, factions, finalGoal, mastery, runnerIds, signaturesFor, teams, type RunnerKey } from '../../heist/roster.ts'
+import { availableRunners, factions, finalGoal, mastery, middleGoal, runnerIds, signaturesFor, stockLevel, teams, type RunnerKey } from '../../heist/roster.ts'
 import { districtFor } from '../../heist/routes.ts'
 import { bank, challenge, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, souvenirs, type Collection, upgradeCollection, validCollection } from '../../heist/model.ts'
 
@@ -98,11 +98,11 @@ test('Old records carry over once and an unfinished old heist can still bank its
 
 test('Runner suggestions target uncleared matchups at the selected security', () => {
   const c = { ...emptyCollection, attempts: 5, records: {
-    'criminal/jinteki': 4, 'criminal/hb': 3, 'anarch/nbn': 3, 'shaper/hb': 1,
+    'criminal/jinteki': 4, 'criminal/hb': 3, 'loup/nbn': 3, 'shaper/hb': 1,
   } as const }
   assert.deepEqual(challenge(c, { runner: 'criminal', security: 3 }), { runner: 'shaper', cleared: 0 })
   assert.equal(challenge(c, { runner: 'shaper', security: 3 }), undefined)
-  assert.equal(challenge(c, { runner: 'anarch', security: 1 }), undefined)
+  assert.equal(challenge(c, { runner: 'loup', security: 1 }), undefined)
 })
 
 test('Losses recruit the first crew and bank raid wins once, even on a flatline. Abandoning pays nothing', () => {
@@ -115,12 +115,12 @@ test('Losses recruit the first crew and bank raid wins once, even on a flatline.
   const first = bank(emptyCollection, loss, reward)
   assert.equal(bank(first, loss, reward), first)
   assert.deepEqual(first.raids, { criminal: 1 })
-  assert.deepEqual(availableRunners(first), ['criminal', 'anarch'])
+  assert.deepEqual(availableRunners(first), ['criminal', 'loup'])
   let h = planHeist('docklands_pass', 1, 2)
   while (h.job !== 'hq') h = nextHeist(h, offers(h)[0])
   const next = bank(first, { heist: h, winner: 'corp' }, souvenirs(first, h)[0])
   assert.deepEqual(next.raids, { criminal: 4 })
-  assert.deepEqual(availableRunners(next), ['criminal', 'sable', 'anarch', 'shaper'])
+  assert.deepEqual(availableRunners(next), ['criminal', 'sable', 'loup', 'shaper'])
   assert.ok(validCollection(next))
   for (const raids of [{ shaper: -1 }, { sable: 1 }, { criminal: 3.5 }, { criminal: 4, anarch: 3 }])
     assert.ok(!validCollection({ ...next, raids }))
@@ -138,6 +138,8 @@ test('Each faction earns its own recruits. Mastery counts different Corps and sh
       assert.ok(validCollection(c))
     }
     win(second, 'hb')
+    assert.ok(!availableRunners(c).includes(third))
+    c = { ...c, raids: { [faction]: middleGoal } }
     assert.ok(availableRunners(c).includes(third))
     win(second, 'hb')
     assert.deepEqual(signaturesFor(c, first), ['docklands_pass'])
@@ -155,4 +157,22 @@ test('Each faction earns its own recruits. Mastery counts different Corps and sh
     assert.ok(availableRunners(c).includes(last))
     assert.ok(!validCollection({ ...c, raids: { [faction]: finalGoal + 1 } }))
   }
+})
+
+test('v2 recruits stay unlocked but later wins must follow the new ladder', () => {
+  const c: Collection = { ...emptyCollection, edition: 2, attempts: 5,
+    unlocked: ['docklands_pass', 'swift'], raids: { criminal: 4, shaper: 4 } }
+  const before = availableRunners(c)
+  assert.ok(before.includes('anarch') && before.includes('tao'))
+  const h = toHeadquarters({ ...planHeist('docklands_pass', 1, 6), runner: 'sable' })
+  const saved = bank(c, { heist: h, winner: 'runner' })
+  assert.ok(validCollection(saved))
+  const after = availableRunners(saved)
+  assert.ok(before.every(id => after.includes(id)))
+  assert.ok(!after.includes('mercury') && !after.includes('muslihat'))
+  assert.equal(stockLevel(saved), 4)
+  assert.equal(stockLevel({ ...saved, unlocked: [...saved.unlocked, 'conduit'] }), 4)
+  for (const crew of [['sable', 'sable'], ['unknown'], ['topan']])
+    assert.ok(!validCollection({ ...saved, legacy: { crew, stock: 3 } }))
+  assert.ok(!validCollection({ ...saved, legacy: { ...saved.legacy, stock: 6 } }))
 })

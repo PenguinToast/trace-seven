@@ -1,5 +1,29 @@
 # Physical systems · balance pass
 
+## Four new systems · December 3, 2026
+
+The first version of Afterimage gave two extra accesses on a repeat breach. That rarely bought enough tempo to justify giving up cash. On 192 development deals it won 122 finales, against 121 with cash. Paying 2 credits on that same breach lifted it to 133 on those deals. The credits arrive after passing the ice and can pay a steal or trash cost.
+
+I then tested all four systems on **384 new deals**. Each deal played nine times, once for cash and twice per system. Every pair shared the same Runner, Corp, loot, intel, equipment, sideboard and shuffle. The table counts Runner wins in the finale.
+
+| First raid outcome | Stolen hardware | Corp scored the system | Mean turns with a hardware payout |
+|---|---:|---:|---:|
+| Cash, system disabled | 247/384 (64.3%) | — | — |
+| Haven | 265/384 (69.0%) | 232/384 (60.4%) | 2.7 |
+| Capacitor | 258/384 (67.2%) | 221/384 (57.6%) | 3.8 |
+| Crosslink | 266/384 (69.3%) | 211/384 (54.9%) | 6.5 |
+| Afterimage | 256/384 (66.7%) | 213/384 (55.5%) | 2.5 |
+
+Haven cut flatlines from 23 with cash to 12. Crosslink paid most frequently and rewarded checking Archives. Extra cards from Afterimage were easier to reach at Security I, where it won 152 of 192 against 136 for cash. At III it won 104 against 111. Most differences between hardware and cash remain small relative to sampling error. The approximate paired 95% interval for Crosslink was +0.2 to +9.7 percentage points. The other three intervals included zero.
+
+The pilot plays against each of the four Corp factions with each of the twelve Runners, four times at Security I and four at III. It assumes three successful raids with both reports and unrestricted refits. The second and third raids pay cash. The skipped upgrade is removed so only the first site's system can affect the board. A scored system still gives the Runner the safe-exit cash. These comparisons exclude the cost and risk of stealing the system during play. They measure AI finales and cannot estimate a human's chance of clearing a heist.
+
+Run from `game/` and group by `arm` and `id`. The `triggerTurns` column counts turns with a trigger or payout. It excludes passive modifiers such as Haven’s hand size and Capacitor’s rez discount.
+
+```sh
+./with-bun bun --no-install --no-env-file heist/systemBench.ts systems signals-confirm 384 > /tmp/heist-signals.csv
+```
+
 ## Three raids · December 1, 2026
 
 **Does changing the deck pay off?** With Slipstream installed, switching to a run-event sideboard won 96 previously lost finales and lost 52 previously won ones. That is a net gain of 44 wins on 480 matched seeds, or 9.2 percentage points. With cash the same change cost 11 wins. Slipstream triggered on an average of 3.4 turns after the refit, up from 1.8.

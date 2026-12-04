@@ -201,7 +201,7 @@ const view = shape({
     edition: opt(count), pushDeadline: opt(count), projectAdvancement: opt(count),
     systems: opt(shape({
       runner: list(oneOf(...systemIds), 3), corp: list(oneOf(...systemIds), 4),
-      used: list(oneOf(...systemIds), 4), expressServer: opt(token),
+      used: list(oneOf(...systemIds), 4), expressServer: opt(token), repeatTargets: opt(list(oneOf('hq', 'rd'), 2)),
       probe: opt(shape({ id: card, installed: bool, live: bool })),
       endCredits: opt(dictionary(oneOf(...systemIds), count)),
     } satisfies Fields<SystemView>)),

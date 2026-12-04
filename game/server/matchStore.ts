@@ -5,6 +5,7 @@ import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { guestExpired, replayExpired, sides } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
+import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { Frame, MovePlan, Side, View } from '../types.ts'
@@ -131,6 +132,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         ...(payload && { payload }),
         ...(scouted?.length && report(m.heist, m.heistSeed!, scouted)),
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
+      if (m.winner === 'runner') m.heist = offerTrial(m.heist, m.id)
     }
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
     await append(m, f, game.menu(), game.recoveryDigest(), side, move)
