@@ -2,7 +2,7 @@ import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { psi, resolveTrace } from '../shared/events.ts'
+import { actionChange, psi, resolveTrace } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -43,22 +43,21 @@ function strengthMatters(g: Game, ice: Piece) {
   })
 }
 
+const runnerTypes = [
+  { value: 'event', label: 'Event' },
+  { value: 'program', label: 'Program' },
+  { value: 'hardware', label: 'Hardware' },
+  { value: 'resource', label: 'Resource' },
+]
+
 const chooseType: Effect = function* (g, p) {
-  g.run!.boosts['choice:' + p.uid] = yield* g.choose(
-    'corp',
-    'Choose a Runner card type',
-    [
-      { value: 'event', label: 'Event' },
-      { value: 'program', label: 'Program' },
-      { value: 'hardware', label: 'Hardware' },
-      { value: 'resource', label: 'Resource' },
-    ],
-    p,
-  )
+  const i = yield* g.choose('corp', 'Choose a Runner card type', runnerTypes, p)
+  g.run!.boosts['choice:' + p.uid] = i
+  g.log('Corp chooses ' + runnerTypes[i].label + ' · ' + p.card.title)
 }
 
 const chosen = (g: Game, p: Piece) =>
-  ['event', 'program', 'hardware', 'resource'][g.run?.boosts['choice:' + p.uid] ?? -1] ?? 'none'
+  runnerTypes[g.run?.boosts['choice:' + p.uid] ?? -1]?.value ?? 'none'
 
 const chosenType = (effect: string): Definition['choice'] => (g, p) => {
   const value = chosen(g, p)
@@ -182,7 +181,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       iceBreakClick: orderAs((_g, p, t) => t !== p ? 'inert' : 'fixed', function* (g, p, t) {
         if (t !== p) return
-        g.flags.nextClicks = (g.flags.nextClicks ?? 0) + 1
+        actionChange(g, p, 1)
       }),
     },
     subs: [core(2), chain(trash(), gain(3)), end],

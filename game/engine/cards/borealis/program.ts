@@ -82,7 +82,7 @@ export const programCards: Record<string, Definition> = {
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
-                yield* g.fund(side, 2, 'ability', p)
+                yield* g.fund(side, 2, { purpose: 'ability', target: p })
                 g.boost(p, () => counter(p, 'power', 1))
               },
             },
@@ -126,7 +126,7 @@ export const programCards: Record<string, Definition> = {
     on: {
       success: function* (g, p) {
         if (yield* g.yes('runner', 'Spend 1 power counter to sabotage 1?', p)) {
-          yield* expend(g, p)
+          yield* expend(g, p, 'to sabotage 1')
           yield* sabotage(1)(g, p)
         }
       },
@@ -221,7 +221,7 @@ export const programCards: Record<string, Definition> = {
                 kind: 'ability',
                 label: 'Host a copy of Matryoshka · 1 click',
                 exec: function* () {
-                  g.runner.clicks--
+                  g.spendClicks('runner', 1, p)
                   g.host(p, copies[0])
                 },
               },

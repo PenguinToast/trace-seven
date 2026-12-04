@@ -46,8 +46,27 @@ test('Banner stops barrier subroutines but cannot stop Event Horizon’s paid tr
     return i >= 0 ? i : next(d)
   })
   assert.equal(g.runner.credits, 28)
+  assert.ok(g.project('corp').log.includes('Runner spends 2 credits · Banner · Event Horizon’s subroutines can’t end the run this encounter'))
   assert.equal(ice.zone, 'discard')
   assert.ok(!g.flags.success)
+})
+
+test('Paying the ice directly reports one price per activation, even for a partial break', () => {
+  for (const [id, subs, price] of [
+    ['ansel_2_0', [1], '2 clicks'],
+    ['ansel_2_0', [0, 1], '2 clicks'],
+    ['n_pot', [1], '3 credits'],
+  ] as const) {
+    const g = fixture(), ice = rez(g, id)
+    run(g, ice).phase = 'encounter-ice'
+    const offer = paidAbilities(g, 'runner', 'encounter-ice', false, false).find(o => o.card === ice.uid)
+    assert.ok(offer?.breakSelected)
+    play(offer.breakSelected([...subs]))
+    const count = subs.length === 1 ? '1 subroutine' : '2 subroutines'
+    for (const seat of ['runner', 'corp'] as const)
+      assert.deepEqual(g.project(seat).log.filter(line => /spends|breaks/.test(line)),
+        [`Runner spends ${price} and breaks ${count} · ${ice.card.title}`])
+  }
 })
 
 test('Penrose spends stealth for strength and a run credit to break a barrier only on its install turn', () => {

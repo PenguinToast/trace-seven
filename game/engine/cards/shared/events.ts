@@ -1,5 +1,5 @@
-import { creditText, printed } from '../../pieces.ts'
-import { centralIds as central } from '../../state.ts'
+import { clickText, creditText, printed } from '../../pieces.ts'
+import { centralIds as central, other } from '../../state.ts'
 import type { Action, PsiBid, Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
 import { choiceValue, choosePrints, orderAs, registry } from '../../api.ts'
@@ -121,8 +121,8 @@ export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>
     g.sealedBids.runner = yield* spend(R)
     const { corp, runner } = g.sealedBids
     g.disclose()
-    yield* g.fund(C, corp)
-    yield* g.fund(R, runner)
+    yield* g.fund(C, corp, { receipt: 'included' })
+    yield* g.fund(R, runner, { receipt: 'included' })
     const outcome = corp === runner ? 'match' : 'differ'
     g.report(
       { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: stakes[outcome] },
@@ -284,8 +284,9 @@ export const advance = (n: number, details?: { prompt: string; hint: string }): 
     if (q) g.placeAdvancement(q, n, p)
   }
 
-export const actionChange = (g: Game, n: number) => {
+export const actionChange = (g: Game, p: Piece, n: number) => {
   g.flags.nextClicks = (g.flags.nextClicks || 0) + n
+  g.log(other(g.active) + (n > 0 ? ' gains ' : ' loses ') + clickText(Math.abs(n)) + ' next turn · ' + p.card.title)
 }
 
 export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
@@ -357,7 +358,7 @@ export function* searchAndInstall(
   return q
 }
 
-export function* setAsideAccess(g: Game, n: number, twice = false) {
+export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece) {
   const set = g.corp.deck.slice(0, n)
   for (const q of set) {
     g.move(q, 'other')
@@ -366,12 +367,12 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
   if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, 'Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
   const q = g.run?.flags.onlyAccess ? undefined : yield* g.pick(R, 'Access one of the set-aside cards', set, false, undefined, {
     verb: 'Access',
-    hint: twice && set.length > 1
+    hint: secondAccess && set.length > 1
       ? 'A second access costs 1 click. Cards left here shuffle back into R&D.'
       : 'Cards left here shuffle back into R&D.',
   })
   if (q) yield* g.access(q)
-  if (twice && g.runner.clicks > 0) {
+  if (secondAccess && g.runner.clicks > 0) {
     const extra = yield* g.pick(
       R,
       'Spend one click to access a second card?',
@@ -381,7 +382,7 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
       { verb: 'Access', declineLabel: 'Keep click', hint: 'Cards left here shuffle back into R&D.' },
     )
     if (extra) {
-      g.runner.clicks--
+      g.spendClicks(R, 1, secondAccess)
       yield* g.access(extra)
     }
   }
@@ -458,9 +459,9 @@ export function* resolveTrace(g: Game, p: Piece, printed: number, consequence: s
   }
 
   const corp = yield* spend(C)
-  yield* g.fund(C, corp)
+  yield* g.fund(C, corp, { receipt: 'included' })
   const runner = yield* spend(R, corp)
-  yield* g.fund(R, runner)
+  yield* g.fund(R, runner, { receipt: 'included' })
   // Payment can trigger reactions. Compare the strengths after they resolve.
   const finalLink = link(g)
   const strength = base + corp
@@ -469,7 +470,8 @@ export function* resolveTrace(g: Game, p: Piece, printed: number, consequence: s
   const outcome = success ? 'Trace successful' : strength === resistance ? 'Tie · Runner evades' : 'Runner evades'
   g.report(
     { kind: 'trace', ...trace, link: finalLink, corp, runner, success },
-    p.card.title + ' · Trace ' + strength + ' vs link ' + resistance + ' · ' + outcome,
+    p.card.title + ' · Trace ' + strength + ' vs link ' + resistance + ' · ' + outcome +
+      ' · Corp paid ' + creditText(corp) + ' / Runner paid ' + creditText(runner),
   )
   return success
 }

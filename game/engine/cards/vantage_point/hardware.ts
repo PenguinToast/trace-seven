@@ -40,8 +40,7 @@ export const hardwareCards: Record<string, Definition> = {
               kind: 'ability',
               label: 'Trash Rotary · 1 click and 2 credits',
               exec: function* () {
-                g.corp.clicks--
-                yield* g.fund(s, 2)
+                yield* g.fund(s, 2, { clicks: 1, reason: 'to trash' })
                 yield* g.trash(p)
               },
             },

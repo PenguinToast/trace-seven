@@ -31,9 +31,11 @@ export const title = (p: Piece) => p.card.title
 export function prevented(g: Game, p: Piece, effect: string, side = p.owner, intercept?: 'endRun' | 'encounter') {
   g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect, ...(intercept && { intercept }) }, title(p) + ' · ' + effect)
 }
-export function preventRunEnd(g: Game, p: Piece) {
+export function preventRunEnd(g: Game, p: Piece, source?: Piece) {
   g.run!.preventEnd = p.id
-  prevented(g, p, 'Prevented one end the run effect', p.owner, 'endRun')
+  // wouldEndRun only supplies a source when both sides can see it.
+  const effect = source ? 'Prevented ' + title(source) + ' from ending the run' : 'Prevented the run from ending'
+  prevented(g, p, effect, p.owner, 'endRun')
 }
 export function accessOrigin(p: Piece) {
   if (p.zone === 'installed') return p.server
@@ -48,6 +50,10 @@ export function action(kind: string, label: string, p?: Piece, exec?: () => Flow
 // Use words in instructions and the match log. Compact quotes use the credit symbol.
 export function creditText(n: number, type?: 'stealth') {
   return n + (type ? ' stealth' : '') + (n === 1 ? ' credit' : ' credits')
+}
+
+export function clickText(n: number) {
+  return n + (n === 1 ? ' click' : ' clicks')
 }
 
 // Build the label and its machine-readable quote from a single price.

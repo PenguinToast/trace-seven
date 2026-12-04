@@ -189,7 +189,7 @@ test('Urban Art funds an installation while Methuselah funds costs only during r
   assert.equal(art.counters.credit, 0)
   run(g)
   assert.equal(g.money('runner', 'ability', p), 2)
-  play(g.fund('runner', 2, 'ability', p))
+  play(g.fund('runner', 2, { purpose: 'ability', target: p }))
   assert.equal(meth.counters.credit, 0)
 })
 

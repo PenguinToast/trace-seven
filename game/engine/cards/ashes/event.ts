@@ -1,5 +1,5 @@
 import { selectCards, trashFromHand } from '../shared/selection.ts'
-import { replaceBreach } from '../shared/runs.ts'
+import { bypass, replaceBreach } from '../shared/runs.ts'
 import { printed } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition } from '../../api.ts'
@@ -35,8 +35,8 @@ export const eventCards: Record<string, Definition> = {
       encounter: (g, p, q) => g.run?.source === p && !!p.marks.retry && !!q?.marks['retry:' + p.uid],
     },
     on: {
-      encounter: function* (g) {
-        g.run!.flags.bypass = 1
+      encounter: function* (g, p) {
+        bypass(g, p)
       },
       runEnd: function* (g, p) {
         const retry = g.servers.find((s) => s.id === g.run!.server)

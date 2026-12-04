@@ -55,7 +55,7 @@ export const hardwareCards: Record<string, Definition> = {
               kind: 'ability',
               label: 'Spend 1 click to return 2 cards to HQ · Runner may access 1',
               exec: function* () {
-                g[s].clicks--
+                g.spendClicks(s, 1, p)
                 const returned = yield* selectCards(g, s, 'Return 2 hosted cards to HQ', g.hosted(p), 2, {
                   focus: p, verb: 'Return', hint: 'Then the Runner may access 1 random card from HQ.',
                 })

@@ -86,8 +86,7 @@ export const upgradeCards: Record<string, Definition> = {
               id: p.id,
               label: 'Expend for 1 meat damage',
               exec: function* () {
-                g.corp.clicks--
-                yield* g.fund(C, 1)
+                yield* g.fund(C, 1, { clicks: 1, reason: 'to expend' })
                 g.revealCards(C, [p])
                 yield* g.trash(p, true)
                 yield* g.damage(1, 'meat', p)

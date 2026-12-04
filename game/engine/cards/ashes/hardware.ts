@@ -6,6 +6,7 @@ import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
+  accessBonusText,
   alone,
   at,
   both,
@@ -97,7 +98,7 @@ export const hardwareCards: Record<string, Definition> = {
             yes: 'Remove · continue', no: 'Keep Lucky Charm',
           }, p))
         ) {
-          preventRunEnd(g, p)
+          preventRunEnd(g, p, t)
           remove(g, p)
         }
       }),
@@ -247,7 +248,8 @@ export const hardwareCards: Record<string, Definition> = {
       success: optionalWhen((g, p) => money(g, p, true) >= (at('rd')(g) ? 2 : 1), function* (g, p) {
         const n = at('rd')(g) ? 2 : 1
         if (yield* g.yes('runner', 'Pay ' + creditText(n, 'stealth') + ' for an extra access?', p)) {
-          yield* pay(g, p, n, true)
+          yield* g.fund('runner', n, { purpose: 'stealth', target: p, receipt: 'included' })
+          g.log('Runner pays ' + creditText(n, 'stealth') + ' for ' + accessBonusText(g, 1) + ' · ' + p.card.title)
           const key = 'bonus:' + g.run!.server
           g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
         }
@@ -385,8 +387,8 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && g.flags.playedRunEvent === 1 },
     on: {
-      played: orderAs('fixed', function* (g) {
-        g.runner.clicks++
+      played: orderAs('fixed', function* (g, p) {
+        g.changeClicks('runner', 1, p)
       }),
     },
   },

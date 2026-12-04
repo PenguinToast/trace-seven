@@ -50,7 +50,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     options.push({
       ...o,
       exec: function* () {
-        g.changeClicks(side, -cost)
+        g.changeClicks(side, -cost, undefined, 'included')
         yield* o.exec!()
       },
     })
@@ -126,7 +126,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     if (pl.tags > 0 && pl.credits >= 2)
       add(
         priced(action('remove-tag', 'Remove a tag', undefined, function* () {
-          yield* g.fund(side, 2)
+          yield* g.fund(side, 2, { receipt: 'included' })
           yield* g.removeTags(1, undefined, '· 1 click and 2 credits')
         }), 2),
       )
@@ -148,7 +148,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         if (pl.hand.length >= g.mod('trashResource', p))
           add(
             priced(action('trash-resource', 'Trash ' + title(p), p, function* () {
-              yield* g.fund(side, 2)
+              yield* g.fund(side, 2, { receipt: 'included' })
+              g.log('Corp spends 1 click and 2 credits to trash a resource' + g.resources.attribution(p))
               for (let i = g.mod('trashResource', p); i > 0; i--)
                 yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p, { purpose: 'trash' }))!)
               yield* g.trash(p)
@@ -184,7 +185,7 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
   if (side === 'runner') {
     const encounter = phase === 'encounter-ice'
     if (encounter)
-      all.push(...breakers(g, (fee) => g.controlled('corp', () => g.fund('runner', fee), g.run?.ice)))
+      all.push(...breakers(g, (fee) => g.controlled('corp', () => g.fund('runner', fee, { receipt: 'included' }), g.run?.ice)))
     rankPumps(g, all, encounter)
   }
   return all

@@ -142,6 +142,7 @@ export const identityCards: Record<string, Definition> = {
       'Spend power · install from top 3 of R&D',
       function* (g, p) {
         increase(p, 'power', -1)
+        g.log('Corp spends 1 power counter to look at R&D · ' + p.card.title)
         yield* topInstall(true)(g, p)
       },
       (g, p) => p.counters.power > 0,

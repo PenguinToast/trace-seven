@@ -1,4 +1,4 @@
-import { choiceValue, sourcePiece, type Decision, type Flow, type Game, type Piece, type Option } from './api.ts'
+import { choiceValue, sourcePiece, type Decision, type Flow, type Piece, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
@@ -188,12 +188,33 @@ export function* breachCards(g: Match, server: string): Flow {
     if (r.accessed > before && limited?.uid !== p.uid) r.flags.othersAccessed = 1
   }
 }
-export function payGrip(g: Game, n: number) {
-  while (n-- > 0 && g.runner.hand.length) {
+
+function gripCost(g: Match, p: Piece, key: 'stealGrip' | 'trashGrip') {
+  const sources: Piece[] = []
+  const grip = g.mod(key, p, undefined, card => sources.push(card))
+  return { grip, sources }
+}
+
+// A trash effect outside access owes the same fee as a normal trash.
+// The caller skips this target if the Runner cannot pay the whole cost.
+export function payTrashGrip(g: Match, p: Piece) {
+  const { grip, sources } = gripCost(g, p, 'trashGrip')
+  if (grip > g.runner.hand.length) return false
+  payGrip(g, grip, sources)
+  return true
+}
+
+function payGrip(g: Match, n: number, sources: Piece[]) {
+  if (!n) return
+  for (let i = 0; i < n; i++) {
     const t = g.runner.hand[g.random(g.runner.hand.length)]
     g.move(t, 'deck')
     g.runner.deck.push(g.runner.deck.shift()!)
   }
+  // The cost and its public sources are known. The sampled cards and
+  // the identity of the card being accessed may both still be private.
+  const cards = n === 1 ? '1 random card' : n + ' random cards'
+  g.log('Runner puts ' + cards + ' from grip on the bottom of the stack' + g.resources.attribution(sources))
 }
 
 const describeGrip = (n: number) => n ? ' · return ' + n + ' random cards' : ''
@@ -243,8 +264,7 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
     return [leave]
   }
   const d = g.abilitiesOf(p)
-  const sources: Piece[] = []
-  const grip = g.mod('stealGrip', p, undefined, card => sources.push(card))
+  const { grip, sources } = gripCost(g, p, 'stealGrip')
   const printed = d.stealFee?.(g, p) ?? 0
   const fees = printed ? [p] : []
   const fee = printed + g.mod('stealCost', p, undefined, card => fees.push(card))
@@ -262,7 +282,7 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
     poolAfter: poolAfter(g, 'runner', fee, available),
     label: 'Steal ' + title(p) + (fee ? ' · ' + fee + '₡' : '') + (d.stealLabel ? ' · ' + d.stealLabel : '') + describeGrip(grip),
     exec: function* () {
-      payGrip(g, grip)
+      payGrip(g, grip, sources)
       yield* g.payFee(fee, fees, 'steal')
       yield* g.agenda(p, 'runner')
     },
@@ -272,8 +292,7 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
 
 function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: string[]) {
   const r = g.run
-  const sources: Piece[] = []
-  const grip = g.mod('trashGrip', p, undefined, card => sources.push(card))
+  const { grip, sources } = gripCost(g, p, 'trashGrip')
   const prohibited = !!g.mod('cannotTrash', p)
   const canTrash = p.zone !== 'discard' && grip <= g.runner.hand.length && !prohibited
   if (p.zone !== 'discard' && p.card.trash != null) {
@@ -298,9 +317,9 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
       poolAfter: bonus ? undefined : poolAfter(g, 'runner', cost, available),
       label: 'Trash · ' + cost + '₡' + describeGrip(grip),
       exec: function* () {
-        payGrip(g, grip)
+        payGrip(g, grip, sources)
         if (bonus && r) r.flags.trashCredits -= bonus
-        yield* g.fund('runner', cost - bonus, 'trash', p)
+        yield* g.fund('runner', cost - bonus, { purpose: 'trash', target: p })
         yield* g.trash(p, true)
         if (p.faceup) g.resources.publish(p, 'Access')
       },
@@ -323,7 +342,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
         label: option.label + describeGrip(cost),
         pickVerb: option.pickVerb && option.pickVerb + describeGrip(cost),
         exec: () => {
-          payGrip(g, cost)
+          payGrip(g, cost, sources)
           if (tool.card.type === 'hardware') g.payments.note('usedHardware')
           return use()
         },
@@ -350,7 +369,14 @@ export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<str
   }
   const chosen = options[i]
   if (!chosen.exec) {
-    if (p.card.type === 'agenda' && !options.some(o => o.access === 'steal')) return notes.join(' ')
+    if (p.card.type === 'agenda') {
+      if (!options.some(o => o.access === 'steal')) {
+        const reason = notes.join(' ')
+        g.logSelection('runner', title(p) + ' · ' + reason)
+        return reason
+      }
+      g.logSelection('runner', 'Runner declines to pay to steal ' + title(p))
+    }
     const site = g.servers.find(s => s.root.includes(p))
     return site ? 'Left in ' + site.label + ' root'
       : p.zone === 'hand' ? 'Left in HQ' : p.zone === 'deck' ? 'Left in R&D'

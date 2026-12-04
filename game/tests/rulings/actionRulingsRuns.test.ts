@@ -112,6 +112,7 @@ test('Manegarm allows a single payment from bad publicity, Overclock, Penumbral 
       if (d.funding) {
         assert.equal(d.funding.cost, 5)
         assert.match(d.funding.reason, /Manegarm Skunkworks/)
+        assert.ok(!g.project('corp').log.some(line => line.includes('pays 5 credits')))
         assert.equal(g.run!.credits, 2)
         assert.equal(g.run!.source!.counters.credit, 5)
         assigned.push(d.funding.sources.flatMap(s => s.assigned == null ? [] : [s.assigned]))
@@ -120,6 +121,12 @@ test('Manegarm allows a single payment from bad publicity, Overclock, Penumbral 
     },
   )
   assert.deepEqual(assigned, [[], [1], [1, 2]])
+  for (const seat of ['runner', 'corp'] as const) {
+    const receipts = g.project(seat).log.filter(line => /pays 5 credits|^Spent /.test(line))
+    assert.deepEqual(receipts, [
+      'runner pays 5 credits · Manegarm Skunkworks · 1 from run credits · 2 from Overclock · 1 from Penumbral Toolkit · 1 from pool',
+    ])
+  }
   assert.deepEqual(remaining, [1, 3])
   assert.equal(g.runner.credits, 18)
   assert.equal(t.counters.credit, 3)
@@ -134,7 +141,7 @@ test('Stealth for programs can combine Trickster Taka and Mantle, but neither ca
   const r = inRun(g, 'hq', { credits: 4 })
   assert.equal(g.money('runner', 'stealth', p), 2)
   assert.equal(g.money('runner', 'stealth', create(g, 'mu_safecracker')), 1)
-  advance(g.fund('runner', 2, 'stealth', p))
+  advance(g.fund('runner', 2, { purpose: 'stealth', target: p }))
   assert.equal(t.counters.credit, 0)
   assert.equal(m.counters.credit, 0)
   assert.equal(g.runner.credits, 20)

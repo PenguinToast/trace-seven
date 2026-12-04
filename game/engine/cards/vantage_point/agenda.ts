@@ -20,11 +20,11 @@ export const agendaCards: Record<string, Definition> = {
   melies_city_luxury_line: {
     canSteal: (g) => g.runner.clicks > 0,
     stealLabel: 'spend 1 click',
-    beforeSteal: function* (g) {
-      g.runner.clicks--
+    beforeSteal: function* (g, p) {
+      g.spendClicks('runner', 1, p)
     },
     score: orderAs('fixed', function* (g) {
-      g.corp.clicks++
+      g.changeClicks('corp', 1)
     }),
   },
   lotus_haze: {
@@ -86,6 +86,7 @@ export const agendaCards: Record<string, Definition> = {
         if (yield* g.yes('corp', 'Remove an advancement to do 1 meat damage?', p)) {
           p.marks.used = g.serial
           p.counters.advancement--
+          g.log('Corp spends 1 advancement counter · ' + p.card.title)
           yield* g.damage(1, 'meat', p)
         }
       },

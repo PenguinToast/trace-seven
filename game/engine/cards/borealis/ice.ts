@@ -1,6 +1,7 @@
 import { risk } from '../../encounterData.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
-import { orderAs, type Definition, type Game } from '../../api.ts'
+import { duringRun, orderAs, type Definition, type Game } from '../../api.ts'
+import { publicCard } from '../../projection.ts'
 import {
   adv,
   advanceable,
@@ -55,7 +56,9 @@ export const iceCards: Record<string, Definition> = {
         q.rezzed = false
         const blocked = g.blockedIceSubtypes ??= new Set()
         blocked.add('bioroid')
-        turnChoice(g, p, { value: 'Bioroid', effect: 'The Runner can’t use abilities printed on bioroid ice this turn.' })
+        const effect = 'The Runner can’t use paid abilities printed on bioroid ice this turn.'
+        turnChoice(g, p, { value: 'Bioroid', effect })
+        g.log('Corp derezzes ' + q.card.title + ' · ' + p.card.title + ' · ' + effect)
         yield* g.emit('derez', q)
       }
     }),
@@ -97,6 +100,7 @@ export const iceCards: Record<string, Definition> = {
     encounter: function* (g, p) {
       if (adv(p) && (yield* g.yes('corp', 'Remove 1 advancement to drain 3 credits?', p))) {
         counter(p, 'advancement', -1)
+        g.log('Corp removes 1 advancement counter · ' + p.card.title)
         yield* loss(3)(g, p)
       }
     },
@@ -148,6 +152,7 @@ export const iceCards: Record<string, Definition> = {
       if (q) {
         yield* g.trash(q)
         strengthen(g, p, 5)
+        if (duringRun(g)) g.log(p.card.title + ' gains 5 strength this run')
       }
     },
     subs: [trash('program'), trash('program')],
@@ -189,6 +194,8 @@ export const iceCards: Record<string, Definition> = {
         if (q) {
           g.run!.flags['noBreak' + q.uid] = 1
           runChoice(g, p, { card: q, effect: 'This card can’t break subroutines this run.' })
+          const target = publicCard(q) ? q.card.title : 'A facedown card'
+          g.log(p.card.title + ' · ' + target + ' · Can’t break subroutines this run')
         }
       }),
     ),
@@ -229,16 +236,17 @@ export const iceCards: Record<string, Definition> = {
         turnChoice(g, p, {
           card: t, mutes: true, effect: 'This resource has no abilities through the end of Corp turn ' + (g.turn + 1) + '.',
         }, t.marks.muted)
-        g.log(t.card.title + ' loses its abilities until the end of the next Corp turn')
+        g.log(t.card.title + ' loses its abilities until the end of the next Corp turn · ' + p.card.title)
       }
     }),
     subs: [end],
   },
   unsmiling_tsarevna: {
     rez: when(attacked, function* (g, p) {
-      if (yield* g.yes('corp', 'Give the Runner 2 credits to limit them to breaking 1 subroutine?', p)) {
+      if (yield* g.yes('corp', 'Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run?', p)) {
         g.gain('runner', 2)
         g.run!.flags['printedLimit:' + p.uid] = 1
+        g.log(p.card.title + ' · Runner can break only 1 printed subroutine per encounter this run')
       }
     }),
     subs: [tag(), net(2), mayDraw(2)],
@@ -247,7 +255,7 @@ export const iceCards: Record<string, Definition> = {
     encounter: function* (g, p) {
       const q = yield* g.pick(
         'corp',
-        'Trash another installed card to stop the Runner breaking this ice',
+        'Trash another installed card to protect Anvil’s printed subroutines this encounter',
         g.installed('corp').filter((t) => t !== p),
         true,
         p,
@@ -256,6 +264,7 @@ export const iceCards: Record<string, Definition> = {
       if (q) {
         yield* g.trash(q)
         g.run!.boosts['printedLimit:' + p.uid] = 0
+        g.log(p.card.title + ' · Runner can’t break printed subroutines this encounter')
       }
     },
     subs: [

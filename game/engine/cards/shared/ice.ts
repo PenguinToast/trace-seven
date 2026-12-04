@@ -61,8 +61,8 @@ export const lockAccess: Effect = risk({ noSteal: true }, function* (g, p) {
   g.run.accessLock = p.card.title
 })
 
-export const click: Effect = function* (g) {
-  g.runner.clicks = Math.max(0, g.runner.clicks - 1)
+export const click: Effect = function* (g, p) {
+  if (g.runner.clicks > 0) g.changeClicks('runner', -1, p)
 }
 
 export const tag = (n = 1): Effect =>
@@ -149,7 +149,7 @@ export const spendOr = (label: string, fx: Effect): Effect =>
         'mode',
       )) === 0
     )
-      yield* click(g, p)
+      g.spendClicks('runner', 1, p)
     else yield* fx(g, p)
   })
 
@@ -271,8 +271,7 @@ export const expend = (fx: Effect): Definition => ({
             id: p.id,
             label: 'Expend ' + p.card.title + ' for 1 credit',
             exec: function* () {
-              g.corp.clicks--
-              yield* g.fund(side, 1)
+              yield* g.fund(side, 1, { clicks: 1, reason: 'to expend' })
               g.revealCards(side, [p])
               yield* g.trash(p, true)
               yield* fx(g, p)
@@ -381,7 +380,7 @@ export const stealthPump =
         creditCost: 1,
         [choiceValue]: 'stealth',
         exec: function* () {
-          yield* g.fund('runner', 1, 'stealth', p)
+          yield* g.fund('runner', 1, { purpose: 'stealth', target: p })
           g.boost(drain ? t! : p, drain ? -n : n)
         },
       },

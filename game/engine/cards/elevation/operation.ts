@@ -183,7 +183,7 @@ export const operationCards: Record<string, Definition> = {
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
       yield* g.gainFrom(p, 5)
-      if (p.marks.replay) g.corp.clicks++
+      if (p.marks.replay) g.changeClicks('corp', 1, p)
     },
     discardAbilities: (g, p) =>
       g.canPlay(p) && g.corp.clicks > 0
@@ -195,7 +195,7 @@ export const operationCards: Record<string, Definition> = {
               dynamic: 'discard-action',
               label: 'Play Petty Cash from Archives',
               exec: function* () {
-                g.corp.clicks--
+                g.spendClicks('corp', 1, p)
                 yield* g.play(p, true)
               },
             }, g.playCost(p)),

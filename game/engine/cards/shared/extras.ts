@@ -71,8 +71,8 @@ export const paid =
             exec: function* () {
               p.counters.agenda--
               p.marks.used = g.serial
-              if (click) g.corp.clicks--
-              g.log('Corp spends a counter on ' + p.card.title)
+              if (click) g.changeClicks('corp', -1, p, 'included')
+              g.log('Corp spends ' + (click ? '1 click and ' : '') + '1 agenda counter · ' + p.card.title)
               yield* fn(g, p)
             },
           },

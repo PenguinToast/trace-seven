@@ -59,7 +59,7 @@ test('Capybara sees the bypass before movement and either answer passes the same
     for (const seat of ['runner', 'corp'] as const) {
       const view = g.project(seat)
       assert.equal(view.events!.filter(e => e.kind === 'run' && e.bypass).length, 1)
-      assert.ok(view.log.includes('Bypassed Palisade'))
+      assert.ok(view.log.includes('Bypassed Palisade · Malandragem · 1 power counter'))
     }
   }
 })

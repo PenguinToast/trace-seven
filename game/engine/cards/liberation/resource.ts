@@ -73,7 +73,7 @@ export const resourceCards: Record<string, Definition> = {
             refund: 1,
             before: function* (g, p) {
               used(g, p)
-              g.runner.clicks++
+              g.changeClicks('runner', 1, p)
             },
           }),
           1,
@@ -253,7 +253,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       action: function* (g, p) {
         increase(p, 'power', -1)
-        g.runner.clicks++
+        g.changeClicks('runner', 1, p)
         if (!power(p)) yield* g.trash(p)
       },
     },

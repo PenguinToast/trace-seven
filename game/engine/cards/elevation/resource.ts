@@ -1,6 +1,8 @@
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { sabotage } from '../shared/events.ts'
+import { bypass } from '../shared/runs.ts'
+import { spendPower } from '../shared/rig.ts'
 import { campaignOrder } from '../shared/gateway.ts'
 import {
   R,
@@ -9,7 +11,6 @@ import {
   credit,
   gainNine,
   ice,
-  increase,
   loaded,
   onStart,
   own,
@@ -38,7 +39,7 @@ export const resourceCards: Record<string, Definition> = {
       trash: addPowerOnce,
       actionEnd: function* (g, p) {
         if (yield* g.yes(R, 'Spend 2 power counters to sabotage 3?', p)) {
-          increase(p, 'power', -2)
+          spendPower(g, p, 2, 'to sabotage 3')
           yield* sabotage(g, 3)
         }
       },
@@ -52,7 +53,7 @@ export const resourceCards: Record<string, Definition> = {
       encounter: function* (g, p) {
         if (yield* g.yes(R, 'Trash Fransofia Ward to bypass this ice?', p)) {
           yield* g.trash(p)
-          g.run!.flags.bypass = 1
+          bypass(g, p)
         }
       },
     },

@@ -144,6 +144,7 @@ export const identityCards: Record<string, Definition> = {
       turnStart: optionalWhen((_g, p) => p.counters.power >= 2, function* (g, p) {
         if (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p, 'draw')) {
           increase(p, 'power', -2)
+          g.log('Corp spends 2 power counters to look at R&D · ' + p.card.title)
           const top = g.corp.deck.slice(0, 3)
           look(g, p, top)
           const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p, { purpose: 'trash', fromTop: top })
@@ -182,8 +183,8 @@ export const identityCards: Record<string, Definition> = {
         g.gain(C, 1)
         flip(g, p)
       },
-      played: orderAs('fixed', function* (g) {
-        g.corp.clicks++
+      played: orderAs('fixed', function* (g, p) {
+        g.changeClicks('corp', 1, p)
       }),
       success: function* (g, p) {
         flip(g, p)

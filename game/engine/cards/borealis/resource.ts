@@ -2,6 +2,8 @@ import type { Definition, Game, Piece } from '../../api.ts'
 import { risk } from '../../encounterData.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
+import { bypass } from '../shared/runs.ts'
+import { spendForAccess, spendPower } from '../shared/rig.ts'
 import {
   R,
   ability,
@@ -11,7 +13,6 @@ import {
   equipment,
   firstVirus,
   gainNine,
-  increase,
   loaded,
   onStart,
   own,
@@ -78,8 +79,7 @@ export const resourceCards: Record<string, Definition> = {
           })),
           p,
         )
-        increase(p, 'power', -n)
-        g.run!.extra += n
+        spendForAccess(g, p, n)
       }),
     },
   },
@@ -90,7 +90,7 @@ export const resourceCards: Record<string, Definition> = {
       encounter: function* (g, p) {
         if (yield* g.yes(R, 'Trash Backstitching to bypass?', p)) {
           yield* g.trash(p)
-          g.run!.flags.bypass = 1
+          bypass(g, p)
         }
       },
     },
@@ -261,7 +261,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 click and 1 power to draw 3 cards',
       function* (g, p) {
-        increase(p, 'power', -1)
+        spendPower(g, p, 1, 'to draw 3 cards')
         if (!power(p)) yield* g.trash(p)
         yield* g.draw(R, 3)
       },

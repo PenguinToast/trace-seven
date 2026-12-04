@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'field-guide-and-card-browsing'
+const notesId = 'match-log-costs-and-choices'
 const notes: ReleaseNotes = {
-  title: 'Find a rule, compare cards',
+  title: 'Follow the cost of a run',
   changes: [
+    'See who paid a toll, broke or bypassed ice, or stopped a run in the match log. Split payments show where the credits came from.',
     'Search the Field guide for a term, a topic or an example card. Clear the search to return to your place.',
     'Use the arrows in the deck workshop to browse a deck or search results. Add and remove copies while you read.',
     'Compare both Skirmish decks on a small screen. Open Deck details for abilities, strategy and the full list.',

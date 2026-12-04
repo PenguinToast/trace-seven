@@ -74,7 +74,7 @@ function* installCorp(
   if (!g.servers.includes(site)) g.servers.push(site)
   p.marks.fullCost = installFee(g, p, 0, site.id)
   if (split) discount = yield* splitDiscount(g, p, site, discount)
-  yield* g.fund('corp', installFee(g, p, discount, site.id), 'install', p)
+  yield* g.fund('corp', installFee(g, p, discount, site.id), { purpose: 'install', target: p })
   if (hqVisible(g, p)) g.log('Corp installs ' + title(p) + ' from HQ')
   const origin = installOrigin(g, p)
   g.detach(p)
@@ -179,7 +179,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
     )
   if (p.card.type === 'program') yield* makeRoomForProgram(g, p, discount)
   const fee = installFee(g, p, discount)
-  yield* g.fund('runner', fee, 'install', p)
+  yield* g.fund('runner', fee, { purpose: 'install', target: p })
   const replacing = conflicts(g, p)
   p.marks.installFee = fee
   g.detach(p)

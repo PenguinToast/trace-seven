@@ -39,6 +39,14 @@ export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: string; hideOrigin?: boolean }
+export type FundingOptions = {
+  purpose?: 'ability' | 'stealth' | 'trash' | 'install' | 'rez' | 'play' | 'advance'
+  target?: Piece
+  clicks?: number
+  reason?: string
+  // Bids and break activations include the price in their own outcome.
+  receipt?: 'included'
+}
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
@@ -475,11 +483,12 @@ export interface Game {
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string): void
-  changeClicks(side: Side, amount: number, source?: Piece): void
+  changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
+  spendClicks(side: Side, amount: number, source: Piece | Piece[]): void
   store(card: Piece, amount: number): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
-  fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
+  fund(side: Side, n: number, options?: FundingOptions): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
   damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
@@ -510,7 +519,7 @@ export interface Game {
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow
   endRun(): void
-  breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow
+  breakSubs(p: Piece, n: number, auto?: true | Run['subs'], creditsPaid?: number): Flow
   emit(event: string, target?: Piece): Flow
   observes(event: string, target?: Piece): boolean
 }

@@ -1,5 +1,6 @@
-import { replaceBreach, secondRemoteRun } from '../shared/runs.ts'
+import { bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
+import { publicCard } from '../../projection.ts'
 import type { Definition } from '../../api.ts'
 import { choosePrints, duringRun, optionalWhen, orderAs, registry } from '../../api.ts'
 import {
@@ -62,7 +63,7 @@ export const eventCards: Record<string, Definition> = {
       })
       if (q) {
         g.revealCards(C, [q])
-        g.runner.clicks++
+        g.changeClicks(R, 1, p)
         yield* g.draw(R, 1)
       } else
         g.report(
@@ -86,10 +87,10 @@ export const eventCards: Record<string, Definition> = {
       ? 'Bypass this ice for free.' : 'Spend 1 click to bypass this ice.' },
     on: {
       encounter: optionalWhen(g => g.run!.flags.encounters === 1 || g.runner.clicks > 0, function* (g, p) {
-        if (g.run!.flags.encounters === 1) g.run!.flags.bypass = 1
+        if (g.run!.flags.encounters === 1) bypass(g, p)
         else if (yield* g.yes(R, 'Spend 1 click to bypass ' + g.run!.ice!.card.title + '?', p)) {
-          g.runner.clicks--
-          g.run!.flags.bypass = 1
+          g.changeClicks(R, -1, p, 'included')
+          bypass(g, p, '1 click')
         }
       }),
     },
@@ -321,7 +322,12 @@ export const eventCards: Record<string, Definition> = {
                   counter(p, -1, 'power')
                   const host = yield* g.pick(R, 'Host ' + q.card.title + ' on which ice?', site(g)!.ice,
                     false, undefined, { purpose: 'hostOnIce' })
-                  if (host) rehostTrojan(q, host)
+                  if (host) {
+                    rehostTrojan(q, host)
+                    const trojan = publicCard(q) ? q.card.title : 'a trojan'
+                    const ice = publicCard(host) ? host.card.title : 'ice on ' + site(g)!.label
+                    g.log('Runner spends 1 power counter to move ' + trojan + ' to ' + ice + ' · ' + p.card.title)
+                  }
                 }
               },
             },

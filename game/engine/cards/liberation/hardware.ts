@@ -3,7 +3,7 @@ import { optionalWhen, orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
-import { replaceBreach } from '../shared/runs.ts'
+import { bypass, replaceBreach } from '../shared/runs.ts'
 import {
   at,
   click,
@@ -18,6 +18,7 @@ import {
   paid,
   remove,
   runCredit,
+  spendPower,
   place,
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -61,7 +62,7 @@ export const hardwareCards: Record<string, Definition> = {
         ]
         const i = yield* g.choose('runner', 'Spend 1 power counter?', labels, p, 'mode')
         if (i === 0) return
-        p.counters.power--
+        spendPower(g, p, 1, i === 1 ? 'to draw 1 card' : 'to remove 1 tag')
         if (i === 1) yield* g.draw('runner', 1)
         else yield* g.removeTags(1, p)
       },
@@ -136,7 +137,7 @@ export const hardwareCards: Record<string, Definition> = {
       turnEnd: increment,
       removeTag: orderAs('soloChoice', function* (g, p) {
         if (yield* g.yes('runner', 'Remove 1 power counter to draw 2?', p)) {
-          p.counters.power--
+          spendPower(g, p, 1, 'to draw 2 cards')
           yield* g.draw('runner', 2)
         }
       }),
@@ -183,8 +184,8 @@ export const hardwareCards: Record<string, Definition> = {
       }),
       encounter: optionalWhen(g => g.runner.clicks >= 2, function* (g, p) {
         if (yield* g.yes('runner', 'Spend 2 clicks to bypass ' + g.run!.ice!.card.title + '?', p)) {
-          g.changeClicks('runner', -2, p)
-          g.run!.flags.bypass = 1
+          g.changeClicks('runner', -2, p, 'included')
+          bypass(g, p, '2 clicks')
         }
       }),
     },
@@ -210,7 +211,7 @@ export const hardwareCards: Record<string, Definition> = {
           yes: `Install · 1 click + ${installFee(g, p)}₡`,
           no: 'Leave in heap',
         }, p)) {
-          g.runner.clicks--
+          g.spendClicks('runner', 1, p)
           yield* g.install(p)
         }
       }),
@@ -221,7 +222,7 @@ export const hardwareCards: Record<string, Definition> = {
     abilities: click(
       'Spend a power counter to breach R&D',
       function* (g, p) {
-        yield* expend(g, p)
+        yield* expend(g, p, 'to breach R&D')
         yield* g.breach('rd')
       },
       (g) => !!g.flags['success:rd'],
@@ -240,7 +241,7 @@ export const hardwareCards: Record<string, Definition> = {
           }, p))
         )
           return
-        replaceBreach(g, p)
+        replaceBreach(g, p, undefined, '1 power counter to reorder R&D')
         yield* expend(g, p)
         const top = g.corp.deck.slice(0, 4)
         g.log('Top of R&D · ' + top.map((t) => t.card.title).join(', '), 'runner')

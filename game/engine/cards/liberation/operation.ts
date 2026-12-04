@@ -25,7 +25,7 @@ function* payAtThreat(g: Game, p: Piece, fee: number, benefit: string): Flow<boo
     g.money(C) >= fee &&
     (yield* g.yes(C, 'Pay ' + fee + ' credits to ' + benefit + '?', p))
   ) {
-    yield* g.fund(C, fee)
+    yield* g.fund(C, fee, { reason: 'to ' + benefit })
     return true
   }
   return false
@@ -117,8 +117,8 @@ export const operationCards: Record<string, Definition> = {
     canPlay: interfered,
     play: function* (g, p) {
       yield* install(g, C, g.corp.hand)
-      actionChange(g, -1)
-      if (yield* payAtThreat(g, p, 2, 'remove another click')) actionChange(g, -1)
+      actionChange(g, p, -1)
+      if (yield* payAtThreat(g, p, 2, 'remove another click')) actionChange(g, p, -1)
     },
   },
   corporate_hospitality: {
@@ -158,7 +158,7 @@ export const operationCards: Record<string, Definition> = {
         { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q)
-      if (first && (yield* payAtThreat(g, p, 3, 'gain a click'))) g.corp.clicks++
+      if (first && (yield* payAtThreat(g, p, 3, 'gain a click'))) g.changeClicks('corp', 1, p)
     },
   },
   business_as_usual: {

@@ -1,6 +1,6 @@
 import { choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
-import { def, encounterAbility, sub, title } from './pieces.ts'
+import { clickText, creditText, def, encounterAbility, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, refreshSubs, replacementSub } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
@@ -42,7 +42,7 @@ export function breakLimit(g: Game, ice: Piece, source: Piece) {
   if (left === Infinity) return max
   return Math.min(max, left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length)
 }
-export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs']): Flow {
+export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0): Flow {
   if (g.run?.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && g.mod('nonBreaker', p))) return
   const r = g.run!,
     ice = r.ice!
@@ -85,8 +85,14 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
         full: allBroken,
       })
     : undefined
-  g.report({ kind: 'run', side: 'runner', break: result },
-    title(p) + ' breaks ' + indices.length + ' subroutine' + (indices.length === 1 ? '' : 's'))
+  // A bioroid's price is per activation, even if the Runner chose fewer
+  // subroutines than it can break. The ice is the target, not the actor.
+  const cost = p === ice ? def(ice).iceBreakCost : undefined
+  const broken = ' breaks ' + indices.length + ' subroutine' + (indices.length === 1 ? '' : 's')
+  const text = cost === undefined ? title(p) + broken + (creditsPaid ? ' · ' + creditText(creditsPaid) : '') :
+    'Runner spends ' + (cost < 0 ? clickText(-cost) : creditText(cost)) + ' and' + broken +
+    ' · ' + (result ? title(ice) : 'ice')
+  g.report({ kind: 'run', side: 'runner', break: result }, text)
   const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
   if (def(p).breaker?.onBreak) yield* def(p).breaker!.onBreak!(g, p, ice)
@@ -160,7 +166,6 @@ export function* encounterIce(g: Match, ice: Piece): Flow {
   yield* g.window('encounter-ice')
   if (r.flags.bypass) {
     // Reactions to bypassing happen before the Runner passes this ice.
-    g.report({ kind: 'run', side: 'runner', bypass: true }, 'Bypassed ' + (isVisible('runner', ice) ? title(ice) : 'ice'))
     yield* g.emit('bypass', ice)
   } else {
     let cascade: Resolution | undefined

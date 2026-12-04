@@ -68,7 +68,7 @@ test('Trashing the ice with Chisel cancels both the other bypass and the encount
 test('Physarum Entangler competes for a bypass only on affordable, non-barrier hosts', () => {
   for (const [id, credits, available] of [['palisade', 3, false], ['whitespace', 1, false], ['whitespace', 2, true]] as const) {
     const g = fixture()
-    rez(g, id)
+    const ice = rez(g, id)
     const mal = put(g, 'malandragem'), physarum = put(g, 'physarum_entangler')
     g.runner.credits = credits
     let orders = 0
@@ -82,6 +82,9 @@ test('Physarum Entangler competes for a bypass only on affordable, non-barrier h
     assert.equal(orders, Number(available))
     assert.equal(g.runner.credits, available ? 0 : credits)
     assert.equal(mal.counters.power, available ? 2 : 1)
+    const source = available ? 'Physarum Entangler · 2 credits' : 'Malandragem · 1 power counter'
+    assert.deepEqual(g.project('corp').log.filter(line => line.startsWith('Bypassed ')),
+      ['Bypassed ' + ice.card.title + ' · ' + source])
     assert.ok(g.flags.success)
   }
 })
@@ -178,4 +181,9 @@ test('The Twinning can spend a counter earned from paying for Cupellation during
   assert.equal(credits.counters.credit, 0)
   assert.equal(twin.counters.power, 0)
   assert.equal(accesses, 4)
+  for (const seat of ['corp', 'runner'] as const)
+    assert.deepEqual(g.project(seat).log.filter(line => line.includes('extra HQ access')), [
+      'Runner pays 1 credit for 2 extra HQ accesses · Cupellation',
+      'Runner spends 1 power counter for 1 extra HQ access · The Twinning',
+    ])
 })

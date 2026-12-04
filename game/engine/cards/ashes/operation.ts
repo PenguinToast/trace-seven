@@ -51,7 +51,7 @@ export const operationCards: Record<string, Definition> = {
         'gain-1-click': {
           label: 'Gain 1 click',
           effect: function* (g) {
-            g.corp.clicks++
+            g.changeClicks('corp', 1, p)
           },
         },
         'install-a-non-agenda': {
@@ -136,9 +136,9 @@ export const operationCards: Record<string, Definition> = {
           },
         )
         if (!q) break
-        yield* g.fund(R, 3)
+        yield* g.fund(R, 3, { receipt: 'included' })
         spared.push(q)
-        prevented(g, p, 'Saved ' + q.card.title + ' for 3₡', R)
+        prevented(g, p, 'Runner saved ' + q.card.title + ' for 3 credits', R)
       }
       yield* g.trashMany(
         targets.filter((t) => !spared.includes(t) && t.zone === 'installed'),
@@ -223,7 +223,8 @@ export const operationCards: Record<string, Definition> = {
     canPlay: lockdown,
     on: {
       runStart: function* (g, p) {
-        if (g.money(R) >= 4 && (yield* g.yes(R, 'Pay 4 credits to avoid 1 tag?', p))) yield* g.fund(R, 4)
+        if (g.money(R) >= 4 && (yield* g.yes(R, 'Pay 4 credits to avoid 1 tag?', p)))
+          yield* g.fund(R, 4, { reason: 'to avoid 1 tag' })
         else yield* g.tag(1)
       },
     },

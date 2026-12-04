@@ -15,7 +15,7 @@ export const operationCards: Record<string, Definition> = {
         p,
       )
       yield* g.gainFrom(p, more ? 10 : 6)
-      actionChange(g, more ? 1 : -1)
+      actionChange(g, p, more ? 1 : -1)
     },
   },
   realloc: {

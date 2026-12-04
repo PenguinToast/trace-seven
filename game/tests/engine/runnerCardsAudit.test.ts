@@ -102,6 +102,24 @@ test('The Nihilist counts virus installs before it enters play', () => {
   assert.equal(p.counters.virus, 2)
 })
 
+test('The Nihilist reports the payment and the Corp’s response without naming the top card of R&D', () => {
+  for (const stop of [true, false]) {
+    const g = fixture(), nihilist = put(g, 'the_nihilist')
+    nihilist.counters.virus = 2
+    const top = add(g, 'offworld_office', 'deck')
+    play(g.emit('turnStart'), d => d.side === 'corp' ? d.options.findIndex(o => o.answer === stop) : next(d))
+    assert.equal(nihilist.counters.virus, 0)
+    assert.equal(g.runner.hand.length, stop ? 0 : 2)
+    assert.equal(top.zone, stop ? 'discard' : 'deck')
+    for (const seat of ['corp', 'runner'] as const) {
+      const { log } = g.project(seat)
+      assert.ok(log.includes('Runner spends 2 virus counters to draw 2 cards · The Nihilist'))
+      assert.equal(log.includes('Corp trashes the top card of R&D to stop the draw · The Nihilist'), stop)
+      assert.ok(!log.some(line => line.includes(top.card.title)))
+    }
+  }
+})
+
 test('Pichação recognizes the earlier click gained with Sable during a run', () => {
   const g = fixture(undefined, 'nyusha_sable_sintashta_symphonic_prodigy')
   put(g, 'palisade', 'rd')

@@ -54,9 +54,9 @@ export function identityAbility(
         kind: 'ability',
         label,
         exec: function* () {
-          g.changeClicks(s, -clickCost, p)
           stamp(g, p)
-          if (creditCost) yield* g.fund(s, creditCost)
+          if (creditCost) yield* g.fund(s, creditCost, { clicks: clickCost })
+          else g.spendClicks(s, clickCost, p)
           yield* fx(g, p)
         },
       }]
