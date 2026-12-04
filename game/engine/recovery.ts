@@ -43,8 +43,8 @@ export function siteState({ label, ...site }: Site) { return site }
 // assigning references so a card, its host and marks shared with an active
 // effect have a deterministic identity. Equal but detached marks mean a
 // different installation. Callbacks come from the running rules. Only
-// their presence is data. Format 2 also binds the private input stream.
-export function stateDigest(state: object, answers?: string) {
+// their presence is data. Bind the private input stream as well.
+export function stateDigest(state: object, answers: string) {
   const refs = new Map<object, number>()
   function encode(value: unknown): unknown {
     if (value === undefined) return ['absent']
@@ -77,7 +77,5 @@ export function stateDigest(state: object, answers?: string) {
     }
     return entries
   }
-  const hash = createHash('sha256')
-  if (answers) hash.update(answers)
-  return (answers ? '2:' : '1:') + hash.update(JSON.stringify(encode(state))).digest('hex')
+  return '2:' + createHash('sha256').update(answers).update(JSON.stringify(encode(state))).digest('hex')
 }

@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { deflateSync, gunzipSync, inflateSync } from 'node:zlib'
+import { gunzipSync } from 'node:zlib'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
-import { migrateSaves } from '../../server/migrateSaves.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
@@ -369,49 +368,33 @@ test(
 )
 
 test(
-  'mission deals resume and rewind through PostgreSQL, while migrated chapters keep ordinary rules',
+  'mission deals resume and rewind through PostgreSQL while ordinary games ignore supplied missions',
   { timeout: 20000 },
   async (t) => {
-    const { peer, restart, db } = await localServer(t)
+    const { peer, restart } = await localServer(t)
     let a = await peer('a')
     const match = await a.send('solo', { side: 'corp', chapter: 4, runId: 'practice', level: 1 })
     const opening = await session(match).watch(a)
     assert.equal(opening.view.mission?.id, 'line')
     assert.ok(opening.view.servers.some((s) => s.id === 'remote1' && s.ice.length))
 
-    // Ordinary play ignores any supplied mission. Use its neutral deal as
-    // a legacy chapter save with raw keys, plain frames and no mission ID.
-    const legacy = await a.send('solo', {
+    const ordinary = await a.send('solo', {
       side: 'corp',
       deck: decks['starter-corp'],
       enemy: 'starter-runner',
       level: 1,
       mission: 'seal',
     })
-    const old = session(legacy)
-    const { view: initial } = await old.watch(a)
+    const normal = session(ordinary)
+    const { view: initial } = await normal.watch(a)
     assert.equal(initial.mission, undefined)
-    await old.move(a, 'funding')
-    const record = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [legacy])).rows[0].data)
-    const stored = await record()
-    stored.chapter = 4
-    stored.version = 'earlier-engine'
-    for (const { rev, frame, key } of (await db.query('SELECT * FROM steps WHERE id=$1', [legacy])).rows) {
-      const plain = JSON.parse(inflateSync(frame).toString()).frame
-      await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2', [
-        legacy, rev, deflateSync(JSON.stringify(plain)), key && JSON.parse(key).key,
-      ])
-    }
-    await db.query('UPDATE matches SET data=$2 WHERE id=$1', [legacy, JSON.stringify(stored)])
-    assert.equal((await migrateSaves(db, { apply: true })).migrated, 1)
+    await normal.move(a, 'funding')
     await restart()
     a = await peer('a')
-    await old.watch(a)
-    assert.equal((await record()).version, stored.version)
-    await old.move(a, 'keep')
-    assert.notEqual((await record()).version, stored.version)
-    assert.equal((await old.watch(a)).view.mission, undefined)
-    const log = await a.send('log', { match: legacy, revision: 2, branch: 0 })
+    await normal.watch(a)
+    await normal.move(a, 'keep')
+    assert.equal((await normal.watch(a)).view.mission, undefined)
+    const log = await a.send('log', { match: ordinary, revision: 2, branch: 0 })
     assert.deepEqual(log, [...initial.log, 'corp keeps their hand'])
 
     const { move, watch, stamp } = session(match)

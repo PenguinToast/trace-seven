@@ -470,8 +470,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         checkpoint(m),
         m.head,
       ])
-      // Rewinds can land on a migrated position or an earlier digest format.
-      // The outgoing move must carry that exact, verified parent digest.
+      // A rewind can change the parent. Bind the move to the verified branch.
       check(parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
       const frame = await add(m, game, s, { key, input, parentDigest: parent.digest })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))

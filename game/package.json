@@ -5,8 +5,6 @@
   "scripts": {
     "build": "node --experimental-strip-types build.mjs",
     "start": "../play",
-    "import-sqlite": "./postgres run node --experimental-strip-types importSqlite.ts",
-    "migrate:saves": "./postgres run node --experimental-strip-types server/migrateSaves.ts",
     "check:saves": "./postgres run node --experimental-strip-types server/checkSaves.ts",
     "check": "node node_modules/typescript/bin/tsc --noEmit && node --experimental-strip-types story/voiceScript.ts --check",
     "test": "./with-bun ./postgres run node --experimental-strip-types --test 'tests/**/*.test.ts'"

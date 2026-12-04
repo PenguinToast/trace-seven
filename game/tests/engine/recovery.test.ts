@@ -5,7 +5,7 @@ import { fixture, install } from '../rulings/corpRulingsHelpers.ts'
 import { createRun } from '../../engine/state.ts'
 import { responseKey } from '../../engine/priority.ts'
 
-test('schema 3 and 4 mulligans and automatic start windows still reach their original positions', () => {
+test('schema 4 mulligans and automatic start windows still reach their original positions', () => {
   // Fixed deck lists and semantic inputs. If this breaks, check compatibility
   // with persisted steps before changing the digest format or this fixture.
   const g = new Match('schema-3-sample', {
@@ -15,18 +15,15 @@ test('schema 3 and 4 mulligans and automatic start windows still reach their ori
     name: 'Pinned', side: 'runner', identity: 'barry_baz_wong_tri_maf_veteran',
     cards: { sure_gamble: 6, cleaver: 6 }, format: 'open',
   })
-  assert.ok(g.matchesDigest('1:4bd82fb43c1b1625248a31c66590ae9a67656d4c8de3a40caf8e7d7849fe6ee3'))
   assert.equal(g.recoveryDigest(), '2:c88f89ce0f319de5ef6cc01365fe75cdb4fc956058dec02f1d527c73d1d34dba')
   g.resume('corp', {
     choice: '["corp","mulligan",null,null,"mulligan",null,null,null,null,null,null]', route: [],
   })
-  assert.ok(g.matchesDigest('1:0bfae6fa19c00c18b040adcbb49c7a4dfb78040c6852a05442ddfdf70b05685d'))
   assert.equal(g.recoveryDigest(), '2:89c0d5148216780b5ae78e97b832ac73d43c95ff53ea427a13038d05184bdddf')
   g.resume('runner', {
     choice: '["runner","mulligan",null,null,"keep",null,null,null,null,null,null]',
     route: [['corp/start-window', false], ['runner/start-window', false], ['reset/corp', false], ['split/corp', false]],
   })
-  assert.ok(g.matchesDigest('1:43531751dbfb10faceb2cc52d3ea0d43ee582cda139653dfc67f306162990beb'))
   assert.equal(g.recoveryDigest(), '2:955524f76d6316a71c74ade93c288662e46bf74981d9c03a85356514eae2a99f')
 })
 

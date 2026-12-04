@@ -1721,7 +1721,7 @@ export class Match implements Game {
   /** At an input boundary all own fields, including TypeScript-private
    * ones, are rule state by default. Keep new mutable state on the match
    * or its components. A generator's local variables cannot be inspected. */
-  recoveryDigest(format: 1 | 2 = 2) {
+  recoveryDigest() {
     const {
       // Playback, UI receipts and the prior turn's ordering suggestions.
       spectators, transcript, resources, cascades, turnOrders, reason, agendaWin, failedDraw,
@@ -1735,10 +1735,7 @@ export class Match implements Game {
     return stateDigest({
       ...state, current: pendingState(current), run: run && runState(run),
       servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
-    }, format === 2 ? answers.copy().digest('hex') : undefined)
-  }
-  matchesDigest(saved: string) {
-    return typeof saved === 'string' && saved === this.recoveryDigest(saved.startsWith('1:') ? 1 : 2)
+    }, answers.copy().digest('hex'))
   }
   /** Private identities of the pending actions, in the order sent to players. */
   menu(): string[] {

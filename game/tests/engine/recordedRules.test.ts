@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { historicalInput } from '../../server/historicalInput.ts'
 import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('A migrated Sprint moves the first selection into R&D at the original decision boundary', () => {
@@ -14,11 +13,7 @@ test('A migrated Sprint moves the first selection into R&D at the original decis
   const current = setup(), old = setup()
   const play = current.game.project('corp').actions.find(a => a.kind === 'play' && a.card === current.sprint.uid)!
   const input = current.game.record('corp', play.key)
-  const frame = current.game.frame()
-  assert.equal(historicalInput('last-address/2-9684444a0bd060b6', input, frame), input)
-  frame.corp.prompt = 'Shuffle a card from HQ into R&D?'
-  assert.equal(historicalInput('another build', input, frame), input)
-  old.game.resume('corp', historicalInput('last-address/2-9684444a0bd060b6', input, frame))
+  old.game.resume('corp', { ...input, legacyRule: 'sequential-recycle' })
   step(current.game, 'select', current.chosen)
   step(old.game, 'select', old.chosen)
   assert.equal(current.chosen.zone, 'hand')
@@ -44,11 +39,7 @@ test('A migrated Archives ordering finishes its breach and the next run uses cur
   // The original transition ended inside the breach, before action timing.
   const route = input.route.filter(([site]) => site.endsWith('/approach-server'))
   old.resume('runner', { ...input, legacyRule: 'archives-order', route })
-  const frame = old.frame()
-  frame.runner.prompt = 'Choose the next card to access'
-  assert.equal(historicalInput('last-address/2-1505c86197bdf94d', input, frame).legacyRule, 'archives-order')
-  assert.equal(historicalInput('another build', input, frame), input)
-  const order = frame.runner.actions
+  const order = old.frame().runner.actions
   assert.equal(order.length, 2)
   assert.ok(order.every(a => a.pickPurpose === 'access'))
   old.record('runner', order[0].key)
@@ -76,12 +67,9 @@ test('A historical barrier encounter reaches Malandragem without an extra unfund
   const current = approach()
   const move = current.game.record('corp', current.rez.key)
   assert.ok(move.route.some(([site]) => site === 'order'))
-  const frame = current.game.frame()
-  assert.equal(frame.runner.focus?.id, 'malandragem')
-  const original = { ...move, route: move.route.filter(([site]) => site !== 'order') }
-  assert.equal(historicalInput('another build', original, frame), original)
+  assert.equal(current.game.frame().runner.focus?.id, 'malandragem')
   const old = approach().game
-  old.resume('corp', historicalInput('last-address/2-d4f2f0f9eaae5eb2', original, frame))
+  old.resume('corp', { ...move, route: move.route.filter(([site]) => site !== 'order'), legacyRule: 'funded-curupira' })
   assert.deepEqual(old.menu(), current.game.menu())
   assert.equal(old.frame().runner.focus?.id, 'malandragem')
   assert.equal(old.replayRule, undefined)

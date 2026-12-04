@@ -14,8 +14,7 @@ export const version = 'last-address/' + replaySchema + '-' + (commit || checkou
 // and raw bytes so Node and Bun produce the same identifier.
 function checkoutId() {
   const root = import.meta.dirname
-  // The integration image adds the offline importer to the release.
-  const files = readdirSync(root).filter(name => name.endsWith('.ts') && name !== 'importSqlite.ts')
+  const files = readdirSync(root).filter(name => name.endsWith('.ts'))
   for (const dir of ['ai', 'data', 'engine', 'heist', 'puzzles', 'server', 'story']) {
     for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
       if (file.endsWith('.ts') || (dir === 'data' && file.endsWith('.json')))

@@ -35,9 +35,11 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Only the final board needs to be decompressed. A same-build restart replays the inputs and verifies the last digest. Schema 3 digests still use their original verifier.
+Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Only the final board needs to be decompressed. A same-build restart replays the inputs and verifies the last digest.
 
-Live recovery requires a digest at every position, including rewind targets. The one-time [migration](#migrating-pre-digest-saves) handles older formats. Display changes such as adding the names of cards that affect hand size no longer require changes to the live verifier. Replays can still display recordings without digests.
+Live recovery requires a schema 4 digest at every position, including rewind targets. Presentation changes such as adding a response button never enter that digest. A request a player actually made does. Closed Heist raids can still play back their recorded views without a digest.
+
+The one-time converters have been retired. A converted input may specify an original selection sequence for recycling, Archives access or Curupira. The engine reads that instruction directly and applies it only to the recorded move. It also accepts the stored ice install choice on converted moves. The rules no longer need to infer any of these choices from old captions or compare two rendered boards.
 
 ### An update while someone is choosing
 
@@ -47,49 +49,18 @@ Live recovery requires a digest at every position, including rewind targets. The
 
 Play continues under the installed rules. Replaying the same choices cannot prove that changed code will compute the same future effect. A silent change to a value held only in a generator can escape verification until its consequence appears. Preserving every old behavior would require retaining and running historical rules. The current design keeps one rules engine and tests changes across the prompts they affect. Finished playback always uses the original authorized views.
 
-### Migrating pre-digest saves
-
-Run the [one-time migration](server/migrateSaves.ts) before deploying a reader that requires digests, and after importing a database that predates them. The migration works with the existing PostgreSQL schema. Use the release image with the runtime role's `DATABASE_URL`, its own build ID and a release number at least as new as the saved games. Use an image that contains the tool and still reads both formats for the first rollout. A push to main can deploy automatically, so stage that release separately. Keep all live and rollback writers on builds that understand schema 4.
-
-1. Check a private backup by restoring it to a separate database. Rehearse the commands there, then run the dry run against the target. Use a dedicated connection to the game schema, outside a connection pool that swaps sessions.
-2. Review any blocked saves before applying. The tool excludes expired games, discarded branches and games that can only be watched, including completed or abandoned Heist raids. It includes finished games that can still be rewound. A dry run makes no changes.
-3. Apply once. Rerun if a match was busy or the job was interrupted. The final dry run must show zero `eligible`, `blocked` and `busy`. Run the ordinary save check before switching readers.
-
-```sh
-bun --no-env-file --no-install server/migrateSaves.ts --dry-run
-bun --no-env-file --no-install server/migrateSaves.ts --apply
-bun --no-env-file --no-install server/migrateSaves.ts --dry-run
-bun --no-env-file --no-install server/checkSaves.ts
-```
-
-The default is a dry run. `eligible` counts verified games needing conversion and `positions` counts affected steps. `migrated` counts committed games. Exit 1 reports a blocked or busy match. Exit 2 indicates a command or database failure. Already committed games survive either exit. A blocked save's diagnostic is the first 16 hexadecimal digits of SHA-256 of the match ID. To locate it privately use `left(encode(sha256(convert_to(id,'UTF8')),'hex'),16)` on the matches table. Investigate with the original release and a private backup before retrying. Keep the old reader serving until all playable saves pass. For a rollback, the transitional reader can read converted games. To undo data changes, restore the backup separately and reconcile any later moves before cutover.
-
-For local play, stop the standalone game before applying. Use `./with-bun npm run migrate:saves -- --dry-run` and `./with-bun npm run migrate:saves -- --apply` from the game directory. Replicas can keep serving during the online migration. The job reads one consistent branch, ends its snapshot before simulation, then locks the match without waiting and checks its row version. It checks the written bytes and commits each match separately. Compaction and a second migration cannot write concurrently.
-
-The converter follows the head's parent links, checking both private hands, deck order, cards, counters, resources, run state and decisions. It maps positional buttons by their saved attributes and disambiguates repeated options by caption. If Smart would skip a recorded pause, it tries stopping at that window or before automatic trigger ordering and requires a unique match. It verifies existing digests before writing the current format and rejects contradictory evidence. Only the oldest chapter-one deal needs its three previously implicit opening cards written to the match setup. The tool replays the proposed semantic inputs again through normal recovery before writing anything.
-
-The new digest records what this build reconstructed. A pre-digest view cannot independently prove a hidden value it never displayed. The private envelope records the migration build separately from the original view's build. Exported perspectives, original choices and captions, sharing, results, AI memory and deadlines are preserved.
-
-### Migrating an existing recording
-
-For a full archive, including retained side branches and playback-only games, use the same converter through [the archive command](server/migrateRecovery.ts). Use the release image that will serve the migrated games. Its `GAME_RELEASE_NUMBER`, `GAME_COMMIT_SHA` and `DATABASE_URL` identify the recovery build and database. Run `bun --no-env-file --no-install server/migrateRecovery.ts --dry-run` to reconstruct older recordings. Check a recovery backup before running the same command with `--apply`. Repeat the dry run to count any remaining conversions.
-
-The migration follows each retained branch from its original deal. It checks each recorded board or private digest, carries forward the original seat views and private menus, and opens the converted branch through the ordinary save reader. Each converted input carries its parent's schema 4 digest. Some older inputs also identify a historical choice sequence that the serving engine needs to reproduce. Use a release that understands these inputs when restoring or rolling back a migrated database. An unstamped original offer remains identifiable so the server can refresh its buttons upon resuming play.
-
-Each game commits separately under the match row lock. If a game changes during verification, rerun the command to use its latest state. Use `--verify` to reconstruct every retained branch again from the stored rows, including finished games. It exits unsuccessfully if a branch fails verification or an upgrade remains. The operation preserves move numbers, AI checkpoints, rewind boundaries and expiry dates.
-
 ### Checking an update
 
 From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, verifies every active ancestor and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
-To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both engines' private digests when available, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
+To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both schema 4 engines’ private digests, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
 
 ### Adding rule state
 
 - Keep lasting mutable data on the match or a component it owns. The [digest](engine/recovery.ts) includes enumerable data by default, including TypeScript-private fields. Keep optional inactive state undefined when it has no effect.
-- A short-lived selection can stay local to its effect. Give each answer a stable [semantic identity](engine/choices.ts). The engine captures it once for every card, including through nested prompts. The existing sealed-bid field remains for schema 3 recordings.
+- A short-lived selection can stay local to its effect. Give each answer a stable [semantic identity](engine/choices.ts). The engine captures it once for every card, including through nested prompts. Pending secret bids are part of the private digest.
 - Keep presentation in projections. TypeScript checks new structured decision fields. Card definitions use stable IDs. Key order is canonical, deck and payment order matter, and past installations stay distinct from live ones.
-- The [frozen positions](tests/engine/recovery.test.ts) protect both digest formats. Investigate a failure before changing expected bytes. Retain a verifier for older records when changing the representation. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts) and [database regressions](tests/server/concurrentMatches.test.ts).
+- The [frozen positions](tests/engine/recovery.test.ts) protect the schema 4 digest. Investigate a failure before changing expected bytes. Plan a conversion before changing that representation. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts) and [database regressions](tests/server/concurrentMatches.test.ts).
 
 ## Retention
 

@@ -30,9 +30,7 @@ if (policy && (!bot || !policy.choose || policy.choose === choose))
 function compare(actual: Match, expected: Match) {
   assert.deepEqual(actual.menu(), expected.menu())
   assert.deepEqual(actual.frame(), expected.frame())
-  // References predating private recovery checks only expose views and menus.
-  if (typeof expected.recoveryDigest === 'function')
-    assert.ok(actual.matchesDigest(expected.recoveryDigest()), 'Private state diverged from reference')
+  assert.equal(actual.recoveryDigest(), expected.recoveryDigest(), 'Private state diverged from reference')
 }
 
 const pool = Object.values(cards).filter((c) => supported.has(c.id) && c.formats.includes('open'))

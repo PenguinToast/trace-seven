@@ -109,10 +109,7 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 FROM release AS integration
 ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/objects/ ./media-objects/
-COPY --link game/importSqlite.ts ./
 COPY --link game/tests/server/ ./tests/server/
-# Historical replay tests construct old board positions with the ruling fixtures.
-COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
 # The network test opens compressed replies with the browser's replay decoder.
 COPY --link game/ui/table/replayFile.ts ./ui/table/
 # Keep Node and npm ws private to the integration clients.
