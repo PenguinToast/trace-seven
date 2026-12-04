@@ -1,0 +1,62 @@
+/* Give destinations a common entrance without sliding the hit areas, moving
+   sticky footers or keeping an interactive copy of the outgoing screen. */
+@keyframes pageIn { from { opacity: .66; } }
+@keyframes pageTitle {
+  from { opacity: .52; translate: -8px; }
+  55% { color: #dcfffa; }
+}
+@keyframes pageEdge {
+  from { transform: translateX(-100%); opacity: 0; }
+  22% { opacity: .9; }
+  to { transform: translateX(145%); opacity: 0; }
+}
+.navLight {
+  position: absolute; bottom: 0; left: 0; width: min(100%, 620px); height: 9px;
+  overflow: clip; pointer-events: none;
+}
+.navLight::before {
+  content: ''; position: absolute; inset: 0; opacity: 0;
+  background:
+    linear-gradient(90deg, transparent 8%, #76ffdc85 42%, #dcfff8 58%, transparent 68%) bottom / 100% 1px no-repeat,
+    radial-gradient(ellipse 38% 100% at 50% 100%, #79ffe72e, transparent);
+  animation: pageEdge .38s ease-out;
+}
+.homePage .navLight { transform: scaleX(-1); }
+.brand .wordmark svg { transform-origin: top left; pointer-events: none; }
+.screen:not(.tablePage) > nav .navBack svg,
+.homePage > nav :is(.releaseLink, .wordmark > span) { animation: navReveal .15s .05s ease-out backwards; }
+@keyframes navReveal { from { opacity: 0; } }
+.screen:not(.tablePage) > nav .context,
+:is(.practice, .mp, .puzzleLibrary, .matchArchive, .safehouse, .heistSheet) > header h1,
+.mpLead h1, .story > header h2, .journal-pages + h2 { animation: pageTitle .22s ease-out; }
+
+:is(.practice, .mp).sheet, .safehouse, .onlinePrompt,
+.story > :is(.panel, .dialogue), .journal-recap, .archiveHeading, .archiveEmpty {
+  animation: pageIn .2s ease-out;
+}
+
+/* Native dialogs are also used for card choices. Keep the entire surface
+   readable on the first frame, including the Close button on short phones. */
+dialog[open], .heistSheet { animation: sheetIn .17s ease-out; }
+@keyframes sheetIn { from { opacity: .86; } }
+html:not(.still) dialog[open]::backdrop { animation: shadeIn .16s ease-out; }
+@keyframes shadeIn { from { opacity: .42; } }
+dialog[open]::after {
+  content: ''; position: absolute; inset: 0 0 auto; height: 2px;
+  pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, var(--mint), transparent);
+  animation: sheetEdge .34s ease-out;
+}
+@keyframes sheetEdge {
+  from { transform: scaleX(.15); opacity: .3; }
+  32% { opacity: .85; }
+  to { transform: scaleX(1); opacity: 0; }
+}
+
+[data-choices] { position: relative; }
+.choiceLine {
+  display: none; position: absolute; height: 2px; opacity: 0; pointer-events: none; transform-origin: left;
+  background: currentColor; box-shadow: 0 0 7px currentColor;
+}
+@keyframes artArrives {
+  from { opacity: .55; scale: 1.09; }
+}

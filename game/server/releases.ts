@@ -5,14 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'ice-unlock-and-heist-rewards'
+const notesId = 'back-to-your-mode'
 const notes: ReleaseNotes = {
-  title: 'Unlocking ice and loot',
+  title: 'Back to your mode',
   changes: [
-    'When you rez ice as the Corp, the stripes sweep away just like on assets and upgrades. The Runner still sees the card flip over.',
-    'Watch your Runner, starting kit and loot slide into place as you plan a heist.',
-    'Compare the kits you can keep at debrief and see which contacts they recruit.',
-    'New recruits, mastery kits and security levels light up as you scroll. Overdrive prints turn up one at a time.',
+    'Return home to the mode you picked. Your favorite still opens first on your next visit.',
+    'A quick sweep follows your selection as you switch decks, browse puzzles or turn to another chapter.',
+    'In multiplayer, switch sides right below the seats. Ready stays above the preview when you change decks.',
   ],
 }
 

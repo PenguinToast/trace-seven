@@ -18,6 +18,7 @@ import { Lobby } from './ui/lobby.tsx'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
+import type { HomeMode } from './ui/homeActivity.ts'
 import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
 import { ReplayFileScreen, SharedReplayScreen } from './ui/ReplayFileScreen.tsx'
@@ -49,6 +50,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
       ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
+  // Keep the chosen spotlight across Back and Forward. A new session
+  // still opens on the player's favorite or most recent activity.
+  const [spotlight, selectMode] = useState<HomeMode>()
   const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
@@ -98,7 +102,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   return (
     <Frame {...frame} title={title}
       back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
-      {page === 'home' && <Home frame={frame} heist={heist} />}
+      {page === 'home' && <Home frame={frame} heist={heist} selected={spotlight} selectMode={selectMode} />}
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}

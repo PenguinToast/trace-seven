@@ -1,9 +1,3 @@
-/* Keep the real buttons at their final coordinates throughout a pick. */
-.heistSheet, dialog[open]:has(> div > :is(.runnerRoster, .heistBook, .heistRoster, .openingMenu, .lootDraft, .artReward)) {
-  animation: heistOpen .18s ease-out;
-}
-@keyframes heistOpen { from { opacity: .88; } }
-
 .heistReceipt { position: fixed; z-index: 30; pointer-events: none; }
 .heistReceipt > div {
   position: absolute; inset: 0;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Card } from '../catalog.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
@@ -34,7 +34,7 @@ export function Modal({
   label?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!,
       prev = document.activeElement as HTMLElement
     d.showModal()

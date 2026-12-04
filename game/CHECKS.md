@@ -28,6 +28,14 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Menu transitions and room controls · December 3, 2026
+
+- **Home** · In muted Chromium and WebKit, opened each mode, went from the Safehouse to planning and back, visited the workshop and history, and used browser Back and Forward. The selected mode survived every return across all [66 layouts](#responsive-ui-checks). Rotated ordinary touch layouts with Settings open. Repeated the Skirmish and Settings path with reduced motion. No horizontal overflow in 966 additional frames across seven narrow WebKit sizes.
+- **Selections** · On the same matrix, switched sides, factions, deck sets, difficulty, puzzles and chapters. Switched workshop panes and card types, filtered match history and returned from replay. All 1,787 sampled selection indicators lined up with the chosen control. Guide, nested card details, Learn to play, Settings, reporting and release notes opened without moving the close target.
+- **History** · Held requests open at 1366×768, 390×844 and 568×320 in both engines. Rapid typing sent one search. The loading indicator waited for a slow reply, and changing status, clearing or leaving the page discarded stale responses.
+- **Multiplayer** · Changed sides, chose decks and toggled Ready in private rooms across the matrix. Rechecked the built CSS at 320×568, 568×320 and all four fold configurations with spectators off, public board viewing and full information. Across these 18 cases the Ready button and deck moved 0 px on Ready and Cancel. No control intersected a hinge.
+- **Checks** · Used disposable accounts and guest games. TypeScript, 473 campaign clips, the production build and 17 PostgreSQL tests for history, multiplayer, guest retention and releases passed. Device sizes, touch, safe areas and folds were emulated. Physical devices remain untested.
+
 ## Unlock for Corp ice · December 3, 2026
 
 - **Rezzing** · On all [66 emulated layouts](#responsive-ui-checks), rezzed Palisade and resolved its subroutine with normal and reduced motion. The Corp saw the stripes open from the center and the Runner saw the sleeve flip. Both seats kept the strength shield, halo and subroutine highlights. With reduced motion the final card and shield appeared immediately. Checked Nico Campaign’s nine credits and Manegarm Skunkworks from both seats.

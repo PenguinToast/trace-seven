@@ -56,6 +56,12 @@
   background-position: center 22%;
   mask-image: linear-gradient(to right, #000 68%, transparent);
 }
+.puzzleEntry:nth-of-type(-n+3) .puzzleArt { animation: puzzleDeal .26s ease-out backwards; }
+.puzzleEntry:nth-of-type(2) .puzzleArt { animation-delay: 30ms; }
+.puzzleEntry:nth-of-type(3) .puzzleArt { animation-delay: 60ms; }
+@keyframes puzzleDeal {
+  from { opacity: .48; transform: translateX(-7px); }
+}
 .puzzleCopy { display: grid; padding: 10px 0; gap: 3px; color: var(--dim); font: .95rem/1.18 bar; }
 .puzzleCopy strong { color: #fff; font: 1.4rem/1.1 cond; }
 .puzzleMeta, .puzzleScope { font: .9rem cond; letter-spacing: .045em; text-transform: uppercase; }

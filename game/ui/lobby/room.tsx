@@ -118,7 +118,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     : 'Play starts when both players are ready.'
 
   return <main className="mp mpRoom sheet">
-    <div className="mpLead">
+    <section className="mpLead">
       <header>
         <div className="mpAccess">
           <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}</small>
@@ -131,33 +131,6 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         <Seat side={first} seat={r.seats[first]} mine={r.side ? backs : undefined} />
         <Seat side={other} seat={opponent} />
       </section>
-    </div>
-    {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
-    <div className="mpContent">
-      {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
-        <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
-      {error && <p role="alert">{error}</p>}
-      {r.side ? <>
-        {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
-        {issues.length > 0 && <p role="alert">Choose a new deck. {issues.join(' ')}</p>}
-        <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
-          disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
-        {(valid || ready) && <div className={'mpReady ' + first}>
-          <span role="status">{status}</span>
-          <button className={ready ? '' : 'primary'} disabled={disabled}
-            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
-            {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
-          </button>
-        </div>}
-      </> : r.seats[first] ? (
-        <p role="status">Both seats are taken. {conn.user ? 'Check that you’re using the same account.' : 'If you already joined, return with the same account or browser profile.'}</p>
-      ) : (
-        <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
-          {field}
-          <button className="primary" disabled={disabled}>Join as {sideName(first)} <Glyph name="arrow" /></button>
-          <span>{formatNote(r.format)}</span>
-        </form>
-      )}
       <footer>
         <button className="bare" onClick={back}><Glyph name="back" />All rooms</button>
         {r.side && !opponent && <button className="bare" disabled={disabled}
@@ -169,6 +142,33 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         </button>}
         {!r.side && r.seats[first] && r.private && <button className="bare" disabled={disabled} onClick={refresh}>Refresh</button>}
       </footer>
+    </section>
+    {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
+    <div className="mpContent">
+      {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
+        <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
+      {error && <p role="alert">{error}</p>}
+      {r.side ? <>
+        {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
+        {issues.length > 0 && <p role="alert">Choose a new deck. {issues.join(' ')}</p>}
+        {(valid || ready) && <div className={'mpReady ' + first}>
+          <span role="status">{status}</span>
+          <button className={ready ? '' : 'primary'} disabled={disabled}
+            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
+            {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
+          </button>
+        </div>}
+        <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
+          disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
+      </> : r.seats[first] ? (
+        <p role="status">Both seats are taken. {conn.user ? 'Check that you’re using the same account.' : 'If you already joined, return with the same account or browser profile.'}</p>
+      ) : (
+        <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
+          {field}
+          <button className="primary" disabled={disabled}>Join as {sideName(first)} <Glyph name="arrow" /></button>
+          <span>{formatNote(r.format)}</span>
+        </form>
+      )}
       {r.side && <div className="mpFootnote">
         {conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.'}
         {autoShareReplay

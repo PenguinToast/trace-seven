@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { winCondition } from '../outcomes.ts'
 import { useMemo, useState } from 'react'
@@ -43,23 +44,23 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
       <header>
         <div className="puzzleFilter">
           <h1>Puzzles</h1>
-          <div role="group" aria-label="Puzzle difficulty">
+          <ChoiceGroup value={expert} role="group" aria-label="Puzzle difficulty">
             <button aria-pressed={!expert} onClick={() => setExpert(false)}>All</button>
             <button aria-pressed={expert} onClick={() => setExpert(true)}>Expert</button>
-          </div>
+          </ChoiceGroup>
         </div>
         <p>Meet the goal in one turn. Step back to try a different move.
           {games.some(g => g.puzzle && g.guestExpiresAt) && ' Guest attempts and solves expire 30 days after the last move.'}
         </p>
       </header>
-      <div className="segments puzzleSwitch" role="group" aria-label="Puzzle side">
+      <ChoiceGroup value={selected} className="segments puzzleSwitch" role="group" aria-label="Puzzle side">
         {groups.map(({ side, progress }) => (
           <button key={side} className={side} aria-pressed={side === selected} onClick={() => select(side)}>
             <Icon name={side} /><span>{side}<span>{progress}</span></span>
           </button>
         ))}
-      </div>
-      <div className="puzzleSides" data-side={selected}>
+      </ChoiceGroup>
+      <div className="puzzleSides" key={expert ? 'expert' : 'all'} data-side={selected}>
         {groups.map(({ side, series, entries, progress }) => {
           return (
             <section className={side} key={side} aria-label={side + ' puzzles'}>

@@ -97,10 +97,26 @@
   }
   .mpChatToggle { display: none; }
 }
-@media (horizontal-viewport-segments: 2) {
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .mp.sheet:has(> .mpChat) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .mp > .mpChat { display: none; }
   .mpChatToggle { display: inline-flex; }
+}
+/* Keep seats and chat above the fold. Invites, Ready and the deck can
+   scroll together in the lower pane without sliding under the hinge. */
+@media (vertical-viewport-segments: 2) {
+  .lobbyPage .mp.mpRoom.sheet {
+    --fold: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
+    height: calc(100dvh - var(--nav) - var(--safe-bottom));
+    grid-template-rows: minmax(0, 1fr) auto var(--fold) calc(env(viewport-segment-height 0 1) - var(--safe-bottom));
+    margin-block: 0;
+    border-block: 0;
+    padding-block: 0;
+    row-gap: 0;
+  }
+  .mpRoom :is(.mpLead, .mpContent) { overflow: auto; padding: 12px 4px; gap: 16px; }
+  .mpRoom .mpChatToggle { grid-row: 2; margin-bottom: 8px; }
+  .mpRoom .mpContent { grid-row: 4; }
 }
 dialog[open]:has(.mpChat) {
   width: min(95%, 520px);

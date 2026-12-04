@@ -1,3 +1,4 @@
+import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { cast, chapterCount, getChapter, type Line } from '../../story/index.ts'
 import { Icon } from '../icons.tsx'
 import { Modal, two } from '../shared.tsx'
@@ -51,7 +52,7 @@ export function Journal({
   return (
     <Modal close={() => read(0)}>
       <small>Chapter journal</small>
-      <div className="journal-pages">
+      <ChoiceGroup value={journal} className="journal-pages">
         {Array.from({ length: chapterCount }, (_, i) => (
           <button
             key={i}
@@ -67,12 +68,12 @@ export function Journal({
             {two(i + 1)}
           </button>
         ))}
-      </div>
-      <h2>{chapter.title}</h2>
+      </ChoiceGroup>
+      <h2 key={journal}>{chapter.title}</h2>
       <small>
         {chapter.time} · {chapter.location}
       </small>
-      <div className="journal-recap">
+      <div className="journal-recap" key={'recap-' + journal}>
         <h3>{journal === 1 ? 'Where it starts' : 'Story so far'}</h3>
         <p>{chapter.recap}</p>
       </div>

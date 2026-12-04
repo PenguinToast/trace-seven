@@ -1,3 +1,4 @@
+import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -79,12 +80,12 @@ export function Editor({ all, put, play, room }: {
   }
 
   return <section className={'editor page ' + deck.side} data-pane={pane}>
-    <div className="workshop-nav segments" role="group" aria-label="Deck workshop">
+    <ChoiceGroup value={pane} className="workshop-nav segments" role="group" aria-label="Deck workshop">
       <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
         <Glyph name="deck" /> My deck · {deckStats(deck).size}
       </button>
       <button aria-pressed={pane === 'catalog'} onClick={catalog}><Glyph name="search" /> Catalog</button>
-    </div>
+    </ChoiceGroup>
     <article key={'deck' + session} className="panel myDeck" aria-label="My deck">
       <div className="ws-links">
         <button aria-label="Decks" onClick={() => open('library')}><Glyph name="deck" /> Decks</button>
