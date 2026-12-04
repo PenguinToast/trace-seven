@@ -42,7 +42,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '8')
+    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '9')
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -103,10 +103,10 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (9, 1, 'next-release')")
+  await db.query("INSERT INTO netrunner_migrations VALUES (10, 1, 'next-release')")
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=9 WHERE version=9')
+  await db.query('UPDATE netrunner_migrations SET minimum_runtime=10 WHERE version=10')
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")

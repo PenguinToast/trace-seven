@@ -8,7 +8,7 @@ import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
-import { localServer, nextRevision, session, testDB, type Peer } from './testServer.ts'
+import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
 
@@ -195,9 +195,46 @@ test('undoing a response cannot reopen the other seat’s earlier free rewind wi
   assert.equal((await watch(runner)).rewind?.by, 'corp')
 })
 
+test('replay grants use each profile at the finish and keep an opted-out view private until shared', async t => {
+  const { peer, db, restart } = await localServer(t)
+  let corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { watch, move, stamp } = session(match)
+  const replay = (p: Peer, perspective: string) => p.send('replay', { match, perspective, compression: 'gzip' })
+  await assert.rejects(replay(corp, 'runner'), /Complete the match/)
+  await optOutOfReplaySharing(db, corp)
+  await move(runner, 'concede')
+  const result = await watch(corp)
+  assert.equal(result.brief.shared, false)
+  assert.equal(result.brief.grantedView, 'runner')
+  assert.deepEqual(await replay(corp, 'runner'), await replay(runner, 'runner'))
+  await assert.rejects(replay(runner, 'corp'), /shared/)
+  for (const p of [corp, runner]) {
+    await assert.rejects(replay(p, 'omni'), /Both seats/)
+    await assert.rejects(p.send('rewind', { ...stamp(result), to: 0 }), /shared/)
+    await assert.rejects(p.send('dismissOffer', { ...stamp(result), offer: 'share', by: 'runner' }), /shared/)
+  }
+  const position = { match, branch: result.brief.branch, step: result.step, move: 0, perspective: 'runner' }
+  const report = { description: 'Move at the opening deal', width: 900, height: 600, page: 'replay', position }
+  assert.ok(await corp.send('reportBug', report))
+  await assert.rejects(runner.send('reportBug', { ...report, position: { ...position, perspective: 'corp' } }), /unavailable/)
+  // Changing the defaults later must neither revoke nor grant access to this result.
+  await db.query('UPDATE accounts SET auto_share_replay=true')
+  await optOutOfReplaySharing(db, runner)
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  assert.deepEqual(await replay(corp, 'runner'), await replay(runner, 'runner'))
+  await assert.rejects(replay(runner, 'corp'), /shared/)
+  await corp.send('share', { ...stamp(result), grant: true, accept: true })
+  assert.ok((await watch(runner)).brief.shared)
+  assert.ok(await replay(runner, 'omni'))
+})
+
 test('both seats must approve reopening a result and consent to sharing the new ending separately', async t => {
-  const { peer } = await localServer(t)
+  const { peer, db } = await localServer(t)
   const corp = await peer('a'), runner = await peer('b')
+  await optOutOfReplaySharing(db, corp, runner)
   const match = await starterTable(corp, runner)
   const { watch, stamp, move, history } = session(match)
   await move(corp, 'keep')
@@ -238,7 +275,8 @@ test('both seats must approve reopening a result and consent to sharing the new 
   await move(runner, 'concede')
   await assert.rejects(corp.send('share', stamp(result)), /board changed/)
   await assert.rejects(runner.send('rematch', stamp(result)), /board changed/)
-  await runner.send('share', stamp(await watch(runner)))
+  await runner.send('share', { ...stamp(await watch(runner)), grant: true, accept: false })
+  assert.equal((await corp.send('replay', { match, perspective: 'runner' })).perspective, 'runner')
   await assert.rejects(runner.send('replay', { match, perspective: 'omni' }))
   for (const player of [corp, runner]) await player.send('rematch', stamp(await watch(player)))
   await assert.rejects(corp.send('rewind', { ...stamp(await watch(corp)), to: 0 }), /rematch/)
@@ -453,6 +491,7 @@ test('Semantic saves survive menu edits, including buttons still open on the old
 test('A finished match with an unreadable recovery input still shows the recorded outcome and respects seat privacy', async t => {
   const { peer, db } = await localServer(t)
   const corp = await peer('a'), runner = await peer('b')
+  await optOutOfReplaySharing(db, corp)
   const match = await starterTable(corp, runner)
   const { move } = session(match)
   await move(corp, 'keep')

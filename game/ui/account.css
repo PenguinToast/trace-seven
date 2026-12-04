@@ -98,6 +98,20 @@ nav .context {
   font-size: max(16px, 1rem);
   color: #fff;
 }
+.replayPreference {
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.replayPreference label {
+  margin: 0 0 6px;
+  color: inherit;
+}
+.replayPreference input { flex: none; }
+.replayPreference p {
+  color: var(--dim);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
 .accountPanel .googleLogin {
   display: block;
   padding: 0.65em 1em;

@@ -52,6 +52,15 @@ export function ProfilePanel({
         </>
       )}
       {dirty && <p>Keep this tab open until your changes sync.</p>}
+      <section className="replayPreference">
+        <label>
+          <input type="checkbox" checked={profile.data.autoShareReplay !== false}
+            onChange={e => profile.setAutoShareReplay(e.target.checked)} />
+          Share my replay view with my opponent
+        </label>
+        <p>When a multiplayer game ends, your opponent can see and download your private cards and decisions.
+          If you both share, you can also see deck order. Sharing closes rewind and can’t be undone.</p>
+      </section>
       {linkedEmail && <p>Sign-in email · {linkedEmail}</p>}
       <button onClick={() => choose('display-name')}>Change display name</button>
       <button onClick={() => choose('password')}>{passwordAction}</button>

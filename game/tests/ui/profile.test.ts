@@ -19,6 +19,18 @@ test('Profile sync combines deck deletions, new decks and campaign progress acro
   assert.deepEqual(result.data, { custom: { copy: runner, new: corp }, campaign: next })
 })
 
+test('Changing decks in one tab preserves a replay sharing opt-out in another', () => {
+  const base = { user: 'player', version: 1, data: {} }
+  const decks = { custom: { runner } }
+  const privacy = { autoShareReplay: false }
+  for (const [here, there] of [[decks, privacy], [privacy, decks]]) {
+    const result = reconcile({ base, data: here }, { ...base, version: 2, data: there })
+    assert.deepEqual(result.conflicts, [])
+    assert.equal(result.data.autoShareReplay, false)
+    assert.deepEqual(result.data.custom, decks.custom)
+  }
+})
+
 test('Deleting a deck while another device edits it requires a choice in either direction', () => {
   const base = { user: 'player', version: 1, data: { custom: { corp } } }
   const edited: Library = { corp: { ...corp, name: 'North Tower' } }

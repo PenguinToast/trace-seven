@@ -4,7 +4,7 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
-import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
@@ -37,7 +37,9 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   head: number
   spectators?: boolean
   listed?: boolean
+  watchKey?: string
   fullKey?: string
+  replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
   heistSeed?: string
   setup?: MissionSetup
@@ -213,6 +215,8 @@ export function brief(m: Match, s: Side): Brief {
       rematch: !expired && m.votes.includes(other),
     } : undefined,
     shared: !expired && sharedReplay(m),
+    grantedView: !expired && winner && m.shares.length === 1 ? m.grantedView : undefined,
+    replayRevealed: !expired && winner ? m.replayRevealed : undefined,
     share: !expired && m.shares.includes(s),
     rematch: !expired && m.votes.includes(s),
     rematched: sides.every((s) => m.votes.includes(s)),
@@ -303,6 +307,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     cardBacks: matchBacks(m),
     botTier: m.adaptive?.tier,
     viewing: m.spectators ? (m.listed ? 'public' : 'invite') : undefined,
+    watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
     view,

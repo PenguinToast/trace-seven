@@ -20,7 +20,7 @@ import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
 import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt, type SessionFrame } from './ui/Frame.tsx'
-import { ReplayFileScreen } from './ui/ReplayFileScreen.tsx'
+import { ReplayFileScreen, SharedReplayScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
@@ -45,7 +45,7 @@ function App({ account }: { account: SessionControl }) {
 
 function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 'conn' | 'profile' | 'nav'>) {
   const { route, go, watch, solo, games } = nav
-  const snap = route.page !== 'table' ? undefined : !route.viewing ? conn.snaps[route.match]
+  const snap = route.page !== 'table' ? undefined : !route.viewing ? (Object.hasOwn(conn.snaps, route.match) ? conn.snaps[route.match] : undefined)
     : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
       ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
@@ -60,15 +60,18 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
 
   if (!conn.user) {
     const reason = route.page === 'table' && route.viewing ? 'spectator'
+      : route.page === 'table' && nav.privateMatch === route.match && !snap ? 'match'
       : 'room' in route && route.room ? 'invite'
       : route.page === 'lobby' ? 'multiplayer' : undefined
-    if (reason) return <Frame {...frame} title={destinations.lobby}>
+    if (reason) return <Frame {...frame} title={reason === 'match' ? 'Private match' : destinations.lobby}>
       <main className="onlineGate"><SignInPrompt account={account} reason={reason} /></main>
     </Frame>
   }
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
+  if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + route.move}
+    frame={frame} match={route.match} accessKey={route.key} />
   if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
   if (route.page === 'table') {
     const { match } = route
@@ -102,7 +105,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}

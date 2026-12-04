@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { heistArtPaths } from '../heist/overdrive.ts'
+import { parsePath } from '../routes.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 
 const mime: Record<string, string> = {
@@ -35,8 +36,8 @@ for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json
   media.set(entry.path, entry)
   objects.set(mediaPath(entry), entry)
 }
+const gameShell = resolve(root, 'public/index.html')
 const assets = new Map(Object.entries({
-  '/': 'public/index.html', '/index.html': 'public/index.html',
   '/privacy': 'public/privacy.html', '/rules': 'public/rules.html',
   '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
   '/trace-seven.webmanifest': 'public/site.webmanifest',
@@ -44,7 +45,7 @@ const assets = new Map(Object.entries({
 }).map(([url, file]) => [url, resolve(root, file)]))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
 export function isAssetPath(path: string) {
-  return assets.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path)
+  return assets.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || !!parsePath(path)
 }
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -107,7 +108,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   }
   const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
     : checkoutMediaPath(logical)
-    : assets.get(bundle ? '/game.' + bundle[2] : url)
+    : assets.get(bundle ? '/game.' + bundle[2] : url) ?? (parsePath(url) && gameShell)
   if (!path) return void res.writeHead(404).end()
 
   let file: FileHandle | undefined
@@ -119,7 +120,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const size = Number(stat.size)
     if (!stat.isFile() || !size) return void res.writeHead(404).end()
 
-    if (url === '/' || url === '/index.html') {
+    if (path === gameShell) {
       // Safari needs the WebSocket origin explicitly. Only use the validated
       // origin. IPv6 literals are outside the CSP host grammar.
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')

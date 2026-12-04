@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -15,6 +15,7 @@ import { choose } from './ai.ts'
 import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
+import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { createTelemetry, type CommandKind, type CommandOutcome } from './server/telemetry.ts'
@@ -23,6 +24,7 @@ import { submitBugReport } from './server/bugReports.ts'
 import { postLobbyChat, readLobbyChat } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
+import { linkChanged } from './server/replayLinks.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
@@ -293,13 +295,20 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     }
     // A reconnect can repeat the same wire request on a different worker
     // before the first transaction commits. Wait for its receipt under lock.
-    const hash = createHash('sha256').update(raw).digest('hex')
+    const hash = digest(raw)
     const result = await store.write(async () => {
       if (!await auth.authorize(ws, db)) return
       const previous = await readReceipt(db, o, id)
       if (previous) {
         check(previous.hash === hash, 'Request ID already used')
         const { guestMatch, ...response } = JSON.parse(previous.result)
+        // Never replay a saved capability. Recheck ownership, expiration,
+        // branch and revocation before confirming a retried link change.
+        if (command.op === 'setReplayLink') {
+          const { value } = await handleCommand(commands, 'replayLink', p, connection)
+          check(response.value === digest(JSON.stringify(value)), linkChanged)
+          return { response: { id, value } }
+        }
         // Old board receipts can still reference multiplayer seats.
         if (guestMatch || (!connection.user && command.op !== 'solo')) {
           const match = guestMatch ?? p.match
@@ -325,7 +334,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       // Opening a puzzle a second time only returns the existing table ID.
       const board = reply.match ?? (!connection.user && command.op === 'solo' && typeof reply.value === 'string'
         ? await store.get('matches', reply.value) : undefined)
-      const receipt = board?.guestExpiresAt ? { ...response, guestMatch: board.id } : response
+      const saved = command.op === 'setReplayLink' ? { id, value: digest(JSON.stringify(response.value)) } : response
+      const receipt = board?.guestExpiresAt ? { ...saved, guestMatch: board.id } : saved
       await writeReceipt(db, o, id, hash, receipt)
       await cluster.changed(db, reply)
       return { reply, response }

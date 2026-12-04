@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { cards } from '../../catalog.ts'
+import { pagePath, parsePath, type PagePath } from '../../routes.ts'
 import { securityHeaders, serveAsset } from '../../server/files.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
@@ -44,6 +45,36 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
         "'self' wss://table.example https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/")
       assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/)
     }
+  }
+})
+
+test('Game links round-trip through the browser routes and serve only the app shell on reload', async t => {
+  const get = await host(t, true)
+  const home = await get('/')
+  const shell = await home.text()
+  const routes: PagePath[] = [
+    { page: 'camp' }, { page: 'practice' }, { page: 'heist' }, { page: 'safehouse' }, { page: 'puzzles' },
+    { page: 'lobby' }, { page: 'deck' }, { page: 'archive' },
+    { page: 'lobby', room: 'rm_A-b' }, { page: 'deck', room: 'rm_A-b' },
+    { page: 'table', match: 'a1' }, { page: 'table', match: 'a1', replay: true }, { page: 'shared', match: 'a1' },
+  ]
+  for (const route of routes) {
+    const path = pagePath(route)
+    assert.deepEqual(parsePath(path), route)
+    const r = await get(path + '?move=9')
+    assert.equal(r.status, 200, path)
+    assert.equal(r.headers.get('content-security-policy'), home.headers.get('content-security-policy'))
+    assert.equal(r.headers.get('cache-control'), 'no-cache')
+    assert.equal(await r.text(), shell)
+  }
+  assert.deepEqual(parsePath('/match/a1/replay/'), { page: 'table', match: 'a1', replay: true })
+  assert.deepEqual(parsePath('/index.html'), { page: 'home' })
+  for (const path of ['/replay/', '/match/a1/decks', '/multiplayer//decks', '/multiplayer/a1/replay',
+    '/match/a1/replay/extra', '/replay/a%2Fb', '/replay/' + 'a'.repeat(81), '/decks/nope', '/unknown']) {
+    assert.equal(parsePath(path), undefined)
+    const r = await get(path)
+    assert.equal(r.status, 404, path)
+    assert.doesNotMatch(r.headers.get('content-security-policy')!, /script-src/)
   }
 })
 

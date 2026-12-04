@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { deflateSync, gunzipSync, inflateSync } from 'node:zlib'
-import { localServer, session } from './testServer.ts'
+import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
@@ -153,11 +153,9 @@ test(
     assert.deepEqual(recorded.views[0], first)
     assert(!JSON.stringify(recorded).includes('deckOrder'))
     assert(recorded.views.every((v: any) => v.runner.hand.every((f: any) => !f.id)))
-    await a.send('share', stamp(await watch(a)))
-    await assert.rejects(replay(a, 'omni'))
-    await assert.rejects(compressed('runner'), /Both seats must share/)
-    await assert.rejects(compressed('omni'), /Both seats must share/)
-    await b.send('share', stamp(await watch(b)))
+    assert((await watch(a)).brief.shared && (await watch(b)).brief.shared)
+    assert.deepEqual(await replay(b, 'corp'), recorded)
+    assert.deepEqual((await openReplay(await compressed('runner'))).tape, await replay(b, 'runner'))
     assert((await replay(a, 'omni')).views[0].runner.deckOrder.length)
     assert.deepEqual((await openReplay(await compressed('omni'))).tape, await replay(a, 'omni'))
     await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: 0 }), /shared/)
@@ -170,8 +168,9 @@ test(
 )
 
 test('rematch offers require agreement on sides and never hand over the opponent’s deck', async t => {
-  const { peer } = await localServer(t)
+  const { peer, db } = await localServer(t)
   const corp = await peer('North'), runner = await peer('South')
+  await optOutOfReplaySharing(db, corp, runner)
   const room = await corp.send('room', { format: 'standard', side: 'corp', name: 'Ignored' })
   await runner.send('join', { room, side: 'runner', name: 'South' })
   await corp.send('deck', { room, deck: library.switchyard })
@@ -186,6 +185,8 @@ test('rematch offers require agreement on sides and never hand over the opponent
   await corp.send('swapRematch', offer)
   const result = (await watch(runner)).brief
   assert.deepEqual(result.opponent, { name: 'North', account: true, share: true, rematch: true })
+  // Conditional offers from older clients cannot disclose an unaccepted view.
+  await assert.rejects(runner.send('replay', { match, perspective: 'corp' }), /shared/)
   assert.ok(result.swapSides)
   await corp.send('dismissOffer', { ...offer, offer: 'share', by: 'corp' })
   await assert.rejects(runner.send('share', accept), /offer changed/)

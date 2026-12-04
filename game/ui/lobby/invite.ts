@@ -1,26 +1,27 @@
-import type { Perspective } from '../../protocol.ts'
+import type { WatchTarget } from '../../protocol.ts'
+import { parsePath, validPathId as validRoom } from '../../routes.ts'
+
+export { validRoom }
 
 // New links carry the private token in the fragment, out of HTTP logs.
 export function invitedRoom(url: URL) {
   return new URLSearchParams(url.hash.slice(1)).get('invite') ?? url.searchParams.get('invite')
 }
 
-export function validRoom(id: string) {
-  return /^[A-Za-z0-9_-]{1,80}$/.test(id)
-}
-
-export function watchLink(url: URL) {
+export function watchLink(url: URL): WatchTarget | undefined {
   const hash = new URLSearchParams(url.hash.slice(1))
   const match = hash.get('watch'), fullKey = hash.get('full') ?? undefined
-  if (!match || !validRoom(match) || (fullKey !== undefined && !validRoom(fullKey))) return
+  const watchKey = hash.get('access')
+  if (!validRoom(match) || (fullKey !== undefined && !validRoom(fullKey)) || (watchKey !== null && !validRoom(watchKey))) return
   const seat = hash.get('as')
-  const perspective: Perspective = !fullKey ? 'public' : seat === 'corp' || seat === 'runner' ? seat : 'omni'
-  return { match, fullKey, perspective }
+  const perspective = !fullKey ? 'public' : seat === 'corp' || seat === 'runner' ? seat : 'omni'
+  return { match, fullKey, perspective, ...(!fullKey && watchKey && { watchKey }) }
 }
 
-export function watchPath(match: string, fullKey?: string, perspective?: Perspective) {
+export function watchPath({ match, fullKey, watchKey, perspective }: WatchTarget) {
   const hash = new URLSearchParams({ watch: match })
   if (fullKey) hash.set('full', fullKey)
+  else if (watchKey) hash.set('access', watchKey)
   if (fullKey && (perspective === 'runner' || perspective === 'corp')) hash.set('as', perspective)
   return '/#' + hash
 }
@@ -39,7 +40,10 @@ export function parseLobbyLink(input: string, origin: string, publicOrigins: rea
     throw Error('This link is for a different server. Open the original link to join there.')
   const watch = watchLink(url)
   if (watch) return watch
-  const id = invitedRoom(url)
+  const path = parsePath(url.pathname)
+  const room = path?.page === 'lobby' || path?.page === 'deck'
+    ? new URLSearchParams(url.hash.slice(1)).get('room') ?? path.room : undefined
+  const id = invitedRoom(url) ?? room
   if (!id || !validRoom(id)) throw Error('Check the invite link or code.')
   return { room: id }
 }

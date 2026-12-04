@@ -34,7 +34,10 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     if (entry && 'token' in entry) url.hash = ''
     if (url.searchParams.get('signup') === 'password') url.searchParams.delete('signup')
     if (url.searchParams.get('signin')?.startsWith('google')) url.searchParams.delete('signin')
-    history.replaceState(history.state, '', url)
+    const pending = tab.get('onlineDestination')
+    tab.set('onlineDestination', null)
+    const resume = entry?.kind.startsWith('google') && pending?.startsWith('/') && !pending.startsWith('//')
+    history.replaceState(history.state, '', resume ? pending : url)
     setEntry(undefined)
   }
   const [secret, setSecret] = useState<{ account: string; user: string; code?: string; retainedGuestData: boolean }>()
@@ -42,24 +45,18 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     setSession(undefined)
     next((i) => i + 1)
   }
-  function activate(value: Session, claimedGuest = false) {
+  function activate(value: Session) {
     retryDelay.current = 1500
-    const previousPlayer = tab.get('player')
     const player = value.user !== null ? accountStorageKey(value) : null
     setSecret(old => old?.account === player ? old : undefined)
-    const sameLegacyPlayer = value.user !== null && value.legacyStorageName === previousPlayer
-    if (previousPlayer !== player && !sameLegacyPlayer && !(claimedGuest && previousPlayer === null)) {
-      for (const key of ['page', 'match', 'room']) tab.set(key, null)
-    }
     if (value.user !== null) migrateAccountStorage(value)
-    tab.set('player', player)
     setSession(value)
     next((i) => i + 1)
   }
   function accept({ code, ...value }: Result, guestClaim?: { retainedGuestData: boolean }) {
     if (value.user && (code || guestClaim?.retainedGuestData))
       setSecret({ account: accountStorageKey(value), code, user: value.user, retainedGuestData: !!guestClaim?.retainedGuestData })
-    activate(value, !!guestClaim)
+    activate(value)
     local.set('accountChange', uid())
   }
   useEffect(() => {

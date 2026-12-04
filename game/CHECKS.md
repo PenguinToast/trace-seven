@@ -1,5 +1,31 @@
 # Trace Seven · Beta test results
 
+## Responsive UI checks
+
+For every UI change, walk through **each affected interaction** in Chromium and WebKit at the 29 sizes below. Use touch for phones and tablets, and pointer and keyboard for desktop. Repeat in Chromium with the eight display and safe-area overrides. Check all ten iPhone Duo sizes as ordinary windows too, since the browser may report no fold.
+
+| Layout | CSS viewport sizes |
+| --- | --- |
+| [iPhone Duo](https://webkit.org/blog/18486/webkit-features-for-safari-27-1/) | 382×580, 382×618, 594×368, 594×406, 669×867, 669×902, 951×585, 951×620, 385×571, 385×609 |
+| Other phones | 320×568, 568×320, 375×667, 667×375, 390×844, 844×390, 932×430, 812×320 |
+| Tablets and windows | 540×720, 720×540, 768×1024, 1024×768, 820×1180, 1180×820 |
+| Desktop | 1280×600, 1280×720, 1366×768, 1440×900, 1920×1080 |
+| Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
+| Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
+
+- Start with the built game and isolated test accounts. [Mute browser audio](tests/audit/muteAudio.js) before loading the page. Use real taps and clicks, and verify the result of each action. Include the relevant signed-in, guest, empty, error and permission states.
+- Turn the same session sideways and back with a selection or dialog open. Check that state survives, text wraps, and controls stay reachable after scrolling. Check focus, dismissal and the return path. For navigation changes, also open a link in a fresh tab, reload it and try Back and Forward.
+- Inspect short landscape screens, safe areas and both hinge orientations. Check for horizontal page overflow, covered controls, controls under a notch or hinge, and dialogs that spill across panes. Use screenshots to investigate any failures.
+- Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
+- Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
+
+## Navigation and replay sharing · December 3, 2026
+
+- **Navigation** · Opened all eight main destinations, reloaded deep links, used Back and Forward and returned to a filtered history page. Checked public rooms, private invitations, old invite formats, rotating the deck chooser and immediately returning from a reloaded workshop. Private spectator links require their own key on new tables.
+- **Opponent access** · Played both seats through default sharing, a synced profile opt-out, one-way access, manual sharing, rematch and rewind decisions. Checked the private hands and deck order in downloaded JSON and gzip recordings.
+- **Replay links** · Created links from history, results and playback, switched the start move and guest access, tested clipboard success and denial, replaced and revoked links, and checked signed-in and guest playback. Verified solo perspective choices, the read-only player and a direct sign-in at the requested move.
+- **Coverage** · Used the [responsive UI checks](#responsive-ui-checks) with emulated Chromium and WebKit, disposable accounts and isolated PostgreSQL schemas. The clipboard tests simulated both outcomes. No physical iPhone Duo was used. TypeScript, the 473-clip voice check, the production build and all 1,777 tests passed.
+
 ## Historical save migration · December 3, 2026
 
 The original release engines reproduced all 4,416 retained boards and private menus in 69 schema 2 games. Four games crossed a presentation update, so their earlier captions were checked with the preceding release. The schema 4 conversion preserved every recorded perspective. The current reader also reopened each of the 4,416 revisions as a rewind target and verified its private digest.
@@ -337,16 +363,7 @@ The [roster study](bench/heist-roster.md) covers 72 complete automated careers, 
 
 ### Screen checks for future Heist changes
 
-Exercise a new profile and a fully recruited profile. Use touch emulation in both Chromium and WebKit. Resize the same session between portrait and landscape so previous selections, the map and the sticky action bar have to adjust in place.
-
-| Layout | CSS viewport sizes |
-| --- | --- |
-| [iPhone Duo](https://webkit.org/blog/18486/webkit-features-for-safari-27-1/) | 382×580, 382×618, 594×368, 594×406, 669×867, 669×902, 951×585, 951×620, 385×571, 385×609 |
-| Other phones | 320×568, 568×320, 375×667, 667×375, 390×844, 844×390, 932×430, 812×320 |
-| Tablets and windows | 540×720, 720×540, 768×1024, 1024×768, 820×1180, 1180×820 |
-| Desktop | 1280×600, 1280×720, 1366×768, 1440×900, 1920×1080 |
-| Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
-| Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
+Use the [responsive UI checks](#responsive-ui-checks) with a new profile and a fully recruited profile. Resize the same session between portrait and landscape so previous selections, the map and the sticky action bar have to adjust in place.
 
 1. **Fresh profile.** Check the Safehouse, locked Runner, mastery list, guide, first map, reward details, mulligan, live board, all three raid receipts, both later forks, equipment, finale result, debrief, next plan and sideboard. Complete a real guest heist, reload after banking a kit, choose Esâ and confirm that Running Hot starts in hand when pinned.
 2. **Full roster.** Check the staffed Safehouse, earned kits, Arissana’s dossier, signature picker, Muse route, full sideboard and MuslihaT with Prognostic Q-Loop. Inspect locked cards separately from choosing an unlocked one.

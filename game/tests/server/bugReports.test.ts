@@ -4,7 +4,7 @@ import test from 'node:test'
 import { bugTextLimit, type BugReport } from '../../protocol.ts'
 import { releaseNumber, version } from '../../version.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, session, verifiedSignup } from './testServer.ts'
+import { localServer, optOutOfReplaySharing, session, verifiedSignup } from './testServer.ts'
 
 const report: BugReport = {
   description: 'The result hid the last card.\nI expected to see it.', page: 'replay',
@@ -14,6 +14,7 @@ const report: BugReport = {
 test('private reports point to the displayed decision across rewinds without copying match data', async t => {
   const { db, peer } = await localServer(t)
   const corp = await peer('a'), runner = await peer('b'), stranger = await peer('c')
+  await optOutOfReplaySharing(db, corp, runner)
   const room = await corp.send('room', { format: 'starter', side: 'corp', private: true })
   await runner.send('join', { room, side: 'runner' })
   for (const player of [corp, runner]) await player.send('ready', { room, ready: true })

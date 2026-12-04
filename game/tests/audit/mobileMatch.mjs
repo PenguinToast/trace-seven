@@ -76,16 +76,14 @@ async function play(page, server, peer) {
     queue.push({ snapshot, at: Date.now() })
   }))
   await page.addInitScript({ path: 'tests/audit/muteAudio.js' })
-  await page.addInitScript(({ id, token, stillArt }) => {
+  await page.addInitScript(({ token, stillArt }) => {
     localStorage.homeScreenTipDismissed = '1'
     if (stillArt) localStorage.animatedArt = 'false'
     localStorage.seatToken = token
-    sessionStorage.page = 'table'
-    sessionStorage.match = id
-  }, { id, token, stillArt })
+  }, { token, stillArt })
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  await page.goto(server.url())
+  await page.goto(new URL('/match/' + id, server.url()).href)
   await page.locator('.table').waitFor()
   const animatedArt = await page.locator('html').evaluate(root => root.classList.contains('ambient'))
   // Unlock game audio on the edge of the mat before the opening deal.

@@ -59,6 +59,19 @@ function api(origin: () => string) {
 }
 const timeout = 20000
 
+test('a replay opt-out survives a profile rewrite by an older client or server', async t => {
+  const { url, db } = await localServer(t)
+  const call = api(url)
+  const { cookie } = await call('register', { ...await verifiedSignup(db, username), password, token, data: {} })
+  const save = (version: number, data: object) => call('profile', { user: username, version, data }, cookie)
+  assert.equal((await save(1, { autoShareReplay: 'false' })).status, 400)
+  assert.deepEqual((await save(1, { autoShareReplay: false })).value, { version: 2, autoShareReplay: false })
+  assert.deepEqual((await save(2, data)).value, { version: 3, autoShareReplay: false })
+  await db.query("UPDATE accounts SET profile='{}',version=version+1")
+  assert.equal((await call('account', undefined, cookie)).value.data.autoShareReplay, false)
+  assert.deepEqual((await save(4, { autoShareReplay: true })).value, { version: 5, autoShareReplay: true })
+})
+
 test(
   'registration claims a guest’s matches and retires open and returning guest seats',
   { timeout },

@@ -9,6 +9,7 @@ import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './F
 import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
+import { useReplayAddress } from './useReplayAddress.ts'
 import { nextPuzzle } from './puzzles.tsx'
 import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
@@ -27,14 +28,15 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const both = perspective === 'omni'
   const side = both || perspective === 'public' ? near : perspective
   const shown = useMemo(() => ({ ...snap, view: { ...snap.view, side } }), [snap, side])
-  const fullKey = nav.route.page === 'table' ? nav.route.viewing?.fullKey : undefined
+  const viewing = nav.route.page === 'table' ? nav.route.viewing : undefined
+  const fullKey = viewing?.fullKey
   const title = 'Spectating · ' + snap.brief.title
   const back = () => nav.go('lobby')
   const warning = connectionWarning(conn.online, false)
   useTableAudio(shown)
   return <Frame {...frame} title={title} back={back} shown={shown.view}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
-      retry={() => nav.spectate(snap.brief.id, fullKey, perspective)}
+      retry={() => nav.spectate({ match: snap.brief.id, ...viewing, perspective })}
       navigation={{ warning, render: (close, log) => <PlayNavigation
         {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer"
       /> }}
@@ -42,7 +44,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {fullKey && perspective !== 'public' ?
           <Perspectives value={perspective} disabled={!conn.online} choose={view => {
             if (view === 'omni') flip(side)
-            nav.spectate(snap.brief.id, fullKey, view)
+            nav.spectate({ match: snap.brief.id, fullKey, perspective: view })
           }} />
           : <div className="watchMode"><Glyph name="watch" /> Public cards</div>}
         {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title="Flip the board">
@@ -71,7 +73,9 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const { save, update } = profile
   const { brief: b, view } = snap
   const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
-  const review = useReview(b, markReviewed, fromHistory === 'replay', conn.report)
+  const start = nav.route.page === 'table' ? nav.route.replay : undefined
+  const review = useReview(b, markReviewed, start, nav.review, conn.report)
+  useReplayAddress(nav.route, review.playback)
   const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active)
   useTableAudio(snap, review.active ? review : undefined, !!boundary)
   const { playback } = review
@@ -104,7 +108,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     if (b.winner === b.side) update(finishChapter(save, winCondition(view)))
     nav.go('camp')
   }
-  if (fromHistory === 'replay' && !review.active && review.loading) {
+  if (start && !review.active && review.loading) {
     return <Frame {...frame} title={title} back={back}>
       <main className="sheet" role="status">Loading replay…</main>
     </Frame>

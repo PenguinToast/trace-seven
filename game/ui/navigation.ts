@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import type { Brief, CardBack, Perspective } from '../protocol.ts'
+import type { Brief, CardBack, WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
-import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
+import type { Menu } from '../routes.ts'
+import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
 import { tab } from './storage.ts'
 import { importReplay } from './table/importReplay.ts'
-import type { ReplayFile } from './table/replayFile.ts'
+export type { ArchivePosition } from './routeUrl.ts'
 
 export { matchTitle } from '../matchSearch.ts'
 
@@ -22,16 +23,6 @@ export const destinations = {
   deck: 'Deck workshop',
   archive: 'Match history',
 }
-type Menu = keyof typeof destinations | 'home' | 'camp'
-export type ArchivePosition = { query: string; status: number; page: number; top: number }
-type Route = { page: Menu; newArt?: string[]; room?: string; archive?: ArchivePosition; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] } | {
-  page: 'file'; file: ReplayFile; archive: ArchivePosition
-} | {
-  page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean
-  fromHistory?: 'board' | 'replay'
-  archive?: ArchivePosition
-  viewing?: { fullKey?: string; perspective: Perspective }
-}
 type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
@@ -42,33 +33,24 @@ type Solo =
   | { runId: 'lessons'; lesson: Exercise['key']; side: Side; level: 0 }
 export type StartSolo = (setup: Solo) => void
 
-function initialRoute(): Route {
-  const url = new URL(location.href)
-  // An external sign-in round trip can lose the fragment. Only recover
-  // destinations from this tab, and always prefer a freshly opened link.
-  const pending = tab.get('onlineDestination')
-  if (!url.hash && invitedRoom(url) === null && pending) {
-    if (pending === 'lobby') return { page: 'lobby' }
-    url.hash = pending
-  }
-  const watch = watchLink(url)
-  if (watch) return spectatorRoute(watch.match, watch.fullKey, watch.perspective)
-  const invite = invitedRoom(url)
-  if (invite !== null) return { page: 'lobby', room: invite }
-  const page = tab.get('page')
-  if (page === 'lobby' || page === 'deck') return { page, room: tab.get('room') || undefined }
-  const match = tab.get('match')
-  if (page === 'table' && match) return { page, match, fromBriefing: tab.get('lessonFromBriefing') === match }
-  if (page === 'camp' || (page && Object.hasOwn(destinations, page))) return { page: page as Menu }
-  return { page: 'home' }
+function browserRoute() {
+  return readRoute(new URL(location.href), history.state)
 }
 
-function spectatorRoute(match: string, fullKey?: string, perspective: Perspective = fullKey ? 'omni' : 'public'): Route {
-  return { page: 'table', match, fromBriefing: false, viewing: { fullKey, perspective } }
+function address() {
+  return location.pathname + location.search + location.hash
+}
+
+function context(route: Route): ReturnContext {
+  const { archive } = route
+  if (route.page !== 'table') return { archive }
+  return { archive, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
 }
 
 export function useNavigation(conn: Connection, cardBack: CardBack) {
-  const [route, navigate] = useState(initialRoute)
+  const [route, setRoute] = useState(browserRoute)
+  const current = useRef(route)
+  const [privateMatch, signIn] = useState<string>()
   const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report' : undefined)
   useEffect(() => {
     tab.set('reportAfterLogin', !conn.user && popup === 'report' ? '1' : null)
@@ -81,8 +63,41 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   const place = route.page === 'table' ? route.match : 'room' in route ? route.room : undefined
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [route.page, place])
 
-  function go(page: Menu) {
-    navigate({ page, archive: page === 'archive' ? route.archive : undefined })
+  function navigate(next: Route, replace = false) {
+    const path = routeUrl(next)
+    const method = replace || address() === path ? 'replaceState' : 'pushState'
+    history[method](context(next), '', path)
+    open(undefined)
+    current.current = next
+    setRoute(next)
+  }
+
+  useLayoutEffect(() => {
+    // A legacy query invite is converted into a fragment immediately.
+    // Don't push another entry when the browser restores a previous one.
+    const saved = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    function restore(event: Event) {
+      // Traversing a fragment can fire both events for the same entry.
+      if (event.type === 'hashchange' && address() === routeUrl(current.current)) return
+      const hash = new URLSearchParams(location.hash.slice(1))
+      if (hash.has('verify') || hash.has('google-email')) return
+      const next = browserRoute()
+      navigate(next, true)
+    }
+    const initial = routeUrl(current.current)
+    if (address() !== initial) history.replaceState(context(current.current), '', initial)
+    window.addEventListener('popstate', restore)
+    window.addEventListener('hashchange', restore)
+    return () => {
+      history.scrollRestoration = saved
+      window.removeEventListener('popstate', restore)
+      window.removeEventListener('hashchange', restore)
+    }
+  }, [])
+
+  function go(page: Menu, replace = false) {
+    navigate({ page, archive: page === 'archive' ? route.archive : undefined }, replace)
   }
   function debrief(newArt: string[]) {
     navigate({ page: 'safehouse', newArt })
@@ -94,46 +109,43 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     navigate({ page: 'heist', runner, signature })
   }
   function room(id: string, page: 'lobby' | 'deck' = 'lobby') {
-    open(undefined)
-    navigate({ page, room: id })
+    // The lobby may still be loading when returning from the workshop.
+    // Preserve the current URL's visibility and default new invites to private.
+    const privateRoom = conn.lobby.rooms.find(r => r.id === id)?.private ??
+      ('room' in route && route.room === id ? !!route.privateRoom : true)
+    navigate({ page, room: id, privateRoom })
   }
-  useEffect(() => {
-    function invite() {
-      const link = watchLink(new URL(location.href))
-      if (link) return spectate(link.match, link.fullKey, link.perspective)
-      const id = invitedRoom(new URL(location.href))
-      if (id !== null) room(id)
-    }
-    window.addEventListener('hashchange', invite)
-    return () => window.removeEventListener('hashchange', invite)
-  }, [])
   function watch(match: string, fromBriefing = false) {
-    open(undefined)
-    navigate({ page: 'table', match, fromBriefing })
+    navigate({ page: 'table', match, fromBriefing }, !!('room' in route && route.room))
   }
-  // This flag belongs only to the navigation that dealt the match. Restoring
-  // the route from session storage or following a Resume link never sets it.
+  // Only the navigation that dealt the match plays the opening sequence.
   function enterMatch(match: string, fromBriefing = false) {
-    open(undefined)
-    navigate({ page: 'table', match, fromBriefing, fresh: true })
+    navigate({ page: 'table', match, fromBriefing, fresh: true }, !!('room' in route && route.room))
   }
-  function historyMatch(match: string, fromHistory: 'board' | 'replay', archive: ArchivePosition) {
-    navigate({ page: 'table', match, fromBriefing: false, fromHistory, archive })
+  function historyMatch(match: string, target: 'board' | 'replay', archive: ArchivePosition) {
+    history.replaceState({ archive }, '')
+    navigate({ page: 'table', match, fromBriefing: false, fromHistory: true, archive,
+      replay: target === 'replay' ? { move: 0 } : undefined })
+  }
+  function review(replay?: ReplayStart, replace = false) {
+    if (route.page === 'table' && !route.viewing && route === current.current)
+      navigate({ ...route, replay, fresh: false }, replace)
   }
   async function historyFile(input: File, archive: ArchivePosition) {
     const file = await importReplay(input)
-    // Ignore a decode that finishes after the player has left history.
-    navigate(current => current === route ? { page: 'file', file, archive } : current)
+    // A local recording never leaves memory. Refresh returns to its archive.
+    if (current.current === route) navigate({ page: 'file', file, archive })
   }
-  function spectate(match: string, fullKey?: string, perspective?: Perspective) {
-    open(undefined)
-    navigate(spectatorRoute(match, fullKey, perspective))
+  function spectate(target: WatchTarget) {
+    const replace = route.page === 'table' && route.match === target.match || !!('room' in route && route.room)
+    navigate(spectatorRoute(target), replace)
   }
   async function deal(start: () => Promise<string>, fromBriefing = false) {
     if (starting.current) return
     starting.current = true
     try {
-      enterMatch(await start(), fromBriefing)
+      const match = await start()
+      if (current.current === route) enterMatch(match, fromBriefing)
     } finally {
       starting.current = false
     }
@@ -152,52 +164,30 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   }
 
   useEffect(() => {
-    const viewing = route.page === 'table' && route.viewing
-    tab.set('page', viewing ? 'lobby' : route.page === 'file' ? 'archive' : route.page)
-    const id = 'room' in route && route.room
-    tab.set('room', id && validRoom(id) ? id : null)
-    if (viewing && route.page === 'table') {
-      const path = watchPath(route.match, viewing.fullKey, viewing.perspective)
-      tab.set('onlineDestination', conn.user ? null : path.slice(1))
-      if (location.pathname + location.hash !== path) history.replaceState(null, '', path)
-      return
-    }
-    if (watchLink(new URL(location.href))) history.replaceState(null, '', '/')
-    const roomHash = id && validRoom(id) ? '#invite=' + id : undefined
-    const restored = roomHash && tab.get('onlineDestination') === roomHash
-    const invite = invitedRoom(new URL(location.href)) ?? (restored ? id : null)
-    tab.set('onlineDestination', !conn.user && (route.page === 'lobby' || id) ? roomHash ?? 'lobby' : null)
-    // Signing in clears this tab's previous seat. Keep the invite in
-    // the fragment until the visitor joins or navigates elsewhere.
-    if (invite !== null) {
-      const keep = id && invite === id && validRoom(id) && !conn.lobby.rooms.some(r => r.id === id && r.side)
-      const path = keep ? '/#invite=' + id : '/'
-      if (location.search || location.pathname + location.hash !== path) history.replaceState(null, '', path)
-    }
-  }, [route, conn.user, conn.lobby.rooms])
-  useEffect(() => {
     if (route.page !== 'table') return
     if (route.viewing) {
       if (!conn.user || !conn.online) return
       let active = true
-      conn.spectate(route.match, route.viewing.perspective, route.viewing.fullKey).catch(e => {
+      conn.spectate({ match: route.match, ...route.viewing }).catch(e => {
         if (!active) return
         conn.report(e.message)
-        go('lobby')
+        go('lobby', true)
       })
       return () => { active = false }
     }
-    tab.set('match', route.match)
-    tab.set('lessonFromBriefing', route.fromBriefing ? route.match : null)
     if (!conn.online) return
-    let current = true
+    let active = true
+    signIn(undefined)
     conn.watch(route.match).catch((e) => {
-      if (!current) return
+      if (!active) return
+      // A guest can own a solo game. Try that seat first, then preserve
+      // the bookmark for signing in on another browser.
+      if (!conn.user && e.message.startsWith('Table unavailable')) return signIn(route.match)
       conn.report(e.message)
-      go(route.fromHistory ? 'archive' : 'home')
+      go(route.fromHistory ? 'archive' : 'home', true)
     })
-    return () => { current = false }
-  }, [route, conn.online, conn.user])
+    return () => { active = false }
+  }, [route.page, place, route.page === 'table' && route.viewing, conn.online, conn.user])
 
   const following = conn.user && route.page === 'table' && route.viewing ? route.match : undefined
   useEffect(() => {
@@ -206,11 +196,11 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   useEffect(() => {
     if (following && following === conn.closed) {
       conn.report('Viewing has closed for this watch link.')
-      go('lobby')
+      go('lobby', true)
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

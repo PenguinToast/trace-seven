@@ -1,25 +1,69 @@
-import { Component, useLayoutEffect } from 'react'
-import type { Brief, Snapshot } from '../protocol.ts'
-import { Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
+import { Component, useEffect, useLayoutEffect, useState } from 'react'
+import { replaySignIn, type Brief, type ReplayResponse, type Snapshot } from '../protocol.ts'
+import { Frame, PlayNavigation, SignInPrompt, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
 import { useFileReview } from './table/Review.tsx'
 import { Table } from './table/Table.tsx'
-import type { ReplayFile } from './table/replayFile.ts'
+import { openReplay, type ReplayFile } from './table/replayFile.ts'
+import { rpc } from './client.ts'
+import { useReplayAddress } from './useReplayAddress.ts'
 
 type Props = { frame: SessionFrame; file: ReplayFile }
-const title = 'Local replay'
+
+export function SharedReplayScreen({ frame, match, accessKey }: { frame: SessionFrame; match: string; accessKey: string }) {
+  const [file, ready] = useState<ReplayFile>()
+  const [error, report] = useState('')
+  const [retry, again] = useState(0)
+  const { online } = frame.conn
+  useEffect(() => {
+    if (!online || file) return
+    if (!accessKey) return report('This link is incomplete. Ask the player to copy the full replay link.')
+    let active = true
+    report('')
+    const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
+    rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, compression }).then(openReplay).then(
+      result => { if (active) ready(result) },
+      e => { if (active) report(e.message) },
+    )
+    return () => { active = false }
+  }, [online, file, match, accessKey, retry])
+  if (file) return <ReplayFileScreen frame={frame} file={file} />
+  const home = () => frame.nav.go('home')
+  return <Frame {...frame} title="Shared replay" back={home}>
+    {error === replaySignIn ? <main className="onlineGate"><SignInPrompt account={frame.account} reason="replay" /></main>
+      : <main className="sheet">
+        {error ? <>
+          <h2>Can’t open this replay</h2>
+          <p role="alert">{error}</p>
+          {accessKey && <button onClick={() => again(n => n + 1)} disabled={!online}>Try again</button>}
+          <button onClick={home}>Home</button>
+        </> : <p role="status">{online ? 'Loading shared replay…' : 'Connecting…'}</p>}
+      </main>}
+  </Frame>
+}
+
+function fileNavigation({ nav }: SessionFrame) {
+  const linked = nav.route.page === 'shared'
+  return {
+    title: linked ? 'Shared replay' : 'Local replay',
+    destination: linked ? 'Home' : 'Match history',
+    back: () => nav.go(linked ? 'home' : 'archive'),
+  }
+}
 
 // No seat, room, engine or server commands. Only the saved perspective
 // supplies board positions, log entries and animations.
 function Player({ frame, file }: Props) {
   const { tape } = file
-  const back = () => frame.nav.go('archive')
+  const { title, destination, back } = fileNavigation(frame)
   const brief: Brief = {
     id: 'file', title, at: 0, branch: tape.branch, revision: tape.views.length - 1,
     side: tape.views[0].side, winner: tape.views.at(-1)?.winner,
     shared: false, share: false, rematch: false,
   }
-  const review = useFileReview(brief, file, back)
+  const route = frame.nav.route
+  const review = useFileReview(brief, file, back, route.page === 'shared' ? route.move : undefined)
+  useReplayAddress(route, review.playback)
   const snap: Snapshot = {
     brief, view: review.shown!, undo: false, perspective: tape.perspective,
     cardBacks: tape.cardBacks, spectator: { corp: '', runner: '' },
@@ -29,7 +73,7 @@ function Player({ frame, file }: Props) {
   return <Frame {...frame} title={title} back={back} shown={snap.view}>
     <Table snap={snap} review={review} result={null}
       navigation={{ render: (close, log) => <PlayNavigation
-        {...{ frame, title, back, close, log }} side={snap.view.side} destination="Match history"
+        {...{ frame, title, back, close, log }} side={snap.view.side} destination={destination}
       /> }}
     />
   </Frame>
@@ -43,11 +87,11 @@ export class ReplayFileScreen extends Component<Props> {
   render() {
     if (!this.state.failed) return <Player {...this.props} />
     const { frame } = this.props
-    const back = () => frame.nav.go('archive')
+    const { title, destination, back } = fileNavigation(frame)
     return <Frame {...frame} title={title} back={back}>
       <main className="sheet">
-        <p role="alert">This version of Trace Seven can’t display a position in the file.</p>
-        <button onClick={back}>Back to match history</button>
+        <p role="alert">This version of Trace Seven can’t display a position in this replay.</p>
+        <button onClick={back}>{destination}</button>
       </main>
     </Frame>
   }

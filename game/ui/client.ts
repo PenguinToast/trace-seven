@@ -5,7 +5,7 @@ import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
-import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
+import type { Brief, Lobby, ReleaseInfo, Snapshot, WatchTarget } from '../protocol.ts'
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
@@ -200,9 +200,9 @@ export function useConnection({ session, check: changed }: SessionControl) {
     error,
     report,
     observed, closed,
-    spectate: async (match: string, perspective: Perspective, fullKey?: string) => {
+    spectate: async (target: WatchTarget) => {
       close(undefined)
-      update(await rpc<Snapshot>('spectate', { match, perspective, fullKey }))
+      update(await rpc<Snapshot>('spectate', target))
     },
     unfollow: (match: string) => {
       observe(undefined)
