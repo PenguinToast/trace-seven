@@ -1,9 +1,7 @@
 .sky, .upper, .valley { position: absolute; inset: 0; }
 .sky { container-type: size; --unit: calc(100cqw / 836); }
 .sky .definitions { position: absolute; width: 0; height: 0; }
-.bank, .shower, .cirrus, .wisp, .mist { position: absolute; }
-.bank { overflow: hidden; }
-.bank > div, .bank > div:first-child > div { height: 100%; }
+.shower, .cirrus, .wisp, .mist { position: absolute; }
 .shower { top: 0; transform-origin: top left; }
 .valley { mask-image: radial-gradient(ellipse 8.49% 5.32% at 63.16% 41.06%, black 55%, transparent); }
 .cirrus, .wisp { animation: crosswind 42s linear -16s infinite; }
@@ -40,16 +38,18 @@
   77% { transform: translate(-25%, 330%); }
   93%, 100% { transform: translate(0, 595%); opacity: 0; }
 }
+/* Each layer is drawn in a 160 x 160 viewBox. Keep travel relative to it. */
+.shaft > div { position: absolute; inset: 0; }
 .beam { animation: sun 8.9s ease-in-out infinite alternate; }
 @keyframes sun {
   from { opacity: .02; }
-  to { opacity: .15; transform: translateX(9px); }
+  to { opacity: .15; transform: translateX(5.625%); }
 }
 .dust { animation: float 7.7s linear -2.4s infinite; }
 .dust + .dust { animation-duration: 11.4s; animation-delay: -9s; }
 @keyframes float {
-  0% { transform: translate(-28px, -28px); opacity: 0; }
+  0% { transform: translate(-17.5%, -17.5%); opacity: 0; }
   32%, 52% { opacity: .75; }
-  74% { transform: translate(10px, 16px); opacity: .31; }
-  100% { transform: translate(38px, 26px); opacity: 0; }
+  74% { transform: translate(6.25%, 10%); opacity: .31; }
+  100% { transform: translate(23.75%, 16.25%); opacity: 0; }
 }

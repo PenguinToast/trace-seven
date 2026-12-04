@@ -11,20 +11,25 @@ import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 const pool = Object.values(cards).sort(byTitle)
 const batch = 48
 
-export function DeckCatalog({ actions, input, focus }: {
-  actions: CardActions; input: RefObject<HTMLInputElement | null>; focus: () => void
+export function DeckCatalog({ actions, counts, input, focus }: {
+  actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>; focus: () => void
 }) {
   const { deck, inspect } = actions
   const [query, find] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, order] = useState('best')
-  const [gallery, view] = useStored('workshop-gallery', false)
+  const [gallery, setGallery] = useStored('workshop-gallery', false)
   const [dialog, open] = useState('')
-  const [limit, expand] = useState(batch)
+  // A new search starts with one batch on its first render. Quantity changes
+  // don't replace the search, even with the In deck filter active.
+  const view = useMemo(() => ({ query, filters, sort, deck, gallery }), [query, filters, sort, deck, gallery])
+  const [expanded, expand] = useState<{ view: typeof view; limit: number }>()
+  const limit = expanded?.view === view ? expanded.limit : batch
+  const more = () => expand({ view, limit: limit + batch })
   const scroll = useRef<HTMLDivElement>(null)
   const close = () => open('')
   const chips = filterChips(filters)
-  const owned = filters.owned ? deck.cards : null
+  const owned = filters.owned ? counts : null
   const side = useMemo(() => pool.filter(c => c.side === deck.side), [deck.side])
   const scope = filters.all ? pool : side
   function change(next: Filters) {
@@ -52,7 +57,7 @@ export function DeckCatalog({ actions, input, focus }: {
     const named = query ? searchTitles(query, candidates.filter(c => !usable(c))) : []
     const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
     return { candidates, hits: searchCards(query, sorted) }
-  }, [scope, deck.identity, deck.format, filters.all, filters.owned, owned, query])
+  }, [scope, deck, filters.all, filters.owned, owned, query])
   const { matches, suggestion } = useMemo(() => {
     const matches = hits.filter(c => fits(c, filters))
     if (sort === 'name') matches.sort(byTitle)
@@ -60,10 +65,7 @@ export function DeckCatalog({ actions, input, focus }: {
     return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters))) }
   }, [hits, candidates, filters, sort, query])
 
-  useLayoutEffect(() => {
-    scroll.current!.scrollTop = 0
-    expand(batch)
-  }, [query, filters, sort, deck.format, deck.identity, gallery])
+  useLayoutEffect(() => { scroll.current!.scrollTop = 0 }, [view])
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -135,12 +137,12 @@ export function DeckCatalog({ actions, input, focus }: {
         </label>
         {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
           title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
-          onClick={() => view(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
+          onClick={() => setGallery(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
       </div>
     </div>
     <div ref={scroll} className="ws-results" data-gallery={gallery} onScroll={e => {
       const node = e.currentTarget
-      if (limit < matches.length && node.scrollHeight - node.scrollTop < node.clientHeight + 250) expand(limit + batch)
+      if (limit < matches.length && node.scrollHeight - node.scrollTop < node.clientHeight + 250) more()
     }}>
       {!matches.length && <div className="ws-empty">
         <h3>No matching cards</h3>
@@ -148,8 +150,8 @@ export function DeckCatalog({ actions, input, focus }: {
         {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>Search entire catalog</button>}
         <button onClick={() => reset()}>Clear search and filters</button>
       </div>}
-      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} actions={actions} />)}
-      {limit < matches.length && <button className="ws-more" onClick={() => expand(limit + batch)}>More cards</button>}
+      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} count={counts[card.id] ?? 0} {...actions} />)}
+      {limit < matches.length && <button className="ws-more" onClick={more}>More cards</button>}
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
     {dialog === 'filters' && <FilterDialog hits={hits} f={filters}

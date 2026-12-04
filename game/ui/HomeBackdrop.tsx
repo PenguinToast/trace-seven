@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { SceneFrame } from './art/SceneFrame.tsx'
 import { CharacterLayers } from './art/CharacterLayers.tsx'
 import { homeFigures } from './art/homeFigures.ts'
@@ -20,9 +20,8 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
   const next = wipe?.scene ?? mode
   const pictures = next === base ? [base] : [base, next]
 
-  return <div className="homeBackdrop" aria-hidden="true">
+  return <div className="homeBackdrop" data-scene-viewport="" aria-hidden="true">
     {pictures.map(scene => {
-      const { painting, tile } = homeArt[scene]
       const entering = scene !== base
       return <div className="homeLayer" key={scene} data-entering={entering || undefined}
         data-backward={entering && (wipe?.backward ?? backward)}
@@ -35,14 +34,19 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
             setWipe(undefined)
           }
         }}>
-        <div className="homeScene" data-scene={scene}>
-          <SceneFrame src={painting} preview={tile}>
-            <CharacterLayers src={painting} figures={homeFigures[scene]}>{homeAccessory(scene)}</CharacterLayers>
-            {scene === 'puzzles' && <PuzzleHand />}
-            <HomeAtmosphere mode={scene} />
-          </SceneFrame>
-        </div>
+        <Painting scene={scene} />
       </div>
     })}
   </div>
 }
+
+const Painting = memo(function Painting({ scene }: { scene: HomeScene }) {
+  const { painting, tile } = homeArt[scene]
+  return <div className="homeScene" data-scene={scene}>
+    <SceneFrame src={painting} preview={tile}>
+      <CharacterLayers src={painting} figures={homeFigures[scene]}>{homeAccessory(scene)}</CharacterLayers>
+      {scene === 'puzzles' && <PuzzleHand />}
+      <HomeAtmosphere mode={scene} />
+    </SceneFrame>
+  </div>
+})

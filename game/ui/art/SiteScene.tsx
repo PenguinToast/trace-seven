@@ -20,7 +20,7 @@ export function SiteScene({ job }: { job: SiteJob }) {
   const src = sitePainting(job)
   return <div aria-hidden="true" className={styles.siteScene} data-site-art={job}>
     <SceneFrame src={src} size={size}>
-      <svg className={styles.sitePainting} viewBox={size.viewBox} preserveAspectRatio="none">
+      <svg width="0" height="0">
         <defs>
           <image id={id} href={src} width="360" height={height} />
           {/* The original luminance preserves ink, silhouettes and surface texture under moving light. */}
@@ -33,9 +33,15 @@ export function SiteScene({ job }: { job: SiteJob }) {
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </radialGradient>)}
         </defs>
-        {layers(job, id)}
-        {(job === 'warehouse' || job === 'headquarters') && <Downpour dock={job === 'warehouse'} />}
       </svg>
+      {job === 'skyhook' && <CloudBank frame={size} height={36} art={'#' + id} strip={[289, 71]} span={[276, 360]} wind={-1.5} softness={2.1}
+        shape="M289 -5H366V23Q349 21 324 15L287 9Z" />}
+      {job === 'relay' && <CloudBank frame={size} height={88} art={'#' + id} strip={[49, 137]} span={[20, 189]} wind={-1.25} softness={5}
+        shape="M42 0H182V37L118 52L32 67Z" />}
+      <svg className={styles.sitePainting} viewBox={size.viewBox} preserveAspectRatio="none">
+        {layers(job, id)}
+      </svg>
+      {(job === 'warehouse' || job === 'headquarters') && <Downpour dock={job === 'warehouse'} />}
     </SceneFrame>
   </div>
 }
@@ -49,20 +55,28 @@ function layers(job: SiteJob, id: string) {
     <g clipPath={'url(#' + id + name + ')'}>{child}</g>
   </>
   const light = (child: ReactNode) => <g className={styles.siteLight} mask={'url(#' + id + 'ink)'}>{child}</g>
-  // Cross-fade offset passes of the same painted texture under a stationary
-  // feathered mask. Wind and water always travel downstream, even at the seam.
-  const flow = (name: string, mask: ReactNode, dx: number, dy: number, seconds: number) => <>
-    <mask id={id + name}>{mask}</mask>
-    <g mask={'url(#' + id + name + ')'}>
-      {[-.21, -.71].map(phase => <g key={phase} className={styles.flow} style={{
-        '--wind': dx + 'px', '--lift': dy + 'px', animationDuration: seconds + 's', animationDelay: phase * seconds + 's',
-      } as CSSProperties}>{art}</g>)}
-    </g>
-  </>
+  // Restrict the two moving copies to the patch of mist or water. Without
+  // the bounds, even a curl of smoke invalidates the whole painting.
+  const flow = (name: string, patches: [number, number, number, number][], dx: number, dy: number, seconds: number) => {
+    const x = Math.min(...patches.map(([cx, , rx]) => cx - rx))
+    const y = Math.min(...patches.map(([, cy, , ry]) => cy - ry))
+    const width = Math.max(...patches.map(([cx, , rx]) => cx + rx)) - x
+    const height = Math.max(...patches.map(([, cy, , ry]) => cy + ry)) - y
+    return <>
+      <mask id={id + name} maskUnits="userSpaceOnUse" x={x} y={y} width={width} height={height}>
+        {patches.map(([cx, cy, rx, ry], i) => <ellipse key={i} cx={cx} cy={cy} rx={rx} ry={ry} fill={'url(#' + id + 'white)'} />)}
+      </mask>
+      <g mask={'url(#' + id + name + ')'}>
+        {[-.21, -.71].map(phase => <g key={phase} className={styles.flow} style={{
+          '--wind': dx + 'px', '--lift': dy + 'px', animationDuration: seconds + 's', animationDelay: phase * seconds + 's',
+        } as CSSProperties}>{art}</g>)}
+      </g>
+    </>
+  }
   switch (job) {
     case 'vault':
       return <>
-        {flow('mist', <>{glow(118, 55, 24, 21)}{glow(154, 120, 36, 14)}{glow(320, 85, 19, 8)}</>, 6, -12, 5.6)}
+        {flow('mist', [[118, 55, 24, 21], [154, 120, 36, 14], [320, 85, 19, 8]], 6, -12, 5.6)}
         {/* Unproject each brass hub before rotating it inside its fixed collar. */}
         {[[192.2, 63, 6.4, 8.2], [296, 53, 9.5, 10.2]].map(([x, y, rx, ry], i) =>
           <g key={x} transform={`translate(${x} ${y}) scale(${rx} ${ry})`}>
@@ -100,9 +114,9 @@ function layers(job: SiteJob, id: string) {
         <g className={styles.siteHoist}>
           {crop('load', 'M204.7 54.8L215.5 52.4V49.4H217.2V50.5L221.1 48.4L220.5 41.7L226.8 41.3L227.1 45.8L229.8 46.8V45.2L234.8 45.7L235.4 52.3L243 55.5L243.6 54.2H245.6L245.7 61.5L248 61.8V78.8L235.5 80L204.5 74.6Z', art)}
         </g>
-        {flow('exhaust', <>{glow(316, 52, 9, 9)}{glow(271, 82, 12, 5)}</>, 5, -7, 3.3)}
-        {flow('waves', glow(39, 116, 42, 16), 10, -3, 2.7)}
-        {flow('dock', <>{glow(188, 106, 33, 4)}{glow(246, 119, 27, 7)}{glow(315, 117, 29, 7)}</>, 1, 2, 1.6)}
+        {flow('exhaust', [[316, 52, 9, 9], [271, 82, 12, 5]], 5, -7, 3.3)}
+        {flow('waves', [[39, 116, 42, 16]], 10, -3, 2.7)}
+        {flow('dock', [[188, 106, 33, 4], [246, 119, 27, 7], [315, 117, 29, 7]], 1, 2, 1.6)}
         {light(<g className={styles.siteDockLamp}>
           {glow(332, 33, 14, 17, 'amber')}{glow(333, 120, 9, 15, 'amber')}{glow(332, 33, 5, 2)}
         </g>)}
@@ -110,7 +124,7 @@ function layers(job: SiteJob, id: string) {
     case 'switchyard':
       return <>
         <Spillway distant />
-        {flow('falls', <>{glow(211, 96, 5, 8)}{glow(285, 50, 5, 6)}</>, -.6, 5, .94)}
+        {flow('falls', [[211, 96, 5, 8], [285, 50, 5, 6]], -.6, 5, .94)}
         {/* Approach once on arrival, braking at the bend. Keep the far end
             behind the red shoulder as the nose fills the width of the track. */}
         <linearGradient id={id + 'railFog'} x2="0" y2="1">
@@ -130,7 +144,7 @@ function layers(job: SiteJob, id: string) {
               {glow(137, 123, 21, 11, 'amber')}{glow(117, 123, 14, 9, 'amber')}
               {glow(127, 124, 37, 1.4)}{glow(136, 123, 6, 3)}{glow(117, 123, 3, 2)}
             </g>
-            {flow('vapor', <>{glow(107, 126, 9, 10)}{glow(175, 135, 20, 3.2)}</>, -4, -5, 2.7)}
+            {flow('vapor', [[107, 126, 9, 10], [175, 135, 20, 3.2]], -4, -5, 2.7)}
           </g>)}
         <mask id={id + 'sleepers'}>{glow(135, 148, 8, 16)}{glow(116, 148, 9, 17)}</mask>
         <g className={styles.railLight}>
@@ -149,10 +163,8 @@ function layers(job: SiteJob, id: string) {
       </>
     case 'skyhook':
       return <>
-        <CloudBank art={'#' + id} strip={[289, 71]} span={[276, 360]} wind={-1.5} softness={2.1}
-          shape="M289 -5H366V23Q349 21 324 15L287 9Z" />
-        {flow('clouds', <>{glow(266, 57, 9, 13)}{glow(173, 165, 22, 22)}</>, -11, -4, 8.7)}
-        {flow('coast', glow(302, 33, 30, 12), -4, -1.5, 12.2)}
+        {flow('clouds', [[266, 57, 9, 13], [173, 165, 22, 22]], -11, -4, 8.7)}
+        {flow('coast', [[302, 33, 30, 12]], -4, -1.5, 12.2)}
         <Character art={'#' + id} figure={siteFigures.skyhook}>
           <filter id={id + 'lash'}><feGaussianBlur stdDeviation=".37" /></filter>
           <g filter={'url(#' + id + 'lash)'}>
@@ -174,9 +186,9 @@ function layers(job: SiteJob, id: string) {
           {blink(id + 'far', 'translate(252.6 12.3) rotate(-36) scale(.56 .75)', '#36535e', '#40707a')}
           {blink(id + 'near', 'translate(260.3 10.65) rotate(-22) scale(.98 .76)', '#38525c', '#46616a')}
         </g>
-        {flow('falls', <>{glow(105, 102, 22, 13)}{glow(141, 106, 30, 18)}{glow(170, 96, 12, 12)}</>, -4, 11, 1.12)}
+        {flow('falls', [[105, 102, 22, 13], [141, 106, 30, 18], [170, 96, 12, 12]], -4, 11, 1.12)}
         <Spillway />
-        {flow('surf', <>{glow(136, 173, 22, 28)}{glow(187, 211, 57, 16)}{glow(283, 219, 50, 13)}</>, -8, -4, 1.8)}
+        {flow('surf', [[136, 173, 22, 28], [187, 211, 57, 16], [283, 219, 50, 13]], -8, -4, 1.8)}
         <WheelSpray />
         {light(<>
           <g className={styles.sluiceGlint}>{glow(199, 83, 18, 8, 'amber')}{glow(194, 85, 3, 8)}</g>
@@ -273,10 +285,8 @@ function layers(job: SiteJob, id: string) {
       </>
     case 'relay':
       return <>
-        <CloudBank art={'#' + id} strip={[49, 137]} span={[20, 189]} wind={-1.25} softness={5}
-          shape="M42 0H182V37L118 52L32 67Z" />
-        {flow('cloudbank', <>{glow(138, 69, 48, 11)}{glow(214, 16, 20, 17)}</>, -9, 1, 13)}
-        {flow('sun', glow(113, 106, 15, 11), 1, -2, 2.9)}
+        {flow('cloudbank', [[138, 69, 48, 11], [214, 16, 20, 17]], -9, 1, 13)}
+        {flow('sun', [[113, 106, 15, 11]], 1, -2, 2.9)}
         {light(<>
           {crop('dish', 'M204.8 80Q204 60 276 20L313 0H351Q345 26 269 62Q222 87 209 83Z',
             <g transform="rotate(-29 274 44)"><g className={styles.siteDish}>{glow(275, 67, 96, 9, 'rose')}{glow(275, 67, 73, 3)}</g></g>)}
@@ -290,8 +300,8 @@ function layers(job: SiteJob, id: string) {
       </>
     case 'headquarters':
       return <>
-        {flow('storm', <>{glow(171, 16, 61, 22)}{glow(325, 13, 28, 11)}</>, -14, 6, 6.3)}
-        {flow('river', glow(248, 123, 98, 9), 2, 2, 2.2)}
+        {flow('storm', [[171, 16, 61, 22], [325, 13, 28, 11]], -14, 6, 6.3)}
+        {flow('river', [[248, 123, 98, 9]], 2, 2, 2.2)}
         <linearGradient id={id + 'beam'}>
           <stop stopColor="#f4fcff" stopOpacity=".52" />
           <stop offset=".77" stopColor="#b9e7ff" stopOpacity=".12" />
@@ -324,12 +334,12 @@ function layers(job: SiteJob, id: string) {
         </radialGradient>
         <mask id={id + 'bay'}><ellipse cx="311.5" cy="71" rx="10.5" ry="5.5" fill={'url(#' + id + 'haze)'} /></mask>
         <g mask={'url(#' + id + 'bay)'}><use href={'#' + id} transform="translate(0 -80.4) scale(1 2)" /></g>
-        {flow('water', glow(327, 74, 12, 8), 1, 1.5, 1.8)}
+        {flow('water', [[327, 74, 12, 8]], 1, 1.5, 1.8)}
         <g className={styles.siteFerry}>
           <path className={styles.wake} d="M306 72.2Q316 74 331 74M309 72.4L324 72.7M317 72L327 71.7" fill="none" stroke="#ffefde" strokeWidth=".46" />
           {crop('ship', 'M305.8 70.4L307.5 70.1L311.9 70V68.2H312.6V69.7H314.7V70.5L317.2 70.9V72.4H305.8Z', art)}
         </g>
-        {flow('smoke', glow(189, 54, 7, 5), 4, -4, 3.8)}
+        {flow('smoke', [[189, 54, 7, 5]], 4, -4, 3.8)}
         {light(<>
           <g className={styles.siteSunset}>{glow(326, 48, 36, 22, 'amber')}{glow(327, 70, 10, 21)}</g>
           {crop('deck', 'M273 75L297 74L290 93L265 92Z',

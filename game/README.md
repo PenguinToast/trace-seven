@@ -50,6 +50,8 @@ npm start
 
 Edit `game/index.html` to change the page shell. The build writes `public/index.html` with a SHA-256 URL and a matching subresource integrity attribute for each JavaScript and CSS bundle. The browser checks the bytes before executing the script or applying the stylesheet. Printed cards, voice clips, illustrations, fonts and icons use the same naming scheme. Replacing a clip or redrawing a scene gives it a new URL. These immutable files can be cached for a year. The HTML revalidates and account responses use `no-store`.
 
+Every open tab can receive updates for the player's other matches. The browser keeps the board at the current seat and at most one other incoming board, since a new deal can arrive just before navigation. Reopening a match requests its current state. Match history and saved games are unaffected.
+
 The [tab icon](public/favicon.svg) matches the header mark. When updating it, export the ICO at 16, 32 and 48 pixels and the Apple touch icon at 180 pixels with a solid background. All three files ship with the game.
 
 On a phone or tablet, the home screen offers a one-time guide to launching without browser bars. [Safari on iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) uses **Share → Add to Home Screen → Open as Web App → Add**. If the item is missing, use **Edit Actions** at the bottom of the share sheet. [Chrome on Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) uses **More → Install and create shortcut → Install**. Some versions call this **Add to Home screen**. Dismissing the guide saves that preference in the browser. On iOS, create an account before switching if you have guest games to keep. Play still needs the server.

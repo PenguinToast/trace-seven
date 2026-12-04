@@ -17,7 +17,9 @@ function Motion({ src, children }: { src: string; children: ReactNode }) {
   useLayoutEffect(() => {
     const node = layer.current!
     const watch = new IntersectionObserver(([entry]) => visible(entry.isIntersecting))
-    watch.observe(node)
+    // A moving wipe briefly clips the whole painting. Observe its stationary
+    // viewport so the first frame doesn't pause and restart every art layer.
+    watch.observe(node.closest('[data-scene-viewport]') ?? node)
     let current = true
     const sources = new Set([src, ...Array.from(node.querySelectorAll('image'), image => image.href.baseVal)])
     Promise.all(Array.from(sources, url => {

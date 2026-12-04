@@ -1,10 +1,11 @@
 import * as styles from './siteWater.module.css'
-import { RainRings, Shower } from './Rain.tsx'
+import { RainRings, RainSheets } from './Rain.tsx'
+import { siteArt } from './painting.ts'
 
 export function Downpour({ dock }: { dock: boolean }) {
   return <>
-    <g transform="skewX(-16)"><Shower /></g>
-    <RainRings x={140} y={dock ? 102 : 114} w={219} h={dock ? 28 : 16} count={14} />
+    <div className={styles.downpour} style={siteArt.box(0, 0, 360, 151)}><RainSheets /></div>
+    <RainRings frame={siteArt} x={140} y={dock ? 102 : 114} w={219} h={dock ? 28 : 16} count={14} />
   </>
 }
 

@@ -1,39 +1,22 @@
-import { useId, type CSSProperties } from 'react'
-import { cloudStrip, type Bank } from './HarborAir.tsx'
+import { useId } from 'react'
+import { CloudBank, type Bank } from './HarborAir.tsx'
 import { patch } from './atmosphere.tsx'
 import { RainSheets } from './Rain.tsx'
 import { behind, cityArt } from './sources.ts'
 import * as styles from './weather.module.css'
-import * as air from './harborAir.module.css'
+import { landscape } from './painting.ts'
 
 // The skyline stays put. Move a single, already painted strip beneath it
 // and let the two sheets of rain fall independently in front.
 function Storm({ rain: [x, angle, seconds, weight = 1], ...bank }: Bank & { rain: [number, number, number, number?] }) {
-  const id = useId()
   const [left, right] = bank.span, width = right - left
-  const { pitch, drift, rise, tiles, skyline } = cloudStrip(id, bank)
-  const travel = width + pitch
-  return <>
-    <svg className={styles.definitions}>
-      <mask id={id} maskContentUnits="objectBoundingBox">
-        <g transform={`scale(${1 / width} ${1 / 151}) translate(${-left} 0)`}>{skyline}</g>
-      </mask>
-    </svg>
-    <div className={styles.bank} style={{ ...patch(left, 0, width, 151), maskImage: 'url(#' + id + ')' }}>
-      <div className={air.cloudRise} style={rise}>
-        <div className={air.cloudWind} style={{
-          ...drift, width: 100 * travel / width + '%', '--pitch': -100 * pitch / travel + '%',
-        } as CSSProperties}>
-          <svg viewBox={`${left} 0 ${travel} 151`} preserveAspectRatio="none">{tiles}</svg>
-        </div>
-      </div>
-      <div className={styles.shower} style={{
-        left: 100 * (x - left) / width + '%', width: 100 * 360 / width + '%', transform: 'skewX(' + angle + 'deg)',
-      }}>
-        <RainSheets seconds={seconds} weight={weight} />
-      </div>
+  return <CloudBank {...bank} frame={landscape} height={151}>
+    <div className={styles.shower} style={{
+      left: 100 * (x - left) / width + '%', width: 100 * 360 / width + '%', transform: 'skewX(' + angle + 'deg)',
+    }}>
+      <RainSheets seconds={seconds} weight={weight} />
     </div>
-  </>
+  </CloudBank>
 }
 
 function MountainSky() {
@@ -110,11 +93,15 @@ export function glass(x: number, y: number, w: number, h: number) {
 // Dust and rain travel through a shaft of light at two different depths.
 export function lightShaft(x: number, y: number, w: number, h: number) {
   return <div className={styles.shaft} style={patch(x, y, w, h)}>
-    <svg viewBox="0 0 160 160" preserveAspectRatio="none">
-      <path className={styles.beam} d="M70 0H92L38 160H0ZM99 0H111L59 160H47ZM129 0H133L94 160H85Z" fill="#ffe9a2" />
-      {[0, 1].map(n => <g className={styles.dust} key={n} fill="#fff7c3">
+    <div className={styles.beam}>
+      <svg viewBox="0 0 160 160" preserveAspectRatio="none">
+        <path d="M70 0H92L38 160H0ZM99 0H111L59 160H47ZM129 0H133L94 160H85Z" fill="#ffe9a2" />
+      </svg>
+    </div>
+    {[0, 1].map(n => <div className={styles.dust} key={n}>
+      <svg viewBox="0 0 160 160" preserveAspectRatio="none" fill="#fff7c3">
         {Array.from({ length: 22 }, (_, i) => <circle key={i} cx={i * 79 % 150} cy={(i * 61 + n * 97) % 155} r={.36 + i % 3 * .23} />)}
-      </g>)}
-    </svg>
+      </svg>
+    </div>)}
   </div>
 }
