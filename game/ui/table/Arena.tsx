@@ -1,5 +1,5 @@
 import { ChoiceBadge } from './ChoiceBadge.tsx'
-import { useMemo, type CSSProperties } from 'react'
+import { useMemo, type CSSProperties, type PointerEvent } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
@@ -203,6 +203,15 @@ function PlayTarget({ action: a }: { action: Action }) {
   </span>
 }
 
+// Switching from a mouse to a tap on a raised card must keep the same
+// button under the finger through the click that follows pointerup.
+function releaseHandLift({ currentTarget: mat }: PointerEvent<HTMLElement>) {
+  if (mat.dataset.lift !== 'pressed') return
+  requestAnimationFrame(() => {
+    if (mat.dataset.lift === 'pressed') delete mat.dataset.lift
+  })
+}
+
 export function Arena({ controls: live, intro, covered, stage }: Props) {
   const { v, drag, actions, taught } = live
   // Only the mat previews a drag. Opening the card panel mid-gesture
@@ -247,9 +256,14 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
           e.currentTarget.dataset.lift = 'hover'
       }}
       onPointerDownCapture={e => {
-        if (e.pointerType === 'mouse') e.currentTarget.dataset.lift = 'hover'
-        else delete e.currentTarget.dataset.lift
+        const mat = e.currentTarget
+        if (e.pointerType === 'mouse') mat.dataset.lift = 'hover'
+        else if (mat.dataset.lift === 'hover' && (e.target as Element).closest('.hand .cardWrap:hover'))
+          mat.dataset.lift = 'pressed'
+        else delete mat.dataset.lift
       }}
+      onPointerUpCapture={releaseHandLift}
+      onPointerCancelCapture={releaseHandLift}
       onFocusCapture={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
     >
       {side === 'runner' ? corp : rig}
