@@ -10,7 +10,7 @@
 @media (max-width: 649px) {
   .practice .deckSeat:has(.factions) { min-height: min(27.5rem, 54dvh); }
 }
-.deckSeat > .deckPreview .identityArt img { animation: artArrives .26s ease-out; }
+.deckSeat > .deckPreview .identityArt img[data-ready] { animation: artArrives .26s ease-out; }
 .deckSeat > .deckPreview :is(.deckTitle h3, .deckAbility, .deckPlan) { animation: pageIn .18s ease-out; }
 .seatHeading, .deckTitle, .deckExtras, .deckBrowseGroups, .deckBrowseHead {
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;

@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { Monorail } from './art/Monorail.tsx'
+import { LightTrail } from './art/LightTrail.tsx'
 import { Sky, glass } from './art/Weather.tsx'
 import { puddle } from './art/Reflections.tsx'
 import { Projection } from './art/Projection.tsx'
@@ -26,9 +27,12 @@ export function homeAccessory(mode: HomeScene) {
   if (mode === 'lobby') return <g className={styles.homeImplant} transform="translate(1411 219) rotate(-32)">
     {[0, 13, 26].map(x => <rect key={x} x={x - 4} y="-4" width="8" height="8" rx="1" />)}
   </g>
-  if (mode === 'heist') return <g className={styles.homeDetail + ' ' + styles.homeReceiver} fill="none" strokeLinecap="round">
-    <path pathLength="100" d="M1517 269 L1521 251 M1525 246 L1547 225" />
-  </g>
+  if (mode === 'heist') return <LightTrail className={styles.homeReceiver} sections={6}>
+    <g stroke="#dcffed" strokeWidth="5" strokeLinecap="round">
+      <path pathLength="100" d="M1517 269 L1521 251" />
+      <path pathLength="100" d="M1525 246 L1547 225" />
+    </g>
+  </LightTrail>
 }
 
 function details(mode: HomeScene) {

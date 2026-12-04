@@ -1,5 +1,6 @@
 import { Fragment, useId, type ReactNode } from 'react'
 import { painting } from './painting.ts'
+import { LightTrail } from './LightTrail.tsx'
 import { behind, homeArt } from './sources.ts'
 import { PuzzleKey, PuzzleSocket } from './PuzzleKey.tsx'
 import * as styles from './puzzleHand.module.css'
@@ -94,12 +95,12 @@ export function PuzzleHand() {
         <path d="M1200 231L1215 219 1217 285M1222 291L1238 278" fill="none" stroke="#dd7713" strokeWidth="2" />
       </Piece>
       <Piece bounds={[700, 70, 560, 580]}>
-        <g className={styles.charge} fill="none" strokeLinejoin="round" strokeLinecap="round">
-          {channels.map((d, i) => <g key={d} className={i === 0 ? styles.maze : undefined}>
+        <g strokeLinejoin="round" strokeLinecap="round">
+          {channels.map((d, i) => <LightTrail key={d} className={i === 0 ? styles.maze : styles.charge} sections={i === 0 ? 16 : 8}>
             <path d={d} pathLength="100" stroke="#ffb016" strokeWidth={i === 0 ? 30 : 22} opacity=".36" />
             <path d={d} pathLength="100" stroke="#ffed80" strokeWidth={i === 0 ? 18 : 11} />
             <path d={d} pathLength="100" stroke="#fffedf" strokeWidth={i === 0 ? 5 : 3} />
-          </g>)}
+          </LightTrail>)}
         </g>
       </Piece>
       {plates.map(([motion, bounds, d], i) => <Fragment key={motion}>

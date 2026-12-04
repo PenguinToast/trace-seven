@@ -14,23 +14,36 @@ export function Monorail() {
   const id = useId(), playing = useContext(ScenePlaying)
   const rail = useRef<SVGPathElement>(null)
   const vehicles = useRef<HTMLCanvasElement>(null)
+  const elapsed = useRef(0)
   useLayoutEffect(() => {
     if (!playing) return
     const canvas = vehicles.current!, ctx = canvas.getContext('2d')
-    const track = rail.current!, clock = track.getAnimations()[0]
-    if (!ctx || !clock) return
+    if (!ctx) return
+    const track = rail.current!, length = track.getTotalLength()
+    const path = new Path2D(far + near)
     const { point, distance } = along(track, y => 5.4 + (y - 514) * .106)
     ctx.setTransform(2, 0, 0, 2, -920, -970)
+    const start = performance.now() - elapsed.current
     let frame = 0, last = -100
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw)
       if (time - last < 1000 / 40) return
       last = time
+      elapsed.current = time - start
       ctx.clearRect(460, 485, 480, 324)
+      // Paint the glint on the same small canvas and clock as the trains.
+      ctx.save()
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = '#fff3bf'
+      ctx.lineWidth = 1.75
+      ctx.setLineDash([length * .12, length * .88])
+      ctx.lineDashOffset = -length * (elapsed.current % 12000) / 12000
+      ctx.stroke(path)
+      ctx.restore()
       // Two services on the viaduct, with the near one already on the
       // last curve when the welcome screen first appears.
       const gap = (distance + 28) / 2
-      const phase = (Number(clock.currentTime) / 1000 * 6.3 + distance - 12) % gap
+      const phase = (elapsed.current / 1000 * 6.3 + distance - 12) % gap
       for (const lead of [phase, phase + gap]) {
         for (let i = 8; i >= 0; i--) {
           const s = lead - i * 2.45
@@ -56,7 +69,7 @@ export function Monorail() {
     </defs>
     <image href={behind.viaduct} x="442" y="540" width="400" height="222" mask={'url(#' + id + 'empty)'} />
     <g clipPath={'url(#' + id + 'front)'}>
-      <path ref={rail} className={styles.sun} d={far + near} fill="none" pathLength="100" stroke="#fff3bf" strokeWidth="1.75" />
+      <path ref={rail} d={far + near} fill="none" />
       <foreignObject x="460" y="485" width="480" height="324">
         <canvas ref={vehicles} width="960" height="648" />
       </foreignObject>

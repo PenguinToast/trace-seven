@@ -19,7 +19,7 @@
   height: 100%;
   pointer-events: none;
 }
-.homeBackdrop { z-index: -2; contain: strict; overflow: hidden; }
+.homeBackdrop { z-index: -2; contain: strict; container-type: size; overflow: hidden; }
 .homeLayer { overflow: hidden; background: #050f1a; }
 .homeScene { --x: 72%; --y: 32%; container-type: size; overflow: hidden; }
 .homeScene[data-scene="practice"] { --x: 73%; --y: 38%; }
@@ -174,24 +174,36 @@
     --pan: 1;
   }
   .home [data-backward=true] { --pan: -1; }
-  /* Move the window and counter-move its painting by the same distance.
-     Only the lit edge travels. Leave the old scene visible during decode. */
+  /* Cut the window once. Extra width at each end lets the slanted edge
+     clear the screen. Equal and opposite translations keep the art still. */
   .homeLayer[data-entering]:has([data-loading]) { opacity: 0; }
   .homeLayer[data-entering]:not(:has([data-loading])) {
+    --angle: 10deg;
+    --cut: calc(100cqh * tan(var(--angle)));
+    --travel: calc((100cqw + var(--cut)) * var(--pan));
     --wipe: .36s cubic-bezier(.26,.59,.23,1);
+    left: calc(-1 * var(--cut));
+    width: calc(100% + 2 * var(--cut));
+    clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
     animation: homeReveal var(--wipe);
-    & > .homeScene { animation: homeAnchor var(--wipe); }
+    & > .homeScene { left: var(--cut); width: 100cqw; animation: homeAnchor var(--wipe); }
     &::after {
       content: '';
       position: absolute;
       inset: 0 auto 0 0;
       width: min(10vw, 110px);
+      transform-origin: center bottom;
+      transform: skewX(calc(-1 * var(--angle)));
       background: linear-gradient(90deg, #cdfff8c9 1px, #89ffed38 2px, transparent);
       mask-image: linear-gradient(#000 45%, transparent 82%);
       opacity: 0;
       animation: homeEdge var(--wipe);
     }
-    &[data-backward=true]::after { inset-inline: auto 0; transform: scaleX(-1); }
+    &[data-backward=true]::after {
+      inset-inline: auto 0;
+      transform-origin: center top;
+      transform: skewX(calc(-1 * var(--angle))) scaleX(-1);
+    }
   }
   .homeLayer:not([data-entering]) .sceneMotion { transition: opacity .24s; }
   .homeMode::after { transition: opacity .15s; }
@@ -202,8 +214,8 @@
   .homeMessage :is(strong, p) { animation: homeCopy .31s .035s var(--arrive) backwards; }
   .homeStart, .homeIntro, .homeStar, .homeReturn { animation: homeControls .24s ease-out; }
 }
-@keyframes homeReveal { from { transform: translateX(calc(var(--pan) * 100%)); } }
-@keyframes homeAnchor { from { transform: translateX(calc(var(--pan) * -100%)); } }
+@keyframes homeReveal { from { transform: translateX(var(--travel)); } }
+@keyframes homeAnchor { from { transform: translateX(calc(-1 * var(--travel))); } }
 @keyframes homeEdge { from { opacity: 1; } }
 @keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * min(20px, 3.5vw))); } }
 @keyframes homeCopy { from { opacity: 0; transform: translateX(calc(var(--pan) * 11px)); } }

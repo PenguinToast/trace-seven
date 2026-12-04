@@ -27,7 +27,8 @@
 .ws-hero > div { color: var(--dim); font-size: .91rem; }
 .ws-hero > div > span { font: .82rem bar; color: var(--c); text-transform: uppercase; letter-spacing: .07em; }
 .ws-id { padding: 0; overflow: hidden; border-radius: 6%; }
-.ws-id img { width: 100%; aspect-ratio: 5/7; animation: artArrives .26s ease-out; }
+.ws-id img { width: 100%; aspect-ratio: 5/7; }
+.ws-id img[data-ready] { animation: artArrives .26s ease-out; }
 .ws-name.bare {
   color: white; text-align: left; padding: 3px 0; min-height: 35px; width: 100%;
   justify-content: space-between; font: 1.43rem/1.08 cond; overflow-wrap: anywhere;

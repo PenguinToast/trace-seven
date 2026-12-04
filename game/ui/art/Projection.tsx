@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { cityArt } from './sources.ts'
+import { LightTrail } from './LightTrail.tsx'
 import * as styles from './projection.module.css'
 
 // Trace the rightmost 568 pixels of each painting. The display refresh
@@ -7,32 +8,32 @@ import * as styles from './projection.module.css'
 const screens = {
   ice: {
     glass: 'M-24 0H568V441Q425 493 304 655Q282 691 257 658L239 596Q185 559 194 528Q154 523 151 466Q92 460 69 431L107 252Q-15 151 -24 0Z',
-    seam: 'M556 104L510 114 482 137 463 146 438 148 414 173 390 193 396 226 397 280 381 306 361 326 351 363 369 378 391 403 423 420 415 445 396 470',
+    seams: ['M556 104L510 114 482 137 463 146 438 148 414 173 390 193 396 226 397 280 381 306 361 326 351 363 369 378 391 403 423 420 415 445 396 470'],
     color: '#bcffff',
   },
   morning: {
     glass: 'M188 237V112L211 75Q236 32 279 36Q314 40 333 112L340 131L354 148Q363 160 338 171L344 191L342 211L335 226Q343 277 313 277L288 255Z',
-    seam: 'M182 239Q195 204 222 182L251 168V210Q287 146 253 140Q237 133 211 133L211 75',
+    seams: ['M182 239Q195 204 222 182L251 168V210Q287 146 253 140Q237 133 211 133L211 75'],
     color: '#bee8ff',
   },
   evening: {
     glass: 'M98 332L101 250Q106 159 163 115C217 71 268 112 280 178L257 194L248 304L177 363L167 411L149 373Q92 367 98 332',
-    seam: 'M186 321Q191 252 208 230L279 179Q266 72 186 100Q114 134 103 231',
+    seams: ['M186 321Q191 252 208 230L279 179Q266 72 186 100Q114 134 103 231'],
     color: '#ffcf95',
   },
   day: {
     glass: 'M483 0H568V518L424 520Q394 507 414 452L401 435Q401 423 407 414Q388 390 412 367L408 350Q380 329 396 310L442 251L434 202Z',
-    seam: 'M426 489Q466 447 500 433L568 407M471 335Q498 283 568 256',
+    seams: ['M426 489Q466 447 500 433L568 407', 'M471 335Q498 283 568 256'],
     color: '#abfdff',
   },
   night: {
     glass: 'M562 0H568V458L416 537Q392 529 412 482L406 456Q401 433 414 423L420 405Q391 392 403 376L443 326L439 277Z',
-    seam: 'M412 534Q505 504 568 458M454 444Q501 362 568 319',
+    seams: ['M412 534Q505 504 568 458', 'M454 444Q501 362 568 319'],
     color: '#ffcb95',
   },
   dam: {
     glass: 'M163 57L194 52Q199 33 253 8Q331 -14 391 21L383 72L402 93L416 145L410 179L418 218L367 239L192 208L184 167Q175 155 144 135Q134 127 151 106L156 87L165 81Z',
-    seam: 'M218 212L244 175L289 134M142 125L224 138L236 104L270 97L298 67L281 32Q312 79 411 128',
+    seams: ['M218 212L244 175L289 134', 'M142 125L224 138L236 104L270 97L298 67L281 32Q312 79 411 128'],
     color: '#a9fff1',
   },
 }
@@ -122,7 +123,7 @@ function Glance({ evening }: { evening: boolean }) {
 
 export function Projection({ screen }: { screen: keyof typeof screens }) {
   const id = useId()
-  const { glass, color, seam } = screens[screen]
+  const { glass, color, seams } = screens[screen]
   const width = screen === 'ice' ? 1672 : 1536
   const height = screen === 'ice' ? 940 : 1024
   const left = width - 568
@@ -149,7 +150,9 @@ export function Projection({ screen }: { screen: keyof typeof screens }) {
         </svg>
       </div>
       <svg viewBox={`${-left} 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">
-        <path className={styles.portraitSeam} d={seam} stroke="currentColor" strokeWidth="2" fill="none" pathLength="100" />
+        <LightTrail className={styles.portraitSeam} sections={12}>
+          {seams.map(d => <path key={d} d={d} stroke="currentColor" strokeWidth="2" pathLength="100" />)}
+        </LightTrail>
       </svg>
     </div>
   </div>
