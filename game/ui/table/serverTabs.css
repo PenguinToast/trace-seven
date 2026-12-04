@@ -43,7 +43,7 @@
 .siteEdge .runningTab { color: var(--mint); border-color: var(--mint); pointer-events: none; }
 .site[data-replacement] { --stamp: var(--mint); }
 .site[data-replacement="breach"] { --stamp: #a3dafe; }
-.runStamp { display: none; }
+.runStamp, .runOffer { display: none; }
 .site[data-replacement] .runningTab {
   color: #06242c;
   border-color: transparent;
@@ -77,6 +77,27 @@
     font: 13px/1 cond;
     text-align: left;
   }
+}
+/* On short mats the run tab can be below the visible ice. Show the
+   basic run and its price at the title end as well. */
+@media (max-height: 430px), (orientation: portrait) and (max-height: 620px) {
+  .table.runner .sites .site:not([data-copy-group]) .sitename.bare:has(.runOffer) {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 2px;
+    padding-block: 1px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .site:not([data-copy-group]) .runOffer {
+    display: block;
+    grid-column: 1 / -1;
+    color: var(--mint);
+    text-transform: none;
+    font: 13px/1 cond;
+    text-align: left;
+  }
+  .runOffer .glyph { font-size: .86em; }
 }
 .site:is(.aimed, [data-aimed], .target, .pileReady) .siteVerb,
 .site.reachable:focus-within .siteVerb {

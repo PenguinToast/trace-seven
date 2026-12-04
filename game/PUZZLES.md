@@ -7,6 +7,7 @@ Choose **Puzzles** on the home screen. There are 22 Runner and 22 Corp positions
 - **Daily three** changes at midnight UTC. Start with an Introductory puzzle, switch sides for an Intermediate one, then take on an Advanced or Expert finish. Play them in any order. **Next daily puzzle** takes you to one you still need today.
 - A daily pick uses the same board as its library entry. Solving it from either place counts that day. If you finished it on a previous day, **Restart** to try again for today's check mark. Your library credit stays. When the date changes, you can finish any open board at your own pace.
 - Search by puzzle title, goal or a card in the position. Combine a side, difficulty, goal and progress to narrow the list. **Surprise me** picks from that list, giving unsolved puzzles priority. **Clear filters** restores the whole library.
+- Return to the library to pick up where you left off, even after rotating the screen. If solving a puzzle removes it from the list, the next puzzle takes its place. At the end of the list, you’ll return to the last match or **Clear filters** if none remain.
 - Six positions ask you to **trash installed cards**. Look for a named target or a number to remove. Only opposing cards that you trash while they are installed count. Trashing a copy from R&D, paying a cost with your own card or losing a card to the game rules won't help.
 
 | Difficulty | Runner | Corp | Total |

@@ -62,23 +62,31 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
   const total = puzzles.filter(p => progress.done.has(p.id)).length
   const count = daily.filter(p => progress.today.has(p.id)).length
   const browse = useRef<HTMLElement>(null)
-  function open(p: Puzzle, daily?: number) {
-    play(p.id, { filters, top: browse.current?.scrollTop || window.scrollY, daily })
+  const opener = useRef<HTMLButtonElement>(null)
+  // If solving the puzzle removes it from the filtered list, the next
+  // entry takes its place. At the end, use the last remaining entry.
+  const slot = visit?.daily === undefined ? visit?.slot : undefined
+  const index = typeof slot === 'number' ? Math.min(slot, entries.length - 1) : undefined
+  function open(p: Puzzle, slot: number | 'shuffle', daily?: number) {
+    play(p.id, { filters, top: browse.current?.scrollTop || window.scrollY, daily, slot })
   }
   function shuffle() {
     const unsolved = entries.filter(p => !progress.done.has(p.id))
     const pool = unsolved.length ? unsolved : entries
-    open(pool[Math.floor(Math.random() * pool.length)])
+    open(pool[Math.floor(Math.random() * pool.length)], 'shuffle')
   }
   // The parent resets page scroll on navigation. Restore the library once
   // the player's progress has arrived and the filtered list has its height.
   const restored = useRef(false)
   useEffect(() => {
-    if (!visit?.top || offline || restored.current) return
+    if (!visit || offline || restored.current) return
     const frame = requestAnimationFrame(() => {
       const list = browse.current
       if (list && list.scrollHeight > list.clientHeight) list.scrollTop = visit.top
       else window.scrollTo(0, visit.top)
+      // Rotation can change the number of columns while the board is open.
+      opener.current?.focus({ preventScroll: true })
+      opener.current?.scrollIntoView({ block: 'nearest' })
       restored.current = true
     })
     return () => cancelAnimationFrame(frame)
@@ -104,7 +112,8 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
         </header>
         {daily.map((p, i) => {
           const done = progress.today.has(p.id)
-          return <button key={p.id} className={p.side} disabled={offline} onClick={() => open(p, day)}>
+          return <button key={p.id} className={p.side} disabled={offline} onClick={() => open(p, i, day)}
+            ref={visit?.daily !== undefined && visit.slot === i ? opener : undefined}>
             <span className="dailyNode" data-done={done} aria-label={done ? 'Solved today' : undefined}>
               {done ? <Glyph name="check" /> : two(i + 1)}
             </span>
@@ -148,17 +157,21 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
           </Select>
         </div>
         <button className="puzzleShuffle" onClick={shuffle} disabled={offline || !entries.length}
+          ref={slot === 'shuffle' && entries.length ? opener : undefined}
           title="Play a random puzzle from this list, preferring unsolved ones" aria-label="Surprise me"><Glyph name="shuffle" /><span>Surprise me</span></button>
       </div>
       {filtered && <div className="puzzleCount">
         <span role="status">{entries.length === 1 ? '1 puzzle' : entries.length + ' puzzles'}</span>
-        <button className="bare" onClick={() => set(allPuzzles)}>Clear filters <Glyph name="close" /></button>
+        <button className="bare" onClick={() => set(allPuzzles)} ref={slot !== undefined && !entries.length ? opener : undefined}>
+          Clear filters <Glyph name="close" />
+        </button>
       </div>}
       {!entries.length && <p className="puzzleEmpty">No puzzles match. Try a different card or clear the filters.</p>}
       <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
-        {entries.map(p => {
+        {entries.map((p, i) => {
           const status = progress.status(p)
-          return <button className={'puzzleEntry ' + p.side} key={p.id} onClick={() => open(p)} disabled={offline}>
+          return <button className={'puzzleEntry ' + p.side} key={p.id} onClick={() => open(p, i)} disabled={offline}
+            ref={index === i ? opener : undefined}>
             <span className="puzzleArt"><img alt="" loading="lazy" src={cardArt(cards[p.art].art)} /></span>
             <span className="puzzleCopy">
               <span className="puzzleMeta">

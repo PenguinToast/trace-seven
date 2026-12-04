@@ -4,17 +4,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
-import { byTitle, CardRow, prettify, restriction, type CardActions } from './workshop/cards.tsx'
+import { byTitle, CardRow, prettify, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
 import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
 const pool = Object.values(cards).sort(byTitle)
 const batch = 48
 
-export function DeckCatalog({ actions, counts, input, focus }: {
+export function DeckCatalog({ actions, openCard, counts, input, focus }: {
   actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>; focus: () => void
+  openCard: (selection: CardSelection) => void
 }) {
-  const { deck, inspect } = actions
+  const { deck } = actions
   const [query, find] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, order] = useState('best')
@@ -65,6 +66,7 @@ export function DeckCatalog({ actions, counts, input, focus }: {
     if (sort === 'cost') matches.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || byTitle(a, b))
     return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters))) }
   }, [hits, candidates, filters, sort, query])
+  const inspect = useInspectCards(matches, openCard)
 
   useLayoutEffect(() => {
     anchor.current = null
@@ -118,7 +120,7 @@ export function DeckCatalog({ actions, counts, input, focus }: {
             if (e.key === 'Escape') { e.preventDefault(); find('') }
             if (e.key === 'Enter' && matches.length) {
               e.preventDefault()
-              inspect(matches[0].id)
+              inspect(matches[0])
             }
           }} />
         {query ? <button aria-label="Clear search" onClick={() => { find(''); input.current?.focus() }}>
@@ -171,7 +173,7 @@ export function DeckCatalog({ actions, counts, input, focus }: {
         {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>Search entire catalog</button>}
         <button onClick={() => reset()}>Clear search and filters</button>
       </div>}
-      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} count={counts[card.id] ?? 0} {...actions} />)}
+      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} inspect={inspect} count={counts[card.id] ?? 0} {...actions} />)}
       {limit < matches.length && <button className="ws-more" onClick={more}>More cards</button>}
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}

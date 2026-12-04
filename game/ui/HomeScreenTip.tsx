@@ -18,10 +18,11 @@ function mobileBrowser() {
 
 export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean; canRegister: boolean }) {
   const title = useRef<HTMLHeadingElement>(null)
-  const [platform, show] = useState(() => {
-    if (local.get(dismissed) || document.querySelector('dialog[open]')) return
-    return mobileBrowser()
-  })
+  const [platform, show] = useState<ReturnType<typeof mobileBrowser>>()
+  useEffect(() => {
+    // The match menu can still be open during the render that replaces it.
+    if (!local.get(dismissed) && !document.querySelector('dialog[open]')) show(mobileBrowser())
+  }, [])
   function dismiss() {
     local.set(dismissed, '1')
     show(undefined)

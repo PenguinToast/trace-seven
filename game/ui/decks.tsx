@@ -11,9 +11,10 @@ import { useDeckDraft } from './deckDraft.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
-import { Modal, Details, identityName } from './shared.tsx'
+import { Modal, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
-import { byTitle, CardRow, factionName, prettify, Quantity, restriction } from './workshop/cards.tsx'
+import { byTitle, CardRow, factionName, prettify, restriction, useInspectCards, type CardSelection } from './workshop/cards.tsx'
+import { CardBrowser } from './workshop/CardBrowser.tsx'
 import { ChangeDeck, DeckActions, type DeckChange, type ManageDeck } from './workshop/DeckActions.tsx'
 import { ExportDeck, ImportDeck } from './workshop/DeckExchange.tsx'
 import { DeckSetup } from './workshop/DeckSetup.tsx'
@@ -28,7 +29,7 @@ export function Editor({ all, put, play, room }: {
   const cardArt = useCardArt()
   const draft = useDeckDraft(all, put)
   const { deck, key, dirty, conflict, edit, setCount } = draft
-  const [info, inspect] = useState('')
+  const [info, inspect] = useState<CardSelection>()
   const [dialog, open] = useState('')
   const [pending, confirm] = useState<string | Deck>()
   const [change, setChange] = useState<DeckChange>()
@@ -46,10 +47,12 @@ export function Editor({ all, put, play, room }: {
       return { type, group, count: group.reduce((sum, c) => sum + deck.cards[c.id], 0) }
     })
   }, [deck.cards])
+  const deckList = useMemo(() => [identity, ...groups.flatMap(g => g.group)], [identity, groups])
+  const inspectDeck = useInspectCards(deckList, inspect)
   const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity }),
     [deck.side, deck.format, deck.identity])
   const choose = useCallback((identity: string) => edit({ identity }), [edit])
-  const actions = { deck: rules, setCount, inspect, choose }
+  const actions = { deck: rules, setCount, choose }
   const close = () => { open(''); notify(undefined) }
   const manage: ManageDeck = (action, id) => {
     if (all[id]) setChange({ action, id, saved: all[id], draft: dialog === 'library' ? undefined : deck })
@@ -104,7 +107,7 @@ export function Editor({ all, put, play, room }: {
       </div>
       <div className="ws-hero">
         <button className="ws-id" data-preview={portrait} aria-label={'Inspect ' + identity.title}
-          onClick={() => inspect(identity.id)}><IdentityImage src={portrait} /></button>
+          onClick={() => inspectDeck(identity)}><IdentityImage src={portrait} /></button>
         <div>
           <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
           <div className="ws-name-line">
@@ -134,7 +137,7 @@ export function Editor({ all, put, play, room }: {
       </div>}
       {groups.map(({ type, group, count }) => <section className="ws-group" key={type}>
         <h3>{prettify(type)}<span>{count}</span></h3>
-        {group.map(card => <CardRow key={card.id} card={card} count={deck.cards[card.id]} {...actions} compact />)}
+        {group.map(card => <CardRow key={card.id} card={card} inspect={inspectDeck} count={deck.cards[card.id]} {...actions} compact />)}
       </section>)}
     </article>
     <footer className="workshop-save">
@@ -148,7 +151,7 @@ export function Editor({ all, put, play, room }: {
           }}><Glyph name="play" /> Test</button>
       </div>
     </footer>
-    <DeckCatalog key={session} actions={actions} counts={deck.cards} input={search} focus={catalog} />
+    <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} focus={catalog} />
     {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load}
       manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
@@ -170,13 +173,6 @@ export function Editor({ all, put, play, room }: {
         <button onClick={() => confirm(undefined)}>Keep editing</button>
       </div>
     </Modal>}
-    {info && <Modal close={() => inspect('')} wide label={cards[info].title}>
-      <Details card={cards[info]}>
-        <div className="ws-detail">
-          <Quantity {...actions} card={cards[info]} count={deck.cards[info] ?? 0} />
-          <span className="ws-warning">{restriction(deck, cards[info])}</span>
-        </div>
-      </Details>
-    </Modal>}
+    {info && <CardBrowser selection={info} actions={actions} counts={deck.cards} close={() => inspect(undefined)} />}
   </section>
 }

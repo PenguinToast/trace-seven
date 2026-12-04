@@ -39,6 +39,7 @@
     linear-gradient(90deg, #020f1bf2, #031323a6 28%, transparent 62%);
 }
 .homeFocus { position: relative; display: flex; align-items: center; padding-top: 2.5dvh; }
+.homeLoading { color: var(--mint); margin: auto 0; font: 1.4rem cond; }
 .spotlight { width: min(50vw, 700px); margin-block: auto; }
 .homeIntro, .homeStar.bare {
   display: inline-flex;
@@ -89,6 +90,7 @@
 .homeStart .primary { min-width: min(17vw, 265px); justify-content: space-between; gap: clamp(12px, 2vw, 55px); }
 .homeStart .primary svg { flex: none; }
 .homeStart button:not(.primary) { background: #102637ee; }
+.homeStart button:focus-visible { clip-path: none; }
 .homeStart button:not(.primary):hover { background: #1d3e4f; }
 .homeReturn {
   --c: #ffbf89;

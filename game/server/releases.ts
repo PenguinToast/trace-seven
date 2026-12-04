@@ -5,17 +5,17 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'quick-responses-and-dragging'
+const notesId = 'field-guide-and-card-browsing'
 const notes: ReleaseNotes = {
-  title: 'Quick responses and smoother drags',
+  title: 'Find a rule, compare cards',
   changes: [
-    'Between clicks, use a highlighted ability or rez immediately as either player. Choose Respond or press Shift+Q to take priority and decide afterward.',
-    'With Smart timing, the first play to arrive goes through. Use Pause next to keep your first chance to act.',
-    'Hover over a card or hold it to see where you can drag it. The drop highlight follows your pointer as you scroll.',
-    'Swipe across a server without starting a run. When the board fits vertically, use the mouse wheel to browse wide rows.',
-    'Hold a number near the edge to scroll while reordering R&D or turn-start abilities. Drop outside the list or press Escape to cancel.',
-    'Keep your place when switching between List and Gallery in the deck workshop or opening a dialog over a long page.',
-    'Keep the turn filter in reach as you scroll through replay moves. Press Escape while dragging the chat divider to undo the resize.',
+    'Search the Field guide for a term, a topic or an example card. Clear the search to return to your place.',
+    'Use the arrows in the deck workshop to browse a deck or search results. Add and remove copies while you read.',
+    'Compare both Skirmish decks on a small screen. Open Deck details for abilities, strategy and the full list.',
+    'See card names in your hand. On short screens, see extra run costs by the server name and jump between Servers and Hand for free.',
+    'Return to the puzzle you picked after rotating your phone. Long lines of campaign dialogue have more room, too.',
+    'Swipe across servers without starting a run. Hold a card to see where you can drag it.',
+    'Between clicks, play a highlighted ability or rez immediately. Choose Respond or press Shift+Q to take priority first.',
   ],
 }
 

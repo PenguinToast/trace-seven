@@ -92,7 +92,7 @@ export function Campaign({
       <Scene shot={scene.art} speaker={scene.reading || phase === 'response' ? scene.cue.speaker : ''} />
       <header>
         <small>
-          {scene.time} · {scene.location}
+          {scene.time} · <span>{scene.location}</span>
         </small>
         <h2>
           {two(number)}　{chapter.title}

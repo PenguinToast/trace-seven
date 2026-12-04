@@ -86,10 +86,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   // A redraw or discard can start from a scrolled fan in a replay.
   // Follow it even when there is no local click to update the origins.
   const watchHand = v.phase === 'mulligan' || v[v.side].hand.length > v[v.side].handSize
+  const atHand = useRef(true)
   useLayoutEffect(() => {
     if (!watchHand) return
     const arena = table.current!.querySelector('.arena')!
     const locate = () => {
+      atHand.current = arena.scrollTop + arena.clientHeight >= arena.scrollHeight - 2
       for (const el of arena.querySelectorAll<HTMLElement>('.hand [data-uid]'))
         positions.current.set(el.dataset.uid!, el.getBoundingClientRect())
     }
@@ -163,6 +165,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = v
+    }
+    // The first action panel can be taller than the mulligan prompt.
+    // Keep the bottom aligned before measuring the mandatory draw, unless
+    // the player has already scrolled away to inspect another area.
+    if (atHand.current && p.phase === 'mulligan' && v.phase === 'action' && v.decision === v.side &&
+        !rewound && !review && !snap.spectator && !snap.instruction) {
+      table.current!.querySelector('.hand')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     const run = runs.prepare(p, v, events, { damage: !!hits.length, scoring: !!awards.length })
     if (v.run && (rewound || v === p || run.follow)) {

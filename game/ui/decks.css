@@ -25,6 +25,14 @@
   flex-wrap: nowrap; align-items: end; background: #0b1b28; padding-block: 5px 8px;
   border-top: 1px solid var(--line);
 }
+/* Cover the scrolling deck text below the sticky controls. */
+.practice-start::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--safe-bottom);
+  background: inherit;
+}
 .practice-start .skillPicker { flex: 1; max-width: 460px; }
 .practice-start .primary { padding-block: 8px; min-height: 44px; }
 .skillHeading {
@@ -157,6 +165,7 @@
 }
 
 /* Match setup */
+.seatDetails.bare { display: none; }
 @media (max-width: 649px) {
   .practice .matchSeats { grid-template-columns: minmax(0, 1fr); }
 }
@@ -185,6 +194,55 @@
 @media (max-width: 500px) {
   .practice-start.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .practice > :not(.practice-start) :focus-visible { scroll-margin-bottom: calc(148px + var(--safe-bottom)); }
+}
+
+/* Put both identities ahead of the detailed plans on small screens. Keep
+   the faction buttons mounted, so switching decks doesn't lose focus. */
+@media (max-width: 649px), (max-height: 480px) {
+  .practice .matchSeats { gap: 8px; align-items: start; }
+  .practice .matchSeats .deckSeat { min-height: 0; gap: 6px; padding: 8px; }
+  .practice .deckPreview { display: contents; }
+  .practice .seatHeading { order: -2; gap: 4px; }
+  .practice .changeDeck { padding: 4px 7px; }
+  .practice .seatHeading small { font-size: .68rem; }
+  .practice .deckTitle { order: -1; gap: 9px; font-size: .89rem; }
+  .practice .deckTitle h3 { margin-bottom: 2px; font-size: 1.2rem; }
+  .practice .deckTitle .identityArt { width: 48px; height: 48px; }
+  .practice .seatDetails {
+    display: flex;
+    min-height: 36px;
+    gap: 5px;
+    padding-block: 4px;
+    color: var(--c);
+    font-size: .92rem;
+    border-top-color: var(--line);
+  }
+  .seatDetails[aria-expanded=true] .glyph { rotate: 90deg; }
+  .seatDetails[aria-expanded=false] + .deckPreview > :is(.deckAbility, .deckPlan, .deckExtras) { display: none; }
+}
+@media (max-height: 480px) {
+  .practice .deckSeat .seatHeading { flex-wrap: nowrap; }
+  .practice .seatHeading small { line-height: 1.15; }
+  .practice .deckSeat .changeDeck { flex: none; min-height: 32px; }
+  .practice .deckTitle .identityArt { width: 42px; height: 42px; }
+  .practice .deckTitle { font-size: .85rem; }
+  .practice .deckTitle h3 { font-size: 1.1rem; }
+  .practice .practice-start.row { padding-block: 2px 5px; }
+}
+@media (max-height: 360px) {
+  .practice .deck-modes svg { display: none; }
+  .practice .deck-modes button { white-space: nowrap; }
+}
+@media (max-width: 500px) and (max-height: 680px), (max-height: 360px) {
+  .practice.sheet { padding-block: 5px; }
+  .practice .deck-modes button { font: 1rem cond; padding: 4px; }
+  .practice .matchSeats { margin-block: 6px; gap: 6px; }
+  .practice .matchSeats .deckSeat { gap: 4px; padding: 6px; }
+  .practice .changeDeck, .practice .seatDetails { min-height: 32px; }
+  .practice .deckTitle .identityArt { width: 40px; height: 40px; }
+  .practice .deckTitle { font-size: .85rem; }
+  .practice .deckTitle h3 { font-size: 1.12rem; }
+  .practice .practice-start.row { gap: 4px; padding-block: 2px 4px; }
 }
 
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
@@ -218,7 +276,12 @@
   .practice > header :is(small,svg) { display: none; }
   .practice .duel { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: normal; }
   .practice > p { grid-column: 1; }
-  .practice .practice-start { position: static; grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .practice .practice-start { grid-column: 2; }
+  .practice .practice-start .primary { padding-inline: 12px; white-space: nowrap; }
+  .practice .matchSeats .deckSeat { padding: 10px; gap: 8px; min-height: 0; }
+  .practice .matchSeats { margin: 0; }
+  .practice .deckPreview { gap: 8px; }
+  .practice .deckTitle .identityArt { width: 50px; height: 50px; }
 }
 @media (vertical-viewport-segments: 2) {
   .editor.page {
@@ -229,6 +292,26 @@
       "catalog" calc(env(viewport-segment-height 0 1) - var(--safe-bottom) - 14px)
       / minmax(0, 1fr);
   }
+  /* Each seat gets its own pane, with strategy beside its identity. */
+  .practice.sheet { margin: 0 auto; padding: 10px; }
+  .practice .matchSeats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 20px);
+    margin-block: 8px;
+  }
+  .practice .matchSeats .deckSeat {
+    min-height: calc(env(viewport-segment-height 0 0) - var(--nav) - 120px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 8px 18px;
+    align-content: center;
+    padding: 12px;
+  }
+  .practice .deckPreview { display: contents; }
+  .practice :is(.seatHeading, .factions, .deckTitle, .deckExtras) { grid-column: 1; }
+  .practice .deckAbility { grid-area: 1 / 2 / 3; }
+  .practice .deckPlan { grid-area: 3 / 2 / 5; }
+
   /* Allow anything behind a horizontal seam to scroll fully above it. */
   .screen:is(.practicePage, .archivePage, .puzzlesPage) {
     min-height: calc(100dvh + env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 100px);

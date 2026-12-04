@@ -206,6 +206,19 @@
 @media (max-height: 420px) and (orientation: landscape) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .53); }
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
+  /* A two-line raid route can leave less than 100px for the hand.
+     Keep names, play costs and inspect buttons together in the mat. */
+  .table:has(.raidTrack) .arena {
+    container-type: size;
+    .hand {
+      --hand-lift: -4px;
+      height: clamp(97px, 100cqh, var(--hand-space));
+    }
+    @container (height < 110px) {
+      .hand > div { --exposed: min(var(--card-width), 50px); }
+      .hand .cardWrap { --peek-size: 25px; }
+    }
+  }
   /* Keep the route in reach above the scrolled mat. More detailed
      scouting reports can still scroll inside the player panel. */
   .tablePage .table .players:not([data-expanded]):has(.objectiveRoute, .raidTrack) {

@@ -17,7 +17,7 @@ import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerFlights } from './serverFlights.ts'
-import { ServerTabs, serverStatus } from './ServerTabs.tsx'
+import { ServerTabs, destinationLabel, serverStatus } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
 import { copyKey, groupByFirst, remoteGroups } from './duplicateGroups.ts'
@@ -135,6 +135,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
                 {status?.role && <span className="runStamp" aria-hidden="true">{status.label}</span>}
+                {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest)}</span>}
               </button>
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
