@@ -5,7 +5,7 @@ import { decks } from '../../catalog.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, decode, encode, moveFrom, type Step } from '../../server/recording.ts'
 import { needsRecoveryUpgrade, upgradeRecoveryPath } from '../../server/upgradeRecovery.ts'
-import { legacyMatches } from '../../server/legacyRecording.ts'
+import { sameBoard } from '../../server/legacyUpgrade.ts'
 import type { Side } from '../../types.ts'
 import { add, install } from '../rulings/corpRulingsHelpers.ts'
 
@@ -70,10 +70,10 @@ test('old projections can omit modifier summaries while original limits, points 
   assert.equal(saved.runner.corp.scored[0].scoreEffect, true)
   delete saved.runner.runner.handSizeSources
   delete saved.runner.corp.scored[0].scoreEffect
-  assert.ok(legacyMatches(game.frame(), saved, false))
+  assert.ok(sameBoard(match, game, saved))
   saved.runner.runner.handSize++
-  assert.equal(legacyMatches(game.frame(), saved, false), false)
+  assert.equal(sameBoard(match, game, saved), false)
   saved.runner.runner.handSize--
   saved.runner.corp.scored[0].scoreEffect = false
-  assert.equal(legacyMatches(game.frame(), saved, false), false)
+  assert.equal(sameBoard(match, game, saved), false)
 })

@@ -9,6 +9,13 @@ import { decode, moveFrom, type Step } from './recording.ts'
 import { upgradeRecoveryPath } from './upgradeRecovery.ts'
 import { check } from './validation.ts'
 
+// Unlike an archived side branch, the playable branch must also reproduce
+// the result recorded on the match itself.
+export async function upgradeBranch(m: Match, steps: Step[]) {
+  const changes = await upgradeRecoveryPath(m, steps, { checkWinner: true })
+  return steps.map(step => changes.get(step.rev) ?? step)
+}
+
 // Read one consistent branch, then release the snapshot before simulation.
 // Every normal writer, including retention and rewind, updates matches.xmin.
 async function snapshot(db: pg.Client, id: string) {
@@ -101,8 +108,8 @@ export async function migrateSaves(db: pg.Client, { apply, onBlocked }: {
           finished = !!data.m.winner
           const m = withOriginalSetup(data.m)
           if (m !== data.m) corrected = m
-          const upgraded = await upgradeRecoveryPath(m, data.steps, { checkWinner: true })
-          changes = [...upgraded.values()]
+          const upgraded = await upgradeBranch(m, data.steps)
+          changes = upgraded.filter((s, i) => s !== data.steps[i])
         } catch (error) {
           if (error instanceof pg.DatabaseError) throw error
           counts.blocked++

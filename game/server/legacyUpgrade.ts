@@ -4,7 +4,6 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import type { Match as Game } from '../engine.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import type { Frame, Side, View } from '../types.ts'
-import { legacyMatches } from './legacyRecording.ts'
 import type { Match } from './model.ts'
 import { deal, type Step, moveFrom } from './recording.ts'
 import { check } from './validation.ts'
@@ -38,6 +37,21 @@ function firstEditionView(view: View, saved: View, runner = false) {
     if (card.id === 'overclock' && view.run && equal(card.counters, { credit: view.run.credits })) delete card.counters
 }
 
+// Freeze the view comparison here, outside live recovery. Presentation
+// receipts and captions are independent of the actual cards and balances.
+const display = new Set([
+  'winCondition', 'choices', 'reversible', 'identityAbility', 'pause', 'accessing', 'priorAccess',
+  'preventedStop', 'reaction', 'trigger', 'triggerText', 'triggerIncome', 'effectChoices', 'pickHint',
+  'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'clickChanges',
+  'advancements', 'cascades', 'facedown', 'hostedState', 'installedThisTurn',
+  'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'funding', 'incomingDamage', 'psiBid',
+  'playWarning', 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason',
+  'agendaWin', 'flatline', 'failedDraw',
+])
+function board(frame: Frame) {
+  return JSON.parse(JSON.stringify(frame, (key, value) => display.has(key) ? undefined : value))
+}
+
 export function sameBoard(m: Match, game: Game, saved: Frame) {
   const actual = game.frame()
   if (m.version === firstEdition) {
@@ -45,7 +59,29 @@ export function sameBoard(m: Match, game: Game, saved: Frame) {
     firstEditionView(actual.runner, saved.runner, true)
     firstEditionView(actual.omni!, saved.omni!)
   }
-  return legacyMatches(actual, saved, false, m.spectators)
+  // These optional summaries identify modifiers already represented by
+  // the cards, counters, points and hand limit. Old projections lack them.
+  for (const perspective of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const view = actual[perspective], recorded = saved[perspective]
+    if (!view || !recorded) continue
+    for (const side of ['corp', 'runner'] as const) {
+      const p = view[side], old = recorded[side]
+      if (!old.handSizeSources) delete p.handSizeSources
+      for (const [i, card] of p.scored.entries())
+        if (old.scored[i]?.scoreEffect === undefined) delete card.scoreEffect
+    }
+  }
+  // Compare the selections and limits that predate order summaries.
+  for (const seat of ['corp', 'runner', 'omni'] as const) {
+    const view = actual[seat], progress = saved[seat]?.pickProgress
+    if (!view?.pickProgress) continue
+    if (!progress) delete view.pickProgress
+    else if (!progress.orderedPrints && view.pickProgress.orderedPrints)
+      view.pickProgress = { picked: view.pickProgress.picked, limit: view.pickProgress.limit }
+  }
+  // Spectating can be revoked. Keep the original recording intact.
+  if (!m.spectators && saved.spectator) saved = { ...saved, spectator: undefined }
+  return equal(board(actual), board(saved))
 }
 
 // A number alone never identifies a choice. Match the recorded attributes,

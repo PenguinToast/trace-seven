@@ -28,6 +28,13 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Migrating pre-digest saves · December 3, 2026
+
+- **Reconstruction** · Checked the six oldest games against their original builds and cold-started the current engine at each of their 406 positions. This included the original chapter-one deal, a priority stop and a manual trigger order that Smart now skips.
+- **Database** · Restored a private PostgreSQL backup, rehearsed the [migration](REPLAY.md#migrating-pre-digest-saves) on a copy and migrated 1,294 local positions in 21 active games and 25 finished games with rewind. All 46 recovered. Thirteen pending prompts refreshed without undoing a move. No matches were blocked or busy. A second apply in rehearsal changed nothing. Ten closed Heist raids remained playback-only.
+- **Playback** · Compared all 1,294 recorded frames and 75 exports across Corp, Runner and Both before and after conversion. They matched byte for byte. Disposable database tests covered divergent boards, stale keys, concurrent play, rollback, restart and forks across a migrated decision.
+- **Build** · All 1,804 tests and 23 targeted Bun integration tests passed after combining the playable-save and archive converters. The combined converter also reproduced all 46 games from the restored backup. Checked TypeScript, 473 campaign clips and the production build with the committed UI isolated from concurrent edits. Verified the restarted local server’s HTTP assets, version, recovery schema and WebSocket handshake.
+
 ## Heist progression, city deals and mastery trials · December 3, 2026
 
 - **Coverage** · Used the [responsive UI checks](#responsive-ui-checks) in emulated Chromium and WebKit. The 66 cases include all ten Duo sizes in each engine, short landscape phones and the eight Chromium fold and inset overrides. No physical phones or folding devices were available.

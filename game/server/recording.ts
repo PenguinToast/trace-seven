@@ -5,7 +5,6 @@ import { scenarioFor } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import type { Side, Frame } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
-import { legacyMatches } from './legacyRecording.ts'
 import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -47,7 +46,7 @@ export class IncompatibleHeist extends Invalid {
 // replacing this board. Only its producing build can establish that an
 // offer is old. Format 1 predates the per-board stamp.
 export function restoreOffer(game: Game, { frame, digest, build, menu }: Recording) {
-  if (!menu) return
+  check(menu && digest)
   const seat = game.actingSeat
   const saved = frame[seat]
   check(frame.corp.decision === seat && saved.decision === seat &&
@@ -55,8 +54,7 @@ export function restoreOffer(game: Game, { frame, digest, build, menu }: Recordi
     new Set(menu).size === menu.length && menu.every(id => typeof id === 'string') &&
     saved.actions.every((a, j) => a.key === game.wireKey(j)))
 
-  const canReissue = digest !== undefined &&
-    (build === undefined ? digest.startsWith('1:') : typeof build === 'string' && build !== version)
+  const canReissue = build === undefined ? digest.startsWith('1:') : typeof build === 'string' && build !== version
   const available = new Set(game.menu())
   if (menu.length === available.size && menu.every(id => available.has(id))) {
     game.restoreMenu(menu)
@@ -89,63 +87,40 @@ export async function restoreGame(
   const mismatch = (rev: number) => older && m.heist
     ? new IncompatibleHeist(rev) : new Invalid(failure + ' First mismatch at revision ' + rev + '.')
   check((checkpoint !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
-  // The first board is the opening deal or the verified in-memory
-  // checkpoint. Its input has already been applied.
-  const moves = path.slice(1).map(d => {
-    try { return moveFrom(d.key) }
-    catch { throw mismatch(d.rev) }
-  })
-
-  // Verify every active ancestor when rules change. For positional saves,
-  // even one unchecked menu could silently turn the next key into another play.
-  verifyAll ||= older || moves.some((move) => !move.input)
   let game: Game
   try {
     game = checkpoint ?? deal(m)
   } catch {
     throw mismatch(path[0].rev)
   }
-  for (let i = 0; i < path.length; i += 128) {
-    const batch = path.slice(i, i + 128)
-    // A semantic move carries the digest of the position it was made
-    // from. Only legacy ancestors and the head need their original views.
-    const required = batch.filter((d, offset) =>
-      d.rev === m.head || (verifyAll && moves[i + offset].parentDigest === undefined))
-    const tape = required.length ? await load(required.map(d => d.rev)) : undefined
-    for (const [offset, d] of batch.entries()) {
-      const pos = i + offset
-      if (pos) {
-        const { key, input } = moves[pos - 1]
-        try {
-          if (input) game.resume(d.side, input)
-          else game.apply(d.side, key)
-        } catch {
-          throw mismatch(d.rev)
-        }
-      }
-      const last = d.rev === m.head
-      if (!verifyAll && !last) continue
-      const parentDigest = moves[pos]?.parentDigest
-      if (!last && parentDigest !== undefined) {
-        if (!game.matchesDigest(parentDigest)) throw mismatch(d.rev)
-        continue
-      }
-      const step = tape?.get(d.rev)
-      if (!step) throw mismatch(d.rev)
-      const recorded = decode(step)
-      const positional = last ? !recorded.menu : !moves[pos].input
-      if (recorded.digest !== undefined && (!recorded.menu || !game.matchesDigest(recorded.digest)))
-        throw mismatch(d.rev)
-      if ((recorded.digest === undefined || positional) &&
-          !legacyMatches(game.frame(), recorded.frame, positional, m.spectators)) throw mismatch(d.rev)
-      if (last) {
-        try {
-          restoreOffer(game, recorded)
-        } catch {
-          throw mismatch(d.rev)
-        }
-      }
+  // The checkpoint or opening deal is already applied. Each subsequent
+  // semantic move carries the digest of the position it was made from.
+  for (let i = 1; i < path.length; i++) {
+    const d = path[i]
+    let move: ReturnType<typeof moveFrom>
+    try {
+      move = moveFrom(d.key)
+      check(move.input && typeof move.parentDigest === 'string')
+    } catch {
+      throw mismatch(d.rev)
     }
+    if ((verifyAll || older) && !game.matchesDigest(move.parentDigest)) throw mismatch(path[i - 1].rev)
+    try {
+      game.resume(d.side, move.input)
+    } catch {
+      throw mismatch(d.rev)
+    }
+  }
+  // Only the head has no outgoing move. Its original menu also protects
+  // players who still have the previous build's offer open in another tab.
+  const head = (await load([m.head])).get(m.head)
+  try {
+    check(head)
+    const saved = decode(head)
+    check(saved.digest && game.matchesDigest(saved.digest))
+    restoreOffer(game, saved)
+  } catch {
+    throw mismatch(m.head)
   }
   return game
 }
