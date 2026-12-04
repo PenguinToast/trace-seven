@@ -52,12 +52,12 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import {
-  responseKey, recordRunPass, priorityStop, nextIce, privateTiming, passAfterDiscard, discardContext, type IceOffer,
+  responseKey, recordRunPass, priorityStop, nextIce, privateTiming, passAfterDiscard, discardContext, hiddenRoot, type IceOffer,
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
@@ -67,8 +67,10 @@ import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './
 import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
 
 const noop = function* () {}
+const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
 const control = (key: string) =>
-  key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
+  key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' ||
+  responseControl(key) || !!parseStop(key)
 const basicSource: Partial<Record<string, string>> = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance',
   'trash-resource': 'Trash resource', run: 'Run',
@@ -105,6 +107,7 @@ export class Match implements Game {
   turnChoices?: Game['turnChoices']
   distinctAction?: Game['distinctAction']
   private responsePass: string | { key: string; context: string } = ''
+  private responseRequest?: { side: Side; choice?: string }
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
@@ -1182,6 +1185,24 @@ export class Match implements Game {
   private paid(side: Side, phase: string, allowRez: boolean, allowScore: boolean) {
     return paidAbilities(this, side, phase, allowRez, allowScore)
   }
+  // A combined menu is the offer of a click after two prospective passes.
+  // A separate action-only menu means both passes have already happened.
+  private responseOptions(side: Side) {
+    const d = this.current
+    if (this.winner || this.run || this.distinctAction || this.responseRequest ||
+        side === this.active || d.side !== this.active || d.phase !== 'action' || d.window !== 'response') return
+    return this.paid(side, 'response', true, false)
+  }
+  private responseChoice(side: Side, option: Option) {
+    const id = semanticId({ side, phase: 'response', window: 'response', options: [] }, option)
+    return JSON.stringify([id, option.creditCost, option.clickCost])
+  }
+  private responseKey(side: Side, option: Option) {
+    // Bind the original copy, mode, target and price to this decision.
+    // The input generation is stable even when a saved menu is reissued.
+    const hash = createHash('sha256').update(this.responseChoice(side, option)).digest('base64url')
+    return 'respond/' + this.generation + '.' + hash
+  }
   private policy(side: Side, id: Stop) {
     return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
@@ -1211,7 +1232,9 @@ export class Match implements Game {
       (!!inactive && !this.responsePass)
     return this.route?.decide('split/' + side, split) ?? split()
   }
-  *window(window: Stop, offer?: IceOffer): Flow {
+  window(window: 'response'): Flow<'combine' | undefined>
+  window(window: Stop, offer?: IceOffer): Flow
+  *window(window: Stop, offer?: IceOffer): Flow<'combine' | void> {
     const r = this.run
     if (
       r?.ended ||
@@ -1220,19 +1243,22 @@ export class Match implements Game {
     )
       return
     this.windowDepth++
+    let result
     try {
-      yield* this.priority(window, offer)
+      result = yield* this.priority(window, offer)
     } finally {
       this.windowDepth--
     }
     this.check()
+    return result
   }
-  private *priority(window: Stop, offer?: IceOffer): Flow {
+  private *priority(window: Stop, offer?: IceOffer): Flow<'combine' | undefined> {
     // The movement windows straddle the jack-out decision. Only the
     // inward window permits a rez. Both are movement for card abilities.
     const phase = window === 'inward' ? 'movement' : window
     const allowRez = window !== 'movement' && window !== 'encounter-ice'
     const allowScore = this.active === 'corp' && (window === 'response' || window === 'start-window')
+    const requested = window === 'response' && !!this.responseRequest
     // The Corp can ask to separate its own paid window. Merely passing
     // there doesn't undo the Runner's earlier pass. Playing something can.
     let runnerPassed = window === 'response' && this.active === 'corp' && !!this.responsePass
@@ -1260,8 +1286,13 @@ export class Match implements Game {
           continue
         }
       }
-      const options = this.paid(side, displaced ? 'movement' : phase, allowRez, allowScore)
       const mode = this.policy(side, window)
+      // The responder acted and has now passed back. The active seat can
+      // take its last paid play or spend a click in the same menu. A
+      // separate pass here could also give away an unrezzed asset.
+      if (requested && side === this.active && passes === 1 && mode === 'smart' && !this.holds[side])
+        return 'combine'
+      const options = this.paid(side, displaced ? 'movement' : phase, allowRez, allowScore)
       const allPumps = mode === 'always' || mode === 'able'
       if (
         side === 'runner' &&
@@ -1270,7 +1301,11 @@ export class Match implements Game {
       )
         options.push(...outsidePumps(this, allPumps))
       const afterOpponent = side === this.active && passes === 1
-      const reason = () => this.holds[side] ? { reason: 'held' as const }
+      const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
+      const reason = () => this.holds[side] || request ? { reason: 'held' as const }
+        // A request must not let the Runner test a facedown agenda for a rez.
+        : requested && side === this.active && side === 'corp' && mode === 'smart' && hiddenRoot(this)
+          ? { reason: 'board' as const }
         : runnerPassed && side === 'runner' && mode === 'smart' ? undefined
         : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
       let stop: Decision['pause']
@@ -1312,7 +1347,18 @@ export class Match implements Game {
         const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
         const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
           ? rezShortfallHint(this, ice) : undefined
-        const o = options[yield { side, phase, options, window, pause: r ? stop : undefined, pickHint }]
+        const decision: Decision = { side, phase, options, window, pause: r ? stop : undefined, pickHint }
+        // A direct response survives an uninterrupted pass by the active
+        // player. Never guess if the requested action changed or disappeared.
+        const selected = request?.choice
+          ? options.filter(a => this.responseChoice(side, a) === request.choice) : []
+        if (request) {
+          this.responseRequest = undefined
+          this.disclose()
+        }
+        const use = selected.length === 1 ? selected[0] : undefined
+        if (use) this.answers.update(semanticId(decision, use))
+        const o = use ?? options[yield decision]
         if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
         if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
           offer.ice = nextIce(this)
@@ -1326,6 +1372,9 @@ export class Match implements Game {
         if (phase === 'response' && side !== this.active)
           this.responsePass = o.kind === 'continue' ? responseKey(this, side, options.slice(0, -1)) : ''
         if (o.exec) {
+          // Preserve the chance to respond after the active player acts,
+          // but never play the queued card against a changed board.
+          if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
           runnerPassed = false
           if (offer) offer.declined = undefined
           const exec = this.selectedBreak ?? o.exec
@@ -1451,18 +1500,19 @@ export class Match implements Game {
         this.runner.hand.length < grip || this.runner.tags !== tags || this.flags.score !== scores ||
         this.flags.revealed !== revealed || newlyFundedDamage(this, credits)
       )
-      const explicit = this.splitActionWindow(side, riskChanged)
-      if (explicit && !this.distinctAction) yield* this.window('response')
+      const explicit = this.splitActionWindow(side, riskChanged) || !!this.responseRequest
+      const lastPass = explicit && !this.distinctAction && (yield* this.window('response')) === 'combine'
+      const combine = !explicit || lastPass
       // Only combine windows while the other seat has preauthorized a pass.
       // Taking a paid option retains priority and rechecks the other seat.
-      const paid = this.paid(side, 'response', !explicit, !explicit && side === 'corp')
+      const paid = this.paid(side, 'response', combine, combine && side === 'corp')
       const clicksOnly = pl.clicks
         ? this.paid(side, 'action', false, false).filter(a => !paid.some(b => sameAbility(a, b)))
         : []
       const options = [...this.basics(side), ...clicksOnly].filter(
         (o) => !this.distinctAction || !this.flags[actionKey(o)],
       )
-      if (!explicit && !this.distinctAction) options.push(...paid)
+      if (combine && !this.distinctAction) options.push(...paid)
       if (!options.length && this.distinctAction) {
         pl.clicks--
         this.gain(side, this.distinctAction.fallbackCredits, this.distinctAction.source)
@@ -1474,6 +1524,8 @@ export class Match implements Game {
       credits = this.corp.credits
       scores = this.flags.score
       revealed = this.flags.revealed
+      // On a final pass the other seat has already acted and passed. Only
+      // another play by the active player can give it priority again.
       const choice = yield { side, phase: 'action', options, window: explicit ? undefined : 'response' }
       // A stop armed on the combined menu separates this still-open window.
       if (choice === -1) continue
@@ -1848,6 +1900,13 @@ export class Match implements Game {
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
     const barrier = this.disclosure
+    if (responseControl(key)) {
+      const options = this.responseOptions(side)
+      if (!options) throw new InvalidPick('The paid window has closed')
+      const choice = key === 'respond' ? undefined : options.find(o => this.responseKey(side, o) === key)
+      if (!choice && key !== 'respond') throw new InvalidPick('Invalid or stale response')
+      this.responseRequest = { side, choice: choice && this.responseChoice(side, choice) }
+    }
     if (control(key)) {
       this.answers.update(JSON.stringify(['control', side, key]))
       this.resources.reset()
@@ -1859,6 +1918,9 @@ export class Match implements Game {
       this.reason = winLabels.concession
       this.log(side + ' concedes')
       this.current = { side: this.winner, phase: 'finished', options: [] }
+    } else if (responseControl(key)) {
+      this.disclose()
+      this.next(-1)
     } else if (key === 'windows') {
       this.manualWindows[side] = !this.manualWindows[side]
     } else if (key === 'cancel-order') {
@@ -1935,7 +1997,7 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
-  project(viewer: Viewer, includeDeck = true): View {
+  project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
     const d = this.current,
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
@@ -1946,8 +2008,11 @@ export class Match implements Game {
     const clickChanges = this.resources.clickChanges()
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project()
+    const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
     return {
       side,
+      ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
+      ...(d.window === 'response' && this.responseRequest && { responding: this.responseRequest.side }),
       ...(choices && { choices }),
       ...(resources ? { resources } : {}),
       ...(clickChanges && { clickChanges }),
@@ -1995,11 +2060,11 @@ export class Match implements Game {
       ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.wireGeneration, this.order)),
     }
   }
-  frame(): Frame {
+  frame(offerResponses = true): Frame {
     return {
       // Seat setup already persists initial decklists once per match.
-      corp: this.project('corp', false),
-      runner: this.project('runner', false),
+      corp: this.project('corp', false, offerResponses),
+      runner: this.project('runner', false, offerResponses),
       omni: this.project('omni'),
       ...(this.spectators && { spectator: this.project('spectator') }),
       reversible: this.reversible,

@@ -220,6 +220,16 @@
   gap: 12px;
   min-width: 0;
 }
+.opponentTask .row:has(.respondNow) {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.opponentTask .row:has(.respondNow) .opponentStatus { flex: 1; }
+.opponentTask .respondNow {
+  flex: none;
+  padding: 6px 9px;
+  min-height: 36px;
+}
 .opponentStatus strong {
   display: block;
   font: 1.18rem/1.15 cond;
@@ -265,6 +275,7 @@
   .task.opponentTask { padding: 8px 12px; }
   .statusLight { width: 34px; }
   .opponentStatus { gap: 9px; }
+  .opponentTask .row:has(.respondNow) .statusLight { display: none; }
 }
 .task .windowPlay {
   display: grid;

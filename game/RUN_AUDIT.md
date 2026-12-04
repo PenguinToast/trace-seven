@@ -26,29 +26,24 @@ We set up positions in the engine and played through the animated Chromium table
 
 See [encounters](tests/engine/encounterOrder.test.ts), [Archives](tests/engine/archivesOrder.test.ts), [trigger conditions](tests/engine/conditionOrder.test.ts) and [follow-up runs](tests/engine/runTargets.test.ts).
 
-## Fewer clicks during priority · design experiments
+## Responding while the other seat is choosing
 
-Only the [cross-turn Smart pass](README.md#controls-and-timing) is implemented. The following shortcuts were explored with local simulations. They are proposals for the table.
+In a room, **Respond** asks for the still-open paid window before an action. Both players can also choose a highlighted ability or legal rez directly. The active player has first priority. An uninterrupted pass lets the requested play resolve. An intervening play clears the selection and preserves the chance to respond. Other choices such as payment or an install still get their own prompts.
 
-### Responding while the other seat is choosing
+- The active player sees the same request for a selected card or a bluff. A request closes free Undo. **Pause next** remains a private preference.
+- With a facedown root, Smart gives the Corp the same chance to act first for an agenda and a rezzable asset. Once the responder acts and passes back, the active player can use a paid ability or take the next click from one menu.
+- The first input for that board revision and branch wins. A late request cannot change the previous click or carry into another window. Ignoring the option adds no stop or timer.
+- Only combined action menus with a paid window accept a request. Mirrormorph’s special action, runs, resolutions and already closed windows use their usual controls.
 
-In a room, private timing changes wait for the current player’s next move. Pressing **Pause next** while the Corp considers a credit click can therefore give the Runner a window *after* that click. The engine can also separate the still-open paid window from the action menu before the click is spent.
+See the [engine tests](tests/engine/paidResponses.test.ts) and [room tests](tests/server/paidResponses.test.ts) for the click race, privacy, restart and interruption cases.
 
-Give the waiting seat an explicit **Respond now** action while the shared window is open. Tapping Stoneship’s draw ability could request the window and use it in one gesture if the Corp has no intervening decision. Keep the general request available even with no play, so the other seat cannot infer a particular card. Keep **Pause next** private.
-
-- Give the active player first priority. If they can act, show the request without the card name. Discard the shortcut if they act or another decision intervenes. Ask the Runner what to do when priority returns.
-- Accept the first input for that board revision and branch. A stale click must refresh. Never spend a card retroactively or hold a request for a later window. The request itself is public and closes free undo. No countdown or mandatory wait.
-- Limit it to a combined action menu with an open paid window. Exclude special actions such as Mirrormorph, closed windows, runs and resolutions. Keep an explicit request scoped to this window so a nested window cannot consume it.
-
-An in-memory prototype with a simulated revision check drew two cards at three Corp clicks. With the credit click first, the Runner kept Stoneship and the Corp had two clicks. A Corp rez preserved first priority and canceled the automatic draw. A request followed by a pass could not reopen the closed window. All four histories replayed. The experiment used existing engine controls and did not test network concurrency.
-
-### Combining two choices
+## Combining two choices · design experiments
 
 Keep the ordinary action and offer a deliberate shortcut alongside it. In 69 medium-bot games, 437 of 802 basic runs and 332 of 340 quick breaks led directly to a decision to continue. A further 166 decisions to approach led immediately to an Arissana pass. There were 47 immediate passes after a rez. These are opportunities seen in bot play, before safety checks.
 
 | Proposed choice | What the second step can cover | When to ask again |
 | --- | --- | --- |
-| **Run HQ & approach** or **Break all & continue** | Only the next jack-out decision on the same path. | An intervening choice, paid effect, redirect, new information or changed ice. |
+| **Run HQ & approach** | Only the next jack-out decision on the same path. | An intervening choice, paid effect, redirect, new information or changed ice. |
 | **Approach & pass** | The Runner’s initial paid pass before approaching that server. Offer the same choices with or without a legal Arissana install. | The Corp acts and priority returns to the Runner. |
 | **Rez & pass** | The Corp’s next pass in this same window. | A reveal, a draw such as Spin Doctor’s, an unexpected payment or an intervening ability. |
 

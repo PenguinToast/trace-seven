@@ -44,6 +44,7 @@ type EventLog = {
 
 export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys }: MovePlan = {}) {
   const a = v.actions.find((a) => a.key === key)
+  if (key === 'respond' || key.startsWith('respond/')) return 'Request priority'
   if (key === 'cancel-order') return 'Stop planned order'
   if (orderKeys) return 'Resolve in order · ' + orderKeys.map(k => v.actions.find(o => o.key === k)!.label).join(' → ')
   if (pickKeys && a?.triggerIncome) {

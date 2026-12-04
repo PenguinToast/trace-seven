@@ -12,7 +12,7 @@ const locations = {
   actions: [
     '.commands [data-action]', '.commands > button', '.commands [data-collect]',
     '.breakPicker button:not([popovertarget])', '.traceBid [data-action]', '.fundingPanel [data-action]',
-    '.windowPlay', '.windowTools button', '.commitDiscards',
+    '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),
 }
 
@@ -98,7 +98,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const [show, setShow] = useState(false)
   const [prefix, setPrefix] = useState<{ area: Group; empty: boolean }>()
   const live = !!match.command && !match.review && !match.snap.spectator && !v.winner && !covered
-  const playing = live && onMove && !disabled && !drag
+  const playing = live && (onMove || !!board.responses) && !disabled && !drag
   const group = enabled && playing ? prefix?.area : undefined
   const hints = live && enabled && show
   const cancel = () => setPrefix(undefined)
@@ -173,7 +173,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         open('log')
         return
       }
-      if (!live || disabled || (!onMove && id !== 'hold' && id !== 'timing')) return
+      if (!live || disabled || (!playing && id !== 'hold' && id !== 'timing')) return
       if (id === 'servers' || id === 'board' || id === 'actions') {
         e.preventDefault()
         const buttons = targets(table, id)

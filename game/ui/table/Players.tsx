@@ -35,7 +35,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   if (!ability) return null
   // Never fold a target selection, priority pass, or simultaneous trigger
   // into this control. Check the unfiltered menu too, even in a guided game.
-  const offers = v.actions.filter(a => a.card === identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
+  const offers = (controls.responses ?? v.actions).filter(a => a.card === identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
   const eligible = offers.filter(a => !a.secondary && !a.trigger && !a.cardPick && actions.includes(a))
   const available = !identity.suppressed && !!eligible.length && !ability.used && !disabled && !breaks.picked.length &&
     (!chosen || chosen.uid === identity.uid)

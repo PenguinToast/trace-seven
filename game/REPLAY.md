@@ -19,6 +19,8 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 [The reader](server/history.ts) follows parent revisions back from the head. Once the rewind target has been reconstructed successfully, the same transaction clears discarded board payloads, semantic inputs and AI checkpoints above it. Parent links and decision captions remain so a bug report opened before a rewind can still identify the move. An older discarded branch may retain its payload until a subsequent rewind or recording expiry. Replay indexes are contiguous. Database revisions can have gaps. The server masks private choices and central access handles. A downloaded perspective includes its visible actions, but excludes the seed, private menu identities, AI memory and semantic recovery inputs.
 
+A multiplayer **Respond** request takes a revision and closes free Undo. The waiting seat’s view can include the available responses. The recording binds a direct request to the current decision, card copy, mode, target and price. Its caption omits the selection. If the active player acts before passing, the request becomes an ordinary priority decision. A saved request resumes through the same priority checks.
+
 ### Access after a game
 
 At a multiplayer finish, [the writer](server/matchStore.ts) reads each registered player’s **Share my replay view with my opponent** setting. It defaults to on. Each grant lets the opponent watch and export that seat’s private view. Two grants also unlock **Both**, including both deck orders. Changing the setting affects future finishes only. A player who opted out can grant access from an individual result. A pending request from an older version still requires agreement.

@@ -144,14 +144,16 @@ export function privateBoard(v: View, s: Side): View {
     if (!onBoard) aliases.set(access, 'access')
   }
   if (!aliases.size) return v
+  const mask = (a: View['actions'][number]) => ({
+    ...a,
+    card: a.card && (aliases.get(a.card) ?? a.card),
+    target: a.target && (aliases.get(a.target) ?? a.target),
+  })
   return {
     ...v, corp,
     focus: v.focus && { ...v.focus, uid: aliases.get(v.focus.uid) ?? v.focus.uid },
-    actions: v.actions.map((a) => ({
-      ...a,
-      card: a.card && (aliases.get(a.card) ?? a.card),
-      target: a.target && (aliases.get(a.target) ?? a.target),
-    })),
+    actions: v.actions.map(mask),
+    responses: v.responses?.map(mask),
   }
 }
 // Journal practice can send choices from the whole campaign. Only earlier
@@ -345,6 +347,10 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   const other = rival(s)
   const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
   let view = seatView(prev.frame, s)
+  if (view.responses && (!m.room || m.rewind)) {
+    const { responses, ...rest } = view
+    view = rest
+  }
   if (m.pendingTiming?.side === s) view = { ...view, ...m.pendingTiming.settings }
   // Only the learner sees the bot's hand. Leave the saved frame, bot view,
   // other hidden zones, and the ordinary replay untouched.

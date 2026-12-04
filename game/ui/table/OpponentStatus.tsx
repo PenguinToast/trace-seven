@@ -30,7 +30,8 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
   const accessLabel = scanning && access.total && access.total > 1
     ? 'Access ' + access.index + '/' + access.total + ' · ' : 'Accessing '
-  const activity = v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
+  const activity = v.responding === v.side ? 'Response requested'
+    : v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
     : v.reaction?.ordering ? 'Choosing which ability resolves next'
     : resolving ? 'Resolving ' + reactionName(resolving)
     : card
