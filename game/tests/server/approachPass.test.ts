@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { library } from '../../lists.ts'
 import { movePrefix } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, session, type Peer } from './testServer.ts'
 
-test('Rez and approach shortcuts each record one private decision and restore the opposing window', { timeout: 20000 }, async t => {
+async function approachTable(t: TestContext, ice: string[]) {
   const { db, peer, restart } = await localServer(t)
-  let corp = await peer('a'), runner = await peer('b')
+  const corp = await peer('a'), runner = await peer('b')
   const id = await corp.send('room', { side: 'corp', format: 'open', private: true })
   await runner.send('join', { room: id, side: 'runner' })
   const store = matchStore(db)
@@ -20,19 +20,27 @@ test('Rez and approach shortcuts each record one private decision and restore th
     runner: { ...room.seats.runner!, ready: true, deck: { ...library['adv-shaper'], format: 'open' } },
   }, room.title, {
     room: id, seed: 'wire-approach', setup: {
-      servers: [{ id: 'remote1', ice: ['tithe'], root: ['superconducting_hub'] }],
+      servers: [{ id: 'remote1', ice, root: ['superconducting_hub'] }],
       rig: ['carmen'], runner: { hand: ['unity'] },
     },
   })
   room.match = match.id
   await store.saveRoom(room)
-  const { watch, move, stamp, history } = session(match.id)
+  const table = session(match.id)
+  const { watch, move } = table
   await move(corp, 'keep')
   await move(runner, 'keep')
   for (const kind of ['continue', 'credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
   const turn = await watch(runner)
   await move(runner, turn.view.actions.find(a => a.kind === 'run' && a.server === 'remote1')!.key)
   await move(runner, 'continue')
+  return { ...table, corp, runner, peer, restart, match }
+}
+
+test('Rez and approach shortcuts each record one private decision and restore the opposing window', { timeout: 20000 }, async t => {
+  const table = await approachTable(t, ['tithe'])
+  const { watch, move, stamp, history, peer, restart, match } = table
+  let { corp, runner } = table
 
   async function shortcut(actor: Peer, opponent: Peer, kind: 'rez' | 'continue') {
     const before = await watch(actor)
@@ -87,4 +95,56 @@ test('Rez and approach shortcuts each record one private decision and restore th
     assert.equal(passes.length, 1)
     assert.ok(passes[0].startsWith(perspective + ' · '))
   }
+})
+
+test('A Runner pass survives restart and a plain Corp pass, but a private Hold after rewind overrides it',
+{ timeout: 20000 }, async t => {
+  const table = await approachTable(t, ['tithe', 'tithe'])
+  const { watch, move, stamp, history, peer, restart } = table
+  let { corp, runner } = table
+  await move(corp, 'continue') // Leave the outer ice unrezzed.
+  const movement = await watch(runner)
+  const approach = movement.view.actions.find(a => a.passOnApproach)!
+  assert.equal(approach.kind, 'continue')
+  await move(corp, 'stop/inward/always')
+  assert.deepEqual((await watch(runner)).view, movement.view)
+  await runner.send('move', {
+    ...stamp(movement), key: movePrefix.approach + approach.key, passOnApproach: true,
+  })
+  const inward = await watch(corp)
+  assert.equal(inward.view.window, 'inward')
+  assert.equal(inward.view.decision, 'corp')
+  assert.equal((await history(corp)).at(-1)!.label, 'Runner decision')
+
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  assert.deepEqual((await watch(corp)).view, inward.view)
+  await move(corp, 'continue')
+  const ice = await watch(corp)
+  assert.equal(ice.brief.revision, inward.brief.revision + 1)
+  assert.equal(ice.view.window, 'approach-ice')
+  assert.equal(ice.view.decision, 'corp')
+  assert.ok(ice.view.actions.some(a => a.kind === 'rez' && a.id === 'tithe'))
+  assert.equal((await history(runner)).at(-1)!.label, 'Corp decision')
+
+  // The Corp just learned the Runner passed. Reopening that window requires consent.
+  assert.equal(ice.undo, false)
+  assert.ok(!(await history(corp)).some(p => p.free))
+  await assert.rejects(move(corp, 'undo'), /locked/)
+  await corp.send('rewind', { ...stamp(ice), to: inward.step })
+  const proposal = await watch(runner)
+  assert.equal(proposal.rewind?.by, 'corp')
+  await runner.send('answer', { ...stamp(proposal), proposal: proposal.rewind!.proposal, agree: true })
+  const restored = await watch(corp)
+  assert.equal(restored.step, inward.step)
+  assert.deepEqual(restored.view, inward.view)
+  await move(runner, 'hold')
+  assert.deepEqual((await watch(corp)).view, restored.view)
+  await move(corp, 'continue')
+  const held = await watch(runner)
+  assert.equal(held.view.window, 'approach-ice')
+  assert.equal(held.view.decision, 'runner')
+  assert.equal(held.view.pause?.reason, 'held')
+  assert.ok(held.view.actions.some(a => a.id === 'arissana_rocha_nahu_street_artist'))
 })

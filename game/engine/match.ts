@@ -35,7 +35,7 @@ import type {
   Subroutine,
 } from './api.ts'
 import { actionKey, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
-import { approachPass } from './approachPass.ts'
+import { approachKey, approachPass } from './approachPass.ts'
 import { makeRun, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
@@ -114,6 +114,7 @@ export class Match implements Game {
   distinctAction?: Game['distinctAction']
   private responsePass: string | { key: string; context: string } = ''
   private responseRequest?: { side: Side; choice?: string }
+  private pendingApproach?: string
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
@@ -1224,6 +1225,13 @@ export class Match implements Game {
     const quote = approachPass(this, d)
     if (quote && this.policy(side, quote.window) === 'smart') return quote
   }
+  private passApproach(side: Side) {
+    const d = this.current
+    const pass = d.options.findIndex(a => a.kind === 'continue')
+    if (d.side !== side || (d.window !== 'approach-ice' && d.window !== 'approach-server') || pass < 0)
+      throw new InvalidPick('Missing approach pass')
+    this.next(pass)
+  }
   private rememberPass(side: Side, phase: string, options: Option[]) {
     if (phase === 'end-window' && side === 'runner' && this.active === side) {
       const prior = passAfterDiscard(this, options)
@@ -1962,6 +1970,7 @@ export class Match implements Game {
       this.cascades.reset(key === 'concede')
     }
     if (key === 'concede') {
+      this.pendingApproach = undefined
       this.winner = other(side)
       this.winCondition = 'concession'
       this.reason = winLabels.concession
@@ -1999,6 +2008,8 @@ export class Match implements Game {
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
+      const pending = this.pendingApproach
+      this.pendingApproach = undefined
       this.resources.reset()
       this.cascades.reset()
       // These plans can bypass individual prompts. Other grouped picks
@@ -2028,11 +2039,23 @@ export class Match implements Game {
         // Record the outcome so a later change to Smart cannot turn an
         // interrupted plan into a pass when replaying this move.
         const matches = () => !!shortcut?.matches(this.current)
-        if (this.route?.decide('pass/approach', matches) ?? matches()) {
-          const pass = this.current.options.findIndex(a => a.kind === 'continue')
-          if (this.current.side !== side || !['approach-ice', 'approach-server'].includes(this.current.window ?? '') ||
-              pass < 0) throw new InvalidPick('Missing approach pass')
-          this.next(pass)
+        if (this.route?.decide('pass/approach', matches) ?? matches()) this.passApproach(side)
+        else if (side === 'runner' && this.current.side === 'corp' && this.current.window === 'inward') {
+          const quote = shortcut?.window === 'approach-ice' ? shortcut.expected : undefined
+          this.pendingApproach = this.route ? this.route.carryApproach(quote) : quote
+        }
+      } else if (pending && side === 'corp' && d.window === 'inward' && option.kind === 'continue') {
+        // A hold can be consumed by next(). Check the Runner's preferences
+        // first. Every actual play, including a rez, already dropped the plan.
+        const run = this.run, ice = nextIce(this)
+        const smart = this.policy('runner', 'inward') === 'smart' && this.policy('runner', 'approach-ice') === 'smart'
+        this.next(i)
+        const matches = () => smart && !!run && this.run === run && run.ice === ice &&
+          this.disclosure === barrier && approachKey(run, this.current) === pending
+        if (this.route?.decide('pass/kept', matches) ?? matches()) {
+          // The Corp just learned how the Runner responded.
+          this.disclose()
+          this.passApproach('runner')
         }
       } else if (trashInstalled === undefined) this.next(i)
       else {

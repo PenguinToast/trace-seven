@@ -39,22 +39,24 @@ See the [engine tests](tests/engine/paidResponses.test.ts) and [room tests](test
 
 ## Combining two choices
 
-Smart offers two optional shortcuts alongside the ordinary controls. Each lasts only for the current input. There is no timer. A different decision, including another player’s pass, ends the shortcut.
+Smart offers two optional shortcuts alongside the ordinary controls. Each covers one pass. There is no timer.
 
 | Choice | What it covers | What stays open |
 | --- | --- | --- |
-| **Approach & pass** | The Runner’s first paid pass at the next ice or server. Arissana sees the same shortcut with Hush or only events in grip. | The ordinary approach and jack-out choices. A fresh rez lets Arissana install Malandragem and bypass the new ice. |
+| **Approach & pass** | The Runner’s first paid pass at the next ice or server, even if the Corp pauses between ice and just passes. Arissana sees the same shortcut with Hush or only events in grip. | The ordinary approach and jack-out choices. A fresh rez lets Arissana install Malandragem and bypass the new ice. |
 | **Rez & pass** | A straightforward rez of the approached ice at its displayed price, plus the Corp’s next pass there. | Ordinary rez, separate costs and triggered choices. If the Runner installs, the Corp can respond again. |
 
-The [engine checks](tests/engine/approachPass.test.ts) cover the paid menus, interruptions and manual timing. The [room check](tests/server/approachPass.test.ts) covers stale moves, restart and private history. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A pass before a rezzed ice covers the same offer at approach. A new ice, intervening play or matching Mitra Aman trigger can reopen it. M.I.C. still gets its decision after each break.
+The Corp still gets the full window between ice. While the Corp decides, the Runner can use **Pause next** to take back the pending pass privately. A Corp play cancels it. After a plain pass, the same ice, position, server, rez state, legal choices and prices must still match. The shortcut cannot cross a matching approach trigger or pass an encounter.
+
+The [engine checks](tests/engine/approachPass.test.ts) cover real and bluff hands, changed offers and manual timing. The [room checks](tests/server/approachPass.test.ts) cover stale moves, restart, private history, consent to rewind and a late hold. A [separate check](tests/engine/corpIcePriority.test.ts) follows Yagi with a real swap or a bluff. A Corp pass before a rezzed ice covers the same offer at approach. M.I.C. still gets its decision after each break.
 
 ## Remaining passes with both shortcuts · December 4, 2026
 
-These counts come from scripted positions and simulated games. A pass-only menu can protect a bluff or confirm a dangerous outcome. The last column describes possible changes to explore. The live shortcuts still expire at the next decision.
+These counts come from scripted positions and simulated games. A pass-only menu can protect a bluff or confirm a dangerous outcome. The first row shows the effect of keeping a pass. The other rows describe opportunities to explore.
 
 | Position | What happened | What to try |
 | --- | --- | --- |
-| Six rezzed barriers, a facedown agenda, charged Project Yagi-Uda, only Hedge Fund in HQ, Arissana with Hush or only events | Seven Corp and six Runner passes. A simple Corp pass between ice interrupted five of the Runner’s six **Approach & pass** attempts. | Keep that one Runner pass through an opponent's plain pass on the same approach. Recheck the ice, destination, prices and options. Stop after a play, reveal, trigger, changed offer or manual hold. |
+| Six rezzed barriers, a facedown agenda, charged Project Yagi-Uda, Arissana with Hush or only events | Seven Runner passes with ordinary controls, six with the original shortcuts and one with the kept pass. All seven Corp decisions remained with either Hedge Fund or Diviner in HQ. | Try swapping the next ice. Decline to jack out and Arissana can install Hush before the encounter. |
 | Add a rezzed Mitra Aman to that remote | Thirteen pass-only Corp prompts, six decisions to decline Mitra and six Runner passes. Declining the trigger brings back the Yagi bluff at each ice. | Preserve the first bluff per ice. Offer **Decline & pass** for a no-effect decline. A real swap, a gain of 3₡ or a Runner install must give the affected seat a fresh decision. |
 | Starter HQ behind three Palisades, two Tithes and Diviner. Corp has 0₡ and no alternative funding. | Six Corp passes without a possible rez. The same occurred with three Palisades and three Whitespace in System Gateway. | Skip the generic rez prompt only when the public pool and public funding exclude every rez. Keep independent paid abilities and holds. Standard has Rime and Loot Box. Reverb can discount itself in Startup. |
 | Tagged Runner with Self-modifying Code, No Free Lunch and Carmen facing three Lethe and three Phoneutria, all freshly rezzed | Fourteen Runner passes. Initiation and first approach show the same three choices before the first rez. The next twelve follow six reveals and six new tags. | Carry the initial decline through the unchanged pre-rez menu. Keep every fresh install and tag-removal decision. |
@@ -67,6 +69,24 @@ We took either shortcut whenever the selected action offered it. Two samples use
 - The first sample had 8,322 pass-only Corp ice approaches and 3,518 pass-only Corp server approaches. In 1,719 sequences an empty ice prompt led directly to a Runner continue and another empty Corp prompt. Let the Corp privately mark a specific ice or the server to stop there even for a bluff. A new action, changed route or manual hold would cancel the plan.
 - Open servers are a separate movement cost. In Medium, the Runner immediately approached on 4,198 of 4,361 basic runs against a server without ice. The first sample had 13,724 immediate approaches and 2,664 immediate jack-outs on 17,065 such runs. An optional **Run & approach** could take just the unchanged movement choice. Keep ordinary Run, all fees, intervention, and the paid window before success.
 - All 6,802 pass-only Runner encounters in the first sample and all 964 in Medium still had unresolved subroutines. Keep the decision and name the consequence, for example **Let Palisade end the run**, when the outcome is certain.
+
+### Ideas for Respond
+
+These are proposals. Today **Respond** is available only before a click in a combined action window.
+
+- **Prepare a response.** While the Runner decides whether to continue, let the Corp select the next ice and choose **Leave down**, **Rez** at the displayed price or **Ask me**. The choice stays private and executes only when the Corp legally gets priority. A jack-out discards it. The Runner could similarly mark **Ask me if they rez** before choosing to approach.
+- **Choose a destination.** Let the Corp tap an ice to stop there or choose **Pass to server** for an unchanged stretch of rezzed ice. Keep the final server decision. For an open server, pair the Runner’s **Run & approach** with the Corp’s private **Pass here once**. In Medium, 1,765 basic runs went straight to an open server and a Corp prompt. The Corp passed 1,660 times, rezzed 92 times and used an ability 13 times. A preselected pass could save the handoff. A preselected rez mainly saves waiting.
+- **Put the likely response on the table.** Keep generic **Respond** for a bluff and offer a named action like **Draw 2 · Stoneship** beside it. Of 7,795 nonempty Runner response menus across both samples, 7,422 had one option and 2,342 offered only pumps. Keep situational pumps on the card. Of 29,039 nonempty Corp menus, 26,017 offered only rezzes. Show the price on the card. These are optional actions, not mandatory stops.
+- **Let a card remember one decline.** On Mitra Aman, try **Decline & pass** at the current ice or **Ask at this ice** on a chosen later ice. A useful ability could declare the public events that reset a decline. Preserve unrelated plays and the option to bluff.
+- **Prepare for the next turn.** Offer **Start if unchanged**, **Rez Nico** or **Ask before draw** while the Runner finishes. Of 2,344 immediate Runner end-turn to Corp start-window handoffs in Medium, 802 were pass-only, 169 led to rezzes and nine led to scores. A newly possible score, change of funding or fresh trigger must interrupt a pass.
+
+Keep preparations cancellable and available for a bluff. Honor the active player’s first opportunity. Recheck the destination, card copy, mode, price and targets. A reveal, redirect, intervening play or hold returns control to the players. Never wait for a preparation, reopen a closed window or execute a stale request on a later turn.
+
+### Timing controls in other clients
+
+In a [J.NRO solo game](https://j.nro.run/tutorials), the end of the Corp action phase offered three destinations through the beginning of the Runner turn. An open Archives run offered **Approach Server** from initiation. Against facedown ice on HQ, **Pass Ice** stopped on the bot’s Diviner rez and offered **Encounter Ice**. The settings separate full control, action shortcuts, routine pre-action passes and a Corp pass before jack-out.
+
+Jinteki offers [Corp auto-pass for the run](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/runs.clj#L185-L203) through rezzed ice and intermediate movement. It leaves the last movement window and nested encounters alone. Its [turn code](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/turns.clj#L114-L142) distinguishes an active player’s own stop from a requested two-player stop. [Optional abilities](https://github.com/mtgred/netrunner/blob/d655aefb67e072cc83e60f2062bf1519c216218d/src/clj/game/core/optional.clj#L72-L95) can expose card-specific yes, no and ask preferences. For our table, a visible, one-run choice with an explicit destination would limit accidental carryover.
 
 ## Animation and interaction follow-up
 

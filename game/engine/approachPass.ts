@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Decision, Option, Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { windowAbilities } from './actions.ts'
@@ -38,13 +39,18 @@ function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
   if (!next.observes('rez', up)) return next
 }
 
-function menu(d: Decision) {
-  return JSON.stringify(d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
-    [semanticId(d, o), o.creditCost, o.clickCost]))
+// A private quote can outlive the movement input. Bind it to one ice and
+// the exact plays and prices, independent of captions and display order.
+export function approachKey(r: Run, d: Decision) {
+  const menu = d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
+    JSON.stringify([semanticId(d, o), o.creditCost, o.clickCost])).sort()
+  return createHash('sha256').update(JSON.stringify([
+    d.side, d.phase, d.window, r.server, r.position, r.ice?.uid, r.ice?.rezzed, menu,
+  ])).digest('base64url')
 }
 
-// A plan is local to one input, so even a pass by the other player
-// interrupts it. Never carry a Runner pass through a rez or into an encounter.
+// The Corp can have an inward window before the quoted Runner approach.
+// Never carry a Runner pass through a rez or into an encounter.
 export function approachPass(g: Match, d: Decision) {
   const r = g.run
   if (!r || r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun) return
@@ -71,13 +77,9 @@ export function approachPass(g: Match, d: Decision) {
   const window: 'approach-ice' | 'approach-server' = ice ? 'approach-ice' : 'approach-server'
   const options = windowAbilities(next, side, window, true, false, false)
   if (!priorityStop(next, side, 'smart', window, options, false)) return
-  const expected = menu({ side, phase: window, window, options })
-  const server = r.server, position = next.run!.position, rezzed = next.run!.ice?.rezzed
+  const expected = approachKey(next.run!, { side, phase: window, window, options })
   return {
-    option, window,
-    matches: (actual: Decision) =>
-      actual.side === side && actual.window === window && actual.phase === window &&
-      g.run === r && r.server === server && r.position === position && r.ice === ice &&
-      ice?.rezzed === rezzed && menu(actual) === expected,
+    option, window, expected,
+    matches: (actual: Decision) => g.run === r && r.ice === ice && approachKey(r, actual) === expected,
   }
 }

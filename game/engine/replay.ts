@@ -9,7 +9,7 @@ export type PendingTiming = {
 
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
-type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
+type Point = [site: string, taken: boolean] | [site: 'order' | 'carry/approach', identity: string]
 // These tags are persisted in schema 4 inputs. Each applies to one move
 // and participates in the answer hash even after its effect has finished.
 export type HistoricalRule = 'sequential-recycle' | 'archives-order' | 'funded-curupira'
@@ -48,6 +48,20 @@ export class TimingRoute {
   remember(site: string, current: () => boolean = () => true) {
     if (this.restoring ? this.points[this.cursor]?.[0] !== site : !current()) return false
     return this.decide(site, () => true)
+  }
+
+  // Keep the original quote across a restart. Recomputing it with today's
+  // menu could silently decline a new play. Unmarked interruptions expire.
+  carryApproach(quote?: string) {
+    if (!this.restoring) {
+      if (quote) this.points.push(['carry/approach', quote])
+      return quote
+    }
+    const point = this.points[this.cursor]
+    if (point?.[0] !== 'carry/approach') return
+    if (typeof point[1] !== 'string' || !point[1]) throw Error('Invalid saved approach')
+    this.cursor++
+    return point[1]
   }
 
   // A manual order ends the step at a normal menu, including in recordings
