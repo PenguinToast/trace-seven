@@ -68,7 +68,7 @@ export function Table(match: TableProps) {
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
-      <TableDialogs changes={changes} match={match} controls={controls} />
+      <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
       {!review && !b.winner && match.boundary?.animate && (
         <MatchOpening snap={match.snap} chapter={match.chapter} boundary={match.boundary} />
       )}

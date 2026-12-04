@@ -10,6 +10,8 @@ import { tab } from '../storage.ts'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { ChatByline, Conversation } from './Conversation.tsx'
 import { RewindControls } from './rewind.tsx'
+import { ChatSplit } from './ChatSplit.tsx'
+import { Readout } from './Readout.tsx'
 import './tableTalk.css'
 
 function RewindReceipt({ receipt, side }: { receipt: Receipt; side: Side }) {
@@ -121,7 +123,7 @@ export function useChatDock(enabled: boolean) {
     compact.addEventListener('change', update)
     return () => compact.removeEventListener('change', update)
   }, [enabled])
-  return { slot: enabled && wide && <div className="chatDock" ref={attach} />, dock }
+  return { wide: enabled && wide, attach, dock }
 }
 
 // Spectators can flip the board or change perspective without losing a
@@ -142,6 +144,7 @@ export function useTableChat({ brief: b, chat, spectator, allowSpectatorChat }: 
 
 type TalkProps = {
   snap: Snapshot
+  undo?: { busy: boolean; perform: () => void }
   dock?: HTMLDivElement | null
   offline?: boolean
   opponentOnline?: boolean
@@ -153,7 +156,7 @@ export function TableTalk(props: TalkProps) {
 }
 
 // Seats can agree on a correction in the same conversation while paused.
-export function TableTalkControls({ snap, dock, offline, opponentOnline, chat }: TalkProps & {
+export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, undo }: TalkProps & {
   chat: ReturnType<typeof useTableChat>
 }) {
   const { brief: b, rewind: r, spectator } = snap
@@ -215,7 +218,8 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat }:
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    if (page === 'chat' && !r && matchMedia('(hover: hover)').matches) input.current?.focus({ preventScroll: true })
+    if (page === 'chat' && !r && !document.activeElement?.matches('.chatGrip') && matchMedia('(hover: hover)').matches)
+      input.current?.focus({ preventScroll: true })
   }, [page, panel])
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
@@ -264,29 +268,61 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat }:
       )}
     </>
   )
+  const toggle = (
+    <button ref={chatButton} aria-label="Chat" aria-haspopup={dock ? undefined : 'dialog'}
+      aria-expanded={dock ? !!panel : undefined} aria-controls={panel ? id : undefined}
+      className={'chatButton' + (dock ? ' bare' : '') + (unread.length ? ' incoming' : '')}
+      aria-description={unread.length ? unread.length + ' unread' : undefined}
+      title={unread.at(-1)?.text ?? (dock ? panel ? 'Collapse chat' : 'Expand chat' : undefined)}
+      onClick={panel ? close : () => open('chat')}>
+      <Glyph name="chat" /><span>Chat</span>
+      {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
+      {dock && <>
+        <span className={'chatWith' + (snap.allowSpectatorChat ? ' audience' : '')}
+          title={snap.allowSpectatorChat ? 'Keep hidden cards secret.' : undefined}>
+          {!panel && draft ? 'Draft' : snap.allowSpectatorChat ? 'Players and spectators' : 'Players only'}
+        </span>
+        <Glyph name="chevron" />
+      </>}
+    </button>
+  )
   return (
     <>
-      {!r && canRewind && (
-        <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>
-          Rewind
-        </button>
-      )}
-      {canChat && (
-        <button
-          ref={chatButton}
-          aria-haspopup={dock ? undefined : 'dialog'}
-          aria-expanded={dock ? !!panel : undefined}
-          aria-controls={panel ? id : undefined}
-          className={'chatButton' + (unread.length ? ' incoming' : '')}
-          aria-label="Chat"
-          aria-description={unread.length ? unread.length + ' unread' : undefined}
-          title={unread.at(-1)?.text}
-          onClick={panel ? close : () => open('chat')}
-        >
-          <Glyph name="chat" /> Chat
-          {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
-        </button>
-      )}
+      {!r && canRewind && (b.winner
+        ? <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>Rewind</button>
+        : <div className="toolPair historyTools" role="group" aria-label="Take back moves">
+            <button disabled={offline || (!undo && !b.revision)} aria-disabled={undo?.busy || undefined}
+              onClick={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}
+              aria-haspopup={undo ? undefined : 'dialog'} title={undo ? 'Undo your last decision immediately' : 'Rewind · Choose an earlier decision'}>
+              <Glyph name={undo ? 'undo' : 'archive'} />{undo ? 'Undo' : 'Rewind'}
+            </button>
+            {undo && <Readout className="toolArrow" label="Rewind" help="Choose an earlier decision to return to."
+              disabled={offline || undo.busy} open={openHistory}>
+              <Glyph name="chevron" />
+            </Readout>}
+          </div>)}
+      {canChat && (dock ? createPortal(
+        <ChatSplit dock={dock} expanded={!!panel} expand={value => open(value ? 'chat' : '')}>
+          <section className={'talk ' + (panel ? 'chatPanel ' : 'chatBar ') + b.side}
+            aria-label={panel ? title : undefined}
+            onKeyDown={e => {
+              if (!panel) return
+              e.stopPropagation()
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                close()
+              }
+            }}>
+            {toggle}
+            {panel && <div className="chatBody" id={id}>
+              {conversation}
+              {offline && <small role="status">Reconnecting…</small>}
+              {error && <p role="alert">{error}</p>}
+            </div>}
+          </section>
+        </ChatSplit>,
+        dock,
+      ) : toggle)}
       {canChat && !panel && !b.winner && !!recent.length && (
         <ChatPreview recent={recent} shared={!!snap.allowSpectatorChat} inline={!!dock} dismiss={dismiss}
           reply={() => {
@@ -304,29 +340,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat }:
           {notice}
         </small>
       )}
-      {panel ? createPortal(
-        <section className={'talk chatPanel ' + b.side} aria-label={title} id={id}
-          onKeyDown={e => {
-            e.stopPropagation()
-            if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              close()
-            }
-          }}>
-          <header>
-            <h2><Glyph name="chat" /> Chat</h2>
-            <span className={snap.allowSpectatorChat ? 'audience' : undefined}
-              title={snap.allowSpectatorChat ? 'Keep hidden cards secret.' : undefined}>
-              {snap.allowSpectatorChat ? 'Players and spectators' : 'Players only'}
-            </span>
-            <button className="bare" aria-label="Close chat" onClick={close}><Icon name="close" /></button>
-          </header>
-          {conversation}
-          {offline && <small role="status">Reconnecting…</small>}
-          {error && <p role="alert">{error}</p>}
-        </section>,
-        panel,
-      ) : page &&
+      {!panel && page &&
         createPortal(
           <Modal close={close} label={title}>
             <div className={'talk ' + b.side}>

@@ -1,0 +1,126 @@
+/* Keep the two split buttons in their own slots as the current move changes.
+   Reserve the same space for Rewind as for Undo and its history arrow. */
+.table .playerTools {
+  container: tools / inline-size;
+  padding: 5px;
+  gap: 4px;
+  background: #071521ed;
+}
+.toolPair {
+  display: flex;
+  flex: 1 0 78px;
+  min-width: 0;
+}
+.pauseTools { flex: 1.2 0 100px; }
+.table .playerTools > button:not(.tableNote), .table .toolPair > button {
+  gap: 4px;
+  font: 1rem/1 cond;
+  min-height: 36px;
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+.table .playerTools > button:not(.tableNote) { flex: 0 0 auto; min-width: 36px; }
+.table .playerTools .toolPair > button:first-child { flex: 1; min-width: 0; padding-inline: 2px; }
+.toolPair .statTip { max-width: var(--desk-width, 274px); }
+.table .toolPair .toolArrow {
+  flex: 0 0 30px;
+  padding: 0;
+  border-left: 0;
+  color: #acc4d5;
+}
+.toolPair > button:focus-visible { z-index: 1; outline-offset: -2px; }
+.playerTools > button > svg, .toolPair > button > svg { width: 16px; height: 16px; }
+.toolPair .toolArrow svg { width: 13px; rotate: -90deg; }
+.table .toolPair > button[data-keycap] svg,
+.toolPair > button[data-keycap] .nextLabel { display: none; }
+.table .toolPair > button[data-keycap] { gap: 3px; }
+.table .toolPair [data-keycap]::before { font-size: 12px; padding-inline: 2px; }
+.playerTools .pauseTools:has([aria-pressed=true]) button {
+  border-color: var(--c);
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 13%, #081722);
+}
+.table .playerTools > :is(.matchOptions, .playMenu):not(.tableNote) {
+  flex-grow: 1;
+  background: transparent;
+  color: #d3e2ef;
+}
+.playerTools > .matchOptions svg { color: var(--dim); }
+.playerTools > .hintTool span { display: none; }
+.playerTools > .chatButton .unreadBadge { right: 0; }
+.playerTools > .hintTool[aria-pressed=true] { color: var(--mint); }
+.table .playerTools > :is(.playMenu, .matchOptions):hover, .table .toolPair .toolArrow:hover:enabled {
+  color: var(--c);
+  background: #17303b;
+}
+@container tools (max-width: 336px) {
+  .playerTools > .chatButton > span { display: none; }
+  .table .playerTools > .chatButton svg { display: block; }
+  .playerTools > .matchOptions svg { display: none; }
+  .toolPair:has(.toolArrow) > button:first-child:not([aria-pressed=true]) svg { display: none; }
+  .pauseTools [aria-pressed=true] .nextLabel { display: none; }
+}
+@container tools (max-width: 304px) {
+  .historyTools { flex-basis: 68px; }
+  .pauseTools { flex-basis: 96px; }
+  .table .playerTools > button:not(.tableNote), .table .toolPair > button { font-size: 16px; gap: 3px; }
+  .table .playerTools > button:not(.tableNote) { padding-inline: 4px; }
+}
+@container tools (max-width: 284px) {
+  .pauseTools { flex-basis: 76px; }
+  .pauseTools .nextLabel, .pauseTools > button:is([data-keycap], [aria-pressed=true]) > span { display: none; }
+  .table .playerTools > .playMenu:has(.spectatorCount) { flex-direction: column; gap: 0; font-size: 14px; }
+  .playMenu .spectatorCount { font-size: 13px; }
+  .playMenu .spectatorCount > span { min-width: 0; }
+}
+@container tools (max-width: 258px) {
+  .pauseTools { flex-basis: 62px; }
+  .table .pauseTools > button:first-child:not([data-keycap]) svg { display: block; }
+  .pauseTools > button:first-child > span { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .playerTools .toolArrow svg { transition: translate .16s ease-out; }
+  .playerTools .toolArrow:is(:hover, :focus-visible):enabled svg { translate: 0 -2px; }
+  .pauseTools [aria-pressed=true] > svg, .toolPair .toolArrow, .playerTools .keyGuide {
+    animation: toolReveal .18s ease-out;
+  }
+}
+@keyframes toolReveal { from { opacity: .45; translate: 0 2px; } }
+
+dialog:has(> div > .matchControls) {
+  border-top: 2px solid var(--c);
+  padding: clamp(16px, 3vw, 26px);
+}
+.matchHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 34px 16px 0;
+}
+.matchHeading h2 { margin: 0; }
+.matchHeading .reportLink { font-size: .9rem; color: var(--dim); padding: 5px; }
+.matchControls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.matchControls > button {
+  padding: 6px 10px;
+  font: 1.06rem/1.15 cond;
+  text-align: left;
+  justify-content: start;
+}
+.matchControls > button svg { width: 21px; color: var(--c); }
+.matchControls > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.matchControls ~ label small {
+  font: .9rem/1.3 bar;
+  color: var(--dim);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.matchExit { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.matchExit button { color: #ffbc99; border-color: #ffbc9966; background: #ffbc9908; }

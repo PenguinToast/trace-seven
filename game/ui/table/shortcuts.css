@@ -48,7 +48,6 @@
 }
 .table .desk button[data-keycap] { gap: 6px; }
 .table .commands button[data-keycap] { padding-inline: 8px; }
-.table .tools > button[data-keycap] { font-family: cond; font-size: 15px; padding-inline: 2px; gap: 4px; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] svg { display: none; }
 .table .commands :is([data-kind=draw], [data-kind=credit])[data-keycap] { padding-inline: 2px; }
 .table .desk :is(.subRow, .breakConfirm, .windowPlay)[data-keycap] {

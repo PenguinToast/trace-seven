@@ -51,6 +51,7 @@ const paths = {
   chat: 'M3 5h18v13H10l-5 4v-4H3zM7 10h10M7 14h6',
   play: 'M6 4v16l14-8z',
   pause: 'M8 5v14M16 5v14',
+  hint: 'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9Zm0 3h6m-4 3h2',
   fastForward: 'M3 5v14l9-7zM12 5v14l9-7z',
   replay: 'M4 4v6h6M4 10a8 8 0 1 1 1 7',
   account: 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21c0-10 16-10 16 0',

@@ -45,10 +45,11 @@ import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
 import { capitalize, useFaceArt, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
-import { ShortcutTools } from './Shortcuts.tsx'
+import { ShortcutGuide } from './Shortcuts.tsx'
 import type { Shortcut } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
+import './tableTools.css'
 
 function actionShortcut(a: Action): Shortcut | undefined {
   if (a.kind === 'credit' || a.kind === 'draw') return a.kind
@@ -233,11 +234,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
+  const log = <RecentLog view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} heist={b.heist} open={() => open('log')} />}
-      {chat.slot}
+      {chat.wide
+        ? <div className="deskFeeds">{log}<div className="chatDock" ref={chat.attach} /></div>
+        : !review?.playback && !focus && !funding && !puzzle && (!scripted || review) && log}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -494,19 +497,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
       </>}
-      <div className="tools" hidden={!!review}>
+      <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review}>
         {match.viewingControls?.(chat.dock)}
         {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}
         {discardOnly &&
           <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
           <>
-            {snap.undo && !puzzle && (
-              <button disabled={!!snap.rewind || waiting || busy} onClick={() => pressed('undo')}>
-                <Glyph name="undo" /> Undo
-              </button>
-            )}
-            <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline} />
+            <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline}
+              undo={snap.undo && !puzzle ? { busy, perform: () => pressed('undo') } : undefined} />
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>
                 Free play
@@ -514,44 +513,40 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             )}
             {!scripted && (
               <>
-                <button
-                  disabled={disabled}
-                  aria-pressed={!!v.holding}
-                  title={holdHint}
-                  aria-description={holdHint}
-                  {...keyboard.button('hold')}
-                  onClick={() => pressed('hold')}
-                >
-                  {v.holding && <Glyph name="check" />} Pause next
-                </button>
-                {v.stops && (
-                  <button
-                    {...keyboard.button('timing')}
-                    title="Choose when play pauses for abilities"
-                    disabled={disabled}
-                    onClick={() => open('timing')}
-                  >
-                    Timing
-                  </button>
-                )}
+                <div className="toolPair pauseTools" role="group" aria-label="Pauses">
+                  <Readout {...keyboard.button('hold')} disabled={disabled} aria-pressed={!!v.holding}
+                    label="Pause next" help={holdHint} open={() => pressed('hold')}>
+                    <Glyph name={v.holding ? 'check' : 'pause'} />
+                    <span>Pause<span className="nextLabel"> next</span></span>
+                  </Readout>
+                  {v.stops && (
+                    <Readout {...keyboard.button('timing')} className="toolArrow" disabled={disabled} label="Timing"
+                      open={() => open('timing')} help={'Choose when play pauses for abilities.' +
+                        (keyboard.binding('timing') ? ' (' + keyboard.keys.timing + ')' : '')}>
+                      <Glyph name="chevron" />
+                    </Readout>
+                  )}
+                </div>
                 {onMove && !controls.board.discard && !b.room && !puzzle && (
-                  <button onClick={advice ? cancel : requestHint} aria-pressed={!!advice}>
-                    {advice ? 'Hide hint' : 'Hint'}
+                  <button className="hintTool" onClick={advice ? cancel : requestHint} aria-pressed={!!advice}
+                    aria-label={advice ? 'Hide hint' : 'Hint'} title={advice ? 'Hide hint' : 'Hint'}>
+                    <Glyph name="hint" /><span>Hint</span>
                   </button>
                 )}
               </>
             )}
           </>
         )}
-        {keyboard.live && <ShortcutTools keyboard={keyboard} edit={() => open('shortcuts')} />}
+        {keyboard.live && <ShortcutGuide keyboard={keyboard} edit={() => open('shortcuts')} />}
         {match.navigation && (
           <button className="playMenu" aria-label="Menu" aria-haspopup="dialog" title={match.navigation.warning}
             aria-description={match.navigation.warning} onClick={() => open('menu')}>
-            Menu <ViewerCount snap={snap} offline={waiting} />
+            <span>Menu</span><ViewerCount snap={snap} offline={waiting} />
           </button>
         )}
-        {!snap.spectator && <button className="matchOptions" aria-haspopup="dialog" onClick={() => open('match')}>
-          Match
+        {!snap.spectator && <button className="matchOptions" aria-label="Match" title="Match controls and shortcuts"
+          aria-haspopup="dialog" onClick={() => open('match')}>
+          <span>Match</span><Glyph name="more" />
         </button>}
       </div>
     </aside>

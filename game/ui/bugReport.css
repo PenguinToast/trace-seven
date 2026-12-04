@@ -16,8 +16,7 @@ dialog:has(.bugReport) { width: min(94%, 485px); padding: clamp(16px, 3vw, 28px)
 .bugReport textarea::placeholder { color: #93a9b9; }
 .bugReport code { color: var(--mint); user-select: all; font-size: .95em; }
 .bugReport [role=alert] { color: var(--ember); }
-.settingsHeading, .matchLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.settingsHeading { padding-right: 26px; justify-content: space-between; }
+.settingsHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-right: 26px; justify-content: space-between; }
 .settingsHeading h2 { margin: 0; }
 .reportLink { font-size: .95rem; gap: 6px; }
 @media (max-height: 540px) {
