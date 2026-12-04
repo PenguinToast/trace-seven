@@ -1,13 +1,12 @@
 import { def, encounterAbility } from '../../pieces.ts'
 import { accessRoots, approachServers } from '../../approach.ts'
 import { needsAccessCredits } from './accessTiming.ts'
-import { hostedInstallChoices } from '../../installPlan.ts'
 import { registry, type Game, type Piece, type SmartContext } from '../../api.ts'
 import { cards } from '../../../catalog.ts'
 
 // A routine credit click shouldn't repeat a pass. Check the public damage
 // thresholds it could unlock, even if HQ is entirely harmless.
-export function newlyFundedDamage(g: Game, before: number) {
+export function newlyFundedDamage(g: Game, before: number, canDraw: boolean) {
   if (!g.corp.clicks || !g.corp.hand.length || g.corp.credits <= before) return false
   const grip = g.runner.hand.length
   const funded = (id: string) => {
@@ -19,11 +18,23 @@ export function newlyFundedDamage(g: Game, before: number) {
     (grip < Math.min(g.runner.tags, 3) && funded('mindscaping')) ||
     (grip < 4 && funded('end_of_the_line'))
   )) return true
+  if (!canDraw) return false
   if (g.flags.scoredPoints > grip && funded('neurospike')) return true
   return !!g.flags.lastSuccess && (
     (g.runner.points >= 3 && funded('complete_image')) ||
-    (Math.max(g.runner.points, g.corp.points) >= 4 && grip < 4 && funded('measured_response'))
+    (Math.max(g.runner.points, g.corp.points) >= 4 && grip < 4 && g.money('runner') < 8 && funded('measured_response'))
   )
+}
+
+// Measured Response checks for 8 credits during resolution. There is no
+// paid window then. Count only active copies and recalculate after each use.
+export function gainsForDamage(g: Game) {
+  if (g.active !== 'corp' || !g.corp.clicks || !g.corp.hand.length || !g.flags.lastSuccess ||
+      Math.max(g.runner.points, g.corp.points) < 4 || g.runner.hand.length >= 4 ||
+      g.corp.credits < cards.measured_response.cost! || g.flags.freezePool || g.flags.noSpend) return 0
+  const needed = Math.ceil((8 - g.money('runner')) / 3)
+  return needed > 0 && needed <= g.rig.filter(p =>
+    p.faceup && !p.marks.muted && p.id === 'no_free_lunch').length ? needed : 0
 }
 
 // Smart passes are visible to both seats. Don't look at facedown ice,
@@ -72,7 +83,7 @@ export function canAffectIce({ game: g }: SmartContext): boolean {
   return !!r?.ice && (r.subs.some((s) => !s.broken && !s.fired) || canRemoveIce(g, r.ice))
 }
 
-export function installWindow(ctx: SmartContext, visibleTargets?: (ctx: SmartContext) => Piece[]): boolean {
+export function installWindow(ctx: SmartContext): boolean {
   const { game: g, window } = ctx
   const r = g.run
   // Install before turn-start triggers and between Corp clicks (Smart
@@ -82,7 +93,8 @@ export function installWindow(ctx: SmartContext, visibleTargets?: (ctx: SmartCon
 
   // Encounter triggers resolve before the paid window. When the source is
   // public we can tell if an install can help now or can wait for the subs.
-  const candidates = visibleTargets?.(ctx)
+  const targets = def(ctx.source).responseInstall
+  const candidates = typeof targets === 'function' ? targets(g, ctx.source) : undefined
   if (candidates && !candidates.length) return false
   if (r?.flags.vanished) return true
   const setup = !candidates || candidates.some((p) => !p.card.subtypes.includes('icebreaker'))
@@ -98,11 +110,9 @@ export function installWindow(ctx: SmartContext, visibleTargets?: (ctx: SmartCon
   )
 }
 
-export const hostedInstall = (ctx: SmartContext, discount = 0, activation = 0) =>
-  installWindow(ctx, ({ game, source }) => hostedInstallChoices(game, source, discount, activation))
-
 export function emergencyCredits({ game: g, source, window }: SmartContext): boolean {
   const ice = g.run?.ice
+  if (window === 'response' && source.id === 'no_free_lunch') return !!gainsForDamage(g)
   // A card installed from this discard by Magdalene missed the action window.
   if (window === 'end-window' && source.marks.discarded === g.serial) return true
   if (window === 'approach-server') return needsAccessCredits(g)

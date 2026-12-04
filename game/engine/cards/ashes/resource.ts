@@ -1,7 +1,7 @@
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { hostedInstallLabel } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
 import { abilityMode, choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import { link } from '../shared/events.ts'
 import { campaignOrder } from '../shared/gateway.ts'
@@ -272,7 +272,8 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
-    smartStop: ctx => runnerTiming.hostedInstall(ctx, cafeDiscount(ctx.game, ctx.source), 1),
+    responseInstall: (g, p) => hostedInstallChoices(g, p, cafeDiscount(g, p), 1),
+    smartStop: runnerTiming.installWindow,
 
     abilities: both(
       abilityMode(

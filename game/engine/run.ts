@@ -138,6 +138,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
       r.boosts = bag()
       r.flags.bypass = 0
       r.flags.noEtr = 0
+      if (offer.declined && g.observes('approachIce', ice)) offer = {}
       yield* g.emit('approachIce', ice)
       ice = r.ice ?? ice
       yield* g.window('approach-ice', offer)

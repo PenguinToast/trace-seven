@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
+import { add, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+function movement(hand = 'malandragem', swap = false, inner = 'palisade') {
+  const g = new Match('approach', decks.mirror, { ...decks.docklands, identity: 'arissana_rocha_nahu_street_artist' })
+  g.active = 'runner'
+  start(g)
+  g.runner.credits = g.corp.credits = 20
+  for (const p of g.runner.hand.slice()) g.move(p, 'deck')
+  if (hand) add(g, hand)
+  install(g, 'cleaver')
+  install(g, inner, 'rd')
+  live(g, 'palisade', 'rd')
+  if (swap) {
+    scored(g, 'project_yagi_uda', 1)
+    add(g, 'diviner')
+  }
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  if (hand) step(g, 'continue')
+  if (swap) step(g, 'continue')
+  step(g, 'dynamic-ability')
+  assert.equal(g.project('runner').phase, 'movement')
+  return g
+}
+
+function shortcut(g: Match) {
+  const v = g.project(g.actingSeat)
+  const a = v.actions.find(o => o.passOnApproach)!
+  assert.equal(a.kind, v.side === 'runner' ? 'continue' : 'rez')
+  return g.record(v.side, a.key, { passOnApproach: true })
+}
+
+test('A Runner shortcut covers one approach and a fresh rez reopens the install and its bluff', () => {
+  const games = [movement(), movement('sure_gamble')]
+  for (const g of games) {
+    assert.ok(g.project('runner').actions.some(a => a.kind === 'jack-out' && !a.passOnApproach))
+    shortcut(g)
+    assert.equal(g.actingSeat, 'corp')
+    assert.equal(g.project('corp').window, 'approach-ice')
+  }
+  const [g, bluff] = games
+  assert.deepEqual(g.project('corp'), bluff.project('corp'))
+  for (const game of games) {
+    step(game, 'rez')
+    assert.equal(game.project('runner').window, 'approach-ice')
+    assert.equal(game.project('runner').actions.some(a => a.kind === 'ability'), game === g)
+  }
+  assert.deepEqual(g.project('corp'), bluff.project('corp'))
+  step(g, 'ability')
+  step(g, 'select')
+  const spend = g.project('runner').actions.find(a => a.label === 'Spend 1 power counter')!
+  g.apply('runner', spend.key)
+  assert.ok(g.run?.pastIce?.bypassed)
+  assert.ok(!g.project('runner').actions.some(a => a.passOnApproach))
+  step(bluff, 'continue')
+  step(bluff, 'dynamic-ability')
+  shortcut(bluff)
+  assert.equal(bluff.project('runner').phase, 'access')
+})
+
+test('An intervening Corp decision cancels the shortcut even on a pass and after replay', () => {
+  const g = movement(), restored = movement()
+  for (const m of [g, restored]) m.apply('corp', 'stop/inward/always')
+  g.restoreMenu(g.menu().reverse())
+  const input = shortcut(g)
+  assert.ok(input.route.some(([site, taken]) => site === 'pass/approach' && !taken))
+  restored.resume('runner', input)
+  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  for (const m of [g, restored]) {
+    assert.equal(m.project('corp').window, 'inward')
+    step(m, 'continue')
+    assert.equal(m.actingSeat, 'runner')
+    assert.equal(m.project('runner').window, 'approach-ice')
+  }
+})
+
+test('Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi', () => {
+  const g = movement('malandragem', true), restored = movement('malandragem', true)
+  restored.resume('runner', shortcut(g))
+  const rez = g.project('corp').actions.find(a => a.kind === 'rez')!
+  const credits = g.corp.credits
+  restored.resume('corp', shortcut(g))
+  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  assert.equal(g.corp.credits, credits - rez.creditCost!)
+  assert.equal(g.actingSeat, 'runner')
+  step(g, 'ability')
+  step(g, 'select')
+  assert.equal(g.project('corp').window, 'approach-ice')
+  assert.ok(g.project('corp').actions.some(a => a.id === 'project_yagi_uda'))
+  const ordinary = movement('malandragem', true)
+  step(ordinary, 'continue')
+  assert.equal(ordinary.actingSeat, 'runner')
+  step(ordinary, 'continue')
+  step(ordinary, 'rez')
+  assert.equal(ordinary.actingSeat, 'corp')
+  assert.ok(ordinary.project('corp').actions.some(a => a.id === 'project_yagi_uda'))
+})
+
+test('Manual stops, approach triggers and complicated rezzes cannot be passed by a shortcut', () => {
+  const empty = movement('')
+  const trigger = movement()
+  live(trigger, 'mitra_aman', 'rd')
+  const special = movement('malandragem', true, 'hakarl_1_0')
+  shortcut(special)
+  const plain = movement()
+  shortcut(plain)
+  const held = movement(), manual = movement(), inward = movement()
+  held.apply('runner', 'hold')
+  manual.apply('runner', 'stop/approach-ice/always')
+  inward.apply('runner', 'stop/inward/always')
+  for (const g of [empty, trigger, special, plain, held, manual, inward]) {
+    const v = g.project(g.actingSeat)
+    assert.ok(!v.actions.some(a => a.passOnApproach))
+    const a = v.actions.find(a => a.kind === (v.side === 'corp' ? 'rez' : 'continue'))!
+    assert.ok(a)
+    const digest = g.recoveryDigest()
+    assert.throws(() => g.record(v.side, a.key, { passOnApproach: true }), /cannot be passed/)
+    assert.equal(g.recoveryDigest(), digest)
+  }
+})
+
+test('A boost retained by GameDragon stays available without interrupting an approach shortcut', () => {
+  const g = movement()
+  install(g, 'gamedragon_pro').host = g.rig.find(p => p.id === 'cleaver')
+  shortcut(g)
+  assert.equal(g.actingSeat, 'corp')
+  step(g, 'rez')
+  assert.ok(g.project('runner').actions.some(a => a.dynamic === 'pump'))
+})
+
+test('Rez & pass quotes the Rime bluff using the subtypes on the ice with Chromatophores', () => {
+  const g = new Match('hosted', decks.mirror, decks.docklands)
+  g.active = 'runner'
+  start(g)
+  install(g, 'palisade', 'rd')
+  const ice = install(g, 'tithe', 'rd')
+  install(g, 'unity')
+  install(g, 'chromatophores').host = ice
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  assert.equal(g.actingSeat, 'corp')
+  const input = shortcut(g)
+  assert.ok(input.route.some(([site, taken]) => site === 'pass/approach' && taken))
+  assert.equal(g.project('runner').window, 'encounter-ice')
+})

@@ -64,7 +64,11 @@ During a run, the deciding player can review the specific option that warranted 
 
 Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
 
-Use `carryFromDiscard` only for modes whose post-discard decision also covers the first response of the Corp turn. The Runner must explicitly pass. Smart compares the exact copies, modes and targets with the new response menu and separately checks for changes in the public position. Check for first-use resets, new counters or other meaningful changes before opting in. The earlier turn-start window always runs independently.
+Use `carryFromDiscard` only for modes whose post-discard decision also covers the first response of the Corp turn. The Runner must explicitly pass. Smart compares the exact copies, modes and targets with the new response menu and separately checks for changes in the public position. Check for first-use resets, new counters or other meaningful changes before opting in. An imminent turn-start effect can still need an earlier decision.
+
+Use `responseInstall` on paid installers that can carry a declined opportunity through a quiet start and mandatory draw. Supply a function returning the public targets for a hosted or heap install. Use `search` for a stack search or `top` for a blind install. A public stack reveal can reopen a blind install even if another pile was revealed earlier. Never predict a stop from the order of the stack. A new legal mode, target or once-per-turn use should reopen the choice. A damage threshold should reopen a relevant defense without repeating an unrelated install.
+
+The public room format can rule out a specialty bluff. Never consult a decklist. A Corp pass just before a rezzed ice covers an unchanged offer on approach. Declare an approach trigger’s public scope using `couldReact` so a matching trigger invalidates the pass. Keep ability previews pure. [Approach shortcuts](../approachPass.ts) compare the quoted choices and prices with the next actual decision and expire on interruption.
 
 ### Simultaneous abilities
 

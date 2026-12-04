@@ -66,20 +66,15 @@ test('An explicit discard pass covers the same draw and tag options, including a
   assert.equal(old.project('runner').window, 'response')
 })
 
-test('A skipped discard, a manual stop or an unrelated install still gets the first Corp response', () => {
-  for (const mode of ['skip', 'always', 'able', 'hold', 'install']) {
+test('A skipped discard or manual stop still gets the first Corp response', () => {
+  for (const mode of ['skip', 'always', 'able', 'hold']) {
     const g = fixture()
     lastClick(g)
     install(g, 'stoneship_chart_room')
-    if (mode === 'install') install(g, 'self_modifying_code')
     if (mode === 'skip') g.apply('runner', 'stop/end-window/pass')
     act(g, 'end-turn')
     if (mode === 'always' || mode === 'able') g.apply('runner', 'stop/response/' + mode)
     if (mode !== 'skip') act(g, 'continue')
-    if (mode === 'install') {
-      assert.equal(g.project('runner').window, 'start-window')
-      act(g, 'continue')
-    }
     if (mode === 'hold') {
       assert.equal(g.project('corp').phase, 'action')
       g.apply('runner', 'hold')

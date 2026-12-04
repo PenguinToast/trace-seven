@@ -70,6 +70,11 @@ function parseMove(side: Side, p: Fields) {
   const key = wireKey.slice(prefix.length)
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
+  if (prefix === movePrefix.approach || p.passOnApproach !== undefined) {
+    check(prefix === movePrefix.approach && p.passOnApproach === true && /^\d+\.\d+$/.test(key) &&
+      trashInstalled === undefined, 'Invalid approach and pass')
+    plan.passOnApproach = true
+  }
   if (prefix === movePrefix.run || p.runServer !== undefined) {
     check(prefix === movePrefix.run && side === 'runner' && /^\d+\.\d+$/.test(key) && identifier(p.runServer),
       'Invalid run target')
@@ -181,6 +186,7 @@ async function decide(
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
+      if (plan.passOnApproach) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
       if (key === 'free-play' && m.lesson && !m.room) {
         check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true

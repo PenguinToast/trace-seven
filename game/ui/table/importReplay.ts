@@ -75,7 +75,7 @@ const action = shape({
   key: text, kind: token, label: text, id: opt(card), card: opt(token), server: opt(token), target: opt(token),
   dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
   discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
-  runTargets: opt(list(token)), iceHosts: opt(list(token)),
+  runTargets: opt(list(token)), iceHosts: opt(list(token)), passOnApproach: opt(bool),
   rigHosts: opt(list(shape({ uid: token, cost: count }))),
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text),

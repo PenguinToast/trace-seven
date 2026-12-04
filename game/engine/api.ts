@@ -251,6 +251,8 @@ export type Definition = {
   // A deliberate post-discard pass can cover this same mode before the
   // Corp's first action, provided the public situation stays the same.
   carryFromDiscard?: (option: Option) => boolean
+  // A blind install from the top, a stack search or public install targets.
+  responseInstall?: 'top' | 'search' | ((g: Game, source: Piece) => Piece[])
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
   approachToll?: (g: Game, source: Piece) => number
@@ -365,6 +367,8 @@ export type Definition = {
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
 }
 export interface Game {
+  /** The agreed room format, if public. Used only for Smart bluff coverage. */
+  readonly publicFormat?: string
   readonly goal: number
   readonly heistEffects?: { extraAccess(g: Game, server: string): number }
   readonly replayRule?: import('./replay.ts').HistoricalRule

@@ -50,7 +50,8 @@ test('CR 9.2.7 · Smart remembers passing on Self-modifying Code, but Hold resto
   act(m, 'keep')
   act(m, 'keep')
   act(m, 'continue') // 5.6.1b
-  act(m, 'continue') // 5.6.2a
+  assert.equal(decision(m).phase, 'action')
+  assert.ok(m.project('runner').responses?.some(a => a.card === smc.uid))
   act(m, 'credit')
   assert.equal(decision(m).phase, 'action')
   m.apply('runner', 'hold')

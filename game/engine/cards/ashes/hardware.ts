@@ -145,6 +145,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   gachapon: {
+    responseInstall: 'top',
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
@@ -254,6 +255,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   prognostic_q_loop: {
+    responseInstall: 'top',
     smartStop: runnerTiming.installWindow,
 
     when: { runStart: (g) => g.flags.runs === 1 },
@@ -299,10 +301,8 @@ export const hardwareCards: Record<string, Definition> = {
     on: { trash: oneCard },
   },
   simulchip: {
-    smartStop: (ctx) =>
-      runnerTiming.installWindow(ctx, ({ game: g }) =>
-        [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
-      ),
+    responseInstall: g => [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
+    smartStop: runnerTiming.installWindow,
 
     abilities: paid(
       g => 'Trash Simulchip' + (g.flags.trashedProgram ? '' : ' and a program') + ' · Install from heap for 3₡ less',

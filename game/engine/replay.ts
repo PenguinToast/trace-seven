@@ -15,7 +15,7 @@ type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
 export type HistoricalRule = 'sequential-recycle' | 'archives-order' | 'funded-curupira'
 export type ReplayInput = (
   | (Omit<MovePlan, 'pickKeys' | 'orderKeys'> & { choice: string; picks?: string[]; order?: string[]; trashIce?: string[] }) // trashIce is read-only legacy input
-  | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never }
+  | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never; passOnApproach?: never }
 ) & { route: Point[]; timing?: PendingTiming; legacyRule?: HistoricalRule }
 
 /** While restoring, advance only through the recorded decisions. A different
@@ -33,8 +33,6 @@ export class TimingRoute {
   }
 
   decide(site: string, current: () => boolean): boolean {
-    // Older histories left the existing response pass untouched at discard.
-    if (this.restoring && site === 'carry/runner' && this.points[this.cursor]?.[0] !== site) return false
     if (!this.restoring) {
       const taken = current()
       this.points.push([site, taken])
@@ -43,6 +41,13 @@ export class TimingRoute {
     const point = this.points[this.cursor++]
     if (point?.[0] !== site || typeof point[1] !== 'boolean') throw Error('Incompatible timing history')
     return point[1]
+  }
+
+  // A newly remembered pass changes the recovery state. Older recordings
+  // have no marker here and must retain their original pass.
+  remember(site: string, current: () => boolean = () => true) {
+    if (this.restoring ? this.points[this.cursor]?.[0] !== site : !current()) return false
+    return this.decide(site, () => true)
   }
 
   // A manual order ends the step at a normal menu, including in recordings
