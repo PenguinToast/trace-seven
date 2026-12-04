@@ -1,12 +1,12 @@
 import { useId } from 'react'
 import { behind, homeArt } from './sources.ts'
+import { PuzzleKey, PuzzleSocket } from './PuzzleKey.tsx'
 import * as styles from './puzzleHand.module.css'
 
-// All measurements are in the original 1672 × 941 painting. The key touches
-// both fingertips until it seats. Then the two metal joints can let go.
+// All measurements are in the original 1672 × 941 painting. The fingers
+// guide the key up to the socket, then open for the final turn.
 const box = `M596 239L604 230 906 45Q911 43 920 45L1229 103Q1235 104 1236 112
   L1244 394 1250 527 1065 749 1054 749 657 646Z`
-const key = 'M1204 237L1226 227.5 1267 235 1269.5 219 1247 215 1250 185 1270 176.5 1327 188 1318 276 1298 279 1278 285 1202.5 269Z'
 const index = `M1510 133Q1483 154 1434 151L1415 161Q1370 195 1326 190
   Q1282 186 1292 154L1355 101 1404 72 1412 72 1490 39 1514 70Z`
 const thumb = `M1511 375L1490 472Q1463 461 1416 439L1370 417 1299 366
@@ -86,10 +86,9 @@ export function PuzzleHand() {
         </g>
       </g>)}
       <ellipse className={styles.socket} cx="1134" cy="253" rx="159" ry="145" fill={ref('light')} />
+      <PuzzleSocket art={'#' + id + 'boxArt'} />
       <g className={styles.insert}>
-        {cut('key', key)}
-        <path className={styles.edge} d="M1205 267L1208 239 1268 251 1274 219 1250 213 1253 187 1303 196"
-          fill="none" stroke="#fff7b0" strokeWidth="3" />
+        <PuzzleKey art={'#' + id + 'boxArt'} />
         <g className={styles.withdraw}>
           {cut('palm', palm, 'hand')}
           <g className={styles.index}>{cut('finger', index, 'hand')}</g>

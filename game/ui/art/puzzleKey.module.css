@@ -1,0 +1,29 @@
+/* The fingers stop at (-72, 12). Pivot at the lower corner of the
+   key, carry it the last 50 units, and register its three outer
+   corners with the socket at (1111,331), (1173,277) and (1169,172). */
+.turn { animation: snap var(--cycle) ease-in-out infinite; }
+@keyframes snap {
+  0%, 22.25%, 74.5%, 100% { transform: none; animation-timing-function: cubic-bezier(.53, 0, .88, .58); }
+  24.1%, 72.5% {
+    transform: translate(-52px, -21px) matrix(.65,-.78,.12,1.105,0,0);
+    animation-timing-function: ease-out;
+  }
+  25%, 72% { transform: translate(-50px, -20px) matrix(.653,-.779,.12,1.105,0,0); }
+}
+.rim { animation: turnAway var(--cycle) linear infinite; }
+@keyframes turnAway {
+  0%, 23.1%, 73.7%, 100% { opacity: 1; }
+  23.9%, 72.7% { opacity: 0; }
+}
+.lock, .patina { animation: engage var(--cycle) ease-out infinite; }
+.lock { --seated: 1; }
+.patina { --seated: .42; }
+@keyframes engage {
+  0%, 23.7%, 73.15%, 100% { opacity: 0; }
+  24.2%, 72.6% { opacity: var(--seated); }
+}
+.edge { animation: glint var(--cycle) linear infinite; }
+@keyframes glint {
+  0%, 19%, 27%, 71%, 77%, 100% { opacity: 0; }
+  24%, 73.5% { opacity: 1; }
+}
