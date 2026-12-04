@@ -10,7 +10,7 @@
   padding: 0 5% max(1.6dvh, var(--safe-bottom));
 }
 
-/* Each plate covers the page even when its portrait crop ends higher up.
+/* Each layer covers the page even when its portrait crop ends higher up.
    Weather and lights belong to the painting, below its readability gradient. */
 .homeBackdrop, .homeLayer, .homeScene, .homeScene::after {
   position: absolute;
@@ -19,14 +19,13 @@
   height: 100%;
   pointer-events: none;
 }
-.homeBackdrop { z-index: -2; container-type: size; overflow: hidden; }
+.homeBackdrop { z-index: -2; contain: strict; overflow: hidden; }
 .homeLayer { background: #050f1a; }
 .homeScene { --x: 72%; --y: 32%; container-type: size; overflow: hidden; }
 .homeScene[data-scene="practice"] { --x: 73%; --y: 38%; }
 .homeScene[data-scene="heist"] { --x: 76%; }
 .homeScene[data-scene="lobby"] { --x: 69%; --y: 30%; }
 .homeScene[data-scene="puzzles"] { --x: 62%; --y: 37%; }
-.homeScene .scenePreview { filter: blur(4px); scale: 1.02; }
 .homeScene .sceneBase:not([data-ready]), .homeScene .sceneMotion:not([data-ready]) { opacity: 0; }
 .homeScene::after {
   content: '';
@@ -139,16 +138,19 @@
 .homeMode::before {
   content: '';
   z-index: -1;
+  box-shadow: inset 0 0 0 1px #c2efff44;
   background: linear-gradient(0deg, #04121ffe, #03101dc4 20%, #0413220a 70%);
 }
 .homeMode::after {
   content: '';
-  box-shadow: inset 0 0 0 1px #c2efff44;
+  box-shadow: inset 0 0 0 2px var(--mint);
+  opacity: 0;
 }
+.homeMode:hover::after { opacity: .65; }
+.homeMode[aria-pressed=true]::after { opacity: 1; }
+.homeMode, .homeStart button { transition: transform .2s; }
 .homeMode:is(:hover,:focus-visible) img { opacity: 1; }
 .homeMode[aria-pressed=true] img { opacity: 1; }
-.homeMode:hover::after { box-shadow: inset 0 0 0 1px var(--mint); }
-.homeMode[aria-pressed=true]::after { box-shadow: inset 0 0 0 2px var(--mint); }
 .homeMode .glyph {
   position: absolute; right: 9px; top: 9px;
   color: var(--mint);
@@ -172,35 +174,9 @@
     --pan: 1;
   }
   .home [data-backward=true] { --pan: -1; }
-  .homeLayer[data-switch=false] { animation: homeDissolve .38s ease-out backwards; }
-  /* The reveal and its narrow reflection share the wordmark's forward slant. */
-  .homeLayer:not(:first-child) {
-    --cut: calc(100cqh * tan(10deg));
-    --start: 100%;
-    --end: calc(0% - var(--cut));
-    --outer: 100%;
-    --wipe: .41s cubic-bezier(.26,.59,.23,1) backwards;
-    animation: homeReveal var(--wipe);
-  }
-  .homeLayer[data-backward=true] {
-    --start: calc(0% - var(--cut));
-    --end: 100%;
-    --outer: 0%;
-  }
-  .homeLayer:not(:first-child)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    transform-origin: left bottom;
-    transform: skewX(-10deg);
-    background: linear-gradient(90deg, #cdfff8c9 1px, #89ffed38 2px, transparent 10%);
-    mask-image: linear-gradient(#000 45%, transparent 82%);
-    opacity: 0;
-    animation: homeEdge var(--wipe);
-  }
-  .homeLayer[data-backward=true]::after { transform: skewX(-10deg) scaleX(-1); }
-  .homeScene :is(.sceneBase, .sceneMotion) { transition: opacity .16s; }
-  .homeMode::after { transition: box-shadow .18s; }
+  .homeLayer[data-entering] { animation: homeReveal .23s ease-in-out; }
+  .homeScene .sceneMotion { transition: opacity .16s; }
+  .homeMode::after { transition: opacity .15s; }
   .homeMode img { transition: transform .4s var(--arrive), opacity .18s; }
   :root:not(.still) .homeMode:is(:hover,:focus-visible) img { transform: scale(1.06); }
   .homeMode[aria-pressed=true] span { animation: homeSelect .34s var(--arrive); }
@@ -208,15 +184,7 @@
   .homeMessage :is(strong, p) { animation: homeCopy .31s .035s var(--arrive) backwards; }
   .homeStart, .homeIntro, .homeStar, .homeReturn { animation: homeControls .24s ease-out; }
 }
-@keyframes homeDissolve { from { opacity: 0; } }
-@keyframes homeReveal {
-  from { clip-path: polygon(calc(var(--start) + var(--cut)) 0, var(--outer) 0, var(--outer) 100%, var(--start) 100%); }
-  to { clip-path: polygon(calc(var(--end) + var(--cut)) 0, var(--outer) 0, var(--outer) 100%, var(--end) 100%); }
-}
-@keyframes homeEdge {
-  from { translate: var(--start); opacity: 1; }
-  to { translate: var(--end); opacity: 0; }
-}
+@keyframes homeReveal { from { opacity: 0; } }
 @keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * min(20px, 3.5vw))); } }
 @keyframes homeCopy { from { opacity: 0; transform: translateX(calc(var(--pan) * 11px)); } }
 @keyframes homeControls { from { opacity: .4; } }

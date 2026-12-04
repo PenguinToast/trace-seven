@@ -1,6 +1,14 @@
 .rain { animation: rain linear infinite; }
 @keyframes rain { to { transform: translateY(151px); } }
+.sheet {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 200%;
+  animation: fall linear infinite;
+}
+@keyframes fall { from { transform: translateY(-50%); } }
 .impact { animation: impact ease-out infinite; }
+span.impact { position: absolute; }
 @keyframes impact {
   0% { opacity: .1; transform: scale(.08); }
   6% { opacity: .72; }

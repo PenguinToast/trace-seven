@@ -1,4 +1,4 @@
-import { Shower } from './Rain.tsx'
+import { RainSheets } from './Rain.tsx'
 import type { CSSProperties } from 'react'
 import * as styles from './atmosphere.module.css'
 import { landscape } from './painting.ts'
@@ -28,9 +28,7 @@ export function lamp(
 
 export function rain(x: number, y: number, w: number, h: number, seconds: number, angle: number) {
   return <div className={styles.celRain} style={{ ...patch(x, y, w, h), transform: 'skewX(' + angle + 'deg)' }}>
-    <svg viewBox="0 0 360 151" preserveAspectRatio="none">
-      <Shower seconds={seconds} weight={2.65} />
-    </svg>
+    <RainSheets seconds={seconds} weight={2.65} />
   </div>
 }
 

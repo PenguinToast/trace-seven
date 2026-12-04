@@ -173,7 +173,7 @@ export function Home({ frame, heist, selected, selectMode }: {
   return <main className="home">
     {conn.online && conn.lobbyReady && !nav.popup && !profile.conflicts.length &&
       <HomeScreenTip guestGames={guest && conn.lobby.games.length > 0} canRegister={canRegister} />}
-    {!waiting && <HomeBackdrop mode={mode} backward={backward} />}
+    {!waiting && <HomeBackdrop mode={mode} />}
     <section className="homeFocus" id="spotlight" aria-label="Spotlight" aria-busy={waiting} aria-live="polite">
       {showResume && <ReturnToGame game={resume} frame={frame} />}
       {!waiting && <div className="spotlight" key={mode} data-backward={backward}>

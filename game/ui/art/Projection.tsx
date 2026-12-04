@@ -123,26 +123,34 @@ function Glance({ evening }: { evening: boolean }) {
 export function Projection({ screen }: { screen: keyof typeof screens }) {
   const id = useId()
   const { glass, color, seam } = screens[screen]
-  const viewBox = screen === 'ice' ? '-1104 0 1672 940' : '-968 0 1536 1024'
-  return <svg className={styles.cityProjection} data-screen={screen} viewBox={viewBox} preserveAspectRatio="none" style={{ color }}>
-    <defs>
-      <clipPath id={id}><path d={glass} /></clipPath>
-      <linearGradient id={id + 'light'} x1="0" x2="0" y1="0" y2="1">
-        <stop stopColor="currentColor" stopOpacity="0" />
-        <stop offset=".72" stopColor="currentColor" stopOpacity=".18" />
-        <stop offset=".76" stopColor="currentColor" stopOpacity=".055" />
-        <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-      </linearGradient>
-    </defs>
-    {(screen === 'day' || screen === 'night') && <Blink night={screen === 'night'} />}
-    {screen === 'dam' && <Watcher />}
-    {(screen === 'morning' || screen === 'evening') && <Glance evening={screen === 'evening'} />}
-    <g clipPath={'url(#' + id + ')'}>
-      <g className={styles.portraitRefresh}>
-        <path fill={'url(#' + id + 'light)'} d="M50 -225H570V0H50Z" />
-        <path d="M50 -60H570M50 -63H570M50 -81H570" stroke="currentColor" strokeWidth="1.5" opacity=".32" />
-      </g>
-      <path className={styles.portraitSeam} d={seam} stroke="currentColor" strokeWidth="2" fill="none" pathLength="100" />
-    </g>
-  </svg>
+  const width = screen === 'ice' ? 1672 : 1536
+  const height = screen === 'ice' ? 940 : 1024
+  const left = width - 568
+  return <div className={styles.cityProjection} data-screen={screen} style={{ color }}>
+    <svg viewBox={`${-left} 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">
+      <clipPath id={id} clipPathUnits="objectBoundingBox">
+        <path d={glass} transform={`scale(${1 / width} ${1 / height}) translate(${left} 0)`} />
+      </clipPath>
+      {(screen === 'day' || screen === 'night') && <Blink night={screen === 'night'} />}
+      {screen === 'dam' && <Watcher />}
+      {(screen === 'morning' || screen === 'evening') && <Glance evening={screen === 'evening'} />}
+    </svg>
+    <div className={styles.glass} style={{ clipPath: 'url(#' + id + ')' }}>
+      <div className={styles.portraitRefresh} style={{ width: 100 * 520 / width + '%', height: 100 * 225 / height + '%' }}>
+        <svg viewBox="0 0 520 225" preserveAspectRatio="none" width="100%" height="100%">
+          <linearGradient id={id + 'light'} x1="0" x2="0" y1="0" y2="1">
+            <stop stopColor="currentColor" stopOpacity="0" />
+            <stop offset=".72" stopColor="currentColor" stopOpacity=".18" />
+            <stop offset=".76" stopColor="currentColor" stopOpacity=".055" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+          <rect width="520" height="225" fill={'url(#' + id + 'light)'} />
+          <path d="M0 165H520M0 162H520M0 144H520" stroke="currentColor" strokeWidth="1.5" opacity=".32" />
+        </svg>
+      </div>
+      <svg viewBox={`${-left} 0 ${width} ${height}`} preserveAspectRatio="none" width="100%" height="100%">
+        <path className={styles.portraitSeam} d={seam} stroke="currentColor" strokeWidth="2" fill="none" pathLength="100" />
+      </svg>
+    </div>
+  </div>
 }

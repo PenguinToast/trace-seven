@@ -3,7 +3,6 @@
 @keyframes pageIn { from { opacity: .66; } }
 @keyframes pageTitle {
   from { opacity: .52; translate: -8px; }
-  55% { color: #dcfffa; }
 }
 @keyframes pageEdge {
   from { transform: translateX(-100%); opacity: 0; }
@@ -22,7 +21,8 @@
   animation: pageEdge .38s ease-out;
 }
 .homePage .navLight { transform: scaleX(-1); }
-.brand .wordmark svg { transform-origin: top left; pointer-events: none; }
+.brand.bare { transition: none; }
+.brand .wordmark { transform-origin: top left; pointer-events: none; }
 .screen:not(.tablePage) > nav .navBack svg,
 .homePage > nav :is(.releaseLink, .wordmark > span) { animation: navReveal .15s .05s ease-out backwards; }
 @keyframes navReveal { from { opacity: 0; } }

@@ -1,30 +1,44 @@
-.sky { position: absolute; inset: 0; }
+.sky, .upper, .valley { position: absolute; inset: 0; }
+.sky { container-type: size; --unit: calc(100cqw / 836); }
+.sky .definitions { position: absolute; width: 0; height: 0; }
+.bank, .shower, .cirrus, .wisp, .mist { position: absolute; }
+.bank { overflow: hidden; }
+.bank > div, .bank > div:first-child > div { height: 100%; }
+.shower { top: 0; transform-origin: top left; }
+.valley { mask-image: radial-gradient(ellipse 8.49% 5.32% at 63.16% 41.06%, black 55%, transparent); }
 .cirrus, .wisp { animation: crosswind 42s linear -16s infinite; }
 .wisp { animation-duration: 29s; animation-delay: -18s; }
 @keyframes crosswind {
-  from { transform: translate(-68px, 4px); opacity: 0; }
+  from { transform: translate(calc(-68 * var(--unit)), calc(4 * var(--unit))); opacity: 0; }
   18%, 74% { opacity: .78; }
-  to { transform: translate(89px, -8px); opacity: 0; }
+  to { transform: translate(calc(89 * var(--unit)), calc(-8 * var(--unit))); opacity: 0; }
 }
 .mist { animation: valleyWind 23s ease-in-out infinite; }
 @keyframes valleyWind {
-  0%, 100% { transform: translate(-42px, 8px); opacity: 0; }
+  0%, 100% { transform: translate(calc(-42 * var(--unit)), calc(8 * var(--unit))); opacity: 0; }
   27%, 65% { opacity: .77; }
-  87%, 99% { transform: translate(63px, -6px); opacity: 0; }
+  87%, 99% { transform: translate(calc(63 * var(--unit)), calc(-6 * var(--unit))); opacity: 0; }
 }
 .glass, .shaft {
   overflow: hidden;
   mask-image: radial-gradient(ellipse closest-side, black 55%, transparent);
 }
-.bead { animation: trickle linear infinite; }
+/* Each drop occupies 4 × 20 units of a 200 × 120 pane. Translate the small
+   box by multiples of its own size so the drawing can stay rasterized. */
+.bead {
+  position: absolute;
+  width: 2%;
+  height: calc(100% / 6);
+  animation: trickle linear infinite;
+}
 @keyframes trickle {
-  0% { transform: translate(0, -12px); opacity: 0; }
+  0% { transform: translate(0, -60%); opacity: 0; }
   9% { opacity: .54; }
-  17% { transform: translate(0, 9px); }
-  38% { transform: translate(0, 11px); }
-  61% { transform: translate(-1px, 62px); opacity: .35; }
-  77% { transform: translate(-1px, 66px); }
-  93%, 100% { transform: translate(0, 119px); opacity: 0; }
+  17% { transform: translate(0, 45%); }
+  38% { transform: translate(0, 55%); }
+  61% { transform: translate(-25%, 310%); opacity: .35; }
+  77% { transform: translate(-25%, 330%); }
+  93%, 100% { transform: translate(0, 595%); opacity: 0; }
 }
 .beam { animation: sun 8.9s ease-in-out infinite alternate; }
 @keyframes sun {
