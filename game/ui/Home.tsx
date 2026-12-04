@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { jobNames, raidCount } from '../heist/model.ts'
 import { findPuzzle, puzzles } from '../puzzles/index.ts'
@@ -154,6 +154,7 @@ export function Home({ frame, heist, selected, selectMode }: {
   const [skip, skipIntro] = useStored(scope + '.skipIntro', false)
   const favorite = saved && homeModes.includes(saved) ? saved : undefined
   const [backward, reverse] = useState(false)
+  const start = useRef<HTMLButtonElement>(null)
   const activity = useMemo(() => homeActivity(conn.lobby.games, profile.save, profile.heist.attempts, heist),
     [conn.lobby.games, profile.save, profile.heist.attempts, heist])
   const { lastMode, lesson, resume, completed } = activity
@@ -171,10 +172,11 @@ export function Home({ frame, heist, selected, selectMode }: {
     label: 'I know the game', run: () => { skipIntro(true); select('practice') },
   } : undefined)
   return <main className="home">
-    {conn.online && conn.lobbyReady && !nav.popup && !profile.conflicts.length &&
-      <HomeScreenTip guestGames={guest && conn.lobby.games.length > 0} canRegister={canRegister} />}
+    {conn.online && conn.lobbyReady && conn.lobby.games.length > 0 && !activity.online && !nav.popup && !profile.conflicts.length &&
+      <HomeScreenTip guestGames={guest} canRegister={canRegister} />}
     {!waiting && <HomeBackdrop mode={mode} backward={backward} />}
     <section className="homeFocus" id="spotlight" aria-label="Spotlight" aria-busy={waiting} aria-live="polite">
+      {waiting && <p className="homeLoading" role="status">{conn.online ? 'Loading your games…' : 'Connecting to Trace Seven…'}</p>}
       {showResume && <ReturnToGame game={resume} frame={frame} />}
       {!waiting && <div className="spotlight" key={mode} data-backward={backward}>
         {first ? <small className="homeIntro">{completed || activity.learning ? 'Continue learning' : 'New to Netrunner?'}</small> :
@@ -188,7 +190,7 @@ export function Home({ frame, heist, selected, selectMode }: {
           <p>{focus.description}</p>
         </div>
         <div className="homeStart">
-          <button className="primary" disabled={focus.action.connected && !conn.online} onClick={focus.action.run}>
+          <button ref={start} className="primary" disabled={focus.action.connected && !conn.online} onClick={focus.action.run}>
             {focus.action.label}<Icon name="arrow" />
           </button>
           {more && <button onClick={more.run}>{more.label}</button>}
@@ -196,9 +198,23 @@ export function Home({ frame, heist, selected, selectMode }: {
       </div>}
     </section>
     <section className="homeModes" aria-label="Game modes">
-      {homeModes.map(id =>
+      {homeModes.map((id, i) =>
         <button key={id} className="homeMode" aria-label={labels[id]} aria-controls="spotlight" aria-pressed={!waiting && mode === id}
-          onClick={() => select(id)}>
+          onKeyDown={e => {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+            const n = homeModes.length
+            const next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n
+              : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : undefined
+            if (next === undefined) return
+            e.preventDefault()
+            e.currentTarget.parentElement!.querySelectorAll('button')[next].focus()
+            select(homeModes[next])
+          }}
+          onClick={e => {
+            select(id)
+            // The newly revealed action is earlier in the tab order.
+            if (!e.detail) requestAnimationFrame(() => start.current?.focus())
+          }}>
           <img alt="" src={homeArt[id].tile} />
           {id === favorite && <Glyph name="star" />}
           <span>{labels[id]}</span>

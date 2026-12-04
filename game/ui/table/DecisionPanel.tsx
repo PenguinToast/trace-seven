@@ -35,6 +35,7 @@ import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
 import { LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
+import { RunnerJump } from './BoardJumps.tsx'
 import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
@@ -274,6 +275,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
               {title(focus)} <Glyph name="info" />
             </button>
+          ) : basicTurn && !waiting && v.side === 'runner' && menu.targets.size > 0 && !snap.independent && b.runId !== 'lessons' ? (
+            <RunnerJump row={controls.board.siteRow} hasHand={our.hand.length > 0} />
           ) : (
             <small>
               {b.room && waiting ? 'Reconnecting…' : instruction

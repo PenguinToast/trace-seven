@@ -177,7 +177,7 @@ export function Frame({
           : <SignInPrompt account={account} reason="report" />}
       </Modal>}
       {(popup === 'settings' || popup === 'help') && (
-        <Modal close={() => open(undefined)}>
+        <Modal label={popup === 'help' ? 'Field guide' : 'Settings'} close={() => open(undefined)}>
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (

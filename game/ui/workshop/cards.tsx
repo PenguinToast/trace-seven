@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
@@ -27,10 +27,19 @@ export function restriction(deck: DeckRules, card: Card) {
   return ''
 }
 
+export type CardSelection = { card: Card; list: Card[] }
+
+// Rows only need the current ordering when opened. Keep their handler stable
+// as counts change, including when the last copy leaves an In deck search.
+export function useInspectCards(list: Card[], open: (selection: CardSelection) => void) {
+  const current = useRef(list)
+  useLayoutEffect(() => { current.current = list }, [list])
+  return useCallback((card: Card) => open({ card, list: current.current }), [open])
+}
+
 export type CardActions = {
   deck: DeckRules
   setCount: (id: string, n: number) => void
-  inspect: (id: string) => void
   choose: (id: string) => void
 }
 
@@ -60,7 +69,7 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
 
 // Each row depends on the deck rules and its own count. Expanding the
 // catalog or editing a different card leaves the existing rows alone.
-export const CardRow = memo(function CardRow(props: CardRowProps) {
+export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
   const id = cards[deck.identity]
@@ -72,7 +81,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps) {
   const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
-      aria-label={'Inspect ' + card.title} aria-description={warning || perCopy} onClick={() => inspect(card.id)}>
+      aria-label={'Inspect ' + card.title} aria-description={warning || perCopy} onClick={() => inspect(card)}>
       {!compact && <img loading="lazy" src={cardArt(card.art)} alt="" />}
       <span>
         <strong>{card.title}</strong>

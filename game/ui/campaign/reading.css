@@ -16,6 +16,11 @@
   .story header small {
     letter-spacing: 0.04em;
   }
+  .story header small span {
+    display: inline-block;
+    max-width: 100%;
+    text-wrap: balance;
+  }
   .story header h2 {
     margin: 0.25em 0;
   }
@@ -137,6 +142,8 @@
   }
 }
 @media (orientation: portrait) and (min-height: 776px) {
+  /* Leave room for a six-line reply below the previous speaker. */
+  .scene-reader { height: min(54%, 420px); }
   /* Blend the art into the reserved previous-line strip. */
   .story:has(.scene-reader) .storyArt { margin-bottom: -2rem; }
 }
@@ -218,6 +225,8 @@
 /* The journal still contains the previous line and the chapter recap. */
 @media (orientation: portrait) and (max-height: 775px), (max-height: 459px), (vertical-viewport-segments: 2) and (max-height: 850px) {
   .scene-reader { --context-height: 0px; }
+  .story .dialogue { padding-block: 8px; }
+  .story .dialogue p { line-height: 1.32; }
   .scene-reader .scene-context {
     display: none;
   }

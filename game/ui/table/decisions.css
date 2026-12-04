@@ -71,6 +71,17 @@
   margin-left: auto;
   font: 1.14rem cond;
 }
+.task .row:has(.runnerJump) {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.task .row .runnerJump.bare {
+  color: var(--mint);
+  border-color: #397267;
+  gap: 3px;
+  padding: 3px 5px;
+  font: 15px cond;
+}
 .task:has(.clickCount) .commands {
   margin-top: 10px;
 }

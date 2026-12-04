@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { normalize } from '../../searchText.ts'
 import { symbolParts } from '../symbols.ts'
 
 export type Term = { label: string; help: string }
@@ -148,6 +149,20 @@ const subtypes = new Map([
 
 export function glossaryEntry(label: string) {
   return forms.get(label.toLowerCase())
+}
+
+// Search the same names and inflections that open definitions on cards.
+// An exact alias (e.g. "breakers") should lead to its entry only once.
+export function findTerms(query: string) {
+  const name = normalize(query)
+  if (!name) return []
+  const hits = new Map<Term, number>()
+  for (const [form, term] of forms) {
+    const alias = normalize(form)
+    const rank = alias === name ? 0 : alias.startsWith(name) ? 1 : alias.includes(' ' + name) ? 2 : 3
+    if (rank < (hits.get(term) ?? 3)) hits.set(term, rank)
+  }
+  return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || a.label.localeCompare(b.label))
 }
 
 export function subtypeEntry(subtype: string) {

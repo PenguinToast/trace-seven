@@ -7,6 +7,7 @@
   padding: clamp(12px, 2.5vh, 32px) clamp(12px, 4vw, 64px) 40px;
   container: library / inline-size;
 }
+.puzzleLibrary button { scroll-margin-block: calc(var(--safe-top) + 6px) calc(var(--safe-bottom) + 6px); }
 .puzzleLibrary > header {
   display: grid;
   grid-template-columns: 1.24fr 1fr;

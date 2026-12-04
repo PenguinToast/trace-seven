@@ -5,8 +5,8 @@ import { library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, filterDecks, Level, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
-import type { StartSolo } from './navigation.ts'
-import { Icon } from './icons.tsx'
+import type { Navigation } from './navigation.ts'
+import { Glyph, Icon } from './icons.tsx'
 import { points } from './formatRules.tsx'
 import { ChangeDeck, DeckPreview } from './playDecks.tsx'
 import { sideName } from './playerName.ts'
@@ -20,7 +20,18 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
   return (options.find(([, d]) => cards[d.identity].faction === faction) ?? options[0])[0]
 }
 
-export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo; initial: string }) {
+function SeatDetails({ caption }: { caption: string }) {
+  const [open, expand] = useState(false)
+  return <button className="seatDetails bare" aria-expanded={open} aria-label={caption + ' details'}
+    onClick={() => expand(!open)}>
+    <Glyph name="chevron" />{open ? 'Hide details' : 'Deck details'}
+  </button>
+}
+
+export function Practice({ all, solo, initial, online }: {
+  all: Library; solo: Navigation['solo']; initial: string; online: boolean
+}) {
+  const [dealing, deal] = useState(false)
   const [selection, choose] = useState(() => {
     const id = all[initial] && !validate(all[initial]).length ? initial : sparringDeck('runner')
     return { id, side: all[id].side }
@@ -101,6 +112,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
                 .map(([k, list]) => <button key={k} aria-pressed={id === k}
                   onClick={() => select(k)}>{faction(list)}</button>)}
             </ChoiceGroup>}
+            <SeatDetails caption={caption} />
             <DeckPreview key={id} id={id} deck={d} opponent={!!i} />
           </section>
         })}
@@ -114,13 +126,15 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
       {deck.format !== bots[against].format && <p>Skirmish checks each deck against its own format. Play to 7 agenda points.</p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} />
-        <button
-          className="primary"
-          onClick={() =>
-            solo({ deck, enemy: bots[against] === library[against] ? against : bots[against], side, level })
+        <button className="primary" disabled={!online || dealing} onClick={async () => {
+          deal(true)
+          try {
+            await solo({ deck, enemy: bots[against] === library[against] ? against : bots[against], side, level })
+          } finally {
+            deal(false)
           }
-        >
-          Start match <Icon name="arrow" />
+        }}>
+          {!online ? 'Connecting…' : dealing ? 'Dealing…' : <>Start match <Icon name="arrow" /></>}
         </button>
       </div>
     </section>

@@ -6,7 +6,7 @@ import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
-function destinationLabel(a: Action, compact?: boolean) {
+export function destinationLabel(a: Action, compact?: boolean) {
   const run = runDestination(a)
   const verb = run ? 'Run'
     : a.replaces?.length ? 'Replace'
