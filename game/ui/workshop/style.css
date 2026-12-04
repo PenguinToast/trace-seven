@@ -112,7 +112,7 @@
   padding: 2px 8px 2px 2px; background: #91c5da09; border: 1px solid #91c5da24;
 }
 .ws-card:focus-within { border-color: var(--line); }
-@media (hover: hover) { .ws-card:hover { background: #91c5da10; border-color: var(--line); } }
+@media (any-hover: hover) { .ws-card:hover { background: #91c5da10; border-color: var(--line); } }
 :is(.editor, .deckBrowse, .deckSeat) [data-faction=anarch] { --faction: #ff9c7e; }
 :is(.editor, .deckBrowse, .deckSeat) [data-faction=criminal] { --faction: #84c7ff; }
 :is(.editor, .deckBrowse, .deckSeat) [data-faction=shaper], :is(.editor, .deckBrowse, .deckSeat) [data-faction=weyland_consortium] { --faction: #8adcb2; }
@@ -186,7 +186,7 @@
 .ws-group h3::after { content: ''; background: var(--line); height: 1px; flex: 1; }
 .ws-group .ws-card { border: 0; padding: 0; background: none; }
 .ws-group .ws-card:focus-within { background: #91c5da10; }
-@media (hover: hover) { .ws-group .ws-card:hover { background: #91c5da10; } }
+@media (any-hover: hover) { .ws-group .ws-card:hover { background: #91c5da10; } }
 .ws-group .ws-qty { border: 0; background: none; flex: none; }
 .ws-group .ws-qty b { min-width: 16px; font-size: 1.04rem; }
 .ws-group .ws-qty button { width: var(--step); min-height: var(--step); font-size: .81rem; }

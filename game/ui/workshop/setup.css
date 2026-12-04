@@ -70,7 +70,7 @@ dialog[open]:has(> div > .deckSetup) {
 .pickIdentity:not(:disabled)::after { content: ''; position: absolute; inset: 0; }
 .pickIdentity svg { color: var(--c); }
 .identityTile:has(.pickIdentity:focus-visible) { outline: 2px solid #ffdf84; }
-@media (hover: hover) {
+@media (any-hover: hover) {
   .identityTile:has(.pickIdentity:hover:not(:disabled)) { border-color: var(--c); }
 }
 .identityTile :is(.lessonTerm, details) { position: relative; }

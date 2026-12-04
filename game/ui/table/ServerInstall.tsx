@@ -4,6 +4,7 @@ import type { Action, Face, View } from '../../types.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { Glyph } from '../icons.tsx'
+import { inspectMenu } from '../cards/inspectMenu.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { capitalize, useFaceArt } from './presentation.ts'
@@ -94,10 +95,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   disabled={disabled || mandatory}
                   data-required={mandatory || undefined}
                   onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    inspect(f)
-                  }}
+                  onContextMenu={e => inspectMenu(e, () => inspect(f))}
                 >
                   {art && <img src={art} alt="" />}
                   <span className="installName">
@@ -108,7 +106,9 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   </span>
                   <span className="installState">{selected ? 'Trash' : 'Keep'}{mandatory && <b>Required</b>}</span>
                 </button>
-                <button className="installInfo" aria-label={'Inspect ' + name} onClick={() => inspect(f)}><Glyph name="info" /></button>
+                <button className="installInfo" aria-label={'Inspect ' + name}
+                  onContextMenu={e => inspectMenu(e, () => inspect(f))}
+                  onClick={() => inspect(f)}><Glyph name="info" /></button>
               </li>
             )
           })}

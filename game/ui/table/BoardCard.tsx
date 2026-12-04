@@ -1,5 +1,5 @@
 import { ChoiceBadge } from './ChoiceBadge.tsx'
-import { useRef, type CSSProperties } from 'react'
+import { useRef, type CSSProperties, type MouseEvent } from 'react'
 import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
@@ -9,6 +9,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { Glyph } from '../icons.tsx'
+import { inspectMenu } from '../cards/inspectMenu.ts'
 import { richText, title } from '../shared.tsx'
 import { useFaceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
@@ -92,6 +93,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     select(f)
     if (taught?.card === f.uid) open('detail')
   }
+  const inspectCard = (e: MouseEvent) => inspectMenu(e, showOptions)
   return (
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
@@ -163,10 +165,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           else if (picked) cancel()
           else select(f)
         }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          showOptions()
-        }}
+        onContextMenu={inspectCard}
       >
         {art ? (
           <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
@@ -203,6 +202,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
             e.stopPropagation()
             showOptions()
           }}
+          onContextMenu={inspectCard}
         >
           <Glyph name="info" />
         </button>

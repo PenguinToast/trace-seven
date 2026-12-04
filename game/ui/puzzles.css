@@ -156,7 +156,7 @@
 .puzzleCost > svg { color: var(--c); width: 19px; }
 .puzzleCost > svg, .puzzleDaily button > svg:last-child { transition: transform .24s ease-out; }
 .puzzleExpiry { font-size: .88rem; color: var(--dim); }
-@media (hover: hover) {
+@media (any-hover: hover) {
   .puzzleEntry:hover .puzzleArt img { transform: scale(1.075); }
   .puzzleEntry:hover .puzzleCost > svg, .puzzleDaily button:hover > svg:last-child { transform: translateX(3px); }
   .puzzleTools [data-choices] button:hover { color: var(--c); }

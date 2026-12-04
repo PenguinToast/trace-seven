@@ -11,7 +11,7 @@ select:where(:not([multiple], [size])) {
 select:enabled { cursor: pointer; }
 select:disabled { opacity: .55; }
 select > button.selectValue { display: none; }
-@media (hover: hover) {
+@media (any-hover: hover) {
   select:enabled:hover { border-color: var(--c); color: white; }
 }
 
@@ -113,7 +113,7 @@ select > button.selectValue { display: none; }
       transform: translateY(-1px) rotate(45deg);
     }
     select option:disabled { cursor: default; color: #8ca2ad; }
-    @media (hover: hover) {
+    @media (any-hover: hover) {
       select option:enabled:hover { background-color: #21404f; }
     }
     select option:focus-visible {

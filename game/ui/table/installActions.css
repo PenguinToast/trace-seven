@@ -1,4 +1,4 @@
-@media (any-pointer: coarse) {
+@media (any-pointer: coarse) and (any-hover: none) {
   /* During placement the pile is one target. The chooser also lets you
      inspect each layer, without controls obscuring the stack's counters. */
   .site[data-server-install="ice"] .icebank .peek {

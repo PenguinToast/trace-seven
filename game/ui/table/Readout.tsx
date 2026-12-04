@@ -41,7 +41,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   let y = beside ? (receipt ? bottom - height : (top + bottom - height) / 2) : above ? top - height : bottom
   // Touch needs no pointer path to the tip. Use spare space above the
   // lesson so the player can tap a second name without closing this one.
-  if (desk && above && matchMedia('(hover: none)').matches) {
+  if (desk && above && matchMedia('(any-hover: none)').matches) {
     const lessonTop = anchor.closest('.lessonText')?.getBoundingClientRect().top
     if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
   }

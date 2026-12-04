@@ -42,7 +42,7 @@ async function checkLayout(page, [width, height, feature]) {
   }
 }
 
-async function run(t, browser, layout, walk) {
+async function run(t, browser, layout, walk, mixedPrimary) {
   const [width, height, feature] = layout
   const viewport = { width, height }
   const touch = width < 1280
@@ -65,10 +65,18 @@ async function run(t, browser, layout, walk) {
     await emulate(page, layout)
     await page.goto(new URL(path, server.url()).href)
     await checkLayout(page, layout)
+    if (mixedPrimary) {
+      const mouse = mixedPrimary === 'mouse'
+      assert.deepEqual(await page.evaluate(() => [
+        matchMedia('(hover: hover)').matches, matchMedia('(pointer: fine)').matches,
+        matchMedia('(any-hover: hover)').matches, matchMedia('(any-pointer: fine)').matches,
+        matchMedia('(any-pointer: coarse)').matches, navigator.maxTouchPoints,
+      ]), [mouse, mouse, true, true, true, 2])
+    }
     return page
   }
   const press = locator => touch ? locator.tap() : locator.click()
-  await walk({ server, open, press, viewport, touch, feature, t })
+  await walk({ server, open, press, viewport, touch, feature, mixedPrimary, t })
   assert.deepEqual(errors, [])
 }
 
@@ -80,6 +88,19 @@ export function responsive(name, walk) {
       const layouts = engine === 'chromium' ? sizes.concat(overrides) : sizes
       await Promise.all(layouts.map(layout =>
         t.test(layout.join(' × '), { timeout: 60000 }, sub => run(sub, browser, layout, walk))))
+    })
+  }
+  // Playwright's hasTouch switches Chromium to touch-only. Set Blink's
+  // available pointers to both coarse (2) and fine (4) and drive the mouse.
+  for (const primary of ['mouse', 'touch']) {
+    test(name + ' · chromium mixed · ' + primary + ' primary', { timeout: 60000 }, async t => {
+      const input = primary === 'mouse' ? 'primaryPointerType=4,primaryHoverType=2' : 'primaryPointerType=2,primaryHoverType=1'
+      const browser = await playwright.chromium.launch({
+        executablePath: process.env.CHROMIUM,
+        args: ['--blink-settings=' + input + ',availablePointerTypes=6,availableHoverTypes=2,maxTouchPoints=2'],
+      })
+      t.after(() => browser.close())
+      await run(t, browser, [1440, 900], walk, primary)
     })
   }
 }
