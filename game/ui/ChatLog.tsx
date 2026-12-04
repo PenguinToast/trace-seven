@@ -43,10 +43,12 @@ type Props = {
 export function ChatLog({ label, latest, activity, own, unread, read, children }: Props) {
   const log = useRef<HTMLDivElement>(null)
   const following = useRef(true)
+  const lastTop = useRef(0)
   function jump() {
     const el = log.current
     if (!el?.clientHeight || obscured(el)) return
     el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
     following.current = true
     if (latest !== undefined) read(latest)
   }
@@ -56,11 +58,13 @@ export function ChatLog({ label, latest, activity, own, unread, read, children }
   useLayoutEffect(() => {
     const el = log.current!
     const follow = () => { if (following.current) jump() }
-    follow()
-    // Native dialogs begin with no height. Also account for the keyboard
-    // opening, a rewind expanding, or a compact chat becoming a side panel.
+    // The first observation runs after the divider and dialogs finish
+    // layout. An earlier jump can deliver a scroll event after the panel
+    // shrinks and look like the reader scrolled away from the bottom.
     const resize = new ResizeObserver(follow)
     resize.observe(el)
+    // Font loading can rewrap messages without resizing the panel.
+    for (const line of el.children) resize.observe(line)
     let covered = obscured(el)
     const stop = watchVisibility(() => {
       const hidden = obscured(el)
@@ -77,7 +81,10 @@ export function ChatLog({ label, latest, activity, own, unread, read, children }
     <div className="chatLines" role="log" aria-label={label} ref={log}
       onScroll={e => {
         const el = e.currentTarget
-        if (!el.clientHeight || obscured(el)) return
+        // Another message can arrive before the scroll event from jump().
+        // Only a change in position can mean the reader moved away.
+        if (!el.clientHeight || el.scrollTop === lastTop.current || obscured(el)) return
+        lastTop.current = el.scrollTop
         following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 16
         if (following.current && latest !== undefined) read(latest)
       }}>

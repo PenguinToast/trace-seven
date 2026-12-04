@@ -362,6 +362,7 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 }
 .chatPanel, .chatBody { flex: 1; }
 .chatBody { overflow: clip; }
+.chatRail[data-chat-hidden] .chatBody { display: none; }
 .chatRail .chatButton {
   flex: none;
   width: 100%;

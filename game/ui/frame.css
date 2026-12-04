@@ -133,6 +133,10 @@
 
 /* Keep native modal centering inside one visible rectangle. Inner lists
    use the same height limit so their final controls stay reachable. */
+:root:has(dialog:modal) {
+  /* The backdrop sits outside the dialog's scroll chain. */
+  overflow: hidden;
+}
 dialog[open] {
   inset: var(--safe-top) var(--modal-right) var(--modal-bottom) var(--safe-left);
   max-width: calc(100vw - var(--safe-left) - var(--modal-right) - 16px);

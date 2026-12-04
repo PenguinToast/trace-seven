@@ -4,6 +4,23 @@ import type { BoardControls } from './useTableControls.ts'
 import { rememberBoard } from './focus.ts'
 import './drag.css'
 
+// A plain mouse wheel can browse a wide row on a fixed mat. Keep native
+// scrolling when either area also needs to move vertically.
+function wheelRow(e: WheelEvent) {
+  if (!e.cancelable || e.defaultPrevented || e.deltaX || !e.deltaY ||
+    e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
+  const row = (e.target as Element).closest<HTMLElement>('.hand, .rig, .serverrow, .discardScroll')
+  if (!row || row.scrollWidth <= row.clientWidth + 1) return
+  const vertical = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY === 'auto'
+  if (vertical(row) || vertical(e.currentTarget as HTMLElement)) return
+  const unit = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? row.clientWidth : e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
+  const start = row.scrollLeft
+  row.scrollLeft += e.deltaY * unit
+  if (row.scrollLeft !== start) e.preventDefault()
+}
+
+const dragThreshold = (p: PointerEvent) => p.pointerType === 'touch' ? 10 : 6
+
 // Keep an offscreen server (including New remote) reachable without
 // releasing the card. Stop sampling when the row reaches its limit.
 function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMRect) {
@@ -56,8 +73,20 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
 // so that ordinary clicks, scrolling and held card previews stay native.
 export function useCardDrag(controls: BoardControls) {
   const active = useRef<(() => void) | undefined>(undefined)
-  const pressedButton = useRef<Element | null>(null)
+  const press = useRef<{ start: PointerEvent; button: Element | null } | null>(null)
   const consumed = useRef(false)
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const mat = ref.current!
+    const wheel = (e: WheelEvent) => {
+      // Releasing after scrolling a few pixels can still click the same
+      // server. Only a fresh press should be able to start a run.
+      if (e.deltaX || e.deltaY) consumed.current = true
+      wheelRow(e)
+    }
+    mat.addEventListener('wheel', wheel, { passive: false })
+    return () => mat.removeEventListener('wheel', wheel)
+  }, [])
   const { v, disabled, setDrag, select, preview, siteRow, playAt, chooseInstall, actions } = controls
   useLayoutEffect(() => () => {
     if (active.current) {
@@ -70,7 +99,7 @@ export function useCardDrag(controls: BoardControls) {
     if (!e.isPrimary || e.button !== 0 || active.current) return
     consumed.current = false
     const target = e.target as HTMLElement
-    pressedButton.current = target.closest('button')
+    press.current = { start: e.nativeEvent, button: target.closest('button') }
     const origin = target.closest<HTMLElement>('.face[data-draggable]')
     if (!origin || disabled || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
     const uid = origin.dataset.uid!
@@ -79,7 +108,7 @@ export function useCardDrag(controls: BoardControls) {
     if (!face || !art) return
     const mat = e.currentTarget, start = e.nativeEvent
     const touch = start.pointerType === 'touch'
-    const threshold = touch ? 10 : 6
+    const threshold = dragThreshold(start)
     const handFits = touch && origin.closest('.hand:not([data-more-left], [data-more-right])')
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
@@ -127,7 +156,7 @@ export function useCardDrag(controls: BoardControls) {
     active.current = finish
     window.addEventListener('pointermove', p => {
       if (p.pointerId !== start.pointerId) return
-      if (!p.buttons || document.querySelector('dialog[open]')) return finish()
+      if (!p.buttons || document.querySelector('dialog[open]')) return cancel()
       if (!image) {
         const dx = p.clientX - start.clientX, dy = p.clientY - start.clientY
         if (Math.hypot(dx, dy) <= threshold) return
@@ -182,21 +211,34 @@ export function useCardDrag(controls: BoardControls) {
       else playAt(a, over?.dataset.site, box)
     }, options)
     window.addEventListener('pointercancel', p => { if (p.pointerId === start.pointerId) cancel() }, options)
-    mat.addEventListener('lostpointercapture', p => { if (p.target === mat) cancel() }, options)
-    window.addEventListener('pointerdown', finish, options)
+    // A wheel or trackpad can move a different server under a held card
+    // without a pointermove. Keep the highlight in step with the drop.
+    mat.addEventListener('scroll', () => { if (image && !frame) aim(point) }, options)
+    mat.addEventListener('lostpointercapture', p => {
+      if (p.target === mat && p instanceof PointerEvent && p.pointerId === start.pointerId) cancel()
+    }, options)
+    window.addEventListener('pointerdown', cancel, options)
     window.addEventListener('blur', cancel, { signal: events.signal })
     window.addEventListener('keydown', p => {
       if (image && p.key === 'Escape') { p.preventDefault(); p.stopPropagation() }
       cancel()
     }, options)
   }
+  function onPointerMove(e: Start<HTMLElement>) {
+    // A swipe across the same server or card can still produce a click,
+    // even when the row has no more room to scroll.
+    const start = press.current?.start
+    if (!start || consumed.current || !e.buttons || start.pointerId !== e.pointerId) return
+    if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > dragThreshold(start)) consumed.current = true
+  }
   function onClickCapture(e: MouseEvent) {
     // Pressing a socket and releasing on neighboring ice clicks their
     // common ancestor in the browser. That must never start a run.
-    if (e.detail && (consumed.current || (pressedButton.current && !pressedButton.current.contains(e.target as Node)))) {
+    const button = press.current?.button
+    if (e.detail && (consumed.current || (button && !button.contains(e.target as Node)))) {
       e.preventDefault()
       e.stopPropagation()
     }
   }
-  return { onPointerDown, onClickCapture }
+  return { ref, onPointerDown, onPointerMove, onClickCapture }
 }

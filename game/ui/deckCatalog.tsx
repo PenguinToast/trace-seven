@@ -22,11 +22,12 @@ export function DeckCatalog({ actions, counts, input, focus }: {
   const [dialog, open] = useState('')
   // A new search starts with one batch on its first render. Quantity changes
   // don't replace the search, even with the In deck filter active.
-  const view = useMemo(() => ({ query, filters, sort, deck, gallery }), [query, filters, sort, deck, gallery])
+  const view = useMemo(() => ({ query, filters, sort, deck }), [query, filters, sort, deck])
   const [expanded, expand] = useState<{ view: typeof view; limit: number }>()
   const limit = expanded?.view === view ? expanded.limit : batch
   const more = () => expand({ view, limit: limit + batch })
   const scroll = useRef<HTMLDivElement>(null)
+  const anchor = useRef<Element | null>(null)
   const close = () => open('')
   const chips = filterChips(filters)
   const owned = filters.owned ? counts : null
@@ -65,7 +66,27 @@ export function DeckCatalog({ actions, counts, input, focus }: {
     return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters))) }
   }, [hits, candidates, filters, sort, query])
 
-  useLayoutEffect(() => { scroll.current!.scrollTop = 0 }, [view])
+  useLayoutEffect(() => {
+    anchor.current = null
+    scroll.current!.scrollTop = 0
+  }, [view])
+
+  // A layout switch can change both row height and column count. Keep the
+  // same card near the top, even when switching back from a wider row.
+  function switchLayout(next: boolean) {
+    if (next === gallery) return
+    const list = scroll.current!
+    const y = list.getBoundingClientRect().top + Math.min(32, list.clientHeight / 2)
+    const row = anchor.current?.getBoundingClientRect()
+    if (list.scrollTop <= 1) anchor.current = null
+    else if (!row || row.top > y || row.bottom < y)
+      anchor.current = Array.from(list.querySelectorAll('.ws-card')).find(el => el.getBoundingClientRect().bottom >= y) ?? null
+    setGallery(next)
+  }
+  useLayoutEffect(() => {
+    const list = scroll.current!
+    if (anchor.current) list.scrollTop += anchor.current.getBoundingClientRect().top - list.getBoundingClientRect().top
+  }, [gallery])
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -137,7 +158,7 @@ export function DeckCatalog({ actions, counts, input, focus }: {
         </label>
         {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
           title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
-          onClick={() => setGallery(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
+          onClick={() => switchLayout(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
       </div>
     </div>
     <div ref={scroll} className="ws-results" data-gallery={gallery} onScroll={e => {

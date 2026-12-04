@@ -4,9 +4,16 @@ import type { Action, Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { pickMotion } from './pickMotion.ts'
+import { dragHint, useOrderDrag } from './useOrderDrag.ts'
 
 type Row = { a: Action; face: Face }
-type Drag = { key: string; start: string[] }
+
+function cardAt(list: HTMLOListElement, x: number, y: number) {
+  return [...list.querySelectorAll('li')].findIndex(row => {
+    const box = row.getBoundingClientRect()
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+  })
+}
 
 // Two taps swap positions. Dragging the numbered handle inserts instead.
 // Leave the card itself free for long-press and the list free to scroll.
@@ -15,11 +22,12 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   inspect: (f: Face) => void; disabled: boolean
 }) {
   const cardArt = useCardArt()
-  const list = useRef<HTMLOListElement>(null)
-  const [drag, setDrag] = useState<Drag>()
   const [armed, arm] = useState<string>()
   const positions = useRef(new Map<HTMLElement, [number, number]>())
   const keys = rows.map(({ a }) => a.key)
+  const { list, drag, grab, guards } = useOrderDrag(cardAt, (from, to) => move(keys[from], to), disabled)
+  const shown = rows.slice()
+  if (drag && drag.to >= 0) shown.splice(drag.to, 0, ...shown.splice(drag.from, 1))
   function move(key: string, to: number) {
     if (disabled || to < 0 || to >= keys.length || keys[to] === key) return
     arm(undefined)
@@ -54,27 +62,16 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   })
   return <>
     <div className="orderHint pickHint" role="status">
-      <span aria-hidden={!!armed}>Tap two cards to swap. Drag a number to move.</span>
+      <span aria-hidden={!!armed || !!drag}>Tap two cards to swap. Drag a number to move.</span>
+      <span aria-hidden={!drag}>{dragHint}</span>
       {armed && <span>Choose a card to swap with #{keys.indexOf(armed) + offset + 1}.</span>}
     </div>
-    <ol className="deckOrder pickList" ref={list} aria-label="New order from top"
-      onPointerMove={e => {
-        if (!drag || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-        const el = e.currentTarget, y = e.clientY - el.getBoundingClientRect().top
-        if (y < 20 || y > el.clientHeight - 20) el.scrollTop += y < 20 ? -14 : 14
-        const to = [...el.querySelectorAll('li')].findIndex(row => {
-          const r = row.getBoundingClientRect()
-          return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
-        })
-        move(drag.key, to)
-      }}
-      onLostPointerCapture={() => setDrag(undefined)}
-      onPointerCancel={() => drag && edit(drag.start)}>
-      {rows.map(({ a, face }, i) => {
+    <ol className="deckOrder pickList" ref={list} {...guards} aria-label="New order from top">
+      {shown.map(({ a, face }, i) => {
         const n = offset + i + 1
         const card = cards[face.id!]
         return <li key={a.key} data-armed={a.key === armed || undefined}
-          data-top={n === 1 || undefined} data-drag={a.key === drag?.key || undefined}>
+          data-top={n === 1 || undefined} data-drag={i === drag?.to || undefined}>
           <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}
             aria-pressed={a.key === armed} aria-label={'Swap ' + a.label + ' at position ' + n}
             onContextMenu={e => { e.preventDefault(); inspect(face) }}
@@ -88,10 +85,9 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
             <span>{a.label}<small>{a.deckPosition && a.deckPosition !== n ? 'was #' + a.deckPosition : card.type}</small></span>
           </button>
           <span className="orderNumber" onPointerDown={e => {
-            if (!e.isPrimary || e.button !== 0 || disabled) return
-            list.current!.setPointerCapture(e.pointerId)
+            if (!e.isPrimary || e.button !== 0 || disabled || drag) return
             arm(undefined)
-            setDrag({ key: a.key, start: keys })
+            grab(e, i)
           }}>{n === 1 ? 'Top' : n}<Glyph name="handle" /></span>
           <button className="bare pickInfo" aria-label={'Inspect ' + a.label + ' at position ' + n}
             onClick={() => inspect(face)}><Glyph name="info" /></button>

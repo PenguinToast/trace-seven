@@ -105,6 +105,14 @@
   font-family: cond;
   padding-inline: 4px;
 }
+/* The list alone scrolls, even with Export open in a short fold pane. */
+dialog[open]:has(> div > .replayMoves),
+dialog[open] > div:has(> .replayMoves),
+.replayMoves {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .replayMoves h2 { padding-right: 36px; }
 .moveFilter { gap: 6px; container-type: inline-size; }
 .moveFilter > :is(select, span) { flex: 1; }
@@ -199,5 +207,7 @@
   .replayTransport > button, .reviewTools > :is(button,span) { min-height: 34px; }
   .replayTransport .playMove { width: 34px; }
   .reviewTools > :is(button,span) { padding-inline: 3px; }
-  .moveList { max-height: 35dvh; }
+  .moveList { max-height: 35dvh; margin-block: 6px; }
+  .replayMoves details { margin-bottom: 0; }
+  .replayMoves details p { margin: 4px 0 6px; line-height: 1.2; }
 }

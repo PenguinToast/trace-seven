@@ -1,17 +1,17 @@
 .turnOrder { display: grid; gap: 4px; font: 1rem/1.2 cond; }
 .turnOrder > div, .orderActions { display: flex; align-items: center; gap: 4px; }
 .table .turnOrder > div > button { flex: auto; justify-content: center; gap: 4px; padding-inline: 4px; }
-.turnOrder > span, .orderEditor > div > strong { color: var(--c); }
+.turnOrder > span, .orderEditor .orderHint strong { color: var(--c); }
 .orderPreview { color: var(--dim); flex-wrap: wrap; }
 .orderPreview svg, .turnOrder > div svg { width: .96em; height: .96em; vertical-align: middle; }
 .orderPreview svg { color: var(--c); margin-right: 3px; }
 .orderRemaining { grid-template-columns: minmax(0,1fr) auto; align-items: baseline; font-family: cond; }
 .orderRemaining .bare { color: var(--c); padding: 5px; max-width: 90px; white-space: normal; }
 .orderRemaining details { max-height: 25dvh; overflow: auto; }
-dialog:has(> div > .orderEditor) { padding: 16px; border-top: 2px solid var(--c); }
+dialog[open]:has(> div > .orderEditor) { padding: 16px; border-top: 2px solid var(--c); }
 .orderEditor {
   display: grid;
-  max-height: calc(89dvh - 36px);
+  max-height: calc(min(89dvh, var(--dialog-height)) - 36px);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 8px;
   font: 1rem/1.2 cond;
@@ -56,7 +56,7 @@ dialog:has(> div > .orderEditor) { padding: 16px; border-top: 2px solid var(--c)
   user-select: none;
 }
 .triggerNumber svg { width: 18px; height: 14px; }
-.orderEditor ol:has([data-drag]) { cursor: grabbing; user-select: none; }
+.orderEditor ol:has([data-drag]), .orderEditor ol:has([data-drag]) .triggerNumber { cursor: grabbing; user-select: none; }
 .orderEditor ol:has([data-drag]) button { pointer-events: none; }
 .table .orderEditor li button { padding: 6px; min-height: 44px; font-size: 1rem; }
 .table .orderEditor li button[aria-disabled] { justify-content: center; }
@@ -70,6 +70,6 @@ dialog:has(> div > .orderEditor) { padding: 16px; border-top: 2px solid var(--c)
   .orderEditor li { --width: 44px; }
 }
 @media (max-width: 600px), (max-height: 500px) {
-  dialog:has(> div > .orderEditor) { padding: 9px; max-height: 95dvh; }
-  .orderEditor { max-height: calc(95dvh - 21px); gap: 5px; }
+  dialog[open]:has(> div > .orderEditor) { padding: 9px; }
+  .orderEditor { max-height: calc(min(94dvh, var(--dialog-height)) - 21px); gap: 5px; }
 }

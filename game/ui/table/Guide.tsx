@@ -176,6 +176,10 @@ function Topics() {
           A clock <Glyph name="click" /> before the colon on a card costs one click. Select the installed card to spend a diamond <Glyph name="diamond" /> on that ability.
         </p>
         <p>
+          Swipe sideways to browse a full hand. Drag a card up to see where you can play it.
+          Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.
+        </p>
+        <p>
           <Term>Priority</Term> is a chance to act, even on your opponent’s turn.
           Choose the next step, such as <b>Start turn</b>, to pass without spending a click.
           Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.
@@ -333,7 +337,8 @@ function Topics() {
         </p>
         <p>
           On desktop, <b>Chat</b> starts open below the match log. Select its header to close or reopen it.
-          Drag the divider to resize, drag to an edge to collapse a panel or double-click to reset the split.
+          Drag the divider to resize or move it to an edge to collapse a panel.
+          Press Escape during a drag to cancel. Double-click the divider to reset the split.
         </p>
         <p>
           In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal,
