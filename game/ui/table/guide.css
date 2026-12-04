@@ -329,6 +329,10 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
     max-height: none;
     .task { flex: 1; max-height: none; }
   }
+  /* Leave room for both the install target and a full-width hand. */
+  .tablePage .table[data-intro-board] .desk {
+    height: min(336px, var(--mat-height) * .47, max(210px, var(--mat-height) - 342px));
+  }
 }
 
 .table[data-lesson] :is(.lessonWatch, .task [aria-live=polite]) {
@@ -377,37 +381,41 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .pilot :is(.seatHand, .zones, .scoreTray),
   &:not([data-intro-board~=hq]) .serverrow,
   &:not([data-intro-board~=ice]) :is(.icebank, .serverDivider) { display: none; }
-  /* The fan can cross HQ on its way into the second column. Keep the
-     highlighted server above it so a quick tap still reaches HQ. */
+  /* Keep HQ tappable as the hand moves into place. */
   .serverrow:has([data-guide]) { z-index: 2; }
+  /* Reserve the raised program's ring even before the break prompt. */
+  .rig > div { padding-bottom: 11px; }
   .desk .peekHand { display: inline-flex; margin-left: auto; font: 1rem cond; color: #b6dfff; }
   &:not([data-intro-board~=hq]) .arena { display: flex; flex-direction: column; justify-content: safe center; }
   &:not([data-intro-board~=hq]) .divider { justify-content: center; }
   &:not([data-intro-board~=hq]) .hand { margin-bottom: 0; }
-  &:not([data-intro-board~=hq]) .hand > div { margin-top: 0; padding-block: 25px; }
 }
 .tablePage:has([data-intro-board]) .boardJumps { display: none; }
 @media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
   .tablePage .table[data-intro-board] {
-    max-width: 1220px;
+    /* Cards grow with the viewport height. Give a tall desktop room
+       for the sixth card without stretching the reading column too far. */
+    max-width: clamp(1220px, 110dvh, 1400px);
     margin-inline: auto;
     grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     .players { flex-direction: row; gap: 10px; }
     .pilot { flex: 1; padding: 8px 16px; }
     .desk { grid-area: 1 / 2 / -1; }
-    .arena { grid-area: 2 / 1; }
-    &.corp .arena { grid-template-rows: auto 1.7fr 1.22fr; }
-    &.runner:not(:has(.rig)) .arena { grid-template-rows: 1.7fr auto 1.22fr; }
+    /* Keep the fan the same size when the first program lands. Give
+       the server the space the rig will eventually occupy. */
+    .arena { grid-area: 2 / 1; container-type: size; }
+    .rig { container-type: normal; --h: min(17cqh, 148px); }
+    .hand { height: min(var(--hand-space), calc(30cqh + 2.4vh)); }
+    .serverrow { --min-ice: 58px; }
+    &.corp .arena { grid-template-rows: auto 1fr auto; }
+    &.runner .arena { grid-template-rows: 1fr auto auto auto; }
     .money::before, .clicks::before { font: 1rem cond; color: var(--dim); margin-right: .5em; }
     .money::before { content: 'Credits'; }
     .clicks::before { content: 'Clicks'; }
   }
 }
 
-/* On a short mat, stacking the hand below a server can
-   hide the ice as soon as it lands. Put the two ends of the move
-   side by side, keeping the turn ribbon across both. */
 @media (orientation: landscape) and (min-width: 500px) and (max-height: 480px),
        (orientation: portrait) and (max-width: 679px) and (max-height: 760px) {
   /* Keep the move visible above a long reading without covering the
@@ -421,25 +429,57 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
       .guideHint { order: -1; font-size: 1rem; }
     }
   }
+}
+
+/* The lesson, player panels and display hinge all change how much mat
+   is left. Keep the fan across the full width even on the shortest mats. */
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
+       (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .tablePage .table[data-intro-board] .arena { container: intro / size; }
   .tablePage .table[data-intro-board~=hq] .arena {
     display: grid;
-    grid-template-columns: minmax(0, 58%) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    .divider { grid-area: 1 / 1 / 2 / -1; margin: 0; }
-    .serverrow { grid-area: 2 / 1 / -1 / 2; }
-    .rig { grid-area: 2 / 2; --h: clamp(60px, calc(var(--mat-height) * .12), 86px); }
-    .hand { grid-area: 3 / 2; }
-    .hand > div { margin: auto; }
+    align-content: space-evenly;
+    grid-template-columns: minmax(0, 60%) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    > * { grid-column: 1 / -1; }
+    .rig { --h: clamp(66px, 16cqh, 130px); }
+    .sites { --card-size: clamp(72px, 16cqh, 130px); }
+  }
+  .tablePage .table[data-intro-board] .arena .hand { --hand-size: clamp(74px, 21cqh, 180px); }
+}
+@container intro (height < 510px) {
+  .tablePage .table[data-intro-board] .arena .hand { --hand-size: clamp(72px, 29cqh, 122px); }
+  .tablePage .table[data-intro-board~=hq] .arena {
+    .serverrow { grid-area: 1 / 1 / 3 / 2; }
+    .divider { grid-area: 1 / 2; align-self: center; margin: 0; }
+    .divider small { padding: 4px; letter-spacing: 0; line-height: 1.15; text-wrap: balance; }
+    &:not(:has(.rig)) .divider { grid-row: 1 / 3; }
+    .rig { grid-area: 2 / 2; align-self: center; }
+    .hand { grid-row: 3; }
     .sites {
       --tab-reach: 12px;
-      --card-size: clamp(58px, min(50cqw - 24px, (var(--mat-height) - 160px) * .55), 92px);
+      --card-size: clamp(50px, min(50cqw - 24px, (100cqh - 145px) * .35), 103px);
       --site-gap: 5px;
       padding-inline: 9px;
     }
     .sites:has(.addSite) { --new-width: 68px; }
-    .sitename.bare { padding: 2px 4px; min-height: 25px; font-size: 13px; }
+    .sitename.bare { padding: 2px 4px; min-height: 25px; font-size: 13px; white-space: nowrap; }
+    .node { height: calc(var(--h) * .65); }
+    .node > span { width: calc(var(--h) * .28); }
     .node small { font-size: 9px; }
     .roots { padding-block: 3px; }
   }
-  .tablePage .table[data-intro-board] .hand .face { height: clamp(82px, calc(var(--mat-height) * .16), 115px); }
+}
+@container intro (height < 280px) {
+  .tablePage .table[data-intro-board] .arena {
+    .hand { --hand-size: 68px; }
+    .rig > div { padding-block: 8px; }
+    .sites { --tab-reach: 10px; padding-inline: 6px; }
+    .sitename.bare { min-height: 22px; }
+  }
+  .tablePage .table.corp[data-intro-board] .arena {
+    .sites { padding-block: 12px 3px; }
+    .icebank { padding-block: 8px 3px; }
+  }
 }

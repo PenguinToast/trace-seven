@@ -12,6 +12,7 @@ import type { BoardControls } from './useTableControls.ts'
 import type { Action } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
+import { Hand } from './Hand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
 import { useServerMotion } from './serverMotion.ts'
@@ -213,7 +214,6 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const controls = selection ? { ...live, ...selection } : live
   const dragControls = useCardDrag(controls)
   const side = v.side
-  const our = v[side]
   const play = playDrop(v, actions, drag)
   const hostPlay = hostDrop(play, taught)
   const copies = rigCopies(v.rig)
@@ -254,9 +254,9 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       {side === 'runner' ? corp : rig}
       <TurnRibbon controls={controls} stage={stage} handOnly={!!intro && !intro.includes('hq')} />
       {side === 'runner' ? rig : corp}
-      {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
-        <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={side} />)}</div>
-      </div>}
+      {controls.discard
+        ? <DiscardHand key={controls.decisionId} controls={controls} />
+        : <Hand controls={controls} />}
     </main>
   )
 }

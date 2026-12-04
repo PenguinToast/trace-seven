@@ -10,6 +10,14 @@ export const runTarget = () =>
   document.querySelector<HTMLElement>('.site[data-replacement="breach"] .roots') ??
   document.querySelector<HTMLElement>('.site.invasion .roots')
 
+// Measure the settled fan. Hover and deal animations can extend scrollWidth.
+export function handEdges(row: HTMLElement, fan: HTMLElement) {
+  const end = fan.offsetWidth - row.clientWidth
+  return { left: end > 1 && row.scrollLeft > 1, right: end > 1 && row.scrollLeft < end - 1 }
+}
+
+export const handInset = (row: HTMLElement) => parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0
+
 export function reveal(button: HTMLElement, localOnly = false) {
   const row = button.closest<HTMLElement>('.hand, .rig, .serverrow')
   if (!row) {
@@ -21,7 +29,15 @@ export function reveal(button: HTMLElement, localOnly = false) {
   const tile = site && site.offsetWidth + 12 <= row.clientWidth ? site : button.closest('.cardWrap, .site')!
   const bounds = row.getBoundingClientRect()
   const rect = tile.getBoundingClientRect()
-  if (rect.left < bounds.left + 6 || rect.right > bounds.right - 6)
+  let left = bounds.left + 6, right = bounds.right - 6
+  if (row.matches('.hand')) {
+    // ResizeObserver may not have updated the paging arrows yet.
+    const edges = handEdges(row, tile.parentElement!)
+    const inset = handInset(row)
+    if (edges.left) left = bounds.left + inset
+    if (edges.right) right = bounds.right - inset
+  }
+  if (rect.left < left || rect.right > right)
     row.scrollLeft += rect.left - bounds.left - (row.clientWidth - rect.width) / 2
   if (row.matches('.serverrow')) {
     // Keep the target clear of the server name, pinned at the Corp end.
@@ -42,16 +58,19 @@ export function reveal(button: HTMLElement, localOnly = false) {
     : { top: 0, bottom: innerHeight }
   // The action tab faces the Runner and the mark faces the Corp.
   // Anchor to the row so neither clips as the last install settles.
-  if (scroller && bounds.height > floor - ceiling &&
+  const rowFits = bounds.height <= floor - ceiling
+  if (scroller && !rowFits &&
       (button.matches('.siteVerb, .markFlag, .sitename[data-guide]') || button.matches('[data-replacement] > .roots'))) {
     const corp = !!arena.closest('.table.corp')
     const alignTop = button.matches('.siteVerb') ? corp : !corp
     arena.scrollTop += alignTop ? bounds.top - ceiling : bounds.bottom - floor
     return
   }
-  const r = row.matches('.serverrow')
-    ? bounds.height <= floor - ceiling ? bounds : button.getBoundingClientRect()
-    : tile.getBoundingClientRect()
+  // A selected hand card lifts above its neighbors. Keep the rest of
+  // the fan in view too when there is room for the whole row.
+  const r = rowFits && row.matches('.serverrow, .hand')
+    ? bounds
+    : row.matches('.serverrow') ? button.getBoundingClientRect() : rect
   // A hosted install lands on the exposed strip above its host.
   const top = Math.max(bounds.top, button.matches('.rig .hostTab') ? button.getBoundingClientRect().top - 5 : r.top - 12)
   const bottom = Math.min(bounds.bottom, r.bottom + 8)
@@ -91,7 +110,8 @@ function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
   tray?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   if (mark) reveal(mark)
   else if (!tray) {
-    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target button.sitename, .addSite')
+    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target button.sitename, .addSite') ??
+      table.querySelector<HTMLElement>('.hand .picked .face')
     if (target) reveal(target)
   }
 }

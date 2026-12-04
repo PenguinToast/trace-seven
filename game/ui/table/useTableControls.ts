@@ -272,7 +272,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       (pile && discardButton(pile)) ||
       (attention &&
         document.querySelector<HTMLElement>('.arena [data-uid="' + CSS.escape(attention.card!) + '"]')) ||
-      (chosen && keyboardMove.current && document.querySelector<HTMLElement>('.commands [data-action]'))
+      (chosen && keyboardMove.current && document.querySelector<HTMLElement>('.commands [data-action]')) ||
+      // Opening the action panel can shorten the mat under a tapped card.
+      (chosen && document.querySelector<HTMLElement>('.hand .picked .face'))
     if (!next) return
     // On a short mat the title and its tab can be a screen apart.
     // Reveal the price/pile cue for touch, the focused title for keys.

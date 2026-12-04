@@ -30,6 +30,9 @@
 .installBuild {
   position: absolute;
   inset: 0;
+  /* The moving bars use full-card tracks. Keep their invisible halves
+     from growing the rig's scroll area until the instant they disappear. */
+  overflow: clip;
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
