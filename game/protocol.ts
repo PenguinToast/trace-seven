@@ -45,6 +45,8 @@ export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name
   return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
 }
+export const roomTitleLimit = 64
+export const tableName = (name: string) => name + '’s table'
 export type RoomInfo = {
   id: string
   title: string

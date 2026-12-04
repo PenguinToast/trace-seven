@@ -28,6 +28,13 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Multiplayer room names · December 3, 2026
+
+- **Create room** · All 66 [responsive layouts](#responsive-ui-checks) passed in muted Chromium and WebKit, including the ten iPhone Duo sizes, short landscape phones, folds and safe areas. Checked the default name, blank input, trimming, Unicode, the 64-character limit, correcting a rejected control character, switching formats, canceling and reopening. Used touch, desktop clicks, Enter, Escape, focus return and rotation with a draft.
+- **Joining and watching** · Created public and invite-only rooms with disposable accounts. Checked the sign-in prompt, private listing visibility, invite links, both seats, Back, Forward, reload, Ready, Resume, Watch live, history search and What’s new. A long room name crossed the hinge in the stacked lobby. The room list now scrolls in the lower pane. A guest page timed out during a concurrent rebuild. The full run passed on isolated build `1448072a96ec`.
+- **Room settings** · Repeated all 66 layouts on the checkout build. The name survived side changes, both access settings and all three spectator choices. Opened a full-info room, checked the warning, switched sides and closed it.
+- **Persistence** · Server checks covered automatic and custom names after a player leaves, seat replacements, same-side and swapped rematches and three cold restarts. TypeScript, 473 voice clips, the production build and all 1,804 tests passed. Physical devices and production were not tested.
+
 ## Home scene transitions · December 3, 2026
 
 - **Navigation** · All 66 [responsive layouts](#responsive-ui-checks) passed in muted Chromium and WebKit, including all ten iPhone Duo sizes, short landscape, folds and safe areas. Used 45 guest and 21 signed-in sessions. Switched through all five modes with clicks or taps, interrupted the fade on consecutive frames, rotated touch layouts, selected by keyboard on desktop, opened the puzzle library, returned with Back and enabled reduced motion mid-transition.

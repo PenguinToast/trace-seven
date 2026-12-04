@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'smoother-city-scenes'
+const notesId = 'room-names-and-city-scenes'
 const notes: ReleaseNotes = {
-  title: 'Smoother scene changes',
+  title: 'Named rooms and smoother scenes',
   changes: [
+    'Name a public or invite-only room when you create it. Look for the same name in Multiplayer and Match history.',
     'Switch modes quickly on the home screen. The paintings fade into one another, and your last selection stays ready when you return.',
     'Follow trains around the viaduct and through the Underway. Watch clouds roll past the Beanstalk lift and boats leave wakes on the river.',
     'On the Puzzles cover, a brass key turns and snaps into the box. Four plates slide apart and light runs through the maze.',
