@@ -152,15 +152,41 @@ function smartStop(game: Game, side: Side, option: Option, window: Stop, afterOp
   return option.kind !== 'rez' && option.dynamic !== 'pump'
 }
 
-// Smart play remembers an inactive player's pass between clicks only
-// until their paid menu changes, they hold priority, or the turn ends.
+function passKey(serial: number, side: Side, useful: Option[], cover = false) {
+  if (!cover && !useful.length) return ''
+  const ids = semanticIds({ side, phase: 'response', options: useful }).sort()
+  if (cover) ids.push('purge')
+  return JSON.stringify([serial, ids])
+}
+
+// Compare only public facts. In particular, the mandatory draw itself is
+// expected, and neither its identity nor the contents of HQ enter the key.
+export function discardContext(g: Game) {
+  const runner = g.activeCards('runner'), corp = g.activeCards('corp')
+  return JSON.stringify([
+    g.runner.hand.length, g.runner.deck.length, g.runner.tags, g.runner.core,
+    g.runner.credits, g.corp.credits, g.corp.hand.length - Number(g.active === 'corp'),
+    runner.map(p => [p.uid, p.counters.power || 0, !!p.marks.muted]),
+    corp.map(p => p.uid),
+    // The Class Act and Synapse Global can get a fresh first use.
+    !!g.flags['draw:runner'] && runner.some(p => def(p).on?.beforeDraw),
+    !!g.flags.removedTags && corp.some(p => def(p).on?.removeTag),
+  ])
+}
+
+export function passAfterDiscard(g: Game, options: Option[]) {
+  const useful = options.filter(a => {
+    const source = a[sourcePiece]
+    return source && def(source).carryFromDiscard?.(a) && smartStop(g, 'runner', a, 'end-window')
+  })
+  if (useful.length) return { key: passKey(g.serial + 1, 'runner', useful), context: discardContext(g) }
+}
+
+// A response pass covers the same useful plays between clicks this turn.
 export function responseKey(g: Game, side: Side, options: Option[]) {
   // Do not give away a hidden Mavirus by splitting the Runner's combined
   // action menu only when the purge is legal, or on each subsequent click.
   const cover = side === 'corp' && beforeVirusCashOut(g) && hiddenRoot(g)
   const useful = options.filter(a => !(cover && a.kind === 'rez') && smartStop(g, side, a, 'response'))
-  if (!cover && !useful.length) return ''
-  const ids = semanticIds({ side, phase: 'response', options: useful }).sort()
-  if (cover) ids.push('purge')
-  return JSON.stringify([g.serial, ids])
+  return passKey(g.serial, side, useful, cover)
 }

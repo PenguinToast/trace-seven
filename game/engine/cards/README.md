@@ -64,6 +64,8 @@ During a run, the deciding player can review the specific option that warranted 
 
 Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
 
+Use `carryFromDiscard` only for modes whose post-discard decision also covers the first response of the Corp turn. The Runner must explicitly pass. Smart compares the exact copies, modes and targets with the new response menu and separately checks for changes in the public position. Check for first-use resets, new counters or other meaningful changes before opting in. The earlier turn-start window always runs independently.
+
 ### Simultaneous abilities
 
 `when` decides whether an ability matches an occurrence. To simplify ordering without changing that rule, wrap the effect in `orderAs(hint, effect)`. The hint may be a constant or a pure function of the current game, source and target. Leave it undefined unless a suitable guarantee holds. The [resolver](../reactions.ts) rechecks after each effect, including nested windows and removals. It executes the chosen ability normally.
