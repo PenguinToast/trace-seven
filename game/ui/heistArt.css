@@ -1,6 +1,4 @@
-.collectionTabs button { gap: 3px; }
-.kitTabs.collectionTabs { grid-template-columns: 1fr 1.25fr 1.14fr .68fr; }
-dialog.wide[open]:has(.cardGallery, .artReward, .lootGallery) {
+dialog.wide[open]:has(> div > .artReward) {
   width: min(94vw, 912px);
   padding: clamp(14px, 2vw, 24px);
   background:
@@ -8,7 +6,6 @@ dialog.wide[open]:has(.cardGallery, .artReward, .lootGallery) {
     linear-gradient(125deg, #091923, #0a1721);
   container-type: inline-size;
 }
-.collectionTabs:has(+ .cardGallery, + .lootGallery) { margin: 0 40px 20px 0; }
 .cardGallery {
   display: grid;
   grid-template-columns: 34% 1fr;
@@ -85,10 +82,6 @@ html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24
 .rewardPrints button:nth-child(3) { animation-delay: .18s; }
 @keyframes artPick { from { opacity: .55; transform: translateY(3px); } }
 @keyframes artLift { from { opacity: 0; transform: perspective(550px) translateY(35px) rotateY(-25deg) scale(.86); } }
-@media (max-width: 580px), (horizontal-viewport-segments: 2) {
-  .collectionTabs button > span { display: none; }
-  .kitTabs.collectionTabs { grid-template-columns: .8fr 1.1fr 1fr .8fr; }
-}
 @container (max-width: 675px) {
   .cardGallery { grid-template-columns: 33% 1fr; gap: 12px; }
   .printForms button, .printSwitch button, .systemSwatches button { font-size: .94rem; }
@@ -109,7 +102,6 @@ html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24
 }
 @media (min-height: 521px) {
   @container (max-width: 506px) {
-    .collectionTabs:has(+ .cardGallery, + .lootGallery) { margin-right: 32px; margin-bottom: 12px; }
     .cardGallery { grid-template-columns: 45% 1fr; gap: 8px 10px; align-items: start; }
     .printStage { gap: 8px; align-self: center; }
     .printStage .printCard { max-width: clamp(110px, calc(33dvh - 74px), 100%); }
@@ -140,9 +132,8 @@ html:not(.still) .rewardPrints button { animation: artLift .55s cubic-bezier(.24
   }
 }
 @media (max-height: 520px), (vertical-viewport-segments: 2) {
-  dialog.wide[open]:has(.cardGallery, .artReward, .lootGallery) { padding: 10px 14px; }
-  .collectionTabs:has(+ .cardGallery, + .lootGallery) { margin-bottom: 8px; }
-  .collectionTabs button, .printSelector header .bare, .printSwitch button, .printForms button { min-height: 32px; padding-block: 3px; }
+  dialog.wide[open]:has(> div > .artReward) { padding: 10px 14px; }
+  .printSelector header .bare, .printSwitch button, .printForms button { min-height: 32px; padding-block: 3px; }
   .printSelector header { min-height: 26px; margin: 0 0 4px; }
   .printSelector header .bare { min-height: 26px; }
   .printInfo h3 { display: none; }

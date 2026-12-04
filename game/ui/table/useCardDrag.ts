@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent as Start } from 'react'
 import { flushSync } from 'react-dom'
 import type { BoardControls } from './useTableControls.ts'
+import { rememberBoard } from './focus.ts'
 import './drag.css'
 
 // Keep an offscreen server (including New remote) reachable without
@@ -77,9 +78,13 @@ export function useCardDrag(controls: BoardControls) {
     const art = origin.querySelector<HTMLImageElement>('img.cardart')
     if (!face || !art) return
     const mat = e.currentTarget, start = e.nativeEvent
+    const touch = start.pointerType === 'touch'
+    const threshold = touch ? 10 : 6
+    const handFits = touch && origin.closest('.hand:not([data-more-left], [data-more-right])')
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
     let image: HTMLImageElement | undefined, over: HTMLElement | undefined
+    let restore: (() => void) | undefined
     let point = start, frame = 0
     function aim(p: PointerEvent) {
       const hit = document.elementFromPoint(p.clientX, p.clientY)?.closest<HTMLElement>('[data-drop]')
@@ -101,7 +106,7 @@ export function useCardDrag(controls: BoardControls) {
       aim(point)
       frame = across || vertical ? requestAnimationFrame(track) : 0
     }
-    function abort() {
+    function finish() {
       events.abort()
       active.current = undefined
       if (!image) return
@@ -113,15 +118,29 @@ export function useCardDrag(controls: BoardControls) {
       if (mat.hasPointerCapture(start.pointerId)) mat.releasePointerCapture(start.pointerId)
       setDrag('')
     }
-    active.current = abort
+    // Only a canceled drag should return from an edge pan. A drop or
+    // a new decision owns its own framing.
+    function cancel() {
+      finish()
+      restore?.()
+    }
+    active.current = finish
     window.addEventListener('pointermove', p => {
       if (p.pointerId !== start.pointerId) return
-      if (!p.buttons || document.querySelector('dialog[open]')) return abort()
+      if (!p.buttons || document.querySelector('dialog[open]')) return finish()
       if (!image) {
         const dx = p.clientX - start.clientX, dy = p.clientY - start.clientY
-        if (Math.hypot(dx, dy) <= (p.pointerType === 'touch' ? 10 : 6)) return
+        if (Math.hypot(dx, dy) <= threshold) return
         consumed.current = true
-        if (p.pointerType === 'touch' && -dy <= Math.abs(dx)) return abort()
+        if (touch) {
+          // A sideways swipe is never a tap. In a fitted hand, let it
+          // turn into a drag once the finger actually moves up.
+          if (handFits) {
+            if (dy >= threshold) return finish()
+            if (dy > -threshold) return
+          } else if (-dy <= Math.abs(dx)) return finish()
+        }
+        restore = rememberBoard(mat.closest<HTMLElement>('.table')!)
         mat.setPointerCapture(p.pointerId)
         image = new Image()
         image.className = 'dragFace ' + v.side
@@ -134,22 +153,22 @@ export function useCardDrag(controls: BoardControls) {
         flushSync(() => setDrag(uid))
       }
       point = p
-      const offset = p.pointerType === 'touch' ? 28 : 12
+      const offset = touch ? 28 : 12
       image.style.transform = `translate(${p.clientX}px, ${p.clientY + offset}px) translateX(-50%)`
       if (!frame) frame = requestAnimationFrame(track)
     }, options)
     window.addEventListener('pointerup', p => {
       if (p.pointerId !== start.pointerId) return
-      if (!image) return abort()
+      if (!image) return finish()
       // Recheck the actual release point. Crossing a valid target and
       // dropping outside it must never spend a click.
       aim(p)
       const a = actions.find(a => a.card === uid && a.key === over?.dataset.drop)
+      if (!a) return cancel()
       const iceHost = over?.dataset.iceHost
       const rigHost = over?.dataset.rigHost
       const box = image.getBoundingClientRect()
-      abort()
-      if (!a) return
+      finish()
       if (iceHost) {
         if (a.iceHosts?.includes(iceHost)) controls.pressed(a.key, false, { iceHost }, box)
         return
@@ -162,13 +181,13 @@ export function useCardDrag(controls: BoardControls) {
       if (over?.matches('.manageInstall')) chooseInstall(a)
       else playAt(a, over?.dataset.site, box)
     }, options)
-    window.addEventListener('pointercancel', p => { if (p.pointerId === start.pointerId) abort() }, options)
-    mat.addEventListener('lostpointercapture', p => { if (p.target === mat) abort() }, options)
-    window.addEventListener('pointerdown', abort, options)
-    window.addEventListener('blur', abort, { signal: events.signal })
+    window.addEventListener('pointercancel', p => { if (p.pointerId === start.pointerId) cancel() }, options)
+    mat.addEventListener('lostpointercapture', p => { if (p.target === mat) cancel() }, options)
+    window.addEventListener('pointerdown', finish, options)
+    window.addEventListener('blur', cancel, { signal: events.signal })
     window.addEventListener('keydown', p => {
       if (image && p.key === 'Escape') { p.preventDefault(); p.stopPropagation() }
-      abort()
+      cancel()
     }, options)
   }
   function onClickCapture(e: MouseEvent) {

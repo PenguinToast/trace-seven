@@ -84,6 +84,7 @@ const replacements: Record<string, string> = {
 }
 export const starterSignature = replacements.jailbreak
 export const signatures = Object.values(replacements)
+export const totalKits = signatures.length + runnerIds.length
 export const contacts = Object.fromEntries(Object.entries(oldContacts).map(([id, name]) => [replacements[id], name]))
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
 export const jobNames: Record<Job, string> = {

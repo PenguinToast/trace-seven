@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
+import './readout.css'
 
 type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby'> & {
   icon?: IconName
@@ -14,7 +15,12 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
 function place(tip: HTMLElement, anchor: HTMLElement) {
   const { top, bottom, left, right } = anchor.getBoundingClientRect()
   const { width, height } = tip.getBoundingClientRect()
-  const below = innerHeight - bottom
+  // A modal already avoids hinges and safe areas. Its popovers enter
+  // the top layer independently, so position them within the same pane.
+  const dialog = anchor.closest('dialog[open]')?.getBoundingClientRect()
+  const xMin = dialog?.left ?? 8, xMax = dialog?.right ?? innerWidth - 8
+  const yMin = dialog?.top ?? 8, yMax = dialog?.bottom ?? innerHeight - 8
+  const aboveSpace = top - yMin, belowSpace = yMax - bottom
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
   const desk = anchor.closest('.desk')?.getBoundingClientRect()
@@ -22,11 +28,11 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
   // the explanation beside the result while leaving the rewards readable.
   const receipt = anchor.closest('.raidReceipt')?.getBoundingClientRect()
   const above = (desk && top - desk.top >= height + 8) ||
-    (receipt && bottom + height > receipt.bottom && top >= height + 8) ||
-    (below < height + 8 && below < top)
+    (receipt && bottom + height > receipt.bottom && aboveSpace >= height) ||
+    (belowSpace < height && belowSpace < aboveSpace)
   // On a short screen a longer definition can cover its own button.
   // If it fits alongside, keep the button clear and tappable to close.
-  const beside = (receipt || Math.max(top, below) < height + 8) && Math.max(left, innerWidth - right) >= width + 8
+  const beside = (receipt || Math.max(aboveSpace, belowSpace) < height) && Math.max(left - xMin, xMax - right) >= width
   let y = beside ? (receipt ? bottom - height : (top + bottom - height) / 2) : above ? top - height : bottom
   // Touch needs no pointer path to the tip. Use spare space above the
   // lesson so the player can tap a second name without closing this one.
@@ -34,9 +40,9 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
     const lessonTop = anchor.closest('.lessonText')?.getBoundingClientRect().top
     if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
   }
-  const x = beside ? (left >= width + 8 ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
-  tip.style.left = Math.max(8, Math.min(innerWidth - width - 8, x)) + 'px'
-  tip.style.top = Math.max(8, Math.min(innerHeight - height - 8, y)) + 'px'
+  const x = beside ? (left - xMin >= width ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
+  tip.style.left = Math.max(xMin, Math.min(xMax - width, x)) + 'px'
+  tip.style.top = Math.max(yMin, Math.min(yMax - height, y)) + 'px'
 }
 
 // A counter opens its tip by default. A pile keeps its usual action on

@@ -29,7 +29,7 @@ label.timingOption:has(select) {
 /* Lift the card and its inspect button as one piece. Compact list rows
    stay still, and ice rotates inside the piece so ⓘ stays upright. */
 .cardWrap:where(:not(.eligible *, .scoreTray *, .hand *)):is(:hover, :focus-within, :has(> [data-guide])),
-.hand .cardWrap:is(.picked, :has(:focus-visible, > [data-guide])) {
+.hand .cardWrap:is(.picked, :has(> [data-guide])) {
   scale: 1.07;
 }
 .cardWrap > .face:active:not(:disabled) { scale: none; }
@@ -126,11 +126,22 @@ label.timingOption:has(select) {
   right: 2px;
 }
 @media (hover: hover) and (not (any-pointer: coarse)) {
-  /* A synthetic touch hover can move a fanned card between tap and click. */
-  .table .hand .cardWrap:hover {
-    z-index: 9;
+  /* On touch, a tap can clear keyboard focus and synthesize a hover
+     before click. Keep the inspect button in place through both. */
+  .hand .cardWrap:is(:hover, :has(:focus-visible)) {
+    --lift-scale: 1.07;
     transform: translateY(var(--hand-lift));
-    scale: 1.07;
+    scale: var(--lift-scale);
+  }
+  .table .hand .cardWrap:hover { z-index: 9; }
+  /* The raised face can leave the pointer behind, especially at the low
+     end of the fan. Keep its original footprint part of the same button. */
+  .hand .cardWrap:hover > .face::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: scale(calc(1 / var(--lift-scale))) translateY(calc(-1 * var(--hand-lift))) var(--resting-pose);
   }
   :is(.site, .hand, .rig, .pile:not(.eligible)) .peek {
     transition: opacity 0.14s;

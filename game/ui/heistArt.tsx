@@ -67,7 +67,7 @@ export function CardGallery({ choice }: { choice: ArtChoice }) {
           const title = systems[s].name
           return <button key={s} aria-pressed={s === system} data-locked={locked || undefined}
             aria-label={title + (locked ? ' · Locked' : inUse ? ' · Overdrive equipped' : ' · Classic equipped')}
-            onClick={() => { select(s); preview(true) }}>
+            onClick={() => select(s)}>
             <img alt="" src={variant(s, 'agenda')} />
             {(locked || inUse) && <Glyph name={locked ? 'lock' : 'check'} />}
             <span>{title}</span>

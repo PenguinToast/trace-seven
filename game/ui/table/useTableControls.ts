@@ -15,7 +15,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, followLesson, followPlay, reveal, runTarget } from './focus.ts'
+import { discardButton, focusTarget, followLesson, followPlay, reveal, runTarget } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -89,6 +89,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const taught = instruction ? allActions[0] : undefined
   const breaks = useBreakSelection(instruction ? [] : actions, chosen)
   const [returnZone, setReturnZone] = useState<typeof zone>()
+  const returnToHand = useRef<Face>(undefined)
   const cancel = () => {
     setReturnZone(undefined)
     breaks.clear()
@@ -97,7 +98,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setAdvice(undefined)
   }
   const back = () => {
-    if (keyboardMove.current && chosen) {
+    if (chosen && !returnZone && menu.targets.size && v[side].hand.includes(chosen)) {
+      returnToHand.current = chosen
+    } else if (keyboardMove.current && chosen) {
       const s = sides.find((s) => v[s].discard.includes(chosen))
       const origin = s
         ? discardButton(s)
@@ -259,7 +262,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setAdvice(result)
   }
   useLayoutEffect(() => {
+    // Back from a server choice can leave the entire hand offscreen.
+    // Reveal the source once, after the action panel has given back its space.
+    const source = returnToHand.current
+    returnToHand.current = undefined
     if (taught || drag || zone || document.querySelector('dialog[open]')) return
+    if (!chosen && source && v[side].hand.includes(source)) {
+      const card = document.querySelector<HTMLElement>('.hand .face[data-uid="' + CSS.escape(source.uid) + '"]')
+      if (card) return keyboardMove.current ? focusTarget(card) : followPlay(card)
+    }
     const suggested = advice && document.querySelector<HTMLElement>('.table [data-hint]')
     const pile = pileOf(menu, attention || undefined)
     // Keep the threat in view until the player selects a setup ability.

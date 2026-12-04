@@ -5,24 +5,24 @@ import { winCondition } from '../outcomes.ts'
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { SiteScene } from './art/SiteScene.tsx'
-import { CorpBrief, RecordBook, RivalName } from './heistOpposition.tsx'
+import { CorpBrief, RivalName } from './heistOpposition.tsx'
 import { FinaleIntel, iceName } from './heistIntel.tsx'
 import { boardCommand } from './client.ts'
 import {
-  bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
-  usesRoster, rules, signatures, souvenirs, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
+  bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
+  usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { Debrief } from './heistDebrief.tsx'
 import { LootDraft } from './heistDraft.tsx'
-import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
+import { bossFor, archiveGuard, corpPlans, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
-import { LeadPicker, MatchupRecords, Sideboard } from './heistLoadout.tsx'
+import { LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, title } from './heistCards.tsx'
 import { chooseLender, contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
@@ -30,7 +30,7 @@ import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { breakerAdvice } from '../heist/lesson.ts'
 import { district, districtFor, districts, freightCredits, localLift, nextChoices } from '../heist/routes.ts'
-import { CollectionBook, Guide, kitCount, totalKits } from './heistCollection.tsx'
+import { CollectionBook, Guide } from './heistCollection.tsx'
 import { Invite, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
@@ -40,10 +40,11 @@ import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { ObjectiveRoute } from './table/ObjectiveRoute.tsx'
 import { raidRoute } from './table/objectiveProgress.ts'
 import { PrepTimer } from './table/PrepTimer.tsx'
-import { availableRunners, factionOf, runnerIds, signaturesFor, stockLevel } from '../heist/roster.ts'
+import { availableRunners, factionOf, kitCount, runnerIds, signaturesFor, stockLevel } from '../heist/roster.ts'
 import { RunnerRoster } from './heistRunners.tsx'
 import { City } from './heistCity.tsx'
-import { HeistPath, SafehouseBrief } from './heistProgress.tsx'
+import { debrief, HeistPath, SafehouseBrief } from './heistProgress.tsx'
+import { RecordBook } from './heistRecords.tsx'
 import './heist.css'
 import './safehouse.css'
 import './heistResponsive.css'
@@ -89,12 +90,11 @@ export function AbandonHeist({ match, close, complete }: {
 export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame }) {
   const { nav, profile, conn } = frame
   const c = profile.heist
-  const [book, showBook] = useState(false)
+  const [panel, show] = useState<'runners' | 'collection' | 'records'>()
+  const close = () => show(undefined)
   const [newArt, reveal] = useState(() => 'newArt' in nav.route ? nav.route.newArt : undefined)
   const [contactsOpen, showContacts] = useState(false)
-  const [roster, showRoster] = useState(false)
   const runners = availableRunners(c)
-  const [records, showRecords] = useState(false)
   const [abandon, askAbandon] = useState(false)
   const active = match?.heist
   const live = !!active && !match?.winner
@@ -136,33 +136,19 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
       </button> : <span className="safeProgress">{crew.length}/{contactIds.length} contacts{upcoming
         ? ' · ' + stockLevel(c) + '/' + upcoming.count + ' signatures to next upgrade'
         : ' · Security ' + levels[tier - 1]}</span>}
-      <button onClick={() => showRoster(true)} aria-haspopup="dialog">Runners<span> · {runners.length}/{runnerIds.length}</span> <Glyph name="arrow" /></button>
-      <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection <Glyph name="arrow" /></button>
-      <button onClick={() => showRecords(true)} aria-haspopup="dialog">Records <Glyph name="arrow" /></button>
+      <button onClick={() => show('runners')} aria-haspopup="dialog"><Glyph name="runner" />Runners<span>{runners.length}/{runnerIds.length}</span></button>
+      <button onClick={() => show('collection')} aria-haspopup="dialog"><Glyph name="deck" />Collection</button>
+      <button onClick={() => show('records')} aria-haspopup="dialog"><Glyph name="log" />Records</button>
     </footer>
     {!!newArt?.length && <ArtReward ids={newArt} choice={profile} close={() => reveal(undefined)} />}
-    {roster && <RunnerRoster c={c} current={featured} close={() => showRoster(false)} planning={!active}
+    {panel === 'runners' && <RunnerRoster c={c} current={featured} close={close} planning={!active}
       choose={active ? undefined : nav.planAs} />}
-    {records && <Modal label="Heist records" close={() => showRecords(false)}>
-      <small>Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</small>
-      <h2>Heist records</h2>
-      <RecordBook c={c} recent={last?.heist?.division}>
-        <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'Win the Security IV finale to earn Overdrive card art.'}</p>
-        {last && <p>Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
-        <MatchupRecords records={c.records} />
-        {active ? <section className="nextLead">
-          <h3>{completed ? debrief(match!) : 'Heist ' + two(attempted) + ' · Security ' + levels[active.security - 1]}</h3>
-          <HeistPath h={next ?? active} winner={completed ? match?.winner : undefined} />
-          {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
-          {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
-          {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
-        </section> : <Career c={c} />}
-      </RecordBook>
-    </Modal>}
-    {book && <CollectionBook choice={profile} collection={c} signature={signature}
+    {panel === 'records' && <RecordBook c={c} last={last} match={match} next={next} close={close}
+      review={conn.online ? nav.watch : undefined} />}
+    {panel === 'collection' && <CollectionBook choice={profile} collection={c} signature={signature}
       track={active ? undefined : job => nav.planWith(signature, undefined, job)}
       choose={active ? undefined : (id, as) => as ? nav.planAs(as, id) : nav.planWith(id)}
-      migrated={!!profile.data.heist && !profile.data.heist.edition} close={() => showBook(false)} />}
+      migrated={!!profile.data.heist && !profile.data.heist.edition} close={close} />}
     {abandon && match && !completed && <AbandonHeist match={match} close={() => askAbandon(false)}
       complete={() => { askAbandon(false); nav.go('heist') }} />}
   </main>
@@ -337,13 +323,6 @@ export function HeistObjective({ heist: h, view }: { heist: Heist; view: View })
   </section>
 }
 
-function debrief(m: Brief) {
-  if (isPerfect(m)) return 'Perfect heist'
-  if (m.heist?.job === 'hq') return m.winner === 'runner' ? 'Heist complete' : 'Heist failed'
-  if (ended(m)) return 'Heist ended'
-  return m.winner === 'runner' ? (m.heist?.bonus ? 'Bonus secured' : 'Job complete') : 'Job lost'
-}
-
 export function heistNext(m: Brief, collection?: Collection) {
   if (!collection || !m.heist || m.heistAbandoned) return 'Heist'
   if (ended(m)) return souvenirs(collection, m.heist).length ? 'Keep a card' : 'View debrief'
@@ -444,21 +423,6 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
       {Object.entries(runnerFor(h).fallbacks).map(([id, n]) => <CardLink key={id} id={id} note={n + '×'} />)}
     </div>
     {!h.sites && <Opening h={h} />}
-  </section>
-}
-
-function Career({ c }: { c: Collection }) {
-  const full = c.unlocked.length === signatures.length
-  return <section className="masterMarks">
-    <span><b>{c.attempts}</b> Heists</span>
-    <span><b>{availableRunners(c).length}/{runnerIds.length}</b> Runners</span>
-    <span><b>{kitCount(c)}/{totalKits}</b> Signatures</span>
-    {full && <>
-      <span><b>{Object.values(c.records ?? {}).filter(n => n === 4).length}/{runnerIds.length * Object.keys(corps).length}</b> Matchups · IV</span>
-      <span><b>{Object.values(c.clears).filter(level => level === 4).length}/{totalKits}</b> Signatures · IV</span>
-      <span><b>{c.perfect.length}/{totalKits}</b> Perfect</span>
-      <span><b>{Object.values(c.favors ?? {}).filter(n => n === 4).length}/{contactIds.length}</b> Contacts · IV</span>
-    </>}
   </section>
 }
 

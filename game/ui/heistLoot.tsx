@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { contactIds, network, type Contact } from '../heist/contacts.ts'
+import type { Faction } from '../heist/roster.ts'
 import { kits } from '../heist/kits.ts'
 import { contacts, dealSites, featuredSignature, recruited, signatures, type Collection, type Prep } from '../heist/model.ts'
 import { useCardArt } from './cards/artwork.ts'
@@ -55,13 +56,50 @@ function ContactBook({ c, initial, preview, close }: {
   </Modal>
 }
 
+export function KitTile({ id, caption, label, mark, team, locked, selected, onClick }: {
+  id: string; caption: string; label: string; mark?: ReactNode; team?: Faction; locked: boolean; selected: boolean; onClick: () => void
+}) {
+  const art = useCardArt()(cards[id].art)
+  return <button aria-pressed={selected} data-locked={locked || undefined} data-team={team} aria-label={label} onClick={onClick}>
+    <span className="lootCrop" style={{ backgroundImage: 'url(' + art + ')' }} />
+    {mark && <span className="lootMark">{mark}</span>}
+    <strong>{caption}</strong>
+  </button>
+}
+
+export function KitGallery({ id, header, status, footer, children, mastery, migrated }: {
+  id: string; header: ReactNode; status: string; footer: ReactNode; children: ReactNode; mastery?: boolean; migrated?: boolean
+}) {
+  const cardArt = useCardArt()
+  const [reading, inspect] = useState(false)
+  return <div className="lootGallery" data-mastery={mastery || undefined}>
+    <header>{header}</header>
+    <div className="lootShelf" role="group" aria-label={mastery ? 'Preview Runner signatures' : 'Preview signature kits'}>
+      {children}
+    </div>
+    <button className="bare lootStage" aria-label={'Inspect ' + cards[id].title + ' and support cards'}
+      aria-haspopup="dialog" onClick={() => inspect(true)}>
+      <img key={id} src={fullArt(cardArt(cards[id].art))} draggable="false" alt="" />
+      <span><Glyph name="search" />Inspect kit</span>
+    </button>
+    <section className="lootInfo" aria-live="polite">
+      <div key={id}>
+        <small>{status}</small>
+        <h2>{title(id)}</h2>
+        <p>{kits[id].plan}</p>
+      </div>
+    </section>
+    <footer>{footer}</footer>
+    {migrated && <p>Your unlocks and records carry over to these kits.</p>}
+    {reading && <HeistDetails id={id} unlock={id} close={() => inspect(false)} />}
+  </div>
+}
+
 export function LootGallery({ c, signature, migrated, planning, choose, track }: {
   c: Collection; signature: string; migrated: boolean; planning: boolean; choose?: (id: string) => void
   track?: (job: Prep) => void
 }) {
-  const cardArt = useCardArt()
   const [id, select] = useState(() => signatures.includes(signature) ? signature : featuredSignature(c))
-  const [reading, inspect] = useState(false)
   const [visiting, visit] = useState(false)
   const owned = c.unlocked.includes(id)
   const site = !owned && track && dealSites(c.attempts + 1, signature, 3, c.citySeed).find(s => s.loot === id)
@@ -71,39 +109,15 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
     return !c.unlocked.includes(kit) ? 'Locked' : !clear ? 'Available' :
       'Cleared ' + levels[clear - 1] + (c.perfect.includes(kit) ? ' · Perfect heist' : '')
   }
-  return <div className="lootGallery">
-    <header>
-      <small>Shared kits<span> · {c.unlocked.length}/{signatures.length}</span></small>
-      <button className="bare" aria-haspopup="dialog" onClick={() => visit(true)}>
-        <Glyph name="account" />Contacts · {contactIds.filter(key => recruited(c, key)).length}/{contactIds.length}<Glyph name="chevron" />
-      </button>
-    </header>
-    <div className="lootShelf" role="group" aria-label="Preview signature kits">
-      {byContact.map(kit => {
-        const locked = !c.unlocked.includes(kit), clear = c.clears[kit]
-        return <button key={kit} aria-pressed={kit === id} data-locked={locked || undefined}
-          aria-label={cards[kit].title + ' · ' + record(kit)} onClick={() => select(kit)}>
-          <span className="lootCrop" style={{ backgroundImage: 'url(' + cardArt(cards[kit].art) + ')' }} />
-          {locked ? <span className="lootMark"><Glyph name="lock" /></span> :
-            clear && <span className="lootMark">{c.perfect.includes(kit) && <Glyph name="star" />}{levels[clear - 1]}</span>}
-          <strong>{title(kit)}</strong>
+  return <>
+    <KitGallery id={id} migrated={migrated} status={record(id) + (!c.clears[id] ? ' · ' + contacts[id] : '')}
+      header={<>
+        <small>Shared kits<span> · {c.unlocked.length}/{signatures.length}</span></small>
+        <button className="bare" aria-haspopup="dialog" onClick={() => visit(true)}>
+          <Glyph name="account" />Contacts · {contactIds.filter(key => recruited(c, key)).length}/{contactIds.length}<Glyph name="chevron" />
         </button>
-      })}
-    </div>
-    <button className="bare lootStage" aria-label={'Inspect ' + cards[id].title + ' and support cards'}
-      aria-haspopup="dialog" onClick={() => inspect(true)}>
-      <img key={id} src={fullArt(cardArt(cards[id].art))} draggable="false" alt="" />
-      <span><Glyph name="search" />Inspect kit</span>
-    </button>
-    <section className="lootInfo" aria-live="polite">
-      <div key={id}>
-        <small>{record(id)}{!c.clears[id] && ' · ' + contacts[id]}</small>
-        <h2>{title(id)}</h2>
-        <p>{kits[id].plan}</p>
-      </div>
-    </section>
-    <footer>
-      {site ? <>
+      </>}
+      footer={site ? <>
         <span><b>{missionName(site)}</b> · Keep at debrief</span>
         <button className="primary" onClick={() => track(site.job)}>Show route<Glyph name="arrow" /></button>
       </> : <>
@@ -113,10 +127,15 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
         {owned && choose && <button className="primary" onClick={() => choose(id)}>
           {planning ? 'Use this kit' : 'Plan with kit'}<Glyph name="arrow" />
         </button>}
-      </>}
-    </footer>
-    {migrated && <p>Your unlocks and records carry over to these kits.</p>}
-    {reading && <HeistDetails id={id} unlock={id} close={() => inspect(false)} />}
+      </>}>
+      {byContact.map(kit => {
+        const locked = !c.unlocked.includes(kit), clear = c.clears[kit]
+        const mark = locked ? <Glyph name="lock" /> :
+          clear && <>{c.perfect.includes(kit) && <Glyph name="star" />}{levels[clear - 1]}</>
+        return <KitTile key={kit} id={kit} caption={title(kit)} label={cards[kit].title + ' · ' + record(kit)}
+          mark={mark} locked={locked} selected={kit === id} onClick={() => select(kit)} />
+      })}
+    </KitGallery>
     {visiting && <ContactBook c={c} initial={contact} preview={kit => { select(kit); visit(false) }} close={() => visit(false)} />}
-  </div>
+  </>
 }

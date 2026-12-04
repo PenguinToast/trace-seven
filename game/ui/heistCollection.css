@@ -1,0 +1,19 @@
+.heistGuide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 0 14px; }
+.heistGuide section { padding: 14px; margin-bottom: 12px; border-left: 2px solid #3d727d; background: #0d2433; }
+.heistGuide h3 { color: var(--mint); display: flex; align-items: center; gap: 8px; margin: 0; }
+.heistGuide p { margin: 8px 0 0; line-height: 1.35; }
+.heistGuide details, .heistGuide > .heistLearn { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.heistGuide .heistLearn { color: var(--mint); padding: 10px 0; font: 1.1rem cond; white-space: normal; }
+.heistGuide summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none;
+  cursor: pointer; padding-block: 12px; color: #d8e9f5; font: 1.18rem/1.12 cond;
+}
+.heistGuide summary:hover, .heistGuide details[open] summary { color: var(--mint); }
+.heistGuide details p { margin: 0 0 .7em; color: #c2d8e6; }
+.heistGuide summary::-webkit-details-marker { display: none; }
+.heistGuide summary::after {
+  content: ''; width: 7px; height: 7px; flex: none; margin-right: 6px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.heistGuide details[open] summary::after { transform: rotate(225deg); }
+.heistGuide summary:focus-visible { outline-offset: -2px; }

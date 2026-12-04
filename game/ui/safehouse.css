@@ -25,6 +25,9 @@
 .safeTools { display: flex; gap: 10px; align-items: center; padding: 9px var(--pad); }
 .safeProgress { flex: 1; font: 1.1rem cond; color: #cbdce7; }
 .safeTools button { color: var(--mint); }
+.safeTools button span { font: .79rem credit, monospace; color: #b0cad5; }
+.safeTools button:has(span) { gap: 7px; }
+.safeTools button svg { width: 17px; height: 17px; }
 @media (max-width: 710px) {
   .hideout { flex-direction: column; align-items: stretch; gap: 10px; }
   .hideout .homeHeistActions { justify-content: flex-start; }

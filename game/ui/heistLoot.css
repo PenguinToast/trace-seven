@@ -1,5 +1,7 @@
 .lootGallery {
   display: grid;
+  min-height: 100%;
+  grid-template-rows: auto auto 1fr auto;
   grid-template-columns: 34% minmax(0, 1fr);
   column-gap: clamp(16px, 3.4cqw, 32px);
   align-items: center;
@@ -73,7 +75,7 @@ button.bare.lootStage {
 }
 .lootStage > span { display: flex; align-items: center; gap: 7px; font: 1.07rem cond; color: #bfe2eb; }
 .lootStage svg { width: 17px; height: 17px; color: var(--mint); }
-.lootInfo { margin: 20px 0 16px; align-self: start; }
+.lootInfo { margin: 18px 0 14px; }
 .lootInfo > div { min-height: 116px; }
 .lootInfo small { color: #ffda8e; }
 .lootInfo h2 { margin: 4px 0 7px; color: white; }
@@ -114,7 +116,6 @@ button.bare.lootStage {
 }
 @media (min-height: 521px) {
   @container (max-width: 530px) {
-    .collectionTabs:has(+ .lootGallery) { margin-right: 38px; }
     .lootGallery { column-gap: 14px; grid-template-columns: 41% minmax(0, 1fr); }
     .lootGallery > header, .lootShelf, .lootGallery > footer { grid-column: 1 / -1; }
     .lootGallery > header { margin-bottom: 4px; }
@@ -134,14 +135,13 @@ button.bare.lootStage {
   }
 }
 @media (min-height: 521px) and (max-height: 650px) {
-  .collectionTabs:has(+ .lootGallery) { margin-bottom: 6px; }
   .lootGallery > header { margin-bottom: 4px; }
   .lootInfo { margin-block: 10px; }
   button.bare.lootStage { padding-block: 8px; }
   .lootInfo p { font: 1.03rem/1.19 cond; }
 }
 @media (max-height: 520px), (vertical-viewport-segments: 2) {
-  .lootGallery { grid-template-columns: 29% minmax(0, 1fr); column-gap: 14px; }
+  .lootGallery { grid-template-rows: auto 1fr auto; grid-template-columns: 29% minmax(0, 1fr); column-gap: 14px; }
   .lootGallery > header { grid-area: 3 / 1; justify-content: center; margin: 0; align-self: end; }
   .lootGallery header small { display: none; }
   .lootGallery header .bare { min-height: 32px; font-size: .98rem; padding: 2px 0; gap: 4px; }
@@ -166,4 +166,47 @@ button.bare.lootStage {
   .lootBonus small { display: inline; margin-right: 8px; }
   .lootPair button { min-height: 34px; padding-block: 4px; font-size: 1rem; }
   dialog[open]:has(> div > .lootPeople) { padding: 8px 16px; }
+}
+
+.lootGallery[data-mastery] .lootShelf button {
+  height: clamp(60px, min(11cqw, 14.6cqh), 91px);
+  border-bottom: 2px solid var(--team);
+}
+.lootGallery[data-mastery] .lootMark { color: var(--mint); }
+.lootGallery[data-mastery] [data-locked] .lootMark { color: white; }
+.lootGallery[data-mastery] footer { line-height: 1.25; }
+@container book (max-width: 530px) {
+  .lootGallery[data-mastery] .lootShelf button { height: clamp(46px, calc(15cqh - 30px), 82px); }
+}
+@container book (max-width: 530px) and (min-height: 451px) {
+  .lootGallery[data-mastery] .lootStage img { max-width: clamp(87px, 25cqh, 174px); }
+  .lootGallery[data-mastery] .lootInfo { margin-block: 7px; }
+  .lootGallery[data-mastery] footer span { font: 1rem/1.14 cond; }
+}
+@container book (max-width: 345px) {
+  .lootGallery[data-mastery] { grid-template-columns: 36% minmax(0, 1fr); gap: 0 9px; }
+  .lootGallery[data-mastery] .lootInfo h2 { font-size: 1.36rem; }
+  .lootGallery[data-mastery] .lootInfo p { font: 1rem/1.15 cond; }
+  .lootGallery[data-mastery] .primary { padding-inline: 10px; }
+  .lootGallery[data-mastery] .lootStage span { font-size: .96rem; gap: 4px; }
+}
+/* Short landscape. Keep all twelve picks and the action on screen.
+   The full-width footer leaves room for the name of the next opponent. */
+@container book (max-height: 490px) and (min-width: 410px) {
+  .lootGallery[data-mastery] {
+    grid-template: 'shelf art info' 1fr 'action action action' auto / 46% 17% minmax(0, 1fr);
+    gap: 6px clamp(7px, 2cqw, 15px);
+  }
+  .lootGallery[data-mastery] > header { display: none; }
+  .lootGallery[data-mastery] .lootShelf { grid-area: shelf; gap: 4px; }
+  .lootGallery[data-mastery] .lootShelf button {
+    height: clamp(44px, (100cqh - 100px) / 3, 85px); min-height: 0;
+  }
+  .lootGallery[data-mastery] .lootStage { grid-area: art; gap: 6px; }
+  .lootGallery[data-mastery] .lootStage img { width: min(100%, (100cqh - 123px) * .714); }
+  .lootGallery[data-mastery] .lootStage > span { font-size: .91rem; gap: 3px; }
+  .lootGallery[data-mastery] .lootInfo { grid-area: info; margin: 0; }
+  .lootGallery[data-mastery] .lootInfo small { float: none; display: block; margin-bottom: 5px; }
+  .lootGallery[data-mastery] footer { grid-area: action; line-height: 1.13; }
+  .lootGallery[data-mastery] .lootMark { font-size: .7rem; }
 }

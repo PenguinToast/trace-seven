@@ -6,12 +6,11 @@ import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
 import { availablePresets, breakerSlot, guestCards, guestLimit, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
 import { guestGoals } from '../heist/roster.ts'
-import { jobNames, leadFor, leadsFor, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
+import { jobNames, leadFor, leadsFor, raid, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { pinnedOpening, prepKit } from '../heist/rules.ts'
-import { archiveGuard, corps, factionKeys, planFor } from '../heist/plans.ts'
+import { archiveGuard, planFor } from '../heist/plans.ts'
 import { breakerTips, HeistCard, title } from './heistCards.tsx'
 import { factions } from './deckPicker.tsx'
-import { levels } from './heistSymbols.ts'
 import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
@@ -38,25 +37,6 @@ export function RunnerPicker({ h, runner, collection }: {
     {open && <RunnerRoster c={collection} current={h.runner ?? 'criminal'} close={() => show(false)}
       choose={fixed ? undefined : runner} />}
   </>
-}
-
-export function MatchupRecords({ records }: { records: Collection['records'] }) {
-  if (!records || !Object.keys(records).length) return null
-  return <section>
-    <h3>Matchups cleared · {Object.keys(records).length}/{factionKeys.length * runnerIds.length}</h3>
-    <table className="heistRecords" aria-label="Highest security cleared by matchup">
-      <thead><tr><th>Runner</th>{factionKeys.map(c =>
-        <th key={c} scope="col">{c === 'hb' ? 'HB' : corps[c].name}</th>
-      )}</tr></thead>
-      <tbody>{runnerIds.map(r => <tr key={r}>
-        <th scope="row">{runnerName(r)}</th>
-        {factionKeys.map(c => {
-          const level = records[r + '/' + c]
-          return <td key={c} data-level={level}>{level ? levels[level - 1] : '–'}</td>
-        })}
-      </tr>)}</tbody>
-    </table>
-  </section>
 }
 
 const hints: Record<string, string> = {

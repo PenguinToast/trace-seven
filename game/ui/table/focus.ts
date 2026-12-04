@@ -152,10 +152,15 @@ export function followLesson(button: HTMLElement) {
 // keyboard focus, and remember the previous framing for dismissal.
 export function peekBoard(button: HTMLElement) {
   const table = button.closest<HTMLElement>('.table')!
+  const restore = rememberBoard(table)
+  panBoard(table, () => reveal(button))
+  return restore
+}
+
+export function rememberBoard(table: HTMLElement) {
   // Moving quickly between names may interrupt the return glide.
   // Remember its destination, never a frame halfway back.
   const ports = pan?.destination ?? scrollPorts(table)
-  panBoard(table, () => reveal(button))
   return () => panBoard(table, () => {
     for (const { el, x, y } of ports) el.scrollTo(x, y)
   })

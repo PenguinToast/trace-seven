@@ -2,21 +2,24 @@ import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import type { Collection, RunnerKey } from '../heist/model.ts'
-import { availableRunners, defeated, factionOf, factions, mastery, masteryGoal, raidWins, requirement, teams } from '../heist/roster.ts'
+import { availableRunners, defeated, factionOf, factions, mastery, masteryGoal, raidWins, requirement, runnerIds, teams, type Faction } from '../heist/roster.ts'
+import { corps, factionKeys } from '../heist/plans.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import { factions as names } from './deckPicker.tsx'
-import { identityName, Modal } from './shared.tsx'
+import { Modal } from './shared.tsx'
 import { CardLink, HeistCard, title } from './heistCards.tsx'
 import { Glyph } from './icons.tsx'
 import './heistRunners.css'
 
-const styles = {
-  criminal: 'Steal credits, bypass ice and chain runs on central servers.',
-  anarch: 'Trash Corp cards, spread viruses and turn damage into opportunities.',
-  shaper: 'Build a rig, move ice and install programs in the middle of a run.',
-}
 const difficulty = ['Starter', 'Intermediate', 'Advanced', 'Expert']
 export const runnerName = (id: RunnerKey) => runnerKitFor(id).title
+
+export function masteryRequirement(c: Collection, id: RunnerKey) {
+  const beaten = factionKeys.find(key => c.records?.[id + '/' + key])
+  return beaten ? 'Win a finale as ' + runnerName(id) + ' against a faction other than ' + corps[beaten].name + '.' :
+    'Win finales against two different Corp factions as ' + runnerName(id) + '.'
+}
+
 function usePortrait() {
   const art = useCardArt()
   return (id: RunnerKey) => ({ backgroundImage: 'url(' + art(cards[runnerKitFor(id).identity].art) + ')' })
@@ -37,55 +40,60 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
   c: Collection; current: RunnerKey; choose?: (r: RunnerKey) => void; close: () => void; planning?: boolean
 }) {
   const portrait = usePortrait()
-  const [pick, inspect] = useState(current)
+  const [f, showTeam] = useState(factionOf(current))
+  const [picks, inspect] = useState<Partial<Record<Faction, RunnerKey>>>({ [f]: current })
+  const pick = picks[f] ?? teams[f][0]
   const available = availableRunners(c)
-  const f = factionOf(pick), kit = runnerKitFor(pick)
+  const kit = runnerKitFor(pick)
   const ready = available.includes(pick)
   const reward = mastery[pick], wins = defeated(c, pick), earned = wins >= masteryGoal
-  const name = identityName(cards[kit.identity].title)
   return <Modal wide label="Runners" close={close}>
     <section className="runnerRoster" data-team={f}>
-      <h2>Runners <small>{available.length} of {factions.length * teams[f].length} recruited</small></h2>
+      <h2>Runners <small>{available.length}/{runnerIds.length} recruited</small></h2>
       <div className="runnerTeams" role="group" aria-label="Factions">
         {factions.map(team => <button key={team} data-team={team} aria-pressed={team === f}
-          onClick={() => inspect(team === factionOf(current) ? current : teams[team][0])}>
+          onClick={() => showTeam(team)}>
           {names[team]} <span>{teams[team].filter(id => available.includes(id)).length}/{teams[team].length}</span>
         </button>)}
       </div>
-      <p>{styles[f]}</p>
       <div className="runnerFiles" role="group" aria-label={names[f] + ' Runners'}>
-        {teams[f].map(id => {
+        {teams[f].map((id, i) => {
           const locked = !available.includes(id)
-          return <button key={id} aria-pressed={id === pick} data-locked={locked || undefined}
-            aria-label={runnerName(id) + (locked ? ' · Locked' : '')} onClick={() => inspect(id)}>
+          const selected = !planning && id === current
+          return <button key={id} aria-pressed={id === pick} aria-current={selected || undefined} data-locked={locked || undefined}
+            aria-label={runnerName(id) + (locked ? ' · Locked' : '')} aria-description={difficulty[i]}
+            onClick={() => inspect({ ...picks, [f]: id })}>
             <span className="runnerPortrait" style={portrait(id)} />
-            <span>{runnerName(id)} {locked ? <Glyph name="lock" /> : id === current && <Glyph name="check" />}</span>
+            {locked ? <Glyph name="lock" /> : selected && <Glyph name="check" />}
+            <strong>{runnerName(id)}</strong>
+            <span className="runnerLevel">{difficulty[i]}</span>
           </button>
         })}
       </div>
       <div className="runnerDossier" key={pick} aria-live="polite">
         <section>
-          <small>{kit.name} · {difficulty[teams[f].findIndex(id => id === pick)]}</small>
-          <h3>{name}</h3>
+          <small>{kit.name}<span> · {difficulty[teams[f].findIndex(id => id === pick)]}</span></small>
+          <div className="runnerIdentity"><CardLink id={kit.identity} /><Glyph name="info" /></div>
           <p>{kit.summary}</p>
-          <div className="heistLinks">
-            <CardLink id={kit.identity} note="Identity" />
-            <CardLink id={kit.engine!} note={c.attempts ? '2× in deck · 1 optional support' : '2× in deck'} />
-          </div>
+          <HeistCard id={kit.engine!} preview note={c.attempts ? '2× in deck · 1 optional support' : '2× in deck'} />
         </section>
         <section>
-          <small>{names[f]} mastery · {earned ? 'Unlocked' : wins + '/' + masteryGoal + ' factions'}</small>
+          <small>{names[f]} mastery <span>{earned ? <><Glyph name="check" /> Unlocked</> : wins + '/' + masteryGoal + ' factions'}</span></small>
           <HeistCard id={reward} unlock={reward} />
-          <p>{earned ? 'Any ' + names[f] + ' Runner can start with this signature.' :
-            'Beat two different Corp factions as ' + kit.title + ' to unlock this signature for all ' + names[f] + ' Runners.'}</p>
+          <p>{earned ? 'Any ' + names[f] + ' Runner can start with this signature.' : masteryRequirement(c, pick)}</p>
         </section>
       </div>
       <footer>
-        {!ready ? <div className="recruitGoals"><Glyph name="lock" />{recruitment(c, pick).map(goal => <span key={goal}>{goal}</span>)}</div>
-          : choose && (planning || pick !== current) ?
+        {!ready ? <div className="recruitGoals">
+          <strong><Glyph name="lock" /> Recruit {kit.title}</strong>
+          <div>{recruitment(c, pick).map(goal => <span key={goal}>{goal}</span>)}</div>
+        </div> : <>
+          {!planning && <span><Glyph name="check" /> {!c.attempts ? 'Zahya leads your first heist.' :
+            choose ? runnerName(current) + ' selected' : runnerName(current) + ' leads this heist through the finale.'}</span>}
+          {choose && (planning || pick !== current) &&
             <button className="primary" onClick={() => { choose(pick); close() }}>
-              {planning ? 'Plan as ' : 'Choose '}{kit.title} <Glyph name="arrow" /></button>
-            : <span>{!c.attempts ? 'Zahya leads your first heist.' : !choose ? 'Your Runner stays with you through the finale.' : 'Selected for this heist'}</span>}
+              {planning ? 'Plan as ' : 'Choose '}{kit.title} <Glyph name="arrow" /></button>}
+        </>}
       </footer>
     </section>
   </Modal>

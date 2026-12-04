@@ -4,6 +4,12 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* A diagonal drag to a distant server starts almost sideways. Only
+   reserve that gesture for horizontal scrolling when the fan overflows. */
+.arena .hand:not([data-more-left], [data-more-right]) .face[data-draggable] {
+  touch-action: pinch-zoom;
+  touch-action: pan-up pinch-zoom;
+}
 .arena .face[data-dragging] { opacity: .35; }
 .arena:has([data-dragging]) .peek { visibility: hidden; }
 .arena .sites:has(.site[data-drop]) .site:not([data-drop]) { opacity: .55; }
