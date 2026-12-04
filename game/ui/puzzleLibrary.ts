@@ -1,0 +1,85 @@
+import { cards } from '../catalog.ts'
+import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
+import { puzzles } from '../puzzles/index.ts'
+import { puzzleDecks } from '../puzzles/setup.ts'
+import type { Puzzle } from '../puzzles/types.ts'
+import { normalize } from '../searchText.ts'
+
+export const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
+export const goals = { steal: 'Steal', score: 'Score', points: 'Agenda points', flatline: 'Flatline', trash: 'Trash cards' }
+export const statuses = { unsolved: 'Unsolved', new: 'Unplayed', live: 'In progress', retry: 'Attempted', solved: 'Solved' }
+export type Filters = {
+  side: '' | Puzzle['side']
+  level: number
+  goal: '' | keyof typeof goals
+  status: '' | keyof typeof statuses
+  query: string
+}
+export const allPuzzles: Filters = { side: '', level: 0, goal: '', status: '', query: '' }
+export type PuzzleVisit = { filters: Filters; top: number; daily?: number }
+
+export const dayMs = 86400000
+export const utcDay = (time = Date.now()) => Math.floor(time / dayMs)
+
+// Rotate within each pool before repeating a position. Open on alternate
+// sides, switch for the second puzzle and finish on Advanced or Expert.
+export function dailyThree(day: number) {
+  const first = day % 2 ? 'corp' : 'runner'
+  const round = Math.floor(day / 2)
+  const pick = (pool: Puzzle[]) => pool[round % pool.length]
+  return [
+    pick(puzzles.filter(p => p.difficulty === 1 && p.side === first)),
+    pick(puzzles.filter(p => p.difficulty === 2 && p.side !== first)),
+    pick(puzzles.filter(p => p.difficulty === (day % 2 ? 4 : 3))),
+  ]
+}
+
+export function puzzleProgress(games: Brief[], day: number) {
+  const done = new Set<string>()
+  const today = new Set<string>()
+  const attempts = new Map<string, Brief>()
+  for (const g of games) {
+    if (!g.puzzle || guestExpired(g)) continue
+    if (g.solved) done.add(g.puzzle)
+    if (g.puzzleSolvedAt && utcDay(g.puzzleSolvedAt) === day) today.add(g.puzzle)
+    if (!replayExpired(g) && !attempts.has(g.puzzle)) attempts.set(g.puzzle, g)
+  }
+  function status(p: Puzzle) {
+    if (done.has(p.id)) return 'solved'
+    const attempt = attempts.get(p.id)
+    return !attempt ? 'new' : attempt.winner ? 'retry' : 'live'
+  }
+  return { done, today, status }
+}
+
+const titles = new Map<Puzzle, string>()
+function searchable(p: Puzzle) {
+  if (!titles.has(p)) {
+    const { corp, runner } = puzzleDecks(p)
+    const ids = [corp.identity, runner.identity, ...Object.keys(corp.cards), ...Object.keys(runner.cards)]
+    titles.set(p, normalize([p.title, p.goal, ...ids.map(id => cards[id].title)].join(' ')))
+  }
+  return titles.get(p)!
+}
+
+export function matchingPuzzles(filters: Filters, progress: ReturnType<typeof puzzleProgress>) {
+  const { side, level, goal, status, query } = filters
+  const search = normalize(query)
+  return puzzles.filter(p =>
+    (!side || p.side === side) && (!level || p.difficulty === level) && (!goal || p.target.kind === goal) &&
+    (!status || (status === 'unsolved' ? !progress.done.has(p.id) : progress.status(p) === status)) &&
+    (!search || searchable(p).includes(search)))
+}
+
+export function nextPuzzle(current: string, games: Brief[], visit?: PuzzleVisit, day = utcDay()) {
+  const progress = puzzleProgress(games, day)
+  if (visit?.daily === day) return dailyThree(day).find(p => p.id !== current && !progress.today.has(p.id))
+  const i = puzzles.findIndex(p => p.id === current)
+  if (i < 0) return
+  const remaining = [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].filter(p => !progress.done.has(p.id))
+  if (visit && visit.daily === undefined) {
+    const matches = matchingPuzzles(visit.filters, progress)
+    return remaining.find(p => matches.includes(p))
+  }
+  return remaining.find(p => p.difficulty === puzzles[i].difficulty) ?? remaining[0]
+}

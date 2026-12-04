@@ -1,8 +1,8 @@
 import { winCondition } from '../outcomes.ts'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { movePrefix, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
-import { findPuzzle } from '../puzzles/index.ts'
+import { findPuzzle, puzzles } from '../puzzles/index.ts'
 import type { Side } from '../types.ts'
 import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
@@ -10,7 +10,8 @@ import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
-import { nextPuzzle } from './puzzles.tsx'
+import { usePuzzleDay } from './puzzles.tsx'
+import { dailyThree, nextPuzzle, puzzleProgress, utcDay } from './puzzleLibrary.ts'
 import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
@@ -90,7 +91,18 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
-  const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
+  const visit = nav.route.puzzles
+  const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
+  const daily = puzzle && visit?.daily === day ? dailyThree(day) : undefined
+  const [revealed, reveal] = useState(0)
+  const hintsButton = useRef<HTMLButtonElement>(null)
+  const watchingSolution = useRef(false)
+  useLayoutEffect(() => {
+    if (watchingSolution.current && !playback) hintsButton.current?.focus({ preventScroll: true })
+    watchingSolution.current = !!playback?.solution
+  }, [playback?.solution])
+  const following = puzzle && b.winner === b.side && nextPuzzle(puzzle.id, conn.lobby.games, visit, day)
+  const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
@@ -99,7 +111,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', safehouse: 'Safehouse' }[backPage]
-  const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
+  const title = (playback?.solution ? 'Solution · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
     if (review.active && !fromHistory) return review.closeReview()
@@ -123,7 +135,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       back={back}
       shown={shown}
       room={b.room && !playback ? snap : undefined}
-      position={{
+      position={playback?.solution ? undefined : {
         match: b.id, branch: b.branch, step: snap.step ?? b.revision,
         perspective: playback?.tape.perspective ?? b.side, move: playback?.index,
       }}
@@ -145,7 +157,14 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         boundary={boundary}
         puzzle={puzzle && {
           position: puzzle,
-          next: following && (() => nav.solo({ puzzle: following.id })),
+          daily: daily && {
+            index: daily.indexOf(puzzle) + 1,
+            count: daily.filter(p => solved && solved.today.has(p.id)).length,
+            previous: !!b.winner && b.winner === b.side && (!b.puzzleSolvedAt || utcDay(b.puzzleSolvedAt) !== day),
+          },
+          next: following ? () => nav.playPuzzle(following.id, visit) : undefined,
+          complete: !!solved && solved.done.size === puzzles.length,
+          demonstrate: review.demonstrate, hintsButton, revealed, reveal,
           library: () => nav.go('puzzles'),
           review: () => review.replay(b.side),
         }}

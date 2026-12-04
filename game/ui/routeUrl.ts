@@ -1,3 +1,4 @@
+import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Heist, Prep } from '../heist/model.ts'
 import type { Tape, WatchTarget } from '../protocol.ts'
 import { pagePath, parsePath, validPathId, type Menu } from '../routes.ts'
@@ -6,7 +7,7 @@ import type { ReplayFile } from './table/replayFile.ts'
 
 export type ArchivePosition = { query: string; status: number; page: number; top: number }
 export type ReplayStart = { move: number; perspective?: Tape['perspective']; previous?: boolean }
-export type Route = { archive?: ArchivePosition } & (
+export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
   | { page: Menu; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
   | { page: 'shared'; match: string; key: string; move: number }
@@ -16,7 +17,7 @@ export type Route = { archive?: ArchivePosition } & (
 
 // History stores return context only. Opening a URL in another tab never
 // depends on a prior visit, and no recording gets copied into history.state.
-export type ReturnContext = { archive?: ArchivePosition; fromBriefing?: boolean; fromHistory?: boolean }
+export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean }
 
 export function spectatorRoute({ match, ...viewing }: WatchTarget): Route {
   return { page: 'table', match, fromBriefing: false, viewing }
@@ -40,8 +41,9 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
     const view = url.searchParams.get('view')
     const perspective = view === 'corp' || view === 'runner' || view === 'omni' ? view : undefined
     return { page: 'table', match: path.match, fromBriefing: !!state?.fromBriefing, fromHistory: state?.fromHistory,
-      archive, replay: path.replay ? { move, perspective } : undefined }
+      archive, puzzles: state?.puzzles, replay: path.replay ? { move, perspective } : undefined }
   }
+  if (path.page === 'puzzles' && state?.puzzles) return { ...path, puzzles: state.puzzles }
   const room = hash.get('room')
   if ((path.page === 'lobby' || path.page === 'deck') && validPathId(room))
     return { page: path.page, room, privateRoom: true }

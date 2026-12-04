@@ -21,8 +21,11 @@ export type Puzzle = {
   intel: string
   hints: [string, string]
   insight: string
-  solution: string | string[]
-  target: { kind: 'score' | 'steal'; count?: number; card?: string; server?: string } | { kind: 'points' | 'flatline' }
+  solution: string[]
+  target:
+    | { kind: 'score' | 'steal'; count?: number; card?: string; server?: string }
+    | { kind: 'trash'; count?: number; card?: string }
+    | { kind: 'points' | 'flatline' }
   clicks: number
   corp: Seat
   runner: Seat

@@ -142,7 +142,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
       if (m.winner === 'runner') m.heist = offerTrial(m.heist, m.id)
     }
-    if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
+    if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') {
+      m.solved = true
+      m.puzzleSolvedAt = Date.now()
+    }
     await append(m, f, game.menu(), game.recoveryDigest(), side, move)
     cache(m, game)
     return f

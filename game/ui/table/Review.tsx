@@ -17,7 +17,7 @@ import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
 // forward, restore a position and cancel flights from the abandoned one.
-export type Playback = ReplayFile & { index: number; segment: number; forward: boolean }
+export type Playback = ReplayFile & { index: number; segment: number; forward: boolean; solution?: boolean }
 type Selection = 'live' | 'final' | Playback
 
 function usePlayback(b: Brief, initial: Selection) {
@@ -67,6 +67,11 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     if (start) navigate()
     else select('live')
   }
+  function demonstrate(file: ReplayFile) {
+    // A solution has its own timeline. Changing the live branch while it
+    // plays invalidates this view just as it would a personal recording.
+    select({ ...file, tape: { ...file.tape, branch: b.branch }, solution: true, index: 0, segment: 0, forward: false })
+  }
   function finalBoard() {
     markReviewed()
     select('final')
@@ -97,7 +102,8 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
       if (serial === request.current) load(false)
     }
   }
-  return { ...player, active: !!b.winner && selection !== 'live', loading, closeReview, finalBoard, replay, linked: false }
+  return { ...player, active: !!player.playback?.solution || (!!b.winner && selection !== 'live'),
+    loading, closeReview, finalBoard, demonstrate, replay, linked: false }
 }
 
 export type MatchReview = ReturnType<typeof useReview>
@@ -106,8 +112,10 @@ export type Review = MatchReview | ReturnType<typeof useFileReview>
 export function ReviewControls({ b, online, review, log, prose }: {
   b: Brief; online: boolean; review: Review; log: () => void; prose: (label: string) => ReactNode
 }) {
-  const { playback, moves, closeReview, loading, replay, seek, near, flip, speed, setSpeed } = review
-  const [playing, play] = useState(false)
+  const { playback, moves, closeReview, loading, seek, near, flip, speed, setSpeed } = review
+  const solution = playback?.solution
+  const replay = solution ? undefined : review.replay
+  const [playing, play] = useState(!!solution)
   const [browse, showMoves] = useState(false)
   const last = moves.length - 1
   const markers = useMemo(() => moves.filter(m => m.score), [moves])
@@ -157,7 +165,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared && !b.grantedView ? 'Full replay offered' : undefined
   const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>
-    {replay ? 'Result' : review.linked ? 'Home' : 'Close file'}
+    {solution ? 'Back to puzzle' : replay ? 'Result' : review.linked ? 'Home' : 'Close file'}
   </button>
   const events = <button aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={() => {
     play(false)
@@ -178,7 +186,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const both = tape.perspective === 'omni'
   return <div className="scrub" role="group" aria-label="Match review">
     <div className="replayCaption">
-      <small className={move.actor}>{move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
+      <small className={move.actor}>{solution ? 'Solution' : move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
       {replay && <ShareReplay game={b} move={index} view={tape.perspective}
         disabled={!online || loading} pause={() => play(false)} />}
       <button className="bare" aria-haspopup="dialog" aria-label="Browse moves" onClick={() => {
@@ -212,7 +220,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
     </div>
     <div className="reviewTools">
       {result}
-      {!replay ? <span title={review.linked ? 'Shared perspective' : 'Perspective saved in this file'}>{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
+      {solution ? <span /> : !replay ? <span title={review.linked ? 'Shared perspective' : 'Perspective saved in this file'}>{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
         : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
         : <span title={b.heist ? 'Prep replays keep the Corp’s defenses hidden.' : 'Your opponent hasn’t shared their view.'}><Glyph name="lock" /> {sideName(b.side)} view</span>}

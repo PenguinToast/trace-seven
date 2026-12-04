@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { Brief, CardBack, WatchTarget } from '../protocol.ts'
@@ -42,9 +43,9 @@ function address() {
 }
 
 function context(route: Route): ReturnContext {
-  const { archive } = route
-  if (route.page !== 'table') return { archive }
-  return { archive, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
+  const { archive, puzzles } = route
+  if (route.page !== 'table') return { archive, puzzles }
+  return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
 }
 
 export function useNavigation(conn: Connection, cardBack: CardBack) {
@@ -97,7 +98,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   }, [])
 
   function go(page: Menu, replace = false) {
-    navigate({ page, archive: page === 'archive' ? route.archive : undefined }, replace)
+    navigate({ page, archive: page === 'archive' ? route.archive : undefined,
+      puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
   }
   function debrief(newArt: string[]) {
     navigate({ page: 'safehouse', newArt })
@@ -119,8 +121,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     navigate({ page: 'table', match, fromBriefing }, !!('room' in route && route.room))
   }
   // Only the navigation that dealt the match plays the opening sequence.
-  function enterMatch(match: string, fromBriefing = false) {
-    navigate({ page: 'table', match, fromBriefing, fresh: true }, !!('room' in route && route.room))
+  function enterMatch(match: string, fromBriefing = false, puzzles?: PuzzleVisit) {
+    navigate({ page: 'table', match, fromBriefing, fresh: true, puzzles }, !!('room' in route && route.room))
   }
   function historyMatch(match: string, target: 'board' | 'replay', archive: ArchivePosition) {
     history.replaceState({ archive }, '')
@@ -140,18 +142,24 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     const replace = route.page === 'table' && route.match === target.match || !!('room' in route && route.room)
     navigate(spectatorRoute(target), replace)
   }
-  async function deal(start: () => Promise<string>, fromBriefing = false) {
+  async function deal(start: () => Promise<string>, fromBriefing = false, puzzles?: PuzzleVisit) {
     if (starting.current) return
     starting.current = true
     try {
       const match = await start()
-      if (current.current === route) enterMatch(match, fromBriefing)
+      if (current.current === route) {
+        if (puzzles && route.page === 'puzzles') history.replaceState({ puzzles }, '')
+        enterMatch(match, fromBriefing, puzzles)
+      }
     } finally {
       starting.current = false
     }
   }
   function solo(setup: Solo, fromBriefing = false) {
     return deal(() => rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
+  }
+  function playPuzzle(puzzle: string, visit?: PuzzleVisit) {
+    return deal(() => rpc<string>('solo', { puzzle, cardBack }), false, visit)
   }
   function soloRematch(b: Brief) {
     return deal(() => boardCommand<string>(b, 'rematch', { cardBack }))
@@ -200,7 +208,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>
