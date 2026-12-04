@@ -1,7 +1,8 @@
 import { winCondition } from '../outcomes.ts'
-import { availableRunners, creditRaids, mastery, runnerIds, validRaidWins, type RunnerKey, type RaidWins } from './roster.ts'
+import { availableRunners, creditRaids, guestGoals, legacyUnlocks, mastered, mastery, runnerIds, stockLevel, validLegacy, validRaidWins, type RunnerKey, type RaidWins } from './roster.ts'
 import { corps, divisions, divisionFor, type Division, type CorpKey, type IceClass, type Profile } from './plans.ts'
-import { systemIds, type System } from './systems.ts'
+import { legacySystemIds, systemPool, type System } from './systems.ts'
+import { dealSeed, shuffler } from './deal.ts'
 import { districtFor, districts, nextChoices, routeChoices, routePosition } from './routes.ts'
 import type { Brief } from '../protocol.ts'
 
@@ -11,18 +12,18 @@ export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence', 'exchange', 'v
 export const landmarks = ['switchyard', 'skyhook', 'sluice'] as const
 export type Landmark = typeof landmarks[number]
 export type Prep = typeof prepJobs[number] | Landmark
-export type Site = { job: Prep; system: System; loot: string; grid?: IceClass; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
+export type Site = { job: Prep; system: System; loot: string; trial?: string; grid?: IceClass; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
 export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 22
+export const heistEdition = 23
 export type RaidCount = 2 | 3
 export { runnerIds, type RunnerKey } from './roster.ts'
-const collectionEdition = 2
+const collectionEdition = 3
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -31,6 +32,7 @@ export type Heist = {
   // Snapshot the banked collection when the heist starts. Historical
   // deals and standalone practice scenarios have the unrestricted pool.
   kitCount?: number
+  guests?: RunnerKey[]
   sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
@@ -113,7 +115,7 @@ function withBonus(h: Heist): Heist {
 }
 export function offers(h: Heist) {
   const site = raid(h)
-  if (site) return [site.loot]
+  if (site) return site.trial ? [site.loot, site.trial] : [site.loot]
   const pair = available(h).slice(0, 2)
   return h.bonus && h.bonusCard ? [...pair, h.bonusCard] : pair
 }
@@ -124,28 +126,15 @@ export function firstHeist(signature: string, security: Security, rule: Rule, jo
 }
 // Public, stable even when reopening a briefing. Separate from the
 // private Corp draw. Changing signature only replaces a duplicate offer.
-export function dealSites(attempt: number, signature: string, raids: RaidCount = 3): Site[] {
-  let state = Math.imul(attempt, 0x9e3779b9) || 1
-  const shuffle = <T>(list: readonly T[]) => {
-    const a = [...list]
-    for (let i = a.length - 1; i > 0; i--) {
-      state ^= state << 13
-      state ^= state >>> 17
-      state ^= state << 5
-      const j = (state >>> 0) % (i + 1)
-      const tmp = a[i]
-      a[i] = a[j]
-      a[j] = tmp
-    }
-    return a
-  }
+export function dealSites(attempt: number, signature: string, raids: RaidCount = 3, citySeed?: number): Site[] {
+  const shuffle = shuffler(Math.imul(attempt, 0x9e3779b9) + (citySeed ?? 0))
   const first = attempt === 1
   const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay', 'exchange'] :
     shuffle(raids === 2 && attempt === 2 ? prepJobs.filter(job => job !== 'vault') : prepJobs)
-  const region = districts[raids === 3 ? districtFor(attempt) : 'river']
+  const region = districts[raids === 3 ? districtFor(attempt, citySeed) : 'river']
   if (region.landmark) jobs.splice(2 * region.row - 1, 0, region.landmark)
   const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter', 'express'] :
-    shuffle(attempt <= 4 ? systemIds.filter(id => id !== 'probe') : systemIds)
+    shuffle(raids === 3 ? systemPool(attempt) : legacySystemIds.filter(id => attempt > 4 || id !== 'probe'))
   // The two-raid benchmark still deals just the first three slots.
   function feature<T>(pool: T[], item: T) {
     const i = pool.indexOf(item)
@@ -173,22 +162,28 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
   // Deal from the same eight-card bag for three consecutive heists.
   // Only an already-owned starting card can be displaced, so nothing
   // still locked is starved even if the player changes kits every game.
-  state = Math.imul(Math.floor((attempt - 2) / 3) + 3, 0x63d83595) || 1
-  const bag = shuffle(signatures)
+  const group = Math.floor((attempt - 2) / 3)
+  const bag = shuffler(Math.imul(group + 3, 0x63d83595) + (citySeed ?? 0))(signatures)
+  // Introduce damage as a cost on the second heist, the alternate
+  // win condition on the third. Keep the same bag across all three.
+  if (raids === 3 && group === 0) bag.push(...bag.splice(bag.indexOf('jeitinho'), 1))
   const start = 3 * ((attempt - 2) % 3)
-  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'jeitinho', 'docklands_pass'] : [...bag.slice(start), ...bag.slice(0, start)]
+  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'wake_implant_v2a_jrj', 'docklands_pass'] : [...bag.slice(start), ...bag.slice(0, start)]
   const count = raids === 2 ? 3 : jobs.length
   const gridStart = count - (region.row === 3 ? 3 : 2)
   const duplicate = loot.indexOf(signature)
   if (duplicate >= 0 && duplicate < count) loot[duplicate] = loot[count]
+  // The bag controls coverage, not which bank or raid gets each card.
+  const rewards = !first && raids === 3 ? shuffle(loot.slice(0, count)) : loot
   return jobs.slice(0, count).map((job, i) => ({
-    job, system: systems[i], loot: loot[i], ...(grid && i >= gridStart && { grid: grid[i - gridStart] }),
+    job, system: systems[i], loot: rewards[i], ...(grid && i >= gridStart && { grid: grid[i - gridStart] }),
     ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }),
   }))
 }
 
-export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false, raids: RaidCount = 3): Heist {
-  const map = dealSites(attempt, signature, raids)
+export function planHeist(signature: string, security: Security, career: Collection | number, first?: Prep, contact?: Contact, loan = false, raids: RaidCount = 3): Heist {
+  const attempt = typeof career === 'number' ? career : career.attempts + 1
+  const map = dealSites(attempt, signature, raids, typeof career === 'number' ? undefined : career.citySeed)
   const invited = attempt > 1 ? contact : undefined
   const sites = invited ? invite(map, invited) : map
   const job = sites[0].job
@@ -215,7 +210,7 @@ export function nextHeist(h: Heist, reward?: string, focus = h.focus, destinatio
   const { bonus, bonusCard, systemScored, ...carry } = h
   if (h.sites) {
     const result: Site['result'] = !reward ? 'lost' : bonus || automaticTheft(h) ? 'stolen' : systemScored ? 'scored' : 'off'
-    const sites = h.sites.map(site => site.job === h.job ? { ...site, result } : site)
+    const sites = h.sites.map(site => site.job === h.job ? { ...site, result, loot: reward ?? site.loot } : site)
     if (h.job === 'relay') delete carry.gear
     const open = nextChoices(h)
     const next = open.find(s => s.job === destination) ?? open[0]
@@ -240,7 +235,9 @@ export function isPerfect(m: Pick<Brief, 'heist' | 'winner'>) {
 }
 
 export type Collection = {
-  edition?: typeof collectionEdition
+  edition?: 2 | typeof collectionEdition
+  citySeed?: number
+  legacy?: { crew: RunnerKey[]; stock: number }
   attempts: number
   unlocked: string[]
   clears: Partial<Record<string, Security>>
@@ -260,7 +257,7 @@ export function upgradeCollection(c: Collection): Collection {
   const records: Record<string, Security> = level ? { 'criminal/jinteki': level as Security } : {}
   if (c.edition) return { ...c, records }
   return {
-    records, edition: collectionEdition, attempts: c.attempts,
+    records, edition: 2, attempts: c.attempts,
     unlocked: c.unlocked.map(id => replacements[id]),
     clears: Object.fromEntries(Object.entries(c.clears).map(([id, level]) => [replacements[id], level])),
     perfect: c.perfect.map(id => replacements[id]),
@@ -273,18 +270,20 @@ export function recruited(c: Collection, id: Contact) {
 
 // Fix the banked kit count and recruited contacts for the whole attempt.
 // Only earned loot and the next raid can expand the choices mid-heist.
-export function supplyFor(c: Collection): Pick<Heist, 'suppliers' | 'kitCount'> {
+export function supplyFor(c: Collection): Pick<Heist, 'suppliers' | 'kitCount' | 'guests'> {
   const suppliers = contactIds.filter(id => recruited(c, id))
-  return { kitCount: c.unlocked.length, ...(suppliers.length && { suppliers }) }
+  const kitCount = stockLevel(c)
+  return { kitCount, ...(suppliers.length && { suppliers }),
+    ...(kitCount >= guestGoals.faction && { guests: mastered(c) }) }
 }
 
 export function maxSecurity(c: Collection): Security {
   return Math.min(4, 1 + Math.max(0, ...Object.values(c.clears).map(n => n ?? 0))) as Security
 }
 export function souvenirs(c: Collection, h: Heist) {
-  return h.loot.map(id => currentSignature(h, id)).filter(id => !c.unlocked.includes(id))
+  return h.loot.map(id => currentSignature(h, id)).filter(id => signatures.includes(id) && !c.unlocked.includes(id))
 }
-export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'winCondition' | 'reason' | 'heistAbandoned'>, card?: string): Collection {
+export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'winCondition' | 'reason' | 'heistAbandoned'> & { id?: string }, card?: string): Collection {
   const h = m.heist
   if (!h || m.heistAbandoned || !ended(m) || h.attempt <= c.attempts) return c
   const options = souvenirs(c, h)
@@ -305,17 +304,22 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'winCond
   const best = opposition[rival] ?? 0
   opposition[rival] = h.job === 'hq' && m.winner === 'runner' && h.security > best ? h.security : best
   const raids = creditRaids(c, h.runner ?? 'criminal', h.loot.length)
+  const legacy = legacyUnlocks(c)
+  const citySeed = c.citySeed ?? (m.id ? dealSeed(m.id) : undefined)
   return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records, opposition, ...(raids && { raids }),
+    ...(citySeed !== undefined && { citySeed }), ...(legacy && { legacy }),
     ...earnFavors(c, h, h.job === 'hq' && m.winner === 'runner') }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids, opposition } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids, opposition, citySeed, legacy } = value as Collection
   const earned = (id: string) => unlocked.includes(id) || (!!edition && Object.values(mastery).includes(id))
   const legal = edition ? signatures : Object.keys(oldContacts)
-  return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) + Number(raids !== undefined) + Number(opposition !== undefined) &&
+  return (edition === undefined || edition === 2 || edition === collectionEdition) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) +
+      Number(raids !== undefined) + Number(opposition !== undefined) + Number(citySeed !== undefined) + Number(legacy !== undefined) &&
+    (citySeed === undefined || (edition === collectionEdition && attempts > 0 && Number.isInteger(citySeed) && citySeed >= 0 && citySeed <= 0xffffffff)) &&
     (opposition === undefined || (!!edition && !!opposition && typeof opposition === 'object' && !Array.isArray(opposition) &&
       Object.keys(opposition).length <= attempts && Object.entries(opposition).every(([id, n]) =>
         Object.hasOwn(divisions, id) && (n === 0 || validSecurity(n))))) &&
@@ -333,7 +337,7 @@ export function validCollection(value: unknown): value is Collection {
     Number.isSafeInteger(attempts) && attempts >= 0 &&
     Array.isArray(unlocked) && unlocked.includes(edition ? starterSignature : 'jailbreak') &&
     unlocked.length <= signatures.length && new Set(unlocked).size === unlocked.length &&
-    unlocked.every(id => legal.includes(id)) &&
+    unlocked.every(id => legal.includes(id)) && validLegacy(value as Collection) &&
     !!clears && typeof clears === 'object' && !Array.isArray(clears) &&
     Array.isArray(perfect) && new Set(perfect).size === perfect.length &&
     perfect.every(id => earned(id) && (clears[id] ?? 0) >= 3) &&

@@ -43,14 +43,15 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
       const due = active.endCredits?.[id]
       const used = due === 0 || active.used.includes(id)
       const first = id === 'express' && yours && active.expressServer
+      const repeat = id === 'afterimage' && yours && active.repeatTargets?.map(lane => serverName(lane)).join(' or ')
       const label = probe && !probe.installed ? 'Patch offline' : probe?.live && !used ? 'Payout on failed run' : due === 0 ? 'No payout this turn' : due ? 'Corp +' + due + '₡ if you end now'
         : used ? 'Used this turn' : first
         ? 'Breach a different server from ' + (view.servers.find(s => s.id === first)?.label ?? 'the first one')
-        : ''
+        : repeat ? 'Breach ' + repeat + ' again for 2₡ and 2 extra accesses' : ''
       const preview = art(cards[systemId(id, yours ? 'hardware' : 'upgrade')].art)
       const badge = <><Glyph name={systemIcons[id]} />{name}</>
       if (compact) return <span key={id} data-used={used || undefined} data-preview={preview} data-action-note={label || undefined} aria-label={name + ' · ' + text + (label && ' ' + label)}>
-        {badge}{used && <span aria-label={label}><Glyph name="check" /></span>}{first && <span data-first aria-label={label}>1/2</span>}
+        {badge}{used && <span aria-label={label}><Glyph name="check" /></span>}{(first || repeat) && <span data-first aria-label={label}>1/2</span>}
         {!!due && <span key={due} data-due aria-label={label}>+{due}₡</span>}
         <span className="raidSummary">{used || (probe && label) ? label : (yours ? shortPower : shortThreat)[id]}</span>
       </span>
@@ -81,9 +82,9 @@ function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<Heist
 
 export function RaidResult({ site, heist, after, condition }: { site: Site; heist: Heist; after: Heist; condition?: WinCondition }) {
   const { payload } = heist
-  const { result, loot, system } = site
+  const { result, loot, system, trial } = site
   const { name, boon, threat } = systems[system]
-  const gains = pinnedOpening(heist) ? choiceGains(heist, after) : []
+  const gains = pinnedOpening(heist) && !trial ? choiceGains(heist, after) : []
   return <>
     <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'lost' ? 'Job lost' : 'Job complete'}</h1>
     <div className="raidReceipt" data-result={result}>
@@ -95,9 +96,13 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
           ? <><b>+{safeExitCredits}₡ at Headquarters.</b> {name} is offline.</>
           : <><b>{result === 'scored' ? '+' + safeExitCredits + ' finale credits. The Corp scored ' : 'The Corp keeps '}{name}.</b> {threat}</>}</span>
       </div>
-      {result !== 'lost' && <HeistCard h={heist} preview id={loot} unlock={loot}
+      {trial && <div className="raidOffer">
+        <HeistCard preview id={loot} note="Site loot" />
+        <HeistCard preview id={trial} note="Trial" />
+      </div>}
+      {!trial && result !== 'lost' && <HeistCard h={heist} preview id={loot} unlock={loot}
         note={leadsFor(after).includes(loot) ? 'Loot · New lead option' : pinnedOpening(heist) ? 'Loot · In deck' : 'Starts in hand · Inspect kit'} />}
-      {result !== 'lost' && pinnedOpening(heist) && <span className="raidLootSwap">{lootSwap(heist, loot)}
+      {!trial && result !== 'lost' && pinnedOpening(heist) && <span className="raidLootSwap">{lootSwap(heist, loot)}
         {leadsFor(after).length === 2 && <><br />Your lead and pin start in hand, even after a redraw.</>}
       </span>}
       {!!gains.length && <section className="raidGains">

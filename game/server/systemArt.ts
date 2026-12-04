@@ -20,6 +20,10 @@ const captions: Record<System, string> = {
   probe: 'For a moment it looked right at me.',
   slipstream: '“Stay close. My light’s still green.”',
   workbench: '“I can fix it. Hold the light.”',
+  haven: 'Even the rain can’t reach us here.',
+  capacitor: '“One last spark. Make it count.”',
+  crosslink: 'A shortcut between two skylines.',
+  afterimage: '“You’ve seen me before.”',
 }
 const palettes = {
   agenda: { metal: '#d7aa54', dark: '#5f4a2d', shine: '#fff4c7', paper: '#f3eee3', trim: '#2d2a2b' },

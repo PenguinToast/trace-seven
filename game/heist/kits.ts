@@ -1,10 +1,10 @@
 import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.ts'
 
-import { factionOf, type Faction } from './roster.ts'
+import { factionOf, guestGoals, mastery, type Faction } from './roster.ts'
 import { network } from './contacts.ts'
 
 export { runnerIds } from './model.ts'
-export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount' | 'guests'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
   title: 'Zahya', summary: 'Earn credits on central accesses.', personal: [] as string[], engine: undefined as string | undefined,
@@ -90,16 +90,30 @@ export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
   !usesRoster(h) ? runnerKit : (h.edition ?? 0) < 20 && (!h.runner || h.runner === 'criminal') ? previousZahya :
     runnerKitFor(h.runner ?? 'criminal')
 
-// Count distinct signatures kept at debrief. Losing a heist can still
-// advance the pool. A raid pickup only contributes its two support cards.
+// A debrief can earn both a site kit and a mastery kit. Spacing supplies
+// two signatures apart introduces at most one new bundle at a time.
+const breakerGoal = 8, personalGoal = 10
 export const unlocks = [
-  { count: 2, reward: 'Overclock, Gourmand and Cacophony', cards: ['overclock', 'gourmand'], tool: 'cacophony' },
-  { count: 3, reward: 'Protect preset and K2CP Turbine', cards: ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue'], tool: 'k2cp_turbine' },
-  { count: 4, reward: 'Alternate breakers, Lie Low and Azimat', cards: ['lie_low', 'azimat'] },
-  { count: 5, reward: 'Runner tactics and the Pressure preset', cards: ['creative_commission'] },
+  { count: 2, reward: 'Pressure preset · Overclock and Creative Commission', cards: ['overclock', 'creative_commission'] },
+  { count: 4, reward: 'Deny preset · Gourmand, Azimat and Cacophony', cards: ['gourmand', 'azimat'], tool: 'cacophony' },
+  { count: 6, reward: 'Protect preset and K2CP Turbine', cards: ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue'], tool: 'k2cp_turbine' },
+  { count: breakerGoal, reward: 'Alternate breakers and Lie Low', cards: ['lie_low'] },
+  { count: personalGoal, reward: 'Personal tactics and Runner presets', cards: [] },
+  { count: guestGoals.faction, reward: 'One guest card from a mastered teammate', cards: [] },
+  { count: guestGoals.all, reward: 'Guest cards from any mastered Runner', cards: [] },
+  { count: guestGoals.pair, reward: 'Two different guest cards in your six', cards: [] },
 ]
 export const nextUnlock = (count: number) => unlocks.find(step => step.count > count)
 const owned = (h: Loadout) => h.kitCount ?? Infinity
+// Historical boards keep the gear and presets they launched with.
+const originalStock = (h: Loadout) => (h.edition ?? 0) < 23
+const originalBundles = [
+  { count: 2, cards: ['overclock', 'gourmand'], tool: 'cacophony' },
+  { count: 3, cards: ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue'], tool: 'k2cp_turbine' },
+  { count: 4, cards: ['lie_low', 'azimat'] },
+  { count: 5, cards: ['creative_commission'] },
+]
+const stockFor = (h: Loadout) => (originalStock(h) ? originalBundles : unlocks).filter(step => step.count <= owned(h))
 export const pinOnly = (h: Loadout) => h.kitCount !== undefined && h.attempt === 1
 
 // Each alternate shares the starter's equipment slot. The first raid still
@@ -110,7 +124,7 @@ const alternates: Record<string, string> = {
   makler: 'curupira', sang_kancil: 'cats_cradle', boi_tata: 'num', orca: 'echelon',
 }
 export function alternateFor(h: Loadout, starter: string): string | undefined {
-  if (owned(h) < 4 || (h.edition ?? 0) < 15 || (h.job !== 'hq' && (h.stage ?? 1) < 2)) return
+  if (owned(h) < (originalStock(h) ? 4 : breakerGoal) || (h.edition ?? 0) < 15 || (h.job !== 'hq' && (h.stage ?? 1) < 2)) return
   return alternates[starter]
 }
 
@@ -128,7 +142,7 @@ export function breakersFor(h: Loadout) {
 const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
 export function equipmentFor(h: Heist) {
   if (h.edition === 3) return previousEquipment
-  const tools = unlocks.filter(step => step.count <= owned(h) && step.tool).map(step => step.tool!)
+  const tools = stockFor(h).flatMap(step => step.tool ?? [])
   return [...breakersFor(h), 'dreamnet', ...tools]
 }
 
@@ -267,7 +281,7 @@ const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'a
 export function personalFor(h: Loadout) {
   const { engine, personal } = runnerFor(h)
   const extra = (h.edition ?? 0) >= 20 && !pinOnly(h) && engine ? [engine] : []
-  if (owned(h) < 5) return extra.length ? [...extra, personal[0]] : []
+  if (owned(h) < (originalStock(h) ? 5 : personalGoal)) return extra.length ? [...extra, personal[0]] : []
   if ((h.edition ?? 0) < 6) return personal
   const special = (tacticsByRunner[h.runner ?? 'criminal'] ?? []).filter(id => !tactics.includes(id))
   return [...new Set([...extra, ...special, ...personal])]
@@ -281,12 +295,31 @@ export const spareBreakers = (h: Loadout) =>
     ((h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2))
     ? breakersFor(h) : []
 
-export function poolFor(h: Loadout) {
+function localPool(h: Loadout) {
   const stock = h.kitCount === undefined ? tactics :
-    ['vrcation', ...unlocks.filter(step => step.count <= owned(h)).flatMap(step => step.cards)]
+    ['vrcation', ...stockFor(h).flatMap(step => step.cards)]
   return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
     ...(h.lender ? [network[h.lender].card] : []), ...(h.suppliers ?? []).map(id => network[id].stock),
     ...personalFor(h), ...stock, ...spareBreakers(h)])]
+}
+
+// If another source already supplies an engine (e.g. Sable's Carpe Diem
+// in Zahya's tactics), keep its normal copy limit and leave the guest free.
+export function guestCards(h: Loadout, local?: string[]) {
+  if (!h.guests?.length || owned(h) < guestGoals.faction) return []
+  const known = local ?? localPool(h)
+  const runner = h.runner ?? 'criminal'
+  return h.guests.flatMap(id => {
+    if (id === runner || (owned(h) < guestGoals.all && factionOf(id) !== factionOf(runner))) return []
+    const card = runnerKitFor(id).engine!
+    return known.includes(card) ? [] : [{ id, card }]
+  })
+}
+
+export const guestLimit = (h: Loadout) => owned(h) >= guestGoals.pair ? 2 : 1
+export function poolFor(h: Loadout) {
+  const local = localPool(h)
+  return [...local, ...guestCards(h, local).map(g => g.card)]
 }
 
 export type ChoiceGain =
@@ -318,7 +351,7 @@ const contactStock = new Set<string>(Object.values(network).map(n => n.stock))
 // The personal card already has two copies in the fixed deck. The third
 // can take a sideboard slot so it can also be pinned for the opening hand.
 export const sideboardLimit = (id: string, h: Loadout) =>
-  sideboardBreakers.has(id) || contactStock.has(id) || id === runnerFor(h).engine ? 1 :
+  sideboardBreakers.has(id) || contactStock.has(id) || id === runnerFor(h).engine || guestCards(h).some(g => g.card === id) ? 1 :
   ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
 
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
@@ -330,6 +363,8 @@ export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
     return ids.every((id, i) => id === allowed[i])
   }
   if (ids.filter(id => sideboardBreakers.has(id)).length > 1) return false
+  const guests = guestCards(h)
+  if (ids.filter(id => guests.some(g => g.card === id)).length > guestLimit(h)) return false
   return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id, h))
 }
 
@@ -448,6 +483,9 @@ export function pinSpare(h: Loadout, id: string) {
   return [id, ...list.slice(0, at), ...list.slice(at + 1)]
 }
 
+// A borrowed mastery card is a singleton. The player can guarantee it
+// with the lead or leave it in the stack alongside the retained event.
+export const trialKeeps = ['side_hustle', 'verbal_plasticity', 'sure_gamble']
 export function kitCards(h: Loadout): Record<string, number> {
   const { signature, loot, focus = signature } = h
   const gear = gearFor(h)
@@ -465,6 +503,12 @@ export function kitCards(h: Loadout): Record<string, number> {
     cards.clean_getaway--
     cards[loot[2]] = 2
   }
+  if ((h.edition ?? 0) >= 23) loot.forEach((id, i) => {
+    if (!Object.values(mastery).includes(id)) return
+    cards[id] = 1
+    const kept = trialKeeps[i]
+    cards[kept] = (cards[kept] ?? 0) + 1
+  })
   // All three copies are necessary for the alternate victory, even as loot.
   if (cards.jeitinho) {
     cards.daily_casts--

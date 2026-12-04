@@ -1,12 +1,13 @@
 import { central } from '../engine/state.ts'
-import type { Flow, Game, Piece } from '../engine/api.ts'
+import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
 import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
 import { gridShift, gridStrength } from './routes.ts'
 import {
-  backupCards, centralCredits, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
+  afterimageAccess, backupCards, capacitorCredits, capacitorLimit, centralCredits, control, expressCredits,
+  havenCards, havenCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
   slipstreamCredits, slipstreamPayout, systems, workbenchCredits, type Control, type System,
 } from './systems.ts'
 
@@ -14,12 +15,15 @@ export type SystemView = Control & {
   used: System[]
   probe?: { id: string; installed: boolean; live: boolean }
   expressServer?: string
+  repeatTargets?: string[]
   endCredits?: Partial<Record<System, number>>
 }
 
 function payout(g: Game, key: System) {
   if (key === 'switchboard') return Number(!g.flags['breach:hq'])
   if (key === 'index') return Number(!g.flags['breach:rd'])
+  if (key === 'crosslink') return g.flags['breach:archives'] ? 0 : 2
+  if (key === 'haven') return g.runner.hand.length < 3 ? havenCredits : 0
   if (key === 'slipstream') return g.flags.success ? 0 : slipstreamPayout
   if (key === 'salvage') return g.servers.filter(s => !central(s.id) && s.root.length).length
 }
@@ -59,9 +63,15 @@ export class Effects {
   }
   get trashDiscount() { return this.active.runner.includes('salvage') ? systems.salvage.name : undefined }
 
-  mod(key: string, target?: Piece) {
+  mod(key: string, target?: Piece, contribute?: ModifierObserver) {
     const { runner, corp } = this.active
     if (key === 'goal' && this.shorterRace && target?.owner === 'corp') return raidCorpGoal - 7
+    if (key === 'handSize' && target?.owner === 'runner' && runner.includes('haven')) {
+      const source = this.pieces?.get(systemId('haven', 'hardware'))
+      if (source) contribute?.(source, 2)
+      return 2
+    }
+    if (key === 'rezCost' && target?.card.type === 'ice' && corp.includes('capacitor')) return -1
     if (key === 'strength') {
       if (runner.includes('voltage') && target?.card.subtypes.includes('icebreaker')) return 2
       if (target?.card.type === 'ice') {
@@ -83,6 +93,17 @@ export class Effects {
   }
   runStart(g: Match) {
     const r = g.run!
+    if (g.flags.runs === 2 && this.active.corp.includes('afterimage')) {
+      g.flags['system:afterimage'] = 1
+      g.gain('corp', 3, systems.afterimage.name)
+      g.log('Afterimage · Corp gains 3 credits')
+    }
+    // Check the pool before any on-run rewards. Hosted and run-only credits
+    // (including Overclock and bad publicity) never switch Capacitor off.
+    if (g.runner.credits <= capacitorLimit && this.trigger(g, 'capacitor', capacitorCredits + ' credits for this run')) {
+      r.credits += capacitorCredits
+      g.resources.record('runner', 'runCredits', capacitorCredits, systems.capacitor.name)
+    }
     if (r.source?.card.type === 'event' && r.source.card.subtypes.includes('run') &&
         this.trigger(g, 'slipstream', `Runner gains ${slipstreamCredits} credits`))
       g.gain('runner', slipstreamCredits, systems.slipstream.name)
@@ -128,7 +149,16 @@ export class Effects {
     yield* g.draw('runner', 1)
   }
   breach(g: Game, server: string) {
+    if (server === 'archives' && this.trigger(g, 'crosslink', 'Runner gains 1 click and 1 credit')) {
+      g.changeClicks('runner', 1, this.pieces?.get(systemId('crosslink', 'hardware')))
+      g.gain('runner', 1, systems.crosslink.name)
+    }
     if (server === 'hq' || server === 'rd') {
+      if (g.flags['breach:' + server] === 2 &&
+          this.trigger(g, 'afterimage', `Runner gains 2 credits and accesses ${afterimageAccess} extra cards`)) {
+        g.gain('runner', 2, systems.afterimage.name)
+        g.run!.extra += afterimageAccess
+      }
       const key = server === 'hq' ? 'switchboard' : 'index'
       if (this.trigger(g, key, `Runner gains ${centralCredits} credits and accesses 1 extra card`)) {
         g.gain('runner', centralCredits, systems[key].name)
@@ -148,6 +178,8 @@ export class Effects {
     if (this.trigger(g, 'backup', `Runner draws ${backupCards} cards`)) yield* g.draw('runner', backupCards)
   }
   endTurn(g: Game) {
+    if (g.runner.hand.length >= havenCards && this.trigger(g, 'haven', `Runner gains ${havenCredits} credits`))
+      g.gain('runner', havenCredits, systems.haven.name)
     for (const key of this.active.corp) {
       const credits = payout(g, key)
       if (credits) {
@@ -164,6 +196,8 @@ export class Effects {
     const breach = this.active.runner.includes('express') && !used.includes('express') &&
       Object.keys(g.flags).find(key => key.startsWith('breach:') && g.flags[key])
     const view: SystemView = { ...this.active, used, ...(breach && { expressServer: breach.slice('breach:'.length) }) }
+    if (view.runner.includes('afterimage') && !used.includes('afterimage'))
+      view.repeatTargets = ['hq', 'rd'].filter(id => g.flags['breach:' + id] === 1)
     if (this.host && this.active.runner.includes('probe')) {
       const installed = this.patched(g)
       view.probe = { id: this.host, installed, live: installed && this.probing(g) }

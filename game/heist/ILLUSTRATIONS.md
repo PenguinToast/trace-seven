@@ -1,6 +1,6 @@
 # Heist illustrations
 
-The ten system paintings in [public/heist-art](../public/heist-art/) were generated with the built-in image generation tool. Each system uses one painting across its agenda, contract, upgrade and hardware forms. The SVG renderer reads the title, stats and rules from the scenario catalog. The two Corp upgrades have different rules, so each gets its own face and set number. No text or frame is baked into the paintings.
+The fourteen system paintings in [public/heist-art](../public/heist-art/) were generated with the built-in image generation tool. Each system uses one painting across its agenda, contract, upgrade and hardware forms. The SVG renderer reads the title, stats and rules from the scenario catalog. The two Corp upgrades have different rules, so each gets its own face and set number. No text or frame is baked into the paintings.
 
 Original illustrations were encoded as 960-pixel-wide WebP at quality 86. The release image needs the WebP files. Source PNGs, proofs and generated card faces stay out of Git.
 
@@ -15,7 +15,7 @@ The Safehouse keeps the station and lab above the wharf and market, with the rad
 
 ## Card frames
 
-The [frame renderer](../server/systemArt.ts) lays out all 40 faces at 600 × 840. Preserve the full width of the original 3:2 paintings in the illustration window. Stat positions match the regular deck. Agendas use a pale upper-right advancement disc and a point badge on the left. Upgrades use an upper-left hexagon and a trash badge at lower right. Hardware uses a round upper-left socket. Contract upgrades share the upgrade frame and say **Contract** on the type line.
+The [frame renderer](../server/systemArt.ts) lays out all 56 faces at 600 × 840. Preserve the full width of the original 3:2 paintings in the illustration window. Stat positions match the regular deck. Agendas use a pale upper-right advancement disc and a point badge on the left. Upgrades use an upper-left hexagon and a trash badge at lower right. Hardware uses a round upper-left socket. Contract upgrades share the upgrade frame and say **Contract** on the type line.
 
 The tinted paper field and small-cap nameplate keep the card readable on the dark table. A low-contrast 7 watermark and the Heist set mark distinguish the set. The optional hardware reward has its own divider and label so players can tell which ability applies after taking the card. At board size the inspect control sits on the upper-right of the illustration to leave the printed name and cost clear.
 
@@ -66,6 +66,22 @@ Slipstream. A courier leaning low over a slim, heavily modified racing motorcycl
 ### workbench.webp
 
 Workbench. In an improvised night-market workshop, close up looking down over a technician’s worn bronze prosthetic hand and bare hand carefully replacing a luminous component in a rugged open cyberdeck, under the floating jade light of a delicate translucent holographic exploded schematic of its circuitry. Intimate pool of mint green work light, vivid fuchsia awning, coiled cables and dark out-of-focus market stalls at night. Tactile analog electronics, brass and scratched plastics.
+
+### haven.webp
+
+HAVEN. In a hidden capsule apartment above the monsoon, a tired, curly-haired young Black woman netrunner in profile at center-left sits with her eyes gently closed. A small translucent jade holographic fish floats from a luminous protective projector in her fingertips at the center-right. The hard metal petals of the palm-sized projector catch warm highlights. Outside the broad rain-streaked window above her hand, quiet distant coral towers emerge through gray-blue mist. Calm sanctuary, quiet negative space, emerald and apricot. A single clearly silhouetted fish against the darker smoky background.
+
+### capacitor.webp
+
+CAPACITOR. Street-level close-up at night of a rough motorcycle courier's gloved hands on the left and right locking a glowing cylindrical battery cartridge into a scratched exposed brass socket. A little of their rain-slick glossy red crash helmet catches the edge on the right. We look straight at the round end of the cartridge like a shining coin, at center, with a bright cobalt core, a segmented yellow ring and a heavy metal outer rim. Heavy honest industrial mechanics. One clean forceful action, a few bright sparks spitting out of the seam, blue-white and cadmium yellow against rich midnight ink blues and vermilion.
+
+### crosslink.webp
+
+CROSSLINK. Against the smoggy lavender sky of the city at daybreak, a bright yellow maintenance drone floats between two office towers high above the streets. Compact origami-like twin rotor silhouette with a large mint-glowing camera eye in the center at image center, carefully straddling a pair of bowed taut black fiber optic lines that stretch diagonally from edge to edge. A technician with close-cropped hair wearing a plum windbreaker reaches out from the left foreground toward the drone. Rhythmic cables, distant tower and harbor silhouettes, mint, ochre and dusty mauve, precise and calm.
+
+### afterimage.webp
+
+AFTERIMAGE. A slender young Brazilian man in a high collar and dark mirrored wraparound glasses looks toward the right in sharp profile at center-left, his dark curls caught in a coppery backlight. A single horizontal bar of red laser light scans through his eye line, throwing an offset cyan translucent holographic duplicate of the profile forward by a head's width at center-right, fading into the air in horizontal bands. Close-up. Behind them a shadowy subway station blurs into midnight violet. Keep the negative space strong and the profile silhouettes beautifully precise. Ink-purple, ice turquoise and luminous scarlet.
 
 ## City painting prompts
 

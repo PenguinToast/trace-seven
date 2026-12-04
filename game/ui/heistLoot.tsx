@@ -64,7 +64,7 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
   const [reading, inspect] = useState(false)
   const [visiting, visit] = useState(false)
   const owned = c.unlocked.includes(id)
-  const site = !owned && track && dealSites(c.attempts + 1, signature).find(s => s.loot === id)
+  const site = !owned && track && dealSites(c.attempts + 1, signature, 3, c.citySeed).find(s => s.loot === id)
   const contact = contactIds.find(key => network[key].name === contacts[id])!
   const record = (kit: string) => {
     const clear = c.clears[kit]

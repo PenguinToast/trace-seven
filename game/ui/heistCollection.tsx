@@ -1,9 +1,10 @@
 import { CardGallery, collectedArt, type ArtChoice } from './heistArt.tsx'
 import { systemIds } from '../heist/systems.ts'
+import { firstTrial } from '../heist/drafts.ts'
 import { useState } from 'react'
 import { contactIds } from '../heist/contacts.ts'
 import { maxSecurity, signatures, type Collection, type Prep, type RunnerKey } from '../heist/model.ts'
-import { defeated, factionOf, factions, mastery, masteryGoal, runnerIds, teams } from '../heist/roster.ts'
+import { defeated, factionOf, factions, kitCount, mastered, mastery, masteryGoal, runnerIds, teams } from '../heist/roster.ts'
 import { factions as factionNames } from './deckPicker.tsx'
 import { HeistCard } from './heistCards.tsx'
 import { LootGallery } from './heistLoot.tsx'
@@ -16,7 +17,7 @@ function Guide() {
     <section>
       <h3><Glyph name="target" /> Three raids, one finale</h3>
       <p>You meet your opponent when you enter the first raid. Each Corp faction has three identities.</p>
-      <p>Pick one job per row. Finish the objective to win its loot. If the Corp wins the raid, move on without it.</p>
+      <p>Pick one job per row. Win to take its loot. From heist {firstTrial}, you can take a surprise mastery kit instead. These trials last until debrief.</p>
       <p>In the finale, steal 7 agenda points before the Corp scores 7. Taking more damage than cards in hand ends the whole heist.</p>
     </section>
     <section>
@@ -38,8 +39,7 @@ function Guide() {
 }
 
 export const totalKits = signatures.length + runnerIds.length
-const mastered = (c: Collection) => runnerIds.filter(r => defeated(c, r) >= masteryGoal)
-export const kitCount = (c: Collection) => c.unlocked.length + mastered(c).length
+export { kitCount }
 
 export function CollectionBook({ choice, collection, signature, choose, migrated, close, runner, guide, track }: {
   choice: ArtChoice; collection: Collection; signature: string; runner?: RunnerKey; guide?: boolean
@@ -61,7 +61,7 @@ export function CollectionBook({ choice, collection, signature, choose, migrated
       <button aria-pressed={tab === 'guide'} onClick={() => show('guide')}>Guide</button>
     </div>
     {tab === 'art' ? <CardGallery choice={choice} /> : tab === 'guide' ? <Guide /> : tab === 'mastery' ? <>
-      <p>Win finales against two different Corp factions with the same Runner. Their signature becomes a starting option for the whole faction.</p>
+      <p>Beat two Corp factions with one Runner to unlock their signature for the whole faction. A trial lets you use the kit for one heist.</p>
       {factions.map(f => <section className="contactCards" key={f} data-team={f}>
         <h3>{factionNames[f]}</h3>
         {teams[f].map(r => {

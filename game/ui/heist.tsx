@@ -12,7 +12,9 @@ import {
   bank, recruited, supplyFor, contacts, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, pinOnly, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
+import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, pinOnly, rigFor, runnerFor, unlocks, validGear, validSideboard } from '../heist/kits.ts'
+import { firstTrial } from '../heist/drafts.ts'
+import { LootDraft } from './heistDraft.tsx'
 import { bossFor, archiveGuard, corpPlans, corps, divisionFor, opponent, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
@@ -39,7 +41,7 @@ import { ObjectiveRoute } from './table/ObjectiveRoute.tsx'
 import { raidRoute } from './table/objectiveProgress.ts'
 import { PrepTimer } from './table/PrepTimer.tsx'
 import { Readout } from './table/Readout.tsx'
-import { availableRunners, factionOf, runnerIds, signaturesFor } from '../heist/roster.ts'
+import { availableRunners, factionOf, runnerIds, signaturesFor, stockLevel } from '../heist/roster.ts'
 import { RunnerRoster, Recruitment } from './heistRunners.tsx'
 import { City } from './heistCity.tsx'
 import './heist.css'
@@ -98,25 +100,24 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const live = !!active && !match?.winner
   const completed = !!match && ended(match)
   const tier = maxSecurity(c)
-  const unlocked = c.unlocked.length
   const crew = contactIds.filter(id => recruited(c, id))
-  const upcoming = nextUnlock(unlocked)
+  const upcoming = nextUnlock(stockLevel(c))
   const next = active && !live && !completed ? nextHeist(active, match?.winner === 'runner' ? raid(active)?.loot : undefined) : active
   const attempted = active?.attempt ?? c.attempts + 1
   const caption = live ? 'Resume ' + (raid(active!) ? missionName(raid(active!)!) : jobNames[active!.job])
     : match ? heistNext(match, c) : 'Plan a heist'
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
-  const featured = active?.runner ?? (c.attempts === 1 ? 'anarch' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
+  const featured = active?.runner ?? (c.attempts === 1 ? 'loup' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
   const signature = active?.signature ?? featuredSignature(c)
   return <main className="safehouse">
     <header className="hideout">
       <div>
-        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted)].name}</small>
+        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name}</small>
         <h1>Safehouse</h1>
         <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
           (active.corp ? ' vs ' + corps[active.corp].name : '') : !c.attempts ? 'You’re Zahya. Raid three sites, then race the Corp to 7 agenda points.'
           : c.attempts <= 2 ? runnerFor({ edition: heistEdition, runner: featured }).title + ' joined your crew. Choose your Runner when you plan.'
-          : upcoming ? 'At ' + upcoming.count + ' loot kits · ' + upcoming.reward
+          : upcoming ? 'At ' + upcoming.count + ' signatures · ' + upcoming.reward
           : 'Raid three sites, then race the Corp to 7 points.'}</p>
       </div>
       <div className="homeHeistActions">
@@ -388,6 +389,7 @@ export function heistNext(m: Brief, collection?: Collection) {
   if (!collection || !m.heist || m.heistAbandoned) return 'Heist'
   if (ended(m)) return souvenirs(collection, m.heist).length ? 'Keep a signature' : 'Finish heist'
   if (m.heist.sites) {
+    if (m.winner === 'runner' && raid(m.heist)?.trial) return 'Choose loot'
     if (m.heist.stage === raidCount(m.heist)) return 'Choose equipment'
     const choices = nextChoices(m.heist)
     return choices.length === 1 ? 'Continue to ' + missionName(choices[0]) : 'Choose next raid'
@@ -487,7 +489,7 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
 
 function NextLead({ c }: { c: Collection }) {
   const signature = featuredSignature(c)
-  const h = planHeist(signature, maxSecurity(c), c.attempts + 1)
+  const h = planHeist(signature, maxSecurity(c), c)
   const newCard = h.sites!.find(site => !c.unlocked.includes(site.loot))
   const target = newCard?.loot ?? signature
   const full = c.unlocked.length === signatures.length
@@ -500,7 +502,7 @@ function NextLead({ c }: { c: Collection }) {
     <small>Next heist</small>
     <h2>{goal}</h2>
     <HeistCard id={target} unlock={target} note={newCard ? 'Available on your next route' : 'Suggested signature'} />
-    {pass && <p>Start with {title(signature)} and pick up Docklands Pass at the {jobNames[pass.job]}.</p>}
+    {pass && <p>Start with {title(signature)} and pick up Docklands Pass at the {missionName(pass)}.</p>}
     {missingLoan && <p>Invite the {network[missingLoan].name}. Earn their bonus to borrow {title(network[missingLoan].card)}.</p>}
     {full && <>
       <div className="masterMarks">
@@ -552,12 +554,13 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const resume = !!match && !match.winner
   const options = !previous ? [] : done ? souvenirs(c, previous) :
     match.winner === 'runner' ? offers(previous) : []
+  const draft = previous && !done && options.length === 2 && raid(previous)?.trial
   const unlockFor = (id: string) => previous && !done ? currentSignature(previous, id) : id
-  const picked = reward && options.includes(reward) ? reward : previous?.bonus && !done ? options.at(-1) :
+  const picked = reward && options.includes(reward) ? reward : draft ? options[0] : previous?.bonus && !done ? options.at(-1) :
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
   const next = !previous ? { ...planHeist(starters.includes(signature) ? signature : featuredSignature(c),
-    Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact), ...supplyFor(c), ...(lender && { lender }), runner, corp: undefined }
+    Math.min(security, maxSecurity(c)) as Security, c, destination, contact), ...supplyFor(c), ...(lender && { lender }), runner, corp: undefined }
     : done || resume ? previous : nextHeist(previous, picked, focus, destination)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
   const fitting = finale && (!!next.sites || preparing || !picked)
@@ -574,8 +577,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
   const lesson = done ? nextLesson(match) : undefined
-  const unlock = nextUnlock(c.unlocked.length)
-  const unlockedNow = unlock && banked.unlocked.length >= unlock.count
+  const unlockedNow = unlocks.filter(step => step.count > stockLevel(c) && step.count <= stockLevel(banked))
   const action = done ? picked ? 'Keep ' + title(picked) : 'Return to Safehouse' :
     finale && !fitting ? 'Choose equipment' :
     !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
@@ -584,6 +586,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
   function chooseLoot(id: string) {
     if (canRefit && focus === picked) refit(id)
+    if (draft && lead === picked) setLead(id)
     pick(id)
   }
   function chooseGear(id: string) {
@@ -648,7 +651,9 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <div className="heistRunInfo">
         {!h.sites ? <Route h={choosing && previous ? previous : h} /> :
           <HeistPath h={h} winner={done ? match?.winner : undefined} />}
-        {previous && h.sites && <span className="raidByline">{runnerFor(h).title} · {title(h.signature)}</span>}
+        {draft ? <LootDraft key={match!.id} before={previous!} options={options} picked={picked!} choose={chooseLoot}
+          owned={c.unlocked.includes(options[0])} /> :
+          previous && h.sites && <span className="raidByline">{runnerFor(h).title} · {title(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
           disabled={!conn.online} onClick={() => askAbandon(true)}>Abandon heist</button>}
       </div>
@@ -677,9 +682,12 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           {h.attempt === 1 && <div className="raidNewContact">
             <b>Sideboard unlocked</b><span>Choose your first raid and edit six deck slots. Pin a card to start with it, including your Runner’s personal card.</span>
           </div>}
-          {unlockedNow && <div className="raidNewContact">
-            <b>{unlock.count} loot kits · New gear</b><span>{unlock.reward}</span>
+          {h.attempt === firstTrial - 1 && <div className="raidNewContact">
+            <b>Mastery trials unlocked</b><span>After a raid win, take the site loot or try a surprise mastery kit for the rest of the heist.</span>
           </div>}
+          {unlockedNow.map(unlock => <div className="raidNewContact" key={unlock.count}>
+            <b>{unlock.count} signatures · Sideboard</b><span>{unlock.reward}</span>
+          </div>)}
           <NewFavors c={c} next={banked} />
           {maxSecurity(banked) > maxSecurity(c) && <p><b>Security {levels[maxSecurity(banked) - 1]} unlocked.</b></p>}
           {!picked && h.job === 'hq' && h.sites && <Network h={h} summary />}

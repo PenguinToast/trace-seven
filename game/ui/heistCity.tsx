@@ -7,6 +7,7 @@ import { contacts, dealSites, featuredSignature, jobNames, recruited, signatures
   heistEdition, type Collection, type Prep } from '../heist/model.ts'
 import { runnerFor } from '../heist/kits.ts'
 import { CardLink, title } from './heistCards.tsx'
+import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { CityScene } from './art/CityScene.tsx'
 import './heistCity.css'
@@ -50,7 +51,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const [home, showHome] = useState(!c.attempts && !!plan)
   const starter = runnerFor({ edition: heistEdition, runner: 'criminal' })
   const signature = featuredSignature(c)
-  const sites = dealSites(c.attempts + 1, signature)
+  const sites = dealSites(c.attempts + 1, signature, 3, c.citySeed)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
   const ready = (id: Contact) => recruited(c, id) && !outpost(c, id)
   const [pick, select] = useState<Contact>(() =>
@@ -64,8 +65,9 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const next = site?.job
   // The open route is public and stable. Show when the next lead is due,
   // even when the current deal cannot unlock this district.
-  const later = !joined && !site && Array.from({ length: 12 }, (_, i) => c.attempts + 2 + i)
-    .find(attempt => dealSites(attempt, signature).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
+  const later = !joined && !site && (c.citySeed !== undefined || !c.attempts || pick === 'journalist') &&
+    Array.from({ length: 12 }, (_, i) => c.attempts + 2 + i)
+    .find(attempt => dealSites(attempt, signature, 3, c.citySeed).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
   const job = pick === 'journalist' ? 'Audit trail' : jobNames[spec.job]
   const hit = pick === 'journalist' ? 'Steal the project, then finish both breaches.' :
     'Trash the upgrade in ' + serverName(spec.target) + ' and finish the job.'
@@ -97,7 +99,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     <ol>
       <li><b>Raid three sites.</b> Complete a job to add its loot to your deck. Lose a job and move on. A flatline ends the heist.</li>
       <li><b>Play the finale.</b> Steal 7 agenda points before the Corp scores 7.</li>
-      <li><b>Debrief.</b> Recruit Esâ, win or lose. Keep one new loot card to start future heists with it.</li>
+      <li><b>Debrief.</b> Recruit Loup, win or lose. Keep one new loot card to start future heists with it.</li>
     </ol>
     <p className="cityOffer">Select a district to see how to recruit its contact.</p>
   </div> : (
@@ -117,7 +119,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
       <CardLink id={spec.stock} note={joined ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
       {joined && <CardLink id={spec.card} note={loan ? 'Loan available' : 'Bonus unlocks'} />}
       {!joined && <p className="cityOffer">{site ?
-        (site.audit && pick === 'journalist' ? 'Audit trail' : title(site.loot) + ' · ' + jobNames[site.job]) +
+        (pick === 'journalist' ? missionName(site) : title(site.loot) + ' · ' + missionName(site)) +
           (c.attempts === 0 && site.job !== 'warehouse' ? ' after Warehouse' : ' on the next route') :
         later ? 'Next opportunity · Heist ' + later : 'Unavailable on the next route.'}</p>}
       {plan && joined && <button className="cityPlan" onClick={() => plan(signature, pick, spec.job)}>
@@ -125,7 +127,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
       {plan && joined && live && <button className="bare" onClick={() => plan(signature, undefined, undefined, pick)}>
         Borrow on open route <Glyph name="arrow" /></button>}
       {plan && !joined && site && <button className="cityPlan" onClick={() => plan(signature, undefined, next)}>
-        {c.attempts === 0 && site.job !== 'warehouse' ? 'Start at Warehouse' : 'Plan via ' + (site.audit ? 'Audit trail' : jobNames[site.job])} <Glyph name="arrow" /></button>}
+        {c.attempts === 0 && site.job !== 'warehouse' ? 'Start at Warehouse' : 'Plan via ' + missionName(site)} <Glyph name="arrow" /></button>}
     </div>
   )
   return <section className="city" aria-label="City network">
@@ -168,7 +170,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     </div>
     <div ref={inspector} className="cityInspector">{story}</div>
     <button className="cityVisit" aria-haspopup="dialog" onClick={() => visit(true)}>
-      {home ? <span><strong>First heist · Zahya</strong><span>Raid three sites, then play to 7. Recruit Esâ, win or lose.</span></span> :
+      {home ? <span><strong>First heist · Zahya</strong><span>Raid three sites, then play to 7. Recruit Loup, win or lose.</span></span> :
         <span><strong>{place.person} · {spec.name}</strong><span>{goal}</span></span>}<Glyph name="arrow" />
     </button>
     {visiting && <Modal label={home ? 'First heist' : place.district} close={() => visit(false)}>{story}</Modal>}

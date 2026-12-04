@@ -19,8 +19,10 @@ export const serverName = (id: string) =>
 export function invite(sites: Site[], id: Contact): Site[] {
   const { job } = network[id]
   const slot = sites.find(s => s.job === job) ?? sites.at(-1)
-  return sites.map(s => s !== slot ? s : {
-    ...s, job, contract: id, audit: id === 'journalist' || undefined,
+  return sites.map(s => {
+    if (s !== slot) return s
+    const { audit, ...site } = s
+    return { ...site, job, contract: id, ...(id === 'journalist' && { audit: true as const }) }
   })
 }
 

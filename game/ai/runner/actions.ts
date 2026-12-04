@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { havenCards } from '../../heist/systems.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { missionPreparation } from './mission.ts'
@@ -111,6 +112,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       return plan(money < 2 ? 5 : money < 5 ? 3.5 : money < moneyGoal(x) ? (hard ? 3.5 : 2.4) : 0.8, moneyReason)
     case 'draw': {
       if (!r.deck) return skip
+      if (hard && r.clicks === 1 && hand === havenCards - 1 && r.handSize >= havenCards &&
+          v.heist?.systems?.runner.includes('haven'))
+        return plan(6.8, 'End the turn with a full grip to collect Haven’s credits.')
       if (!easy && spec(v.corp.identity)?.faction === 'jinteki' &&
           hand < Math.min(r.handSize, hard ? Math.max(3, 2 + scoreDamage(x)) : 3))
         return plan(hand < 2 ? 10.1 : 6.6, 'Keep enough cards to survive damage from ice and agendas.')

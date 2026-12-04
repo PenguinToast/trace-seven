@@ -1,0 +1,69 @@
+.heistRunInfo .changeLoot {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 2px;
+  gap: 6px;
+  color: var(--mint);
+  font: 1.06rem/1.08 cond;
+}
+.changeLoot svg { flex: none; }
+.changeLoot:hover { text-decoration: underline; }
+dialog.wide[open]:has(> div > .lootDraft) {
+  width: min(94vw, 750px);
+  padding: clamp(12px, 2.4vw, 26px);
+  background: linear-gradient(130deg, #102f3e, #081621 64%);
+  container-type: inline-size;
+}
+.lootDraft h2 { margin: 3px 0 13px; font: 2rem/.98 cond; }
+.lootDraft header { padding-right: 38px; }
+.draftPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.draftPair > section {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background: #081621;
+  border-top: 2px solid #ffda8e;
+}
+.draftPair > [data-trial] { border-color: #acb6ff; }
+.draftPair [data-trial] .heistCaption small { color: #c7cdff; }
+.draftPair .heistPick { flex-direction: column; }
+.draftPair .heistArt {
+  width: 100%;
+  height: clamp(74px, 20dvh, 157px);
+  background-size: 135% auto;
+}
+.draftPair .heistCaption { justify-content: start; min-height: 0; gap: 6px; }
+.draftPair .heistCaption strong { font-size: 1.5rem; }
+.draftPair small { letter-spacing: .045em; font-size: .74rem; }
+.draftSupport { padding: 10px 12px; display: grid; gap: 7px; }
+.draftSupport > span, .lootDraft p { font: 1.04rem/1.18 cond; color: #c0d3df; }
+.draftSupport .heistLinks { margin: 0; gap: 4px; }
+.draftSupport .heistLink { text-align: left; font: 1rem/1.06 cond; }
+.lootDraft p { margin: 12px 0 0; text-wrap: pretty; }
+:root:not(.still) .draftPair > section { animation: enter .2s both; }
+:root:not(.still) .draftPair > [data-trial] { animation-delay: .08s; }
+@container (max-width: 475px) {
+  .draftPair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .draftPair .heistPick { flex-direction: row; }
+  .draftPair .heistArt { width: 23%; height: auto; background-size: auto 285%; }
+  .draftPair .heistCaption { padding: 10px; gap: 4px; }
+  .draftPair .heistCaption :is(small, strong) { padding-right: 24px; }
+  .draftPair .heistCaption strong { font-size: 1.27rem; }
+  .draftSupport { padding: 7px 9px; gap: 4px; }
+}
+@media (max-height: 510px), (vertical-viewport-segments: 2) {
+  .lootDraft header { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .lootDraft h2 { font-size: 1.45rem; margin: 0; order: -1; }
+  .draftPair .heistArt { height: 42px; }
+  .draftPair .heistCaption { padding: 7px 10px; font: 1rem/1.1 cond; gap: 3px; }
+  .draftPair .heistCaption strong { font-size: 1.25rem; }
+  .draftSupport { padding: 6px 9px; gap: 3px; }
+  .lootDraft p { margin-top: 7px; }
+  .heistRunInfo .changeLoot { max-width: 13em; font-size: .95rem; }
+}
+@media (max-height: 375px) {
+  dialog.wide[open]:has(> div > .lootDraft) { padding: 10px; }
+  .draftPair .heistArt { height: 38px; }
+  .lootDraft header { margin-bottom: 7px; }
+  .draftSupport .heistLink { min-height: 32px; padding: 3px 7px; }
+}

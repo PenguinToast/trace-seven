@@ -5,10 +5,10 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { alternateFor, availablePresets, choiceGains, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
+import { alternateFor, availablePresets, choiceGains, equipmentFor, guestCards, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, prepJobs, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
-import { factionOf, factions, mastery, teams } from '../../heist/roster.ts'
+import { factionOf, factions, kitCount, mastery, teams } from '../../heist/roster.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
 import { network } from '../../heist/contacts.ts'
 import { visibleGear, runnerLists } from '../../ai/simulation/priors.ts'
@@ -146,7 +146,7 @@ test('First heist pins one card, earns choices from loot, and opens the editor a
 })
 
 test('Raid gains count shared stock once and distinguish alternate breakers from loot', () => {
-  const first = { ...planHeist('docklands_pass', 1, 6), runner: 'criminal' as const, kitCount: 5 }
+  const first = { ...planHeist('docklands_pass', 1, 8), runner: 'criminal' as const, kitCount: 8 }
   const kit = 'tsakhia_bankhar_gantulga'
   const second = nextHeist(first, kit)
   assert.ok(poolFor(first).includes('airbladex_jsrf_ed'))
@@ -159,31 +159,32 @@ test('Raid gains count shared stock once and distinguish alternate breakers from
 })
 
 test('Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics', () => {
-  const all = ['docklands_pass', 'jeitinho', 'swift', 'chisel', 'conduit']
   for (const runner of runnerIds) {
     let prior: string[] = []
-    for (let n = 1; n <= 5; n++) {
-      const c = { ...emptyCollection, attempts: n + 3, unlocked: all.slice(0, n) }
+    for (let n = 1; n <= 10; n++) {
+      const records = Object.fromEntries(runnerIds.slice(0, Math.max(0, n - signatures.length))
+        .flatMap(id => [[id + '/hb', 1], [id + '/nbn', 1]] as const))
+      const c = { ...emptyCollection, attempts: n + 3, unlocked: signatures.slice(0, n), records }
       const first = { ...planHeist('docklands_pass', 1, n + 4), runner, ...supplyFor(c) }
       const h = toHeadquarters(first)
       const pool = poolFor(h)
       assert.ok(prior.every(card => pool.includes(card)))
       prior = pool
       assert.equal(pool.includes('overclock'), n >= 2)
-      assert.equal(pool.includes('airbladex_jsrf_ed'), n >= 3)
+      assert.equal(pool.includes('airbladex_jsrf_ed'), n >= 6)
       assert.equal(pool.includes('azimat'), n >= 4)
-      assert.equal(pool.includes('creative_commission'), n >= 5)
-      assert.equal(equipmentFor(h).includes('cacophony'), n >= 2)
-      assert.equal(equipmentFor(h).includes('k2cp_turbine'), n >= 3)
-      assert.equal(runnerFor(h).breakers.some(b => !!alternateFor(h, b)), n >= 4)
+      assert.equal(pool.includes('creative_commission'), n >= 2)
+      assert.equal(equipmentFor(h).includes('cacophony'), n >= 4)
+      assert.equal(equipmentFor(h).includes('k2cp_turbine'), n >= 6)
+      assert.equal(runnerFor(h).breakers.some(b => !!alternateFor(h, b)), n >= 8)
       assert.equal(runnerFor(first).breakers.some(b => !!alternateFor(first, b)), false)
-      assert.equal(availablePresets(h).length, [1, 2, 3, 3, 5][n - 1])
+      assert.equal(availablePresets(h).length, [1, 2, 2, 3, 3, 4, 4, 4, 4, 5][n - 1])
       if (n === 2) {
-        const loan = { ...first, lender: 'courier' as const }
+        const loan = { ...first, lender: 'fence' as const }
         const cards = loanPreset(loan)!.cards
-        assert.equal(cards[0], 'virtuoso')
+        assert.equal(cards[0], 'eye_for_an_eye')
         assert.ok(validSideboard(cards, loan))
-        assert.ok(!cards.includes('creative_commission'))
+        assert.ok(!cards.includes('lie_low'))
       }
     }
   }
@@ -270,7 +271,8 @@ test('A third pickup preserves previous loot, all Jeitinho copies and the six su
     const first = { ...planHeist('docklands_pass', 1, 2), runner }
     const second = nextHeist(first, offers(first)[0])
     const third = nextHeist(second, offers(second)[0], undefined, 'exchange')
-    assert.equal(offers(third)[0], 'jeitinho')
+    // Put the alternate win condition in the last slot deliberately.
+    third.sites!.find(s => s.job === third.job)!.loot = 'jeitinho'
     const base = nextHeist(third)
     const two = heistDeck(base).cards
     const h = nextHeist(third, offers(third)[0])
@@ -956,4 +958,57 @@ test('Shared loot has one common support and three faction variants. Only one ex
     assert.deepEqual(setup.runner!.hand, [h.signature, engine])
   }
   assert.equal(personal.size, runnerIds.length)
+})
+
+test('Saved sideboards still fit an in-progress board and an existing collection retains its stock', () => {
+  for (let n = 2; n <= 5; n++) {
+    const old = { ...planHeist('docklands_pass', 1, 7), edition: 22 as const, kitCount: n }
+    const stock = supplyFor({ ...emptyCollection, edition: 2, attempts: 6, unlocked: signatures.slice(0, n) })
+    for (const runner of runnerIds) {
+      const before = toHeadquarters({ ...old, runner })
+      const after = toHeadquarters({ ...planHeist('docklands_pass', 1, 7), runner, ...stock })
+      assert.ok(validSideboard(presets(before).denial, before))
+      assert.ok(poolFor(before).every(card => poolFor(after).includes(card)))
+      assert.ok(equipmentFor(before).every(card => equipmentFor(after).includes(card)))
+      for (const [, list] of availablePresets(before)) assert.ok(validSideboard(list, after))
+    }
+  }
+})
+
+test('Mastery expands guest cards from teammates to any faction, inside the same six slots', () => {
+  const trainees = ['criminal', 'shaper', 'loup', 'anarch', 'lat', 'sable', 'mercury', 'hoshiko']
+  const campaign = (n: number) => ({ ...emptyCollection, attempts: 28, unlocked: signatures,
+    records: Object.fromEntries(trainees.slice(0, n).flatMap(r => [[r + '/hb', 1], [r + '/nbn', 1]] as const)) })
+  const plan = (n: number) => ({ ...planHeist('swift', 1, 29), ...supplyFor(campaign(n)), runner: 'sable' as const })
+  const guest = 'penumbral_toolkit', other = 'devadatta_drone'
+  assert.equal(kitCount(campaign(0)), 8)
+  assert.deepEqual(guestCards(plan(0)), [])
+  assert.deepEqual(guestCards(plan(3)), [])
+  const teammate = plan(4)
+  assert.deepEqual(guestCards(teammate), [{ id: 'criminal', card: guest }])
+  assert.ok(!poolFor(plan(5)).includes(other))
+  const remote = plan(6)
+  assert.ok(validSideboard(openerFor(remote, other), remote))
+  const both = [guest, other, ...sideboardFor(remote).slice(2)]
+  assert.equal(validSideboard(both, plan(7)), false)
+  const full = plan(8)
+  assert.ok(validSideboard(both, full))
+  assert.ok(!validSideboard([guest, guest, ...both.slice(2)], full))
+  assert.ok(!validSideboard([guest, other, 'running_hot', ...both.slice(3)], full))
+  const end = toHeadquarters({ ...full, sideboard: both })
+  assert.ok(validSideboard(both, end))
+  const { runner, setup } = heistDeal(end, 'two-guests')
+  assert.equal(Object.values(runner.cards).reduce((a, b) => a + b, 0), 30)
+  assert.deepEqual(setup.runner!.hand, ['swift', guest])
+  for (const r of runnerIds) {
+    const h = { ...full, runner: r }
+    assert.equal(availablePresets(h).length, 5)
+    assert.ok(!guestCards(h).some(g => g.card === runnerFor(h).engine))
+    for (const { card } of guestCards(h)) {
+      const list = openerFor(h, card)
+      assert.ok(validSideboard(list, h))
+      const deck = heistDeck({ ...h, sideboard: list })
+      assert.ok(Object.values(deck.cards).every(n => n <= 3))
+    }
+  }
 })

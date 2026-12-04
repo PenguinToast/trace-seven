@@ -187,6 +187,102 @@ test('Switchboard stacks with Docklands Pass and recharges independently of Inde
   assert.equal(g.runner.credits, nextTurn + 2 * centralCredits)
 })
 
+test('Afterimage remembers breaches of each main central and pays for only one repeat', () => {
+  const g = finale({ afterimage: 'stolen', index: 'stolen' })
+  endTurn(g)
+  const ready = () => g.project('runner').heist!.systems!.repeatTargets
+  assert.equal(accesses(g, 'archives'), 0)
+  assert.deepEqual(ready(), [])
+  assert.equal(accesses(g, 'rd'), 2)
+  assert.deepEqual(ready(), ['rd'])
+  assert.equal(accesses(g, 'hq'), 1)
+  assert.deepEqual(ready(), ['hq', 'rd'])
+  const cash = g.runner.credits
+  assert.equal(accesses(g, 'rd'), 3)
+  assert.equal(g.runner.credits, cash + 2)
+  assert.equal(ready(), undefined)
+  assert.equal(accesses(g, 'hq'), 1)
+  assert.equal(g.runner.credits, cash + 2)
+  endTurn(g)
+  endTurn(g)
+  assert.deepEqual(ready(), [])
+  assert.equal(accesses(g, 'hq'), 1)
+  assert.equal(accesses(g, 'hq'), 3)
+})
+
+test('Crosslink refunds one Archives breach, while Corp Afterimage counts even failed runs', () => {
+  const g = finale({ crosslink: 'stolen', afterimage: 'lost' })
+  endTurn(g)
+  exercise(g.rez(install(g, 'palisade', 'hq')))
+  const before = g.corp.credits, cash = g.runner.credits, clicks = g.runner.clicks
+  exercise(g.makeRun('hq'), pass)
+  assert.equal(g.flags.success, undefined)
+  assert.equal(g.corp.credits, before)
+  for (let i = 0; i < 2; i++) {
+    exercise(g.makeRun('archives'), pass)
+    assert.equal(g.corp.credits, before + 3)
+    assert.equal(g.runner.credits, cash + 1)
+    assert.equal(g.runner.clicks, clicks + 1)
+  }
+  assert.deepEqual(used(g), ['crosslink', 'afterimage'])
+})
+
+test('Haven checks the final grip. Its upgrade and Crosslink expose independent prevention windows', () => {
+  const g = finale({ haven: 'stolen' })
+  endTurn(g)
+  assert.equal(g.handSize('runner'), 7)
+  assert.equal(g.handSize('corp'), 5)
+  const credits = g.runner.credits
+  const usual = finale({ haven: 'off' })
+  endTurn(usual)
+  endTurn(usual)
+  endTurn(g)
+  const income = usual.runner.credits - credits
+  assert.equal(g.runner.credits, credits + income + 2)
+  endTurn(g)
+  exercise(g.damage(1, 'net'))
+  assert.equal(g.runner.hand.length, 4)
+  endTurn(g)
+  assert.equal(g.runner.credits, credits + income * 2 + 2)
+
+  const other = finale({ haven: 'lost', crosslink: 'scored' })
+  endTurn(other)
+  const due = () => other.project('runner').heist!.systems!.endCredits!
+  assert.deepEqual(due(), { haven: 0, crosslink: 2 })
+  exercise(other.damage(3, 'net'))
+  assert.deepEqual(due(), { haven: 2, crosslink: 2 })
+  accesses(other, 'archives')
+  assert.deepEqual(due(), { haven: 2, crosslink: 0 })
+  const before = other.corp.credits
+  endTurn(other)
+  assert.equal(other.corp.credits, before + 2)
+})
+
+test('Capacitor waits for a low pool, expires after one run and discounts only ice for the Corp', () => {
+  const g = finale({ capacitor: 'stolen' })
+  const target = install(g, 'nico_campaign', 'new')
+  endTurn(g)
+  g.runner.credits = 3
+  exercise(g.makeRun('rd'), pass)
+  assert.deepEqual(used(g), [])
+  g.runner.credits = 2
+  exercise(g.makeRun(target.server!), d => d.phase === 'access' ? pick(d, /^Trash/) : pass(d))
+  assert.equal(target.zone, 'discard')
+  assert.equal(g.runner.credits, 2)
+  assert.deepEqual(used(g), ['capacitor'])
+  exercise(g.makeRun('rd'), d => {
+    assert.equal(g.run!.credits, 0)
+    return pass(d)
+  })
+
+  const other = finale({ capacitor: 'lost' })
+  const start = other.corp.credits
+  exercise(other.rez(install(other, 'palisade', 'hq')))
+  assert.equal(other.corp.credits, start - 2)
+  exercise(other.rez(install(other, 'nico_campaign', 'new')))
+  assert.equal(other.corp.credits, start - 4)
+})
+
 test('Express pays before the second distinct breach resolves so the credits can trash the accessed card', () => {
   const g = finale({ express: 'stolen' })
   endTurn(g)
