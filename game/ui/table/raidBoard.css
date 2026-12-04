@@ -14,7 +14,7 @@
   justify-content: space-between;
   font: 1rem cond;
 }
-.raidFaction + .raidSite::before { content: ' · '; }
+.raidNumber + .raidSite::before { content: ' · '; }
 .raidStatus { color: white; }
 .raidStatus strong { font: 1.18rem/1.16 cond; }
 .raidPips { font-size: .68em; }
@@ -38,7 +38,7 @@
 .raidSummary { display: none; }
 :is(.raidChips, .raidSystems)[data-owner=runner] { color: var(--mint); }
 :is(.raidChips, .raidSystems, .raidPrize b)[data-owner=corp] { color: #ffa499; }
-.heistObjective .raidHead { margin-right: 44px; }
+.heistObjective .raidHead { margin-right: 44px; flex-wrap: wrap; gap: 2px 8px; }
 .raidSystems { margin-top: 12px; }
 .raidSystems h3 { color: inherit; }
 .raidSystems em { display: inline-block; margin-left: .6em; font: 1rem cond; }
@@ -49,6 +49,37 @@
 }
 .raidPrize .heistLink { display: inline-flex; margin-right: .4em; }
 .raidPrize p:last-child { margin-bottom: 0; }
+.raidReward {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.raidReward > span { flex: 1 1 150px; line-height: 1.24; }
+.raidReward .heistLink, .raidPrize b { color: var(--mint); }
+.raidPrize > .heistLink { color: #ffdc87; }
+.heistObjective .raidRisk { color: #ffbbac; }
+.heistObjective .corpBrief { padding-block: 10px; border-block: 1px solid var(--line); }
+.raidOutcome strong { color: white; }
+.raidChanges { border-top: 1px solid var(--line); }
+.raidChanges > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  font: 1.05rem cond;
+  cursor: pointer;
+  text-align: left;
+}
+.raidChanges > summary::-webkit-details-marker { display: none; }
+.raidChanges > summary span { margin-left: auto; color: var(--mint); text-align: right; }
+.raidChanges > summary svg { flex: none; }
+.raidChanges[open] > summary svg { rotate: 90deg; }
+.raidChanges > summary:is(:hover, :focus-visible) { color: var(--mint); }
+.raidChanges > p { margin-bottom: 8px; }
 .raidReceipt {
   --stamp: var(--mint);
   display: grid;
@@ -164,7 +195,7 @@
   .raidSignals { padding-top: 3px; }
   @container (max-width: 560px) {
     .raidTrack .raidHead { flex-direction: column; align-items: flex-start; gap: 0; }
-    .raidTrack .raidSite, .raidTrack .raidLocation:not(:has(.raidFaction)), .raidTrack .raidCorpScore { display: none; }
+    .raidTrack .raidSite, .raidTrack .raidLocation:not(:has(.raidNumber)), .raidTrack .raidCorpScore { display: none; }
     .raidTrack .prepTimer { gap: 4px; }
     .raidTrack .prepTimer svg { width: 21px; height: 21px; }
   }
@@ -177,11 +208,13 @@
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
   /* Keep the route in reach above the scrolled mat. More detailed
      scouting reports can still scroll inside the player panel. */
-  .tablePage .table .players:not([data-expanded]):has(.objectiveRoute) {
-    max-height: clamp(calc(var(--mat-height) * .53), 181px, calc(var(--mat-height) * .68));
+  .tablePage .table .players:not([data-expanded]):has(.objectiveRoute, .raidTrack) {
+    max-height: clamp(calc(var(--mat-height) * .53), var(--objective-height, 181px), calc(var(--mat-height) * .68));
+    &:has(.raidTargetLine) { --objective-height: 198px; }
     .objectiveTrack { margin-top: 1px; padding-block: 2px; }
-    .raidHead { font: 14px/1.05 cond; }
     .objectiveBody .objectiveRoute { margin-block: 0; }
+    .raidHead { font: 14px/1.05 cond; }
+    .raidTargetLine { font-size: 14px; }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

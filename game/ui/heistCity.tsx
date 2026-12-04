@@ -1,11 +1,9 @@
-import { useCardArt } from './cards/artwork.ts'
+import { runnerKitFor } from '../heist/kits.ts'
 import { useRef, useState } from 'react'
-import { cards } from '../catalog.ts'
 import { Modal } from './shared.tsx'
 import { beacon, contactIds, network, outpost, serverName, type Contact } from '../heist/contacts.ts'
 import { contacts, dealSites, featuredSignature, jobNames, recruited, signatures,
-  heistEdition, type Collection, type Prep } from '../heist/model.ts'
-import { runnerFor } from '../heist/kits.ts'
+  type Collection, type Prep } from '../heist/model.ts'
 import { CardLink, title } from './heistCards.tsx'
 import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
@@ -47,14 +45,12 @@ export function districtInfo(c: Collection, id: Contact) {
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
 export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
-  const cardArt = useCardArt()
-  const [home, showHome] = useState(!c.attempts && !!plan)
-  const starter = runnerFor({ edition: heistEdition, runner: 'criminal' })
   const signature = featuredSignature(c)
   const sites = dealSites(c.attempts + 1, signature, 3, c.citySeed)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
   const ready = (id: Contact) => recruited(c, id) && !outpost(c, id)
   const [pick, select] = useState<Contact>(() =>
+    contactIds.find(id => offer(id) && districtInfo(c, id).missing.length === 1) ??
     contactIds.find(ready) ?? contactIds.find(id => offer(id)?.job === sites[0].job && !recruited(c, id)) ??
     contactIds.find(id => offer(id) && !recruited(c, id)) ??
     contactIds.find(id => outpost(c, id) && !beacon(c, id)) ?? contactIds[0])
@@ -90,19 +86,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   }
   const [visiting, visit] = useState(false)
   const inspector = useRef<HTMLDivElement>(null)
-  const story = home ? <div className="cityStory cityFirst">
-    <div className="welcomeRunner">
-      <span style={{ backgroundImage: 'url(' + cardArt(cards[starter.identity].art) + ')' }} />
-      <div><small>Your first Runner · Criminal</small><h2>Zahya Sadeghi</h2></div>
-    </div>
-    <p>{starter.summary}</p>
-    <ol>
-      <li><b>Raid three sites.</b> Complete a job to add its loot to your deck. Lose a job and move on. A flatline ends the heist.</li>
-      <li><b>Play the finale.</b> Steal 7 agenda points before the Corp scores 7.</li>
-      <li><b>Debrief.</b> Recruit Loup, win or lose. Keep one new loot card to start future heists with it.</li>
-    </ol>
-    <p className="cityOffer">Select a district to see how to recruit its contact.</p>
-  </div> : (
+  const story = (
     <div className="cityStory" aria-live="polite">
       <small>{place.district} · {status}</small>
       <h2>{place.person} <span>· {spec.name}</span></h2>
@@ -112,13 +96,13 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
       {joined && <div className="cityCrew">
         <strong>{place.facility} · {live ? full ? 'Full crew' : 'Open' : crew.length + '/2 Runners'}</strong>
         <div>{crew.slice(0, 3).map(r => <span key={r} data-have>
-          <Glyph name="check" />{runnerFor({ edition: heistEdition, runner: r }).title}</span>)}</div>
+          <Glyph name="check" />{runnerKitFor(r).title}</span>)}</div>
       </div>}
       <p>{goal}</p>
       {live && !full && <p className="cityOffer">Earn the bonus with a third Runner to light the district beacon.</p>}
       <CardLink id={spec.stock} note={joined ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
       {joined && <CardLink id={spec.card} note={loan ? 'Loan available' : 'Bonus unlocks'} />}
-      {!joined && <p className="cityOffer">{site ?
+      {!joined && plan && <p className="cityOffer">{site ?
         (pick === 'journalist' ? missionName(site) : title(site.loot) + ' · ' + missionName(site)) +
           (c.attempts === 0 && site.job !== 'warehouse' ? ' after Warehouse' : ' on the next route') :
         later ? 'Next opportunity · Heist ' + later : 'Unavailable on the next route.'}</p>}
@@ -147,18 +131,13 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
           </g>
         })}
       </svg>
-      {c.attempts || !plan ? <span className="cityHub"><Glyph name="heist" /> Safehouse</span> :
-        <button className="cityHub" aria-label="Safehouse · First heist" aria-pressed={home}
-        onClick={() => { showHome(true); if (!inspector.current?.getClientRects().length) visit(true) }}>
-        <Glyph name="heist" /> Safehouse
-        </button>}
+      <span className="cityHub"><Glyph name="heist" /> Safehouse</span>
       {contactIds.map(id => {
         const d = districts[id], info = districtInfo(c, id)
         return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
           aria-label={d.district + ' · ' + network[id].name + ' · ' + info.status}
-          aria-pressed={!home && pick === id} data-state={info.status}
+          aria-pressed={pick === id} data-state={info.status}
           onClick={() => {
-            showHome(false)
             select(id)
             // Compact maps use a contact sheet instead of a permanent sidebar.
             if (!inspector.current?.getClientRects().length) visit(true)
@@ -170,9 +149,8 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     </div>
     <div ref={inspector} className="cityInspector">{story}</div>
     <button className="cityVisit" aria-haspopup="dialog" onClick={() => visit(true)}>
-      {home ? <span><strong>First heist · Zahya</strong><span>Raid three sites, then play to 7. Recruit Loup, win or lose.</span></span> :
-        <span><strong>{place.person} · {spec.name}</strong><span>{goal}</span></span>}<Glyph name="arrow" />
+      <span><strong>{place.person} · {spec.name}</strong><span>{goal}</span></span><Glyph name="arrow" />
     </button>
-    {visiting && <Modal label={home ? 'First heist' : place.district} close={() => visit(false)}>{story}</Modal>}
+    {visiting && <Modal label={place.district} close={() => visit(false)}>{story}</Modal>}
   </section>
 }

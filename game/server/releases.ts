@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-city-mastery-trials'
+const notesId = 'heist-raid-planner-and-debrief'
 const notes: ReleaseNotes = {
-  title: 'Borrow a signature',
+  title: 'Plan your heist',
   changes: [
-    'From your third heist, win a raid to choose between the loot on the map and a surprise mastery kit for this heist. Either can lead your opening hand.',
-    'After the first Warehouse route, your crew gets its own city deals. Steal four new systems, from Haven’s extra hand space to Afterimage’s repeat breaches.',
-    'Recruit Loup and Padma first. Collect signatures to open new sideboard choices and borrow personal cards from Runners you’ve mastered.',
+    'See the raid objective, available routes and rewards together. The Safehouse remembers where you left off.',
+    'Compare opening cards by cost and effect. Choose your lead and support independently.',
+    'See what you keep at debrief, with the full heist report one tap away.',
   ],
 }
 
