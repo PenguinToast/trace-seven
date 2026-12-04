@@ -76,9 +76,9 @@ function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine?: BackCh
   </div>
 }
 
-type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; refresh: () => void }
+type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; autoShareReplay: boolean; refresh: () => void }
 
-export function WaitingRoom({ conn, nav, room: r, all, backs, refresh }: Props) {
+export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, refresh }: Props) {
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
@@ -171,7 +171,9 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, refresh }: Props) 
       </footer>
       {r.side && <div className="mpFootnote">
         {conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.'}
-        {!fixed && !r.fullInfo && ' Decklists stay private.'}
+        {autoShareReplay
+          ? ' Your opponent can see your private cards in the replay after the game. Turn this off in Player profile.'
+          : ' Automatic replay sharing is off in your Player profile.'}
       </div>}
     </div>
     {closing && !opponent && <Modal label="Close room" close={() => confirmClose(false)}>

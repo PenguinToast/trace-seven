@@ -143,6 +143,14 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
 }
 
 export type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['peer']>>
+
+// Configure the same account-owned preference as the profile panel. Use
+// after provisioning signed test peers and before finishing the match.
+export async function optOutOfReplaySharing(db: pg.Client, ...players: Peer[]) {
+  await db.query(`UPDATE accounts SET auto_share_replay=false
+    WHERE owner=ANY($1::text[])`, [players.map(p => digest('test-peer:' + p.token))])
+}
+
 // Wait for unsolicited delivery to the other pod, without issuing a watch
 // that could fetch the state directly from PostgreSQL and mask a lost notice.
 export function nextRevision(ws: WebSocket, match: string, revision: number) {

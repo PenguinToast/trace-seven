@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Brief, ReplayResponse, Tape } from '../../protocol.ts'
+import { canViewReplay, rival, type Brief, type ReplayResponse, type Tape } from '../../protocol.ts'
 import { rpc } from '../client.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
@@ -46,10 +46,10 @@ export function ExportReplay({ game, close }: { game: Brief; close: () => void }
     {game.replayExpiresAt !== undefined && <p className="exportDeadline">Online copy expires {
       new Date(game.replayExpiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
     }.</p>}
-    {game.shared
-      ? <Perspectives value={view} disabled={false} choose={side => { ready(undefined); choose(side) }} />
+    {canViewReplay(game, rival(game.side))
+      ? <Perspectives value={view} bothSides={game.shared} disabled={false} choose={side => { ready(undefined); choose(side) }} />
       : <span><Glyph name="lock" /> {sideName(game.side)} view · {game.heist
-        ? 'Prep replays keep the Corp’s defenses hidden.' : 'Both players must agree to share other views.'}</span>}
+        ? 'Prep replays keep the Corp’s defenses hidden.' : 'Your opponent hasn’t shared their view.'}</span>}
     <div className="archiveDownloads">
       {!result ? <p role="status">Preparing replay…</p>
         : typeof result === 'string' ? <p role="alert">{result}</p>

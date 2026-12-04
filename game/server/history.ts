@@ -6,9 +6,9 @@ import { decisionLabel } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newEvents, parseTurnHeader } from '../logEvents.ts'
-import { maxReplayBytes, replayFormatVersion, sides, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
-import { canRewindFree, matchBacks, scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
+import { brief, canRewindFree, matchBacks, scopedPoint, seatView, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -182,10 +182,8 @@ export function matchHistory(db: Client) {
   }
   async function replay(m: Match, s: Side, perspective: Side | 'omni') {
     check(m.winner, 'Complete the match first')
-    check(
-      perspective === s || (sharedReplay(m) && ['omni', ...sides].includes(perspective)),
-      'Both seats must share first',
-    )
+    check(canViewReplay(brief(m, s), perspective), perspective === 'omni'
+      ? 'Both seats must share first' : 'Your opponent hasn’t shared that view.')
     const path = await timeline(m)
     const views: View[] = []
     const decisions: string[] = []

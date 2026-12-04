@@ -71,6 +71,12 @@ export const releaseHistorySchema = `
   WHERE r.number = corrected.number AND r.notes IS DISTINCT FROM corrected.notes;
 `
 
+// Keep opt-outs independent of the profile JSON. During a rolling update
+// an older writer can replace the entire JSON document with fields it knows.
+export const replaySharingSchema = `
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS auto_share_replay boolean;
+`
+
 // Existing rows with an email were verified by the signed Access gateway.
 // Preserve their IDs, credentials and the original browser save namespace.
 // Standalone accounts() can prepare these objects before adopting the ledger.

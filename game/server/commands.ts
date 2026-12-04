@@ -9,6 +9,7 @@ import type { MatchStore } from './matchStore.ts'
 import { brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, voteRematch } from './rooms.ts'
 import { appendChat } from './chat.ts'
+import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -26,6 +27,7 @@ const operations = {
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
+  replayLink: read, setReplayLink: write, linkedReplay: { ...read, cost: 20 },
   spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
@@ -36,6 +38,7 @@ type Operation = keyof typeof operations
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<Operation>([
   'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
+  'replayLink', 'setReplayLink', 'linkedReplay',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean) {
@@ -299,7 +302,15 @@ export async function handleCommand(
       check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
-        return { value: roomInfo(room, owner, who => online.has(who)) }
+        const value = roomInfo(room, owner, who => online.has(who))
+        // A room invitation also permits public-card viewing. Never put a
+        // private viewing key in the directory or disclose the full key.
+        if (room.private && room.spectators && room.match && !value.side) {
+          const match = await store.get('matches', room.match)
+          check(match.room === room.id && match.spectators && !replayExpired(match), roomUnavailable)
+          value.watchKey = match.watchKey
+        }
+        return { value }
       }
       return changeRoom(store, quota, room, player, op, p)
     }
@@ -308,10 +319,15 @@ export async function handleCommand(
   check(identifier(p.match))
   const m = await store.get('matches', p.match)
   const side = seat(m, owner)
-  check(user || (side && isSolo(m)), 'Table unavailable')
+  check(user || op === 'linkedReplay' || (side && isSolo(m)), 'Table unavailable')
   // Deny all board, log, sharing and recovery paths at the deadline,
   // independently of the background purge or any cached frames.
   check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
+  if (op === 'linkedReplay') {
+    const grant = linkedPerspective(m, p.key, user)
+    const tape = await store.replay(m, grant.side, grant.perspective)
+    return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+  }
   if (op === 'spectate' || op === 'spectatorLog') {
     check(m.room && m.spectators === true, 'Table unavailable')
     check(!side, 'You have a seat at this table. Select Resume to play.')
@@ -332,7 +348,10 @@ export async function handleCommand(
       const room = await store.get('rooms', m.room)
       check(room.match === m.id, 'This room has moved on')
       check(p.scope === 'all' || (p.scope === 'full' && m.fullKey))
-      if (p.scope === 'all') room.spectators = m.spectators = false
+      if (p.scope === 'all') {
+        room.spectators = m.spectators = false
+        delete m.watchKey
+      }
       room.fullInfo = false
       delete m.fullKey
       await store.saveRoom(room)
@@ -349,6 +368,16 @@ export async function handleCommand(
       return { value: await store.matchLog(m, side, logRevision(m, p)) }
     case 'history':
       return { value: await store.history(m, side) }
+    case 'replayLink':
+      return { value: replayLink(m, side, p.branch) }
+    case 'setReplayLink': {
+      const before = m.replayRevealed
+      const value = setReplayLink(m, side, p)
+      await store.save(m)
+      // Both seats need the new rewind policy. Only the creator receives
+      // the link itself, as the private command response.
+      return { match: m, privateTo: before === m.replayRevealed ? owner : undefined, value }
+    }
     case 'chat': {
       check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
       const n = appendChat(m.chat ??= [], side, p.text)
@@ -368,6 +397,10 @@ export async function handleCommand(
       checkResult(m, p)
       check(m.room)
       vote(m.shares, side, p.accept)
+      // Old clients may still send a conditional request. Never interpret
+      // that request as permission to disclose a single player's view.
+      if (m.shares.length === 2) delete m.grantedView
+      else if (p.grant === true) m.grantedView = side
       await store.save(m)
       return { match: m }
     case 'rematch':
@@ -388,6 +421,7 @@ export async function handleCommand(
       checkResult(m, p)
       check(m.room && (p.offer === 'share' || p.offer === (m.swapSides ? 'swapRematch' : 'rematch')))
       const votes = p.offer === 'share' ? m.shares : m.votes
+      check(p.offer !== 'share' || !m.grantedView, 'This replay view was already shared.')
       check(votes.length === 1 && votes[0] === p.by, 'That offer is no longer pending.')
       votes.pop()
       if (p.offer !== 'share') delete m.swapSides

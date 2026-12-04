@@ -17,7 +17,7 @@ import { LobbyChat } from './lobby/chat.tsx'
 import { roomUnread } from './chatRead.ts'
 import './lobby/style.css'
 
-type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string }
+type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string; autoShareReplay: boolean }
 
 function RoomRow({ title, side, detail, action, open }: {
   title: string; side: Side | 'watch'; detail: string; action: string; open: () => void
@@ -54,7 +54,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
           e.preventDefault()
           try {
             const target = parseLobbyLink(code, location.origin, conn.lobby.publicOrigins)
-            if ('match' in target) nav.spectate(target.match, target.fullKey, target.perspective)
+            if ('match' in target) nav.spectate(target)
             else nav.room(target.room)
           }
           catch (e) { report((e as Error).message) }
@@ -111,7 +111,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
           <h2>Watch live</h2>
           {live.map(r => <RoomRow key={r.id} title={r.title} side="watch" action="Watch"
             detail={formats[r.format] + ' · ' + playerName(r.seats.corp!) + ' vs ' + playerName(r.seats.runner!)}
-            open={() => nav.spectate(r.match!)} />)}
+            open={() => nav.spectate({ match: r.match!, perspective: 'public' })} />)}
         </section>}
       </div>
       {creating && <CreateRoom user={conn.user} online={conn.online}
@@ -137,7 +137,7 @@ export function Lobby(props: Props) {
     if (target === undefined || live || !conn.online) return
     if (!validRoom(target)) {
       report('Check the invite link or code.')
-      nav.go('lobby')
+      nav.go('lobby', true)
       return
     }
     // Only seated players receive live updates to private rooms.
@@ -147,7 +147,7 @@ export function Lobby(props: Props) {
     }).catch(e => {
       if (!current) return
       report(e.message)
-      nav.go('lobby')
+      nav.go('lobby', true)
     })
     return () => { current = false }
   }, [target, !!live, conn.online, retry])
@@ -159,7 +159,8 @@ export function Lobby(props: Props) {
     if (room?.side && room.match) {
       if (waitingForDeal.current === room.id) nav.enterMatch(room.match)
       else nav.watch(room.match)
-    } else if (room?.match && room.spectators) nav.spectate(room.match)
+    } else if (room?.match && room.spectators)
+      nav.spectate({ match: room.match, perspective: 'public', watchKey: room.watchKey })
   }, [room?.id, room?.match, room?.side])
   if (target === undefined) return <Directory {...props} error={error} report={report} />
   if (!room || room.match) return (

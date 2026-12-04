@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { RawData } from 'ws'
 import type { RoomInfo, Snapshot } from '../../protocol.ts'
+import { matchStore } from '../../server/matchStore.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, nextRevision, session, type Peer, verifiedSignup } from './testServer.ts'
 
@@ -102,6 +103,42 @@ test('public watching requires consent and follows only the current branch witho
   assert.equal((await viewer.send('spectate', { match })).brief.branch, 1)
 })
 
+test('private watch access is independent of the match ID and replay link, with legacy watches preserved', async t => {
+  const { db, peer } = await localServer(t)
+  const corp = await peer('North'), runner = await peer('South'), viewer = await peer('Observer')
+  const policy = { private: true, spectators: true }
+  const room = await create(corp, runner, policy)
+  const match = await ready(corp, runner, room, policy)
+  const { watch, stamp, move } = session(match)
+  const { watchKey } = await watch(corp)
+  assert.ok(watchKey && watchKey !== match && watchKey !== room)
+  assert.equal((await watch(runner)).watchKey, watchKey)
+  assert.equal((await viewer.send('inspect', { room })).watchKey, watchKey)
+  assert(!JSON.stringify(viewer.lobby()).includes(watchKey))
+  for (const key of [undefined, match, room])
+    await assert.rejects(viewer.send('spectate', { match, watchKey: key }), /unavailable/i)
+  await assert.rejects(viewer.send('spectate', { match, watchKey, perspective: 'runner' }), /unavailable/i)
+  const viewed = await viewer.send('spectate', { match, watchKey })
+  assert(!JSON.stringify(viewed).includes(watchKey))
+  const log = { ...stamp(viewed), perspective: 'public' }
+  assert.deepEqual(await viewer.send('spectatorLog', log), viewed.view.log)
+  await move(corp, 'concede')
+  const link = await corp.send('setReplayLink', { match, branch: 0, guests: false, perspective: 'corp', key: null })
+  await assert.rejects(viewer.send('spectate', { match, watchKey: link.key }), /unavailable/i)
+  await assert.rejects(viewer.send('linkedReplay', { match, key: watchKey }), /unavailable/i)
+
+  // Old private deals used ID-only watch links. A retained subscription
+  // still has to present the same key on every log read and board update.
+  const store = matchStore(db)
+  const game = await store.get('matches', match)
+  game.watchKey = 'changed'
+  await store.save(game)
+  await assert.rejects(viewer.send('spectatorLog', log), /live board/)
+  delete game.watchKey
+  await store.save(game)
+  assert.equal((await viewer.send('spectate', { match })).perspective, 'public')
+})
+
 test('a private full-information link authorizes each perspective of one match only', { timeout: 30000 }, async t => {
   const { peer } = await localServer(t)
   const [corp, runner, viewer] = await Promise.all(['a', 'b', 'c'].map(peer))
@@ -110,8 +147,9 @@ test('a private full-information link authorizes each perspective of one match o
   await assert.rejects(corp.send('ready', { room, ready: true, spectators: true }), /full/i)
   const match = await ready(corp, runner, room, policy)
   const { watch, stamp, move } = session(match)
-  const fullKey = (await watch(corp)).fullKey
+  const { fullKey, watchKey } = await watch(corp)
   assert.ok(fullKey && fullKey !== room && fullKey !== match)
+  assert.ok(watchKey && watchKey !== fullKey)
   assert.equal((await watch(runner)).fullKey, fullKey)
   await assert.rejects(corp.send('spectate', { match, fullKey, perspective: 'omni' }), /seat/i)
   await runner.send('chat', { match, text: 'private correspondence' })
@@ -119,7 +157,7 @@ test('a private full-information link authorizes each perspective of one match o
   assert.equal(inspect.match, match)
   assert.ok(!JSON.stringify(inspect).includes(fullKey))
   assert.equal(viewer.lobby().rooms.length, 0)
-  for (const key of [undefined, room, match])
+  for (const key of [undefined, room, match, watchKey])
     await assert.rejects(viewer.send('spectate', { match, fullKey: key, perspective: 'omni' }))
   for (const perspective of ['corp', 'runner', 'omni', 'public'] as const) {
     const v: Snapshot = await viewer.send('spectate', { match, fullKey, perspective })
@@ -145,6 +183,7 @@ test('a private full-information link authorizes each perspective of one match o
   const nextKey = (await session(next).watch(runner)).fullKey
   assert.ok(nextKey && nextKey !== fullKey)
   await assert.rejects(viewer.send('spectate', { match: next, fullKey, perspective: 'omni' }))
+  await assert.rejects(viewer.send('spectate', { match: next, watchKey }))
   assert.equal(viewer.lobby().rooms.length, 0)
 })
 

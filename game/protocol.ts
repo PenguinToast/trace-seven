@@ -38,6 +38,8 @@ export type Tape = {
   cardBacks?: TableBacks
 }
 export type ReplayResponse = Tape | { encoding: 'gzip'; data: string }
+export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }
+export const replaySignIn = 'Sign in to watch this replay.'
 export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
 export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name
@@ -48,6 +50,7 @@ export type RoomInfo = {
   title: string
   private: boolean
   spectators?: boolean
+  watchKey?: string
   fullInfo?: boolean
   format: string
   seats: Partial<Record<Side, SeatInfo>>
@@ -90,6 +93,9 @@ export type Brief = {
   olderLessonDeal?: boolean
   level?: number
   shared: boolean
+  // A lone legacy offer is conditional and grants no access by itself.
+  grantedView?: Side
+  replayRevealed?: true
   share: boolean
   rematch: boolean
   rematched?: boolean
@@ -106,14 +112,20 @@ export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now())
   return b.guestExpiresAt !== undefined && b.guestExpiresAt <= now
 }
 
-// Solo players can inspect every perspective. At a human table the deal
-// closes permanently once both seats reveal their cards or leave for a rematch.
+export function canViewReplay(b: Brief, perspective: Tape['perspective']) {
+  return !!b.winner && !replayExpired(b) && (perspective === 'omni' ? b.shared :
+    sides.includes(perspective) && (perspective === b.side || perspective === b.grantedView || b.shared))
+}
+
+// Once either private view is disclosed, reopening the deal is unsafe
+// even if the player later revokes a public link.
 export function rewindBlock(b: Brief) {
   if (replayExpired(b)) return 'The recording expired. The result is still in Match history.'
   if (b.heist && (b.winner || b.heistAbandoned)) return 'Completed Heist raids are final.'
   if (!b.winner || !b.room) return
   if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
   if (b.shared) return 'Rewind is closed because both players shared the full replay.'
+  if (b.grantedView || b.replayRevealed) return 'Rewind is closed because a private replay view was shared.'
 }
 // Shared chapter numbers and mission setups can belong to different stories.
 // Older matches have no campaign field, including journal practice and lessons.
@@ -136,12 +148,14 @@ export type LobbyChatLine = { n: number; at: number; name: string; text: string;
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
+export type WatchTarget = { match: string; perspective: Perspective; watchKey?: string; fullKey?: string }
 export type Snapshot = {
   cardBacks?: TableBacks
   botTier?: number
   spectator?: Record<Side, string>
   perspective?: Perspective
   viewing?: 'public' | 'invite'
+  watchKey?: string
   fullKey?: string
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.

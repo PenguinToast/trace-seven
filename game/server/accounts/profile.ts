@@ -58,6 +58,13 @@ function validCampaign(c: unknown) {
   )
 }
 
+// Omission by an older client preserves the account's existing choice.
+export function replayPreference(data: unknown, saved: boolean | null = null) {
+  if (!isRecord(data) || data.autoShareReplay === undefined) return saved
+  if (typeof data.autoShareReplay !== 'boolean') throw new AccountError(400, 'Invalid replay sharing preference.')
+  return data.autoShareReplay
+}
+
 // Serialize only client-owned fields safe to render on a second device.
 export function serializeProfile(data: unknown, previous?: string) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')

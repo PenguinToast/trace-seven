@@ -289,6 +289,7 @@ dialog .matchEvents > h2 { min-height: 55px; }
 /* Keep modal content on one pane. */
 @media (horizontal-viewport-segments: 2) {
   :root { --modal-right: calc(100vw - env(viewport-segment-right 0 0)); }
+  .onlineGate, .tablePage > .sheet { width: calc(env(viewport-segment-width 0 0) - var(--safe-left)); }
   .screen nav :is(.context, .boardJumps, .accountButton span) { display: none; }
   .screen > nav .signal { font-size: 0; gap: 0; }
   dialog .eventFilters { grid-template-columns: 1fr 1fr; }
@@ -300,6 +301,7 @@ dialog .matchEvents > h2 { min-height: 55px; }
 }
 @media (vertical-viewport-segments: 2) {
   :root { --modal-bottom: calc(100dvh - env(viewport-segment-bottom 0 0)); --bar-height: 44px; }
+  .onlineGate { min-height: calc(env(viewport-segment-height 0 0) - var(--nav)); }
 }
 
 .audioSettings { margin-block: 16px; padding-block: 8px 14px; border-block: 1px solid var(--line); }

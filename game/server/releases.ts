@@ -5,11 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'historical-game-recovery'
+const notesId = 'replay-links-and-bookmarks'
 const notes: ReleaseNotes = {
-  title: 'Return to older games',
+  title: 'Share a replay',
   changes: [
-    'Resume older saves and revisit their recorded moves, including Archives access choices and cards shuffled back into R&D under earlier rules.',
+    'Share a replay from match history, a result or a specific move. Choose whether guests can watch, and revoke the link at any time.',
+    'Your opponent gets your replay view when the game ends. Turn this off in your player profile before the result to keep your view private.',
+    'Bookmark a screen, match or replay position and use Back and Forward to return to it.',
   ],
 }
 

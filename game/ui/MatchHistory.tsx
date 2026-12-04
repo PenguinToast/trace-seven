@@ -8,6 +8,7 @@ import { identityName } from './cards/names.ts'
 import { Glyph } from './icons.tsx'
 import type { ArchivePosition, Navigation } from './navigation.ts'
 import { sideName } from './playerName.ts'
+import { ShareReplay } from './table/ShareReplay.tsx'
 import { ExportReplay } from './table/replayExport.tsx'
 import { rpc } from './client.ts'
 import './matchHistory.css'
@@ -83,6 +84,7 @@ function MatchRow({ game: g, disabled, open, exportGame }: {
         <button disabled={disabled} title={deadline} onClick={() => open('replay')}>
           <Glyph name="replay" /> Replay
         </button>
+        <ShareReplay game={g} disabled={disabled} />
         <button disabled={disabled} aria-haspopup="dialog" aria-label="Export replay"
           title="Export replay" onClick={() => exportGame(g)}>
           <Glyph name="download" />
@@ -124,7 +126,7 @@ function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
   // Refresh when a match enters or leaves a filter. Other live board
   // changes can update the visible rows without fetching another page.
   const membership = useMemo(() => games.map(g =>
-    [g.id, g.winner, g.branch, g.shared, filter.query && g.score?.turn].join(':')
+    [g.id, g.winner, g.branch, g.shared, g.grantedView, filter.query && g.score?.turn].join(':')
   ).join(','), [games, filter.query])
   const live = useMemo(() => new Map(games.map(g => [g.id, g])), [games])
   useEffect(() => {

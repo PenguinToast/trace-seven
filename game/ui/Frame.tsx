@@ -38,6 +38,8 @@ function Signal({ warning }: { warning?: string }) {
 const signInReasons = {
   multiplayer: ['lobby', 'Play online', 'Sign in to host a table, join a friend or watch a live match.'],
   invite: ['lobby', 'Join this table', 'Sign in to open your invitation. We’ll keep the link in this tab.'],
+  match: ['lock', 'Open a private match', 'This game isn’t available to this guest. If you played it on your account, sign in to open it.'],
+  replay: ['replay', 'Watch this replay', 'Sign in to watch this shared replay. We’ll keep your place in this tab.'],
   spectator: ['watch', 'Watch this match', 'Sign in to watch. We’ll keep the link in this tab.'],
   report: ['bug', 'Report a bug', 'Sign in to send a private report to the game’s operator.'],
 } as const
@@ -114,7 +116,7 @@ export function Frame({
   back?: () => void
 }) {
   const { route, popup, open, go, games, startLesson } = nav
-  const page = route.page === 'file' ? 'table' : route.page
+  const page = route.page === 'file' || route.page === 'shared' ? 'table' : route.page
   const { animateArt } = useMotionPreferences()
   return (
     <div className={'screen ' + page + 'Page'}>
@@ -142,7 +144,7 @@ export function Frame({
       {popup === 'report' && <Modal label="Report a bug" close={() => open(undefined)}>
         {conn.user
           ? <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
-              page={position?.move !== undefined ? 'replay' : route.page === 'safehouse' ? 'heist' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
+              page={position?.move !== undefined || route.page === 'shared' ? 'replay' : route.page === 'safehouse' ? 'heist' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
           : <SignInPrompt account={account} reason="report" />}
       </Modal>}
       {(popup === 'settings' || popup === 'help') && (

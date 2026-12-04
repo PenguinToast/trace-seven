@@ -5,11 +5,12 @@ import { decks } from '../../catalog.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { localServer, session, testDB } from './testServer.ts'
+import { localServer, optOutOfReplaySharing, session, testDB } from './testServer.ts'
 
 test('a finished game expires on both seats before cleanup and retains its result afterwards', async t => {
   const { peer, db, restart } = await localServer(t)
   const corp = await peer('a'), runner = await peer('Rook'), guest = await peer('c')
+  await optOutOfReplaySharing(db, corp, runner)
   const room = await corp.send('room', { format: 'starter', side: 'corp', spectators: true })
   await runner.send('join', { room, side: 'runner', name: 'Rook' })
   for (const p of [corp, runner]) await p.send('ready', { room, ready: true, spectators: true })

@@ -69,6 +69,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
     room: room.id, spectators: room.spectators, listed: !room.private,
     chat: chat?.length ? chat : undefined,
+    watchKey: room.private && room.spectators ? id() : undefined,
     fullKey: room.fullInfo ? id() : undefined,
   })
   // The ID lets a reconnecting tab carry its read marker over to this
@@ -141,6 +142,7 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
   const accepted = m.votes.length === 2
   if (accepted) {
     m.spectators = false
+    delete m.watchKey
     delete m.fullKey
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match

@@ -19,6 +19,7 @@ import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
+import { ShareReplay } from './ShareReplay.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
@@ -180,6 +181,7 @@ export function MatchResult({
           <button disabled={!online || review.loading} onClick={() => replay(b.side)}>
             {review.loading ? 'Loading…' : 'Replay'}
           </button>
+          <ShareReplay game={b} disabled={!online} label />
         </div>
         {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
         <ReportButton open={() => open('report')} />

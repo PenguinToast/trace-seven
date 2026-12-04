@@ -11,7 +11,7 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles }
+type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
@@ -122,6 +122,8 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
     back => 'Card back · ' + (back ?? defaultCardBack))
+  const autoShareReplay = merge(base.data.autoShareReplay, data.autoShareReplay ?? base.data.autoShareReplay,
+    remote.data.autoShareReplay, enabled => 'Share replay view · ' + (enabled === false ? 'Off' : 'On'))
   // Clearing a printing is an explicit edit. An older tab that omitted
   // the whole field did not change any selection.
   const before = base.data.cardStyles ?? emptyCardStyles
@@ -132,6 +134,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
         .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan') +
           (c.crews?.[id]?.length ? ' (' + c.crews[id]!.join(', ') + ')' : ''))].join(' · ') : 'No heists')
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(autoShareReplay !== undefined && { autoShareReplay }),
     ...(cardStyles.unlocked.length && { cardStyles }) } }
 }
 
@@ -254,9 +257,12 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     const timer = setTimeout(async () => {
       send(true)
       try {
-        const result = await request<{ version: number }>('profile', {
+        const result = await request<{ version: number; autoShareReplay?: boolean | null }>('profile', {
           user, ...(session.user !== null && { accountId: session.accountId }), version: base.version, data,
         })
+        // An older server may acknowledge the profile but ignore this setting.
+        if (data.autoShareReplay !== undefined && result.autoShareReplay !== data.autoShareReplay)
+          throw Error('The server could not confirm replay sharing. Retry sync before finishing your game.')
         set((s) => ({ ...s, base: { user: base.user, version: result.version, data } }))
       } catch (e: any) {
         if (e.status === 409 && sameAccount(session, e.result)) set((s) => ({ ...s, remote: e.result }))
@@ -307,6 +313,9 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     setHeist,
     setCardStyles,
     setCardBack,
+    // The room describes the saved setting used by the match server.
+    autoShareReplay: (remote ?? base)?.data.autoShareReplay !== false,
+    setAutoShareReplay: (autoShareReplay: boolean) => change({ autoShareReplay }),
     put,
     update: (campaign: Save) => change({ campaign }),
     data,

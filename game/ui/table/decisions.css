@@ -15,6 +15,7 @@
   border-inline: 1px solid var(--line);
   background: #06141e;
 }
+.perspectives:not(:has(.omni)) { grid-template-columns: repeat(2, 1fr); }
 .perspectives .omni { --c: #ced6ff; }
 .desk .perspectives button {
   min-height: 36px;

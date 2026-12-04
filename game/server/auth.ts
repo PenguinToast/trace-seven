@@ -5,8 +5,8 @@ import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } f
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
-import { serializeProfile } from './accounts/profile.ts'
-import { accountSchema, attemptSchema, emailSchema } from './schema.ts'
+import { replayPreference, serializeProfile } from './accounts/profile.ts'
+import { accountSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
@@ -75,14 +75,17 @@ type Account = {
   email: string | null
   recovery: string
   profile: string
+  auto_share_replay: boolean | null
   version: number
   google_subject: string | null
   legacy_storage_name: string | null
 }
 const storageId = (owner: string) => digest('storage\0' + owner)
 function present(account: Account, identity?: string) {
+  const data = JSON.parse(account.profile)
+  if (account.auto_share_replay != null) data.autoShareReplay = account.auto_share_replay
   return {
-    user: account.username, accountId: storageId(account.owner), data: JSON.parse(account.profile), version: account.version,
+    user: account.username, accountId: storageId(account.owner), data, version: account.version,
     ...(account.legacy_storage_name && { legacyStorageName: account.legacy_storage_name }),
     hasPassword: !!account.password, ...(account.email && { email: account.email }), ...methods,
     ...(identity && { verifiedEmail: identity }),
@@ -111,6 +114,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   )).rowCount) await game.query(attemptSchema)
   if (!verifiedSchema && !(await game.query("SELECT to_regclass('email_verifications') IS NOT NULL AS ready")).rows[0].ready)
     await game.query(emailSchema)
+  if (!verifiedSchema && !(await game.query(
+    "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='auto_share_replay' AND NOT attisdropped",
+  )).rowCount) await game.query(replaySharingSchema)
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
     console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')
@@ -423,14 +429,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             return { error: 'Your save changed on another device.', ...present(signed, identity) }
           }
           const data = serializeProfile(p.data, signed.profile)
-          if (data === signed.profile) return { version: signed.version }
+          const autoShareReplay = replayPreference(p.data, signed.auto_share_replay)
+          if (data === signed.profile && autoShareReplay === signed.auto_share_replay)
+            return { version: signed.version, autoShareReplay }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
           const version = signed.version + 1
-          await db.query('UPDATE accounts SET profile=$2,version=$3 WHERE owner=$1', [signed.owner, data, version])
+          await db.query('UPDATE accounts SET profile=$2,version=$3,auto_share_replay=$4 WHERE owner=$1',
+            [signed.owner, data, version, autoShareReplay])
           await notify('profile', signed.owner)
           changed = signed.owner
-          return { version }
+          return { version, autoShareReplay }
         })
         if (changed) await refresh(changed, true)
         return result
@@ -559,9 +568,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         }
         if (register) {
           const created = await db.query<Account>(`
-            INSERT INTO accounts(owner,username,password,recovery,profile,email,google_subject) VALUES($1,$2,$3,$4,$5,$6,$7)
+            INSERT INTO accounts(owner,username,password,recovery,profile,email,google_subject,auto_share_replay)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8)
             ON CONFLICT DO NOTHING RETURNING *`,
-            [owner, displayName, password, digest(code!), data, verified, emailSignIn ? google?.subject ?? null : null])
+            [owner, displayName, password, digest(code!), data, verified, emailSignIn ? google?.subject ?? null : null, replayPreference(p.data)])
           if (!created.rowCount) throw new Invalid(409, 'Email, display name or guest seat already in use.')
           account = created.rows[0]
           if (guestOwner) await claimGuestGames(db, owner, account.username)

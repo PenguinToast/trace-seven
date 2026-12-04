@@ -29,11 +29,11 @@ export function ViewingLinks({ snap, offline }: { snap: Snapshot; offline?: bool
       {page === 'links' ? <div className="watchLinks">
         <h2>Spectators</h2>
         <p>{snap.viewing === 'public' ? 'Anyone in Multiplayer' : 'Anyone with an invite'} can follow public cards and the public log. Table chat stays between players.</p>
-        <WatchLink url={location.origin + watchPath(match)} name="public cards link" />
+        <WatchLink url={location.origin + watchPath({ match, perspective: 'public', watchKey: snap.watchKey })} name="public cards link" />
         {snap.fullKey && <>
           <h3>Full information</h3>
           <p>Anyone with this separate link can see both hands, facedown cards, draw order and private game events. Share it only with people you trust.</p>
-          <WatchLink url={location.origin + watchPath(match, snap.fullKey)} name="full-info link" />
+          <WatchLink url={location.origin + watchPath({ match, perspective: 'omni', fullKey: snap.fullKey })} name="full-info link" />
           <button className="bare" disabled={offline} onClick={() => open('full')}>Revoke full-info link</button>
         </>}
         <button className="bare" disabled={offline} onClick={() => open('all')}>Close all viewing</button>

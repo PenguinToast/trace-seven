@@ -1,5 +1,6 @@
 import { minPasswordLength, maxPasswordLength } from '../../protocol.ts'
 import type { Session } from '../profile.ts'
+import { tab } from '../storage.ts'
 
 export type AccountAction = 'login' | 'register' | 'email' | 'recover' | 'password' |
   'code' | 'logout' | 'logout-all' | 'request-verification' | 'display-name'
@@ -109,7 +110,11 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     {notice && <p role="status">{notice}</p>}
     {login && <p>Guest games expire 30 days after the last move. {(canRegister || registration && googleLogin) && 'Create an account here to keep your games, decks and campaign. '}
       Signing in to an existing account opens that account’s saves.</p>}
-    {login && googleLogin && <a className="googleLogin" href="/api/account/google/start">Continue with Google</a>}
+    {login && googleLogin && <a className="googleLogin" href="/api/account/google/start"
+      onClick={() => {
+        // Google returns to / and cannot carry link secrets through OAuth.
+        if (!entry) tab.set('onlineDestination', location.pathname + location.search + location.hash)
+      }}>Continue with Google</a>}
     {login && !registration && !user && <p>New account registration is closed.</p>}
     {request && <p>We’ll email you a link. Open it in this browser to bring your guest progress to your new account.</p>}
     {form === 'sent' && <p>Look for a Trace Seven verification link at <strong>{address}</strong>.

@@ -3,7 +3,7 @@ import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
-import { guestExpired, replayExpired } from '../protocol.ts'
+import { guestExpired, replayExpired, sides } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
@@ -24,7 +24,7 @@ import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'chat' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
+  'room' | 'chat' | 'spectators' | 'watchKey' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize
@@ -114,6 +114,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   async function add(m: Match, game: Game, side?: Side, move?: Move) {
     const f = game.frame()
     summarize(m, game)
+    if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
+      // Snapshot the preferences at the finish. Later profile edits must
+      // neither reveal an old result nor undo a disclosure. Only registered
+      // owners can opt in by default, never a missing or legacy guest seat.
+      const { rows } = await db.query<{ owner: string }>(`
+        SELECT owner FROM accounts WHERE owner = ANY($1::text[]) AND auto_share_replay IS DISTINCT FROM false`,
+      [sides.map(s => m.seats[s].owner)])
+      m.shares = sides.filter(s => m.seats[s].account && rows.some(row => row.owner === m.seats[s].owner))
+      if (m.shares.length === 1) m.grantedView = m.shares[0]
+    }
     if (m.heist && m.winner && f.runner.heist) {
       const { bonus, scouted, payload } = f.runner.heist
       m.heist = { ...m.heist, bonus,
@@ -319,6 +329,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
     m.revision++
     m.branch++
+    delete m.replayLinks
     delete m.rewind
     if (!m.room) {
       const { rows } = await db.query(`SELECT d.memory_rev, coalesce(d.memory, source.memory) AS memory
@@ -348,6 +359,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.votes = []
       delete m.swapSides
       m.shares = []
+      delete m.grantedView
+      delete m.replayRevealed
     }
     summarize(m, game)
     if (m.room) m.lastRewind = { by, count, branch: m.branch, turn: game.turn }
