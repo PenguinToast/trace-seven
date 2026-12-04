@@ -43,7 +43,7 @@ let stopping = false
 let stopRuntime: (() => Promise<void>) | undefined
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
-if (process.env.DB) throw Error('SQLite DB is no longer supported. Import the database and set DATABASE_URL.')
+if (process.env.DB) throw Error('Set DATABASE_URL to the PostgreSQL database and unset DB.')
 const db = multiActive ? await openReplica() : await openStorage()
 db.on('error', () => {
   console.error('PostgreSQL game connection lost. Restart to resume from committed decisions.')

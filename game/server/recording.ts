@@ -19,13 +19,13 @@ export function encode(frame: Frame, menu: string[], digest?: string, build = ve
 }
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())
-  return 'frame' in value ? value : { frame: value }
+  check(value?.frame, 'Missing recorded board')
+  return value
 }
-export function moveFrom(key: string): { key: string; input?: ReplayInput; parentDigest?: string } {
+export function moveFrom(key: string): Move {
   check(typeof key === 'string', 'Missing saved decision')
-  if (!key.startsWith('{')) return { key }
   const move = JSON.parse(key)
-  check(typeof move.key === 'string' && move.input, 'Invalid saved decision')
+  check(typeof move?.key === 'string' && move.input, 'Invalid saved decision')
   return move
 }
 
@@ -44,9 +44,9 @@ export class IncompatibleHeist extends Invalid {
 
 // A rewind or an off-turn setting can change the match version without
 // replacing this board. Only its producing build can establish that an
-// offer is old. Format 1 predates the per-board stamp.
-export function restoreOffer(game: Game, { frame, digest, build, menu }: Recording) {
-  check(menu && digest)
+// offer is old.
+function restoreOffer(game: Game, { frame, build, menu }: Recording) {
+  check(menu && typeof build === 'string' && build.length)
   const seat = game.actingSeat
   const saved = frame[seat]
   check(frame.corp.decision === seat && saved.decision === seat &&
@@ -54,7 +54,7 @@ export function restoreOffer(game: Game, { frame, digest, build, menu }: Recordi
     new Set(menu).size === menu.length && menu.every(id => typeof id === 'string') &&
     saved.actions.every((a, j) => a.key === game.wireKey(j)))
 
-  const canReissue = build === undefined ? digest.startsWith('1:') : typeof build === 'string' && build !== version
+  const canReissue = build !== version
   const available = new Set(game.menu())
   if (menu.length === available.size && menu.every(id => available.has(id))) {
     game.restoreMenu(menu)
@@ -97,14 +97,14 @@ export async function restoreGame(
   // semantic move carries the digest of the position it was made from.
   for (let i = 1; i < path.length; i++) {
     const d = path[i]
-    let move: ReturnType<typeof moveFrom>
+    let move: Move
     try {
       move = moveFrom(d.key)
-      check(move.input && typeof move.parentDigest === 'string')
+      check(typeof move.parentDigest === 'string')
     } catch {
       throw mismatch(d.rev)
     }
-    if ((verifyAll || older) && !game.matchesDigest(move.parentDigest)) throw mismatch(path[i - 1].rev)
+    if ((verifyAll || older) && game.recoveryDigest() !== move.parentDigest) throw mismatch(path[i - 1].rev)
     try {
       game.resume(d.side, move.input)
     } catch {
@@ -117,7 +117,7 @@ export async function restoreGame(
   try {
     check(head)
     const saved = decode(head)
-    check(saved.digest && game.matchesDigest(saved.digest))
+    check(saved.digest === game.recoveryDigest())
     restoreOffer(game, saved)
   } catch {
     throw mismatch(m.head)

@@ -36,7 +36,7 @@ Reports go privately to this server’s operator with the page name, build and w
 
 ## Start
 
-From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy in the ignored toolchain cache. It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset. On a fresh upgrade from SQLite, import the old save before starting a game.
+From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy in the ignored toolchain cache. It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
 
 To reinstall and rebuild, run these commands inside `game`.
 
@@ -430,20 +430,9 @@ After a game update, an unfinished match can continue if the current rules can r
 
 ### PostgreSQL and backups
 
-The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Local standalone play and the SQLite importer take an exclusive lock on their schema.
+The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Standalone play takes an exclusive lock on the game schema.
 
-To migrate an older installation, stop the SQLite server. Keep the source database and any associated WAL together. Run the following from `game` before any new accounts or matches exist in the target.
-
-```sh
-npm run import-sqlite -- matches.sqlite
-./with-bun npm run migrate:saves -- --dry-run
-./with-bun npm run migrate:saves -- --apply
-./with-bun npm run migrate:saves -- --dry-run
-./with-bun npm run check:saves
-npm start
-```
-
-The importer reads a consistent snapshot, checks each inserted row and commits in one transaction. It refuses to overwrite populated tables. Keep a backup of the source database. Follow the [save migration procedure](REPLAY.md#migrating-pre-digest-saves) and stop on any failure. Only start play once the final preview reports no eligible, blocked or busy saves.
+This release expects schema 4 saves. If restoring a backup that predates the conversion, use the migration tools from the pre-cleanup release on an isolated copy first. Before serving the restored database, use `./with-bun npm run check:saves` to verify active games.
 
 For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
 
@@ -502,7 +491,7 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 [Replay storage](REPLAY.md) explains how playback and recovery work. Replays show recorded outcomes alongside current card text and art. After an erratum, the wording can differ from the effect you see.
 
-[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 4. It verifies the private board and the history of rule choices, including selections that are still waiting for a second answer. An update can refresh a changed prompt on a verified board without rolling back moves. Run the [one-time migration](REPLAY.md#migrating-pre-digest-saves) before switching a database with pre-digest saves to this reader. Recorded playback and exported replay files are unchanged.
+[Live recovery](REPLAY.md#resuming-a-live-match) uses schema 4. It verifies the private board and the history of rule choices, including selections that are still waiting for a second answer. An update can refresh a changed prompt on a verified board without rolling back moves. Recorded playback and exported replay files are unchanged.
 
 Run `./with-bun npm run check:saves` to [check unfinished matches](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 

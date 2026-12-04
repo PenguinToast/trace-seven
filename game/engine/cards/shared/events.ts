@@ -114,8 +114,7 @@ export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>
     return yield* g.choose(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
       focus, 'psiBid', { psiBid })
   }
-  // Schema 3 recorded this private field until both payments resolved.
-  // Keep those saves verifiable. New effects can use ordinary locals.
+  // Pending bids are part of the private state digest until payment resolves.
   const previous = g.sealedBids
   g.sealedBids = { corp: yield* spend(C) }
   try {

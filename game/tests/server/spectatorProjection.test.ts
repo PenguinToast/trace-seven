@@ -3,7 +3,6 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { type Match } from '../../server/model.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
-import { upgradeBranch } from '../../server/migrateSaves.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
 import { version } from '../../version.ts'
 
@@ -94,28 +93,34 @@ test('revoking spectators preserves saved play and never falls back to another v
   assert.deepEqual(closed.frame().runner, frame.runner)
 })
 
-test('an older save between trace bids restores the public strengths and the Runner’s pending keys', async () => {
-  const m = table()
-  m.version = 'before-trace-display'
-  m.seats.corp.deck = { ...decks['starter-corp'], cards: { winchester: 20 } }
-  const g = deal(m)
-  const path: Step[] = []
+function recording(m: Match) {
+  const g = deal(m), path: Step[] = []
   function save(side: Step['side'], key: string) {
-    const frame = g.frame()
-    for (const view of [frame.corp, frame.runner, frame.omni!, frame.spectator!]) delete view.traceBid
     const rev = path.length
-    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu(), undefined, m.version) })
+    path.push({ rev, parent: rev - 1, side, key, frame: encode(g.frame(), g.menu(), g.recoveryDigest()) })
     m.head = rev
   }
   save('corp', '')
+  function record(key: string) {
+    const side = g.actingSeat, parentDigest = g.recoveryDigest()
+    const input = g.record(side, key)
+    save(side, JSON.stringify({ key, input, parentDigest }))
+  }
+  const restore = () => restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
+  return { g, path, record, restore }
+}
+
+test('a save between trace bids restores the public strengths and the Runner’s pending keys', async () => {
+  const m = table()
+  m.seats.corp.deck = { ...decks['starter-corp'], cards: { winchester: 20 } }
+  const { g, record, restore } = recording(m)
   for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez', 'continue', 'choice']) {
     const v = g.project(g.actingSeat)
     const a = v.actions.find(a => a.kind === kind && (!a.server || a.server === 'hq') && (kind !== 'choice' || a.mode === 1))
     assert.ok(a)
-    save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
+    record(a.key)
   }
-  const migrated = await upgradeBranch(m, path)
-  const restored = await restoreGame(m, migrated, async () => new Map(migrated.map(step => [step.rev, step])))
+  const restored = await restore()
   const { runner, corp, spectator } = restored.frame()
   assert.deepEqual(runner.traceBid, {
     id: 'winchester', uid: runner.run!.ice, base: 4, corp: 1, link: 0, consequence: 'Trash 1 installed program',
@@ -133,34 +138,16 @@ test('an older save between trace bids restores the public strengths and the Run
   assert.equal(event.runner, 5)
 })
 
-test('an older Cultivate save resumes mid-order and still checks the selected copy', async () => {
+test('a Cultivate save resumes mid-order and still checks the selected copy', async () => {
   const m = table()
-  m.version = 'before-order-display'
   m.seats.corp.deck = { ...decks['starter-corp'], cards: { cultivate: 20 } }
-  const g = deal(m), path: Step[] = []
-  function save(side: Step['side'], key: string) {
-    const frame = g.frame()
-    for (const view of [frame.corp, frame.omni!]) {
-      delete view.pickSteps
-      for (const a of view.actions) delete a.deckPosition
-      if (!view.pickProgress) continue
-      const { limit, picked } = view.pickProgress
-      view.pickProgress = { limit, picked }
-      view.prompt = 'Arrange R&D · choose the top card first'
-      for (const a of view.actions) delete a.pickPurpose
-    }
-    const rev = path.length
-    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu(), undefined, m.version) })
-    m.head = rev
-  }
-  save('corp', '')
+  const { g, path, record, restore } = recording(m)
   for (const kind of ['keep', 'keep', 'play', 'select', 'select', 'select']) {
     const v = g.project(g.actingSeat)
     const a = v.actions.find(a => a.kind === kind)!
-    save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
+    record(a.key)
   }
-  const migrated = await upgradeBranch(m, path)
-  const restored = await restoreGame(m, migrated, async () => new Map(migrated.map(step => [step.rev, step])))
+  const restored = await restore()
   const { corp, runner, spectator } = restored.frame()
   assert.deepEqual(corp.pickProgress?.orderedPrints, ['cultivate'])
   assert.deepEqual(corp.pickSteps?.map(step => step.id), ['cultivate', 'cultivate', undefined])
@@ -172,8 +159,13 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
   const copy = restored.corp.deck.find(p => p.uid === next.card)
   assert.deepEqual(restored.record('corp', next.key), g.record('corp', g.project('corp').actions.at(-1)!.key))
   assert.equal(restored.corp.deck[1], copy)
-  const step = path.at(-1)!, previous = decode(step)
-  previous.frame.corp.pickProgress!.picked[0] = next.card!
-  step.frame = encode(previous.frame, previous.menu!)
-  await assert.rejects(upgradeBranch(m, path))
+  // Replacing the selected copy with an equally legal one must fail verification.
+  const step = path.at(-1)!, previous = decode(path.at(-2)!)
+  const other = previous.frame.corp.actions.findIndex(a => a.card === next.card)
+  assert.ok(other >= 0)
+  const move = JSON.parse(step.key)
+  move.key = previous.frame.corp.actions[other].key
+  move.input.choice = previous.menu![other]
+  step.key = JSON.stringify(move)
+  await assert.rejects(restore(), /revision 6/)
 })

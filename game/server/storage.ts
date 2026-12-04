@@ -3,8 +3,8 @@ import { bugReportSchema, lobbyChatSchema, originalGameSchema, storageUpgradeSch
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
-// Imports, offline migrations and older runtimes take the exclusive schema
-// lock. Active game replicas hold it in shared mode on their game connection.
+// A standalone game takes the exclusive schema lock. Active game replicas
+// hold it in shared mode on their game connection.
 // Loss of that session requires a restart and fresh in-memory state.
 async function connect(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw Error('Set DATABASE_URL to a PostgreSQL connection URL')

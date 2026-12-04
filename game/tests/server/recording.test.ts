@@ -1,14 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deflateSync, inflateSync } from 'node:zlib'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
-import type { Frame } from '../../types.ts'
 import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
-import { migrateSaves, upgradeBranch } from '../../server/migrateSaves.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
@@ -24,7 +21,7 @@ async function starterTable(corp: Peer, runner: Peer) {
   return match
 }
 
-test('saved identity actions resume with a fresh shortcut in both positional and semantic menus', async () => {
+test('saved identity actions resume with a fresh shortcut after a display change', async () => {
   const seat = (s: 'corp' | 'runner') => ({ owner: s, name: s, ready: true, deck: { ...decks['starter-' + s] } })
   const corp = seat('corp'), runner = seat('runner')
   corp.deck.identity = 'hyoubu_institute_absolute_clarity'
@@ -32,32 +29,24 @@ test('saved identity actions resume with a fresh shortcut in both positional and
     id: 'replay-identity', title: 'Table', at: 0, revision: 2, branch: 0, head: 2, seats: { corp, runner },
     shares: [], votes: [], version: 'previous', memory: {}, seed: 'identity',
   }
-  for (const positional of [true, false]) {
-    const g = deal(m)
-    const steps: Step[] = []
-    function record(side: 'corp' | 'runner', key: string) {
-      const frame = g.frame()
-      delete frame.corp.corp.identityAbility
-      steps.push({
-        rev: steps.length, parent: steps.length - 1, side, key,
-        frame: positional ? deflateSync(JSON.stringify(frame)) : encode(frame, g.menu()),
-      })
-    }
-    record('corp', '')
-    for (const side of ['corp', 'runner'] as const) {
-      const { key } = g.project(side).actions.find(a => a.kind === 'keep')!
-      const input = g.record(side, key)
-      record(side, positional ? key : JSON.stringify({ key, input }))
-    }
-    const path = await upgradeBranch(m, steps)
-    const resumed = await restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
-    const view = resumed.project('corp')
-    assert.equal(view.corp.identityAbility?.clickCost, 1)
-    const reveal = view.actions.find(a => a.kind === 'ability' && a.card === view.corp.identity.uid)
-    assert.ok(reveal)
-    resumed.apply('corp', reveal.key)
-    assert.equal(resumed.corp.clicks, view.corp.clicks - 1)
+  const g = deal(m)
+  const path: Omit<Step, 'frame'>[] = [{ rev: 0, parent: -1, side: 'corp', key: '' }]
+  for (const side of ['corp', 'runner'] as const) {
+    const { key } = g.project(side).actions.find(a => a.kind === 'keep')!
+    const parentDigest = g.recoveryDigest()
+    const input = g.record(side, key)
+    path.push({ rev: path.length, parent: path.length - 1, side, key: JSON.stringify({ key, input, parentDigest }) })
   }
+  const frame = g.frame()
+  delete frame.corp.corp.identityAbility
+  const head = { ...path.at(-1)!, frame: encode(frame, g.menu(), g.recoveryDigest(), m.version) }
+  const resumed = await restoreGame(m, path, async () => new Map([[head.rev, head]]))
+  const view = resumed.project('corp')
+  assert.equal(view.corp.identityAbility?.clickCost, 1)
+  const reveal = view.actions.find(a => a.kind === 'ability' && a.card === view.corp.identity.uid)
+  assert.ok(reveal)
+  resumed.apply('corp', reveal.key)
+  assert.equal(resumed.corp.clicks, view.corp.clicks - 1)
 })
 
 test('central access reveals a title without a trackable handle or its draw position', () => {
@@ -447,7 +436,8 @@ test('Semantic saves survive menu edits, including buttons still open on the old
   // the already played Corp decision and on the still pending Runner one.
   let oldKeep = ''
   for (const row of (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match])).rows) {
-    const { frame, menu }: { frame: Frame; menu: string[] } = JSON.parse(inflateSync(row.frame).toString())
+    const { frame, menu, digest } = decode(row)
+    assert.ok(menu && digest)
     const key = row.key && JSON.stringify({ ...JSON.parse(row.key), key: oldKeep })
     const v = frame[frame.corp.decision]
     oldKeep = v.actions.find((a) => a.kind === 'mulligan')!.key
@@ -464,19 +454,17 @@ test('Semantic saves survive menu edits, including buttons still open on the old
       view.servers[0].label = 'Earlier name'
     }
     await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2', [
-      match, row.rev, deflateSync(JSON.stringify({ frame, menu })), key,
+      match, row.rev, encode(frame, menu, digest, stored.version), key,
     ])
   }
-  assert.equal((await migrateSaves(db, { apply: true })).migrated, 1)
   await restart()
   runner = await peer('b')
   const pending = await watch(runner)
   assert.equal(pending.view.actions.find((a) => a.kind === 'keep')!.key, oldKeep)
   assert.equal((await record()).version, stored.version)
-  // Without the semantic input, the same raw key would now take a mulligan.
-  // Never guess what that button meant.
+  // A missing semantic answer must never fall back to the wire key, which now means Mulligan.
   const past = (await db.query('SELECT key FROM steps WHERE id=$1 AND rev=1', [match])).rows[0].key
-  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [match, JSON.parse(past).key])
+  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [match, JSON.stringify({ ...JSON.parse(past), input: undefined })])
   await assert.rejects(move(runner, 'keep'), /earlier rules/)
   assert.deepEqual(await record(), stored)
   await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [match, past])

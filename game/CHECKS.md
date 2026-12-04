@@ -28,6 +28,12 @@ Call `responsive(name, walk)` with the interactions for the feature you changed.
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Retiring the save converters · December 4, 2026
+
+- **Recovery** · Reopened all 1,305 positions on the playable branches of 24 active and 25 finished local games in a read-only transaction. Each parent and resulting private digest matched. At the 24 active heads, 11 prompts were unchanged and 13 refreshed. None were blocked. Discarded branches and production data were outside this check.
+- **Playback** · Exported the Runner view of all ten closed Heist games in memory and checked all 668 recorded frames. Exercised the three stored rule instructions separately with [engine tests](tests/engine/recordedRules.test.ts). The local playable branches contained no examples of those instructions.
+- **Server** · All 32 tests in the Bun integration group and all 56 deployment tests passed. These checks used local processes and disposable fixtures.
+
 ## Passing after discard · December 4, 2026
 
 - **Pool and privacy** · Stoneship Chart Room and No Free Lunch were the two cards with matching Smart decisions across the turn boundary in the tested profiles. Substituted all 312 Corp non-identity cards for the mandatory draw with Stoneship, with tagged No Free Lunch and with both plus a charge target. All 936 Runner views matched their respective controls. A routine credit click kept the pass.
@@ -249,7 +255,7 @@ The public JavaScript and CSS from `netrunner.penguintoast.net` matched a local 
 ## Migrating pre-digest saves · December 3, 2026
 
 - **Reconstruction** · Checked the six oldest games against their original builds and cold-started the current engine at each of their 406 positions. This included the original chapter-one deal, a priority stop and a manual trigger order that Smart now skips.
-- **Database** · Restored a private PostgreSQL backup, rehearsed the [migration](REPLAY.md#migrating-pre-digest-saves) on a copy and migrated 1,294 local positions in 21 active games and 25 finished games with rewind. All 46 recovered. Thirteen pending prompts refreshed without undoing a move. No matches were blocked or busy. A second apply in rehearsal changed nothing. Ten closed Heist raids remained playback-only.
+- **Database** · Restored a private PostgreSQL backup, rehearsed the migration on a copy and migrated 1,294 local positions in 21 active games and 25 finished games with rewind. All 46 recovered. Thirteen pending prompts refreshed without undoing a move. No matches were blocked or busy. A second apply in rehearsal changed nothing. Ten closed Heist raids remained playback-only.
 - **Playback** · Compared all 1,294 recorded frames and 75 exports across Corp, Runner and Both before and after conversion. They matched byte for byte. Disposable database tests covered divergent boards, stale keys, concurrent play, rollback, restart and forks across a migrated decision.
 - **Build** · All 1,804 tests and 23 targeted Bun integration tests passed after combining the playable-save and archive converters. The combined converter also reproduced all 46 games from the restored backup. Checked TypeScript, 473 campaign clips and the production build with the committed UI isolated from concurrent edits. Verified the restarted local server’s HTTP assets, version, recovery schema and WebSocket handshake.
 
