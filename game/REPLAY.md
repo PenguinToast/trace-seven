@@ -47,9 +47,32 @@ When an older match resumes, its next accepted move writes a current digest. The
 
 Play continues under the installed rules. Replaying the same choices cannot prove that changed code will compute the same future effect. A silent change to a value held only in a generator can escape verification until its consequence appears. Preserving every old behavior would require retaining and running historical rules. The current design keeps one rules engine and tests changes across the prompts they affect. Finished playback always uses the original authorized views.
 
+### Migrating pre-digest saves
+
+Run the [one-time migration](server/migrateSaves.ts) before deploying a reader that requires digests, and after importing a database that predates them. The migration works with the existing PostgreSQL schema. Use the release image with the runtime role's `DATABASE_URL`, its own build ID and a release number at least as new as the saved games. Use an image that contains the tool and still reads both formats for the first rollout. A push to main can deploy automatically, so stage that release separately. Keep all live and rollback writers on builds that understand schema 4.
+
+1. Check a private backup by restoring it to a separate database. Rehearse the commands there, then run the dry run against the target. Use a dedicated connection to the game schema, outside a connection pool that swaps sessions.
+2. Review any blocked saves before applying. The tool excludes expired games, discarded branches and games that can only be watched, including completed or abandoned Heist raids. It includes finished games that can still be rewound. A dry run makes no changes.
+3. Apply once. Rerun if a match was busy or the job was interrupted. The final dry run must show zero `eligible`, `blocked` and `busy`. Run the ordinary save check before switching readers.
+
+```sh
+bun --no-env-file --no-install server/migrateSaves.ts --dry-run
+bun --no-env-file --no-install server/migrateSaves.ts --apply
+bun --no-env-file --no-install server/migrateSaves.ts --dry-run
+bun --no-env-file --no-install server/checkSaves.ts
+```
+
+The default is a dry run. `eligible` counts verified games needing conversion and `positions` counts affected steps. `migrated` counts committed games. Exit 1 reports a blocked or busy match. Exit 2 indicates a command or database failure. Already committed games survive either exit. A blocked save's diagnostic is the first 16 hexadecimal digits of SHA-256 of the match ID. To locate it privately use `left(encode(sha256(convert_to(id,'UTF8')),'hex'),16)` on the matches table. Investigate with the original release and a private backup before retrying. Keep the old reader serving until all playable saves pass. For a rollback, the transitional reader can read converted games. To undo data changes, restore the backup separately and reconcile any later moves before cutover.
+
+For local play, stop the standalone game before applying. Use `./with-bun npm run migrate:saves -- --dry-run` and `./with-bun npm run migrate:saves -- --apply` from the game directory. Replicas can keep serving during the online migration. The job reads one consistent branch, ends its snapshot before simulation, then locks the match without waiting and checks its row version. It checks the written bytes and commits each match separately. Compaction and a second migration cannot write concurrently.
+
+The converter follows the head's parent links, checking both private hands, deck order, cards, counters, resources, run state and decisions. It maps positional buttons by their saved attributes and disambiguates repeated options by caption. If Smart would skip a recorded pause, it tries stopping at that window or before automatic trigger ordering and requires a unique match. It verifies existing digests before writing the current format and rejects contradictory evidence. Only the oldest chapter-one deal needs its three previously implicit opening cards written to the match setup. The tool replays the proposed semantic inputs again through normal recovery before writing anything.
+
+The new digest records what this build reconstructed. A pre-digest view cannot independently prove a hidden value it never displayed. The private envelope records the migration build separately from the original view's build. Exported perspectives, original choices and captions, sharing, results, AI memory and deadlines are preserved.
+
 ### Migrating an existing recording
 
-Use the release image that will serve the migrated games. Its `GAME_RELEASE_NUMBER`, `GAME_COMMIT_SHA` and `DATABASE_URL` identify the recovery build and database. Run `bun --no-env-file --no-install server/migrateRecovery.ts --dry-run` to reconstruct older recordings. Check a recovery backup before running the same command with `--apply`. Repeat the dry run to count any remaining conversions.
+For a full archive, including retained side branches and playback-only games, use the same converter through [the archive command](server/migrateRecovery.ts). Use the release image that will serve the migrated games. Its `GAME_RELEASE_NUMBER`, `GAME_COMMIT_SHA` and `DATABASE_URL` identify the recovery build and database. Run `bun --no-env-file --no-install server/migrateRecovery.ts --dry-run` to reconstruct older recordings. Check a recovery backup before running the same command with `--apply`. Repeat the dry run to count any remaining conversions.
 
 The migration follows each retained branch from its original deal. It checks each recorded board or private digest, carries forward the original seat views and private menus, and opens the converted branch through the ordinary save reader. Each converted input carries its parent's schema 4 digest. Some older inputs also identify a historical choice sequence that the serving engine needs to reproduce. Use a release that understands these inputs when restoring or rolling back a migrated database. An unstamped original offer remains identifiable so the server can refresh its buttons upon resuming play.
 

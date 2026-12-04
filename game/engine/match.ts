@@ -146,7 +146,7 @@ export class Match implements Game {
   reason?: string
   winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
-    scenario?: MissionId | { mission: MissionId; setup?: MissionSetup } | { heist: Heist; setup: MissionSetup },
+    scenario?: MissionId | { mission?: MissionId; setup?: MissionSetup; heist?: never } | { heist: Heist; setup: MissionSetup },
     puzzle?: Puzzle | AnalysisPosition, spectators = false) {
     this.seed = seed
     this.spectators = spectators
@@ -157,8 +157,8 @@ export class Match implements Game {
     this.corp = this.player(corp, spec?.setup?.corp?.scoredAgenda)
     this.runner = this.player(runner)
     if (puzzle && !('position' in puzzle)) this.objective = new Objective(puzzle)
-    if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
-    if (spec && 'heist' in spec) {
+    if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
+    if (spec?.heist) {
       this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
       if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = 1
     }

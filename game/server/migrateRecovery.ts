@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { pathToFileURL } from 'node:url'
 import { releaseNumber, replaySchema, version } from '../version.ts'
+import { withOriginalSetup } from './legacyUpgrade.ts'
 import type { Match } from './model.ts'
 import type { Step } from './recording.ts'
 import { needsRecoveryUpgrade, upgradeRecoveryPath } from './upgradeRecovery.ts'
@@ -96,7 +97,7 @@ export async function migrateRecovery(db: pg.Client, apply: boolean, verifyAll =
     const recording = await readRecording(db, id)
     if (!recording) continue
     const { source, steps } = recording
-    const m: Match = JSON.parse(source.data)
+    const m = withOriginalSetup(JSON.parse(source.data))
     if (m.id !== id) throw Error('Mismatched recording ID')
     const upgrade = await plan(m, steps, verifyAll)
     stats.matches++
@@ -120,7 +121,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await db.connect()
     await db.query('SET search_path=public')
     const { rows: [lock] } = await db.query("SELECT pg_try_advisory_lock_shared(hashtext('netrunner'),hashtext(current_schema())) AS compatible, " +
-      "pg_try_advisory_lock(hashtext('netrunner-migrate-recovery'),hashtext(current_schema())) AS exclusive")
+      "pg_try_advisory_lock(hashtext('netrunner-compact-recordings'),hashtext(current_schema())) AS exclusive")
     if (!lock.compatible || !lock.exclusive) throw Error('Conflicting maintenance in progress')
     const stats = await migrateRecovery(db, mode === '--apply', mode === '--verify')
     console.log(JSON.stringify({ mode, ...stats }))

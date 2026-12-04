@@ -408,10 +408,14 @@ To migrate an older installation, stop the SQLite server. Keep the source databa
 
 ```sh
 npm run import-sqlite -- matches.sqlite
+./with-bun npm run migrate:saves -- --dry-run
+./with-bun npm run migrate:saves -- --apply
+./with-bun npm run migrate:saves -- --dry-run
+./with-bun npm run check:saves
 npm start
 ```
 
-The importer reads a consistent snapshot, checks each inserted row and commits in one transaction. It refuses to overwrite populated tables. Keep a backup of the source database. The server runs only the current engine. Older saves that stored button positions need an exact match for the board and menu preceding each move.
+The importer reads a consistent snapshot, checks each inserted row and commits in one transaction. It refuses to overwrite populated tables. Keep a backup of the source database. Follow the [save migration procedure](REPLAY.md#migrating-pre-digest-saves) and stop on any failure. Only start play once the final preview reports no eligible, blocked or busy saves.
 
 For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
 

@@ -9,8 +9,8 @@ import type { Frame } from '../types.ts'
 // Sources explain changes. Compare the actual hand limits and resource balances.
 // Install timing and run-event history are derived from replaying the inputs.
 // A change to takeback eligibility can't change a recorded position.
-const feedback = ['winCondition', 'choices', 'reversible', 'identityAbility', 'pause', 'accessing', 'priorAccess', 'preventedStop', 'reaction', 'trigger', 'triggerText', 'triggerIncome', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'clickChanges', 'handSizeSources', 'advancements', 'cascades', 'facedown', 'hostedState', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'funding', 'incomingDamage', 'psiBid', 'playWarning']
-const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
+const feedback = ['winCondition', 'choices', 'reversible', 'identityAbility', 'pause', 'accessing', 'priorAccess', 'preventedStop', 'reaction', 'trigger', 'triggerText', 'triggerIncome', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'clickChanges', 'advancements', 'cascades', 'facedown', 'hostedState', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'funding', 'incomingDamage', 'psiBid', 'playWarning']
+const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'agendaWin', 'flatline', 'failedDraw'])
 const hints = new Set([
   ...feedback, 'singleClick', 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'rigHosts', 'breakQuote', 'subIndex', 'emptyPurge',
   'discardCount', 'pickPurpose', 'pickByTitle', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'poolAfter', 'breakCount', 'abilityMode',
@@ -53,7 +53,7 @@ export function legacyMatches(actual: Frame, savedFrame: Frame, positional: bool
   }
   // Either seat can revoke spectating. Earlier recordings can still
   // contain public views, but all seat and omniscient checks remain.
-  if (!spectators) delete savedFrame.spectator
+  if (!spectators && savedFrame.spectator) savedFrame = { ...savedFrame, spectator: undefined }
   return positional ? positionalFrame(actual) === positionalFrame(savedFrame)
     : isDeepStrictEqual(board(actual), board(savedFrame))
 }

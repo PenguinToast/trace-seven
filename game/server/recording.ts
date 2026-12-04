@@ -46,7 +46,7 @@ export class IncompatibleHeist extends Invalid {
 // A rewind or an off-turn setting can change the match version without
 // replacing this board. Only its producing build can establish that an
 // offer is old. Format 1 predates the per-board stamp.
-function restoreOffer(game: Game, { frame, digest, build, menu }: Recording) {
+export function restoreOffer(game: Game, { frame, digest, build, menu }: Recording) {
   if (!menu) return
   const seat = game.actingSeat
   const saved = frame[seat]
