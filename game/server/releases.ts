@@ -5,12 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'clearer-card-faces-in-hand'
+const notesId = 'refresh-when-ready'
 const notes: ReleaseNotes = {
-  title: 'A clearer hand',
+  title: 'Update when you’re ready',
   changes: [
-    'Cards in your hand show the original artwork without a second title over the text. Play and install costs stay visible.',
-    'Hover or hold to read a card. Closing its details on a phone no longer lifts the card under the Back button.',
+    'Refresh from the update banner or dismiss it and keep playing. You can still refresh later from What’s new on the home screen.',
   ],
 }
 

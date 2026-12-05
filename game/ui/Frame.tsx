@@ -4,7 +4,7 @@ import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
 import type { BugReport, Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
-import { BuildBadge } from './ReleaseNotes.tsx'
+import { BuildBadge, UpdateNotice } from './ReleaseNotes.tsx'
 import { AccountButton } from './account.tsx'
 import type { SessionControl, useProfile } from './profile.ts'
 import type { useAudioSettings } from './audio.ts'
@@ -150,6 +150,7 @@ export function Frame({
   return (
     <div className={'screen ' + page + 'Page'}>
       {animateArt && page !== 'home' && page !== 'camp' && <div className="rain" />}
+      {conn.release && <UpdateNotice info={conn.release} online={conn.online} localReplay={route.page === 'file'} />}
       <nav>
         {page !== 'home' && (
           <button className="navBack bare" aria-label="Back" onClick={back}>
