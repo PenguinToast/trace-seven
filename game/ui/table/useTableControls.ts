@@ -15,7 +15,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusTarget, followLesson, followPlay, reveal, runTarget } from './focus.ts'
+import { discardButton, focusTarget, followLesson, followPlay, reframeBoard, reveal, runTarget } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -243,13 +243,14 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     'data-hint': a && a.key === advice?.action.key ? true : undefined,
   })
   useLayoutEffect(() => {
-    if (!guide || drag || busy || waiting || document.querySelector('dialog[open]')) return
+    if (!guide || drag || busy || waiting) return
+    if (document.querySelector('dialog[open]')) return reframeBoard()
     const button = document.querySelector<HTMLElement>('.table button[data-guide], .discardHand[data-guide]')
     if (!button) return
     followLesson(button)
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))
       button.focus({ preventScroll: true })
-  }, [instruction?.number, taught?.key, chosen, busy, waiting, drag])
+  }, [instruction?.number, taught?.key, chosen, busy, waiting, drag, b.branch])
 
   // Some centrals are introduced between the learner's actions. On a
   // small mat the last decision can leave that end of the table offscreen.

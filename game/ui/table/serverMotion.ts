@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
-import { revealServer } from './lessonMotion.ts'
+import { fitGuide, revealServer, type GuideHeight } from './lessonMotion.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -65,6 +65,7 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 
 type Mat = {
   key: string
+  guide?: GuideHeight
   scroll: number
   scrollTop: number
   sites: Map<HTMLElement, Server>
@@ -156,11 +157,14 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
     const arena = row.parentElement!
     const scrolled = () => { if (last.current) last.current.scroll = row.scrollLeft }
     const panned = () => { if (last.current) last.current.scrollTop = arena.scrollTop }
+    const resized = () => last.current?.guide?.stop?.()
     row.addEventListener('scroll', scrolled)
     arena.addEventListener('scroll', panned)
+    window.addEventListener('resize', resized)
     return () => {
       row.removeEventListener('scroll', scrolled)
       arena.removeEventListener('scroll', panned)
+      window.removeEventListener('resize', resized)
     }
   }, [siteRow])
   useLayoutEffect(() => {
@@ -178,6 +182,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
       const next: Mat = { key, scroll: row.scrollLeft, scrollTop: arena.scrollTop, sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
+        next.guide = fitGuide(arena, old?.key === key ? old.guide : undefined, ms)
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
           if (el.offsetWidth) next.sites.set(el, layout(el, corp))
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
@@ -197,6 +202,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
         // Refresh the initial positions once, after the typefaces settle.
         if (!still && document.fonts.status === 'loading') void document.fonts.ready.then(() => {
           if (last.current !== next || !row.isConnected) return
+          if (next.guide) next.guide = fitGuide(arena, undefined, ms)
           for (const el of next.sites.keys()) next.sites.set(el, layout(el, corp))
           next.scroll = row.scrollLeft
         })
@@ -215,6 +221,11 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
       }
       settle(row, old, next, corp)
     })
-    return () => { skip = true }
+    return () => {
+      skip = true
+      // Remove the previous height before the next layout effects pan
+      // to the highlighted move, even between rapid opponent actions.
+      last.current?.guide?.stop?.()
+    }
   }, [siteRow, menu, timeline, v.side, stackCopies])
 }

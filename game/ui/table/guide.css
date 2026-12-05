@@ -317,22 +317,39 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .guided .task:has(.lessonText) { max-height: none; }
 }
 
-/* Anchor the step heading and tools independently. A scripted reply
-   can be much shorter than the card reading that follows it. */
+/* Keep the tools anchored as the lesson changes length. */
 .tablePage .table:is([data-lesson], [data-intro-board]) .desk {
   .task { margin-top: 0; }
   .tools { margin-top: auto; }
+  /* Announce the check on Rewind without adding a temporary tools row. */
+  .tools small.tableNote { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; padding: 0; }
+  .tools:has(small.tableNote) .historyTools svg { color: var(--mint); }
 }
 @media (max-width: 679px) and (orientation: portrait) {
-  .tablePage .table:is([data-lesson], [data-intro-board]) .desk {
-    height: min(336px, calc(var(--mat-height) * .47));
-    max-height: none;
-    .task { flex: 1; max-height: none; }
+  /* Give unused space back to the mat. Long readings scroll inside
+     the guide, leaving both the highlighted target and tools in reach. */
+  .tablePage .table:is([data-lesson], [data-intro-board]) {
+    --guide-limit: min(380px, var(--guide-room, var(--mat-height) * .47));
+    aside.desk {
+      max-height: var(--guide-limit, 100%);
+      .task { flex: 1 1 auto; max-height: none; }
+    }
   }
-  /* Leave room for both the install target and a full-width hand. */
-  .tablePage .table[data-intro-board] .desk {
-    height: min(336px, var(--mat-height) * .47, max(210px, var(--mat-height) - 342px));
+  /* Leave room for both the install target and a full-width hand once
+     ice appears. Until then the guide can use a little more space. */
+  .tablePage .table[data-intro-board~=ice] {
+    --guide-room: min(var(--mat-height) * .47, max(210px, var(--mat-height) - 342px));
   }
+  .tablePage .table[data-intro-board]:not([data-intro-board~=ice]) {
+    --guide-room: var(--mat-height) * .55;
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  /* The guide has a separate pane. Its height cannot move the mat. */
+  .tablePage .table[data-lesson] { --guide-limit: initial; }
+}
+@media (vertical-viewport-segments: 2) and (min-width: 620px) {
+  .tablePage .table[data-lesson] .desk .task { align-self: start; max-height: 100%; }
 }
 
 .table[data-lesson] :is(.lessonWatch, .task [aria-live=polite]) {
@@ -345,6 +362,8 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   z-index: 2;
   bottom: 0;
   background: #0b1b28;
+  /* Hide the sliver of scrolling text below a pinned action. */
+  box-shadow: 0 12px #0b1b28;
 }
 
 /* Scores, instruction and the learner's hand make up the opening table.
@@ -422,7 +441,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
        (orientation: portrait) and (max-width: 679px) and (max-height: 760px) {
   /* Keep the move visible above a long reading without covering the
      explanation as it scrolls. The tools stay at the bottom of the desk. */
-  .tablePage .table[data-intro-board] .task {
+  .tablePage .table[data-lesson] .task {
     flex-shrink: 1;
     [aria-live=polite]:has(> .guideHint) {
       display: flex;
@@ -450,7 +469,8 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   }
   .tablePage .table[data-intro-board] .arena .hand { --hand-size: clamp(74px, 21cqh, 180px); }
 }
-@container intro (height < 510px) {
+/* Keep the same arrangement through a brief opponent reply. */
+@container intro (height < 510px) or style(--guide-limit) {
   .tablePage .table[data-intro-board] .arena .hand { --hand-size: clamp(72px, 29cqh, 122px); }
   .tablePage .table[data-intro-board~=hq] .arena {
     /* A stretched server spans the gap between both rows. WebKit can
@@ -485,5 +505,12 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .tablePage .table.corp[data-intro-board] .arena {
     .sites { padding-block: 12px 3px; }
     .icebank { padding-block: 8px 3px; }
+  }
+}
+/* Anchor card size to the phone, so a longer explanation moves the
+   fan without resizing every card in it. */
+@container intro style(--guide-limit) {
+  .tablePage .table[data-intro-board] .arena .hand {
+    --hand-size: clamp(68px, (var(--mat-height) - 344px) * .29, 122px);
   }
 }

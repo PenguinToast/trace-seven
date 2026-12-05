@@ -174,6 +174,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const [error, report] = useState('')
   const [sending, send] = useState(false)
   const [notice, setNotice] = useState('')
+  const guided = b.lesson && !snap.independent
   const prev = useRef(snap)
   const historyRevision = useRef(b.revision)
   const input = useRef<HTMLInputElement>(null)
@@ -222,7 +223,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     } else if (!spectator && was.brief.branch !== b.branch) {
       // Keep a conversation and its draft open during an instant rewind.
       if (was.rewind || page !== 'chat') close()
-      setNotice(snap.lastRewind ? '' : 'Rewound · Check Timing before replaying')
+      setNotice(snap.lastRewind ? '' : guided ? 'Rewound' : 'Rewound · Check Timing before replaying')
     } else if (was.rewind) {
       close()
       setNotice('Rewind declined or cancelled')
@@ -312,7 +313,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
             <button disabled={offline || (!undo && !b.revision)} aria-disabled={undo?.busy || undefined}
               onClick={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}
               aria-haspopup={undo ? undefined : 'dialog'} title={undo ? 'Undo your last decision immediately' : 'Rewind · Choose an earlier decision'}>
-              <Glyph name={undo ? 'undo' : 'archive'} />{undo ? 'Undo' : 'Rewind'}
+              <Glyph name={guided && notice ? 'check' : undo ? 'undo' : 'archive'} />{undo ? 'Undo' : 'Rewind'}
             </button>
             {undo && <Readout className="toolArrow" label="Rewind" help="Choose an earlier decision to return to."
               disabled={offline || undo.busy} open={openHistory}>
