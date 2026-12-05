@@ -31,6 +31,8 @@ export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(
 export type TableBacks = Record<Side, CardBack>
 export const replayFormatVersion = 1
 export type Tape = {
+  /** Cursor on the saved branch when opened from an admin report. */
+  reportedMove?: number
   formatVersion: typeof replayFormatVersion
   decisions: string[]
   // The engine fingerprint that produced the recording.
@@ -181,6 +183,8 @@ export type RewindNotice = { by: Side; count: number; branch: number; turn: numb
 export type Perspective = 'public' | Side | 'omni'
 export type WatchTarget = { match: string; perspective: Perspective; watchKey?: string; fullKey?: string }
 export type Snapshot = {
+  /** Admin observers use a separate read-only feed and log. */
+  admin?: true
   cardBacks?: TableBacks
   botTier?: number
   spectator?: Record<Side, string>
@@ -223,7 +227,7 @@ export type MatchHistoryPage = {
 
 export const bugTextLimit = 3000
 export const reportPages = [
-  'home', 'camp', 'practice', 'heist', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file',
+  'home', 'camp', 'practice', 'heist', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file', 'admin',
 ] as const
 export type BugReport = {
   description: string

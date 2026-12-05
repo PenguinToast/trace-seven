@@ -36,6 +36,15 @@ Choose **Settings → Report a bug**. At the table you can also use **Match** on
 
 Reports go privately to this server’s operator with the page name, build and window size. In your own game or replay, **Link this match position** is on by default. It records the position you were viewing when you opened the form, even if another move happens while you type. The operator can look up the saved match, including hidden cards. Uncheck it to leave out the match. Spectator links, imported replay files and chat are never attached. Reports don’t extend the recording’s lifetime. See [operator instructions](SECURITY.md#private-bug-reports).
 
+## Admin dashboard
+
+Existing and new accounts start as players. After an operator [grants admin access](SECURITY.md#admin-access), refresh the game and choose **Admin** on Home or open `/admin`.
+
+- **Reports** shows open and closed reports. Search by receipt, text, player or match. **Reported move** opens the linked board with both sides visible. The bug icon above the timeline jumps back to that move. **Watch live** follows the current game. Closing a report keeps it in **Closed**.
+- **Replays** includes saved solo, guest and multiplayer games, even when replay sharing is off. Inspect both hands, facedown cards, deck order and the match log. Use **Flip board** to change ends.
+- **Live games** includes private games with spectating off. **Watch live** is read-only and silent. It leaves the spectator count, roster and chat alone.
+- **Users** lists accounts and roles. Open **History** or select a player name in a report or game to see that account’s games. Finished results can remain after replay expiry.
+
 ## Start
 
 From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy in the ignored toolchain cache. It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
@@ -159,7 +168,7 @@ In **Multiplayer**, choose **Watch** on a live game to follow its public board a
 
 **Who can join** controls seats. Public rooms let anyone in the lobby watch. For invite-only seats, choose **Who can watch** when creating the room.
 
-- **Off** keeps the game between the two players.
+- **Off** closes ordinary spectator access. [Game administrators](#admin-dashboard) can still review the game.
 - **By link** lets people watch with an invite or a separate watch link. Copy the watch link from **Room settings** at the table to keep your room code private.
 - **Anyone** lets people watch directly from the lobby. They still need an invite to play.
 
@@ -651,7 +660,7 @@ Transactions lock the affected match or room. Each write and its retry receipt c
 
 The init container runs `bun --no-env-file --no-install server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
 
-The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference before starting the new release. Existing accounts with no preference share automatically at the end of their next multiplayer game.
+The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference and migration 10 for [admin access and reported positions](SECURITY.md#admin-access). Existing accounts with no preference share automatically at the end of their next multiplayer game.
 
 Use the default command for the game container. The production image contains no Node executable or npm `ws` package. Before upgrading from the dual-runtime image, change the **schema init container** on that existing image and confirm it starts successfully.
 

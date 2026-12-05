@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
-import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPreparation, type Head, type Match } from './model.ts'
+import type { View } from '../types.ts'
+import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPreparation, type Head, type Match, type Seat } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -37,12 +38,23 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
   check(m.room && m.spectators && view && !view.actions.length &&
     !view.decklist && !view.focus && !view.prompt && !view.stops &&
     !view.corp.deckOrder && !view.runner.deckOrder, 'Spectating unavailable')
+  return { ...observerSnapshot(m, head, view), ...matchViewing(m) }
+}
+
+// The caller supplies the authorized perspective. A read-only board has
+// no play controls, pending seat preferences, room keys or chat grants.
+function readOnly(view: View): View {
+  const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPreparation(view)
+  return { ...board, actions: [] }
+}
+
+export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
+  const name = (seat: Seat) => seat.owner === 'AI' ? seat.name : playerName(seat)
   return {
-    spectator: { corp: playerName(m.seats.corp), runner: playerName(m.seats.runner) },
-    ...matchViewing(m),
+    spectator: { corp: name(m.seats.corp), runner: name(m.seats.runner) },
     cardBacks: matchBacks(m),
     step: head.rev,
-    view: withoutPreparation(view),
+    view: readOnly(view),
     undo: false,
     brief: {
       id: m.id, title: m.title, at: m.at, revision: m.revision, branch: m.branch,
@@ -60,8 +72,7 @@ export function viewingSnapshot(m: Match, head: Head, s: Subscription): Snapshot
   if (perspective !== 'public') {
     const view = perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
     check(view, 'Perspective unavailable')
-    const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPreparation(view)
-    snap.view = { ...board, actions: [] }
+    snap.view = readOnly(view)
     snap.brief.side = view.side
     if (perspective !== 'omni') snap.decklist = m.seats[perspective].deck?.cards
   }

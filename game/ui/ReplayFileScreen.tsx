@@ -43,6 +43,10 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
 }
 
 function fileNavigation({ nav }: SessionFrame) {
+  if (nav.route.page === 'admin') return {
+    title: 'Admin replay' + (nav.route.adminTable?.report ? ' · ' + nav.route.adminTable.report : ''),
+    destination: 'Admin', back: nav.returnToAdmin,
+  }
   const linked = nav.route.page === 'shared'
   return {
     title: linked ? 'Shared replay' : 'Local replay',
@@ -62,7 +66,7 @@ function Player({ frame, file }: Props) {
     shared: false, share: false, rematch: false,
   }
   const route = frame.nav.route
-  const review = useFileReview(brief, file, back, route.page === 'shared' ? route.move : undefined)
+  const review = useFileReview(brief, file, back, route)
   useReplayAddress(route, review.playback)
   const snap: Snapshot = {
     brief, view: review.shown!, undo: false, perspective: tape.perspective,

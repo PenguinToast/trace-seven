@@ -25,17 +25,24 @@ export async function checkRuntimeRole(db: pg.Client, role: string) {
         OR EXISTS (SELECT FROM pg_proc p WHERE p.proowner = m.oid AND p.pronamespace = current_schema()::regnamespace)
     ) AS ddl, (
       SELECT c.relname FROM members m CROSS JOIN objects c
-      WHERE c.relkind IN ('r', 'p') AND (
+      WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname = 'admin_reports')) AND (
         has_table_privilege(m.oid, c.oid, 'TRUNCATE, TRIGGER')
         OR has_any_column_privilege(m.oid, c.oid, 'REFERENCES')
-        OR (c.relname IN ('release_bundles','netrunner_migrations','game_releases','bug_reports') AND (
+        OR (c.relname IN ('release_bundles','netrunner_migrations','game_releases','bug_reports','admin_accounts') AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
-        OR (c.relname IN ('release_bundles','netrunner_migrations') AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
+        OR (c.relname IN ('release_bundles','netrunner_migrations','admin_accounts','admin_reports')
+          AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
         OR (c.relname = 'lobby_messages' AND has_any_column_privilege(m.oid, c.oid, 'UPDATE'))
         OR (c.relname = 'bug_reports' AND EXISTS (
           SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
             AND a.attname NOT IN ('reporter','created_at') AND has_column_privilege(m.oid, c.oid, a.attnum, 'SELECT')
+        ))
+        OR (c.relname = 'admin_reports' AND (
+          has_table_privilege(m.oid, c.oid, 'DELETE') OR EXISTS (
+            SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+              AND a.attname <> 'resolved_at' AND has_column_privilege(m.oid, c.oid, a.attnum, 'UPDATE')
+          )
         ))
       ) LIMIT 1
     ) AS excess`, [role])

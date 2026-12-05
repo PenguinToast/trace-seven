@@ -234,7 +234,7 @@ const view = shape({
 const envelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,
   views: Array.isArray, decisions: list(text, 30_000), cardBacks: opt(shape({ corp: text, runner: text })),
-} satisfies Fields<Tape>)
+} satisfies Fields<Omit<Tape, 'reportedMove'>>)
 
 export async function importReplay(file: Blob): Promise<ReplayFile> {
   if (file.size > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')

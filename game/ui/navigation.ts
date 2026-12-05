@@ -8,6 +8,8 @@ import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/m
 import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
 import type { Menu } from '../routes.ts'
+import type { AdminRequest } from '../admin.ts'
+import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
 import { tab } from './storage.ts'
 import { importReplay } from './table/importReplay.ts'
@@ -23,6 +25,7 @@ export const destinations = {
   lobby: 'Multiplayer',
   deck: 'Deck workshop',
   archive: 'Match history',
+  admin: 'Admin',
 }
 type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
@@ -44,6 +47,8 @@ function address() {
 
 function context(route: Route): ReturnContext {
   const { archive, puzzles } = route
+  if (route.page === 'admin' && routeUrl(route) === address())
+    return { adminRow: history.state?.adminRow, fromDashboard: history.state?.fromDashboard }
   if (route.page !== 'table') return { archive, puzzles }
   return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
 }
@@ -100,6 +105,16 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   function go(page: Menu, replace = false) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined,
       puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
+  }
+  function browseAdmin(admin: AdminRequest, adminTable?: AdminTable, row?: string) {
+    if (row) history.replaceState({ adminRow: row }, '')
+    navigate({ page: 'admin', admin, adminTable })
+    if (adminTable) history.replaceState({ fromDashboard: true }, '')
+  }
+  function returnToAdmin() {
+    if (route.page !== 'admin') return
+    if (history.state?.fromDashboard) history.back()
+    else navigate({ page: 'admin', admin: route.admin }, true)
   }
   function debrief(newArt: string[]) {
     navigate({ page: 'safehouse', newArt })
@@ -208,7 +223,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

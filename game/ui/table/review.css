@@ -54,6 +54,7 @@
 }
 .replayTrack :is(span, i) { position: absolute; background: var(--c); height: 100%; }
 .replayTrack i { width: 3px; height: 10px; top: -3px; border-inline: 1px solid #133146; box-sizing: content-box; transform: translateX(-50%); }
+.replayCaption .reportJump, .replayTrack .reportMarker { --c: var(--ember); }
 .replayTrack input {
   display: block;
   position: relative;

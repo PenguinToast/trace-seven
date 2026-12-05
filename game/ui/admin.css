@@ -1,0 +1,104 @@
+.adminDesk {
+  position: relative;
+  container: admin / inline-size;
+  width: min(1090px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: clamp(8px, 3vh, 30px) 0 calc(24px + var(--safe-bottom));
+  overflow-wrap: anywhere;
+}
+.adminDesk > header, .adminRows header, .adminReport > footer, .adminActions, .adminHistory, .adminPosition,
+.adminUser > div, .adminPages, .adminFilters, .adminFilters form, .adminFilters [role=group], .adminTabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.adminDesk > header { justify-content: space-between; padding-bottom: 14px; }
+.adminDesk h1 { font-size: clamp(1.7rem, 5cqw, 3rem); margin: 0; }
+.adminDesk h2 { font-size: 1.4rem; margin: 0; }
+.adminTabs, .adminFilters [role=group] { gap: 0; }
+.adminTabs button { flex: 1; font-family: cond; font-size: 1.15rem; }
+.adminTabs button[aria-pressed=true] { box-shadow: inset 0 -3px var(--mint); }
+.adminHistory { margin: 14px 0 0; flex-wrap: wrap; }
+.adminFilters { margin: 12px 0; gap: 12px; }
+.adminFilters form { flex: 1; min-width: 0; }
+.adminFilters .ws-search { flex: 1; min-width: 0; padding-left: 10px; }
+.adminNote { color: var(--dim); font-size: .94rem; margin: 0 0 12px; }
+.adminNotice { color: var(--mint); }
+.adminDesk [role=alert] { color: var(--ember); }
+.adminRows { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.adminRows article, .adminEmpty {
+  padding: 12px 18px;
+  background: linear-gradient(115deg, #112938f5, #0a1c29ed);
+  border: 1px solid var(--line);
+  animation: pageIn .16s ease-out;
+}
+.adminRows article:focus-within { border-color: #73f5d78a; }
+.adminEmpty { text-align: center; padding: 30px 10px; margin: 0; }
+.adminRows header { gap: 4px 14px; flex-wrap: wrap; }
+.adminRows time { margin-left: auto; font-size: .9rem; color: var(--dim); }
+.adminRows code { font: .8rem/1.4 Menlo, monospace; color: var(--dim); overflow-wrap: anywhere; }
+.adminRows button:not(.primary) { gap: 6px; padding-inline: 11px; }
+.adminRows button.bare { padding: 4px; min-height: 36px; color: var(--c); text-align: left; }
+.adminActions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.adminRows button bdi { overflow-wrap: anywhere; min-width: 0; }
+.adminReport > p { white-space: pre-wrap; margin: 9px 0 14px; color: #f0f6f3; }
+.adminPosition { color: var(--dim); font-size: .93rem; flex-wrap: wrap; }
+.adminPosition svg, .adminReport > header small { color: var(--ember); }
+.adminReport > footer { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 9px; flex-wrap: wrap; }
+.adminReport details { flex: auto; color: var(--dim); font-size: .91rem; }
+.adminReport details[open] { flex-basis: 100%; }
+.adminReport summary { cursor: pointer; padding: 11px 0; width: fit-content; }
+.adminReport details > div { margin: 4px 0; }
+.adminReport .adminActions { margin-left: auto; }
+.adminGame, .adminUser { display: grid; align-items: center; column-gap: 20px; row-gap: 8px; }
+.adminGame { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8rem auto; }
+.adminGame header { grid-column: 1/-1; }
+.adminGame .adminMatch code { display: block; margin-top: 6px; }
+.adminSeats > div { display: flex; align-items: center; gap: 6px; }
+.adminSeats > div > svg { width: 18px; color: var(--c); }
+.adminSeats > div > span { flex: 0 0 3rem; color: var(--dim); font-size: .87rem; }
+.adminSeats > div > bdi { padding: 7px 4px; }
+.adminResult strong { display: block; font-size: 1.15rem; }
+.adminResult span, .adminUser > span, .adminGame > span { color: var(--dim); font-size: .9rem; }
+.adminUser { grid-template-columns: minmax(0, 1fr) 15rem 6rem auto; }
+.adminUser > div { flex-wrap: wrap; }
+.adminPages { justify-content: center; gap: 12px; color: var(--dim); }
+.adminPages button { min-width: 6rem; }
+@container admin (max-width: 880px) {
+  .adminGame { grid-template-columns: repeat(2,minmax(0, 1fr)); }
+  .adminUser { grid-template-columns: minmax(0, 1fr) auto; }
+  .adminUser > span:first-of-type { grid-row: 2; }
+  .adminUser > span:last-of-type { text-align: right; }
+}
+@container admin (max-width: 620px) {
+  .adminDesk > header { padding-bottom: 7px; }
+  .adminTabs button { padding: 6px 2px; font-size: 1.04rem; gap: 5px; }
+  .adminTabs svg { width: 18px; }
+  .adminFilters { flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+  .adminFilters form, .adminFilters [role=group] { flex: 1 0 100%; }
+  .adminFilters [role=group] button { flex: auto; min-height: 38px; padding: 4px; }
+  .adminRows article { padding: 10px 12px; }
+  .adminRows header { gap: 3px 10px; }
+  .adminRows time { margin: 0; }
+  .adminUser, .adminGame { column-gap: 10px; }
+  .adminGame .adminActions { grid-column: 1 / -1; }
+  .adminGame .adminResult { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; }
+  .adminActions button { flex: auto; }
+  .adminReport > footer { gap: 5px; padding-top: 4px; }
+  .adminReport .adminActions { width: 100%; }
+  .adminPosition span { flex: 1 0 80%; }
+}
+@container admin (max-width: 475px) {
+  .adminDesk > header span, .adminFilters form > button span, .adminTabs button svg { display: none; }
+  .adminTabs button { font-size: .98rem; }
+  .adminRows button:not(.primary) { padding-inline: 7px; }
+  .adminGame { grid-template-columns: minmax(0, 1fr); }
+  .adminPages { gap: 6px; }
+  .adminPages button { min-width: 0; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .adminDesk { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 20px); margin-left: 10px; }
+}
+@media (vertical-viewport-segments: 2) {
+  .adminDesk { height: calc(env(viewport-segment-height 0 0) - var(--nav)); overflow: auto; padding: 8px; }
+}

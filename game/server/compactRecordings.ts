@@ -5,7 +5,7 @@ import { deflateSync, inflateSync } from 'node:zlib'
 
 type Position = {
   rev: number | null; parent: number; bytes: number; has_key: boolean; legacy: Buffer | null
-  decision: number | null; memory: string | null; memory_rev: number | null
+  decision: number | null; memory: string | null; memory_rev: number | null; reported: boolean | null
 }
 type MatchRow = { version: string; head: number; revision: number; expired: boolean }
 const totals = () => ({
@@ -42,7 +42,7 @@ function planMatch(match: MatchRow, positions: Position[]) {
   const expected = new Map<number, string | null>()
   for (const [rev, p] of steps) {
     if (!active.has(rev)) {
-      if (p.bytes || p.has_key) {
+      if (!p.reported && (p.bytes || p.has_key)) {
         frames.set(rev, Buffer.alloc(0))
         stats.framesCleared++
         stats.frameBytesSaved += p.bytes
@@ -109,7 +109,7 @@ async function readMatch(db: pg.Client, id: string) {
       return
     }
     const positions = await db.query<Position>(`
-      SELECT s.rev, s.parent, octet_length(s.frame) AS bytes, s.key IS NOT NULL AS has_key,
+      SELECT s.rev, s.parent, s.reported, octet_length(s.frame) AS bytes, s.key IS NOT NULL AS has_key,
         CASE WHEN substring(s.frame FROM 1 FOR 2)=decode('7801','hex') THEN s.frame END AS legacy,
         d.rev AS decision, d.memory, d.memory_rev
       FROM (SELECT * FROM steps WHERE id=$1) s FULL JOIN
@@ -132,6 +132,15 @@ async function applyMatch(db: pg.Client, id: string, version: string, plan: Retu
       return false // A player or the expiry sweep changed the match. Replan.
     }
     const frames = [...plan.frames]
+    // A report can pin a previously abandoned path without changing
+    // matches.xmin. Its writer also takes the match lock held above.
+    const clearing = frames.filter(([, frame]) => !frame.length).map(([rev]) => rev)
+    if (clearing.length && (await db.query(
+      'SELECT 1 FROM steps WHERE id=$1 AND reported AND rev=ANY($2::int[]) LIMIT 1', [id, clearing],
+    )).rowCount) {
+      await db.query('ROLLBACK')
+      return false
+    }
     for (let offset = 0; offset < frames.length; offset += 64) {
       const batch = frames.slice(offset, offset + 64)
       const updated = await db.query<{ rev: number; frame: Buffer }>(`
@@ -214,9 +223,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await db.query('SET search_path = public')
     const { rows } = await db.query(`SELECT
       pg_try_advisory_lock_shared(hashtext('netrunner'), hashtext(current_schema())) AS compatible,
-      EXISTS(SELECT 1 FROM netrunner_migrations WHERE version=7) AS upgraded`)
+      EXISTS(SELECT 1 FROM netrunner_migrations WHERE version=10) AS upgraded`)
     if (!rows[0].compatible || !rows[0].upgraded) {
-      throw Error('Recording compaction requires schema migration 7 and a compatible Netrunner deployment')
+      throw Error('Recording compaction requires schema migration 10 and a compatible Netrunner deployment')
     }
     const stats = await compactRecordings(db, { apply: mode === '--apply' })
     console.log(JSON.stringify({ mode, ...stats }))

@@ -15,6 +15,8 @@ import { choose } from './ai.ts'
 import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
+import { isAdmin } from './server/adminRole.ts'
+import { adminSnapshot } from './server/adminPlayback.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
@@ -56,6 +58,15 @@ const quota = limits(db)
 const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()
 
+// The role in hello controls the interface only. Check membership after
+// session validation in the transaction that reads or changes private data.
+async function adminAccess(ws: WebSocket, c: PlayerConnection) {
+  if (c.user && await isAdmin(db, c.owner)) return true
+  delete c.adminWatch
+  send(ws, { role: 'player' })
+  return false
+}
+
 // An AI timer runs only where its human seat has a live socket. The match
 // transaction rechecks the revision when two tabs reach different pods.
 function online(owner: string) {
@@ -74,12 +85,13 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
     const interested = [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
-      ? seat(m, c.owner) || c.following?.match === m.id
+      ? seat(m, c.owner) || c.following?.match === m.id || c.adminWatch?.match === m.id
       : isSolo(m) && seat(m, c.owner))
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
       const prev = await store.displayHead(m)
       const boards = new Map<Perspective, Snapshot>()
+      let adminBoard: Snapshot | undefined
       const viewers = cluster.audience.names(m.id)
       const chatNumber = spectatorChatEnabled(m) ? m.messages?.at(-1)?.n : undefined
       // Reopening a result can reveal earlier wins or lesson completions
@@ -93,6 +105,17 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
           if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner, !c.user))
           send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id), viewers), games: progress?.get(s) })
           if (audienceEvent) send(ws, { spectatorEvent: audienceEvent })
+        }
+        const watch = c.adminWatch
+        if (watch?.match === m.id && (renamed || watch.revision !== m.revision) && await adminAccess(ws, c)) {
+          if (prev.frame.omni) {
+            adminBoard ??= adminSnapshot(m, prev)
+            send(ws, { adminBoard })
+            watch.revision = m.revision
+          } else {
+            delete c.adminWatch
+            send(ws, { adminClosed: m.id })
+          }
         }
         if (c.following?.match !== m.id) continue
         if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
@@ -271,7 +294,7 @@ async function playBot(scheduled: Match, side: Side) {
 const requests = budget(120, 10)
 const refreshes = budget(12, 1)
 const commands = {
-  store, quota, schedule, reportBug: submitBugReport.bind(null, db),
+  db, store, quota, schedule, reportBug: submitBugReport.bind(null, db),
   postLobbyChat: postLobbyChat.bind(null, db),
   present: (owners: string[]) => cluster.present(owners),
   spectatorNames: (id: string) => cluster.audience.names(id),
@@ -313,7 +336,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       }
       const connectionId = randomUUID()
       connections.set(ws, { connectionId, owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
-      send(ws, { hello: version, release, heistEdition, connectionId })
+      const role = player.user && await isAdmin(db, player.owner) ? 'admin' : 'player'
+      send(ws, { hello: version, release, heistEdition, connectionId, role })
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
         if ((await auth.authorizedSockets([ws], db)).has(ws))
@@ -332,6 +356,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     if (command.access === 'read') {
       const reply = await store.read(async () => {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
+        if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
         const result = await handleCommand(commands, command.op, p, connection)
         if (result.lobbyChat) await sendLobbyChat([ws])
         if (result.spectatorRoom !== undefined) await sendSpectatorRoom([ws], result.spectatorRoom)
@@ -355,6 +380,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const hash = digest(raw)
     const result = await store.write(async () => {
       if (!await auth.authorize(ws, db)) return
+      if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
       const previous = await readReceipt(db, o, id)
       if (previous) {
         check(previous.hash === hash, 'Request ID already used')
@@ -440,7 +466,8 @@ const cluster = await clusterEvents(db, change => {
     if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
-      change.seats?.includes(c.owner) || (!change.privateTo && c.following?.match === change.match)))
+      change.seats?.includes(c.owner) || (!change.privateTo &&
+        (c.following?.match === change.match || c.adminWatch?.match === change.match))))
       await publish(change.match, change)
   })
 })

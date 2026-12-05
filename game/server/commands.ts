@@ -1,3 +1,4 @@
+import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
@@ -12,6 +13,8 @@ import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
+import { adminDirectory, closeReport } from './adminDirectory.ts'
+import { adminReplay, adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
@@ -19,7 +22,12 @@ import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from
 const read = { access: 'read', cost: 1, lobby: false } as const
 const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
+const adminOperations = {
+  adminDirectory: { ...read, cost: 5 }, adminCloseReport: write,
+  adminSpectate: { ...read, cost: 5 }, adminLog: { ...read, cost: 20 }, adminReplay: { ...read, cost: 20 },
+}
 const operations = {
+  ...adminOperations,
   playSpeed: read,
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
@@ -46,7 +54,7 @@ export function commandPolicy(value: unknown, guest: boolean) {
   check(typeof value === 'string' && Object.hasOwn(operations, value), 'Unknown request')
   const op = value as Operation
   check(!guest || guestOperations.has(op), 'Sign in to use this feature.')
-  return { op, ...operations[op] }
+  return { op, ...operations[op], admin: Object.hasOwn(adminOperations, op) }
 }
 
 // Prefixes prevent an older peer ignoring a selection and executing an
@@ -198,10 +206,13 @@ export type PlayerConnection = {
   connectionId?: string
   owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
+  // Separate from ordinary spectators. Never announce, count or grant chat.
+  adminWatch?: { match: string; revision: number }
   spectatorRoom?: { id: string; room: string }
   inLobby?: boolean
 }
 type CommandContext = {
+  db: Client
   store: MatchStore
   quota: Limits
   reportBug: (owner: string, fields: Fields) => Promise<string>
@@ -235,6 +246,14 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'adminDirectory':
+      return { value: await adminDirectory(context.db, p) }
+    case 'adminCloseReport':
+      return { value: await closeReport(context.db, p) }
+    case 'adminReplay': {
+      const tape = await adminReplay(context.db, p)
+      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+    }
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
     case 'matchHistory': {
@@ -250,6 +269,7 @@ export async function handleCommand(
     }
     case 'unfollow':
       if (connection.following?.match === p.match) delete connection.following
+      if (connection.adminWatch?.match === p.match) delete connection.adminWatch
       return {}
     case 'solo':
       return startSolo(store, quota, player, p)
@@ -332,6 +352,16 @@ export async function handleCommand(
   // Deny all board, log, sharing and recovery paths at the deadline,
   // independently of the background purge or any cached frames.
   check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
+  if (op === 'adminSpectate') {
+    check(!m.winner, 'This game has ended. Open its replay instead.')
+    const value = adminSnapshot(m, await store.head(m))
+    connection.adminWatch = { match: m.id, revision: m.revision }
+    return { value }
+  }
+  if (op === 'adminLog') {
+    check(connection.adminWatch?.match === m.id, 'Open the live board first')
+    return { value: await store.matchLog(m, 'omni', logRevision(m, p)) }
+  }
   if (op === 'linkedReplay') {
     const grant = linkedPerspective(m, p.key, user)
     const tape = await store.replay(m, grant.side, grant.perspective)

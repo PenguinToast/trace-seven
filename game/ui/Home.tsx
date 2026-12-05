@@ -226,6 +226,9 @@ export function Home({ frame, heist, selected, selectMode }: {
       {!first && <button className="bare learnLink" aria-haspopup="dialog" onClick={() => nav.open('learn')}>
         <Icon name="guide" />Learn to play
       </button>}
+      {conn.admin && <button className="bare adminLink" onClick={() => nav.go('admin')}>
+        <Icon name="lock" />Admin
+      </button>}
       {guest && <p className="guestProgress">
         Guest games expire 30 days after your last move.
         {canRegister && ' Create an account to keep your progress.'}

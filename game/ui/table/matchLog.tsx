@@ -211,7 +211,7 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
 
 // History is loaded only when opened. During play use the seat's event count
 // to append new messages without fetching the entire match on each action.
-function useEvents({ brief, view, perspective }: Snapshot, replay?: Playback) {
+function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playback) {
   const { id: match, branch, revision } = brief
   const [history, save] = useState<{ lines: string[]; revision: number }>()
   const [failed, fail] = useState(false)
@@ -231,7 +231,7 @@ function useEvents({ brief, view, perspective }: Snapshot, replay?: Playback) {
       }
     }
     let live = true
-    rpc<string[]>(perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective })
+    rpc<string[]>(admin ? 'adminLog' : perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective })
       .then((lines) => {
         if (live) save({ revision, lines })
       })

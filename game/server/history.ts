@@ -14,8 +14,8 @@ import { check, Invalid } from './validation.ts'
 
 const compress = promisify(gzip)
 
-// Only a finished, seat-filtered tape belongs on the wire. Start a fresh
-// gzip stream per request and account for base64 in the JSON envelope.
+// Compress only the authorized projection. Start a fresh gzip stream per
+// request and account for base64 in the JSON envelope.
 export async function compressReplay(tape: Tape): Promise<ReplayResponse> {
   const raw = JSON.stringify(tape)
   const zipped = await compress(raw, { level: 3 })
@@ -186,7 +186,12 @@ export function matchHistory(db: Client) {
     check(m.winner, 'Complete the match first')
     check(canViewReplay(brief(m, s), perspective), perspective === 'omni'
       ? 'Both seats must share first' : 'Your opponent hasn’t shared that view.')
-    const path = await timeline(m)
+    return recording(m, s, perspective, await timeline(m))
+  }
+  // Callers authorize the perspective and choose a single branch before
+  // reading frames. The player-facing store exposes only replay() above.
+  async function recording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[]) {
+    check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const views: View[] = []
     const decisions: string[] = []
     const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions }
@@ -220,7 +225,9 @@ export function matchHistory(db: Client) {
       const batch = path.slice(i, i + 64)
       const tape = await frames(m, batch.map((d) => d.rev))
       for (const d of batch) {
-        const { frame } = decode(tape.get(d.rev)!)
+        const step = tape.get(d.rev)
+        check(step?.frame.length, 'This position was removed when the match was rewound.')
+        const { frame } = decode(step)
         const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
         check(board, 'This recording lacks that perspective')
         const v = withoutPreparation(board)
@@ -235,5 +242,5 @@ export function matchHistory(db: Client) {
     return result
   }
 
-  return { frames, timeline, matchLog, history, replay }
+  return { frames, timeline, matchLog, history, replay, recording }
 }

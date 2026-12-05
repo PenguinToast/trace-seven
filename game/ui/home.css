@@ -168,6 +168,7 @@
   color: var(--dim);
 }
 .homeTools .bare { min-height: 44px; white-space: nowrap; }
+.homeTools .adminLink { margin-left: auto; color: var(--mint); }
 .homeTools svg { width: 1.15em; height: 1.15em; }
 .guestProgress { margin: 0 0 0 auto; text-align: right; color: var(--dim); font-size: .85rem; text-wrap: balance; }
 @media (prefers-reduced-motion: no-preference) {
@@ -277,6 +278,9 @@
   .guestProgress { grid-column: 1/-1; width: 100%; margin: 0; text-align: left; }
   .homeTools .bare:first-child { justify-self: start; }
   .homeTools .learnLink { justify-self: end; }
+  .homeTools:has(.adminLink):has(.learnLink) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .homeTools:has(.adminLink) .learnLink { justify-self: start; }
+  .homeTools:has(.adminLink) .bare:nth-child(even) { justify-self: end; }
 }
 @media (max-width: 403px) {
   .homeTools .bare svg { display: none; }

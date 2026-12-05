@@ -9,7 +9,7 @@
 .replaySharing [role=alert] { color: var(--ember); }
 .replayAddress { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
 .replayAddress input { min-width: 0; font-size: 1rem; }
-.replayCaption .shareReplay {
+.replayCaption :is(.shareReplay, .reportJump) {
   margin-left: auto;
   min-width: 34px;
   min-height: 33px;
@@ -19,9 +19,9 @@
   color: var(--c);
 }
 @media (max-width: 679px) and (orientation: portrait), (max-width: 499px) {
-  [data-playback] .scrub:has(.shareReplay) {
+  [data-playback] .scrub:has(.shareReplay, .reportJump) {
     grid-template-columns: 4.5em minmax(0, 1fr) 34px;
     grid-template-areas: 'turn move share' 'track track track' 'transport transport transport' 'moves tools tools';
   }
-  .replayCaption .shareReplay { grid-area: share; align-self: center; }
+  .replayCaption :is(.shareReplay, .reportJump) { grid-area: share; align-self: center; }
 }

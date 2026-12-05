@@ -18,7 +18,8 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
   check(perspective === 'corp' || perspective === 'runner' || perspective === 'omni')
   check(move === undefined || (page === 'replay' && index(move)))
   const unavailable = 'This position is unavailable. Remove the match reference and try again.'
-  const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 AND (c=$2 OR r=$2)', [match, owner])
+  // Serialize pinning the recording with rewinds and the expiry sweep.
+  const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 AND (c=$2 OR r=$2) FOR UPDATE', [match, owner])
   check(rows.length, unavailable)
   const m: Match = JSON.parse(rows[0].data)
   const side = seat(m, owner)
@@ -27,13 +28,22 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
 
   // The player may have opened the form before a rewind. Follow the
   // captured head, including an abandoned branch, without loading frames.
-  const steps = await db.query<{ rev: number; parent: number }>(
-    move === undefined ? 'SELECT rev,parent FROM steps WHERE id=$1 AND rev=$2'
-      : 'SELECT rev,parent FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC',
+  const steps = await db.query<{ rev: number; parent: number; retained: boolean }>(
+    'SELECT rev,parent,octet_length(frame)>0 AS retained FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC',
     [match, step],
   )
-  const revision = move === undefined ? steps.rows[0]?.rev : branchPath(steps.rows, step)[move]?.rev
-  check(revision !== undefined, unavailable)
+  const path = branchPath(steps.rows, step)
+  const target = move === undefined ? path.at(-1) : path[move]
+  check(target, unavailable)
+  const revision = target.rev
+  // A later rewind normally drops the abandoned frames. Keep this
+  // recording in place until ordinary match expiry, without copying it
+  // or retaining AI checkpoints. A discarded position still has a label.
+  if (target.retained) {
+    const head = path.at(-1)!.retained ? step : revision
+    await db.query('UPDATE steps SET reported=true WHERE id=$1 AND rev=ANY($2::int[]) AND reported IS NOT TRUE',
+      [match, path.filter(d => d.rev <= head).map(d => d.rev)])
+  }
   return { match, branch, step, move, perspective, side, revision }
 }
 
