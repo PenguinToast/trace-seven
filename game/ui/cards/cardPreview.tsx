@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isHoverMove } from '../device.ts'
 import { cardSurface, fullArt } from './cardArt.ts'
 import { useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
@@ -233,7 +234,7 @@ export function CardPreview() {
           clear()
         return
       }
-      if (e.pointerType !== 'mouse' || e.buttons) return
+      if (e.buttons || !isHoverMove(e)) return
       const el = cardAt(e, '[data-preview]:not([data-custom-hover])')
       if (!el || el === source) return
       clear()

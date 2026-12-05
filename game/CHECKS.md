@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Printed cards in hand · December 4, 2026
+
+- **Playing** · Checked the opening hand, Corp and Runner turns, the Cover Charge puzzle and a guest Warehouse game. The extra titles were gone, card art loaded and accessible names, costs and inspection controls stayed available. Installed Whitespace, played Sure Gamble, ran HQ and checked 86 jumps between the hand and servers without spending a click.
+- **Reading** · Checked the first, middle and last cards for lift and matching previews, keyboard focus, 2 and Escape, touch holds, inspection and Back. The inspected card survived 48 rotations and closing it left the match revision unchanged. All six switches from touch back to mouse raised and previewed the intended card on the first move. Also checked the workshop identity preview and What’s new.
+- **Back on touchscreens** · Three WebKit layouts initially left a card raised after a tap on Back. A stationary mouse event hit the uncovered hand. Rechecked six WebKit sizes after filtering that event on touch-only screens. Across 168 touch dismissals in private matches and Heist, none triggered a lift or preview, including six where WebKit sent the stray event over a card.
+- **Coverage** · All three walkthroughs passed all 68 [responsive layouts](#responsive-ui-checks) each, including short landscape, every iPhone Duo size, folds, safe areas and both mixed-input profiles. Used Chromium and WebKit emulation with synthetic pointer events for WebKit holds. No physical phone or tablet was tested.
+- **Checks** · TypeScript, 473 campaign clips, the production build and all 1,972 tests passed. Verified the served HTML, both bundles and the WebSocket release on port 4310.
+
 ## Mouse and tablet support · December 4, 2026
 
 - **Mixed input** · Reproduced Chrome’s report of primary hover, a coarse pointer and two touch points. A mouse still lifted cards after a touch hold. The original installer hid every ⓘ in the ice stack. With touch primary and a mouse attached, a 46px gap closed a lesson definition as the pointer crossed it. Checked both primary devices at all five desktop sizes. The stack stayed inspectable and the pointer could move directly into the definition.

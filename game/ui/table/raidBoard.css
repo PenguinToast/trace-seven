@@ -207,7 +207,7 @@
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .53); }
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
   /* A two-line raid route can leave less than 100px for the hand.
-     Keep names, play costs and inspect buttons together in the mat. */
+     Keep play costs and inspect buttons together in the mat. */
   .table:has(.raidTrack) .arena {
     container-type: size;
     .hand {
