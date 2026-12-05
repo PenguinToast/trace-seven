@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'turn-ability-notches'
+const notesId = 'browse-by-page'
 const notes: ReleaseNotes = {
-  title: 'Track once-per-turn abilities',
+  title: 'Jump to a page',
   changes: [
-    'Look for a mint loop on a card or identity. It turns into a check when that turn’s opportunity is spent. A check inside the loop means another ability remains.',
-    'Hover, hold or inspect a card to see which ability changed. Makler can still break ice after its refund is spent.',
-    'First-time effects now count opportunities missed while an identity was blank or a Heist system was out of play.',
+    'Select the page number in Match history to jump straight to older games. Back and Forward now retrace your pages.',
+    'Browse long lists of multiplayer tables, saved decks and puzzles in pages. Searches and filters still cover the whole list.',
   ],
 }
 

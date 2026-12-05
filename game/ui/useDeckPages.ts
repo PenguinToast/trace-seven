@@ -1,0 +1,34 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { clampPage } from './Pagination.tsx'
+
+const size = 20
+
+export function useDeckPages<T extends { id: string }>(hits: T[], selected: string | undefined, query: string, filter: string) {
+  const results = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState(() => ({
+    query, filter, page: Math.floor(hits.findIndex(d => d.id === selected) / size),
+  }))
+  const reset = query !== view.query || filter !== view.filter
+  const page = clampPage(reset ? 0 : view.page, hits.length, size)
+  if (reset || page !== view.page) setView({ query, filter, page })
+
+  const focusFirst = useRef(false)
+  function select(page: number) {
+    focusFirst.current = true
+    setView({ query, filter, page })
+  }
+  useLayoutEffect(() => {
+    const list = results.current!
+    list.scrollTop = 0
+    if (focusFirst.current) list.querySelector<HTMLButtonElement>('.ws-load, .useDeck')?.focus({ preventScroll: true })
+    focusFirst.current = false
+  }, [page, query, filter])
+  useLayoutEffect(() => {
+    results.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return {
+    results,
+    visible: hits.slice(page * size, (page + 1) * size),
+    pagination: { page, size, total: hits.length, select },
+  }
+}

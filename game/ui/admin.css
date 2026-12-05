@@ -7,7 +7,7 @@
   overflow-wrap: anywhere;
 }
 .adminDesk > header, .adminRows header, .adminReport > footer, .adminActions, .adminHistory, .adminPosition,
-.adminUser > div, .adminPages, .adminFilters, .adminFilters form, .adminFilters [role=group], .adminTabs {
+.adminUser > div, .adminFilters, .adminFilters form, .adminFilters [role=group], .adminTabs {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -37,7 +37,7 @@
 .adminRows header { gap: 4px 14px; flex-wrap: wrap; }
 .adminRows time { margin-left: auto; font-size: .9rem; color: var(--dim); }
 .adminRows code { font: .8rem/1.4 Menlo, monospace; color: var(--dim); overflow-wrap: anywhere; }
-.adminRows button:not(.primary) { gap: 6px; padding-inline: 11px; }
+.adminRows article button:not(.primary) { gap: 6px; padding-inline: 11px; }
 .adminRows button.bare { padding: 4px; min-height: 36px; color: var(--c); text-align: left; }
 .adminActions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .adminRows button bdi { overflow-wrap: anywhere; min-width: 0; }
@@ -62,8 +62,6 @@
 .adminResult span, .adminUser > span, .adminGame > span { color: var(--dim); font-size: .9rem; }
 .adminUser { grid-template-columns: minmax(0, 1fr) 15rem 6rem auto; }
 .adminUser > div { flex-wrap: wrap; }
-.adminPages { justify-content: center; gap: 12px; color: var(--dim); }
-.adminPages button { min-width: 6rem; }
 @container admin (max-width: 880px) {
   .adminGame { grid-template-columns: repeat(2,minmax(0, 1fr)); }
   .adminUser { grid-template-columns: minmax(0, 1fr) auto; }
@@ -91,10 +89,8 @@
 @container admin (max-width: 475px) {
   .adminDesk > header span, .adminFilters form > button span, .adminTabs button svg { display: none; }
   .adminTabs button { font-size: .98rem; }
-  .adminRows button:not(.primary) { padding-inline: 7px; }
+  .adminRows article button:not(.primary) { padding-inline: 7px; }
   .adminGame { grid-template-columns: minmax(0, 1fr); }
-  .adminPages { gap: 6px; }
-  .adminPages button { min-width: 0; }
 }
 @media (horizontal-viewport-segments: 2) {
   .adminDesk { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 20px); margin-left: 10px; }

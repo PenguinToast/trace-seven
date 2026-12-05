@@ -5,6 +5,7 @@ export const adminPageSize = 20
 export type AdminRequest = {
   section: 'reports' | 'replays' | 'live' | 'users'
   page: number
+  asOf?: number
   query: string
   closed?: boolean
   user?: string
@@ -56,6 +57,8 @@ export type AdminReport = {
 
 export type AdminPage = {
   page: number
+  total: number
+  asOf: number
   more: boolean
   account?: AdminUser
   users: AdminUser[]

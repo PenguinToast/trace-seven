@@ -7,7 +7,7 @@ import { pagePath, parsePath, validPathId, type Menu } from '../routes.ts'
 import { invitedRoom, watchLink, watchPath } from './lobby/invite.ts'
 import type { ReplayFile } from './table/replayFile.ts'
 
-export type ArchivePosition = { query: string; status: number; page: number; top: number }
+export type ArchivePosition = { query: string; status: number; page: number; asOf?: number; top: number }
 export type ReplayStart = { move: number; perspective?: Tape['perspective']; previous?: boolean }
 export type AdminTable = { match: string; mode: 'live' | 'replay'; report?: string; move?: number }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
@@ -22,16 +22,17 @@ export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
 // History stores return context only. Opening a URL in another tab never
 // depends on a prior visit, and no recording gets copied into history.state.
 export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean
-  adminRow?: string; fromDashboard?: boolean }
+  adminRow?: string; fromDashboard?: boolean; adminAsOf?: number; userList?: AdminRequest }
 
 // Keep report references and searches out of HTTP logs. No fragment grants access.
-function readAdmin(hash: URLSearchParams): Route {
+function readAdmin(hash: URLSearchParams, asOf?: number): Route {
   const tab = hash.get('tab'), user = hash.get('user'), page = hash.get('page')
   const section = tab === 'users' || tab === 'live' || tab === 'replays' ? tab : 'reports'
   const admin: AdminRequest = {
     section, query: (hash.get('q') ?? '').slice(0, matchQueryLimit),
     page: page && /^\d{1,8}$/.test(page) ? Number(page) : 0,
   }
+  if (asOf !== undefined) admin.asOf = asOf
   if (section === 'reports' && hash.has('closed')) admin.closed = true
   if ((section === 'live' || section === 'replays') && user && /^[a-f0-9]{64}$/.test(user)) admin.user = user
   const live = hash.get('live'), replay = hash.get('replay'), report = hash.get('report'), move = hash.get('move')
@@ -67,7 +68,7 @@ export function spectatorRoute({ match, ...viewing }: WatchTarget): Route {
 export function readRoute(url: URL, state?: ReturnContext | null): Route {
   const path = parsePath(url.pathname) ?? { page: 'home' }
   const hash = new URLSearchParams(url.hash.slice(1))
-  if (path.page === 'admin') return readAdmin(hash)
+  if (path.page === 'admin') return readAdmin(hash, state?.adminAsOf)
   const raw = url.searchParams.get('move')
   const move = raw && /^\d{1,9}$/.test(raw) ? Number(raw) : 0
   if (path.page === 'shared') {

@@ -64,4 +64,13 @@ test('history pages cover the whole archive, search seat-visible fields and refr
   old.votes.push('runner')
   await store.save(old)
   assert.equal((await page(owner, 'renee')).games[0].opponent?.rematch, true)
+
+  // A second device starts a game between page requests. Traversing the
+  // original list still yields every game once, including tied timestamps.
+  const newer = await player.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
+  const next = await owner.send('matchHistory', { query: '', status: 0, page: 1, asOf: first.asOf })
+  assert.deepEqual(next.counts, first.counts)
+  assert.deepEqual(next.games.map((g: Brief) => g.id), last.games.map(g => g.id))
+  assert.equal((await page(owner)).games[0].id, newer)
+  await assert.rejects(owner.send('matchHistory', { query: '', status: 0, page: 1, asOf: -1 }))
 })
