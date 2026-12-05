@@ -19,7 +19,7 @@ function starterCorp(v: View) {
       const left = card.advancement - (card.counters?.advancement ?? 0)
       if (left > 0)
         return cards[card.id].title + ' needs ' + left + (left === 1 ? ' more counter.' : ' more counters.') +
-          ' Each advance costs 1 click and 1 credit. If you can’t finish this turn, save enough to rez the ice protecting it.'
+          ' Each costs 1 click and 1 credit. If you can’t score this turn, save enough to rez your ice.'
     }
   }
   if (v.actions.some(a => a.kind === 'advance' && a.id === 'urtica_cipher'))
@@ -97,7 +97,7 @@ export function coach(v: View): string | undefined {
     if (ice?.subs?.every((s) => s.broken || s.fired)) return 'No subroutines left to fire. Continue past this ice.'
     if (can('dynamic-ability'))
       return ice?.subs && ice.subs.length > 1
-        ? 'Break all pays for any strength boost and every break. To break just some, select those lines and confirm. The rest fire from top to bottom.'
+        ? 'Break all includes any boost. Or pick lines and confirm. The rest fire in order.'
         : 'Use Break all on your breaker to cancel this subroutine for this encounter. The price includes any strength boost.'
     if (can('runner-ability') && ice?.id === 'bran_1_0')
       return 'Brân lets you break a subroutine for 1 click. Both copies of “End the run” need to be broken to get past it.'

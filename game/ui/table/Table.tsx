@@ -43,6 +43,7 @@ export function Table(match: TableProps) {
     <div
       ref={motion.table}
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
+      data-independent={match.snap.independent && !review && !v.winner || undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-intro-board={lessonBoard?.join(" ")}
       data-revision={b.revision}

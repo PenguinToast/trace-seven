@@ -11,7 +11,7 @@ export const runnerGame: Lesson = {
     corp('keep'),
     spotlight('points', runner(
       'Now play the other side',
-      'Steal 6 points before the Corp scores 6. You can redraw once. Keep this hand for Sure Gamble to earn credits and Cleaver to break barriers.',
+      'Steal 6 points before the Corp scores 6. Keep Sure Gamble for credits and Cleaver for barriers.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -34,7 +34,7 @@ export const runnerGame: Lesson = {
     corp('rez', 'palisade'),
     runner(
       'Let Palisade stop you',
-      'Read its only line. It ends the run without hurting you. Let Palisade end the run. You’ll still have 2 clicks.',
+      'Let the run end. You’re safe and still have 2 clicks.',
       'continue',
     ),
     runner(
@@ -52,19 +52,19 @@ export const runnerGame: Lesson = {
     ),
     runner(
       'Why does this break cost 3?',
-      'Palisade gets 2 extra strength on a remote. Use Break all. You pay 2 credits to raise Cleaver from 3 to 4 strength, then 1 to break the subroutine.',
+      'Palisade gains 2 strength on a remote. Choose Break all. Pay 2 credits to boost Cleaver from 3 to 4, then 1 to break.',
       'dynamic-ability',
       'cleaver',
     ),
     runner(
       'Look behind the ice',
-      'Cleaver’s boost wears off as you pass. Choose Approach Server 1. You’ll see the card in its root, the space behind the ice.',
+      'Cleaver’s boost wears off. Approach Server 1 to see the card behind the ice, in the root.',
       'continue',
     ),
     corp('continue'),
     runner(
       'You found a source of income',
-      'If the Corp rezzes Nico Campaign, it can collect 3 credits a turn for 3 turns. Choose Trash. For 2 credits you send it to Archives before the first payout.',
+      'Trash Nico Campaign for 2 credits to deny the Corp 3 credits a turn for 3 turns.',
       access('nico_campaign', 'trash'),
     ),
     runner(
@@ -84,7 +84,7 @@ export const runnerGame: Lesson = {
     ),
     spotlight('hand', runner(
       'Your next two clicks are up to you',
-      'Take 3 credits from Telework Contract. Then you choose. Draw 1 so you can survive 3 damage at Server 1, or try unguarded R&D. Play to 6. Hint can help.',
+      'Take 3 credits from Telework Contract. You decide the rest. Draw 1 to survive 3 damage at Server 1 or try unguarded R&D. Play to 6. Hint can help.',
       'ability',
       'telework_contract',
     )),

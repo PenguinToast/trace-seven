@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'mobile-lesson-guide'
+const notesId = 'mobile-lesson-course'
 const notes: ReleaseNotes = {
-  title: 'More room to play',
+  title: 'Smoother lessons',
   changes: [
-    'On phones, the lesson guide grows and shrinks smoothly with each step, leaving more room for the board during short replies.',
-    'On small screens, look for your next move in gold above longer explanations.',
+    'Read longer instructions alongside your next move on a phone. The guide slides into place as you take over each practice game.',
+    'When VRcation draws four cards at the end of your turn, the new cards light up right where you can select them to discard.',
   ],
 }
 

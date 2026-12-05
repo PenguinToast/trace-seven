@@ -9,7 +9,7 @@ export const corpFlatline: Lesson = {
   steps: [
     corp(
       'Can you win with no points?',
-      'Each point of damage trashes a random card from the Runner’s hand. More damage than cards means they flatline and you win. Keep this hand.',
+      'Each point of damage trashes a random card. If damage exceeds the Runner’s hand, they flatline and you win. Keep this hand.',
       'keep',
     ),
     runner('keep'),
@@ -39,19 +39,19 @@ export const corpFlatline: Lesson = {
     runner('run', undefined, 'hq'),
     spotlight('runnerHand', corp(
       'Their last click was a risk',
-      'They’re down to 3 cards and can’t spend another click to draw or clear a tag. Rez Ping for 2 credits. It gives a tag as soon as it turns on.',
+      'They have 3 cards and no clicks to clear a tag. Rez Ping for 2 credits to tag them immediately.',
       'rez', 'ping',
     )),
     spotlight('tags', corp(
       'Your identity rewards you',
-      'Your identity card gives you a special ability. Reality Plus rewards you for the first tag each turn. Choose Gain 2 credits to pay for your attack.',
+      'Reality Plus rewards your first tag each turn. Gain 2 credits to fund the attack.',
       v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined,
     )),
     runner('continue'),
     runner('end-turn'),
     spotlight('tags', corp(
       'The tag outlasts the run',
-      'Check the type on Telework Contract. Any Corp can trash a tagged Runner’s resource for 1 click and 2 credits. Select it, then Trash. The tag stays.',
+      'While they’re tagged, you can trash a resource for 1 click and 2 credits. Trash Telework Contract. The tag stays.',
       'trash-resource', 'telework_contract',
     )),
     spotlight('runnerHand', corp(

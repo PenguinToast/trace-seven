@@ -106,6 +106,37 @@
   }
 }
 .lessonBadge svg { color: #92cdff; margin-right: 5px; vertical-align: -.12em; }
+.task .row:has(.lessonSource) {
+  container: lesson-header / inline-size;
+  gap: 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.task .row .lessonSource.bare {
+  min-width: 0;
+  margin-left: auto;
+  color: #b6dfff;
+  background: #142c3c;
+  border-radius: 4px;
+  font: 15px cond;
+  gap: 4px;
+  span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .glyph { flex: none; }
+}
+.task .row .lessonSource + .compactLog { margin-left: 0; }
+@container lesson-header (max-width: 310px) {
+  .task .row .lessonSource.bare {
+    span { display: none; }
+    &::before { content: 'Read'; }
+  }
+  .task .row:has(.peekHand) .lessonStep { display: none; }
+}
+@container lesson-header (max-width: 269px) {
+  .task .row .peekHand .glyph { display: none; }
+}
+@container lesson-header (max-width: 230px) {
+  .task .row .peekHand + .lessonSource .glyph { display: none; }
+}
 .openHand {
   padding: 4px 10px 12px;
   margin-bottom: auto;
@@ -192,6 +223,19 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 }
 .guided .cardWrap:has(> [data-guide]) {
   z-index: 7;
+}
+/* Keep the advance target's label between Inspect and the counters. */
+.table[data-lesson] .roots .face[data-guide]:has(.token:nth-child(2)) {
+  .tokens { flex-wrap: nowrap; justify-content: center; }
+  .cardChip {
+    top: calc(50% + 2px);
+    translate: -50% -50%;
+    white-space: nowrap;
+    max-width: none;
+    padding: 1px 3px;
+    clip-path: none;
+    border-radius: 3px;
+  }
 }
 .guided .face:is(.lit, .encounter):not([data-guide]) {
   box-shadow: 0 0 0 2px var(--c), 0 0 12px color-mix(in srgb, var(--c) 48%, transparent);
@@ -303,16 +347,30 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 }
 /* Reserve room for both the live target and the explanation on short phones. */
 @media (max-height: 480px) and (orientation: landscape) and (min-width: 500px) {
-  .tablePage .table:is([data-lesson], [data-intro-board]) { --desk-width: clamp(240px, var(--usable-width) * .44, 356px); }
+  .tablePage .table:is([data-lesson], [data-intro-board], [data-independent]) { --desk-width: clamp(240px, var(--usable-width) * .44, 356px); }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.23; }
   .guided .desk .task .row { flex-wrap: nowrap; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
 }
-/* The guided steps already name the objective. Give the highlighted card
-   that row on short portrait phones and restore it for independent play. */
+/* Keep the discard choices clear as the last click draws a new hand.
+   The play is already identified in the Runner's recent changes. */
+.table[data-lesson]:has(.discardHand) > .flash[data-compact] { visibility: hidden; }
+@media (max-height: 350px) and (orientation: landscape) {
+  .table[data-lesson]:has(.discardHand) .players .objectiveTrack { display: none; }
+  .table[data-independent] .task:has(.breakPicker) {
+    .inlineIce { column-gap: 4px; }
+    .inlineIce strong { font-size: 1rem; }
+    .inlineIce small { font: 15px cond; text-transform: none; }
+    .cue { margin-block: 4px 0; line-height: 1.2; }
+  }
+}
+/* Keep the breaker visible when Conduit hands over the encounter. */
 @media (max-height: 650px) and (orientation: portrait) {
   .site.addSite[data-guide] { justify-content: flex-start; padding-top: 32px; gap: 4px; }
-  .table[data-lesson] .players .objectiveTrack { display: none; }
+  .table[data-lesson] .players .objectiveTrack,
+  .table[data-independent]:has(.breakPicker) .players .objectiveTrack { display: none; }
+  .table[data-independent] .task .row:has(.clickCount) { gap: 4px; }
+  .table[data-independent] .task .row:has(.clickCount) > small { letter-spacing: .025em; }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; margin-block: .4em; }
   .guided .task:has(.lessonText) { max-height: none; }
 }
@@ -331,15 +389,18 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .tablePage .table:is([data-lesson], [data-intro-board]) {
     --guide-limit: min(380px, var(--guide-room, var(--mat-height) * .47));
     aside.desk {
+      /* Keep the same gap for an opponent reply and a learner's turn. */
+      gap: 4px;
       max-height: var(--guide-limit, 100%);
       .task { flex: 1 1 auto; max-height: none; }
     }
+    .task[data-ice] .lessonReading { grid-template-columns: min(24%, 82px) minmax(0, 1fr); }
   }
-  /* Leave room for both the install target and a full-width hand once
-     ice appears. Until then the guide can use a little more space. */
-  .tablePage .table[data-intro-board~=ice] {
-    --guide-room: min(var(--mat-height) * .47, max(210px, var(--mat-height) - 342px));
+  /* Leave room for the live subroutines during an encounter. */
+  .tablePage .table[data-lesson]:has(.task[data-ice], .task .cascade) {
+    --guide-room: var(--mat-height) * .52;
   }
+  /* Before ice appears the guide can use a little more space. */
   .tablePage .table[data-intro-board]:not([data-intro-board~=ice]) {
     --guide-room: var(--mat-height) * .55;
   }
@@ -443,11 +504,39 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
      explanation as it scrolls. The tools stay at the bottom of the desk. */
   .tablePage .table[data-lesson] .task {
     flex-shrink: 1;
+    .iceStats { margin: 2px 0; }
+    .subRow { margin-block: 1px; }
+    /* An unrezzed card can be inspected on the board. Its inactive
+       subroutines can crowd out the decision to turn it on. */
+    &[data-unrezzed]:has(.lessonText) .subRow { display: none; }
+    .lessonReading {
+      grid-template-columns: 48px minmax(0, 1fr);
+      margin-block: 3px 4px;
+    }
+    .commands:has(> button[data-guide]):has(> :nth-child(2):last-child) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     [aria-live=polite]:has(> .guideHint) {
       display: flex;
       flex-direction: column;
       h3 { order: -2; margin-bottom: .3em; }
       .guideHint { order: -1; font-size: 1rem; }
+    }
+    /* Keep the live ice lines and their numbers below the guide. Let
+       the full explanation use the entire width under the thumbnail. */
+    [aria-live=polite]:has(> .lessonReading):has(.iceStats) {
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr);
+      column-gap: 10px;
+      align-items: center;
+      .lessonReading, .lessonReading > div { display: contents; }
+      .readingPreview { grid-area: 1 / 1 / 4; }
+      h3 { grid-area: 1 / 2; margin: 0; }
+      .guideHint { grid-area: 2 / 2; }
+      .printedCue { grid-area: 3 / 2; }
+      .lessonText, .iceStats, .subRow { grid-column: 1 / -1; }
+      .lessonText { margin: 4px 0; }
+      &:not(:has(.guideHint)) .iceStats { grid-area: 2 / 2; }
     }
   }
 }

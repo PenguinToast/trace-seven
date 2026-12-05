@@ -329,7 +329,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {popup === 'detail' && focus && (
-        <Modal close={() => open('')} wide>
+        <Modal label={title(focus)} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}>
             {example && <ReadingButton lesson={example} />}
           </Details>
