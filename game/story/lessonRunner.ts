@@ -31,7 +31,7 @@ export const firstRun: Lesson = {
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
       'You found an agenda',
-      'The number on the left tells you what Offworld Office is worth. Choose Steal to claim its 2 points. The Corp loses its chance to score this copy.',
+      'Steal Offworld Office for the 2 points shown on the left. Then the Corp can’t score it.',
       access('offworld_office', 'steal'),
     ))),
   ],
