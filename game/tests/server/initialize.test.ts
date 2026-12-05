@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize.ts'
-import { accountSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
+import { isAdmin } from '../../server/adminRole.ts'
+import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
@@ -29,6 +30,43 @@ test('ledger adoption preserves the original browser namespace through a rename'
   assert.deepEqual(result.rows, [{ owner: 'new', legacy_storage_name: null }, { owner: 'old', legacy_storage_name: 'before' }])
 })
 
+test('admin membership follows the account through renames and cannot come from a profile or reused name', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await db.query(accountSchema)
+  await db.query(`INSERT INTO accounts(owner, username, recovery, profile)
+    VALUES ('original','Admin','key','{"role":"admin"}')`)
+  await initializeDatabase(db, role)
+  assert.equal(await isAdmin(db, 'original'), false)
+  await assert.rejects(db.query("INSERT INTO admin_accounts VALUES ('guest')"), { code: '23503' })
+  await db.query("INSERT INTO admin_accounts VALUES ('original')")
+  await db.query("UPDATE accounts SET username='renamed', profile='{}' WHERE owner='original'")
+  await db.query("INSERT INTO accounts(owner, username, recovery, profile) VALUES ('new','Admin','key','{}')")
+  await initializeDatabase(db, role)
+  assert.equal(await isAdmin(db, 'original'), true)
+  assert.equal(await isAdmin(db, 'new'), false)
+  await db.query("DELETE FROM accounts WHERE owner='original'")
+  assert.equal(await isAdmin(db, 'original'), false)
+})
+
+test('migration pins only retained branches referenced by older bug reports', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await db.query(originalGameSchema + bugReportSchema)
+  await db.query(`INSERT INTO steps (id,rev,parent,frame) VALUES
+    ('match',0,-1,'start'), ('match',1,0,'move'), ('match',2,1,'other branch'),
+    ('match',3,1,'surviving cursor'), ('match',4,1,'selected'), ('match',6,4,'end'),
+    ('match',7,3,''), ('other',0,-1,'start')`)
+  await db.query(`INSERT INTO bug_reports (id,reporter,description,context) VALUES
+    ('a','owner','replay','{"position":{"match":"match","step":6,"revision":4}}'),
+    ('b','owner','table','{"position":{"match":"match","step":4}}'),
+    ('c','owner','pruned','{"position":{"match":"match","step":7,"revision":3}}'),
+    ('d','owner','menu','{}')`)
+  await initializeDatabase(db, role)
+  const { rows } = await db.query('SELECT id,rev FROM steps WHERE reported ORDER BY rev')
+  assert.deepEqual(rows, [0, 1, 3, 4, 6].map(rev => ({ id: 'match', rev })))
+})
+
 test('legacy data is stamped once and unchanged releases preflight while the writer keeps playing', async t => {
   const { db, url } = await testDB(t)
   const next = new pg.Client({ connectionString: url })
@@ -42,7 +80,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '9')
+    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '10')
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -103,10 +141,10 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (10, 1, 'next-release')")
+  await db.query("INSERT INTO netrunner_migrations VALUES (11, 1, 'next-release')")
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=10 WHERE version=10')
+  await db.query('UPDATE netrunner_migrations SET minimum_runtime=11 WHERE version=11')
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")

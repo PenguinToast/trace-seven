@@ -31,19 +31,22 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const shown = useMemo(() => ({ ...snap, view: { ...snap.view, side } }), [snap, side])
   const viewing = nav.route.page === 'table' ? nav.route.viewing : undefined
   const fullKey = viewing?.fullKey
-  const title = 'Spectating · ' + snap.brief.title
-  const back = () => nav.go('lobby')
+  const title = (snap.admin ? 'Admin · ' : 'Spectating · ') + snap.brief.title
+  const back = snap.admin ? nav.returnToAdmin : () => nav.go('lobby')
+  const room = snap.admin ? undefined : snap
   const warning = connectionWarning(conn.online, false)
   const chat = useTableChat(snap)
   useTableAudio(shown)
-  return <Frame {...frame} title={title} back={back} shown={shown.view} room={snap}>
+  return <Frame {...frame} title={title} back={back} shown={shown.view} room={room}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
-      retry={() => nav.spectate({ match: snap.brief.id, ...viewing, perspective })}
+      retry={snap.admin ? undefined : () => nav.spectate({ match: snap.brief.id, ...viewing, perspective })}
       navigation={{ warning, render: (close, log) => <PlayNavigation
-        {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer" room={snap}
+        {...{ frame, title, side, back, warning, close, log, room }} destination={snap.admin ? 'Admin' : 'Multiplayer'}
       /> }}
       viewingControls={dock => <>
-        {perspective !== 'public' ?
+        {snap.admin ? <div className="watchMode" title="Both sides visible. You do not appear in the spectator list.">
+          <Glyph name="lock" />Silent
+        </div> : perspective !== 'public' ?
           <Perspectives value={perspective} disabled={!conn.online} choose={view => {
             if (view === 'omni') flip(side)
             nav.spectate({ match: snap.brief.id, fullKey, perspective: view })

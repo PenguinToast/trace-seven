@@ -6,7 +6,7 @@ import { AccountError as Invalid, readBody, tokenOK, username } from './accounts
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
 import { replayPreference, serializeProfile } from './accounts/profile.ts'
-import { accountSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
@@ -117,6 +117,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='auto_share_replay' AND NOT attisdropped",
   )).rowCount) await game.query(replaySharingSchema)
+  if (!verifiedSchema && !(await game.query(
+    "SELECT to_regclass('admin_accounts') IS NOT NULL AND to_regclass('admin_reports') IS NOT NULL AS ready",
+  )).rows[0].ready) await game.query(adminSchema)
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
     console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')

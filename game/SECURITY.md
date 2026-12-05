@@ -37,6 +37,8 @@ GRANT SELECT ON public.netrunner_migrations TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
+GRANT SELECT, UPDATE (resolved_at) ON public.admin_reports TO netrunner;
+GRANT SELECT ON public.admin_accounts TO netrunner;
 ```
 
 Public mode refuses root on Unix and PostgreSQL roles with selected administrative or server file privileges. Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and grants manually as well. Before committing migrations the production initializer checks the runtime login and its memberships, including roles it could switch to, for administrative rights, ownership, CREATE and excessive grants on sensitive tables. Revoke public CREATE on older databases before rollout. The runtime needs no DDL after initialization. Do not give it ownership of the database, schema or tables. The local launcher is for development.
@@ -61,7 +63,7 @@ Self-hosted operators can set `CLOUDFLARE_ACCESS_ORIGIN` to their invite-only ga
 Account creation, password changes and recovery accept passwords of 8–128 Unicode characters after NFC normalization. The server also checks for common passwords and predictable patterns.
 
 - Public login cookies are secure, HTTP-only, same-site and bound to the configured origin. Game sessions expire 30 days after sign-in. A ninth login retires the oldest session. Changing a password or using recovery revokes other sessions and issues a new recovery key. Recovery also unlinks Google. Players can revoke all Trace Seven sessions from Player profile. Upstream sign-in and consent are separate. Keep the key offline. Older passwords still work. Use unique passphrases, including on older accounts.
-- Signed-in players see the title, format, selected identities, status, spectator count and access settings of every waiting or active room. The directory shares only the identity of each selected deck, never its name or card list. A private listing uses a one-way identifier and omits the room code, seats, chat and viewing keys. Only rooms that explicitly allow public spectators include a match ID for other players. The default title includes the host’s display name. The private room code grants access to the waiting room and any open seat. Share it only with the other player. After play starts, access to a private game defaults to the two seats. At game end each player shares their own replay view with their opponent by default. Players can turn this off in their profile before the game ends. Both grants are required for an omniscient replay.
+- Signed-in players see the title, format, selected identities, status, spectator count and access settings of every waiting or active room. The directory shares only the identity of each selected deck, never its name or card list. A private listing uses a one-way identifier and omits the room code, seats, chat and viewing keys. Only rooms that explicitly allow public spectators include a match ID for other players. The default title includes the host’s display name. The private room code grants access to the waiting room and any open seat. Share it only with the other player. After play starts, access to a private game defaults to the two seats and [game administrators](#admin-access). At game end each player shares their own replay view with their opponent by default. Players can turn this off in their profile before the game ends. Players need both grants for an omniscient replay.
 - Sign-in, registration and recovery budgets are shared across pods in PostgreSQL for ten minutes. Password attempts use an email and source network together. A verified provider sign-in has an independent network budget. Linking Google for the first time still requires the original password where applicable. Recovery remains limited by email across networks. The rename budget belongs to a verified account. Renames update waiting rooms and live matches, and finished results retain their historical names.
 - Guest starts have 5,000 network buckets separate from the 10,000 account buckets. New guest games have a shared limit of 60 per hour per IPv4 address or IPv6 /64, including rematches. Resuming play uses no allowance. Many players on the same network can share an attempt budget. Established game sockets have no configured headcount ceiling per pod, address or player. Handshake throttles, bounded queues and send buffers still protect a busy server. Available capacity depends on the proxy, file descriptors, memory, database and game workload.
 - Opening public registration sets no maximum account count. Signup throttling and email verification apply, and verification requires a working mail provider. Public game limits are 128 waiting rooms, 4 waiting rooms per player, 2,000 unexpired matches per player with at most 16 unfinished, 120 cards per deck, and 4,000 revisions per match. A player can still concede at the revision limit. A replay over 32 MiB for a perspective is unavailable. The board and log remain available until the recording expires.
@@ -80,11 +82,40 @@ The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. 
 
 The workshop reads published lists and shared decks through the [public API](https://netrunnerdb.com/api/2.0/doc) only on explicit import. The browser reconstructs a canonical URL from the route and ID and omits credentials and the referrer. Redirects are disabled. The page's connection policy allows the two HTTPS path prefixes `/api/2.0/public/decklist/` and `/api/2.0/public/deck/` on netrunnerdb.com. No server egress or account integration is needed. Text and file import also work when the external API is unavailable.
 
+## Admin access
+
+Run the standard initializer before deploying replicas. Online migration 10 creates `admin_accounts`, the `admin_reports` view and the inbox index. It marks the available recording paths for existing reports. Standalone games upgrade on startup. Drain old writers and use the current compactor before relying on preservation across rewinds. Older versions ignore `steps.reported`.
+
+All accounts default to **player**. To grant **admin**, use the database owner or another trusted operator login in the game schema. Replace the example address with the account’s verified, lower-case email. Confirm the account first. A display name can change hands. For the default local database, open a private SQL prompt with `cd game && ./postgres run psql -X`.
+
+```sql
+SELECT username, created FROM accounts WHERE email = 'admin@example.org';
+
+INSERT INTO admin_accounts (owner)
+SELECT owner FROM accounts WHERE email = 'admin@example.org'
+ON CONFLICT DO NOTHING;
+
+SELECT a.username FROM accounts a JOIN admin_accounts USING (owner)
+WHERE a.email = 'admin@example.org';
+```
+
+Check that the last query returns the intended account. Refresh the game and open **Home → Admin** or `/admin`. Membership follows the account across renames. The production runtime can read membership. Only operators can change it. To revoke access, run the following and verify the membership query returns no rows.
+
+```sql
+DELETE FROM admin_accounts WHERE owner = (
+  SELECT owner FROM accounts WHERE email = 'admin@example.org'
+);
+```
+
+The server checks the session and current membership for each privileged command and live board delivery. Revocation blocks subsequent reads and updates, including over an existing socket. It cannot recover data already delivered. Protect administrator sessions and revoke them too if compromised.
+
+The [dashboard](README.md#admin-dashboard) shows account names and match histories, private reports, and both sides of retained recordings and live games. It includes private, solo and guest games, regardless of spectator or replay settings. **Watch live** in the dashboard uses a separate read-only subscription. It grants no seat, chat or sharing permissions, emits no arrival or departure, and stays out of the roster and count. Ordinary spectator links still follow the room policy, including for an administrator.
+
 ## Private bug reports
 
-Run the standard initializer before rolling out replicas. Migration 4 adds email accounts and migration 5 adds the inbox and its quota index. If an unpublished build used a different migration 4, stop and review the divergent schema and backup. Never overwrite a checksum to pass the initializer. The initializer can run while the previous release is serving. Drain older replicas and their WebSockets before relying on the new sign-in and guest restrictions. Standalone local games create the table on startup. The app has no endpoint to read reports. The runtime grant permits insertion and reading only the reporter hash and submission time for the rolling limit of 10 reports per player per 24 hours.
+Use **Admin → Reports** to inspect open or closed reports. **Reported move** opens the recorded position with hidden cards visible. **Close report** sets the resolution time and keeps the report in the inbox. The runtime keeps the original submission and quota grants on `bug_reports`. The updatable `admin_reports` view allows reading the inbox and changing only `resolved_at`, so earlier initializers still recognize the base table grants. Players can submit up to 10 per rolling 24 hours. Treat descriptions as untrusted plain text.
 
-Use a private database session with operator permissions to review open reports. Treat descriptions as untrusted plain text. The optional join identifies the last decision that produced the reported board, even on a line abandoned after a rewind. The opening deal and expired recordings may have no decision.
+For a private operator query, the optional join below identifies the last decision that produced the reported board, even on a line abandoned after a rewind. The opening deal and expired recordings may have no decision.
 
 ```sql
 SELECT b.id, b.created_at, b.description, b.context, d.turn, d.phase, d.label
@@ -101,11 +132,11 @@ Mark a report resolved by its receipt number.
 UPDATE bug_reports SET resolved_at = now() WHERE id = 'TS-REPLACE_WITH_RECEIPT';
 ```
 
-The report links to a recording by ID and revision. It doesn’t copy the board or extend replay retention. The inbox retains reports until an operator deletes them. A report can be associated with a player through their match or command receipt. Keep reports and linked positions private, including when filing issues elsewhere.
+A linked report preserves the available recorded path across future rewinds without copying the board or extending replay retention. Positions discarded before submission or migration may be unavailable. The inbox retains reports until an operator deletes them. A reporter hash links the report to the current account name and history. Keep reports and linked positions private, including when filing issues elsewhere.
 
 ## Live spectators
 
-The host chooses a viewing policy when creating a room. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.
+The host chooses a viewing policy for ordinary spectators when creating a room. [Admin viewing](#admin-access) is independent of this policy. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.
 
 - **Off** is the default for invite-only rooms. The server does not create a spectator feed.
 - **By link** requires the room invitation or a separate watch link for public-card viewing. Copy the public cards link from **Room settings** to keep the room code private.
@@ -141,4 +172,4 @@ Keep the OS, proxy, runtime, PostgreSQL and locked dependencies patched. Monitor
 
 Registration claims the guest seat in the same transaction as creation of the account. Old guest credentials lose access while the account exists. Before manually deleting an account, retire its seats, matches and receipts so a copied guest credential cannot regain access. Keep the release runner isolated and verify the deployed role bindings, image digest, migration grants and proxy headers independently.
 
-Private hands, chat, account data and decision labels can remain in the database. New rewinds clear the discarded positions and recovery inputs after verifying the target. Older branches and backups can retain those payloads. Protect and encrypt backups, exclude session and email-verification rows, and restrict restore access. Rotate the Google cookie-signing secret before reopening a restored database. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords, recovery keys and revoked watch links.
+Private hands, chat, account data and decision labels can remain in the database. After verifying the target, rewinds clear discarded AI checkpoints and the boards and recovery inputs of unreported moves. Older branches and backups can retain those payloads. Protect and encrypt backups, exclude session and email-verification rows, and restrict restore access. Rotate the Google cookie-signing secret before reopening a restored database. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords, recovery keys and revoked watch links.

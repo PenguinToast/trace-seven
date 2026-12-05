@@ -5,7 +5,7 @@ import { boardEvents } from '../../logEvents.ts'
 import { duration, usePlaybackRate } from '../animationSpeed.ts'
 import { playingBoardMotion } from './motionLifecycle.ts'
 import { Glyph } from '../icons.tsx'
-import type { ReplayStart } from '../routeUrl.ts'
+import type { ReplayStart, Route } from '../routeUrl.ts'
 import { ShareReplay } from './ShareReplay.tsx'
 import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
@@ -41,10 +41,12 @@ function usePlayback(b: Brief, initial: Selection) {
   return { selection, select, player: { playback, shown, moves, seek, near, flip, speed, setSpeed } }
 }
 
-export function useFileReview(b: Brief, file: ReplayFile, closeReview: () => void, move?: number) {
+export function useFileReview(b: Brief, file: ReplayFile, closeReview: () => void, route: Route) {
+  const move = route.page === 'shared' ? route.move :
+    route.page === 'admin' ? route.adminTable?.move ?? file.tape.reportedMove : undefined
   const index = Math.min(move ?? 0, file.tape.views.length - 1)
   const { player } = usePlayback(b, { ...file, index, segment: 0, forward: false })
-  return { ...player, loading: false, active: true, closeReview, replay: undefined, linked: move !== undefined }
+  return { ...player, loading: false, active: true, closeReview, replay: undefined, source: route.page }
 }
 
 export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart | undefined,
@@ -103,7 +105,7 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     }
   }
   return { ...player, active: !!player.playback?.solution || (!!b.winner && selection !== 'live'),
-    loading, closeReview, finalBoard, demonstrate, replay, linked: false }
+    loading, closeReview, finalBoard, demonstrate, replay, source: 'table' as const }
 }
 
 export type MatchReview = ReturnType<typeof useReview>
@@ -165,7 +167,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared && !b.grantedView ? 'Full replay offered' : undefined
   const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>
-    {solution ? 'Back to puzzle' : replay ? 'Result' : review.linked ? 'Home' : 'Close file'}
+    {solution ? 'Back to puzzle' : replay ? 'Result' : review.source === 'admin' ? 'Admin' : review.source === 'shared' ? 'Home' : 'Close file'}
   </button>
   const events = <button aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={() => {
     play(false)
@@ -181,6 +183,8 @@ export function ReviewControls({ b, online, review, log, prose }: {
     </div>
   </div>
   const { tape } = playback
+  const reported = review.source === 'admin' ? tape.reportedMove : undefined
+  const viewTitle = review.source === 'admin' ? 'Admin view' : review.source === 'shared' ? 'Shared perspective' : 'Perspective saved in this file'
   const move = moves[index]
   const header = move.group + (move.actor ? ' · ' + sideName(move.actor) : '')
   const both = tape.perspective === 'omni'
@@ -189,6 +193,8 @@ export function ReviewControls({ b, online, review, log, prose }: {
       <small className={move.actor}>{solution ? 'Solution' : move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
       {replay && <ShareReplay game={b} move={index} view={tape.perspective}
         disabled={!online || loading} pause={() => play(false)} />}
+      {reported !== undefined && <button className="reportJump" aria-label="Jump to reported move"
+        title={'Jump to reported move · ' + reported} onClick={() => step(reported)}><Glyph name="bug" /></button>}
       <button className="bare" aria-haspopup="dialog" aria-label="Browse moves" onClick={() => {
         play(false)
         showMoves(true)
@@ -199,6 +205,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
       <div aria-hidden="true">
         <span style={{ width: 100 * index / (last || 1) + '%' }} />
         {markers.map(m => <i key={m.index} className={m.score} style={{ left: 100 * m.index / last + '%' }} />)}
+        {reported !== undefined && <i className="reportMarker" style={{ left: 100 * reported / (last || 1) + '%' }} />}
       </div>
       <input autoFocus aria-label="Replay move" aria-valuetext={index + ' of ' + last + ', ' + header + ', ' + text(move.label)}
         title="Seek · Marks show agenda point changes" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
@@ -220,7 +227,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
     </div>
     <div className="reviewTools">
       {result}
-      {solution ? <span /> : !replay ? <span title={review.linked ? 'Shared perspective' : 'Perspective saved in this file'}>{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
+      {solution ? <span /> : !replay ? <span title={viewTitle}>{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
         : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
         : <span title={b.heist ? 'Prep replays keep the Corp’s defenses hidden.' : 'Your opponent hasn’t shared their view.'}><Glyph name="lock" /> {sideName(b.side)} view</span>}

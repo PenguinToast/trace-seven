@@ -12,6 +12,8 @@ export function useReplayAddress(route: Route, playback?: Playback) {
   useEffect(() => {
     if (move === undefined) return
     const path = route.page === 'shared' ? routeUrl({ ...route, move })
+      : route.page === 'admin' && route.adminTable?.mode === 'replay'
+        ? routeUrl({ ...route, adminTable: { ...route.adminTable, move } })
       : route.page === 'table' && route.replay ? routeUrl({ ...route, replay: { move, perspective } }) : undefined
     if (!path || path === location.pathname + location.search + location.hash) return
     const original = location.href

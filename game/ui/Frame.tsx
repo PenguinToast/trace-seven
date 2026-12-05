@@ -43,6 +43,7 @@ const signInReasons = {
   replay: ['replay', 'Watch this replay', 'Sign in to watch this shared replay. We’ll keep your place in this tab.'],
   spectator: ['watch', 'Watch this match', 'Sign in to watch. We’ll keep the link in this tab.'],
   report: ['bug', 'Report a bug', 'Sign in to send a private report to the game’s operator.'],
+  admin: ['lock', 'Admin dashboard', 'Sign in with an administrator account to open this page.'],
 } as const
 
 export function SignInPrompt({ account, reason }: { account: SessionControl; reason: keyof typeof signInReasons }) {
@@ -145,7 +146,8 @@ export function Frame({
   back?: () => void
 }) {
   const { route, popup, open, go, games, startLesson } = nav
-  const page = route.page === 'file' || route.page === 'shared' ? 'table' : route.page
+  const page = route.page === 'file' || route.page === 'shared' || (route.page === 'admin' && route.adminTable && shown)
+    ? 'table' : route.page
   const { animateArt } = useMotionPreferences()
   return (
     <div className={'screen ' + page + 'Page'}>

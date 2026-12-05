@@ -359,15 +359,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     }
     // Rebuild and verify the engine state before committing the pointer.
     // Parent revisions only increase. Once recovery succeeds, no revision
-    // above this head can be reached again. Keep the small parent/label
-    // index for bug reports opened before the rewind.
+    // above this head can be reached again in play. Keep the parent/label
+    // index and any frames linked to a submitted bug report.
     release(m.id)
     const game = await restore(m)
     // The target frame may itself contain a prepared response. Clear it
     // on the new branch without changing the historical recovery digest.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
-    await db.query("UPDATE steps SET frame=''::bytea,key=NULL WHERE id=$1 AND rev>$2 AND octet_length(frame)>0", [m.id, to])
+    await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
+      WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])
     await db.query(`UPDATE decisions SET memory=NULL, memory_rev=NULL
       WHERE id=$1 AND rev>$2 AND (memory IS NOT NULL OR memory_rev IS NOT NULL)`, [m.id, to])
     // Reopening invalidates votes on the abandoned result. A puzzle's

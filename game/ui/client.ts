@@ -34,6 +34,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const sentSpeed = useRef(animation.speed)
   const [error, report] = useState('')
   const [online, setOnline] = useState(false)
+  const [admin, setAdmin] = useState(false)
+  const adminFeed = useRef<{ match: string; receive: (board?: Snapshot) => void }>(undefined)
   const [heistProblem, setHeistProblem] = useState<string>()
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
@@ -99,7 +101,12 @@ export function useConnection({ session, check: changed }: SessionControl) {
         // Watching belongs to this socket. Navigation will resubscribe if
         // the viewer is still at the table when the connection returns.
         for (const [id, job] of pending) {
-          if (job.op !== 'spectate' && job.op !== 'unfollow') continue
+          if (job.op === 'adminDirectory' || job.op === 'adminLog') {
+            pending.delete(id)
+            job.reject(Error('Reconnect to refresh the dashboard.'))
+            continue
+          }
+          if (job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
           pending.delete(id)
           job.resolve(undefined)
         }
@@ -129,6 +136,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
           return
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
+        if (msg.hello || msg.role) setAdmin(msg.role === 'admin')
+        const feed = adminFeed.current
+        if (feed && msg.adminBoard?.brief.id === feed.match) feed.receive(msg.adminBoard)
+        if (feed && msg.adminClosed === feed.match) feed.receive()
         if (msg.hello) {
           connectionId = msg.connectionId
           setRelease(msg.release)
@@ -188,6 +199,19 @@ export function useConnection({ session, check: changed }: SessionControl) {
   }, [error])
   return {
     user,
+    admin,
+    followAdmin: (match: string, receive: (board?: Snapshot) => void, fail: (error: Error) => void) => {
+      const feed = { match, receive }
+      adminFeed.current = feed
+      rpc<Snapshot | undefined>('adminSpectate', { match }).then(
+        board => { if (board && adminFeed.current === feed) receive(board) },
+        error => { if (adminFeed.current === feed) fail(error) },
+      )
+      return () => {
+        adminFeed.current = undefined
+        if (ready) void rpc('unfollow', { match }).catch(() => {})
+      }
+    },
     animation,
     version,
     online,

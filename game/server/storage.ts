@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { bugReportSchema, lobbyChatSchema, originalGameSchema, storageUpgradeSchema } from './schema.ts'
+import { bugReportSchema, lobbyChatSchema, originalGameSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
@@ -58,6 +58,9 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     if (!initialized) await db.query(originalGameSchema)
     if (!(await db.query("SELECT to_regclass('receipts_recent') AS ready")).rows[0].ready)
       await db.query(storageUpgradeSchema)
+    if (!(await db.query(
+      "SELECT 1 FROM pg_attribute WHERE attrelid='steps'::regclass AND attname='reported' AND NOT attisdropped",
+    )).rowCount) await db.query(reportPathSchema)
     for (const [table, sql] of [['bug_reports', bugReportSchema], ['lobby_messages', lobbyChatSchema]]) {
       if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {
