@@ -1,4 +1,5 @@
 import type { BoardEvent, View } from '../../types.ts'
+import { duration } from '../animationSpeed.ts'
 import { animateRunStep } from './runUplink.ts'
 import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
@@ -48,6 +49,15 @@ export class RunMotion {
 
     const follow = view.run?.ice !== before.run?.ice || moved || !!start || !!replacement?.target
     const show = (table: HTMLElement) => {
+      // Enter with the real run, including a second run in the same move.
+      // A remount, a redirect or a replay seek doesn't refresh the markers.
+      if (start && !view.winner) {
+        for (const el of table.querySelectorAll('.ability-notch[data-scope=run]')) el.animate([
+          { transform: 'translateX(-10px) scaleX(.45)', opacity: 0 },
+          { transform: 'translateX(2px) scaleX(1.08)', opacity: 1, offset: .6 },
+          { transform: 'none' },
+        ], { duration: duration(225), easing: 'ease-out', id: 'boardFeedback' })
+      }
       // The grip can take damage and the run can end in the same step
       // (Diviner). Give the hit or redirect a head start on the marker.
       const showRoute = !view.winner && !scoring

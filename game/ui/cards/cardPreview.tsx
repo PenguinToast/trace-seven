@@ -21,10 +21,10 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
     item.append(token.dataset.description!)
     summary.append(item)
   }
-  if (source.dataset.turnNote) {
+  if (source.dataset.limitNote) {
     const limits = document.createElement('span')
-    limits.className = 'turn-limit-detail'
-    limits.textContent = source.dataset.turnNote
+    limits.className = 'ability-limit-detail'
+    limits.textContent = source.dataset.limitNote
     summary.append(limits)
   }
   if (source.dataset.actionNote) {
@@ -228,7 +228,7 @@ export function CardPreview() {
           place(preview, el)
         }
         changes.observe(document.body, { childList: true, subtree: true })
-        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat', 'data-action-note', 'data-turn-note'], subtree: true })
+        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat', 'data-action-note', 'data-limit-note'], subtree: true })
       }, touch ? 375 : 170)
     }
     const cardAt = (e: PointerEvent, selector: string) =>

@@ -430,6 +430,8 @@ test('Maintenance Access replays retain the redirect past ice even when the empt
 test('S-Dobrado replays show the bypass even when the run starts and passes ice in one decision', async () => {
   const g = fixture()
   g.active = 'runner'
+  g.serial = 2
+  g.runner.points = g.runner.extraPoints = 4
   const ice = live(g, 'palisade', 'hq')
   const event = add(g, 's_dobrado')
   const views: Tape['views'] = []
@@ -441,6 +443,7 @@ test('S-Dobrado replays show the bypass even when the run starts and passes ice 
   const [before, after] = tape.views
   assert.equal(before.run, undefined)
   assert.equal(after.run?.traversal?.bypassed, ice.uid)
+  assert.deepEqual(after.runner.other.find(c => c.uid === event.uid)?.runLimits?.map(l => l.used), [true, false])
   const { rows } = summarizeChanges(before, after)
   const summary = seatSummary([{ step: 1, turn: after.turn, rows, mode: 'replay' }], 'runner')
   assert.ok(summary.visible.some(row => row.label === 'Bypassed Palisade · S-Dobrado'))

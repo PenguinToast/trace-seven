@@ -9,7 +9,7 @@
 .rig [data-rig-stack="strip"] { margin-right: calc(-1 * var(--rig-gap)); }
 .rig [data-rig-stack="strip"] .face,
 .site[data-copy-strip] .roots .face { width: var(--copy-strip); }
-:is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(2), .turn-notch) { --min-strip: 51px; }
+:is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(2), .ability-notch[data-scope=turn]) { --min-strip: 51px; }
 :is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(3)) { --min-strip: var(--copy-art); }
 
 /* Keep art and labels in one paint order across the stack. Bring just

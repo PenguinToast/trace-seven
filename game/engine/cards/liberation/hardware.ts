@@ -1,6 +1,7 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { encountersThisRun, runLimit, isRunSource } from '../../runLimits.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
@@ -180,7 +181,8 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   alarm_clock: {
-    when: { turnStart: own, encounter: (g, p) => g.run?.source === p && g.run.flags.encounters === 1 },
+    runLimits: [runLimit('First ice bypass', encountersThisRun, isRunSource)],
+    when: { turnStart: own, encounter: (g, p) => isRunSource(g, p) && encountersThisRun(g) === 1 },
     on: {
       turnStart: optionalWhen(g => g.money('runner') >= g.runFee('hq'), function* (g, p) {
         if (yield* g.yes('runner', 'Run HQ?', p)) yield* g.makeRun('hq', p)

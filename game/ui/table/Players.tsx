@@ -4,7 +4,7 @@ import { rival } from '../../protocol.ts'
 import { identityName, richText, text, title, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { suppressionNote } from '../cards/cardStats.ts'
-import { turnLimitNote } from '../cards/TurnLimits.tsx'
+import { abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { HeistTracker } from '../heist.tsx'
 import { useFaceArt } from './presentation.ts'
@@ -50,7 +50,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       {...control(direct)}
       disabled={!available}
       data-preview={faceArt(identity)}
-      data-turn-note={turnLimitNote(identity)}
+      data-limit-note={abilityLimitNote(identity)}
       data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
       aria-label={identityName(title(identity)) + ' · ' + tooltip}
       title={tooltip}

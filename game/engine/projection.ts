@@ -1,11 +1,18 @@
 import { def } from './pieces.ts'
 import { describeSub, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
-import { describeLimits } from './turnLimits.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
-import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
+import { choiceValue, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
 export type Viewer = Side | 'omni' | 'spectator'
+
+function describeLimits(g: Game, p: Piece, viewer: Viewer, limits: AbilityLimit[]) {
+  const result = []
+  for (const { label, spent, applies } of limits) {
+    if (!applies || applies(g, p, viewer)) result.push({ label, used: !!spent(g, p) })
+  }
+  return result.length ? result : undefined
+}
 
 // An access is public except for unrevealed cards in R&D. Apply the same
 // visibility to the log and to effects such as damage from the accessed card.
@@ -57,6 +64,7 @@ export function hqVisible(g: Game, p: Piece): boolean {
 // card is only visible to the Runner for the breach that exposed it.
 export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
   const r = g.run
+  const running = duringRun(g)
   // Identities are already blank during server selection and stay blank
   // while the event resolves its last choice, even after the run is gone.
   const blanking = g.flags.blank && active.find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
@@ -85,11 +93,13 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     if (force || isVisible(viewer, p)) {
       f.id = p.id
       // Seeing an unrezzed, held or suppressed card doesn't activate its text.
-      if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored')) {
-        const limits = def(p).turnLimits
-        if (limits && active.includes(p)) {
-          const statuses = describeLimits(g, p, viewer, limits)
-          if (statuses) f.turnLimits = statuses
+      if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored' || p.marks.resolving)) {
+        const { turnLimits, runLimits } = def(p)
+        if ((turnLimits || running && runLimits) && active.includes(p)) {
+          const turn = turnLimits && describeLimits(g, p, viewer, turnLimits)
+          const run = running && runLimits && describeLimits(g, p, viewer, runLimits)
+          if (turn) f.turnLimits = turn
+          if (run) f.runLimits = run
         }
       }
       if (p.host && p.zone === 'installed' && def(p).suppressHost) f.suppressesHost = true

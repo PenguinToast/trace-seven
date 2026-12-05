@@ -1,4 +1,5 @@
 import { turnLimit } from '../../turnLimits.ts'
+import { runLimit, usedThisRun } from '../../runLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { creditText } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
@@ -377,12 +378,13 @@ export const programCards: Record<string, Definition> = {
     },
   },
   pressure_spike: {
+    runLimits: [runLimit('+9 strength', undefined, g => threat(g) >= 4)],
     ...breaker('barrier', 1, 1, 2, 3),
     abilities: abilityMode('threat-pump', (g, p, side, phase) =>
       side === 'runner' &&
       (phase === 'encounter-ice' || phase === 'outside-pump') &&
       g.run &&
-      !g.run.flags[p.uid] &&
+      !usedThisRun(g, p) &&
       g.money(side, 'ability', p) >= 2 &&
       threat(g) >= 4
         ? [
@@ -393,9 +395,8 @@ export const programCards: Record<string, Definition> = {
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
-                const run = g.run!
-                run.flags[p.uid] = 1
                 yield* g.fund(side, 2, { purpose: 'ability', target: p })
+                g.run!.flags[p.uid] = 1
                 g.boost(p, 9)
               },
             },

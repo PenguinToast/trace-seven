@@ -1,4 +1,5 @@
 import { turnLimit } from '../../turnLimits.ts'
+import { runLimit } from '../../runLimits.ts'
 import { amounts, psi } from '../shared/events.ts'
 import { click } from '../shared/click.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
@@ -20,6 +21,7 @@ import {
 } from '../shared/resources.ts'
 
 const runTax = (_g: Game, p: Piece, id: string) => (p.server === id ? power(p) : 0)
+const approaches = (g: Game, p: Piece) => g.run?.flags['approach:' + p.server]
 const cayambeToll = (g: Game, p: Piece) =>
   2 * (server(g, p)?.ice.filter(q => q.counters.advancement > 0).length || 0)
 
@@ -31,7 +33,8 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: click('Spend 1 click to add a power counter', earned),
   },
   letheia_nisei: {
-    when: { approachServer: (g, p) => attacks(g, p) && g.run!.flags['approach:' + p.server] === 1 },
+    runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
+    when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },
     on: {
       approachServer: function* (g, p) {
         if (!(yield* psi(g, p, { match: 'Continue toward the server', differ: 'Corp may trash Letheia Nisei to send the Runner back outside' }))) return

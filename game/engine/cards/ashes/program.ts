@@ -2,6 +2,7 @@ import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { runLimit, usedThisRun } from '../../runLimits.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
 import {
@@ -126,6 +127,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   utae: {
+    runLimits: [runLimit('Break X code gate subroutines')],
     ...switchPump('code gate', 1, 1),
     abilities: alternatives(
       abilityMode('virtual', virtualBreak('code gate', 1)),
@@ -134,7 +136,7 @@ export const programCards: Record<string, Definition> = {
         customBreak(
           'code gate',
           999,
-          (g, p) => !g.run?.flags[p.uid],
+          (g, p) => !usedThisRun(g, p),
           'once per run',
           function* (g, p) {
             g.run!.flags[p.uid] = 1

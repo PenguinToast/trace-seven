@@ -3,7 +3,7 @@ import type { WinCondition } from '../outcomes.ts'
 import type { Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
-import type { TurnLimit } from './turnLimits.ts'
+import type { Viewer } from './projection.ts'
 import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
 export type Piece = {
   uid: string
@@ -253,8 +253,17 @@ export type BreachPreview = {
   canAccess?: (g: Game) => boolean
   revealsPile?: true
 }
+// Limits describe one opportunity each. Read the occurrence or use stamp
+// directly from the rule, even when the player passed on a first-time effect.
+type LimitState = boolean | number | undefined
+export type AbilityLimit = {
+  label: string
+  spent: (g: Game, p: Piece) => LimitState
+  applies?: (g: Game, p: Piece, viewer: Viewer) => LimitState
+}
 export type Definition = {
-  turnLimits?: TurnLimit[]
+  turnLimits?: AbilityLimit[]
+  runLimits?: AbilityLimit[]
   // Identities that count the first matching occurrence with a use stamp
   // must also count it when their text is blank.
   firstTrigger?: string

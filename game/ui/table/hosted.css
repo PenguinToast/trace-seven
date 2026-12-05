@@ -48,8 +48,9 @@
   --tuck: clamp(30px, .30 * var(--h), 52px);
   padding-top: calc(var(--tuck) + 9px);
 }
-@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
-  .rig { container-type: size; --normal-height: var(--h); }
+/* Only fit to a row when the arena grid allocates its height. */
+.rig { container: rig / size; --normal-height: var(--h); }
+@container rig (height > 0px) {
   .rig > div:has(.hostTab) {
     /* Fit a whole row including the copies' counter overhang. */
     --h: clamp(76px, 100cqh - 48px, var(--normal-height));

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { identityName, title } from '../cards/names.ts'
-import { turnLimitNote } from '../cards/TurnLimits.tsx'
+import { abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { Glyph } from '../icons.tsx'
 import { useFaceArt } from './presentation.ts'
 import './identitySignature.css'
@@ -23,7 +23,7 @@ export function IdentitySignature({ face, inspect, children }: {
       {art && <img src={art} alt="" />}
     </div>
     <div className="signatureCopy">
-      <button className="bare signatureInspect" data-preview={art} data-turn-note={turnLimitNote(face)}
+      <button className="bare signatureInspect" data-preview={art} data-limit-note={abilityLimitNote(face)}
         aria-label={'Inspect ' + name} aria-haspopup="dialog" onClick={inspect}>
         {identityName(name)} <Glyph name="info" />
       </button>

@@ -7,10 +7,21 @@ test('Alarm Clock bypasses only the first encounter on its turn-start run', () =
   put(g, 'alarm_clock')
   rez(g, 'palisade')
   rez(g, 'palisade')
-  play(g.emit('turnStart'))
+  g.manualWindows.runner = true
+  const spent = () => g.project('corp').rig[0].runLimits?.[0].used
+  const stages: (boolean | undefined)[] = []
+  play(g.emit('turnStart'), d => {
+    if (d.window === 'initiation' || d.options.some(o => o.kind === 'jack-out')) stages.push(spent())
+    return next(d)
+  })
+  assert.deepEqual(stages, [false, true])
   assert.equal(g.flags.encounters, 2)
   assert.equal(g.runner.clicks, 2)
   assert.ok(!g.flags['success:hq'])
+  play(g.makeRun('hq'), d => {
+    assert.equal(spent(), undefined)
+    return next(d)
+  })
 })
 
 test('Borrowed Goods tags an untagged Runner and Amanuensis rewards removing a batch only once', () => {

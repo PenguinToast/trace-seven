@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Card } from '../catalog.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
-import { TurnLimitDetails } from './cards/TurnLimits.tsx'
+import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
@@ -170,7 +170,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{c?.title || 'Facedown'}</h2>}
         {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
-        {face?.turnLimits && <TurnLimitDetails face={face} />}
+        {face && <AbilityLimitDetails face={face} />}
         {!multiple && c?.text && (
           <div className="rulesText printedRules">
             <PrintedRules id={c.id} rules={c.text} />
