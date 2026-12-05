@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'refresh-when-ready'
+const notesId = 'steady-raid-targets'
 const notes: ReleaseNotes = {
-  title: 'Update when you’re ready',
+  title: 'Compare raid targets',
   changes: [
+    'Switch between Heist targets to compare routes and loot without the map or Enter button shifting.',
     'Refresh from the update banner or dismiss it and keep playing. You can still refresh later from What’s new on the home screen.',
   ],
 }

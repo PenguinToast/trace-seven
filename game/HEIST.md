@@ -117,7 +117,9 @@ Win or lose, the first debrief unlocks editing all six sideboard slots for your 
 
 ## Plan a route
 
-Start at the bottom of the map. Each raid moves you up one row, even if you lose. A flatline or concession ends the heist immediately. Your Safehouse shows the next district.
+Select any available site to compare its objective, loot and route. The map stays in place while you switch targets. **Enter** commits you to the selected raid.
+
+Each raid moves you one row closer to Headquarters, even if you lose. A flatline or concession ends the heist immediately. Your Safehouse shows the next district.
 
 Everyone plays the same opening map. From heist 2, your crew gets its own mix of jobs, loot, systems and ice types. Bankhar introduces damage as a cost on heist 2. Jeitinho introduces its alternate win on heist 3. Changing your starter replaces a duplicate reward. Reopening a briefing or abandoning a heist keeps the same map.
 

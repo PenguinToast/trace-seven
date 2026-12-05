@@ -31,7 +31,7 @@ import { chooseLender, contactIds, network, serverName, type Contact } from '../
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { breakerAdvice } from '../heist/lesson.ts'
-import { district, districtFor, districts, freightCredits, localLift, nextChoices } from '../heist/routes.ts'
+import { district, districtFor, districts, freightCredits, localLift, nextChoices, routeChoices } from '../heist/routes.ts'
 import { CollectionBook, Guide } from './heistCollection.tsx'
 import { Invite, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
@@ -490,10 +490,14 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const gains = editable && previous ? choiceGains(previous, h) : []
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
+  const liveRaid = !done && raid(h)
+  const targets = !liveRaid ? [] : resume ? [liveRaid] : routeChoices(h)
   const action = done ? picked ? 'Keep ' + title(picked) : 'Return to Safehouse' :
     finale && !fitting ? 'Choose equipment' :
-    !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
-    (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job]) +
+    !resume && targets.length ? <span className="raidVariants">{targets.map(site =>
+      <span key={site.job} inert={site.job !== h.job}>Enter {urgentAudit(h, site) ? 'urgent Audit' : missionName(site)}</span>
+    )}</span> :
+    (resume ? 'Resume ' : 'Enter ') + (liveRaid ? missionName(liveRaid) : jobNames[h.job]) +
       (!resume && timedFinale(h) ? ' · ' + finaleTurns + ' turns' : '')
 
   function chooseLoot(id: string) {
@@ -544,7 +548,6 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     })}
   </div>
 
-  const liveRaid = h.sites && !done && h.job !== 'hq'
   const boss = fitting && bossFor(h)
   const prints = fitting ? overdriveTargets(h).filter(id => !profile.cardStyles.unlocked.includes(overdriveId(id))) : []
 
@@ -577,7 +580,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       if (!signaturesFor(c, id).includes(signature)) select(featuredSignature(c))
       edit(undefined)
     }} signature={() => pickKit(true)} level={level} />}
-    {liveRaid ? <Briefing h={h} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
+    {liveRaid ? <Briefing h={h} choices={targets} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
         set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid" data-fitting={fitting || undefined} data-debrief={done || undefined}>

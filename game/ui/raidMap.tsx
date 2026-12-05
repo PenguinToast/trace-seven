@@ -1,5 +1,5 @@
 import { nextHeist, raid, raidCount, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type Site } from '../heist/model.ts'
-import { bridgeUsed, district, districts, finalSites, freightCredits, gridStrength, localLift, nextChoices, hasRoutes, routeChoices, routePosition } from '../heist/routes.ts'
+import { bridgeUsed, district, districts, finalSites, freightCredits, gridStrength, localLift, nextChoices, hasRoutes, routePosition } from '../heist/routes.ts'
 import { systems } from '../heist/systems.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { pinnedOpening, safeExitCredits } from '../heist/rules.ts'
@@ -100,7 +100,7 @@ export function RouteNotice({ h, committed }: { h: Heist; committed: boolean }) 
   const locked = h.stage === 2 && next.length === 1
   const other = (last || locked) && finalSites(h).find(s => s.job !== h.job && !next.includes(s))
   const weakened = (last ? raid(h) : next[0])?.grid
-  if (other) return <div className="skippedSystem" aria-live="polite">
+  if (other) return <div className="skippedSystem">
     <small>{localLift(h) ? 'Lift +' + freightCredits + '₡ in finale' + (locked ? ' → ' + missionName(next[0]) + ' only' : '') :
       locked ? (region === 'underway' ? 'Through line' : 'River crossing') + ' → ' + missionName(next[0]) + ' only' :
       (bridgeUsed(h) ? 'Crossing spent' : missionName(other) + ' skipped')} · Corp gets {systems[other.system].name}</small>
@@ -129,19 +129,18 @@ export function RouteNotice({ h, committed }: { h: Heist; committed: boolean }) 
     floodplain: opening ? 'Raid 2 connects Sluice and the nearer gate.' : 'The far gate is offline.',
     river: opening ? 'Available on raid 2 or 3.' : 'Both final raids available.',
   }
-  return <div className="raidInstruction" aria-live="polite">
+  return <div className="raidInstruction">
     <small>{label[region]}</small>
     <span>{hasRoutes(h) ? hint[region] : 'The Corp keeps the skipped system.'}</span>
   </div>
 }
 
-export function RaidMap({ h, collection, target, choose }: {
-  h: Heist; collection: Collection; target?: Prep; choose?: (p: Prep) => void
+export function RaidMap({ h, choices, collection, target, choose }: {
+  h: Heist; choices: Site[]; collection: Collection; target?: Prep; choose?: (p: Prep) => void
 }) {
   const jobs = h.sites!
   const current = raid(h)!
   const last = h.stage === raidCount(h)
-  const choices = choose ? routeChoices(h) : [current]
   const onward = nextChoices(h)
   const routed = hasRoutes(h)
   const feeds = finalSites(h)
