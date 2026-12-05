@@ -1,18 +1,21 @@
 import { duration } from '../animationSpeed.ts'
 
-export type GuideHeight = { height: number; stop?: () => void }
+export type GuideHeight = { height: number; below: boolean; guided: boolean; stop?: () => void }
 
 // Keep the tools pinned. On a phone the top edge moves, beside the mat
 // the bottom edge moves. Measure the new layout before animating either
 // edge so the board can aim its glides at the final slots.
 export function fitGuide(arena: HTMLElement, old: GuideHeight | undefined, time: number) {
   const table = arena.parentElement!
-  if (!table.hasAttribute('data-lesson')) return
-  const below = !!getComputedStyle(table).getPropertyValue('--guide-limit')
+  // Carry the last step into the first independent decision. Later moves
+  // use the ordinary table, including its own limits on the decision area.
+  const guided = table.hasAttribute('data-lesson')
+  if (!guided && !(old?.guided && table.hasAttribute('data-independent'))) return
+  const below = guided ? !!getComputedStyle(table).getPropertyValue('--guide-limit') : old!.below
   const panel = table.querySelector<HTMLElement>(below ? '.desk' : '.desk > .task')!
   const height = panel.getBoundingClientRect().height
   const from = old?.height ?? height
-  const next: GuideHeight = { height }
+  const next: GuideHeight = { height, below, guided }
   const delta = height - from
   if (!from || !height || Math.abs(delta) < 1) return next
   const timing = { duration: time, easing: 'cubic-bezier(.2,.72,.3,1)' }

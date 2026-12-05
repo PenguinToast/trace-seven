@@ -1,3 +1,4 @@
+import { duration } from '../animationSpeed.ts'
 import { cardFlight, handLanding } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
 import { handInset } from './focus.ts'
@@ -61,6 +62,18 @@ export function animateDraw(draw: Draw, art: Artwork, delay = 0, from?: Point) {
 }
 
 function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, from?: Point) {
+  // A last-click draw can open the discard picker immediately. A floating
+  // preview would put different art over its live buttons. Settle the art
+  // inside the slots that already light up for the newly drawn cards.
+  const tray = draw.cards.size && table.querySelector('.discardHand')
+  if (tray) {
+    const moves = [...tray.querySelectorAll<HTMLElement>('.discardSlot')]
+      .filter(slot => draw.cards.has(slot.dataset.uid!))
+      .map((slot, i) => slot.querySelector('.markDiscard img')!.animate([{ scale: '1.08', opacity: .7 }, {}], {
+        duration: duration(245), delay: duration(wait + Math.min(i, 5) * 36), easing: 'ease-out', fill: 'backwards',
+      }))
+    return clearFlight([], moves, tray)
+  }
   const arena = table.querySelector('.arena')!.getBoundingClientRect()
   const src = from ?? pileDestination(table, draw.side, arena, 'deck')
   const count = pileDestination(table, draw.side, arena, 'hand')

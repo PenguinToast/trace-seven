@@ -20,7 +20,7 @@ export const runnerTrace: Lesson = {
     corp('keep'),
     runner(
       'This time you’re the Runner',
-      'This lesson starts with ice guarding HQ. Keep this hand. Steal 2 points from HQ and leave enough clicks to clear every tag before the turn ends.',
+      'Keep this hand. Steal 2 points from guarded HQ and clear every tag before your turn ends.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -29,7 +29,7 @@ export const runnerTrace: Lesson = {
     corp('end-turn'),
     spotlight('badPub', runner(
       'Who pays for your run?',
-      'Vulture Fund gave the Corp bad publicity. That gives you 1 extra credit on each run. Expect Ping at HQ again. It’s a barrier. Install Marjanah for free.',
+      'Vulture Fund gave the Corp bad publicity. You get 1 extra credit per run. Install Marjanah for 1 click and 0 credits to break barriers like Ping.',
       'play', 'marjanah',
     )),
     spotlight('turn', runner(
@@ -41,22 +41,22 @@ export const runnerTrace: Lesson = {
     corp(v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined),
     spotlight('tags', runner(
       'The tag is already yours',
-      'Ping tagged you when the Corp rezzed it. Use Break all on Marjanah to cancel “End the run.” It’s the only subroutine. The tag stays.',
+      'Ping tagged you on rez. Use Break all to cancel “End the run.” The tag stays.',
       'dynamic-ability', 'marjanah',
     )),
     spotlight('turn', runner(
       'You still have 4 credits',
-      'The break cost 2. One came from bad publicity and one from your own credits. Choose Approach HQ to see a random card from the Corp’s hand.',
+      'Bad publicity paid 1 of the 2 credits. You paid the other. Approach HQ to see a random card.',
       approach('hq'),
     )),
     runner(
       'What happens when you steal it?',
-      'You must steal Tomorrow’s Headline. Read “scored or stolen” on the card. Choose Steal to take 2 points and a second tag. You can afford to clear both.',
+      '“Scored or stolen” means you get a second tag. Steal Tomorrow’s Headline for 2 points.',
       access('tomorrows_headline', 'steal'),
     ),
     spotlight('tags', runner(
       'Take a credit as the run ends',
-      'Your identity, Zahya Sadeghi, can pay you for cards you accessed. You saw one card in HQ. Choose Yes to gain 1 credit.',
+      'Your identity, Zahya Sadeghi, pays per card accessed. You saw one in HQ. Choose Yes to gain 1 credit.',
       accept('zahya_sadeghi_versatile_smuggler'),
     )),
     spotlight('tags', runner(

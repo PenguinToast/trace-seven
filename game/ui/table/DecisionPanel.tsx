@@ -144,6 +144,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
   const compactSource = !signature && focus && (v.pickGroup || incoming || cardChoice) &&
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
+  // Keep the step in place while the learner picks a destination or
+  // confirms a play. The card and its counters are still one tap away.
+  const lessonSource = instruction && !guide?.back && focus && !access && !cascadeFocus && reading?.card !== focus.id
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
   const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order ? 2 : 3) &&
@@ -284,7 +287,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ) : (
             <small>
               {b.room && waiting ? 'Reconnecting…' : instruction
-                ? (snap.openHands ? '' : capitalize(v.side) + ' · ') + 'Step ' + instruction.number + ' / ' + instruction.total
+                ? <>
+                  <span className="lessonStep">
+                    {!snap.openHands && !lessonSource && capitalize(v.side) + ' · '}Step{' '}
+                  </span>
+                  {instruction.number} / {instruction.total}
+                </>
                 : chosen
                 ? reviewAtIce ? (v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + title(encountered)
                   : choosingSite && !menu.primary.length ? 'Install' : 'Card'
@@ -314,6 +322,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {access && !instruction && <AccessTicks access={reveal} />}
           {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
+          {lessonSource && (
+            <button className="bare lessonSource" aria-label={'View full card · ' + title(focus)}
+              data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
+              <span>{snap.openHands && !chosen ? 'Read' : identityName(title(focus))}</span><Glyph name="launch" />
+            </button>
+          )}
           {inlineHeader && (
             <div className="inlineIce"><strong>{prose(title(picker), true)}</strong>
               <small><IceStats ice={picker} /></small>
@@ -349,7 +363,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <ReactionPath view={v} named={signature?.id ?? focus?.id} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
-        {focus && !identityFocus && !compactSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
+        {focus && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />

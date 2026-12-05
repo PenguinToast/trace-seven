@@ -11,7 +11,7 @@ export const runnerBreakers: Lesson = {
     corp('keep'),
     spotlight('hand', runner(
       'No more peeking',
-      'Hands are private now. This lesson starts with one ice at Archives. Keep this hand for its three kinds of breakers. Get into HQ, then Archives.',
+      'Hands are private now. Keep this hand for all three types of breakers. Run HQ, then Archives. Ice already guards Archives.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -21,7 +21,7 @@ export const runnerBreakers: Lesson = {
     corp('end-turn'),
     read({ card: 'sure_gamble', part: 'cost' }, runner(
       'Two unknowns at Archives',
-      'The Corp just added a second piece of ice. You may need two different breakers. Play Sure Gamble. This one-use card, called an event, costs 5 and pays 9.',
+      'Archives has two pieces of ice now. Fund your breakers with Sure Gamble, a one-use event.',
       'play', 'sure_gamble',
     )),
     runner(
@@ -31,18 +31,18 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Decoders break code gates',
-      'A code gate like Whitespace calls for a decoder like Unity. Cleaver won’t work. Keep Unity. Spend a click on Draw 1 to find more options.',
+      'Save Unity for code gates like Whitespace. Cleaver can’t break them. Draw 1 for more options.',
       'draw',
     ),
     read({ card: 'carmen', part: 'type' }, runner(
       'Killers break sentries',
-      'Save Carmen for a sentry. Use your last click on VRcation to draw 4 cards. Its penalty is to lose a click, but you’ll have none left to lose.',
+      'Keep Carmen. Play VRcation on your last click to draw 4 cards. You’ll have no click left to lose.',
       'play', 'vrcation',
     )),
     {
       ...runner(
         'Choose 2 cards to discard',
-        'You can keep 5. Save a Carmen and a Unity. There are none left in your deck. Mark 2 cards for your discard pile (heap), then choose Discard & end turn.',
+        'Save one Carmen and one Unity. You have no more in your deck. Discard 2 cards to your heap to end the turn.',
         'end-turn',
       ),
       keep: ['unity', 'carmen'],
@@ -63,7 +63,7 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Can you spare 3 credits?',
-      'This asset can earn the Corp money. Pay 3 credits to trash it and it goes to Archives. You need those credits for Carmen, so choose Leave in HQ.',
+      'Trashing this asset costs 3 credits. Save them for Carmen and leave it in HQ.',
       access('regolith_mining_license', 'leave'),
     ),
     runner(
@@ -84,12 +84,12 @@ export const runnerBreakers: Lesson = {
     corp('rez', 'tithe'),
     read({ card: 'carmen', part: 'break' }, runner(
       'Sentry · Carmen',
-      'Carmen is strong enough. Tithe’s first line deals damage. You’d lose a random card from your hand. Use Break all for 2 credits to stop both lines.',
+      'Tithe’s damage trashes a random card. Use Break all for 2 credits to stop both lines.',
       'dynamic-ability', 'carmen',
     )),
     runner(
       'Was it worth breaking both?',
-      'Neither line on Tithe ends the run. Next time, you could select just the damage line to break and save 1 credit. Choose Approach next ice.',
+      'Neither line ends the run. Breaking only the damage line saves 1 credit. Approach the next ice.',
       approach('archives'),
     ),
     corp('rez', 'palisade'),
@@ -100,7 +100,7 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Keep a way past each type',
-      'You used two breakers and still have Unity for a code gate. Before discarding a breaker, check your rig and deck for another. Approach Archives to win.',
+      'You still have Unity for code gates. Check for spare breakers before discarding. Approach Archives to win.',
       approach('archives'),
     ),
   ],

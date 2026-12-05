@@ -73,7 +73,7 @@ export function holdGlides() {
   document.addEventListener('pointerdown', event => {
     if (!event.isPrimary) return
     resume()
-    const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow), [data-lesson] .task')
+    const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow), :is([data-lesson], [data-independent]) .task')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
     if (row.matches('.task')) {
