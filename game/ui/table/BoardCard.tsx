@@ -5,7 +5,7 @@ import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
-import { TurnNotch, turnLimitNote } from '../cards/TurnLimits.tsx'
+import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
@@ -86,7 +86,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const group = controls.links.groups.get(f.uid)
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
-  const limitNote = turnLimitNote(f)
+  const limitNote = abilityLimitNote(f)
   const note = [copy, actionHint, dragHint, choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
@@ -103,7 +103,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       data-preview={art ?? (stats.length || group ? '' : undefined)}
       data-system={card?.set === 'heist' || undefined}
       data-action-note={note || undefined}
-      data-turn-note={limitNote}
+      data-limit-note={limitNote}
       data-rig-stack={stack}
       data-rig-host={quote?.uid}
       data-drop={quote && rigDrop?.key}
@@ -192,7 +192,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
         <CardTokens stats={stats} />
-        {f.turnLimits && <TurnNotch face={f} />}
+        {limitNote && <AbilityNotches face={f} />}
       </button>
       {!inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />}
       {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}

@@ -1,6 +1,7 @@
 import { bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { publicCard } from '../../projection.ts'
+import { encountersThisRun, isRunSource, runLimit } from '../../runLimits.ts'
 import type { Definition } from '../../api.ts'
 import { choosePrints, duringRun, optionalWhen, orderAs, registry } from '../../api.ts'
 import {
@@ -78,16 +79,20 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   s_dobrado: {
+    runLimits: [
+      runLimit('First ice bypass', encountersThisRun, isRunSource),
+      runLimit('Second ice bypass', g => encountersThisRun(g) >= 2, (g, p) => isRunSource(g, p) && threat(g) >= 4),
+    ],
     play: runOn(centralSite),
     when: {
-      encounter: (g, p) => g.run?.source === p && (g.run.flags.encounters === 1 ||
-        (g.run.flags.encounters === 2 && threat(g) >= 4)),
+      encounter: (g, p) => isRunSource(g, p) && (encountersThisRun(g) === 1 ||
+        (encountersThisRun(g) === 2 && threat(g) >= 4)),
     },
-    orderText: { encounter: g => g.run?.flags.encounters === 1
+    orderText: { encounter: g => encountersThisRun(g) === 1
       ? 'Bypass this ice for free.' : 'Spend 1 click to bypass this ice.' },
     on: {
-      encounter: optionalWhen(g => g.run!.flags.encounters === 1 || g.runner.clicks > 0, function* (g, p) {
-        if (g.run!.flags.encounters === 1) bypass(g, p)
+      encounter: optionalWhen(g => encountersThisRun(g) === 1 || g.runner.clicks > 0, function* (g, p) {
+        if (encountersThisRun(g) === 1) bypass(g, p)
         else if (yield* g.yes(R, 'Spend 1 click to bypass ' + g.run!.ice!.card.title + '?', p)) {
           g.changeClicks(R, -1, p, 'included')
           bypass(g, p, '1 click')

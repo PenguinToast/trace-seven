@@ -1,7 +1,7 @@
 export { centralIds as central } from '../../state.ts'
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import type { AbilityLimit, Definition, Effect, Game, Piece } from '../../api.ts'
 import { registry } from '../../api.ts'
-import { once, turnLimit, type TurnLimit } from '../../turnLimits.ts'
+import { once, turnLimit } from '../../turnLimits.ts'
 
 export const C = 'corp'
 
@@ -28,7 +28,7 @@ export const trigger = (
   event: string,
   fx: Effect,
   when: (g: Game, p: Piece, t?: Piece) => boolean = own,
-  limit?: TurnLimit,
+  limit?: AbilityLimit,
 ): Definition => ({
   ...(limit && { turnLimits: [limit] }),
   on: { [event]: fx },

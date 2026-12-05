@@ -52,7 +52,11 @@ function installed(cards: Face[], uid: string): Face | undefined {
   }
 }
 
-export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>): string | undefined {
+export function runSourceFace(v: View, uid: string) {
+  return installed(v.rig, uid) ?? v.runner.other.find(f => f.uid === uid)
+}
+
+export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>, face = runSourceFace(v, uid)): string | undefined {
   const replacement = v.run?.replacement
   if (replacement?.source.uid === uid) {
     const { target, total } = replacement
@@ -64,23 +68,33 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
     if (id === 'pinhole_threading') return 'Instead, access 1 in another root · Can’t steal or trash agendas'
   }
   if (id === 'conduit') {
-    const copy = installed(v.rig, uid)
-    if (!copy) return
-    const n = copy.counters?.virus ?? 0
+    if (!face) return
+    const n = face.counters?.virus ?? 0
     if (v.run?.phase === 'run-end') return 'When a successful R&D run ends, may add 1 virus'
     return n ? 'On R&D breach, access +' + n + ' from virus counters'
       : 'No bonus access yet · May add 1 virus when a successful R&D run ends'
   }
+  // The first encounter has already been counted while its optional
+  // bypass is still being offered. Keep that price visible until answered.
+  const resolving = v.focus?.uid === uid || v.reaction?.source === id
   switch (id) {
+    case 'alarm_clock':
+      return face?.runLimits?.[0]?.used && !resolving ? 'No further bypass this run' : reminders[id]
+    case 's_dobrado': {
+      const [first, second] = face?.runLimits ?? []
+      if (!first?.used) return reminders[id]
+      return second && (!second.used || resolving) ? 'Second encounter · May spend 1 click to bypass' : 'No further bypass this run'
+    }
     case 'baker':
     case 'maintenance_access':
       if (!v.run || v.run.server === 'archives') return reminders[id]
       return v.servers.find(s => s.id === v.run?.server)?.ice.length
         ? 'Redirected from Archives · Already past the ice' : 'Redirected from Archives'
     case 'shred':
-      return v.run?.preventedStop ? 'First stop prevented · Shred won’t apply again this run' : reminders[id]
+      if (v.run?.preventedStop) return 'First stop prevented · Shred won’t apply again this run'
+      return reminders[id]
     case 'bahia_bands': {
-      const held = v.runner.other.find(f => f.uid === uid)?.counters?.credit
+      const held = face?.counters?.credit
       if (held) return held + '₡ left for trash costs this run'
       return v.run?.phase === 'breach' || v.run?.phase === 'run-end' ? undefined : reminders[id]
     }
@@ -92,11 +106,10 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
     case 'aircheck':
     case 'trick_shot': {
       if (!v.run && id === 'overclock') return '5₡ to spend during this run'
-      const copy = v.runner.other.find(f => f.uid === uid) ?? installed(v.rig, uid)
-      if (!copy && !v.runSource && id === 'aircheck') return '4₡ hosted · Credit pool locked'
-      if (!copy && !v.runSource && id === 'trick_shot') return '4₡ hosted · On success, load 2₡ and access +1'
-      if (!copy) return
-      const credits = copy.counters?.credit ?? 0
+      if (!face && !v.runSource && id === 'aircheck') return '4₡ hosted · Credit pool locked'
+      if (!face && !v.runSource && id === 'trick_shot') return '4₡ hosted · On success, load 2₡ and access +1'
+      if (!face) return
+      const credits = face.counters?.credit ?? 0
       if (id === 'aircheck') return credits + '₡ hosted · Credit pool locked'
       if (id === 'trick_shot' && v.run?.server === 'rd')
         return credits + '₡ hosted · On success, load 2₡ and access +1'

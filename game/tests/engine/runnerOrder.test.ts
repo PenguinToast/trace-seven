@@ -17,6 +17,7 @@ test('CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if L
       if (d.options[0].pickPurpose === 'run') return d.options.findIndex(o => o.mode === root.server)
       if (d.options[0].pickPurpose === 'order') {
         orders++
+        assert.equal(g.project('corp').runner.other.find(c => c.uid === shred.uid)?.runLimits?.[0].used, true)
         return d.options.findIndex(o => o.card === (branch === 'charm' ? charm : shred).uid)
       }
       if (d.focus === shred && d.side === 'corp') {

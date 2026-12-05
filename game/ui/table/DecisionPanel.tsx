@@ -12,7 +12,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
-import { TurnLimitDetails, turnLimitNote } from '../cards/TurnLimits.tsx'
+import { AbilityLimitDetails, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
@@ -354,7 +354,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
             ) : !cascadeFocus && (
-              <button className="bare focusCard" data-preview={faceArt(focus)} data-turn-note={turnLimitNote(focus)} onClick={() => open('detail')}>
+              <button className="bare focusCard" data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
                 {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
                 <div>
                   {inspectingSeat && <span className="focusPlayer">
@@ -367,7 +367,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               </button>
             )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
-            {chosen && focus.turnLimits && <TurnLimitDetails face={focus} />}
+            {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen)} · {cardLocations(v).get(chosen.uid)?.zone}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}
           </>

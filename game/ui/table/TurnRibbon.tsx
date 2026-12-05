@@ -1,4 +1,5 @@
 import { useCardArt } from '../cards/artwork.ts'
+import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,7 +8,7 @@ import { Glyph } from '../icons.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { keywordText } from './keywordText.tsx'
 import { capitalize } from './presentation.ts'
-import { runReminder } from './runReminder.ts'
+import { runReminder, runSourceFace } from './runReminder.ts'
 import type { View } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './relay.css'
@@ -18,7 +19,9 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   const cardArt = useCardArt()
   const [detail, inspect] = useState(false)
   const card = cards[source.id]
-  const reminder = runReminder(v, source)
+  const face = runSourceFace(v, source.uid)
+  const limitNote = face && abilityLimitNote(face)
+  const reminder = runReminder(v, source, face)
   const targets = v.run ? [] : v.servers.filter(s => {
     const a = menu.targets.get(s.id)
     return a?.pickPurpose === 'run' || (a?.card === source.uid && a.runTargets?.includes(s.id))
@@ -29,9 +32,11 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
-        <button className="relaySource" data-preview={cardArt(card.art)} onClick={() => inspect(true)}
-          aria-label={'Inspect ' + card.title} aria-haspopup="dialog">
-          <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }} />
+        <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
+          aria-label={'Inspect ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
+          <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
+            {face?.runLimits && <AbilityNotches face={face} />}
+          </span>
           {card.title}
         </button>
         <Glyph name="arrow" />
@@ -45,7 +50,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     </small>
     {!!targets.length && <svg className="relayAim" aria-hidden><path /></svg>}
     {detail && createPortal(<Modal label={card.title} wide close={() => inspect(false)}>
-      <Details card={card} face={v.rig.find(f => f.uid === source.uid) ?? v.runner.other.find(f => f.uid === source.uid)} />
+      <Details card={card} face={face} />
     </Modal>, document.body)}
   </>
 }

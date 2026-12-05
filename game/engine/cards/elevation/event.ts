@@ -1,6 +1,7 @@
 import { orderAs } from '../../api.ts'
 import { preventRunEnd } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
+import { runLimit, isRunSource } from '../../runLimits.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -53,6 +54,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   shred: {
+    runLimits: [runLimit('First Corp stop', g => g.run!.flags.corpEndAttempts, isRunSource)],
     orderText: { wouldEndRun: g => {
       const n = site(g)?.root.length ?? 0
       if (!n) return 'Empty root. The Corp can end the run for free.'

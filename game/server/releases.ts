@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'browse-by-page'
+const notesId = 'run-ability-arrows'
 const notes: ReleaseNotes = {
-  title: 'Jump to a page',
+  title: 'Once per run',
   changes: [
-    'Select the page number in Match history to jump straight to older games. Back and Forward now retrace your pages.',
-    'Browse long lists of multiplayer tables, saved decks and puzzles in pages. Searches and filters still cover the whole list.',
+    'Blue arrows reset each run. Mint loops reset each turn. Inspect the card or run ribbon to see which abilities you’ve used.',
+    'Baklan’s first encounter ability now triggers only during a run. Reinstalling Utae or Pressure Spike resets its once-per-run ability.',
+    'On wide foldable screens, the Runner’s rig now shows the full height of the cards during encounters.',
   ],
 }
 

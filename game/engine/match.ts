@@ -719,7 +719,12 @@ export class Match implements Game {
       this.stackInfo = { changes: this.stackInfo.changes + 1 }
     // A heap install can reuse this UID, but restrictions imposed on the
     // previous installation must end the moment it leaves play.
-    if (this.run && origin === 'installed' && p.owner === 'runner') delete this.run.flags['noBreak' + p.uid]
+    if (this.run && origin === 'installed' && p.owner === 'runner') {
+      delete this.run.flags['noBreak' + p.uid]
+      delete this.run.flags[p.uid]
+      delete this.run.flags['retained:' + p.uid]
+      delete this.run.boosts[p.uid]
+    }
     // A card picked from an unordered tutor menu was already known to
     // its owner. Blind moves from the deck (mill, set aside, host) and
     // draws expose a previously unknown position.

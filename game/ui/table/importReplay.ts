@@ -53,12 +53,13 @@ const subEffect = shape({
   damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), selfTrash: opt(bool), credit: opt(bool),
 })
 const faces = list((v, budget) => face(v, budget))
+const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
 const face: Rule = shape({
   uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
-  turnLimits: opt(list(shape({ label: text, used: bool }), 8)),
+  turnLimits: abilityLimits, runLimits: abilityLimits,
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),

@@ -1,5 +1,6 @@
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { encountersThisRun, runLimit } from '../../runLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
@@ -125,9 +126,10 @@ export const resourceCards: Record<string, Definition> = {
     },
   ),
   baklan_bochkin: {
+    runLimits: [runLimit('Power on first encounter', encountersThisRun)],
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p) => ({ threshold: power(p) }),
-    when: { encounter: (g) => g.run!.flags.encounters === 1 },
+    when: { encounter: g => duringRun(g) && encountersThisRun(g) === 1 },
     on: { encounter: earned },
     abilities: ability(
       'Trash Baklan · Derez if able and take 1 tag',
