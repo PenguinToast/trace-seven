@@ -13,9 +13,10 @@ import { cardMentions } from './cards/cardMentions.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { rpc } from './client.ts'
 import { Glyph, Icon } from './icons.tsx'
+import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import {
-  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleProgress, statuses, utcDay,
+  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzlePageSize, puzzleProgress, statuses, utcDay,
   type Filters, type PuzzleVisit,
 } from './puzzleLibrary.ts'
 import { Select } from './Select.tsx'
@@ -55,20 +56,40 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
   const cardArt = useCardArt()
   const day = usePuzzleDay()
   const daily = dailyThree(day)
-  const [filters, set] = useState(visit?.filters ?? allPuzzles)
+  const [filters, filter] = useState(visit?.filters ?? allPuzzles)
+  const [requested, request] = useState(visit?.page ?? 0)
   const progress = puzzleProgress(games, day)
   const entries = matchingPuzzles(filters, progress)
+  const page = clampPage(requested, entries.length, puzzlePageSize)
+  const start = page * puzzlePageSize
   const filtered = Object.values(filters).some(Boolean)
   const total = puzzles.filter(p => progress.done.has(p.id)).length
   const count = daily.filter(p => progress.today.has(p.id)).length
   const browse = useRef<HTMLElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!offline && requested !== page) request(page)
+  }, [offline, requested, page])
+  function set(next: Filters) {
+    filter(next)
+    request(0)
+  }
+  function select(next: number) {
+    request(next)
+    requestAnimationFrame(() => {
+      const summary = browse.current?.querySelector<HTMLButtonElement>('.pageSummary')
+      summary?.focus({ preventScroll: true })
+      summary?.scrollIntoView({ block: 'start' })
+    })
+  }
+  const controls = <Pagination label="Puzzle pages" total={entries.length} page={page}
+    size={puzzlePageSize} select={select} />
   // If solving the puzzle removes it from the filtered list, the next
   // entry takes its place. At the end, use the last remaining entry.
   const slot = visit?.daily === undefined ? visit?.slot : undefined
   const index = typeof slot === 'number' ? Math.min(slot, entries.length - 1) : undefined
   function open(p: Puzzle, slot: number | 'shuffle', daily?: number) {
-    play(p.id, { filters, top: browse.current?.scrollTop || window.scrollY, daily, slot })
+    play(p.id, { filters, page, top: browse.current?.scrollTop || window.scrollY, daily, slot })
   }
   function shuffle() {
     const unsolved = entries.filter(p => !progress.done.has(p.id))
@@ -167,8 +188,11 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
         </button>
       </div>}
       {!entries.length && <p className="puzzleEmpty">No puzzles match. Try a different card or clear the filters.</p>}
+      {controls}
       <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
-        {entries.map((p, i) => {
+        {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
+          // A visit stores the position in the entire filtered library.
+          const i = start + offset
           const status = progress.status(p)
           return <button className={'puzzleEntry ' + p.side} key={p.id} onClick={() => open(p, i)} disabled={offline}
             ref={index === i ? opener : undefined}>
@@ -189,6 +213,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
           </button>
         })}
       </div>
+      {controls}
       {games.some(g => g.puzzle && g.guestExpiresAt) && <p className="puzzleExpiry">Guest attempts and solves expire 30 days after the last move.</p>}
     </section>
   </main>

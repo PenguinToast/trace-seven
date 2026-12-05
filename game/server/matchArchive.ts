@@ -53,13 +53,18 @@ export function matchArchive(db: Client) {
     return entries.sort(({ game: a }, { game: b }) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
   }
 
-  async function page(owner: string, query: string, status: number, requested: number, soloOnly: boolean): Promise<MatchHistoryPage> {
+  async function page(owner: string, query: string, status: number, requested: number, soloOnly: boolean,
+    cutoff?: number): Promise<MatchHistoryPage> {
+    // New starts on another device shouldn't push the end of a page
+    // onto the next one. Permissions, expiry and results stay current.
+    const now = Date.now()
+    const asOf = Math.min(cutoff ?? now, now)
     const terms = normalize(query).split(' ').filter(Boolean)
     const counts: MatchHistoryPage['counts'] = [0, 0, 0]
     const hits: Brief[] = []
     for (const entry of await index(owner, soloOnly)) {
       const { game } = entry
-      if (game.puzzle) continue
+      if (game.puzzle || game.at > asOf) continue
       if (terms.length) {
         const text = entry.text ??= matchSearchText(game)
         if (!terms.every(term => text.includes(term))) continue
@@ -70,7 +75,7 @@ export function matchArchive(db: Client) {
       if (status === 0 || status === group) hits.push(game)
     }
     const page = Math.min(requested, Math.max(0, Math.ceil(hits.length / matchPageSize) - 1))
-    return { counts, page, games: hits.slice(page * matchPageSize, (page + 1) * matchPageSize) }
+    return { counts, page, asOf, games: hits.slice(page * matchPageSize, (page + 1) * matchPageSize) }
   }
 
   return {

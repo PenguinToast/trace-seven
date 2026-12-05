@@ -50,6 +50,7 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckBrowseHead h2 { color: white; margin: 0; }
 .deckBrowseHead button { margin-left: auto; font-size: .92rem; min-height: 32px; padding: 0; }
 .deckBrowse .ws-search { flex: none; }
+.deckBrowse > .pagination { flex: none; margin-top: auto; }
 .deckBrowseGroups { gap: 4px; }
 .deckBrowseGroups button { min-height: 34px; padding: 4px 12px; font-size: .94rem; }
 .deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
@@ -82,4 +83,5 @@ dialog[open]:has(> div > .deckBrowse) {
   .deckBrowseGroups { grid-area: groups; align-content: start; overflow: auto; }
   .deckBrowseGroups span { width: 100%; }
   .deckResults { grid-area: results; min-height: 0; }
+  .deckBrowse > .pagination { grid-column: 1 / -1; }
 }

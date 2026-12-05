@@ -1,5 +1,5 @@
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, fixedList, formats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
@@ -10,8 +10,10 @@ import { deckGroup, deckGroupOrder, deckGroups, faction, InspectDeck, type DeckG
 import { deckSummary } from './deckSummary.ts'
 import { FormatLabel } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
+import { Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import { Details, identityName, Modal } from './shared.tsx'
+import { useDeckPages } from './useDeckPages.ts'
 import { normalize, searchCards } from './workshop/search.ts'
 import './playDecks.css'
 
@@ -65,7 +67,7 @@ type Choices = {
   disabled?: boolean
 }
 
-function indexDecks(lists: Library, selected?: string) {
+function indexDecks(lists: Library) {
   return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
     .map(([id, deck]) => {
       const group = deckGroup(id)
@@ -73,8 +75,7 @@ function indexDecks(lists: Library, selected?: string) {
         ...Object.keys(deck.cards).map(k => cards[k].title)].join(' '))
       return { id, deck, group, words }
     })
-    .sort((a, b) => Number(b.id === selected) - Number(a.id === selected) ||
-      deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
+    .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
 export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
@@ -82,13 +83,13 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
 }) {
   const [query, search] = useState('')
   const [group, filter] = useState<DeckGroup | ''>('')
-  const results = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const index = useMemo(() => indexDecks(lists, selected), [lists, selected])
+  const index = useMemo(() => indexDecks(lists), [lists])
   const types = deckGroupOrder.filter(k => index.some(d => d.group === k))
   const terms = normalize(query).split(' ').filter(Boolean)
   const hits = index.filter(d => (!group || d.group === group) && terms.every(term =>
     d.words.includes(term) || searchCards(term, [cards[d.deck.identity]]).length))
+  const { results, visible, pagination } = useDeckPages(hits, selected, query, group)
   const title = opponent ? 'Choose AI deck' : 'Choose deck'
   const drafts = Object.keys(lists).length - index.length
   function use(id: string) {
@@ -96,7 +97,6 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
     if (selected !== id) choose(id)
     close()
   }
-  useLayoutEffect(() => { results.current!.scrollTop = 0 }, [group, query])
   return createPortal(<Modal label={title} close={close}>
     <div className={'deckBrowse ' + side}>
       <div className="deckBrowseHead">
@@ -135,7 +135,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           {!!index.length && <button onClick={() => { filter(''); search('') }}>Show all decks</button>}
         </div>}
         <div className="deckChoices">
-          {hits.map(({ id, deck }) => <article key={id} data-current={id === selected || undefined}>
+          {visible.map(({ id, deck }) => <article key={id} data-current={id === selected || undefined}>
             <DeckPreview deck={deck} id={id} opponent={opponent} browsing query={query}
               action={<button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
                 aria-label={'Use ' + deck.name} onClick={() => use(id)}>
@@ -144,6 +144,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           </article>)}
         </div>
       </div>
+      <Pagination label="Deck selection pages" {...pagination} />
     </div>
   </Modal>, document.body)
 }

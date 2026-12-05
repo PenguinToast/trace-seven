@@ -16,7 +16,8 @@ export type Filters = {
   query: string
 }
 export const allPuzzles: Filters = { side: '', level: 0, goal: '', status: '', query: '' }
-export type PuzzleVisit = { filters: Filters; top: number; daily?: number; slot?: number | 'shuffle' }
+export const puzzlePageSize = 18
+export type PuzzleVisit = { filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
 
 export const dayMs = 86400000
 export const utcDay = (time = Date.now()) => Math.floor(time / dayMs)

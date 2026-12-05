@@ -1,3 +1,4 @@
+import { Pagination } from './Pagination.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -98,26 +99,6 @@ function MatchRow({ game: g, disabled, open, exportGame }: {
   </article>
 }
 
-function Pages({ total, page, disabled, select }: {
-  total: number
-  page: number
-  disabled: boolean
-  select: (page: number) => void
-}) {
-  if (total <= matchPageSize) return null
-  const start = page * matchPageSize + 1
-  const end = Math.min(total, start + matchPageSize - 1)
-  return <div role="group" aria-label="Match history pages" className="archivePages">
-    <button aria-label="Previous page" disabled={disabled || !page} onClick={() => select(page - 1)}>
-      <Glyph name="previous" /><span>Previous</span>
-    </button>
-    <span tabIndex={-1}>{start.toLocaleString()}–{end.toLocaleString()} of {total.toLocaleString()}</span>
-    <button aria-label="Next page" disabled={disabled || end === total} onClick={() => select(page + 1)}>
-      <span>Next</span><Glyph name="chevron" />
-    </button>
-  </div>
-}
-
 type Filter = Omit<ArchivePosition, 'top'>
 const allMatches: Filter = { query: '', status: 0, page: 0 }
 
@@ -168,38 +149,51 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   onImport: (file: File, archive: ArchivePosition) => Promise<void>
 }) {
   const { route: { archive }, games } = nav
-  const [filter, choose] = useState<Filter>(archive
-    ? { query: archive.query, status: archive.status, page: archive.page }
-    : allMatches)
+  const filter = useMemo<Filter>(() => archive
+    ? { query: archive.query, status: archive.status, page: archive.page, asOf: archive.asOf }
+    : allMatches, [archive])
   const [exporting, exportGame] = useState<Brief>()
   const { query, status } = filter
   const { loaded, rows, error, waiting } = useHistoryPage(filter, online, games)
   const results = loaded?.results
   const current = loaded?.filter === filter ? loaded.results : undefined
   const disabled = !current || !online
-  const list = useRef<HTMLDivElement>(null)
+  const main = useRef<HTMLElement>(null)
   const scroll = useRef(archive?.top)
+  const turn = useRef(false)
+  useLayoutEffect(() => { scroll.current = archive?.top }, [archive])
   useLayoutEffect(() => {
-    if (current && scroll.current !== undefined) {
-      if (scroll.current === 0) list.current?.querySelector<HTMLElement>('.archivePages > span')?.focus({ preventScroll: true })
-      window.scrollTo(0, scroll.current)
+    if (!current || !main.current) return
+    if (scroll.current !== undefined) {
+      const top = scroll.current
+      if (main.current.scrollHeight > main.current.clientHeight) main.current.scrollTop = top
+      else window.scrollTo(0, top)
       scroll.current = undefined
+    }
+    if (turn.current) {
+      const first = main.current.querySelector<HTMLElement>('.pageSummary, .recordOpen')
+      first?.focus({ preventScroll: true })
+      first?.scrollIntoView({ block: 'nearest' })
+      turn.current = false
     }
   }, [current])
   function position(): ArchivePosition {
-    return { ...filter, page: current?.page ?? filter.page, top: window.scrollY }
+    return { ...filter, page: current?.page ?? filter.page, asOf: current?.asOf ?? filter.asOf,
+      top: main.current?.scrollTop || window.scrollY }
   }
   function search(query: string, next = status) {
-    scroll.current = undefined
-    choose({ query, status: next, page: 0 })
+    turn.current = false
+    nav.browseArchive({ query, status: next, page: 0, top: position().top })
   }
-  const pages = loaded && <Pages total={loaded.results.counts[loaded.filter.status]} page={loaded.results.page}
+  const pages = loaded && <Pagination label="Match history pages" size={matchPageSize}
+    total={loaded.results.counts[loaded.filter.status]} page={loaded.results.page}
     disabled={disabled} select={page => {
-      scroll.current = 0
-      choose({ ...filter, page })
+      turn.current = true
+      const previous = position()
+      nav.browseArchive({ ...previous, page, top: 0 }, previous)
     }} />
   const empty = current && !query && !current.counts[0]
-  return <main className="matchArchive">
+  return <main className="matchArchive" ref={main}>
     <header className="archiveHeading">
       <h1>Match history</h1>
       <p>{guest ? 'New guest games and results expire 30 days after the last move.'
@@ -223,7 +217,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       </div>
     </div>}
     {!online ? <p role="status">Connecting to your saved games…</p>
-      : error ? <p role="alert">{error} <button onClick={() => choose({ ...filter })}>Try again</button></p>
+      : error ? <p role="alert">{error} <button onClick={() => nav.browseArchive(position())}>Try again</button></p>
       : !current && waiting && <p className="archiveLoading" role="status">Loading matches…</p>}
     {empty && online && <div className="archiveEmpty">
       <p>No matches saved yet.</p>
@@ -234,7 +228,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       <p>No matching games.</p>
       <button onClick={() => search('', 0)}>Show all matches</button>
     </div>}
-    {rows && <div ref={list} className="archiveResults" aria-busy={!current}>
+    {rows && <div className="archiveResults" aria-busy={!current}>
       {pages}
       {rows.map(g => <MatchRow key={g.id} game={g} disabled={disabled} exportGame={exportGame}
         open={to => nav.historyMatch(g.id, to, position())} />)}

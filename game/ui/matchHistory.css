@@ -22,12 +22,7 @@
 .archiveTools [role=group] span {
   min-width: 3ch; font-variant-numeric: tabular-nums; font-size: .86rem; color: var(--dim);
 }
-.archivePages {
-  display: flex; justify-content: center; align-items: center; gap: 12px;
-  margin-top: 12px; font-variant-numeric: tabular-nums; color: var(--dim);
-}
-.archivePages button { gap: 5px; min-width: 6.5rem; padding-inline: 10px; }
-.archivePages > span { text-align: center; min-width: 7rem; }
+.archiveResults .pagination { margin-top: 12px; }
 .archiveResults { transition: opacity .16s ease-out; }
 .archiveLoading ~ .archiveResults { opacity: .64; }
 .archiveLoading {
@@ -83,8 +78,6 @@
 }
 @container archive (max-width: 480px) {
   .archiveTools [role=group] button { flex: 1; flex-direction: column; gap: 2px; }
-  .archivePages button { min-width: 42px; }
-  .archivePages button span { display: none; }
   .archiveHeading { gap: 8px; }
   .archiveHeading button { padding-inline: 9px; gap: 6px; }
   .matchRecord { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
@@ -105,4 +98,7 @@
     width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px);
     margin: 4px 8px 14px;
   }
+}
+@media (vertical-viewport-segments: 2) {
+  .matchArchive { height: calc(env(viewport-segment-height 0 0) - var(--nav)); overflow: auto; margin-block: 0; padding: 8px; }
 }

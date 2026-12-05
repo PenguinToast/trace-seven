@@ -223,6 +223,7 @@ export type MatchHistoryPage = {
   games: Brief[]
   counts: [all: number, unfinished: number, finished: number]
   page: number
+  asOf: number
 }
 
 export const bugTextLimit = 3000

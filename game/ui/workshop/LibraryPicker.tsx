@@ -5,8 +5,10 @@ import type { Side } from '../../types.ts'
 import { deckGroup, deckGroupOrder, deckGroups, factions, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
+import { Pagination } from '../Pagination.tsx'
 import { sideName } from '../playerName.ts'
 import { identityName, Modal } from '../shared.tsx'
+import { useDeckPages } from '../useDeckPages.ts'
 import { DeckActions, type ManageDeck } from './DeckActions.tsx'
 import { normalize } from './search.ts'
 import './library.css'
@@ -27,7 +29,7 @@ function indexDecks(all: Library) {
     const words = normalize([name, deck.side, headings[group], identity?.title, identity?.faction,
       identity?.faction === 'haas_bioroid' ? 'hb' : '', formats[deck.format]].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
-  })
+  }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
 export function LibraryPicker({ all, selected, load, manage, feedback, focusField, close }: {
@@ -43,15 +45,14 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
   const input = useRef<HTMLInputElement>(null)
-  const results = useRef<HTMLDivElement>(null)
   const decks = useMemo(() => indexDecks(all), [all])
   const terms = normalize(query).split(' ')
   const hits = decks.filter(({ deck, words }) =>
     (!side || deck.side === side) && terms.every(term => words.includes(term)))
+  const { results, visible, pagination } = useDeckPages(hits, selected, query, side)
   useEffect(() => {
     if (focusField) input.current?.focus()
   }, [focusField])
-  useEffect(() => { results.current?.scrollTo(0, 0) }, [query, side])
 
   return <Modal label="Deck library" close={close}>
     <div className="ws-library">
@@ -87,7 +88,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
           <button onClick={() => { setSide(''); setQuery('') }}>Show all decks</button>
         </div>}
         {deckGroupOrder.map(group => {
-          const entries = hits.filter(hit => hit.group === group)
+          const entries = visible.filter(hit => hit.group === group)
           return !!entries.length && <section key={group}>
             <h3>{headings[group]}</h3>
             {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
@@ -110,6 +111,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
           </section>
         })}
       </div>
+      <Pagination label="Deck library pages" {...pagination} />
       {feedback && <div className="ws-library-status" role="status">
         <Glyph name="check" /><span>{feedback.message}</span>
         {feedback.id && all[feedback.id] && feedback.id !== selected &&

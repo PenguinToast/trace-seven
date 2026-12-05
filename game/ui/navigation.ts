@@ -47,8 +47,11 @@ function address() {
 
 function context(route: Route): ReturnContext {
   const { archive, puzzles } = route
-  if (route.page === 'admin' && routeUrl(route) === address())
-    return { adminRow: history.state?.adminRow, fromDashboard: history.state?.fromDashboard }
+  if (route.page === 'admin') {
+    const state: ReturnContext | undefined = routeUrl(route) === address() ? history.state : undefined
+    return { adminRow: state?.adminRow, fromDashboard: state?.fromDashboard, userList: state?.userList,
+      adminAsOf: route.admin?.asOf }
+  }
   if (route.page !== 'table') return { archive, puzzles }
   return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
 }
@@ -71,7 +74,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   function navigate(next: Route, replace = false) {
     const path = routeUrl(next)
-    const method = replace || address() === path ? 'replaceState' : 'pushState'
+    // History search and page numbers stay in this tab's history state.
+    const pageTurn = next.page === 'archive' && route.page === 'archive' && next.archive?.page !== route.archive?.page
+    const method = replace || (!pageTurn && address() === path) ? 'replaceState' : 'pushState'
     history[method](context(next), '', path)
     open(undefined)
     current.current = next
@@ -107,9 +112,19 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
   }
   function browseAdmin(admin: AdminRequest, adminTable?: AdminTable, row?: string) {
-    if (row) history.replaceState({ adminRow: row }, '')
+    const origin = route.page === 'admin' ? route.admin : undefined
+    const userList = origin?.section === 'users'
+      ? { ...origin, asOf: history.state?.adminAsOf } : history.state?.userList
+    if (row) history.replaceState({ ...history.state, adminRow: row }, '')
     navigate({ page: 'admin', admin, adminTable })
-    if (adminTable) history.replaceState({ fromDashboard: true }, '')
+    if (adminTable || (admin.user && userList))
+      history.replaceState({ ...history.state, fromDashboard: !!adminTable, userList }, '')
+  }
+  function returnToUsers() {
+    const users = history.state?.userList
+    const row = route.page === 'admin' && route.admin?.user
+    browseAdmin(users ?? { section: 'users', query: '', page: 0 })
+    if (users && row) history.replaceState({ ...history.state, adminRow: row }, '')
   }
   function returnToAdmin() {
     if (route.page !== 'admin') return
@@ -138,6 +153,10 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   // Only the navigation that dealt the match plays the opening sequence.
   function enterMatch(match: string, fromBriefing = false, puzzles?: PuzzleVisit) {
     navigate({ page: 'table', match, fromBriefing, fresh: true, puzzles }, !!('room' in route && route.room))
+  }
+  function browseArchive(archive: ArchivePosition, previous?: ArchivePosition) {
+    if (previous) history.replaceState({ archive: previous }, '')
+    navigate({ page: 'archive', archive }, !previous)
   }
   function historyMatch(match: string, target: 'board' | 'replay', archive: ArchivePosition) {
     history.replaceState({ archive }, '')
@@ -223,7 +242,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, debrief, planWith, planAs, room, watch, enterMatch, review, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

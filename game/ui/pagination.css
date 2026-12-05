@@ -1,0 +1,38 @@
+.pagination {
+  container: pagination / inline-size;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  scroll-margin-block: calc(var(--safe-top) + 6px) calc(var(--safe-bottom) + 6px);
+}
+.pagination > button {
+  min-width: 6.5rem;
+  min-height: 44px;
+  padding: 4px 10px;
+  gap: 5px;
+}
+.pagination button.pageSummary {
+  display: grid;
+  flex: 0 1 11rem;
+  gap: 1px;
+  font: 1rem/1.1 cond;
+  background: #0a1923c9;
+  border-color: var(--line);
+  overflow-wrap: anywhere;
+}
+.pageSummary > span:first-child { color: var(--mint); }
+.pageSummary .glyph { width: .73em; vertical-align: baseline; }
+.pageSummary > span + span { color: var(--dim); font: .8rem/1.1 bar; }
+.pageJump { display: flex; flex: 0 1 11rem; gap: 3px; min-width: 0; }
+.pageJump input { min-width: 0; padding: 4px; height: 44px; text-align: center; font-size: max(16px, 1rem); }
+.pageJump input[aria-invalid=true] { border-color: var(--ember); }
+.pagination .pageJump button { flex: none; min-width: 38px; padding: 4px; }
+@container pagination (max-width: 460px) {
+  .pagination > button:not(.pageSummary) { padding-inline: 5px; min-width: 42px; }
+  .pagination > button:not(.pageSummary) span { display: none; }
+  .pagination button.pageSummary { padding-inline: 3px; min-width: 0; }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { replayExpired, rival, type RoomInfo } from '../protocol.ts'
+import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
 import { formats } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { rpc, type Connection } from './client.ts'
@@ -8,6 +8,7 @@ import type { Library } from './deckPicker.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
+import { clampPage, Pagination } from './Pagination.tsx'
 import { playerName, sideName } from './playerName.ts'
 import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
@@ -59,6 +60,61 @@ function hasSeat(r: RoomInfo) {
   return !r.private && (!r.seats.corp || !r.seats.runner)
 }
 
+const byTitle = new Intl.Collator(undefined, { numeric: true })
+const roomOrder = (a: RoomInfo, b: RoomInfo) => byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id)
+const newest = (a: Brief, b: Brief) => b.at - a.at || a.id.localeCompare(b.id)
+const pageSize = 20
+
+function RoomPages<T>({ items, label, children }: {
+  items: T[]; label: string; children: (visible: T[]) => ReactNode
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  const [requested, request] = useState(0)
+  const page = clampPage(requested, items.length, pageSize)
+  // Retiring a page also retires the selection. A new listing mustn't
+  // bounce the reader back to a page that had disappeared.
+  useEffect(() => {
+    if (requested !== page) request(page)
+  }, [requested, page])
+  function select(next: number) {
+    request(next)
+    // Only explicit navigation moves focus. Live updates can arrive
+    // while the player is typing in the lobby chat or invite field.
+    requestAnimationFrame(() => {
+      const summary = list.current?.querySelector<HTMLButtonElement>('.pageSummary')
+      summary?.focus({ preventScroll: true })
+      summary?.scrollIntoView({ block: 'start' })
+    })
+  }
+  const controls = <Pagination label={label} total={items.length} page={page} size={pageSize} select={select} />
+  return <div className="mpPages" ref={list}>
+    {controls}
+    {children(items.slice(page * pageSize, (page + 1) * pageSize))}
+    {controls}
+  </div>
+}
+
+function MyTable({ table, rooms, nav }: { table: Brief | RoomInfo; rooms: RoomInfo[]; nav: Navigation }) {
+  if ('seats' in table) {
+    const side = table.side!
+    const opponent = table.seats[rival(side)]
+    const status = !opponent ? 'Open seat' : opponent.ready ? 'Opponent ready' : 'Preparing'
+    const unread = roomUnread(table)
+    return <RoomRow side={side} table={table}
+      detail={sideName(side) + ' · ' + formats[table.format] + ' · ' + status}
+      action={unread ? unread + ' new' : 'Return'} open={() => nav.room(table.id)} />
+  }
+  if (table.winner) {
+    const side = table.swapSides ? rival(table.side) : table.side
+    return <RoomRow table={table} side={side}
+      detail={(table.rematch ? 'Rematch requested' : 'Rematch offered') + ' · Play ' + sideName(side)}
+      action="Review" open={() => nav.watch(table.id)} />
+  }
+  return <RoomRow table={rooms.find(r => r.match === table.id) ?? table} side={table.side}
+    detail={sideName(table.side) + (table.opponent ? ' vs ' + playerName(table.opponent) : ' · In play')}
+    action="Resume" open={() => nav.watch(table.id)} />
+}
+
 function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; watch: (r: RoomInfo) => void }) {
   const format = formats[r.format]
   const { corp, runner } = r.seats
@@ -97,12 +153,13 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const waiting = rooms.filter(r => r.side && !r.match)
   const playing = nav.games.filter(b => b.room && !b.winner)
   const offers = nav.games.filter(b => b.room && b.winner && !replayExpired(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
+  const mine = [...playing.sort(newest), ...waiting.sort(roomOrder), ...offers.sort(newest)]
   const others = rooms.filter(r => !r.side)
-  const live = others.filter(isLive).sort((a, b) => Number(!!b.match) - Number(!!a.match))
-  const forming = others.filter(r => !isLive(r)).sort((a, b) => Number(hasSeat(b)) - Number(hasSeat(a)))
+  const live = others.filter(isLive).sort((a, b) => Number(!!b.match) - Number(!!a.match) || roomOrder(a, b))
+  const forming = others.filter(r => !isLive(r)).sort((a, b) => Number(hasSeat(b)) - Number(hasSeat(a)) || roomOrder(a, b))
   const joinable = forming.filter(hasSeat)
   const watchable = live.filter(r => r.match && r.spectators)
-  const groups = filter === 'all' ? [forming, live] : [filter === 'join' ? joinable : watchable]
+  const hits = filter === 'all' ? [...forming, ...live] : filter === 'join' ? joinable : watchable
   return (
     <main className="mp sheet">
       <div className="mpLead">
@@ -132,39 +189,27 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
       <div className="mpContent">
         {error && <p role="alert">{error}</p>}
         {!conn.online && <p role="status">Connecting to the lobby…</p>}
-        {!!(playing.length || waiting.length || offers.length) && <section>
+        {!!mine.length && <section>
           <h2>Your tables</h2>
-          {playing.map(b => {
-            return <RoomRow key={b.id} table={rooms.find(r => r.match === b.id) ?? b} side={b.side}
-              detail={sideName(b.side) + (b.opponent ? ' vs ' + playerName(b.opponent) : ' · In play')}
-              action="Resume" open={() => nav.watch(b.id)} />
-          })}
-          {offers.map(b => {
-            const side = b.swapSides ? rival(b.side) : b.side
-            return <RoomRow key={b.id} table={b} side={side}
-              detail={(b.rematch ? 'Rematch requested' : 'Rematch offered') + ' · Play ' + sideName(side)}
-              action="Review" open={() => nav.watch(b.id)} />
-          })}
-          {waiting.map(r => {
-            const side = r.side!
-            const opponent = r.seats[rival(side)]
-            const status = !opponent ? 'Open seat' : opponent.ready ? 'Opponent ready' : 'Preparing'
-            const unread = roomUnread(r)
-            return <RoomRow key={r.id} side={side} table={r}
-              detail={sideName(side) + ' · ' + formats[r.format] + ' · ' + status}
-              action={unread ? unread + ' new' : 'Return'} open={() => nav.room(r.id)} />
-          })}
+          <RoomPages items={mine} label="Your table pages">
+            {rows => <div>{rows.map(table => <MyTable key={table.id} table={table} rooms={rooms} nav={nav} />)}</div>}
+          </RoomPages>
         </section>}
         {(!!others.length || filter !== 'all') && <ChoiceGroup className="mpFilters" role="group" aria-label="Browse rooms" value={filter}>
           <button aria-pressed={filter === 'all'} onClick={() => select('all')}>All <b>{others.length}</b></button>
           <button aria-pressed={filter === 'join'} onClick={() => select('join')}>Open seats <b>{joinable.length}</b></button>
           <button aria-pressed={filter === 'watch'} onClick={() => select('watch')}>Watch live <b>{watchable.length}</b></button>
         </ChoiceGroup>}
-        {groups.map((list, i) => !!list.length && <section className="mpListings" key={filter + i}>
-          {filter === 'all' && <h2>{i ? 'In progress' : 'Waiting rooms'}</h2>}
-          {list.map(r => <Listing key={r.id} room={r} nav={nav} watch={watch} />)}
-        </section>)}
-        {conn.online && conn.lobbyReady && !groups.some(group => group.length) && <div className="mpEmpty">
+        {!!hits.length && <RoomPages key={filter} items={hits} label="Room pages">
+          {rows => {
+            const groups = filter === 'all' ? [rows.filter(r => !isLive(r)), rows.filter(isLive)] : [rows]
+            return groups.map((list, i) => !!list.length && <section className="mpListings" key={i}>
+              {filter === 'all' && <h2>{i ? 'In progress' : 'Waiting rooms'}</h2>}
+              {list.map(r => <Listing key={r.id} room={r} nav={nav} watch={watch} />)}
+            </section>)
+          }}
+        </RoomPages>}
+        {conn.online && conn.lobbyReady && !hits.length && <div className="mpEmpty">
           <Icon name={filter === 'watch' ? 'watch' : 'lobby'} />
           {filter === 'all' ? <span><strong>No other rooms yet</strong>Create a room or open an invite to play.</span>
             : <span>{filter === 'join' ? 'No open seats right now.' : 'No live games to watch right now.'}</span>}

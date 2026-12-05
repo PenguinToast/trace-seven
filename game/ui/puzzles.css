@@ -119,6 +119,8 @@
 .puzzleCount { display: flex; justify-content: space-between; align-items: center; margin: -14px 0 4px; color: var(--dim); }
 .puzzleCount button { font: 1rem cond; color: var(--mint); }
 .puzzleEmpty { margin: 5vh auto; text-align: center; }
+.puzzleBrowse > .pagination { margin-bottom: 14px; }
+.puzzleGrid + .pagination { margin-block: 14px var(--safe-bottom); }
 .puzzleGrid { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .puzzleGrid .puzzleEntry {
   display: grid;
@@ -272,6 +274,7 @@
   .puzzleShuffle { grid-column: 2; grid-row: 2; }
   .puzzleCount { display: grid; justify-items: start; }
   .puzzleCount button { justify-self: end; }
+  .puzzleBrowse > .pagination { width: var(--left-pane); }
 }
 @media (vertical-viewport-segments: 2) {
   .screen.puzzlesPage { min-height: 100dvh; }

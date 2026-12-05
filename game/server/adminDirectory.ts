@@ -8,7 +8,26 @@ import { check, identifier, plain, type Fields } from './validation.ts'
 // Keep links valid across renames without sending an account's owner or
 // the private reporter digest to the browser.
 const userId = (owner: string) => digest('admin-user:' + owner)
-const limit = adminPageSize + 1
+type Filter = { page: number; query: string; asOf: number; now: number }
+type Range = { page: number; total: number }
+
+// Count and page the same narrow set of keys. The requested page can be
+// stale after a report closes or a game ends. Clamp before loading details,
+// so even a stale link to the last page returns rows in one round trip.
+const pagination = `
+  , counts AS (
+    SELECT count(*)::int AS available, count(*) FILTER (WHERE hit)::int AS total FROM candidates
+  ), bounds AS (
+    SELECT *, least($1::int, greatest(0, (total - 1) / ${adminPageSize})) AS page FROM counts
+  ), chosen AS (
+    SELECT * FROM candidates WHERE hit ORDER BY at DESC, id DESC
+    LIMIT ${adminPageSize} OFFSET (SELECT page::bigint * ${adminPageSize} FROM bounds)
+  )`
+
+function range(rows: Range[]) {
+  const { page, total } = rows[0] ?? { page: 0, total: 0 }
+  return { page, total, more: (page + 1) * adminPageSize < total }
+}
 
 type Account = { owner: string; username: string; created: Date; admin: boolean; games: number }
 function account(row: Account): AdminUser {
@@ -18,18 +37,21 @@ function account(row: Account): AdminUser {
   }
 }
 
-async function accounts(db: Client, query: string, offset: number, now: number, user?: string) {
-  // Only count games for accounts on this page. A claimed guest game has
-  // its expiry removed, but an already-expired game cannot be claimed.
-  const { rows } = await db.query<Account>(`
-    SELECT a.owner, a.username, a.created, admins.owner IS NOT NULL AS admin,
-      (SELECT count(*)::int FROM matches WHERE (c=a.owner OR r=a.owner)
-        AND coalesce((data::json->>'guestExpiresAt')::bigint > $1, true)) AS games
-    FROM accounts a LEFT JOIN admin_accounts admins ON admins.owner=a.owner
-    WHERE ($2::text IS NULL OR encode(sha256(convert_to('admin-user:' || a.owner, 'UTF8')), 'hex')=$2)
-      AND strpos(lower('@' || a.username),lower($3))>0
-    ORDER BY a.created DESC, a.owner DESC LIMIT ${limit} OFFSET $4`, [now, user, query, offset])
-  return rows
+async function users(db: Client, { query, page, asOf, now }: Filter) {
+  // Only count games for accounts on this page. Use an exclusive upper
+  // bound for PostgreSQL timestamps to include the entire cutoff millisecond.
+  const { rows } = await db.query<Account & Range>(`
+    WITH candidates AS MATERIALIZED (
+      SELECT owner AS id, created AS at, strpos(lower('@' || username),lower($2))>0 AS hit
+      FROM accounts WHERE created < $3
+    ) ${pagination}
+    SELECT b.page, b.total, a.owner, a.username, a.created, admins.owner IS NOT NULL AS admin,
+      (SELECT count(*)::int FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json)
+        AS g(at bigint, "guestExpiresAt" bigint) WHERE (m.c=a.owner OR m.r=a.owner)
+        AND g.at<=$4 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$5)) AS games
+    FROM chosen p JOIN accounts a ON a.owner=p.id LEFT JOIN admin_accounts admins ON admins.owner=a.owner
+    CROSS JOIN bounds b ORDER BY p.at DESC, p.id DESC`, [page, query, new Date(asOf + 1), asOf, now])
+  return { ...range(rows), users: rows.map(account) }
 }
 
 type ReportRow = {
@@ -37,20 +59,25 @@ type ReportRow = {
   owner: string | null; username: string | null; data: string | null; recorded: boolean
 }
 
-async function reports(db: Client, query: string, offset: number, now: number, closed: boolean): Promise<AdminReport[]> {
-  const { rows } = await db.query<ReportRow>(`
-    SELECT b.id, b.created_at, b.resolved_at, b.description, b.context, a.owner, a.username, m.data,
+async function reports(db: Client, { query, page, asOf, now }: Filter, closed: boolean) {
+  const { rows } = await db.query<ReportRow & Range>(`
+    WITH candidates AS MATERIALIZED (
+      SELECT b.id, b.created_at AS at, a.owner, a.username,
+        ($2='' OR strpos(lower(concat_ws(' ', b.id, b.description, '@' || a.username,
+          b.context->>'page', b.context#>>'{position,match}')),lower($2))>0) AS hit
+      FROM admin_reports b LEFT JOIN accounts a
+        ON encode(sha256(convert_to('bug-report:' || a.owner,'UTF8')),'hex')=b.reporter
+      WHERE (b.resolved_at IS NOT NULL)=$3 AND b.created_at < $4
+        AND (NOT $3 OR b.resolved_at < $4)
+    ) ${pagination}
+    SELECT bounds.page, bounds.total, b.id, b.created_at, b.resolved_at, b.description, b.context, p.owner, p.username, m.data,
       coalesce(octet_length(s.frame)>0,false) AS recorded
-    FROM admin_reports b LEFT JOIN accounts a
-      ON encode(sha256(convert_to('bug-report:' || a.owner,'UTF8')),'hex')=b.reporter
+    FROM chosen p JOIN admin_reports b ON b.id=p.id
     LEFT JOIN matches m ON m.id=b.context#>>'{position,match}'
     LEFT JOIN steps s ON s.id=m.id AND s.rev=coalesce(
       b.context#>>'{position,revision}', b.context#>>'{position,step}')::int
-    WHERE (b.resolved_at IS NOT NULL)=$1
-      AND ($2='' OR strpos(lower(concat_ws(' ', b.id, b.description, '@' || a.username,
-        b.context->>'page', b.context#>>'{position,match}')),lower($2))>0)
-    ORDER BY b.created_at DESC, b.id DESC LIMIT ${limit} OFFSET $3`, [closed, query, offset])
-  return rows.map(row => {
+    CROSS JOIN bounds ORDER BY p.at DESC, p.id DESC`, [page, query, closed, new Date(asOf + 1)])
+  const reports: AdminReport[] = rows.map(row => {
     const { context } = row
     if (context.position) {
       const m: Match | null = row.data ? JSON.parse(row.data) : null
@@ -64,61 +91,67 @@ async function reports(db: Client, query: string, offset: number, now: number, c
       user: row.owner ? userId(row.owner) : undefined, reporter: row.username ?? undefined, context,
     }
   })
+  return { ...range(rows), reports }
 }
 
-async function games(db: Client, query: string, offset: number, now: number, live: boolean, owner?: string): Promise<AdminGame[]> {
+type GameRow = Range & Account & { data: string | null; corp: string | null; runner: string | null }
+
+async function games(db: Client, { query, page, asOf, now }: Filter, live: boolean, user?: string) {
   // Parse each candidate's metadata once in PostgreSQL. Browse retained
   // recordings globally, keeping expired results in individual histories.
-  const { rows } = await db.query<{ data: string; corp: string | null; runner: string | null }>(`
-    SELECT m.data, c.owner AS corp, r.owner AS runner
-    FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json) AS g(
-      at bigint, title text, seats json, winner text, "guestExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean)
+  // Preserve the account header even when its filter has no matching rows.
+  const { rows } = await db.query<GameRow>(`
+    WITH player AS (
+      SELECT a.owner, a.username, a.created, admins.owner IS NOT NULL AS admin
+      FROM accounts a LEFT JOIN admin_accounts admins ON admins.owner=a.owner
+      WHERE $2::text IS NOT NULL AND encode(sha256(convert_to('admin-user:' || a.owner, 'UTF8')), 'hex')=$2
+    ), candidates AS MATERIALIZED (
+      SELECT m.id, g.at, (NOT $3 OR g.winner IS NULL)
+        AND ($4='' OR strpos(lower(concat_ws(' ', m.id, g.title,
+          '@' || (g.seats#>>'{corp,name}'), '@' || (g.seats#>>'{runner,name}'))),lower($4))>0) AS hit
+      FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json) AS g(
+        at bigint, title text, seats json, winner text, "guestExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean)
+      WHERE ($2 IS NULL OR m.c=(SELECT owner FROM player) OR m.r=(SELECT owner FROM player))
+        AND g.at<=$5 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$6)
+        AND ($2 IS NOT NULL OR g.winner IS NULL OR
+          (g."replayExpired" IS NOT TRUE AND (g."replayExpiresAt" IS NULL OR g."replayExpiresAt">$6)))
+    ) ${pagination}
+    SELECT b.page, b.total, b.available AS games, player.*, m.data, c.owner AS corp, r.owner AS runner
+    FROM bounds b LEFT JOIN player ON true LEFT JOIN chosen p ON true LEFT JOIN matches m ON m.id=p.id
     LEFT JOIN accounts c ON c.owner=m.c LEFT JOIN accounts r ON r.owner=m.r
-    WHERE ($1::text IS NULL OR m.c=$1 OR m.r=$1)
-      AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$2)
-      AND (NOT $3 OR g.winner IS NULL)
-      AND ($1 IS NOT NULL OR g.winner IS NULL OR
-        (g."replayExpired" IS NOT TRUE AND (g."replayExpiresAt" IS NULL OR g."replayExpiresAt">$2)))
-      AND ($4='' OR strpos(lower(concat_ws(' ', m.id, g.title,
-        '@' || (g.seats#>>'{corp,name}'), '@' || (g.seats#>>'{runner,name}'))),lower($4))>0)
-    ORDER BY g.at DESC, m.id DESC LIMIT ${limit} OFFSET $5`, [owner, now, live, query, offset])
-  return rows.map(row => {
+    ORDER BY p.at DESC, p.id DESC`, [page, user, live, query, asOf, now])
+  check(!user || rows[0].owner, 'This account is unavailable.')
+  const games: AdminGame[] = []
+  for (const row of rows) {
+    if (!row.data) continue
     const m: Match = JSON.parse(row.data)
     const { id, title, at, revision, branch, winner, reason } = m
-    return {
+    games.push({
       id, title, at, revision, branch, winner, reason,
       corp: m.seats.corp.name, runner: m.seats.runner.name,
       corpId: row.corp ? userId(row.corp) : undefined, runnerId: row.runner ? userId(row.runner) : undefined,
       private: !!m.room && !m.listed, solo: isSolo(m), expired: replayExpired(m, now),
-    }
-  })
+    })
+  }
+  return { ...range(rows), account: user ? account(rows[0]) : undefined, games }
 }
 
 // Commands check current membership inside the same transaction.
 export async function adminDirectory(db: Client, fields: Fields): Promise<AdminPage> {
-  const { section, query, page, closed, user } = fields
+  const { section, query, page, closed, user, asOf } = fields
   check(plain(query, matchQueryLimit))
   check(typeof page === 'number' && Number.isSafeInteger(page) && page >= 0 && page <= 2147483647)
+  check(asOf === undefined || (typeof asOf === 'number' && Number.isSafeInteger(asOf) && asOf >= 0))
   check(closed === undefined || (section === 'reports' && typeof closed === 'boolean'))
   check(user === undefined || ((section === 'replays' || section === 'live') && typeof user === 'string' && /^[0-9a-f]{64}$/.test(user)))
-  const now = Date.now(), offset = page * adminPageSize, term = query.trim()
-  const result: AdminPage = { page, more: false, users: [], games: [], reports: [] }
-  if (section === 'reports') result.reports = await reports(db, term, offset, now, !!closed)
-  else if (section === 'users') result.users = (await accounts(db, term, offset, now)).map(account)
-  else {
-    check(section === 'replays' || section === 'live')
-    const player = user ? (await accounts(db, '', 0, now, user))[0] : undefined
-    check(!user || player, 'This account is unavailable.')
-    if (player) result.account = account(player)
-    result.games = await games(db, term, offset, now, section === 'live', player?.owner)
-  }
-  for (const items of [result.reports, result.games, result.users]) {
-    if (items.length > adminPageSize) {
-      result.more = true
-      items.pop()
-    }
-  }
-  return result
+  // The cutoff limits insert drift between pages. It never extends retention.
+  const now = Date.now()
+  const filter = { page, query: query.trim(), now, asOf: Math.min(now, asOf ?? now) }
+  const empty = { asOf: filter.asOf, users: [], games: [], reports: [] }
+  if (section === 'reports') return { ...empty, ...await reports(db, filter, !!closed) }
+  if (section === 'users') return { ...empty, ...await users(db, filter) }
+  check(section === 'replays' || section === 'live')
+  return { ...empty, ...await games(db, filter, section === 'live', user) }
 }
 
 export async function closeReport(db: Client, fields: Fields) {

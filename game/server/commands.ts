@@ -257,10 +257,11 @@ export async function handleCommand(
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
     case 'matchHistory': {
-      const { query, page, status } = p
+      const { query, page, status, asOf } = p
       check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))
       check(typeof page === 'number' && Number.isSafeInteger(page) && page >= 0)
-      return { value: await store.archive.page(owner, query, status, page, !user) }
+      check(asOf === undefined || (typeof asOf === 'number' && Number.isSafeInteger(asOf) && asOf >= 0))
+      return { value: await store.archive.page(owner, query, status, page, !user, asOf) }
     }
     case 'chapterAttempt': {
       const { runId, chapter } = p

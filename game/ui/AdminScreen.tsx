@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { AdminGame, AdminPage, AdminReport, AdminRequest, AdminUser } from '../admin.ts'
+import { adminPageSize, type AdminGame, type AdminPage, type AdminReport, type AdminRequest, type AdminUser } from '../admin.ts'
 import { matchQueryLimit, type ReplayResponse, type Snapshot } from '../protocol.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Frame, SignInPrompt, type SessionFrame } from './Frame.tsx'
@@ -8,7 +8,8 @@ import { ReplayFileScreen } from './ReplayFileScreen.tsx'
 import { rpc } from './client.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { sideName } from './playerName.ts'
-import { inbox, type AdminTable } from './routeUrl.ts'
+import { Pagination } from './Pagination.tsx'
+import { inbox, routeUrl, type AdminTable } from './routeUrl.ts'
 import { Modal } from './shared.tsx'
 import { openReplay, type ReplayFile } from './table/replayFile.ts'
 import './admin.css'
@@ -87,8 +88,21 @@ type Browse = {
   open: (table: AdminTable, row: string) => void
 }
 
+function AdminPages({ results: { page, total, more }, busy, select }: {
+  results: AdminPage; busy: boolean; select: (page: number) => void
+}) {
+  // An older replica can answer a newly loaded client during a rollout.
+  // It knows only whether a next page exists.
+  if (total === undefined) return page || more ? <div className="pagination" role="group" aria-label="Admin pages">
+    <button disabled={!page || busy} aria-label="Previous page" onClick={() => select(page - 1)}><Glyph name="previous" /></button>
+    Page {page + 1}
+    <button disabled={!more || busy} aria-label="Next page" onClick={() => select(page + 1)}><Glyph name="chevron" /></button>
+  </div> : null
+  return <Pagination label="Admin pages" page={page} size={adminPageSize} total={total} disabled={busy} select={select} />
+}
+
 function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: AdminRequest }) {
-  const { section, page, closed, user } = filter
+  const { section, closed, user } = filter
   const [query, edit] = useState(filter.query)
   const [loaded, setLoaded] = useState<{ filter: AdminRequest; data: AdminPage }>()
   const [error, fail] = useState('')
@@ -98,6 +112,7 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
   const results = loaded?.filter === filter ? loaded.data : undefined
   const main = useRef<HTMLElement>(null)
   const restore = useRef<string | undefined>(undefined)
+  const focusPages = useRef(false)
   useLayoutEffect(() => {
     edit(filter.query)
     announce('')
@@ -110,39 +125,50 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
     let current = true
     loading(true)
     fail('')
-    rpc<AdminPage>('adminDirectory', filter).then(
+    // A close updates the current page. Only a new filter or an explicit
+    // refresh starts a new walk and lets newly filed reports into it.
+    const asOf = loaded?.filter === filter ? loaded.data.asOf : filter.asOf
+    rpc<AdminPage>('adminDirectory', { ...filter, asOf }).then(
       data => { if (current) setLoaded({ filter, data }) },
       e => { if (current) fail(e.message) },
     ).finally(() => { if (current) loading(false) })
     return () => { current = false }
   }, [filter, version])
   useLayoutEffect(() => {
-    if (!results || !restore.current) return
-    const row = document.getElementById('admin-' + restore.current)
+    if (!results) return
+    // Back and reload keep this walk's cutoff. A copied URL starts fresh.
+    const path = routeUrl({ page: 'admin', admin: { ...filter, page: results.page } })
+    history.replaceState({ ...history.state, adminAsOf: results.asOf }, '', path)
+    const row = restore.current && document.getElementById('admin-' + restore.current)
     restore.current = undefined
-    row?.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'center' })
-  }, [results])
+    if (row) {
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'center' })
+    } else if (focusPages.current || results.page !== filter.page) {
+      const first = main.current?.querySelector<HTMLElement>('.pageSummary, .adminRows article, .adminEmpty')
+      first?.focus({ preventScroll: true })
+      first?.scrollIntoView({ block: 'nearest' })
+    }
+    focusPages.current = false
+  }, [results, filter])
+  const position = results ? { ...filter, page: results.page, asOf: results.asOf } : filter
   const browse: Browse = {
     history: (id, row) => nav.browseAdmin({ section: 'replays', user: id, page: 0, query: '' }, undefined, row),
-    open: (table, row) => nav.browseAdmin(filter, table, row),
+    open: (table, row) => nav.browseAdmin(position, table, row),
   }
   const tab = user ? 'users' : section
-  const find = (value: string) => nav.browseAdmin({ ...filter, page: 0, query: value.trim() })
-  const pages = results && (page > 0 || results.more) && <div className="adminPages">
-    <button disabled={!page || busy} aria-label="Previous page" onClick={() => nav.browseAdmin({ ...filter, page: page - 1 })}>
-      <Glyph name="previous" /> Previous
-    </button>
-    <span>Page {page + 1}</span>
-    <button disabled={!results.more || busy} aria-label="Next page" onClick={() => nav.browseAdmin({ ...filter, page: page + 1 })}>
-      Next <Glyph name="chevron" />
-    </button>
-  </div>
+  const find = (value: string, resolved = closed) => nav.browseAdmin({
+    section, user, closed: resolved, query: value.trim(), page: 0,
+  })
+  const pages = results && <AdminPages results={results} busy={busy} select={page => {
+    focusPages.current = true
+    nav.browseAdmin({ ...position, page })
+  }} />
   return <main className="adminDesk" ref={main}>
     <header>
       <h1>Admin dashboard</h1>
       <button className="bare" aria-label="Refresh results" title="Refresh results"
-        disabled={busy} onClick={() => refresh(n => n + 1)}><Glyph name="retry" /><span>Refresh</span></button>
+        disabled={busy} onClick={() => nav.browseAdmin({ ...position, asOf: undefined })}><Glyph name="retry" /><span>Refresh</span></button>
     </header>
     <ChoiceGroup className="adminTabs" value={tab} role="group" aria-label="Admin sections">
       {tabs.map(([id, icon, label]) =>
@@ -151,15 +177,15 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
         </button>)}
     </ChoiceGroup>
     {user && <div className="adminHistory">
-      <button className="bare" onClick={() => nav.browseAdmin({ section: 'users', query: '', page: 0 })}>
+      <button className="bare" onClick={nav.returnToUsers}>
         <Glyph name="back" />All users
       </button>
       {results?.account && <h2>Match history · <bdi>@{results.account.name}</bdi></h2>}
     </div>}
     <div className="adminFilters">
       {section === 'reports' && <ChoiceGroup value={!!closed} role="group" aria-label="Report status">
-        <button aria-pressed={!closed} onClick={() => nav.browseAdmin({ ...filter, closed: false, page: 0 })}>Open</button>
-        <button aria-pressed={!!closed} onClick={() => nav.browseAdmin({ ...filter, closed: true, page: 0 })}>Closed</button>
+        <button aria-pressed={!closed} onClick={() => find(filter.query, false)}>Open</button>
+        <button aria-pressed={!!closed} onClick={() => find(filter.query, true)}>Closed</button>
       </ChoiceGroup>}
       <form role="search" onSubmit={e => { e.preventDefault(); find(query) }}>
         <div className="ws-search">
@@ -184,11 +210,11 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
       {results.users.map(player => <User key={player.id} user={player} browse={browse} />)}
       {results.games.map(game => <Game key={game.id} game={game} browse={browse} selected={user} />)}
       {!results.reports.length && !results.games.length && !results.users.length &&
-        <p className="adminEmpty" role="status">{filter.query ? 'No results for “' + filter.query + '”.' : page ? 'No more results.' :
+        <p className="adminEmpty" role="status">{filter.query ? 'No results for “' + filter.query + '”.' :
           section === 'reports' ? closed ? 'No closed reports.' : 'No open reports.' :
           user ? 'No games saved for this player.' : section === 'live' ? 'No live games.' :
           section === 'replays' ? 'No recordings available.' : 'No users.'}</p>}
-      {results.more && pages}
+      {pages}
     </section>}
   </main>
 }
