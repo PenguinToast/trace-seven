@@ -1,6 +1,8 @@
 import { central } from '../engine/state.ts'
+import type { Side } from '../types.ts'
 import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
 import { systemId } from './physical.ts'
+import { systemSpent } from './systemLimits.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
@@ -10,6 +12,8 @@ import {
   havenCards, havenCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
   slipstreamCredits, slipstreamPayout, systems, workbenchCredits, type Control, type System,
 } from './systems.ts'
+
+type Timing = 'ordinal' | 'once'
 
 export type SystemView = Control & {
   used: System[]
@@ -85,43 +89,46 @@ export class Effects {
     return 0
   }
 
-  private trigger(g: Game, key: System, message: string) {
-    if (!this.active.runner.includes(key) || g.flags['system:' + key]) return false
-    g.flags['system:' + key] = 1
+  // A first or second occurrence still passes while a system is offline.
+  // A once-per-turn bonus only spends its use when it actually fires.
+  private claim(g: Game, side: Side, key: System, timing: Timing) {
+    if (!this.acquired[side].includes(key) || systemSpent(g, side, key)) return false
+    const active = this.active[side].includes(key)
+    if (active || timing === 'ordinal') g.flags['system:' + key] = 1
+    return active
+  }
+  private trigger(g: Game, key: System, timing: Timing, message: string) {
+    if (!this.claim(g, 'runner', key, timing)) return false
     g.log(systems[key].name + ' · ' + message)
     return true
   }
   runStart(g: Match) {
     const r = g.run!
-    if (g.flags.runs === 2 && this.active.corp.includes('afterimage')) {
-      g.flags['system:afterimage'] = 1
+    if (g.flags.runs === 2 && this.claim(g, 'corp', 'afterimage', 'ordinal')) {
       g.gain('corp', 3, systems.afterimage.name)
       g.log('Afterimage · Corp gains 3 credits')
     }
     // Check the pool before any on-run rewards. Hosted and run-only credits
     // (including Overclock and bad publicity) never switch Capacitor off.
-    if (g.runner.credits <= capacitorLimit && this.trigger(g, 'capacitor', capacitorCredits + ' credits for this run')) {
+    if (g.runner.credits <= capacitorLimit && this.trigger(g, 'capacitor', 'ordinal', capacitorCredits + ' credits for this run')) {
       r.credits += capacitorCredits
       g.resources.record('runner', 'runCredits', capacitorCredits, systems.capacitor.name)
     }
     if (r.source?.card.type === 'event' && r.source.card.subtypes.includes('run') &&
-        this.trigger(g, 'slipstream', `Runner gains ${slipstreamCredits} credits`))
+        this.trigger(g, 'slipstream', 'ordinal', `Runner gains ${slipstreamCredits} credits`))
       g.gain('runner', slipstreamCredits, systems.slipstream.name)
     if (central(r.server)) return
     const credits = perimeterCredits(r.position)
-    if (!credits || !this.trigger(g, 'perimeter', credits + (credits === 1 ? ' credit' : ' credits') + ' for this run')) return
+    if (!credits || !this.trigger(g, 'perimeter', 'ordinal', credits + (credits === 1 ? ' credit' : ' credits') + ' for this run')) return
     r.credits += credits
     g.resources.record('runner', 'runCredits', credits, systems.perimeter.name)
   }
   *runnerInstall(g: Match, p: Piece): Flow {
-    const f = g.flags
-    if (p.card.type === 'program' && f['install:program'] === 1 &&
-        this.trigger(g, 'workbench', `Runner gains ${workbenchCredits} credits and draws 1 card`)) {
+    if (p.card.type === 'program' &&
+        this.trigger(g, 'workbench', 'ordinal', `Runner gains ${workbenchCredits} credits and draws 1 card`)) {
       g.gain('runner', workbenchCredits, systems.workbench.name)
       yield* g.draw('runner', 1)
-    } else if ((f['install:hardware'] || 0) + (f['install:program'] || 0) + (f['install:resource'] || 0) === 1 &&
-        this.active.corp.includes('workbench')) {
-      f['system:workbench'] = 1
+    } else if (this.claim(g, 'corp', 'workbench', 'ordinal')) {
       g.gain('corp', workbenchCredits, systems.workbench.name)
       g.log(`Workbench · Corp gains ${workbenchCredits} credits`)
     }
@@ -136,45 +143,44 @@ export class Effects {
   iceRezzed(g: Match) {
     if (!g.run || g.run.flags.offRun || g.run.phase === 'run-end' || g.flags['system:probe']) return
     if (this.host && this.active.runner.includes('probe')) g.run.flags.probe = 1
-    if (this.active.corp.includes('probe')) {
-      g.flags['system:probe'] = 1
+    if (this.claim(g, 'corp', 'probe', 'ordinal')) {
       g.gain('corp', probeRefund, systems.probe.name)
       g.log(`Ghost Probe · Corp gains ${probeRefund} credits`)
     }
   }
   *runEnd(g: Match): Flow {
     if (!this.probing(g) ||
-        !this.patched(g) || !this.trigger(g, 'probe', `Runner gains ${probeCredits} credits and draws 1 card`)) return
+        !this.patched(g) || !this.trigger(g, 'probe', 'once', `Runner gains ${probeCredits} credits and draws 1 card`)) return
     g.gain('runner', probeCredits, systems.probe.name)
     yield* g.draw('runner', 1)
   }
   // Estimate before the breach ordinal increments, without consuming a system.
   extraAccess(g: Game, server: string) {
     const runner = this.active.runner
-    const ready = (key: System) => runner.includes(key) && !g.flags['system:' + key]
+    const ready = (key: System) => runner.includes(key) && !systemSpent(g, 'runner', key)
     return Number(ready(server === 'hq' ? 'switchboard' : 'index')) +
       (g.flags['breach:' + server] === 1 && ready('afterimage') ? afterimageAccess : 0)
   }
   breach(g: Game, server: string) {
-    if (server === 'archives' && this.trigger(g, 'crosslink', 'Runner gains 1 click and 1 credit')) {
+    if (server === 'archives' && this.trigger(g, 'crosslink', 'ordinal', 'Runner gains 1 click and 1 credit')) {
       g.changeClicks('runner', 1, this.pieces?.get(systemId('crosslink', 'hardware')))
       g.gain('runner', 1, systems.crosslink.name)
     }
     if (server === 'hq' || server === 'rd') {
       if (g.flags['breach:' + server] === 2 &&
-          this.trigger(g, 'afterimage', `Runner gains 2 credits and accesses ${afterimageAccess} extra cards`)) {
+          this.trigger(g, 'afterimage', 'once', `Runner gains 2 credits and accesses ${afterimageAccess} extra cards`)) {
         g.gain('runner', 2, systems.afterimage.name)
         g.run!.extra += afterimageAccess
       }
       const key = server === 'hq' ? 'switchboard' : 'index'
-      if (this.trigger(g, key, `Runner gains ${centralCredits} credits and accesses 1 extra card`)) {
+      if (this.trigger(g, key, 'ordinal', `Runner gains ${centralCredits} credits and accesses 1 extra card`)) {
         g.gain('runner', centralCredits, systems[key].name)
         g.run!.extra++
       }
     }
     if (this.active.runner.includes('express') && Object.keys(g.flags).some(key =>
       key.startsWith('breach:') && key !== 'breach:' + server && g.flags[key]) &&
-      this.trigger(g, 'express', `Runner gains ${expressCredits} credits`))
+      this.trigger(g, 'express', 'once', `Runner gains ${expressCredits} credits`))
       g.gain('runner', expressCredits, systems.express.name)
   }
   *collected(g: Match, steal = false): Flow {
@@ -182,10 +188,10 @@ export class Effects {
       g.log('Backup · Corp does 1 net damage')
       yield* g.controlled('corp', function* () { yield* g.damage(1, 'net') }, systems.backup.name)
     }
-    if (this.trigger(g, 'backup', `Runner draws ${backupCards} cards`)) yield* g.draw('runner', backupCards)
+    if (this.trigger(g, 'backup', 'ordinal', `Runner draws ${backupCards} cards`)) yield* g.draw('runner', backupCards)
   }
   endTurn(g: Game) {
-    if (g.runner.hand.length >= havenCards && this.trigger(g, 'haven', `Runner gains ${havenCredits} credits`))
+    if (g.runner.hand.length >= havenCards && this.trigger(g, 'haven', 'once', `Runner gains ${havenCredits} credits`))
       g.gain('runner', havenCredits, systems.haven.name)
     for (const key of this.active.corp) {
       const credits = payout(g, key)
@@ -196,20 +202,19 @@ export class Effects {
     }
   }
   view(g: Match): SystemView {
-    const used = this.active.runner.filter(k => g.flags['system:' + k])
-    if (this.active.corp.includes('backup') && g.flags.steal) used.push('backup')
-    for (const key of this.active.corp) if (g.flags['system:' + key]) used.push(key)
+    const active = this.active
+    const used = [...active.runner.filter(k => systemSpent(g, 'runner', k)), ...active.corp.filter(k => systemSpent(g, 'corp', k))]
     // Express counts breaches, including empty Archives and redirected runs.
-    const breach = this.active.runner.includes('express') && !used.includes('express') &&
+    const breach = active.runner.includes('express') && !used.includes('express') &&
       Object.keys(g.flags).find(key => key.startsWith('breach:') && g.flags[key])
-    const view: SystemView = { ...this.active, used, ...(breach && { expressServer: breach.slice('breach:'.length) }) }
+    const view: SystemView = { ...active, used, ...(breach && { expressServer: breach.slice('breach:'.length) }) }
     if (view.runner.includes('afterimage') && !used.includes('afterimage'))
       view.repeatTargets = ['hq', 'rd'].filter(id => g.flags['breach:' + id] === 1)
-    if (this.host && this.active.runner.includes('probe')) {
+    if (this.host && active.runner.includes('probe')) {
       const installed = this.patched(g)
       view.probe = { id: this.host, installed, live: installed && this.probing(g) }
     }
-    if (g.active === 'runner' && !g.winner) for (const id of this.active.corp) {
+    if (g.active === 'runner' && !g.winner) for (const id of active.corp) {
       const credits = payout(g, id)
       if (credits !== undefined) (view.endCredits ??= {})[id] = credits
     }

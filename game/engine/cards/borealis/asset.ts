@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { optionalWhen, orderAs, choosePrints } from '../../api.ts'
 import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
@@ -190,6 +191,7 @@ export const assetCards: Record<string, Definition> = {
     on: { score: vera, steal: vera },
   },
   hostile_architecture: {
+    turnLimits: [turnLimit('Meat damage', g => g.flags.firstInstalledCorpTrash)],
     smartRez: ({ game, window }) => window === 'approach-server' && !game.flags.firstInstalledCorpTrash &&
       game.servers.some(s => s.id === game.run?.server && s.root.some(t => t.card.trash != null)),
     oncePerTrash: true,

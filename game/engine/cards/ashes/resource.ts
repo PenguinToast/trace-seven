@@ -1,4 +1,5 @@
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
@@ -46,7 +47,7 @@ const paidTurn = (n: number): Effect =>
 
 const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
 
-const nihilist = firstVirus(orderAs('fixed', function* (g, p) {
+const nihilist = firstVirus('Virus counter gain', orderAs('fixed', function* (g, p) {
   increase(p, 'virus', 2)
 }))
 
@@ -80,6 +81,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
   the_nihilist: {
+    turnLimits: nihilist.turnLimits,
     purgeBefore: { 'start-window': canSpendViruses },
     readsStackAtTurnStart: canSpendViruses,
     orderText: { turnStart: g => canSpendViruses(g)
@@ -159,6 +161,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   the_class_act: {
+    turnLimits: [turnLimit('Draw selection', g => g.flags['draw:runner'])],
     orderText: { beforeDraw: 'On your first draw only, look at 1 extra card and put 1 on the bottom.' },
     couldReact: { beforeDraw: (g, _p, t) => t?.owner !== C && !g.flags['draw:runner'] },
     when: {
@@ -187,6 +190,10 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_artist: {
+    turnLimits: [
+      turnLimit('Income'),
+      turnLimit('Discounted install', (g, p) => p.marks.equipped === g.serial),
+    ],
     abilities: both(
       abilityMode(
         'gain',
@@ -252,6 +259,10 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: duringRun,
   },
   the_back: {
+    // A later install could reveal a private Q-Loop peek. Other viewers can
+    // see this turn's new copy spend its limit only when it actually charges.
+    turnLimits: [turnLimit('Power gain', g => g.flags.hardwareUsesInRun,
+      (g, p, viewer) => viewer === R || viewer === 'omni' || p.installed !== g.serial || !once(g, p))],
     when: { usedHardware: (g) => duringRun(g) && g.flags.hardwareUsesInRun === 1 },
     on: { usedHardware: addPowerOnce },
     abilities: ability(
@@ -279,6 +290,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
+    turnLimits: [turnLimit('Install discount', undefined, own)],
     installCostResets: (g, p) => cafeDiscount(g, p) > 0,
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), 1) }),
     smartStop: runnerTiming.installWindow,
@@ -334,6 +346,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   dreamnet: {
+    turnLimits: [turnLimit('Successful run bonus', g => g.flags.success)],
     readsStackOnSuccess: g => !g.flags.success,
     when: { success: (g) => g.flags.success === 1 },
     on: {

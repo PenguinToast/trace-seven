@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { preventScore } from '../shared/extras.ts'
@@ -33,6 +34,7 @@ const epiphany: Effect = orderAs('fixed', function* (_g, p) {
 
 export const identityCards: Record<string, Definition> = {
   mercury_chrome_libertador: {
+    turnLimits: [turnLimit('Extra access')],
     accessBonus: (g, p, { followUp }) => !followUp && once(g, p) && !g.run?.flags.broken ? 1 : 0,
     ...trigger(
       'breach',
@@ -92,6 +94,7 @@ export const identityCards: Record<string, Definition> = {
     {
       mod: { remoteLimit: () => 2 },
       ...first(
+        'Second install',
         'install',
         function* (g, p, t) {
           const server = g.servers.find((s) => !central.includes(s.id) && s.id !== t!.server)?.id ?? 'new'
@@ -132,6 +135,7 @@ export const identityCards: Record<string, Definition> = {
     },
   ),
   epiphany_analytica_nations_undivided: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.steal || g.flags.runnerTrash)],
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
       trash: (g, _p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
@@ -172,6 +176,7 @@ export const identityCards: Record<string, Definition> = {
     (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
   ),
   nuvem_sa_law_of_the_land: {
+    turnLimits: [turnLimit('R&D trash bonus', undefined, own)],
     oncePerTrash: true,
     when: {
       action: (g) => !!g.flags.expend,

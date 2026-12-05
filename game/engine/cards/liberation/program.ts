@@ -1,4 +1,4 @@
-import { gainRunClick } from '../../turnHistory.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { creditText } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
@@ -12,14 +12,14 @@ import {
   is as iceIs,
   threat,
 } from '../shared/ice.ts'
-import { accessBonusText, alone, earn, hostedIce, is, money, own, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
+import { accessBonusText, once, earn, hostedIce, is, money, own, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 import { poolAfter } from '../../payments.ts'
 
 // Strength is checked when the instruction resolves. Chisel or Devil Charm
 // can put ice in range after the encounter has begun (CR 9.6.5d).
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
-  !!ice && alone(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
+  !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -149,13 +149,15 @@ export const programCards: Record<string, Definition> = {
     strength: (g, p) => (p.marks.pumped === g.serial ? 3 : 0),
   },
   pichacao: {
+    turnLimits: [turnLimit('Click without returning to grip', g => g.flags.gainedRunClick)],
     hostIce: true,
     installBefore: 'rez',
     when: { passIce: hostedIce },
     on: {
       passIce: function* (g, p) {
         if (yield* g.yes('runner', 'Gain 1 click from Pichação?', p)) {
-          if (gainRunClick(g) > 1) yield* g.uninstall(p, 'hand')
+          g.changeClicks('runner', 1, p)
+          if (g.flags.gainedRunClick > 1) yield* g.uninstall(p, 'hand')
         }
       },
     },
@@ -260,6 +262,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   malandragem: {
+    turnLimits: [turnLimit('Power counter bypass')],
     install: place(2),
     orderText: { encounter: (g, p) => {
       if (!canSpendOnMalandragem(g, p, g.run?.ice)) return 'Remove Malandragem from the game to bypass this ice.'

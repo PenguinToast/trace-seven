@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
@@ -50,6 +51,7 @@ const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['succes
 
 export const hardwareCards: Record<string, Definition> = {
   solidarity_badge: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.runnerTrash)],
     readsStackAtTurnStart: (_g, p) => p.counters.power > 0,
     when: { trash: firstTrash, turnStart: (g, p) => own(g) && p.counters.power > 0 },
     on: {
@@ -123,6 +125,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   lilypad: {
+    turnLimits: [turnLimit('Draw on program install', g => g.flags['install:program'])],
     mod: { mu: () => 2 },
     when: { install: (g, p, t) => is(t, 'program') && g.flags['install:program'] === 1 },
     on: { install: mayDraw },

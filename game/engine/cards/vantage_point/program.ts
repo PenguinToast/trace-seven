@@ -1,8 +1,9 @@
 import { creditText } from '../../pieces.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump, swapIce } from '../shared/ice.ts'
-import { alone, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
+import { once, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
 import { redirectRun } from '../../run.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -56,11 +57,12 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
+    turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
       'Run Archives · may redirect for 1 stealth credit',
       runAt('archives', function* (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
-      (g, p) => alone(g, p) && g.money('runner') >= g.runFee('archives'),
+      (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
     ),
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
     on: {
@@ -106,6 +108,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   sipa: {
+    turnLimits: [turnLimit('Ice swap', g => g.flags.breakOuter)],
     when: {
       passIce: (g, p, t) => {
         const s = g.servers.find((s) => s.id === t?.server)

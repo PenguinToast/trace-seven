@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { agendaGainOrder, both, count, isCorp, once, paid } from '../shared/extras.ts'
@@ -13,6 +14,8 @@ const gridTargets = (g: Game, p: Piece) =>
 
 const grids = (g: Game) =>
   g.installed('corp').filter((t) => t.card.type === 'upgrade' && t.rezzed && gridTargets(g, t).length)
+
+const installed = (_g: Game, p: Piece) => p.zone === 'installed'
 
 const pendingTags = (g: Game, p: Piece) => p.marks.scored === g.serial
 
@@ -71,6 +74,10 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   sacrifice_zone_expansion: {
+    turnLimits: [
+      turnLimit('Advancement bonus', (g, p) => p.marks.first === g.serial, installed),
+      turnLimit('Meat damage', undefined, installed),
+    ],
     faceup: true,
     when: {
       advance: (g, p, t) => t === p && p.marks.first !== g.serial,

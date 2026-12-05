@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { creditText } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -33,6 +34,7 @@ const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'u
 
 export const identityCards: Record<string, Definition> = {
   rene_loup_arcemont_party_animal: {
+    turnLimits: [turnLimit('Access trash bonus', g => g.flags.accessTrash)],
     when: { accessTrash: (g) => g.flags.accessTrash === 1 },
     on: {
       accessTrash: orderAs('runnerDraw', function* (g, p) {
@@ -42,6 +44,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   zahya_sadeghi_versatile_smuggler: {
+    turnLimits: [turnLimit('Access credits')],
     when: { runEnd: (g, p) => once(g, p) && !!g.run?.accessed && ['rd', 'hq'].includes(g.run.server) },
     on: {
       runEnd: function* (g, p) {
@@ -77,6 +80,7 @@ export const identityCards: Record<string, Definition> = {
     on: { turnEnd: gain(1) },
   },
   nbn_reality_plus: {
+    turnLimits: [turnLimit('Tag bonus', g => g.flags.tagged)],
     when: { tag: (g) => g.flags.tagged === 1 },
     on: {
       tag: function* (g, p) {

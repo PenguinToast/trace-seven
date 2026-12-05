@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import {
   C,
   R,
@@ -38,6 +39,7 @@ const alternateRAndD = (bonus: number): Effect =>
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
+    turnLimits: [turnLimit('Archives run')],
     breachPreview: { from: 'archives', breach: 'rd' },
     accessBonus: (g, _p, { success, server }) =>
       success === 'archives' && server === 'rd' && threat(g) >= 3 ? 1 : 0,
@@ -63,6 +65,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   hannah_wheels_pilintra: {
+    turnLimits: [turnLimit('Remote run')],
     abilities: both(
       abilityMode(
         'run',
@@ -101,6 +104,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   lago_paranoa_shelter: {
+    turnLimits: [turnLimit('Draw on root install', g => g.flags.installedRoot)],
     when: { install: (g, p, t) => t?.owner === C && !!t.server && !ice(t) && g.flags.installedRoot === 1 },
     on: {
       install: function* (g, p) {
@@ -154,6 +158,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   arruaceiras_crew: {
+    turnLimits: [turnLimit('Strength reduction')],
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p, ice) => ({
       threshold: g.money('runner') >= 2 && !g.mod('cannotTrash', ice) ? 0 : undefined,
@@ -248,6 +253,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   juli_moreira_lee: {
+    turnLimits: [turnLimit('Click refund', g => g.flags.resourceActions)],
     install: loaded(4, 'power'),
     when: { action: (g, p) => own(g, p) && !!g.flags.resourceAction && g.flags.resourceActions === 1 },
     on: {

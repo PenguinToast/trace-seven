@@ -71,7 +71,7 @@ export const identityCards: Record<string, Definition> = {
       }),
     },
   },
-  editorial_division_ad_nihilum: first('badPub', function* (g, p) {
+  editorial_division_ad_nihilum: first('R&D search', 'badPub', function* (g, p) {
     if (yield* g.yes(C, 'Search R&D?', p)) {
       const c = yield* g.pick(
         C,

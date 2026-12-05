@@ -2,6 +2,7 @@ import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
+import { once, turnLimit } from '../../turnLimits.ts'
 
 export const R = 'runner'
 
@@ -21,7 +22,7 @@ export const advanceable = (t: Piece) => t.card.type === 'agenda' || registry[t.
 
 export const own = (g: Game, p: Piece) => g.active === p.owner
 
-export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once }
 
 export const used = (g: Game, p: Piece) => {
   p.marks.used = g.serial
@@ -138,7 +139,8 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
   }
 }
 
-export const firstVirus = (fx: Effect): Definition => ({
+export const firstVirus = (label: string, fx: Effect): Definition => ({
+  turnLimits: [turnLimit(label, g => g.flags.installedVirus)],
   when: {
     install: (g, p, t) => t?.card.type === 'program' && g.subtype(t, 'virus') && g.flags.installedVirus === 1,
   },

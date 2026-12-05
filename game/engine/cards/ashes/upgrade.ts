@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { amounts, psi } from '../shared/events.ts'
 import { click } from '../shared/click.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
@@ -74,6 +75,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   tranquility_home_grid: {
+    turnLimits: [turnLimit('Install bonus', (g, p) => g.flags['rootInstall:' + p.server])],
     location: remote,
     when: {
       install: (g, p, t) => !!t && server(g, p)!.root.includes(t) && g.flags['rootInstall:' + p.server] === 1,

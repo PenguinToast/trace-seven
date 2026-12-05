@@ -58,6 +58,7 @@ const face: Rule = shape({
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
+  turnLimits: opt(list(shape({ label: text, used: bool }), 8)),
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),

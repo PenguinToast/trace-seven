@@ -1,5 +1,6 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { risk } from '../../encounterData.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
@@ -25,10 +26,12 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
 const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + site] === g.serial
+const bankharTarget = (g: Game, p: Piece) => g.servers.find(s => bankharSite(g, p, s.id) &&
+  (!g.flags['encountered:' + s.id] || g.firstEncounters.some(t => t.server === s.id)))
 const lunchCredits = 3
 
 export const resourceCards: Record<string, Definition> = {
-  avgustina_ivanovskaya: firstVirus(function* (g) {
+  avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
     yield* sabotage(g, 1)
   }),
   light_the_fire: {
@@ -62,6 +65,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_twinning: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.spendInstalled)],
     accessBonus: (_g, p) => Math.min(2, power(p)),
     when: {
       spendInstalled: (g) => g.flags.spendInstalled === 1,
@@ -183,9 +187,12 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   tsakhia_bankhar_gantulga: {
+    turnLimits: [turnLimit('Subroutine replacement',
+      (g, p) => !bankharTarget(g, p),
+      (g, p) => g.servers.some(s => bankharSite(g, p, s.id)))],
     choice: (g, p) => {
-      const site = g.servers.find(s => bankharSite(g, p, s.id))
-      if (!site || g.flags['encountered:' + site.id] && !g.firstEncounters.some(t => t.server === site.id)) return
+      const site = bankharTarget(g, p)
+      if (!site) return
       return { server: site.id, effect: 'First encounter here this turn. Each subroutine resolves as 1 net damage.' }
     },
     when: { turnStart: own },
@@ -248,6 +255,7 @@ export const resourceCards: Record<string, Definition> = {
     }),
   },
   info_bounty: {
+    turnLimits: [turnLimit('Mark payout', g => g.flags.endedOnMark)],
     when: { turnStart: own, runEnd: (g, p) => g.flags.endedOnMark === 1 && !!g.flags['mark:' + g.run!.server] },
     on: {
       turnStart: identifyMark,

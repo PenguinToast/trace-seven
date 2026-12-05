@@ -1,6 +1,7 @@
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { identifyMark, sabotage as doSabotage } from '../shared/events.ts'
 import {
   at,
@@ -33,6 +34,7 @@ export const hardwareCards: Record<string, Definition> = {
   ghosttongue: { install: hurt('core'), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
   marrow: { mod: { mu, handSize: () => 3 }, install: hurt('core'), on: { score: sabotage(1) } },
   pan_weave: {
+    turnLimits: [turnLimit('HQ credit transfer', g => g.flags['success:hq'])],
     install: hurt('meat'),
     when: { success: firstHQ },
     on: {
@@ -45,6 +47,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   virtuoso: {
+    turnLimits: [turnLimit('Extra HQ access', g => g.flags.markSuccess)],
     followUpBreach: (g, approach) =>
       approach !== 'hq' && !g.flags.markSuccess && g.flags['mark:' + approach] ? 'hq' : undefined,
     accessBonus: (g, _p, { success, server }) =>
@@ -71,6 +74,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   endurance: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.success)],
     mod: { mu: () => 2 },
     install: place(3),
     when: { success: first },
@@ -109,6 +113,7 @@ export const hardwareCards: Record<string, Definition> = {
     on: { success: increment, breach: extra(3) },
   },
   zenit_chip_jz_2mj: {
+    turnLimits: [turnLimit('Draw on central success', successes)],
     readsStackOnSuccess: g => central(g) && !successes(g),
     orderText: { success: 'Draw 1 card.' },
     install: hurt('core'),

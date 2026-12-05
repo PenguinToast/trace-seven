@@ -1,4 +1,5 @@
-import { duringRun, type Game, type Piece } from './api.ts'
+import { duringRun, registry, type Game, type Piece } from './api.ts'
+import { sides } from './state.ts'
 
 // Ordinals belong to the whole turn, even if the card asking for the first
 // occurrence was inactive, reinstalled, or still in the stack at the time.
@@ -53,9 +54,13 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
         if (b.firstWeakBreak) f.brokeWeakIce = 1
       }
   }
-}
-
-export function gainRunClick(g: Game) {
-  g.changeClicks('runner', 1)
-  return (g.flags.gainedRunClick = (g.flags.gainedRunClick || 0) + 1)
+  // A blank identity can't trigger, but its first opportunity can pass
+  // (CR 9.6.5b). Voluntary once-per-turn uses stay available.
+  if (f.blank) {
+    for (const side of sides) {
+      const p = g[side].identity
+      const d = registry[p.id]
+      if (d.firstTrigger === event && d.when?.[event]?.(g, p, target)) p.marks.used = g.serial
+    }
+  }
 }

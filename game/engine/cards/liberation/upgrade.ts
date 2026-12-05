@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
@@ -111,6 +112,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: { score: installRez, steal: installRez },
   },
   brasilia_government_grid: {
+    turnLimits: [turnLimit('Ice boost')],
     when: { rez: (g, p, t) => !!t && ice(t) && attacks(g, p) && once(g, p) },
     on: {
       rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'unavailable', function* (g, p, t) {
@@ -134,6 +136,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   the_holo_man: {
+    turnLimits: [turnLimit('Place advancement counters')],
     ...onStart(move),
     abilities: ability(
       'Spend 1 click and 4 credits for advancement counters',

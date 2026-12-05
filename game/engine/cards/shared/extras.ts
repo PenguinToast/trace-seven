@@ -1,6 +1,7 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
+import { turnLimit, usedThisTurn } from '../../turnLimits.ts'
 
 // Agenda and operation income can open a nested window (e.g. Zwicky).
 export function agendaGainOrder(g: Game) {
@@ -48,7 +49,11 @@ export const advance = (n: number, restrict = false): Effect =>
     }
   }
 
-export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once } from '../../turnLimits.ts'
+
+// Show the last spend through the turn, then retire the empty agenda's cue.
+export const agendaLimit = (label: string) =>
+  turnLimit(label, usedThisTurn, (g, p) => p.counters.agenda > 0 || usedThisTurn(g, p))
 
 export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 

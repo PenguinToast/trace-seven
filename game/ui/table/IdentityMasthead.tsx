@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
+import { TurnNotch, turnLimitNote } from '../cards/TurnLimits.tsx'
 import { Icon } from '../icons.tsx'
 import { identityName, title } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
@@ -72,6 +73,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const cue = identityReminder(identity)
   const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
+  const limitNote = turnLimitNote(identity)
   const label = [role, name === role ? undefined : name, presence, printed].filter(Boolean).join(' · ')
   const note = ready ? 'Review identity abilities' : 'Inspect identity'
   const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
@@ -87,11 +89,12 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-action-note={choice ? note + ' · ' + choice : note}
         data-choice-end={choice && identity.uid}
         data-preview={art}
+        data-turn-note={limitNote}
         data-uid={identity.uid}
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[...stats.map(s => s.description), choice, cue?.wide].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), choice, cue?.wide, limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}
@@ -108,6 +111,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
             <bdi>{name}</bdi>
           </small>
           <CardTokens stats={stats} />
+          {identity.turnLimits && <TurnNotch face={identity} />}
           <h3><FittedLabel wide={display} short={aliases[display]} /></h3>
           {side === 'runner' && !!match.snap.view.runner.tags &&
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}

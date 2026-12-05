@@ -1,7 +1,8 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { drawWarning, modes } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
-import { orderAs, type Definition } from '../../api.ts'
+import { orderAs, type Definition, type Game } from '../../api.ts'
 import {
   C,
   R,
@@ -20,8 +21,11 @@ import {
   runnerTrash,
 } from '../shared/assets.ts'
 
+const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith('neutral')
+
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
+    turnLimits: [turnLimit('Draw 2')],
     abilities: click(
       'Draw 2',
       function* (g) {
@@ -34,6 +38,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   nanoetching_matrix: {
+    turnLimits: [turnLimit('Gain 2 credits')],
     abilities: click('Gain 2 credits', gain(2), once),
     trash: runnerTrash(function* (g, p) {
       if (yield* g.yes(C, 'Gain 2 credits?', p)) g.gain(C, 2)
@@ -44,11 +49,12 @@ export const assetCards: Record<string, Definition> = {
     g.gain(C, 2)
   })),
   storgotic_resonator: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.firstFactionTrash, runnerHasFaction)],
     oncePerTrash: true,
     when: {
       trash: (g, p, t) =>
         t?.marks.trashBatch === g.flags.firstFactionTrash &&
-        !g.runner.identity.card.faction.startsWith('neutral') &&
+        runnerHasFaction(g) &&
         t?.card.faction === g.runner.identity.card.faction &&
         !!t.marks.byCorp,
     },
@@ -77,6 +83,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   tiered_subscription: {
+    turnLimits: [turnLimit('First run credit', g => g.flags.runs)],
     smartRez: ({ game, window }) => own(game) && window === 'end-window',
     when: { runStart: (g) => g.flags.runs === 1 },
     on: { runStart: gain(1) },
@@ -102,6 +109,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   vaporframe_fabricator: {
+    turnLimits: [turnLimit('Free install')],
     abilities: click(
       'Install from HQ ignoring costs',
       function* (g, p) {

@@ -1,4 +1,5 @@
 import { optionalWhen, type Definition, type Game, type Site } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
@@ -24,11 +25,18 @@ export const resourceCards: Record<string, Definition> = {
       g => g.servers.some(s => freshCentral(s, g)),
     ),
   },
-  telework_contract: { install: load(9), abilities: click('Take 3 credits', take(3, true), once) },
+  telework_contract: {
+    turnLimits: [turnLimit('Payout')],
+    install: load(9),
+    abilities: click('Take 3 credits', take(3, true), once),
+  },
   smartware_distributor: {
     abilities: click('Place 3 credits', load(3)),
     when: { turnStart: (g, p) => ownerTurn(g, p) && !!p.counters.credit },
     on: { turnStart: take(1) },
   },
-  verbal_plasticity: { mod: { basicDraw: (g) => (g.flags.basicDraw ? 0 : 1) } },
+  verbal_plasticity: {
+    turnLimits: [turnLimit('Extra card', g => g.flags.basicDraw, ownerTurn)],
+    mod: { basicDraw: (g) => (g.flags.basicDraw ? 0 : 1) },
+  },
 }

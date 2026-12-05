@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { redirectRun } from '../../run.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
@@ -25,6 +26,7 @@ const dividends = (n: number, benefit: string, fn: Effect, hasTarget?: (g: Game)
 
 export const agendaCards: Record<string, Definition> = {
   aggressive_trendsetting: {
+    turnLimits: [turnLimit('Extra click', g => g.flags.firstInstalledCorpTrash, g => g.active === 'runner')],
     scoreEffect: 'corp',
     oncePerTrash: true,
     when: {

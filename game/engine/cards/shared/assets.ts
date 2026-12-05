@@ -24,7 +24,7 @@ export const power: Effect = orderAs('fixed', function* (g, p) {
   plus(p)
 })
 
-export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once } from '../../turnLimits.ts'
 
 // Ordinals refer to the whole turn, including events while this card was inactive.
 export const firstAgenda = (g: Game) => (g.flags.steal || 0) + (g.flags.score || 0) === 1

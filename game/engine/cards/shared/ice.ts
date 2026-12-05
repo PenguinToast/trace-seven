@@ -3,6 +3,7 @@ import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
 import { singleBreak } from '../../breakers.ts'
+import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
 
@@ -223,13 +224,14 @@ export function breaker(
   return { breaker: { type, breakCost, breaks, pumpCost, pump } }
 }
 
-export const firstFullBreak = (fx: Effect): Definition => {
+export const firstFullBreak = (label: string, fx: Effect): Definition => {
   const fullBreak: Effect = function* (g, p) {
     p.marks.full = g.serial
     yield* fx(g, p)
   }
   fullBreak.order = fx.order
   return {
+    turnLimits: [turnLimit(label, (g, p) => p.marks.full === g.serial)],
     when: { fullBreak: (g, p, t) => t === p && p.marks.full !== g.serial },
     on: { fullBreak },
   }

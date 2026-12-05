@@ -1,4 +1,5 @@
 import { orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
 
@@ -10,6 +11,7 @@ const firstEvent = (g: Game, p: Piece, t?: Piece) => is(t, 'event') && g.flags['
 
 export const hardwareCards: Record<string, Definition> = {
   the_tungsten_tailor: {
+    turnLimits: [turnLimit('Weak ice credit', g => g.flags.brokeWeakIce)],
     mod: { strength: (g, p, t) => (is(t, 'ice') ? -1 : 0) },
     when: { break: (g) => !!g.run?.boosts.firstWeakBreak },
     on: { break: earn(1) },
@@ -68,6 +70,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   touchstone: {
+    turnLimits: [turnLimit('Event credit', g => g.flags['played:event'])],
     creditFor: runCredit,
     when: { played: firstEvent },
     on: {

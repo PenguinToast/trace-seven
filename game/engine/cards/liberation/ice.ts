@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import {
@@ -234,6 +235,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [trash(), tag(2), net(3)],
   },
   tributary: {
+    turnLimits: [turnLimit('Move ice', g => g.flags.runs)],
     when: { runStart: (g, p) => g.flags.runs === 1 },
     on: {
       runStart: function* (g, p) {
