@@ -314,6 +314,8 @@ export class Match implements Game {
     if (!amount) return
     this.resources.click(side, this[side].clicks, amount, source)
     this[side].clicks += amount
+    if (side === 'runner' && amount > 0 && duringRun(this))
+      this.flags.gainedRunClick = (this.flags.gainedRunClick || 0) + 1
     if (!receipt)
       this.log(side + (amount > 0 ? ' gains ' : ' loses ') + clickText(Math.abs(amount)) + this.resources.attribution(source ?? undefined))
   }
@@ -2261,8 +2263,9 @@ export class Match implements Game {
     const d = this.current,
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
-    const { face, pile, player } = boardView(this, viewer)
-    const choices = choiceView(this, viewer)
+    const active = this.activeCards()
+    const { face, pile, player } = boardView(this, viewer, active)
+    const choices = choiceView(this, viewer, active)
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const clickChanges = this.resources.clickChanges()

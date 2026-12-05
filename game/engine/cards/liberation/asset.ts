@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
@@ -31,6 +32,10 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   front_company: {
+    turnLimits: [
+      turnLimit('Remote restriction', g => g.flags.runs),
+      turnLimit('Archives damage', g => g.flags['ran:archives']),
+    ],
     canRez: own,
     smartRez: ({ window }) => window === 'end-window',
     runCost: (g, _p, server) => g.flags.runs || central(server) ? 0 : Infinity,

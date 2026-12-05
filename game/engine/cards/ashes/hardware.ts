@@ -5,9 +5,10 @@ import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import {
   accessBonusText,
-  alone,
+  once,
   at,
   both,
   earn,
@@ -36,7 +37,12 @@ const keiko: Effect = orderAs('fixed', function* (g, p) {
 })
 
 export const hardwareCards: Record<string, Definition> = {
-  demolisher: { mod: { mu, trashCost: () => -1 }, when: { trash: firstTrash }, on: { trash: earn(1) } },
+  demolisher: {
+    turnLimits: [turnLimit('Trash refund', g => g.flags.runnerTrash)],
+    mod: { mu, trashCost: () => -1 },
+    when: { trash: firstTrash },
+    on: { trash: earn(1) },
+  },
   flip_switch: {
     smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
       ? runnerTiming.tagRemoval(ctx)
@@ -105,6 +111,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   masterwork_v37: {
+    turnLimits: [turnLimit('Draw on hardware install', g => g.flags['install:hardware'])],
     mod: { mu },
     when: { install: (g, p, t) => is(t, 'hardware') && g.flags['install:hardware'] === 1 },
     on: {
@@ -188,10 +195,11 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   keiko: {
+    turnLimits: [turnLimit('Companion credit', g => g.flags.companion)],
     mod: { mu: () => 2 },
     when: {
-      install: (g, p, t) => is(t, 'companion') && g.flags.companion === 1 && alone(g, p),
-      spendInstalled: (g, p) => g.flags.spentCompanion === 1 && alone(g, p),
+      install: (g, p, t) => is(t, 'companion') && g.flags.companion === 1 && once(g, p),
+      spendInstalled: (g, p) => g.flags.spentCompanion === 1 && once(g, p),
     },
     on: { install: keiko, spendInstalled: keiko },
   },
@@ -257,6 +265,10 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   prognostic_q_loop: {
+    turnLimits: [
+      turnLimit('Stack preview', g => g.flags.runs),
+      turnLimit('Reveal and install'),
+    ],
     responseInstall: 'top',
     smartStop: runnerTiming.installWindow,
 
@@ -293,11 +305,12 @@ export const hardwareCards: Record<string, Definition> = {
         )
           yield* g.install(q)
       },
-      (g, p) => alone(g, p) && money(g, p) > 0 && !!g.runner.deck.length,
+      (g, p) => once(g, p) && money(g, p) > 0 && !!g.runner.deck.length,
       'Reveal 1₡',
     ),
   },
   aniccam: {
+    turnLimits: [turnLimit('Draw on event trash', g => g.flags.trashedEvents)],
     mod: { mu },
     when: { trash: (g, p, t) => is(t, 'event') && g.flags.trashedEvents === 1 },
     on: { trash: oneCard },
@@ -335,6 +348,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   buffer_drive: {
+    turnLimits: [turnLimit('Return to stack bottom', g => g.flags.firstStackOrGripTrash)],
     smartStop: runnerTiming.beforeStackDraw,
 
     oncePerTrash: true,
@@ -384,6 +398,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   swift: {
+    turnLimits: [turnLimit('Click refund', g => g.flags.playedRunEvent)],
     mod: { mu },
     when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && g.flags.playedRunEvent === 1 },
     on: {

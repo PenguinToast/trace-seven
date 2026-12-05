@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { Definition, Piece } from '../../api.ts'
 import {
@@ -18,6 +19,8 @@ const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'ha
 
 export const identityCards: Record<string, Definition> = {
   az_mccaffrey_mechanical_prodigy: {
+    firstTrigger: 'install',
+    turnLimits: [turnLimit('Install discount')],
     installCostResets: (g, p) => !once(g, p),
     mod: { installCost: (g, p, t) => (once(g, p) && az(t) ? -1 : 0) },
     ...trigger(
@@ -60,6 +63,7 @@ export const identityCards: Record<string, Definition> = {
     (g) => g.active === C && g.flags.actions === 3 && g.flags.distinct === 3,
   ),
   hyoubu_institute_absolute_clarity: {
+    turnLimits: [turnLimit('Reveal bonus', g => g.flags.revealed)],
     mod: { revealCredit: () => 1 },
     ...identityAbility(
       { caption: 'Reveal a card', clickCost: 1 },

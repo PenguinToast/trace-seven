@@ -41,9 +41,9 @@ export function turnChoice(g: Game, p: Piece, target: Declaration & { mutes?: tr
   if (held) (g.turnChoices ??= []).push({ ...held, through, applies, mutes: target.mutes })
 }
 
-export function choiceView(g: Game, viewer: Viewer) {
+export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
   const result: PersistentChoice[] = []
-  for (const p of g.activeCards()) {
+  for (const p of active) {
     const target = def(p).choice?.(g, p)
     if (!target || (target.secret && viewer !== p.owner && viewer !== 'omni')) continue
     const choice = describe(p, target)

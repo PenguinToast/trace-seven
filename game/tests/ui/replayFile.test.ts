@@ -24,6 +24,23 @@ function recording(perspective: Tape['perspective']): Tape {
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
 
+test('Replays retain each of The Artist’s limits independently and accept older boards without them', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  start(g)
+  const artist = install(g, 'the_artist')
+  const before = g.frame()
+  use(g, artist)
+  for (const seat of ['runner', 'corp'] as const) {
+    const file = { ...recording(seat), views: [before[seat], g.project(seat)] }
+    const { tape } = await importReplay(json(file))
+    assert.deepEqual(tape.views.map(v => v.rig[0].turnLimits?.map(t => t.used)), [[false, false], [true, false]])
+    for (const v of file.views) delete v.rig[0].turnLimits
+    const older = await importReplay(json(file))
+    assert.ok(older.tape.views.every(v => !v.rig[0].turnLimits))
+  }
+})
+
 test('Direct Access disables both identities from server selection through the final shuffle choice in either replay', async () => {
   const g = fixture(true)
   const corp = identity(g, 'haas_bioroid_precision_design')

@@ -1,6 +1,7 @@
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
 import {
@@ -16,7 +17,7 @@ import {
   switchPump,
 } from '../shared/ice.ts'
 import {
-  alone,
+  once,
   at,
   central,
   click,
@@ -102,11 +103,12 @@ export const programCards: Record<string, Definition> = {
     },
   },
   stargate: {
+    turnLimits: [turnLimit('R&D run')],
     breachPreview: { from: 'rd', revealsPile: true },
     abilities: click(
       'Run R&D · reveal 3 and trash 1',
       runAt('rd', function* (g, p) { p.marks.used = g.serial }),
-      (g, p) => p.marks.used !== g.serial && g.money('runner') >= g.runFee('rd'),
+      (g, p) => once(g, p) && g.money('runner') >= g.runFee('rd'),
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },
     on: {
@@ -142,9 +144,10 @@ export const programCards: Record<string, Definition> = {
       ),
     ),
   },
-  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak(earn(2)) },
+  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2)) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
+    turnLimits: [turnLimit('Add ice subtype')],
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
     install: place(2, 'virus'),
@@ -163,17 +166,18 @@ export const programCards: Record<string, Definition> = {
           r => r.boosts === encounter)
         g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter · ' + p.card.title + ' · 1 virus counter')
       },
-      (g, p) => g.run?.phase === 'encounter-ice' && alone(g, p) && p.counters.virus > 0,
+      (g, p) => g.run?.phase === 'encounter-ice' && once(g, p) && p.counters.virus > 0,
       'Add type',
     ),
   },
   rezeki: turn(earn(1)),
   odore: { ...breaker('sentry', 2, 999, 3, 3), abilities: virtualBreak('sentry', 0) },
   afterimage: {
+    turnLimits: [turnLimit('Sentry bypass')],
     ...breaker('sentry', 1, 2, 0, 0),
     abilities: stealthPump('sentry', 2),
     when: {
-      encounter: (g, p, t) => !!t && g.subtype(t, 'sentry') && alone(g, p),
+      encounter: (g, p, t) => !!t && g.subtype(t, 'sentry') && once(g, p),
     },
     on: {
       encounter: optionalWhen((g, p) => extraBreak(g, p, 2, 'stealth'), function* (g, p) {
@@ -185,13 +189,14 @@ export const programCards: Record<string, Definition> = {
       }),
     },
   },
-  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak(earn(1)) },
+  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1)) },
   cordyceps: {
+    turnLimits: [turnLimit('Ice swap')],
     install: place(2, 'virus'),
     when: {
       success: (g, p) =>
         central(g) &&
-        alone(g, p) &&
+        once(g, p) &&
         p.counters.virus > 0 &&
         ice(g).some((q) => q.server === g.run!.server && swapTargets(g, q).length),
     },

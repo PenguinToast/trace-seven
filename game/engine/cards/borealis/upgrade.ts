@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
 import { def, prevented } from '../../pieces.ts'
@@ -66,6 +67,7 @@ export const upgradeCards: Record<string, Definition> = {
     }),
   },
   vladisibirsk_city_grid: {
+    turnLimits: [turnLimit('Move advancement counters')],
     rezBluff: {
       afterDiscard: g => g.servers.some(s => !s.root.some(p => p.rezzed && g.subtype(p, 'region')) &&
         s.root.some(p => !p.rezzed && !p.faceup && p.counters.advancement >= 2 &&

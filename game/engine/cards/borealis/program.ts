@@ -1,5 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { charge, identifyMark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
 import {
   alternatives,
@@ -92,7 +93,7 @@ export const programCards: Record<string, Definition> = {
   propeller: { ...breaker('barrier', 1, 1, 0, 0), ...tokenPump('power', 4) },
   abaasy: {
     ...breaker('code gate', 1, 1, 2, 2),
-    ...firstFullBreak(orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
+    ...firstFullBreak('Grip exchange', orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
       const q = yield* g.pick('runner', 'Trash a card to draw 1', g.runner.hand, true, p, { purpose: 'trash' })
       if (q) {
         yield* g.trash(q)
@@ -121,6 +122,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   nga: {
+    turnLimits: [turnLimit('Sabotage', g => g.flags.success)],
     install: place(3),
     when: { success: first },
     on: {
@@ -155,10 +157,11 @@ export const programCards: Record<string, Definition> = {
   nanuq: { ...breaker('all', 2, 2, 1, 1), removeOnUninstall: true, on: { score: expel, steal: expel } },
   orca: {
     ...breaker('sentry', 2, 999, 2, 3),
-    ...firstFullBreak(charge),
+    ...firstFullBreak('Charge', charge),
   },
   k2cp_turbine: { mod: { strength: (g, p, t) => (rigIs(t, 'icebreaker') && !rigIs(t, 'ai') ? 2 : 0) } },
   world_tree: {
+    turnLimits: [turnLimit('Replacement install', g => g.flags.success)],
     when: { success: first },
     on: {
       success: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {

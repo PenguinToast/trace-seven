@@ -42,6 +42,9 @@ export type SubEffect = Readonly<{
 export type Face = {
   uid: string
   id?: string
+  // A limit applies to one ability. An unused ability may still need
+  // the right window, a legal target or a cost the player can pay.
+  turnLimits?: { label: string; used: boolean }[]
   // Unhosted cards outside the usual piles. Older views omit the distinction.
   otherZone?: 'resolving' | 'removed' | 'aside'
   rezzed?: boolean

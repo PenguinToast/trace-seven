@@ -123,7 +123,7 @@ export const firstTrash = (g: Game, p: Piece, t?: Piece) => t?.marks.runnerTrash
 
 export const program = (q: Piece) => is(q, 'program')
 
-export const alone = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once } from '../../turnLimits.ts'
 
 export const faced = (g: Game, q: Piece) => {
   const from = q.zone === 'deck' ? q.zone : undefined

@@ -45,7 +45,7 @@ export const source = (g: Game, p: Piece) => g.run?.source === p
 
 export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.counters[key] || 0) + n)
 
-export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once } from '../../turnLimits.ts'
 
 export const click = (
   label: string, fx: Effect, allowed?: (g: Game, p: Piece) => boolean, cost?: { additionalCost: true },

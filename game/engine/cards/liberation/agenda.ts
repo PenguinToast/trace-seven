@@ -1,8 +1,9 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { psi } from '../shared/events.ts'
 import { selectCards } from '../shared/selection.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const take: Effect = function* (g, p) {
   const t = yield* g.pick('corp', 'Add a card to HQ', g.corp.discard, false, p, { purpose: 'recover' })
@@ -49,6 +50,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   stegodon_mk_iv: {
+    turnLimits: [turnLimit('Derez for 1 credit')],
     scoreEffect: 'corp',
     mod: {
       strength: (g, p, t) => (g.run?.flags.derezzedIce && t?.card.subtypes.includes('icebreaker') ? -2 : 0),
@@ -129,6 +131,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   see_how_they_run: { score: bruise },
   sisyphus_protocol: {
+    turnLimits: [turnLimit('Repeat encounter')],
     scoreEffect: 'corp',
     when: {
       passIce: (g, p, t) =>
@@ -215,6 +218,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   the_basalt_spire: {
+    turnLimits: [agendaLimit('Archives recovery')],
     smartStop: ctx => ctx.window === 'end-window' || corpTiming.approachingCentral(ctx) ||
       corpTiming.approachShortfall(ctx, 'cards'),
 

@@ -1,4 +1,5 @@
-import { heistCards } from './heist/physical.ts'
+import { systemPrintings } from './heist/physical.ts'
+import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { cards } from './catalog.ts'
 import { registry, type Definition } from './engine/api.ts'
@@ -28,7 +29,7 @@ for (const { sets, byType } of cycles) {
 }
 // The ordinary agenda, hardware and upgrade rules handle interactions.
 // Their scenario text is evaluated by HeistRules and Effects.
-for (const card of heistCards) registry[card.id] = {}
+for (const print of systemPrintings) registry[print.card.id] = systemDefinition(print)
 export { registry }
 export const { icePreview, breakerRates } = encounterData(cards, registry)
 // Public triggers help both bots and browser hints recognize asset engines.

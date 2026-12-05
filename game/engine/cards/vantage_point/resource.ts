@@ -1,4 +1,5 @@
 import { risk } from '../../encounterData.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Game, Piece, Subroutine } from '../../api.ts'
 import { C, R, own } from '../shared/resources.ts'
 
@@ -24,6 +25,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   stick_and_poke: {
+    turnLimits: [turnLimit('Extra subroutine', g => g.flags.encounters)],
     when: { encounter: (g) => g.flags.encounters === 1 },
     on: {
       encounter: function* (g, p, ice) {

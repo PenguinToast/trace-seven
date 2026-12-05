@@ -1,6 +1,7 @@
 import { def } from './pieces.ts'
 import { describeSub, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
+import { describeLimits } from './turnLimits.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -54,11 +55,11 @@ export function hqVisible(g: Game, p: Piece): boolean {
 
 // Never expose a stable handle for a hidden hand card. A revealed HQ
 // card is only visible to the Runner for the breach that exposed it.
-export function boardView(g: Board, viewer: Viewer) {
+export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
   const r = g.run
   // Identities are already blank during server selection and stay blank
   // while the event resolves its last choice, even after the run is gone.
-  const blanking = g.flags.blank && g.activeCards().find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
+  const blanking = g.flags.blank && active.find(p => p.marks.resolving && def(p).blanksIdentities && publicCard(p))
   const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
@@ -83,6 +84,14 @@ export function boardView(g: Board, viewer: Viewer) {
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
+      // Seeing an unrezzed, held or suppressed card doesn't activate its text.
+      if (g.serial && (p.zone === 'identity' || p.zone === 'installed' || p.zone === 'scored')) {
+        const limits = def(p).turnLimits
+        if (limits && active.includes(p)) {
+          const statuses = describeLimits(g, p, viewer, limits)
+          if (statuses) f.turnLimits = statuses
+        }
+      }
       if (p.host && p.zone === 'installed' && def(p).suppressHost) f.suppressesHost = true
       if (!p.faceup && !p.rezzed && (p.zone === 'hosted' || p.owner === 'corp' && (p.zone === 'installed' || p.zone === 'discard')))
         f.facedown = true

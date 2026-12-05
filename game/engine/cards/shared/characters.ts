@@ -1,6 +1,7 @@
 export { centralIds as central } from '../../state.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { registry } from '../../api.ts'
+import { once, turnLimit, type TurnLimit } from '../../turnLimits.ts'
 
 export const C = 'corp'
 
@@ -14,7 +15,7 @@ export const type = (p: Piece | undefined, t: string) => p?.card.type === t || !
 
 export const increase = (p: Piece, k = 'power', n = 1) => (p.counters[k] = (p.counters[k] || 0) + n)
 
-export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+export { once }
 
 export const stamp = (g: Game, p: Piece) => (p.marks.used = g.serial)
 
@@ -27,7 +28,9 @@ export const trigger = (
   event: string,
   fx: Effect,
   when: (g: Game, p: Piece, t?: Piece) => boolean = own,
+  limit?: TurnLimit,
 ): Definition => ({
+  ...(limit && { turnLimits: [limit] }),
   on: { [event]: fx },
   when: { [event]: when },
 })
@@ -46,6 +49,7 @@ export function identityAbility(
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
+    ...(oncePerTurn && { turnLimits: [turnLimit(profile.caption, used, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: (g, p, s, phase) => {
       if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
@@ -82,18 +86,22 @@ export const look = (g: Game, p: Piece, arr: Piece[]) => {
 }
 
 export const first = (
+  label: string,
   event: string,
   fx: Effect,
   test: (g: Game, p: Piece, t?: Piece) => boolean = () => true,
-): Definition =>
-  trigger(
+): Definition => ({
+  firstTrigger: event,
+  ...trigger(
     event,
     function* (g, p, t) {
       stamp(g, p)
       yield* fx(g, p, t)
     },
     (g, p, t) => once(g, p) && test(g, p, t),
-  )
+    turnLimit(label),
+  ),
+})
 
 export const topInstall = (allowAgenda: boolean): Effect =>
   function* (g, p) {

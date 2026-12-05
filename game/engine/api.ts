@@ -3,6 +3,7 @@ import type { WinCondition } from '../outcomes.ts'
 import type { Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
+import type { TurnLimit } from './turnLimits.ts'
 import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
 export type Piece = {
   uid: string
@@ -253,6 +254,10 @@ export type BreachPreview = {
   revealsPile?: true
 }
 export type Definition = {
+  turnLimits?: TurnLimit[]
+  // Identities that count the first matching occurrence with a use stamp
+  // must also count it when their text is blank.
+  firstTrigger?: string
   // The current declaration of an active card. Effects that survive losing
   // the source use runChoice or turnChoice at resolution instead.
   choice?: (g: Game, p: Piece) => ChoiceTarget | undefined

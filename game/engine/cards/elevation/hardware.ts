@@ -1,5 +1,6 @@
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
+import { once, turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Piece } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
@@ -39,6 +40,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   detente: {
+    turnLimits: [turnLimit('HQ capture', g => g.flags['success:hq'])],
     mod: { mu },
     when: { success: firstHQ },
     on: {
@@ -104,6 +106,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
+    turnLimits: [turnLimit('Hosted install')],
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, 0) }),
     smartStop: runnerTiming.installWindow,
 
@@ -152,7 +155,7 @@ export const hardwareCards: Record<string, Definition> = {
             )
             if (q) yield* g.install(q)
           },
-          (g, p) => p.marks.used !== g.serial && g.hosted(p).some((t) => g.canInstall(t)),
+          (g, p) => once(g, p) && g.hosted(p).some((t) => g.canInstall(t)),
         ),
       ),
     ),

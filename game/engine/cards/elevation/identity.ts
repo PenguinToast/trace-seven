@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { duringRun, optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
 import {
   C,
@@ -10,6 +11,7 @@ import {
   install,
   look,
   own,
+  stamp,
   topInstall,
   trigger,
   type,
@@ -33,6 +35,7 @@ const canFlipDewi = (g: Game, back: number) =>
 
 export const identityCards: Record<string, Definition> = {
   ryo_phoenix_ono_out_of_the_ashes: first(
+    'Credit and HQ trash',
     'success',
     function* (g, p) {
       g.gain(R, 1)
@@ -173,6 +176,7 @@ export const identityCards: Record<string, Definition> = {
     }
   })),
   nebula_talent_management_making_stars: {
+    turnLimits: [turnLimit('Operation click', g => g.flags['played:operation'], (_g, p) => p.marks.face)],
     when: {
       actionEnd: (g, p) => own(g, p) && !p.marks.face && !!g.flags['played:operation'],
       played: (g, p, t) => !!p.marks.face && type(t, 'operation') && g.flags['played:operation'] === 1,
@@ -192,6 +196,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   synapse_global_faster_than_thought: {
+    turnLimits: [turnLimit('Free install', g => g.flags.removedTags)],
     ...trigger(
       'removeTag',
       optionalWhen(g => !!g.corp.hand.length, function* (g, p) {
@@ -241,12 +246,14 @@ export const identityCards: Record<string, Definition> = {
   },
   the_zwicky_group_invisible_hands: {
     couldReact: { agendaOpCredit: g => !g.flags.agendaOpCredit },
-    ...first(
+    ...trigger(
       'agendaOpCredit',
       function* (g, p) {
+        stamp(g, p)
         if (yield* g.yes(C, 'Draw 1 card?', p, 'draw')) yield* g.draw(C, 1)
       },
       g => g.flags.agendaOpCredit === 1,
+      turnLimit('Bonus draw', g => g.flags.agendaOpCredit),
     ),
   },
 }

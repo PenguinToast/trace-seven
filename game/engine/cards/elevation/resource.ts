@@ -1,4 +1,5 @@
 import { orderAs } from '../../api.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
@@ -29,6 +30,7 @@ const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined,
 
 export const resourceCards: Record<string, Definition> = {
   cacophony: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.steal || g.flags.runnerTrash)],
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
       trash: (g, p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
@@ -70,6 +72,7 @@ export const resourceCards: Record<string, Definition> = {
     })),
   },
   knickknack_obrian: {
+    turnLimits: [turnLimit('Trash for credits and a draw', g => g.flags.runs)],
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
       runStart: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {

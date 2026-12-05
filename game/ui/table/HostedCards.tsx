@@ -1,5 +1,6 @@
 import type { Face } from '../../types.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
+import { TurnNotch, turnLimitNote } from '../cards/TurnLimits.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { title } from '../cards/names.ts'
@@ -36,6 +37,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const direct = face.hosted!
   const front = !rig && ready?.parent === face ? ready.face : direct.at(-1)!
   const art = faceArt(front)
+  const limitNote = turnLimitNote(front)
   const rear = direct.findLast(child => child.id !== front.id) ?? direct.findLast(child => child !== front)
   const rearArt = rear && faceArt(rear)
   const counters = cardStats(front, { hosted: true }).filter(s => s.count !== undefined)
@@ -55,7 +57,8 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
     aria-label={'View ' + count + ' on ' + title(face)}
-    aria-description={note}
+    aria-description={[note, limitNote].filter(Boolean).join(' · ')}
+    data-turn-note={limitNote}
     data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}
     data-action-note={note + ' · View ' + count}
     onClick={e => {
@@ -70,6 +73,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
         {art ? <img src={art} alt="" draggable={false} data-facedown={front.facedown || undefined} />
           : <Sleeve side="runner" back={controls.cardBacks?.runner} />}
       </span>
+      {front.turnLimits && <TurnNotch key={front.uid} face={front} />}
       {!rig && rows.length === 1 && <span className="hostName">{title(front)}</span>}
       {faceup !== undefined || rows.length > 1 ?
         <span className="hostBadge" data-stat="hosted"><StatGlyph kind="hosted" />

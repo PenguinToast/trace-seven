@@ -57,7 +57,7 @@ const topics = {
   ice: topic('How do I get past ice?', 'run subroutine jack out break icebreakers breakers strength barrier code gate sentry decoder fracter killer',
     ...breakerPairs.flatMap(p => [cards[p.iceCard].title, cards[p.breaker].title])),
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
-  symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted'),
+  symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn first time checkmark'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),
   controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu'),
 }
@@ -370,6 +370,11 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           Hover over a card or press and hold it on a touchscreen to see its values. Tap anywhere
           to close the enlarged card. The card explains how to use its counters
           and any credits it holds. A striped edge means the card is facedown even if you see its art.
+        </p>
+        <p>
+          A loop <Glyph name="replay" /> marks an unused turn limit. A check <Glyph name="check" /> means
+          that opportunity is spent, even if you passed on a first-time effect. Both symbols together
+          mean another limited ability remains. Inspect the card to see which one.
         </p>
       </details>
       <details hidden={!show.has(topics.replace)}>

@@ -1,9 +1,11 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
 
 export const assetCards: Record<string, Definition> = {
   synchrocyclotron: {
+    turnLimits: [turnLimit('Double discount', g => g.flags.double)],
     mod: {
       playClicks: (g, p, t) =>
         t?.owner === C && t.card.subtypes.includes('double') && !g.flags.double ? -1 : 0,

@@ -1,4 +1,5 @@
 import { trashFromHand } from '../shared/selection.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { click, gain, load, once, take } from '../shared/gateway.ts'
 
@@ -19,6 +20,7 @@ const pantograph: Effect = function* (g, p) {
 
 export const hardwareCards: Record<string, Definition> = {
   carnivore: {
+    turnLimits: [turnLimit('Trash on access')],
     mod: { mu },
     accessAbilities: (g, p, target) =>
       once(g, p) && g.runner.hand.length >= 2 + g.mod('trashGrip', target)
@@ -37,6 +39,7 @@ export const hardwareCards: Record<string, Definition> = {
         : [],
   },
   docklands_pass: {
+    turnLimits: [turnLimit('Extra HQ access', g => g.flags['breach:hq'])],
     accessBonus: (g, _p, { server }) => server === 'hq' && !g.flags['breach:hq'] ? 1 : 0,
     mod: { access: (g) => (g.run?.flags['breaching:hq'] && g.flags['breach:hq'] === 1 ? 1 : 0) },
   },
@@ -49,6 +52,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   dzmz_optimizer: {
+    turnLimits: [turnLimit('Program discount', g => g.flags['install:program'])],
     installCostResets: g => !!g.flags['install:program'],
     mod: {
       mu,

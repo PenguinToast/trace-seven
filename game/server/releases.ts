@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'steady-raid-targets'
+const notesId = 'turn-ability-notches'
 const notes: ReleaseNotes = {
-  title: 'Compare raid targets',
+  title: 'Track once-per-turn abilities',
   changes: [
-    'Switch between Heist targets to compare routes and loot without the map or Enter button shifting.',
-    'Refresh from the update banner or dismiss it and keep playing. You can still refresh later from What’s new on the home screen.',
+    'Look for a mint loop on a card or identity. It turns into a check when that turn’s opportunity is spent. A check inside the loop means another ability remains.',
+    'Hover, hold or inspect a card to see which ability changed. Makler can still break ice after its refund is spent.',
+    'First-time effects now count opportunities missed while an identity was blank or a Heist system was out of play.',
   ],
 }
 

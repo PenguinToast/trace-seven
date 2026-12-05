@@ -1,4 +1,4 @@
-import { gainRunClick } from '../../turnHistory.ts'
+import { turnLimit } from '../../turnLimits.ts'
 import { def } from '../../pieces.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import {
@@ -16,6 +16,7 @@ import { charge, identifyMark, sabotage } from '../shared/events.ts'
 
 export const identityCards: Record<string, Definition> = {
   esa_afontov_eco_insurrectionist: first(
+    'Draw and sabotage',
     'damage',
     function* (g, p) {
       if (yield* g.yes(R, 'Draw 1 card and sabotage 2?', p)) {
@@ -26,12 +27,13 @@ export const identityCards: Record<string, Definition> = {
     (g) => !!g.flags.coreDamage,
   ),
   nyusha_sable_sintashta_symphonic_prodigy: {
-    when: { turnStart: own, success: (g, p) => !!g.flags['mark:' + g.run!.server] && once(g, p) },
+    turnLimits: [turnLimit('Extra click on mark', g => g.flags.markSuccess)],
+    when: { turnStart: own, success: g => !!g.flags['mark:' + g.run!.server] && g.flags.markSuccess === 1 },
     on: {
       turnStart: identifyMark,
       success: orderAs('fixed', function* (g, p) {
         stamp(g, p)
-        gainRunClick(g)
+        g.changeClicks('runner', 1, p)
       }),
     },
   },
@@ -39,6 +41,7 @@ export const identityCards: Record<string, Definition> = {
     'runStart',
     charge,
     (g) => g.run!.server === 'rd' && g.flags['ran:rd'] === 1,
+    turnLimit('Charge', g => g.flags['ran:rd']),
   ),
   pravdivost_consulting_political_solutions: trigger(
     'success',
@@ -54,6 +57,7 @@ export const identityCards: Record<string, Definition> = {
       if (t) g.placeAdvancement(t, 1, p)
     }),
     (g) => g.flags.success === 1,
+    turnLimit('Free advancement', g => g.flags.success),
   ),
   ob_superheavy_logistics_extract_export_excel: trigger(
     'trash',
@@ -82,6 +86,7 @@ export const identityCards: Record<string, Definition> = {
       }
     }),
     (g, p, t) => once(g, p) && !!t?.marks.wasRezzed && !!t.marks.byCorp && !g.flags.installTrash,
+    turnLimit('Install and rez'),
   ),
   nova_initiumia_catalyst_impetus: {},
   thule_subsea_safety_below: {

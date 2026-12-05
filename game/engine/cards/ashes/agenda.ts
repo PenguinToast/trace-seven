@@ -1,10 +1,11 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { def, printed } from '../../pieces.ts'
 import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, agendaGainOrder, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => printed(t)?.type === 'program')
 const otherQualifier = (g: Game, p: Piece) =>
@@ -132,6 +133,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   flower_sermon: {
+    turnLimits: [agendaLimit('Reveal and draw')],
     smartStop: ctx => ctx.game.corp.deck.length >= 2 &&
       (ctx.window === 'end-window' || corpTiming.approachShortfall(ctx, 'cards') ||
         (ctx.window === 'approach-server' && corpTiming.threatenedPiles(ctx.game).some(s => s === 'rd' || s === 'hq'))),
@@ -150,6 +152,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   bellona: { score: gain(5), stealFee: () => 5 },
   transport_monopoly: {
+    turnLimits: [agendaLimit('Prevent run success')],
     smartStop: ({ game, window }) =>
       window === 'approach-server' && !game.run?.flags.noSuccess && !game.mod('noSuccess'),
 
@@ -163,6 +166,7 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   cyberdex_sandbox: {
+    turnLimits: [turnLimit('Purge bonus', g => g.flags.purges)],
     scoreEffect: 'corp',
     when: { purge: (g, p) => (g.flags.purges ?? 0) <= 1 && once(g, p) },
     on: {

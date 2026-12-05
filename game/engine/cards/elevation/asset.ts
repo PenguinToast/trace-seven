@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { amounts } from '../shared/events.ts'
 import { optionalWhen, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
@@ -68,6 +69,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
+    turnLimits: [turnLimit('Agenda damage', g => g.flags.steal || g.flags.score)],
     rezBluff: { beforeSteal: true },
     smartRez: ctx => (own(ctx.game) && ctx.window === 'end-window') || firstSteal(ctx),
     when: { turnEnd: own, steal: firstAgenda, score: firstAgenda },

@@ -1,3 +1,4 @@
+import { turnLimit } from '../../turnLimits.ts'
 import { duringRun, type Definition } from '../../api.ts'
 import { mayAccessDuringRun } from '../../approach.ts'
 import { canSpendOutsidePool } from '../../payments.ts'
@@ -48,6 +49,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   the_red_room: {
+    turnLimits: [turnLimit('Power gain', g => g.flags.steal || g.flags.score)],
     rezBluff: { beforeSteal: true },
     smartRez: corpTiming.firstSteal,
     smartStop: corpTiming.endRunWindow,
@@ -100,6 +102,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   shackleton_grid: {
+    turnLimits: [turnLimit('Meat damage')],
     ...corpTiming.encounterRez('root', (g, ice) => ice.rezzed && canSpendOutsidePool(g)),
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
