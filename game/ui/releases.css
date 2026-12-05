@@ -45,3 +45,40 @@
   background: #ffe6bb08;
 }
 .refreshGame p { margin: 0 0 .65rem; }
+
+/* Float in the first safe pane without shifting the board or its hit targets. */
+.updateNotice {
+  position: fixed;
+  inset: calc(var(--safe-top) + 8px) var(--modal-right) auto var(--safe-left);
+  z-index: 80;
+  width: fit-content;
+  max-width: calc(100vw - var(--safe-left) - var(--modal-right) - 12px);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 2px 15px;
+  border: 1px solid #73f5d773;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #113440, #091e2c);
+  box-shadow: 0 4px 18px #0009;
+}
+.updateNotice strong { font-size: 1.05rem; line-height: 1.1; }
+.updateNotice span { font: .94rem cond; color: var(--dim); }
+.updateNotice button { flex: none; }
+.updateNotice .refreshNow {
+  min-height: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  font: 1rem cond;
+  color: var(--mint);
+  border-color: #73f5d755;
+  border-radius: 5px;
+  background: #73f5d70d;
+}
+.updateNotice .refreshNow svg { width: 17px; }
+.updateNotice .bare { color: var(--dim); margin-left: -6px; }
+.updateNotice button:focus-visible { outline-offset: -3px; }
+@media (max-width: 520px), (horizontal-viewport-segments: 2) {
+  .updateNotice:has(span) strong { display: none; }
+}

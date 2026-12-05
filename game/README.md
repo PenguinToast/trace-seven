@@ -64,7 +64,9 @@ The lockfile pins npm versions and integrity checksums. Keep the sibling `librar
 
 ## What’s new
 
-Select **Build #** next to the logo on the home screen to see the connected server’s build number, commit, first live time in your time zone and player-facing changes. **New** stays visible until you open the notes in this browser. **Refresh** appears if the page or its scripts and styles differ from the connected server. Reload when you’re ready. A server-only update leaves your tab alone. Local development shows **Local**, the UI fingerprint and the time the server started.
+Select **Build #** next to the logo on the home screen to see the connected server’s build number, commit, first live time in your time zone and player-facing changes. **New** stays visible until you open the notes in this browser. Local development shows **Local**, the UI fingerprint and the time the server started.
+
+If the connected server has different game files for your browser, **Update available** floats at the top of the screen. It leaves the board and keyboard focus in place. Choose **Refresh** to reload the current page, or **×** to dismiss the notice for that update in this tab. You can still refresh from **What’s new** on the home screen. Refreshing an imported replay closes it, so keep the original file. Server-only changes don’t trigger the notice.
 
 ### Publishing a release
 

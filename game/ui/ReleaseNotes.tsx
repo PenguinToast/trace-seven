@@ -1,10 +1,33 @@
 import { useEffect, useState } from 'react'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
-import { Modal } from './shared.tsx'
-import { local } from './storage.ts'
+import { Icon, Modal } from './shared.tsx'
+import { local, tab } from './storage.ts'
 
 const browser = document.querySelector<HTMLMetaElement>('meta[name="game-build"]')?.content
 const viewedKey = 'lastReviewedBuild'
+const dismissedKey = 'dismissedBrowserUpdate'
+
+function browserUpdate(info: ReleaseInfo, online: boolean) {
+  return online && browser && info.browser !== browser ? info.browser : undefined
+}
+
+export function UpdateNotice({ info, online, localReplay }: { info: ReleaseInfo; online: boolean; localReplay: boolean }) {
+  const [dismissed, setDismissed] = useState(() => tab.get(dismissedKey))
+  const update = browserUpdate(info, online)
+  if (!update || dismissed === update) return null
+
+  return <div className="updateNotice" role="status" aria-label="Update available">
+    <strong>Update available</strong>
+    {localReplay && <span>Refresh closes this replay</span>}
+    <button className="refreshNow" aria-label="Refresh game" onClick={() => location.reload()}>
+      <Icon name="retry" />Refresh
+    </button>
+    <button className="bare" aria-label="Dismiss update" title="Dismiss update" onClick={() => {
+      tab.set(dismissedKey, update)
+      setDismissed(update)
+    }}><Icon name="close" /></button>
+  </div>
+}
 
 function BuildTime({ at }: { at: number }) {
   const date = new Date(at)
@@ -64,7 +87,7 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
   const [viewed, setViewed] = useState(() => Number(local.get(viewedKey)) || 0)
   const number = info.live.number
   const unread = number > viewed
-  const refresh = online && !!browser && !!info.browser && browser !== info.browser
+  const refresh = !!browserUpdate(info, online)
   useEffect(() => {
     if (!open || !unread) return
     const latest = Math.max(number, Number(local.get(viewedKey)) || 0)
