@@ -1,6 +1,7 @@
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, type CSSProperties, type PointerEvent } from 'react'
 import { bonusTargets } from './raidGoals.ts'
+import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
 import { board, hostDrop, installFollowup, playDrop } from './board.ts'
@@ -252,7 +253,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       // One input owner for all stacks. Tab takes over from a parked
       // pointer, and a touch tap never leaves a card stuck in front.
       onPointerMoveCapture={e => {
-        if (e.pointerType === 'mouse' && e.currentTarget.dataset.lift !== 'hover')
+        if (e.currentTarget.dataset.lift !== 'hover' && isHoverMove(e))
           e.currentTarget.dataset.lift = 'hover'
       }}
       onPointerDownCapture={e => {

@@ -172,7 +172,6 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         ) : (
           <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
-        {i !== undefined && art && <span className="handName" aria-hidden="true"><span>{name}</span></span>}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">Stays</span>}
         {copyNumber && hostCaption === undefined && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
