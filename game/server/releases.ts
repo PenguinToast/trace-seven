@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'run-ability-arrows'
+const notesId = 'mobile-lesson-guide'
 const notes: ReleaseNotes = {
-  title: 'Once per run',
+  title: 'More room to play',
   changes: [
-    'Blue arrows reset each run. Mint loops reset each turn. Inspect the card or run ribbon to see which abilities you’ve used.',
-    'Baklan’s first encounter ability now triggers only during a run. Reinstalling Utae or Pressure Spike resets its once-per-run ability.',
-    'On wide foldable screens, the Runner’s rig now shows the full height of the cards during encounters.',
+    'On phones, the lesson guide grows and shrinks smoothly with each step, leaving more room for the board during short replies.',
+    'On small screens, look for your next move in gold above longer explanations.',
   ],
 }
 

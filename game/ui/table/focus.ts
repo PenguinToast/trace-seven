@@ -1,4 +1,5 @@
 import type { Side } from '../../types.ts'
+import { settledCenter } from './glide.ts'
 
 export const discardButton = (s: Side) =>
   document.querySelector<HTMLElement>('.sitename[data-discard="' + s + '"]') ||
@@ -31,6 +32,13 @@ export function reveal(button: HTMLElement, localOnly = false) {
   const rect = tile.getBoundingClientRect()
   let left = bounds.left + 6, right = bounds.right - 6
   if (row.matches('.hand')) {
+    // An opponent can finish while the previous reply is still moving
+    // the hand. Pan to the card's landing spot, clear of the new guide.
+    if (button.hasAttribute('data-guide')) {
+      const shift = settledCenter(row, bounds).y - (bounds.top + bounds.height / 2)
+      bounds.y += shift
+      rect.y += shift
+    }
     // ResizeObserver may not have updated the paging arrows yet.
     const edges = handEdges(row, tile.parentElement!)
     const inset = handInset(row)
@@ -93,7 +101,14 @@ export const focusTarget = (button?: HTMLElement | null) => {
 // any pending selection.
 export function reframeBoard() {
   const table = document.querySelector<HTMLElement>('.table')
-  if (!table || document.querySelector('dialog[open]') || table.querySelector('.arena[inert]')) return
+  if (!table || table.querySelector('.arena[inert]')) return
+  const dialog = document.querySelector('dialog[open]')
+  if (dialog) {
+    // The Field guide can stay open through rotation, and Rewind can
+    // restore a guided move before its confirmation dialog closes.
+    if (table.hasAttribute('data-lesson')) dialog.addEventListener('close', reframeBoard, { once: true })
+    return
+  }
   pan?.stop()
   frameDecision(table, table.querySelector('button[data-guide], button[data-hint]'))
 }
