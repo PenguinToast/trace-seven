@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
@@ -14,7 +15,7 @@ import { FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
-import { byTitle, CardRow, factionName, prettify, restriction, useInspectCards, type CardSelection } from './workshop/cards.tsx'
+import { typeLabel, useTitleOrder, CardRow, factionName, prettify, restriction, useInspectCards, type CardSelection } from './workshop/cards.tsx'
 import { CardBrowser } from './workshop/CardBrowser.tsx'
 import { ChangeDeck, DeckActions, type DeckChange, type ManageDeck } from './workshop/DeckActions.tsx'
 import { ExportDeck, ImportDeck } from './workshop/DeckExchange.tsx'
@@ -28,6 +29,8 @@ export function Editor({ all, put, play, room }: {
   room?: RoomInfo
 }) {
   const cardArt = useCardArt()
+  const { t, card: localize } = useLanguage()
+  const byTitle = useTitleOrder()
   const draft = useDeckDraft(all, put)
   const { deck, key, dirty, conflict, edit, setCount } = draft
   const [info, inspect] = useState<CardSelection>()
@@ -40,6 +43,7 @@ export function Editor({ all, put, play, room }: {
   const [pane, setPane] = useState<'deck' | 'catalog'>('deck')
   const search = useRef<HTMLInputElement>(null)
   const identity = cards[deck.identity]
+  const title = localize(identity).title
   const portrait = cardArt(identity.art)
   const errors = useMemo(() => validate(deck), [deck])
   const groups = useMemo(() => {
@@ -48,7 +52,7 @@ export function Editor({ all, put, play, room }: {
       const group = entries.filter(c => c.type === type)
       return { type, group, count: group.reduce((sum, c) => sum + deck.cards[c.id], 0) }
     })
-  }, [deck.cards])
+  }, [deck.cards, byTitle])
   const deckList = useMemo(() => [identity, ...groups.flatMap(g => g.group)], [identity, groups])
   const inspectDeck = useInspectCards(deckList, inspect)
   const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity }),
@@ -72,19 +76,19 @@ export function Editor({ all, put, play, room }: {
     if (action === 'delete') {
       draft.deleteDeck(id)
       if (key === id && !dirty) reset(session + 1)
-      if (!active) notify({ message: 'Deleted ' + saved.name })
+      if (!active) notify({ message: t('Deleted {name}').replace('{name}', () => saved.name) })
     } else if (action === 'rename') {
       draft.rename(id, name)
-      if (!active) notify({ message: 'Renamed to ' + name, id })
+      if (!active) notify({ message: t('Renamed to {name}').replace('{name}', () => name), id })
     } else {
       const next = draft.duplicate(active ?? saved, name, !!active)
-      if (!active) notify({ message: 'Created ' + name, id: next })
+      if (!active) notify({ message: t('Created {name}').replace('{name}', () => name), id: next })
     }
     setChange(undefined)
   }
   const catalog = () => setPane('catalog')
   const copy = conflict || !!library[key]
-  const saveLabel = copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save'
+  const saveLabel = t(copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save')
   function replace(next: string | Deck) {
     confirm(undefined)
     if (typeof next === 'string') draft.load(next)
@@ -99,38 +103,38 @@ export function Editor({ all, put, play, room }: {
   }
 
   return <section className={'editor page ' + deck.side} data-pane={pane}>
-    <ChoiceGroup value={pane} className="workshop-nav segments" role="group" aria-label="Deck workshop">
+    <ChoiceGroup value={pane} className="workshop-nav segments" role="group" aria-label={t('Deck workshop')}>
       <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
-        <Glyph name="deck" /> My deck · {deckStats(deck).size}
+        <Glyph name="deck" /> {t('My deck')} · {deckStats(deck).size}
       </button>
-      <button aria-pressed={pane === 'catalog'} onClick={catalog}><Glyph name="search" /> Catalog</button>
+      <button aria-pressed={pane === 'catalog'} onClick={catalog}><Glyph name="search" /> {t('Catalog')}</button>
     </ChoiceGroup>
-    <article key={'deck' + session} className="panel myDeck" aria-label="My deck">
+    <article key={'deck' + session} className="panel myDeck" aria-label={t('My deck')}>
       <div className="ws-links">
-        <button aria-label="Decks" {...openLibrary}><Glyph name="deck" /> Decks</button>
-        <button aria-label="New deck" onClick={() => open('new')}><Glyph name="plus" /> New</button>
-        <button className="bare" {...openImport} title="Import from NetrunnerDB, a file or text">
-          <Glyph name="down" /> Import
+        <button aria-label={t('Decks')} {...openLibrary}><Glyph name="deck" /> {t('Decks')}</button>
+        <button aria-label={t('New deck')} onClick={() => open('new')}><Glyph name="plus" /> {t('New')}</button>
+        <button className="bare" {...openImport} title={t('Import deck')}>
+          <Glyph name="down" /> {t('Import')}
         </button>
-        <button className="bare" onClick={() => open('export')} title="Copy for NetrunnerDB or download a file">
-          <Glyph name="up" /> Export
+        <button className="bare" onClick={() => open('export')} title={t('Export deck')}>
+          <Glyph name="up" /> {t('Export')}
         </button>
       </div>
       <div className="ws-hero">
-        <button className="ws-id" data-preview={portrait} aria-label={'Inspect ' + identity.title}
+        <button className="ws-id" data-preview={portrait} aria-label={t('Inspect') + ' ' + title}
           onClick={() => inspectDeck(identity)}><IdentityImage src={portrait} /></button>
         <div>
-          <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
+          <span>{t(prettify(deck.side))} · {factionName(identity.faction)}</span>
           <div className="ws-name-line">
-            <button className="ws-name bare" aria-label="Edit deck" title="Edit name, identity or format"
-              onClick={() => open('edit')}><strong>{deck.name || 'Untitled deck'}</strong><Glyph name="edit" /></button>
+            <button className="ws-name bare" aria-label={t('Edit deck')} title={t('Edit deck')}
+              onClick={() => open('edit')}><strong>{deck.name || t('Untitled deck')}</strong><Glyph name="edit" /></button>
             {!copy && all[key] && <DeckActions id={key} name={deck.name} manage={manage} />}
           </div>
-          <button className="bare ws-switch-id" aria-label="Change identity" aria-haspopup="dialog"
+          <button className="bare ws-switch-id" aria-label={t('Change identity')} aria-haspopup="dialog"
             data-invalid={!!restriction(deck, identity) || undefined} onClick={() => open('edit')}>
             <Glyph name="swap" />
-            {restriction(deck, identity) ? 'Change ineligible identity'
-              : deck.name === identityName(identity.title) ? 'Change identity' : identityName(identity.title)}
+            {restriction(deck, identity) ? t('Change ineligible identity')
+              : deck.name === identityName(title) ? t('Change identity') : identityName(title)}
           </button>
           <div className="ws-format">
             <FormatPicker format={deck.format} onChange={format => edit({ format })} />
@@ -138,16 +142,16 @@ export function Editor({ all, put, play, room }: {
           </div>
         </div>
       </div>
-      {fixedList(deck.format) && <p>Preset list. Change format to customize it.</p>}
-      {conflict && <p role="status">This deck {all[key] ? 'changed' : 'was deleted'} elsewhere. Save or Test will keep your draft as a new copy.</p>}
+      {fixedList(deck.format) && <p>{t('Preset list. Change format to customize it.')}</p>}
+      {conflict && <p role="status">{t(all[key] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')} {t('Save or Test will keep your draft as a new copy.')}</p>}
       {!groups.length && <div className="ws-empty">
-        <p>Choose cards for {identityName(identity.title)}. Use <Glyph name="plus" /> to add a copy.</p>
+        <p>{t('Choose cards for {name}.').replace('{name}', () => identityName(title))} {t('Use + to add a copy.')}</p>
         <button onClick={() => { catalog(); requestAnimationFrame(() => search.current?.focus()) }}>
-          <Glyph name="search" /> Find cards
+          <Glyph name="search" /> {t('Find cards')}
         </button>
       </div>}
       {groups.map(({ type, group, count }) => <section className="ws-group" key={type}>
-        <h3>{prettify(type)}<span>{count}</span></h3>
+        <h3>{typeLabel(type, t)}<span>{count}</span></h3>
         {group.map(card => <CardRow key={card.id} card={card} inspect={inspectDeck} count={deck.cards[card.id]} {...actions} compact />)}
       </section>)}
     </article>
@@ -155,11 +159,11 @@ export function Editor({ all, put, play, room }: {
       <Budget deck={deck} errors={errors} />
       <div className="row">
         <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit()}>{saveLabel}</button>
-        <button disabled={!!errors.length} title={errors.length ? 'Resolve deck issues to play' : 'Test in Skirmish'}
+        <button disabled={!!errors.length} title={t(errors.length ? 'Resolve deck issues to play' : 'Test in Skirmish')}
           onClick={() => {
             // Persist the new draft key before navigation unmounts the workshop.
             play(dirty ? flushSync(() => draft.commit()) : key)
-          }}><Glyph name="play" /> Test</button>
+          }}><Glyph name="play" /> {t('Test')}</button>
       </div>
     </footer>
     <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} focus={catalog} />
@@ -171,17 +175,17 @@ export function Editor({ all, put, play, room }: {
     {dialog === 'export' && <ExportDeck deck={deck} close={close} />}
     {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
     {dialog === 'edit' && <DeckSetup deck={deck} apply={next => { edit(next); close() }} close={close} />}
-    {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label="Deck unavailable">
-      <h2>Deck unavailable</h2>
-      <p>That deck was deleted elsewhere. Your current draft is unchanged.</p>
-      <button {...openLibrary}>Choose another deck</button>
-    </Modal> : pending && <Modal close={() => confirm(undefined)} label="Unsaved changes">
-      <h2>Save changes?</h2>
-      <p>Switching decks will replace your draft of {deck.name}.</p>
+    {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label={t('Deck unavailable')}>
+      <h2>{t('Deck unavailable')}</h2>
+      <p>{t('That deck was deleted elsewhere. Your current draft is unchanged.')}</p>
+      <button {...openLibrary}>{t('Choose another deck')}</button>
+    </Modal> : pending && <Modal close={() => confirm(undefined)} label={t('Unsaved changes')}>
+      <h2>{t('Save changes?')}</h2>
+      <p>{t('Switching decks will replace your draft of {name}.').replace('{name}', () => deck.name)}</p>
       <div className="row wrap">
-        <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{saveLabel} &amp; switch</button>
-        <button onClick={() => replace(pending)}>Discard changes</button>
-        <button onClick={() => confirm(undefined)}>Keep editing</button>
+        <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{t('{save} & switch').replace('{save}', saveLabel)}</button>
+        <button onClick={() => replace(pending)}>{t('Discard changes')}</button>
+        <button onClick={() => confirm(undefined)}>{t('Keep editing')}</button>
       </div>
     </Modal>}
     {info && <CardBrowser selection={info} actions={actions} counts={deck.cards} close={() => inspect(undefined)} />}

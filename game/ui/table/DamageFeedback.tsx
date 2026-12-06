@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -56,6 +57,7 @@ export function IncomingDamage({ threat, grip, source }: {
 }
 
 function Hit({ hits }: { hits: DamageHit[] }) {
+  const { card } = useLanguage()
   const last = hits.at(-1)!
   // Combine consecutive hits from the same named source. A lethal hit
   // stands alone so its amount agrees with the grip check at flatline.
@@ -65,11 +67,11 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     hits[start - 1].sourceUid === last.sourceUid) start--
   const burst = hits.slice(start)
   const amount = burst.reduce((n, hit) => n + hit.amount, 0)
-  const lost = burst.flatMap(h => h.lost.map(loss => cards[loss.id].title))
+  const lost = burst.flatMap(h => h.lost.map(loss => card(cards[loss.id]).title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitLabel" data-hit-source={last.source}>
-      <span>{last.source ? cards[last.source].title : 'Runner hit'}</span>
+      <span>{last.source ? card(cards[last.source]).title : 'Runner hit'}</span>
       <strong>{amount} {last.type} damage{burst.length > 1 && ' · ' + burst.length + ' hits'}</strong>
     </div>
     {burst.length === 1 && last.formula && <div className="hitFormula">{damageCalculation(last)}</div>}
@@ -80,7 +82,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     </div>}
     {start > 0 && <div className="hitEarlier">
       Earlier · {hits.slice(0, start).map(h =>
-        h.amount + ' ' + h.type + (h.source ? ' (' + cards[h.source].title + ')' : '')).join(', ')}
+        h.amount + ' ' + h.type + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
     </div>}
   </div>
 }

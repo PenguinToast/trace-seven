@@ -1,8 +1,9 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
-import { Details, Modal, title } from '../shared.tsx'
+import { Details, Modal } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
 import { missingKeeps } from '../../story/keep.ts'
 import { discardAdvice } from './discardAdvice.ts'
@@ -13,6 +14,7 @@ import './turnDiscard.css'
 
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const { v, pressed, disabled } = controls
   const { end, count, choices, coachingDeck, required } = controls.discard!
@@ -26,7 +28,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const advice = required
     ? {
         warning: !!missing.length,
-        text: 'Keep one ' + (missing.length ? missing : required).map(id => cards[id].title).join(' and one ') +
+        text: 'Keep one ' + (missing.length ? missing : required).map(id => title({ id })).join(' and one ') +
           (missing.length === 1 ? '. Unmark a copy.' : '.'),
       }
     : discardAdvice(v, coachingDeck, available, count, marked)
@@ -80,13 +82,13 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
               <div key={uid} className="discardSlot" data-uid={uid} data-preview={faceArt(face)}
                 onContextMenu={e => inspectMenu(e, () => inspect(face))}>
                 <button className="markDiscard" aria-pressed={selected} aria-disabled={fixed || !keep || disabled}
-                  aria-label={'Discard ' + name + ' · card ' + (i + 1)}
+                  aria-label={t('Discard') + ' ' + name + ' · card ' + (i + 1)}
                   onClick={e => e.shiftKey || e.ctrlKey ? inspect(face) : toggle()}>
                   <img alt="" src={faceArt(face)} draggable={false} />
-                  {selected && <span className="discardMark"><Glyph name="check" /> {fixed ? 'Chosen' : 'Discard'}</span>}
+                  {selected && <span className="discardMark"><Glyph name="check" /> {t(fixed ? 'Chosen' : 'Discard')}</span>}
                   <b>{name}</b>
                 </button>
-                <button className="inspectDiscard" aria-label={'Inspect ' + name} aria-haspopup="dialog"
+                <button className="inspectDiscard" aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog"
                   onClick={() => inspect(face)}><Glyph name="info" /></button>
               </div>
             )

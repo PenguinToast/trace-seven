@@ -1,8 +1,32 @@
 import { cards, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
+import type { LocalizeCard } from './workshop/search.ts'
 
 const titles = new Map(Object.values(cards).map(card => [normalize(card.title), card]))
+type Titles = ReadonlyMap<string, Card | undefined>
+const languages = new WeakMap<LocalizeCard, Titles>()
+
+function cardTitles(localize?: LocalizeCard): Titles {
+  if (!localize) return titles
+  const cached = languages.get(localize)
+  if (cached) return cached
+  // Always accept canonical exports. Don't guess when two localized
+  // titles normalize to the same spelling.
+  const names = new Map<string, Card | undefined>(titles)
+  for (const card of Object.values(cards)) {
+    const local = localize(card)
+    for (const name of [local.title, local.alias]) {
+      if (!name) continue
+      const alias = normalize(name)
+      if (!alias || titles.has(alias)) continue
+      if (!names.has(alias)) names.set(alias, card)
+      else if (names.get(alias) !== card) names.set(alias, undefined)
+    }
+  }
+  languages.set(localize, names)
+  return names
+}
 
 export function exportList(d: Deck) {
   return [
@@ -22,14 +46,14 @@ function plainLine(line: string) {
     .trim()
 }
 
-function findCard(value: string) {
+function findCard(value: string, names: Titles) {
   const title = value.replace(/^identity:\s*/i, '').replace(/[•●○★♘]/g, '').trim()
   // Parentheses can belong to the title itself, e.g. Masterwork (v37).
   // Only strip a final pack name or collector number after a full lookup.
-  const card = titles.get(normalize(title))
-  if (card) return card
+  const key = normalize(title)
+  if (names.has(key)) return names.get(key)
   const bare = title.replace(/_?\([^()]*\)_?(?:\s+\d+ sets needed)?$/i, '')
-  return titles.get(normalize(bare))
+  return names.get(normalize(bare))
 }
 
 function isMetadata(line: string) {
@@ -39,23 +63,24 @@ function isMetadata(line: string) {
 
 const quantity = /^(\d+)(?:\s*[x×])?\s+/i
 
-function startsWithDeckName(lines: string[], separated: boolean) {
+function startsWithDeckName(lines: string[], separated: boolean, names: Titles) {
   const [first, second] = lines
-  if (!second || first.startsWith(';;') || findCard(second)?.type !== 'identity') return false
+  if (!second || first.startsWith(';;') || findCard(second, names)?.type !== 'identity') return false
   const count = first.match(quantity)
   // Clipboard titles like “2026 Finals” have a blank line before the
   // identity. Keep an explicit “3x …” or a real counted card as a card row.
-  if (count) return separated && !/[x×]/i.test(count[0]) && !findCard(first.slice(count[0].length))
-  return findCard(first)?.type !== 'identity' || (separated && first === second)
+  if (count) return separated && !/[x×]/i.test(count[0]) && !findCard(first.slice(count[0].length), names)
+  return findCard(first, names)?.type !== 'identity' || (separated && first === second)
 }
 
-export function parseList(text: string, format: string, fallbackName = ''): Deck {
+export function parseList(text: string, format: string, fallbackName = '', localize?: LocalizeCard): Deck {
+  const names = cardTitles(localize)
   const counts: Deck['cards'] = {}
   let identity: Card | undefined
   let name = ''
   const rows = text.trim().split(/\r\n?|\n/).map(plainLine)
   const lines = rows.filter(Boolean)
-  if (startsWithDeckName(lines, rows[1] === '')) name = lines.shift()!
+  if (startsWithDeckName(lines, rows[1] === '', names)) name = lines.shift()!
   for (const line of lines) {
     if (line.startsWith(';;')) {
       // NetrunnerDB's Jinteki.net export has no printed identity row.
@@ -71,7 +96,7 @@ export function parseList(text: string, format: string, fallbackName = ''): Deck
     }
     if (isMetadata(line)) continue
     const count = line.match(quantity)
-    const card = findCard(line.slice(count?.[0].length ?? 0))
+    const card = findCard(line.slice(count?.[0].length ?? 0), names)
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
       if (!count && /\s\(\d+\)$/.test(line)) continue

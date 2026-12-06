@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Action, Side, TraceBid } from '../../types.ts'
@@ -31,6 +32,7 @@ function Strength({ side, base, spent = 0, preview, scale, target }: {
 export function TracePanel({ bid, actions, board, sub, log }: {
   bid: TraceBid; actions: Action[]; board: BoardControls; sub?: number; log: ReactNode
 }) {
+  const { card: localize } = useLanguage()
   const { pressed, disabled, control } = board
   const { spends, match, zero, needed } = useMemo(() => traceOffers(bid, actions), [bid, actions])
   const [custom, showCustom] = useState(false)
@@ -64,7 +66,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   return <section className="traceBid" data-trace-uid={bid.uid} aria-label="Trace">
     <header>
       <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
-        {card.title}{sub !== undefined && ' · #' + sub} <Glyph name="launch" />
+        {localize(card).title}{sub !== undefined && ' · #' + sub} <Glyph name="launch" />
       </button>
       <span>{offer ? corp ? 'Boost trace' : 'Boost link' : corp ? 'Corp bid' : 'Runner bid'}</span>
       {log}

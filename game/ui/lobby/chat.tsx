@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useLanguage } from '../i18n/language.tsx'
 import { rival, type ChatLine, type RoomInfo, type SpectatorRoom } from '../../protocol.ts'
 import { ChatEventLine, ChatLog, useChatTimeline } from '../ChatLog.tsx'
 import { roomReadKey } from '../chatRead.ts'
@@ -10,10 +11,10 @@ import { tab } from '../storage.ts'
 import { RoomSettings } from './RoomSettings.tsx'
 import './chat.css'
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
-const sender = (line: ChatLine) => line.mine ? 'You' : '@' + line.name
-
 export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomInfo; feed?: SpectatorRoom }) {
+  const { t, locale } = useLanguage()
+  const clock = useMemo(() => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }), [locale])
+  const sender = (line: ChatLine) => line.mine ? t('You') : '@' + line.name
   const [open, show] = useState(false)
   const [settings, showSettings] = useState(false)
   const [draft, edit] = useState('')
@@ -22,7 +23,7 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   const [read, mark] = useState(() => room?.side ? Number(tab.get(roomReadKey(room))) : undefined)
   const watching = room && !room.side
   const waiting = room?.side && !room.spectators && !room.seats[rival(room.side)]
-  const title = room ? 'Room chat' : 'Lobby chat'
+  const title = t(room ? 'Room chat' : 'Lobby chat')
   const lines: ChatLine[] | undefined = watching ? feed?.lines : room ? room.chat : conn.lobby.chat
   const { entries, activity } = useChatTimeline(room?.id, lines ?? [])
   const last = lines?.at(-1)
@@ -67,22 +68,22 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   const panel = <section className="mpChat" aria-label={title}>
     <div className="mpChatHead">
       <h2><Icon name={icon} />{title}</h2>
-      {watching && <button className="bare mpWatching" aria-label="Room settings" aria-haspopup="dialog"
+      {watching && <button className="bare mpWatching" aria-label={t('Room settings')} aria-haspopup="dialog"
         onClick={() => showSettings(true)}>
         <strong>{room.title}</strong><Glyph name="info" />
       </button>}
-      {watching && settings && <Modal label="Room settings" close={() => showSettings(false)}>
-        <h2>Room settings</h2>
+      {watching && settings && <Modal label={t('Room settings')} close={() => showSettings(false)}>
+        <h2>{t('Room settings')}</h2>
         <RoomSettings room={room} />
       </Modal>}
-      <span>{hint}</span>
+      <span>{t(hint)}</span>
     </div>
-    <ChatLog label={title + ' messages'} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={mark}>
-      {!entries.length && <p className="mpChatEmpty">{empty}</p>}
+    <ChatLog label={t(room ? 'Room chat messages' : 'Lobby chat messages')} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={mark}>
+      {!entries.length && <p className="mpChatEmpty">{t(empty)}</p>}
       {entries.map(line => 'joined' in line ? <ChatEventLine key={line.key} event={line} /> : <div className={'mpMessage ' + (line.side ?? '')} key={line.n} data-mine={line.mine}>
         <div>
-          <bdi>{sender(line)}{room && <> · {line.side ? sideName(line.side) : 'Spectator'}</>}</bdi>
-          <time dateTime={new Date(line.at).toISOString()} title={new Date(line.at).toLocaleString()}>
+          <bdi>{sender(line)}{room && <> · {t(line.side ? sideName(line.side) : 'Spectator')}</>}</bdi>
+          <time dateTime={new Date(line.at).toISOString()} title={new Date(line.at).toLocaleString(locale)}>
             {clock.format(line.at)}
           </time>
         </div>
@@ -91,15 +92,15 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
     </ChatLog>
     {!waiting && <form onSubmit={e => { e.preventDefault(); void submit() }}>
       <input maxLength={500} autoComplete="off" enterKeyHint="send" value={draft}
-        aria-label={room ? 'Room message' : 'Lobby message'}
-        placeholder={room ? 'Message the room' : 'Message the lobby'}
+        aria-label={t(room ? 'Room message' : 'Lobby message')}
+        placeholder={t(room ? 'Message the room' : 'Message the lobby')}
         onChange={e => { edit(e.currentTarget.value); report('') }} />
-      <button aria-label="Send message" disabled={!ready || sending || !draft.trim()}
+      <button aria-label={t('Send message')} disabled={!ready || sending || !draft.trim()}
         onMouseDown={e => e.preventDefault()}>
-        {sending ? <Icon name="resolving" /> : 'Send'}
+        {sending ? <Icon name="resolving" /> : t('Send')}
       </button>
     </form>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </section>
   if (watching) return panel
   return <>
@@ -107,8 +108,8 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
       onClick={() => show(true)}>
       <Icon name={icon} /><strong>{title}</strong>
       <span>{last ? <><bdi>{sender(last)}</bdi> · <bdi>{last.text}</bdi></>
-        : waiting ? 'Waiting for a player' : !room ? 'Public' : room.spectators ? 'Shared' : 'Players only'}</span>
-      {!!unread && <b>{unread} new</b>}
+        : t(waiting ? 'Waiting for a player' : !room ? 'Public' : room.spectators ? 'Shared' : 'Players only')}</span>
+      {!!unread && <b>{t('{count} new').replace('{count}', String(unread))}</b>}
       <Glyph name="chevron" />
     </button>}
     {open ? <Modal label={title} close={() => show(false)}>{panel}</Modal> : panel}

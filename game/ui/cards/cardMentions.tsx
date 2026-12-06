@@ -1,5 +1,6 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Fragment } from 'react'
-import { cards } from '../../catalog.ts'
+import { cards, type Card } from '../../catalog.ts'
 import { keywordText } from '../table/keywordText.tsx'
 import type { Term } from '../table/lessonTerms.ts'
 import { nameKey, nameMatcher } from './names.ts'
@@ -12,12 +13,16 @@ export function cardMentions(ids: string[], pick: (id: string) => void) {
   return (text: string) => {
     const seen = new Set<Term>()
     return split(text).map(({ text: part, ref: c }, i) => {
-      return c ? (
-        <button key={i} className="card-mention" aria-label={'Inspect ' + c.title} aria-haspopup="dialog"
-          data-preview={c.art} data-card-name={c.title} onClick={() => pick(c.id)}>
-          {c.title}
-        </button>
-      ) : <Fragment key={i}>{keywordText(part, seen)}</Fragment>
+      return c ? <Mention key={i} c={c} pick={pick} /> : <Fragment key={i}>{keywordText(part, seen)}</Fragment>
     })
   }
+}
+
+function Mention({ c, pick }: { c: Card; pick: (id: string) => void }) {
+  const { card, t } = useLanguage()
+  const name = card(c).title
+  return <button className="card-mention" aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog"
+    data-preview={c.art} data-card-name={c.title} onClick={() => pick(c.id)}>
+    {name}
+  </button>
 }

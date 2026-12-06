@@ -36,6 +36,8 @@ def canonical(asset):
 def group(path):
     if path.startswith("/art/objects/"):
         return "printed card"
+    if path.startswith("/translations/"):
+        return "translated card"
     if path.startswith("/rules-symbols/"):
         return "rules symbol"
     if path.startswith("/voice/"):

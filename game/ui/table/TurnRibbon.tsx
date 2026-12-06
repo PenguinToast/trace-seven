@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
@@ -16,9 +17,10 @@ import './relay.css'
 type Props = { controls: BoardControls; stage: string }
 
 function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNullable<View['runSource']> }) {
+  const { card: localize, t } = useLanguage()
   const cardArt = useCardArt()
   const [detail, inspect] = useState(false)
-  const card = cards[source.id]
+  const card = localize(cards[source.id])
   const face = runSourceFace(v, source.uid)
   const limitNote = face && abilityLimitNote(face)
   const reminder = runReminder(v, source, face)
@@ -33,7 +35,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
-          aria-label={'Inspect ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
+          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>
@@ -43,7 +45,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
         {v.run ? <span>{keywordText(stage)}</span> :
           <span className="relayTargets">
             <span>{prompt}</span>
-            {targets.map(s => <span key={s.id} data-run-target={s.id}>Run {s.label}</span>)}
+            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {s.label}</span>)}
           </span>}
       </span>
       {reminder && <span className="relayEffect">{keywordText(reminder)}</span>}
@@ -56,11 +58,12 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
 }
 
 export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: boolean }) {
+  const { t } = useLanguage()
   const { v, chosen, menu } = controls
-  if (handOnly) return <div className={'divider ' + v.side}><small>Your hand</small></div>
-  const turn = v.phase === 'mulligan' ? 'Opening hands'
+  if (handOnly) return <div className={'divider ' + v.side}><small>{t('Your hand')}</small></div>
+  const turn = v.phase === 'mulligan' ? t('Opening hands')
     : v.phase === 'start-window' || v.phase === 'end-window' ? stage
-    : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
+    : t(capitalize(v.active) + ' turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
   // A local selection can preview the run before payment. Only the
   // public projection supplies the source once the card is played.
   const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&
@@ -71,7 +74,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
     {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
       <small className={v.run ? 'runphase' : ''}>
         {v.run
-          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{keywordText(stage)}</>
+          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run')}　/　</>}{keywordText(stage)}</>
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />

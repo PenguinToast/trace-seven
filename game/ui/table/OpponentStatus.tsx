@@ -1,7 +1,8 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { reactionName } from './Reaction.tsx'
+import { identityName } from '../cards/names.ts'
 import { waitingOnRun } from './runWindows.ts'
 import { capitalize } from './presentation.ts'
 
@@ -15,6 +16,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   name?: string
   offline?: boolean
 }) {
+  const { t, title, locale } = useLanguage()
   const seat = capitalize(v.decision)
   const clicks = v[v.decision].clicks
   const turn = v.decision === v.active && !v.run && v.phase === 'action'
@@ -24,7 +26,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   // replacement is public even when this seat cannot see the card.
   const location = access?.from ?? (v.run?.replacement ? v.run.replacement.target : v.run?.server)
   const server = v.servers.find(s => s.id === location)?.label
-  const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
+  const decision = turn ? locale === 'en' ? seat + '’s turn' : t(seat + ' turn') : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
   const resolving = v.reaction?.source
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
@@ -33,10 +35,10 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const activity = v.responding === v.side ? 'Response requested'
     : v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
     : v.reaction?.ordering ? 'Choosing which ability resolves next'
-    : resolving ? 'Resolving ' + reactionName(resolving)
+    : resolving ? 'Resolving ' + identityName(title({ id: resolving }))
     : card
-    ? (v.phase === 'access' ? accessLabel : 'Access effect · ') + card.title
-    : waitingOnRun(v) ?? (turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
+    ? (v.phase === 'access' ? accessLabel : 'Access effect · ') + title(card)
+    : waitingOnRun(v) ?? (turn && clicks ? locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left')
     : turn ? 'After the last click'
     : v.phase === 'mulligan' ? 'Keep or redraw'
     : v.phase === 'choice' ? 'Resolving a choice'

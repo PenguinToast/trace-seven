@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
 import { request, type Result, type Session, type SessionControl } from './profile.ts'
@@ -25,6 +26,7 @@ function accountEntry(): Entry | undefined {
 // Remount the whole table, including its socket and pending commands, whenever
 // the cookie changes. Never put the session cookie or recovery code in storage.
 export function Accounts({ children }: { children: (control: SessionControl) => ReactNode }) {
+  const { t } = useLanguage()
   const [session, setSession] = useState<Session>()
   const [serial, next] = useState(0)
   const retryDelay = useRef(1500)
@@ -133,7 +135,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
       ) : (
         <main className="checkingAccount" role="status">
           <Mark />
-          Connecting…
+          {t('Connecting…')}
         </main>
       )}
       {session && secret && <Recovery {...secret} done={() => setSecret(undefined)} />}
@@ -166,6 +168,7 @@ export function AccountButton({
   entry?: Entry
   dismissEntry?(): void
 }) {
+  const { t } = useLanguage()
   const { session, accept } = account
   const options = accountOptions(session)
   const { user, verifiedEmail, registration, emailRegistered } = options
@@ -210,7 +213,7 @@ export function AccountButton({
   const dirty = profile?.dirty
   const conflict = !!profile?.conflicts.length
   const trouble = conflict || !!profile?.error
-  const sync = syncStatus(profile, online)
+  const sync = t(syncStatus(profile, online))
   function choose(op?: Form) {
     report('')
     note('')
@@ -261,12 +264,12 @@ export function AccountButton({
       {!standalone && (
         <button
           className={'bare accountButton' + (trouble ? ' problem' : '')}
-          aria-label={user ? 'Player profile' : 'Sign in'}
-          title={user ? user + ' · ' + sync : 'Guest progress is saved in this browser · Sign in to sync'}
+          aria-label={t(user ? 'Player profile' : 'Sign in')}
+          title={user ? user + ' · ' + sync : t('Guest progress is saved in this browser · Sign in to sync')}
           onClick={() => choose(user ? 'profile' : 'login')}
         >
           <Icon name="account" />
-          <span>{user || 'Sign in'}</span>
+          <span>{user || t('Sign in')}</span>
           {(trouble || dirty) && <b aria-label={sync}>{trouble && <Glyph name="badPub" />}</b>}
         </button>
       )}
@@ -281,7 +284,7 @@ export function AccountButton({
             {standalone ? (
               <Wordmark caption />
             ) : (
-              <small>{user || 'Playing as a guest'}</small>
+              <small>{user || t('Playing as a guest')}</small>
             )}
             {entry && !('token' in entry) && user ? (
               <>

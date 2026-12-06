@@ -1,0 +1,587 @@
+[
+  {
+    "set": "downfall",
+    "pages": {
+      "2": "26010 26019 26031 26039 - - - - -",
+      "3": "- - - 26001 26002 26003 26004 26005 26006",
+      "4": "26007 26008 26009 26011 26012 26013 26014 26015 26016",
+      "5": "26017 26018 26020 26021 26022 26023 26024 26025 26026",
+      "6": "26027 26028 26029 26030 26032 26033 26034 26035 26036",
+      "7": "26037 26038 26040 26041 26042 26043 26044 26045 26046",
+      "8": "26047 26048 26049 26050 26051 26052 26053 26054 26055",
+      "9": "26056 26057 26058 26059 26060 26061 26062 26063 26064"
+    },
+    "sources": {
+      "fr": {
+        "url": "https://access.nullsignal.games/Ashes/Downfall/FrenchPNP/Ashes-Downfall-PnP-A4-x1-French.pdf",
+        "sha256": "21a0af60330dd281bca1970ed8394565b0ddde872069472a58d5561bcd3750c1"
+      }
+    }
+  },
+  {
+    "set": "downfall",
+    "pages": {
+      "2": "26001 26002 26003 26004 26005 26006 26007 26008 26009",
+      "3": "26010 26011 26012 26013 26014 26015 26016 26017 26018",
+      "4": "26019 26020 26021 26022 26023 26024 26025 26026 26027",
+      "5": "26028 26029 26030 26031 26032 26033 26034 26035 26036",
+      "6": "26037 26038 26039 26040 26041 26042 26043 26044 26045",
+      "7": "26046 26047 26048 26049 26050 26051 26052 26053 26054",
+      "8": "26055 26056 26057 26058 26059 26060 26061 26062 26063",
+      "9": "26064 26065 - - - - - - -"
+    },
+    "sources": {
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Ashes/Downfall/TraditionalChinesePNP/Ashes-Downfall-TraditionalChinese-Printable-Sheets-A4-1x.pdf",
+        "sha256": "a163bcafbcb0ba86fa97bdca719b9824e0e017c9fe67778b8ec6b2086ffc73a1"
+      }
+    }
+  },
+  {
+    "set": "downfall",
+    "original": true,
+    "pages": {
+      "2": "26001 26002 26003 26004 26005 26006 26007 26008 26009",
+      "3": "26010 26011 26012 26013 26014 26015 26016 26017 26018",
+      "4": "26019 26020 26021 26022 26023 26024 26025 26026 26027",
+      "5": "26028 26029 26030 - - - - - -",
+      "6": "26031 26032 26033 26034 26035 26036 26037 26038 -",
+      "7": "26039 26040 26041 26042 26043 26044 26045 26046 -",
+      "8": "26047 26048 26049 26050 26051 26052 26053 26054 -",
+      "9": "26055 26056 26057 26058 26059 26060 26061 26062 -",
+      "10": "26063 26064 26065 - - - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/12/Downfall-A4-paper-size-1x-copy-ca.pdf",
+        "sha256": "e76629423a27b7b1d168798acabf0a95721ca658f987e4d729415b08a7b5363d"
+      },
+      "de": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_de.pdf",
+        "sha256": "a4c9234420bcf760d0a0b05fd4b6cc2835f441f0cb8729a1eb5695851e34f45d"
+      },
+      "it": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_it.pdf",
+        "sha256": "55efce4edad36462a2604352c80616ef1a9d4ec64e68d57906535d5bfc466716"
+      },
+      "ja": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_jp.pdf",
+        "sha256": "042520e2bfc474ce50f245aeef61f76c0aa708a0b4ef80560d2a041102c08dcd"
+      },
+      "ko": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_ko.pdf",
+        "sha256": "5c18cabcea751c2de03ef2ccd3b59c1a285790bcca1d537af8a5241a31cc1128"
+      },
+      "pl": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/02/Downfall-A4-Printable-Sheets-1x-pl.pdf",
+        "sha256": "1a5f2f7d276d7d5093b0a180e7eea324600c115ceac765443e3e519b5431c70f"
+      },
+      "zh-Hans": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_zh_si.pdf",
+        "sha256": "7122d3b783a41f5893706ba3be39df79ec146e628fd755deeba5ea4f6523b185"
+      }
+    }
+  },
+  {
+    "set": "downfall",
+    "original": true,
+    "pages": {
+      "10": "- - 26065 - - - - - -"
+    },
+    "sources": {
+      "fr": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/07/Downfall_-_A4_Printable_Sheets_1x_fr.pdf",
+        "sha256": "a8003a5ef0d5ad8471ba88abe093c779c01875581a5e90b56bcb2b37bf91642d"
+      }
+    }
+  },
+  {
+    "set": "elevation",
+    "pages": {
+      "4": "35001 35002 35012 35013 35023 35023/1 35024 - -",
+      "5": "35035 35036 35046 35047 35057 35057/1 35058 35068 35069",
+      "8": "35003 35004 35005 35006 35007 35008 35009 35010 35011",
+      "9": "35014 35015 35016 35017 35018 35019 35020 35021 35022",
+      "10": "35025 35026 35027 35028 35029 35030 35031 35032 35033",
+      "11": "35034 35037 35038 35039 35040 35041 35042 35043 35044",
+      "12": "35045 35048 35049 35050 35051 35052 35053 35054 35055",
+      "13": "35056 35059 35060 35061 35062 35063 35064 35065 35066",
+      "14": "35067 35070 35071 35072 35073 35074 35075 35076 35077",
+      "15": "35078 35079 35080 35081 35082 - - - -"
+    },
+    "sources": {
+      "de": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Elevation/German/Elevation_PNP_1x-A4_german.pdf",
+        "sha256": "2100d516a70c68c6af1fed2e75e9af682c6ea3d4dc9a6e6d0d654a9c86e40e80"
+      },
+      "es": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Elevation/Spanish/Core-Elevation-PnP-A4-x1-Spanish-v101.pdf",
+        "sha256": "8c3b58d0a20da26460c3c757108c89a551138bb59a0af063c6e01041c1499c1e"
+      },
+      "fr": {
+        "url": "https://access.nullsignal.games/Elevation/PNP_French/Elevation_PNP_1x-A4_french.pdf",
+        "sha256": "3d1bf9e91e1e6cf4ef59becc41763fd12b949acfd10a93bfd209a40006f398bd"
+      },
+      "zh-Hans": {
+        "url": "https://access.nullsignal.games/Elevation/SimpChinese/Core-Elevation-ZHS-PNP-A4-x1.pdf",
+        "sha256": "fcc8fb94f5c3b1d44d4a3c69b6732e4766358e3646c1bb0b0b2405cd1af2f92e"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Elevation/TradChinese/Core-Elevation-ZHT-PNP-A4-x1.pdf",
+        "sha256": "79b088ac17ed6e90d787af5de6bf98ba5d2bf05d25966187731127267c393593"
+      }
+    }
+  },
+  {
+    "set": "elevation",
+    "pages": {
+      "4": "35001 35002 35012 35013 35023 35023/1 35024 - -",
+      "5": "35035 35036 35046 35047 35057 35057/1 35058 35068 35069",
+      "8": "35003 35004 35005 35006 35009 35007 35008 35010 35011",
+      "9": "35014 35015 35016 35017 35018 35019 35020 35021 35022",
+      "10": "35025 35026 35027 35028 35029 35030 35031 35032 35033",
+      "11": "35034 35037 35038 35039 35040 35041 35042 35043 35044",
+      "12": "35045 35048 35049 35050 35051 35052 35053 35054 35055",
+      "13": "35056 35059 35060 35061 35062 35063 35064 35065 35066",
+      "14": "35067 35070 35071 35072 35073 35074 35075 35076 35077",
+      "15": "35078 35079 35080 35081 35082 - - - -"
+    },
+    "sources": {
+      "pt": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Elevation/Portuguese/Elevation_PNP_1x-A4_portuguese.pdf",
+        "sha256": "e463cda84adf48ad6f16257fcdb4020ae8ce87a832d6d8bb059c3ec9b623769b"
+      }
+    }
+  },
+  {
+    "set": "midnight_sun",
+    "pages": {
+      "2": "- - - - 33001 33002 33003 33004 33005",
+      "3": "33006 33007 33008 33009 33010 33011 33012 33013 33014",
+      "4": "33015 33016 33017 33018 33019 33020 33021 33022 33023",
+      "5": "33024 33025 33026 33027 33028 33029 33030 33031 33032",
+      "6": "33033 33034 33035 33036 33037 33038 33039 33040 33041",
+      "7": "33042 33043 33044 33045 33046 33047 33048 33049 33050",
+      "8": "33051 33052 33053 33054 33055 33056 33057 33058 33059",
+      "9": "33060 33061 33062 33063 33064 33065 - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/07/MSCatalan-A4-Printable-Sheets-1x.pdf",
+        "sha256": "5755b2b5e86a90f40950100896b85e8a1fe40e08f8bdc1d4725aee52c9a3c4d8"
+      },
+      "de": {
+        "url": "https://access.nullsignal.games/MS/German/MSGerman-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "cba10eb6f7f2077c1e1725ef2a0a7d23d209eb5159bc2406dde772e2bc6d8bff"
+      },
+      "es": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/10/MSSpanish-A4-Printable-Sheets-1x.pdf",
+        "sha256": "9ab36f1ec8ab3f3219b45195d1fcb6a23425dd630af575ccf36cbe30d0b2f608"
+      },
+      "fr": {
+        "url": "https://access.nullsignal.games/MS/French/MSFrench-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "81ca8ab162a2a5ee9adc45d40bf18b6654c33683dbf2bd36547e44b3ba4dbf7e"
+      },
+      "it": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/10/MSItalian-A4-Printable-Sheets-1x.pdf",
+        "sha256": "143d232c4d74ed6bf546b3f9994b64bcf0ddbd7b022baf271675fdd19635f98a"
+      },
+      "ja": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/11/MSJapanese-A4-Printable-Sheets-1x.pdf",
+        "sha256": "2c37c80f5435d7b49c2aa0e5e299314a57324b860b8d973aa5d109f178f13116"
+      },
+      "pl": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/10/MSPolish-A4-Printable-Sheets-1x.pdf",
+        "sha256": "51be1bf1caaa1c7eea328895360f98e552125e44f804ff3e7785f1f0f0236182"
+      },
+      "pt": {
+        "url": "https://access.nullsignal.games/MS/Portuguese/MSPortuguese-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "7409c38be8c0c0593e7a3217620b08db6a6d57588485c52f276cacbe4b6355eb"
+      },
+      "zh-Hans": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/10/MSSimplifiedChinese-A4-Printable-Sheets-1x.pdf",
+        "sha256": "5d8e9e09546092252bbffcac70841ee14a9b4815ffeb36acfe01800ec95a9e1c"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/MS/Traditional%20Chinese/MSTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "7145529d43fb184963842b717625cb5f4dd3655c23e85b09742ae62085b4f9ec"
+      }
+    }
+  },
+  {
+    "set": "parhelion",
+    "pages": {
+      "1": "33066 33067 33068 33069 33070 33071 33072 33073 33074",
+      "2": "33075 33076 33077 33078 33079 33080 33081 33082 33083",
+      "3": "33084 33085 33086 33087 33088 33089 33090 33091 33092",
+      "4": "33093 33094 - - - - - 33095 33096",
+      "5": "33097 33098 33099 33100 33101 33102 33103 33104 33105",
+      "6": "33106 33107 33108 33109 33110 33111 33112 33113 33114",
+      "7": "33115 33116 33117 33118 33119 33120 33121 33122 33123",
+      "8": "33124 33125 33126 33127 33128 - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionCatalan-A4-Printable-Sheets-1x.pdf",
+        "sha256": "46b5dc8e586542258c09312c2c3786704be6c096286b2279cc327e5cdbc7824c"
+      },
+      "it": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionItalian-A4-Printable-Sheets-1x.pdf",
+        "sha256": "830f98b9ba2138df3ea89723ed695b0e00b2d091205c0ad5fc33483d39fc3573"
+      },
+      "pl": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionPolish-A4-Printable-Sheets-1x.pdf",
+        "sha256": "1d97fe9a109e74a8d67175aa7f157b7fb7cd385a4f17b0f5cd9c673d85da120c"
+      },
+      "zh-Hans": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionSimplifiedChinese-A4-Printable-Sheets-1x.pdf",
+        "sha256": "4d205f2edac5d23495b2a96610f57be93bc55229399bfb68f0ea0f3f29ca4d6d"
+      }
+    }
+  },
+  {
+    "set": "parhelion",
+    "pages": {
+      "2": "33066 33067 33068 33069 33070 33071 33072 33073 33074",
+      "3": "33075 33076 33077 33078 33079 33080 33081 33082 33083",
+      "4": "33084 33085 33086 33087 33088 33089 33090 33091 33092",
+      "5": "33093 33094 - - - - - 33095 33096",
+      "6": "33097 33098 33099 33100 33101 33102 33103 33104 33105",
+      "7": "33106 33107 33108 33109 33110 33111 33112 33113 33114",
+      "8": "33115 33116 33117 33118 33119 33120 33121 33122 33123",
+      "9": "33124 33125 33126 33127 33128 - - - -"
+    },
+    "sources": {
+      "de": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/12/ParhelionGerman-A4-Printable-Sheets-1x-1.pdf",
+        "sha256": "ebc34542c2885642e9fe88c75aef3f162abe8a2f142f25e417b7a263569329ca"
+      },
+      "es": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/12/ParhelionSpanish-A4-Printable-Sheets-1x.pdf",
+        "sha256": "7334408da95f8fcc51fbb1368ae3fe75ec91a3cf53be37a223dbaef3e43e5054"
+      },
+      "fr": {
+        "url": "https://access.nullsignal.games/PH/French/ParhelionFrench-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "1be5b0b3382b3edea67cf1ec8527f591c0b6dcf271e3e3e21c817cb729728991"
+      },
+      "pt": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/12/ParhelionPortugese-A4-Printable-Sheets-1x.pdf",
+        "sha256": "9845a09297d3fbc3f432595e4f36658913b6b5a645178456e959a94a0522f908"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/PH/TraditionalChinese/ParhelionTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "e2e572086e5fe435865a8725a3ad2a642bfcb360f1a12f5b5f40e4aa2e0974f3"
+      }
+    }
+  },
+  {
+    "set": "rebellion_without_rehearsal",
+    "pages": {
+      "2": "34066 34067 34068 34069 34070 34071 34072 34073 34074",
+      "3": "34075 34076 34077 34078 34079 34080 34081 34082 34083",
+      "4": "34084 34085 34086 34087 34088 34089 34090 34091 34092",
+      "5": "34093 34094 34095 34096 34097 34098 34099 34100 34101",
+      "6": "34102 34103 34104 34105 34106 34107 34108 34109 34110",
+      "7": "34111 34112 34113 34114 34115 34116 34117 34118 34119",
+      "8": "34120 34121 34122 34123 34124 34125 34126 34127 34128",
+      "9": "34129 34130 - - - - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://access.nullsignal.games/RWR/CatalanPNP/Liberation-Rebellion-Without-Rehearsal-Catalan-Printable-Sheets-A4-1x.pdf",
+        "sha256": "cc1d9c646344fa87aa0553a0d1467df735503bb5b85484818bb73325865e0dd2"
+      },
+      "fr": {
+        "url": "https://access.nullsignal.games/RWR/FrenchPNP/Liberation-Rebellion-Without-Rehearsal-French-Printable-Sheets-A4-1x.pdf",
+        "sha256": "4758cf1627449fd488a6a90b9b4d4bf31af6080b3cad42f247628309dd851b31"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/RWR/TraditionalChinesePNP/Liberation-Rebellion-Without-Rehearsal-TraditionalChinese-Printable-Sheets-A4-1x.pdf",
+        "sha256": "8c2896ec0de40584dece33b913ff3507b34a40a7b1740492aee09aea9467241c"
+      }
+    }
+  },
+  {
+    "set": "rebellion_without_rehearsal",
+    "pages": {
+      "3": "34066 34067 34068 34069 34070 34071 34072 34073 34074",
+      "4": "34075 34076 34077 34078 34079 34080 34081 34082 34083",
+      "5": "34084 34085 34086 34087 34088 34089 34090 34091 34092",
+      "6": "34093 34094 34095 - - - - - -",
+      "7": "34096 34097 34098 34099 34100 34101 34102 34103 34104",
+      "8": "34105 34106 34107 34108 34109 34110 34111 34112 34113",
+      "9": "34114 34115 34116 34117 34118 34119 34120 34121 34122",
+      "10": "34123 34124 34125 34126 34127 34128 34129 34130 -"
+    },
+    "sources": {
+      "de": {
+        "url": "https://access.nullsignal.games/RWR/GermanPNP/Liberation-RWR-German-PNP-A4-1x.pdf",
+        "sha256": "0859cfbb1c7caa0e828a26db88c55c9fbc5f9037d34e333cb4ff425c1d93d2c2"
+      }
+    }
+  },
+  {
+    "set": "system_gateway",
+    "pages": {
+      "2": "30001 30002 30003 30004 30005 30006 30007 30008 30009",
+      "3": "30010 30011 30012 30013 30014 30015 30016 30017 30018",
+      "4": "30019 30020 30021 30022 30023 30024 30025 30026 30027",
+      "5": "30028 30029 30030 30031 30032 30033 30034 30035 30036",
+      "6": "30037 30038 30039 30040 30041 30042 30043 30044 30045",
+      "7": "30046 30047 30048 30049 30050 30051 30052 30053 30054",
+      "8": "30055 30056 30057 30058 30059 30060 30061 30062 30063",
+      "9": "30064 30065 30066 30067 30068 30069 30070 30071 30072",
+      "10": "30073 30074 30075 30076 30077 - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://access.nullsignal.games/Gateway/catalan/Catalan/SystemGatewayCatalan-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "95606b8df23ea26d019ad46ae78fe53560ed1f5d3483d0f51d446768649a6c29"
+      },
+      "de": {
+        "url": "https://access.nullsignal.games/Gateway/german/German/SystemGatewayGerman-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "5c5c6d650ec3c09bc91506bb1a0b43672f6defc573ba4de2580f0e741a99575d"
+      },
+      "fr": {
+        "url": "https://access.nullsignal.games/Gateway/french/French/SystemGatewayFrench-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "b094b514ea8ec37b568eefc7c4684382e7c9e9d97c2ba6d4d40b2c325356563d"
+      },
+      "ru": {
+        "url": "https://access.nullsignal.games/Gateway/russian/Russian/SystemGatewayRussian-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "96d179372a660092fcb4d1b46e2731f87f357628e28546b9f308b2214e094443"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Gateway/traditionalchinese/TraditionalChinese/SystemGatewayTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "deb459d3db5eccf2f19ecf0e7002e213a829f79fbd6684cd6e7e94f59b1a13cd"
+      }
+    }
+  },
+  {
+    "set": "system_gateway",
+    "pages": {
+      "1": "- - - 30076 - 30012 - 30020 -",
+      "2": "30021 - 30028 - - 30029 - 30030 -",
+      "3": "- 30013 30014 30006 - 30015 - 30026 -",
+      "4": "30032 - 30018 30027 - 30033 - 30034 -",
+      "5": "30077 - 30067 - - 30069 - 30070 -",
+      "6": "30037 - 30045 - 30071 - 30039 - 30046",
+      "7": "- 30047 - 30072 - - 30073 - 30074",
+      "8": "- 30040 - 30064 - 30075 - - 30042",
+      "9": "- - 30002 - 30011 - 30022 - 30008",
+      "10": "- 30024 - 30068 - 30054 - 30056 -",
+      "11": "30057 - 30065 30058 - - - - -",
+      "13": "30001 - 30003 - - 30004 - - 30005",
+      "14": "- - - 30007 - - - 30009 -",
+      "15": "- 30010 - - - - - - -",
+      "16": "30016 - - 30017 - - - - 30019",
+      "17": "- - - 30023 - - - 30025 -",
+      "18": "- - - - 30031 - - - -",
+      "19": "- - 30035 30036 - 30038 - - -",
+      "20": "- 30041 - - - - 30043 30044 -",
+      "21": "- - 30048 - - 30049 - - 30050",
+      "22": "- - 30051 30052 30053 - - - 30055",
+      "23": "- - - - - - 30059 30060 30061",
+      "24": "- - 30062 - - 30063 - - -",
+      "25": "- - 30066 - - - - - -"
+    },
+    "sources": {
+      "es": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf",
+        "sha256": "909174340e8a55b0bb0fbc19239b2774a128197046c362357b6e4e5ab9db5b69"
+      },
+      "it": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf",
+        "sha256": "4fc92810337aa67c2bdb262583f1f6ad8454ecbb0486c248ecda2160859cf740"
+      },
+      "ja": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf",
+        "sha256": "579fc033a9ced75cadf76ec70977074bc2c951fc89431e9a5960574ec4c17ccd"
+      },
+      "ko": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf",
+        "sha256": "4bea32b226a01f13fcef180780ae076555c173ff90f387c0a93e626a623f9874"
+      },
+      "pl": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf",
+        "sha256": "92c103415d99a817dfd3a3b03f4ab049b12a745860b8024155e9a49d49bff664"
+      },
+      "zh-Hans": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf",
+        "sha256": "ffcb528733bc4557965c70f3a6d1bcfddbe073f24fb2d0db06179c5d85daa773"
+      }
+    },
+    "original": true
+  },
+  {
+    "set": "system_gateway",
+    "pages": {
+      "2": "30001 30010 30019 30035 30043 30051 30059 30076 30077",
+      "5": "30002 30003 30004 30005 30006 30007 30008 30009 30011",
+      "6": "30012 30013 30014 30015 30016 30017 30018 30020 30021",
+      "7": "30022 30023 30024 30025 30026 30027 30028 30029 30030",
+      "8": "30031 30032 30033 30034 30036 30037 30038 30039 30040",
+      "9": "30041 30042 30044 30045 30046 30047 30048 30049 30050",
+      "10": "- 30052 30053 30054 30055 30056 30057 30058 -",
+      "11": "30060 30061 30062 30063 30064 30065 30066 30067 30068",
+      "12": "30069 30070 30071 30072 30073 30074 30075 - -"
+    },
+    "sources": {
+      "pt": {
+        "url": "https://access.nullsignal.games/Gateway/portuguese/Portuguese%20new/NSG-PnP-A4x1_SystemGateway_RE_portuguese_new.pdf",
+        "sha256": "7eb512bd99d63e3b5c50038f995667ffeff56ffeeed612d70ef969cefc3ace13"
+      }
+    }
+  },
+  {
+    "set": "the_automata_initiative",
+    "pages": {
+      "2": "34001 34002 34003 34004 34005 34006 34007 34008 34009",
+      "3": "34010 34011 34012 34013 34014 34015 34016 34017 34018",
+      "4": "34019 34020 34021 34022 34023 34024 34025 34026 34027",
+      "5": "34028 34029 34030 34031 34032 34033 34034 34035 34036",
+      "6": "34037 34038 34039 34040 34041 34042 34043 34044 34045",
+      "7": "34046 34047 34048 34049 34050 34051 34052 34053 34054",
+      "8": "34055 34056 34057 34058 34059 34060 34061 34062 34063",
+      "9": "34064 34065 - - - - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://access.nullsignal.games/TAI/CatalanPNP/TheAutomataInitiativeCatalan-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "9630dffcaeb8a120bc05a6b1f4e1884ddc2b672a1f76a650c35e191e9b171e01"
+      },
+      "de": {
+        "url": "https://access.nullsignal.games/TAI/GermanPNP/TheAutomataInitiativeGerman-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "2592af5e884eb9d6c8f7d6cff8183c9c15d798bfa73c3f55c327392ce4f2c41c"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/TAI/Chinese-Traditional/TheAutomataInitiativeTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
+        "sha256": "20ed05c6241b205a3c4d132234352f59cb4b7af1a9a30d11fb0ffc3afb668cfe"
+      }
+    }
+  },
+  {
+    "set": "uprising",
+    "pages": {
+      "3": "26066 26066/1 26113 26120 26120/1 26067 26068 26069 26070",
+      "4": "26071 27001 26073 26074 26075 26076 26077 27002 26079",
+      "5": "26080 26081 26082 26083 26084 26085 26086 26087 26088",
+      "6": "26089 26090 27003 26092 26093 26094 26095 27004 26097",
+      "7": "26098 26099 26100 26101 26102 26103 26104 26105 26106",
+      "8": "26107 26108 26109 26110 26111 27005 26114 26115 26116",
+      "9": "27006 26118 26119 - 26121 26122 26123 26124 26125",
+      "10": "26126 27007 26128 26129 26130 - - - -"
+    },
+    "sources": {
+      "fr": {
+        "url": "https://access.nullsignal.games/Ashes/Uprising/FrenchPNP/Ashes-Uprising-PnP-A4-x1-French.pdf",
+        "sha256": "956ea1db00e61d80cd1d5ab6ae875ba43debe12e41701940f3d803f43dc4c8bb"
+      }
+    }
+  },
+  {
+    "set": "uprising",
+    "pages": {
+      "2": "26066 26066/1 26067 26068 26069 26070 26071 27001 26073",
+      "3": "26074 26075 26076 26077 27002 26079 26080 26081 26082",
+      "4": "26083 26084 26085 26086 26087 26088 26089 26090 27003",
+      "5": "26092 26093 26094 26095 27004 26097 26098 26099 26100",
+      "6": "26101 26102 26103 26104 26105 26106 26107 26108 26109",
+      "7": "26110 26111 27005 26113 26114 26115 26116 27006 26118",
+      "8": "26119 26120 26120/1 26121 26122 26123 26124 26125 26126",
+      "9": "27007 26128 26129 26130 - - - - -"
+    },
+    "sources": {
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Uprising/Chinese-Traditional/Ashes-Uprising-TraditionalChinese-Printable-Sheets-A4-1x.pdf",
+        "sha256": "6ac6786657362519ddd1fd74779f2a5af1caf4add8fb344e19a3a4fe5755aa3d"
+      }
+    }
+  },
+  {
+    "set": "uprising",
+    "original": true,
+    "pages": {
+      "2": "26066 26066/1 26067 26068 26069 26070 26071 27001 26073",
+      "3": "26074 26075 26076 26077 27002 26079 26080 26081 26082",
+      "4": "26083 26084 26085 26086 26087 26088 26089 26090 27003",
+      "5": "26092 26093 26094 26095 - - - - -",
+      "6": "27004 26097 26098 26099 26100 26101 26102 26103 26104",
+      "7": "26105 26106 26107 26108 26109 26110 26111 27005 -",
+      "8": "26113 26114 26115 26116 27006 26118 26119 - -",
+      "9": "26120 26120/1 26121 26122 26123 26124 26125 26126 27007",
+      "10": "26128 26129 26130 - - - - - -"
+    },
+    "sources": {
+      "ca": {
+        "url": "https://nullsignal.games/wp-content/uploads/2023/02/Uprising-A4-Printable-Sheets-1x-ca.pdf",
+        "sha256": "9909c12590642e357201fa260ba2b3ca0e8c5c65fdec34a21b9a830e5d66591e"
+      },
+      "de": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_de.pdf",
+        "sha256": "bc10d9477272e3bd20c8726642ff073e6277a28274ecbe590df2bdc4ad43e145"
+      },
+      "it": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_it.pdf",
+        "sha256": "7b9a3f6cf2d7c7e93061fe0a301dcf1b91e093e8df26e2019e625170fef96332"
+      },
+      "ja": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_jp.pdf",
+        "sha256": "f151543812836f40d1f9c678a72925e8bae4290278e63e2b00a59f300bcb8e9a"
+      },
+      "ko": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/02/Uprising-A4-Printable-Sheets-1x-ko.pdf",
+        "sha256": "bda3ac7a68a7d73905aef83431f0581204b3e84902d3f4990aedf5576cf763d3"
+      },
+      "pl": {
+        "url": "https://nullsignal.games/wp-content/uploads/2022/02/Uprising-A4-Printable-Sheets-1x-pl.pdf",
+        "sha256": "98d747d6b86da07da907e6ab3820e73dd5a2cfea495f79cce7f61cd2d33b592a"
+      },
+      "zh-Hans": {
+        "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_zh_si.pdf",
+        "sha256": "7c864f7039745ac04def5213ee8a662cbb7f56fc697322ad3a4e08e1ec76382d"
+      }
+    }
+  },
+  {
+    "set": "vantage_point",
+    "pages": {
+      "3": "36036 36036/1 36009 - 36036/2 36017 - 36036/3 36046",
+      "4": "36001 36002 36003 36004 36005 36006 36007 36008 36010",
+      "5": "36011 36012 36013 36014 36015 36016 36018 36019 36020",
+      "6": "36021 36022 36023 36024 36025 36026 36027 36028 36029",
+      "7": "36030 36031 36032 36033 36034 36035 36037 36038 36039",
+      "8": "36040 36041 36042 36043 36044 36045 36047 36048 36049",
+      "9": "36050 36051 36052 36053 36054 36055 36056 36057 36058",
+      "10": "36059 36060 36061 36062 36063 36064 36065 36066 -"
+    },
+    "sources": {
+      "de": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/German/NSG-PnP-A4x1_VantagePoint_german.pdf",
+        "sha256": "718b9cacc307e1a1bc6d69445bbbf34efa7009ee85642f4619adc19e13ab0927"
+      }
+    }
+  },
+  {
+    "set": "vantage_point",
+    "pages": {
+      "3": "36009 36017 36046 36036 - - 36036/1 36036/2 36036/3",
+      "4": "36001 36002 36003 36004 36005 36006 36007 36008 36010",
+      "5": "36011 36012 36013 36014 36015 36016 36018 36019 36020",
+      "6": "36021 36022 36023 36024 36025 36026 36027 36028 36029",
+      "7": "36030 36031 36032 36033 36034 36035 36037 36038 36039",
+      "8": "36040 36041 36042 36043 36044 36045 36047 36048 36049",
+      "9": "36050 36051 36052 36053 36054 36055 36056 36057 36058",
+      "10": "36059 36060 36061 36062 36063 36064 36065 36066 -"
+    },
+    "sources": {
+      "zh-Hans": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Simplified/Vantage-Point-ZHS-A4-PNP-x1.pdf",
+        "sha256": "d0f9b95ce256446dad6bdc8a428333353958f1af125330c21e4da7f4b1b2972f"
+      },
+      "zh-Hant": {
+        "url": "https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Traditional/Vantage-Point-ZHT-A4-PNP-x1.pdf",
+        "sha256": "c1a8583a1f07de5aed5640596998e3eca537701870b93170d220370fd3989af7"
+      }
+    }
+  }
+]

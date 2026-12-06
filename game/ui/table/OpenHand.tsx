@@ -1,8 +1,8 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { rival } from '../../protocol.ts'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { title } from '../shared.tsx'
 import { capitalize, useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -13,6 +13,7 @@ export function AgendaValue({ face }: { face: Face }) {
 }
 
 export function OpenHand({ controls, compact }: { controls: BoardControls; compact?: boolean }) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
   const opponent = rival(v.side)
@@ -37,7 +38,7 @@ export function OpenHand({ controls, compact }: { controls: BoardControls; compa
     <div>
       {shown.map(f => (
         <button key={f.uid} className="bare" data-uid={f.uid} data-preview={faceArt(f)}
-          aria-haspopup="dialog" aria-label={'Inspect ' + title(f) + (isAgenda(f) ? ', agenda' : '')}
+          aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', agenda' : '')}
           onClick={() => peek(f)}>
           <img src={faceArt(f)} alt="" />
           <AgendaValue face={f} />

@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useState } from 'react'
 import { bugTextLimit, type BugReport } from '../protocol.ts'
 import type { View } from '../types.ts'
@@ -7,8 +8,9 @@ import { Glyph } from './icons.tsx'
 import './bugReport.css'
 
 export function ReportButton({ open }: { open: () => void }) {
+  const { t } = useLanguage()
   return <button type="button" className="reportLink bare" aria-haspopup="dialog" onClick={open}>
-    <Glyph name="bug" /> Report a bug
+    <Glyph name="bug" /> {t('Report a bug')}
   </button>
 }
 

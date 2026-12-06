@@ -1,5 +1,6 @@
+import { LanguagePicker, useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Card } from '../catalog.ts'
+import { cards, type Card } from '../catalog.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
@@ -34,6 +35,7 @@ export function Modal({
   wide?: boolean
   label?: string
 }) {
+  const { t } = useLanguage()
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const d = ref.current!,
@@ -61,7 +63,7 @@ export function Modal({
       }}
     >
       <div>
-        <button className="bare exit" aria-label="Close" onClick={close}>
+        <button className="bare exit" aria-label={t('Close')} onClick={close}>
           <Icon name="close" />
         </button>
         {children}
@@ -75,6 +77,7 @@ type Rulings = Record<
 >
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
+  const { t } = useLanguage()
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -87,7 +90,7 @@ function RulingList({ id }: { id: string }) {
   }, [id])
   return rows.length ? (
     <details onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>NetrunnerDB rulings ({rows.length})</summary>
+      <summary>{t('NetrunnerDB rulings')} ({rows.length})</summary>
       {open && rows.map((r) => (
         <div key={r.row}>
           <small>
@@ -112,27 +115,31 @@ function RulingList({ id }: { id: string }) {
 }
 
 function PrintedStats({ card, face }: { card: Card; face?: Face }) {
+  const { t, locale } = useLanguage()
   const costLabel = card.type === 'operation' || card.type === 'event' ? 'Play' : card.side === 'corp' ? 'Rez' : 'Install'
   const requirement = face?.advancement ?? card.advancement
   return (
     <div className="numbers">
       {card.type !== 'identity' && card.type !== 'agenda' &&
-        <b>{statText(costLabel + ' ' + (card.cost ?? 'X') + '₡', costLabel === 'Play' ? 'Play cost' : costLabel)}</b>}
-      {face?.strength === undefined && card.strength != null && <b>{statText('Strength ' + card.strength, 'Strength')}</b>}
-      {card.memory != null && <b>{statText('Uses ' + card.memory + '[mu]', 'Memory unit')}</b>}
+        <b>{statText(t(costLabel) + ' ' + (card.cost ?? 'X') + '₡', costLabel === 'Play' ? 'Play cost' : costLabel)}</b>}
+      {face?.strength === undefined && card.strength != null && <b>{statText(t('Strength') + ' ' + card.strength, 'Strength')}</b>}
+      {card.memory != null && <b>{statText((locale === 'en' ? 'Uses ' : '') + card.memory + '[mu]', 'Memory unit')}</b>}
       {requirement != null &&
-        <b>{statText(requirement + (requirement === 1 ? ' advancement' : ' advancements') + ' to score', 'Advancement requirement')}</b>}
+        <b>{statText(locale === 'en' ? requirement + (requirement === 1 ? ' advancement' : ' advancements') + ' to score'
+          : t('Advancement requirement') + ' · ' + requirement, 'Advancement requirement')}</b>}
       {card.points != null &&
-        <b>{statText(card.points + (card.points === 1 ? ' agenda point' : ' agenda points'), 'Agenda points')}</b>}
-      {card.trash != null && <b>{statText('Trash ' + card.trash + '₡', 'Trash cost')}</b>}
+        <b>{statText(locale === 'en' ? card.points + (card.points === 1 ? ' agenda point' : ' agenda points')
+          : t('Agenda points') + ' · ' + card.points, 'Agenda points')}</b>}
+      {card.trash != null && <b>{statText(t('Trash') + ' ' + card.trash + '₡', 'Trash cost')}</b>}
     </div>
   )
 }
 
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
+  const { t, card: localize } = useLanguage()
   const [zoom, show] = useState<number>()
-  const faces = [card, ...card.faces]
+  const faces = [localize(card), ...card.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
   const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
   return <>
@@ -145,8 +152,9 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
             <img src={fullArt(cardArt(side.art))} alt={side.title} />
           </button>
           <div>
-            <small>{i === current ? face ? 'Active face' : 'Starting face' : 'Other face'}</small>
+            <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
             <h3>{side.title}</h3>
+            {!i && side.title !== card.title && <span lang="en">{card.title}</span>}
             <div className="rulesText printedRules"><PrintedRules id={card.id} rules={side.text} face={i} /></div>
           </div>
         </section>
@@ -160,27 +168,47 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
 
 export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
   const cardArt = useCardArt()
+  const { t, card: localize, locale } = useLanguage()
+  const [zoom, enlarge] = useState(false)
+  const localized = c && localize(c)
+  const art = c && cardArt(c.art)
+  const original = c && cards[c.id]
   const multiple = !!c?.faces.length
   const system = c?.set === 'heist'
   return (
     <div className={system ? 'details systemDetails' : 'details'}>
-      {c && !multiple && <img src={fullArt(cardArt(c.art))} alt={c.title} />}
+      {c && !multiple && art && (locale !== 'en' && !system && art !== c.art ? <>
+        <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
+          aria-label={t('View full card') + ' · ' + localized?.title} onClick={() => enlarge(true)}>
+          <img src={art} alt={localized?.title} />
+          <Glyph name="launch" />
+        </button>
+        {zoom && <Modal close={() => enlarge(false)} label={localized?.title}>
+          <img className="printZoom" src={art} alt={localized?.title} />
+        </Modal>}
+      </> : <img src={fullArt(art)} alt={localized?.title} />)}
       <div>
-        <small>{c ? <>{keywordText(c.type)}{subtypeText(c.subtypes)}</> : 'Encrypted'}</small>
-        {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{c?.title || 'Facedown'}</h2>}
+        <small>{c ? <>{statText(t(c.type), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
+        {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
+        {!multiple && original && original.title !== localized?.title &&
+          <span className="englishTitle" lang="en">{original.title}</span>}
         {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
         {face && <AbilityLimitDetails face={face} />}
         {!multiple && c?.text && (
           <div className="rulesText printedRules">
             <PrintedRules id={c.id} rules={c.text} />
+            {original && localized?.text !== original.text && <details lang="en">
+              <summary>English</summary>
+              <PrintedRules id={c.id} rules={original.text} english />
+            </details>}
           </div>
         )}
         {children}
         {c && !system && <RulingList id={c.id} />}
         {c && !system && (
           <small>
-            {supported.has(c.id) ? 'Playable' : 'Catalog only'} · {c.set.replaceAll('_', ' ')} · {c.artist}
+            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {c.set.replaceAll('_', ' ')} · {c.artist}
           </small>
         )}
       </div>
@@ -193,42 +221,43 @@ export function Settings({ audio, animation, backs, report }: {
   animation: ReturnType<typeof useAnimationSpeed>
   backs: BackChoice
 }) {
+  const { t } = useLanguage()
   const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
   return (
     <>
-      <header className="settingsHeading"><h2>Settings</h2>{report}</header>
+      <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
+      <LanguagePicker />
       <CardBackSettings {...backs} />
       <fieldset className="playSpeed" aria-describedby="speed-note">
-        <legend>Animation speed</legend>
-        <p id="speed-note">Also sets the pace of your solo opponent.</p>
+        <legend>{t('Animation speed')}</legend>
+        <p id="speed-note">{t('Also sets the pace of your solo opponent.')}</p>
         <div>
           {playSpeeds.map(speed => (
             <label key={speed}>
               <input type="radio" name="speed" value={speed} checked={animation.speed === speed}
                 onChange={() => animation.setSpeed(speed)} />
-              {speed[0].toUpperCase() + speed.slice(1)}
+              {t(speed[0].toUpperCase() + speed.slice(1))}
             </label>
           ))}
         </div>
       </fieldset>
       <label>
-        <input type="checkbox" checked={reduce} onChange={e => setReduced(e.target.checked)} /> Reduce motion
+        <input type="checkbox" checked={reduce} onChange={e => setReduced(e.target.checked)} /> {t('Reduce motion')}
       </label>
       <label>
         <input type="checkbox" checked={animateArt} disabled={reduce || systemReduced}
           aria-describedby="art-note" onChange={e => setAmbient(e.target.checked)} />
-        Animate backgrounds and card art
+        {t('Animate backgrounds and card art')}
       </label>
-      <p id="art-note">{systemReduced ? 'Your device has reduced motion enabled.' :
+      <p id="art-note">{t(systemReduced ? 'Your device has reduced motion enabled.' :
         reduce ? 'Turn off Reduce motion to animate artwork.' :
-        'Turn off to save battery while keeping play animations.'}</p>
+        'Turn off to save battery while keeping play animations.')}</p>
       <AudioSettings audio={audio} />
       <p>
-        Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and
-        card data from Null Signal Games and NetrunnerDB.
+        {t('Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and card data from Null Signal Games and NetrunnerDB.')}
       </p>
       <a href="/rules" target="_blank">
-        Comprehensive rules <Glyph name="launch" />
+        {t('Comprehensive rules')} <Glyph name="launch" />
       </a>
     </>
   )

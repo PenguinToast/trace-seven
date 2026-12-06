@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -5,7 +6,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
-import { Details, Modal, richText, title } from '../shared.tsx'
+import { Details, Modal, richText } from '../shared.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { capitalize, useFaceArt } from './presentation.ts'
 import './serverInstall.css'
@@ -19,6 +20,7 @@ type Props = {
 }
 
 export function ServerInstall({ action, view, confirm, close, disabled }: Props) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const [optional, choose] = useState<string[]>([])
   const [detail, inspect] = useState<Face>()
@@ -106,7 +108,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   </span>
                   <span className="installState">{selected ? 'Trash' : 'Keep'}{mandatory && <b>Required</b>}</span>
                 </button>
-                <button className="installInfo" aria-label={'Inspect ' + name}
+                <button className="installInfo" aria-label={t('Inspect') + ' ' + name}
                   onContextMenu={e => inspectMenu(e, () => inspect(f))}
                   onClick={() => inspect(f)}><Glyph name="info" /></button>
               </li>
@@ -123,7 +125,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
         <div className="row">
           <button onClick={close}>Cancel</button>
           <button className="primary" disabled={disabled || n < minimum} onClick={() => confirm(trash)}>
-            {n ? 'Trash ' + n + ' & install' : 'Install'}
+            {n ? 'Trash ' + n + ' & install' : t('Install')}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
@@ -22,12 +23,14 @@ export function DeckSetup({ deck, room, apply, close }: {
   apply: (deck: Deck) => void
   close: () => void
 }) {
+  const { card: localize, t } = useLanguage()
   const [name, setName] = useState(deck?.name ?? '')
   const [side, choose] = useState<Side>(deck?.side ?? room?.side ?? 'runner')
   const [format, setFormat] = useState(deck?.format ?? (room && !fixedList(room.format) ? room.format : defaultFormat))
   const [card, pick] = useState(() => (deck && cards[deck.identity]) ?? firstIdentity(side, format))
   const [detail, inspect] = useState(false)
-  const title = deck ? 'Edit deck' : 'New deck'
+  const title = t(deck ? 'Edit deck' : 'New deck')
+  const printed = localize(card).title
   const fixed = fixedList(format)
   const legal = legalIdentities(side, format)
   const invalid = !legal.includes(card)
@@ -49,26 +52,26 @@ export function DeckSetup({ deck, room, apply, close }: {
       <div className={'deckSetup ' + side} data-fixed={fixed || undefined}>
         <header>
           <h2>{title}</h2>
-          {!deck && <div className="segments" role="group" aria-label="Deck side">
+          {!deck && <div className="segments" role="group" aria-label={t('Deck side')}>
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => {
                 if (s === side) return
                 choose(s)
                 pick(firstIdentity(s, format))
-              }}><Icon name={s} />{sideName(s)}</button>)}
+              }}><Icon name={s} />{t(sideName(s))}</button>)}
           </div>}
           <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
         </header>
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={pick} />
         <footer>
           <div className="identityChosen" aria-live="polite">
-            <button className="bare" data-preview={card.art} aria-label={'Inspect selected identity · ' + card.title}
+            <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + printed}
               aria-haspopup="dialog" onClick={() => inspect(true)}>
-              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(card.title)}</strong>
+              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(printed)}</strong>
             </button>
             {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> Replace to play.</span>}
           </div>
-          <input aria-label="Name" value={name} maxLength={120} placeholder="Deck name" aria-description="Optional. Defaults to the identity name."
+          <input aria-label={t('Name')} value={name} maxLength={120} placeholder={t('Deck name')} aria-description="Optional. Defaults to the identity name."
             onChange={e => setName(e.target.value)} onKeyDown={e => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -76,11 +79,11 @@ export function DeckSetup({ deck, room, apply, close }: {
               }
             }} />
           <button className="primary" disabled={unchanged} onClick={submit}>
-            {deck ? 'Apply changes' : 'Start building'} <Glyph name={deck ? 'check' : 'arrow'} />
+            {t(deck ? 'Apply changes' : 'Start building')} <Glyph name={deck ? 'check' : 'arrow'} />
           </button>
         </footer>
       </div>
-      {detail && <Modal close={() => inspect(false)} label={card.title} wide>
+      {detail && <Modal close={() => inspect(false)} label={printed} wide>
         <Details card={card}><LegalityBadge card={card} format={format} /></Details>
       </Modal>}
     </Modal>

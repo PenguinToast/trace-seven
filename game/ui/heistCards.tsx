@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -90,13 +91,14 @@ const sabotageTip = <section className="futureKit">
 </section>
 
 export function CardLink({ id, note }: { id: string; note?: string }) {
+  const { card: localize, t } = useLanguage()
   const [detail, show] = useState(false)
-  const card = cards[id]
+  const card = localize(cards[id])
   const art = useCardArt()(card.art)
   return <>
-    <button className="heistLink" data-preview={art} aria-label={'Inspect ' + card.title}
+    <button className="heistLink" data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
       aria-haspopup="dialog" onClick={() => show(true)}>
-      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : title(id)}
+      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : card === cards[id] ? title(id) : card.title}
     </button>
     {detail && <Modal wide label={card.title} close={() => show(false)}>
       <Details card={card}>{id === 'cacophony' && sabotageTip}</Details>
@@ -125,8 +127,9 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
   slot?: HeistSlot
 }) {
+  const { card, t } = useLanguage()
   const [inspect, show] = useState(false)
-  const c = cards[id]
+  const c = card(cards[id])
   const art = useCardArt()(c.art)
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
@@ -135,18 +138,18 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
       if (select) select()
       else read()
     }}
-      aria-label={select ? c.title : 'Inspect ' + c.title}
+      aria-label={select ? c.title : t('Inspect') + ' ' + c.title}
       aria-description={[note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
       <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
-        <strong>{title(id)}</strong>
+        <strong>{c === cards[id] ? title(id) : c.title}</strong>
         {!preview && tip && <span>{tip}</span>}
       </span>
       {selected && <span className="heistChosen"><Glyph name="check" /></span>}
     </button>
-    {select && <button className="heistRead" data-preview={art} aria-label={'Inspect ' + c.title} aria-haspopup="dialog" onClick={read}>
+    {select && <button className="heistRead" data-preview={art} aria-label={t('Inspect') + ' ' + c.title} aria-haspopup="dialog" onClick={read}>
       <Glyph name="info" />
     </button>}
     {inspect && <HeistDetails id={id} unlock={unlock} h={h} close={() => show(false)} />}
@@ -156,7 +159,8 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
 export function HeistDetails({ id, unlock, h, close }: {
   id: string; unlock?: string; h?: Heist; close: () => void
 }) {
-  return <Modal wide label={cards[id].title} close={close}>
+  const { card } = useLanguage()
+  return <Modal wide label={card(cards[id]).title} close={close}>
     <Details card={cards[id]}>
       {id === 'cacophony' && sabotageTip}
       {unlock && <section className="futureKit">

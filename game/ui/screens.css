@@ -29,6 +29,7 @@ nav {
   letter-spacing: .04em;
   text-transform: uppercase;
 }
+.wordmark:lang(ru) > span { text-transform: none; letter-spacing: normal; }
 .brand.bare {
   container: brand / inline-size;
   width: 156px;
@@ -186,7 +187,7 @@ dialog::backdrop,
   .identityFaces { grid-template-columns: 1fr; }
   .identityFaces section { grid-template-columns: min(31%, 120px) minmax(0, 1fr); align-items: start; }
 }
-.details > img {
+.details > :is(img, .translatedPrint) {
   width: min(45%, 375px);
   flex-shrink: 0;
   aspect-ratio: 5/7;

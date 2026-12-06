@@ -1,3 +1,4 @@
+import { LanguageProvider, useLanguage } from './ui/i18n/language.tsx'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
 import { MotionPreferences, useMotionPreferences } from './ui/motionPreferences.tsx'
@@ -34,7 +35,8 @@ function App({ account }: { account: SessionControl }) {
   const nav = useNavigation(conn, profile.cardBack)
   const { cardStyles, heist } = profile
   const { animateArt } = useMotionPreferences()
-  const artwork = useMemo(() => artworkFor(cardStyles.equipped, animateArt), [cardStyles.equipped, animateArt])
+  const { locale } = useLanguage()
+  const artwork = useMemo(() => artworkFor(cardStyles.equipped, animateArt, locale), [cardStyles.equipped, animateArt, locale])
   useEffect(() => {
     if (!heist.attempts) return
     const next = grantStyles(cardStyles, pastOverdrive(nav.games, heist.attempts))
@@ -49,6 +51,7 @@ function App({ account }: { account: SessionControl }) {
 }
 
 function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 'conn' | 'profile' | 'nav'>) {
+  const { t } = useLanguage()
   const { route, go, watch, solo, games } = nav
   const snap = route.page !== 'table' ? undefined : !route.viewing ? (Object.hasOwn(conn.snaps, route.match) ? conn.snaps[route.match] : undefined)
     : conn.observed?.brief.id === route.match &&
@@ -63,7 +66,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const [reviewed, markReviewed] = useState('')
   const backs = {
     current: profile.cardBack, select: profile.setCardBack,
-    status: account.session.user ? 'Account · ' + syncStatus(profile, conn.online) : 'Guest · This browser only',
+    status: account.session.user ? t('Account') + ' · ' + t(syncStatus(profile, conn.online)) : t('Guest · This browser only'),
   }
   const frame = { account, conn, profile, nav, audio, backs }
 
@@ -137,7 +140,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
 }
 
 createRoot(document.querySelector('#root')!).render(
-  <MotionPreferences>
-    <Accounts>{(account) => <App account={account} />}</Accounts>
-  </MotionPreferences>,
+  <LanguageProvider>
+    <MotionPreferences>
+      <Accounts>{(account) => <App account={account} />}</Accounts>
+    </MotionPreferences>
+  </LanguageProvider>,
 )

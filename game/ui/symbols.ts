@@ -15,7 +15,7 @@ type GameSymbol = { raw: string; unit: string; icon: IconName; amount: string; r
 
 // Only recognized card markup, the credit gem, and prices from older match
 // histories. Leave literal brackets (e.g. card numbers) and prose intact.
-const tokens = /([+−-]?\b(?:\d+|X))?(₡|\[c\]|(?:\[click\])+|\[([\w-]+)\]| cr\b)/g
+const tokens = /([+−-]?\b(?:\d+|X))?(₡|\[c\]|(?:\[click\])+|\[([\w-]+)\]| cr(?![\p{L}\p{M}\p{N}_]))/gu
 
 export function symbolParts(s: string) {
   const parts: (string | GameSymbol)[] = []

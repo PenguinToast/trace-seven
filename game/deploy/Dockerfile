@@ -16,7 +16,7 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # or ordinary UI change can reuse this complete export on the build runner.
 FROM base AS media
 COPY --link game/package.json game/cardStyles.ts game/catalog.ts game/mediaUrl.ts game/outcomes.ts ./
-COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
+COPY --link game/data/cards.json game/data/cardArt.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
 COPY --link game/ui/art/sources.ts ./ui/art/

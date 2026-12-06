@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { installFollowup, runDestination } from './board.ts'
@@ -6,7 +7,7 @@ import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
-export function destinationLabel(a: Action, compact?: boolean) {
+export function destinationLabel(a: Action, t: (key: string) => string, compact?: boolean) {
   const run = runDestination(a)
   const verb = run ? 'Run'
     : a.replaces?.length ? 'Replace'
@@ -17,7 +18,7 @@ export function destinationLabel(a: Action, compact?: boolean) {
   const price = freeInstall ? '' : priceLabel(a)
   const clicks = run && a.clickCost
   return <span>
-    {run && <><Glyph name="up" /> </>}{verb}
+    {run && <><Glyph name="up" /> </>}{t(verb)}
     {price && ' · ' + price}
     {!!clicks && (a.kind === 'run' || clicks > 1) && <> · {clicks}<Glyph name="diamond" /></>}
   </span>
@@ -49,11 +50,12 @@ type Props = {
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
 export function ServerTabs({ controls, name, dest, install, pile, status, compact }: Props) {
+  const { t, caption } = useLanguage()
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
     return <div className="siteEdge installActions" title={install.hint}>
-      <span className="siteVerb" aria-hidden="true">{shortInstall ? 'Install' : install.label}</span>
+      <span className="siteVerb" aria-hidden="true">{shortInstall ? t('Install') : caption(install.label, dest.id)}</span>
       {install.secondary && (
         <button
           className="manageInstall"
@@ -73,10 +75,10 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
   if (!dest && !pile && !status) return null
   // A decision on the attacked server takes precedence over its status.
   return <div className="siteEdge" aria-hidden="true">
-    {dest ? <span className="siteVerb">{destinationLabel(dest, compact)}</span>
+    {dest ? <span className="siteVerb">{destinationLabel(dest, t, compact)}</span>
       : pile ? <span className="siteVerb discardCue">
           {zone?.discard === 'corp' ? 'Choosing' : (
-            <span>{v.phase === 'choice' ? 'Choose' : 'Plays'} <Glyph name="launch" /></span>
+            <span>{v.phase === 'choice' ? t('Choose') : 'Plays'} <Glyph name="launch" /></span>
           )}
         </span>
       : <span className="siteVerb runningTab">

@@ -1,8 +1,12 @@
-import type { Card } from '../../catalog.ts'
+import { cards, type Card, type Deck } from '../../catalog.ts'
+import type { LocalizedCard } from '../i18n/cards.ts'
 import { normalize } from '../../searchText.ts'
 import { text } from '../symbols.ts'
 
 export { normalize }
+
+export type LocalizeCard = (card: Card) => LocalizedCard
+const original: LocalizeCard = card => card
 
 const compact = (value: string) => value.replaceAll(' ', '')
 function plural(word: string) {
@@ -10,9 +14,13 @@ function plural(word: string) {
   return word + (/(s|sh|ch)$/.test(word) ? 'es' : 's')
 }
 
-function indexCard(card: Card) {
+function indexCard(card: Card, localize: LocalizeCard) {
   const faces = [card, ...card.faces]
+  const translation = localize(card)
+  // A search scoped to an identity's front must not match its reverse.
+  if (translation !== card) faces.push(translation, ...translation.faces.slice(0, card.faces.length))
   const titles = faces.map(face => normalize(face.title))
+  if (translation.alias) titles.push(normalize(translation.alias))
   const types = [card.type, ...card.subtypes]
   if (card.subtypes.includes('icebreaker')) types.push('ice breaker')
   const fields = [card.side, card.faction, card.set, ...types, ...types.map(plural)]
@@ -27,12 +35,18 @@ function indexCard(card: Card) {
   }
 }
 
-// Card data is immutable. Build once, only when someone uses the search box.
-const index = new WeakMap<Card, ReturnType<typeof indexCard>>()
-function lookup(card: Card) {
+// Keep results canonical. A language change replaces the translation
+// function, so old terms disappear without rebuilding the whole catalog.
+const indexes = new WeakMap<LocalizeCard, WeakMap<Card, ReturnType<typeof indexCard>>>()
+function lookup(card: Card, localize: LocalizeCard) {
+  let index = indexes.get(localize)
+  if (!index) {
+    index = new WeakMap()
+    indexes.set(localize, index)
+  }
   let entry = index.get(card)
   if (!entry) {
-    entry = indexCard(card)
+    entry = indexCard(card, localize)
     index.set(card, entry)
   }
   return entry
@@ -77,8 +91,22 @@ function matches(card: Card, { field, operator, value }: Test) {
 }
 
 function wordStart(fields: string[], { words, quoted }: Term) {
+  // A name or ability in these scripts need not have spaces between words.
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(words))
+    return fields.some(value => value.includes(words))
   const needle = ' ' + words + (quoted ? ' ' : '')
   return fields.some(value => (' ' + value + ' ').includes(needle))
+}
+
+// Reuse the catalog index across saved decks instead of duplicating every
+// translated ability in the search text of every list that includes it.
+export function deckContains(deck: Deck, term: string, localize: LocalizeCard) {
+  return [deck.identity, ...Object.keys(deck.cards)].some(id => {
+    const card = cards[id]
+    if (!card) return false
+    const { titles, rules } = lookup(card, localize)
+    return titles.some(title => title.includes(term)) || wordStart(rules, { words: term, quoted: false })
+  })
 }
 
 // A search for "tags" should also find abilities that give a single tag.
@@ -91,7 +119,7 @@ function abilityMatch(rules: string[], term: Term) {
     wordStart(rules, { words: singular, quoted: true })
 }
 
-function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean) {
+function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean, localize: LocalizeCard) {
   const { terms, tests } = parse(query)
   const eligible = (card: Card) => tests.every(test => matches(card, test))
   if (!terms.length) return titlesOnly ? [] : candidates.filter(eligible)
@@ -99,7 +127,7 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean)
   const title = compact(phrase)
   const quoted = terms.some(t => t.quoted)
   function rank(card: Card) {
-    const { titles, joined, fields, rules } = lookup(card)
+    const { titles, joined, fields, rules } = lookup(card, localize)
     // Match M.I.C., Boi-tatá and similar titles even without separators.
     if (joined.includes(title)) return terms.length * 7
     if (!quoted && joined.some(t => t.startsWith(title))) return terms.length * 6
@@ -121,8 +149,8 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean)
     .filter(hit => hit.score).sort((a, b) => b.score - a.score).map(hit => hit.card)
 }
 
-export const searchCards = (query: string, candidates: readonly Card[]) => ranked(query, candidates, false)
-export const searchTitles = (query: string, candidates: readonly Card[]) => ranked(query, candidates, true)
+export const searchCards = (query: string, candidates: readonly Card[], localize = original) => ranked(query, candidates, false, localize)
+export const searchTitles = (query: string, candidates: readonly Card[], localize = original) => ranked(query, candidates, true, localize)
 
 // A single misplaced adjacent pair counts as one typo, just like a
 // missing, extra or substituted letter. Used only for an empty result.
@@ -143,18 +171,18 @@ function distance(a: string, b: string) {
   return previous[b.length]
 }
 
-export function suggestTitle(query: string, candidates: readonly Card[]): string | undefined {
+export function suggestTitle(query: string, candidates: readonly Card[], localize = original): string | undefined {
   const name = compact(normalize(query))
   if (name.length < 4 || parse(query).tests.length) return
   let best = name.length < 7 ? 1 : 2
   let suggestion: string | undefined
   for (const card of candidates) {
-    for (const title of lookup(card).joined) {
+    for (const title of lookup(card, localize).joined) {
       if (Math.abs(title.length - name.length) > best) continue
       const edits = distance(title, name)
       if (edits === 0) return
       if (edits > best) continue
-      suggestion = card.title
+      suggestion = localize(card).title
       best = edits - 1
     }
   }

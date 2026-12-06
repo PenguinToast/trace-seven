@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import type { Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -10,6 +11,7 @@ export function TurnJump({ row, hasHand, canRun }: {
   hasHand: boolean
   canRun: boolean
 }) {
+  const { t } = useLanguage()
   const [jump, setJump] = useState<'run' | 'hand'>()
   useLayoutEffect(() => {
     const servers = row.current
@@ -33,7 +35,7 @@ export function TurnJump({ row, hasHand, canRun }: {
     if (!names.length && !hand) setJump(undefined)
     return () => observer.disconnect()
   }, [row, hasHand, canRun])
-  if (!jump) return <small>Your turn</small>
+  if (!jump) return <small>{t('Your turn')}</small>
   const run = jump === 'run'
   return <button className="bare runnerJump" aria-label={run ? 'Show servers to run' : 'Show hand'}
     onClick={e => {
@@ -44,13 +46,14 @@ export function TurnJump({ row, hasHand, canRun }: {
       followPlay(target)
       target.focus({ preventScroll: true })
     }}>
-    <Glyph name={run ? 'up' : 'down'} />{run ? 'Servers' : 'Hand'}
+    <Glyph name={run ? 'up' : 'down'} />{t(run ? 'Servers' : 'Hand')}
   </button>
 }
 
 // Short landscape viewports show only part of the mat at once. These
 // shortcuts move the viewport without selecting a card or changing priority.
 export function BoardJumps({ side, close }: { side: Side; close?: () => void }) {
+  const { t } = useLanguage()
   const servers = ['Servers', '.serverrow'], rig = ['Rig', '.rig']
   const zones = side === 'corp' ? [rig, servers] : [servers, rig]
   zones.push([side === 'corp' ? 'HQ' : 'Grip', '.hand, .discardHand'])
@@ -61,7 +64,7 @@ export function BoardJumps({ side, close }: { side: Side; close?: () => void }) 
           const area = document.querySelector<HTMLElement>('.arena')?.querySelector(selector)
           close?.()
           requestAnimationFrame(() => area?.scrollIntoView({ block: 'center', inline: 'nearest' }))
-        }}>{name}</button>
+        }}>{t(name)}</button>
       ))}
     </div>
   )

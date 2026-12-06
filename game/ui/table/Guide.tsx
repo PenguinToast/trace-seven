@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { normalize } from '../../searchText.ts'
 import { findTerms, type Term as Definition } from './lessonTerms.ts'
@@ -15,12 +16,13 @@ import { capitalize, centrals } from './presentation.ts'
 import { LessonText } from './LessonText.tsx'
 
 function BreakerExamples() {
+  const { card, t } = useLanguage()
   const [detail, inspect] = useState<string>()
   const cell = (type: string, id: string) => (
     <td>
       <Term>{capitalize(type)}</Term><br />
-      <button className="card-mention" data-preview={cards[id].art} aria-label={'Inspect ' + cards[id].title}
-        aria-haspopup="dialog" onClick={() => inspect(id)}>{cards[id].title}</button>
+      <button className="card-mention" data-preview={cards[id].art} aria-label={t('Inspect') + ' ' + card(cards[id]).title}
+        aria-haspopup="dialog" onClick={() => inspect(id)}>{card(cards[id]).title}</button>
     </td>
   )
   return <>
@@ -32,7 +34,7 @@ function BreakerExamples() {
         ))}
       </tbody>
     </table>
-    {detail && <Modal label={cards[detail].title} wide close={() => inspect(undefined)}><Details card={cards[detail]} /></Modal>}
+    {detail && <Modal label={card(cards[detail]).title} wide close={() => inspect(undefined)}><Details card={cards[detail]} /></Modal>}
   </>
 }
 

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
 import { Select } from '../Select.tsx'
 import { ReportButton } from '../BugReport.tsx'
@@ -6,7 +7,7 @@ import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
-import { Modal, Details, title, richText, two } from '../shared.tsx'
+import { Modal, Details, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { AbandonHeist, HeistObjective } from '../heist.tsx'
@@ -105,6 +106,7 @@ function TimingDialog({ match, controls }: Props) {
 }
 
 function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
+  const { t } = useLanguage()
   const { snap, command } = match
   const { brief: b } = snap
   const { v, open, quick, pressed } = controls.board
@@ -120,23 +122,23 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   const close = () => open('')
   const log = () => open('log')
   const hintsKey = keyboard.binding('hints')
-  if (snap.spectator) return <Modal label="Game menu" close={close}>{match.navigation?.render(close, log)}{stacking}</Modal>
+  if (snap.spectator) return <Modal label={t('Game menu')} close={close}>{match.navigation?.render(close, log)}{stacking}</Modal>
   return (
-    <Modal label={navigation ? 'Game menu' : 'Match'} close={close}>
+    <Modal label={t(navigation ? 'Game menu' : 'Match')} close={close}>
       {navigation ? navigation.render(close, log) : (
         <div className="matchHeading">
-          <h2>Match</h2>
+          <h2>{t('Match')}</h2>
           {match.navigation?.report && <ReportButton open={() => { close(); match.navigation?.report?.() }} />}
         </div>
       )}
-      {navigation && <h3>Match controls</h3>}
+      {navigation && <h3>{t('Match controls')}</h3>}
       <div className="matchControls">
-        {!navigation && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" />Match log</button>}
+        {!navigation && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" /> {t('Match log')}</button>}
         {command && !v.winner && !scripted && v.stops && (
           <button aria-haspopup="dialog" disabled={controls.busy || match.waiting || !!snap.rewind}
-            onClick={() => open('timing')}><Glyph name="pause" />Timing</button>
+            onClick={() => open('timing')}><Glyph name="pause" /> {t('Timing')}</button>
         )}
-        <button aria-haspopup="dialog" onClick={() => open('shortcuts')}><Glyph name="settings" />Keyboard shortcuts</button>
+        <button aria-haspopup="dialog" onClick={() => open('shortcuts')}><Glyph name="settings" /> {t('Keyboard shortcuts')}</button>
         {keyboard.live && keyboard.enabled && (
           <button className="keyToggle" aria-label="Show keyboard shortcuts" aria-pressed={keyboard.hints}
             aria-keyshortcuts={hintsKey} onClick={() => { keyboard.toggle(); close() }}>
@@ -205,6 +207,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
 }
 
 export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
+  const { title } = useLanguage()
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
@@ -313,7 +316,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <Modal close={() => setReplace(undefined)}>
           <h2>Replace installed card?</h2>
           <p>
-            Installing {cards[replace.id || '']?.title || (focus && title(focus)) || 'this card'} will trash {replace.replaces!.join(', ')}.
+            Installing {(replace.id && title({ id: replace.id })) || (focus && title(focus)) || 'this card'} will trash {replace.replaces!.join(', ')}.
           </p>
           <div className="row">
             <button onClick={() => setReplace(undefined)}>Cancel</button>

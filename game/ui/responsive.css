@@ -49,7 +49,7 @@
   .details {
     display: block;
   }
-  .details > img {
+  .details > :is(img, .translatedPrint) {
     display: block;
     width: min(100%, 43dvh, 375px);
     margin: 24px auto 18px;

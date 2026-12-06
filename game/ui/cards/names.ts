@@ -6,7 +6,7 @@ export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedo
 // distinguishes the identity. Divisions and Runners go by name.
 const parentCorporations = new Set(['Haas-Bioroid', 'Jinteki', 'NBN', 'Weyland Consortium'])
 export function identityName(printed: string) {
-  const [name, subtitle] = printed.split(': ')
+  const [name, subtitle] = printed.split(/\s*:\s+|\s*：\s*/u, 2)
   return subtitle && parentCorporations.has(name) ? subtitle : name
 }
 

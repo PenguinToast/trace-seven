@@ -1,8 +1,9 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Card } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
-import { factionName, prettify } from './cards.tsx'
+import { factionName, prettify, typeLabel } from './cards.tsx'
 import { normalize } from './search.ts'
 import './filters.css'
 
@@ -16,14 +17,14 @@ export function fits(c: Card, f: Filters) {
     (!f.cost || c.cost !== null && c.cost <= Number(f.cost))
 }
 
-export function filterChips(f: Filters): [keyof Filters, string][] {
+export function filterChips(f: Filters, t: (key: string) => string): [keyof Filters, string][] {
   const chips: [keyof Filters, string][] = []
-  if (f.all) chips.push(['all', 'Entire catalog'])
-  if (f.owned) chips.push(['owned', 'In deck'])
+  if (f.all) chips.push(['all', t('Entire catalog')])
+  if (f.owned) chips.push(['owned', t('In deck')])
   if (f.faction) chips.push(['faction', facetName('faction', f.faction, f.all)])
   if (f.subtype) chips.push(['subtype', prettify(f.subtype)])
   if (f.set) chips.push(['set', prettify(f.set)])
-  if (f.cost) chips.push(['cost', 'Cost ≤ ' + f.cost])
+  if (f.cost) chips.push(['cost', t('Cost') + ' ≤ ' + f.cost])
   return chips
 }
 
@@ -57,81 +58,84 @@ type Props = {
 }
 
 export function FilterDialog({ hits, scope, query, clearQuery, f, change, count, close }: Props) {
+  const { t } = useLanguage()
   const [facet, browse] = useState<Facet>(facets.find(key => f[key]) ?? 'faction')
   const [text, search] = useState('')
   const needle = normalize(text).replaceAll(' ', '')
   const choices = facetChoices(hits, f, facet).filter(({ id, name }) =>
     !id || !needle || normalize(name).replaceAll(' ', '').includes(needle))
   const select = (id: string) => change({ ...f, [facet]: id })
-  return <Modal label="Card filters" close={close}>
+  return <Modal label={t('Card filters')} close={close}>
     <div className="ws-refine">
       <header>
-        <h2>Card filters</h2>
-        <span>{f.all ? 'Both sides · All formats' : scope}</span>
+        <h2>{t('Card filters')}</h2>
+        <span>{f.all ? t('Both sides · All formats') : scope}</span>
         {(query || f.type) && <div className="ws-refine-context">
-          {f.type && <button aria-label="Clear type" onClick={() => change({ ...f, type: '' })}>
-            {prettify(f.type)}<Glyph name="close" />
+          {f.type && <button aria-label={t('Clear type')} onClick={() => change({ ...f, type: '' })}>
+            {typeLabel(f.type, t)}<Glyph name="close" />
           </button>}
-          {query && <button aria-label="Clear card search" title={query} onClick={clearQuery}>
+          {query && <button aria-label={t('Clear card search')} title={query} onClick={clearQuery}>
             <span>“{query}”</span><Glyph name="close" />
           </button>}
         </div>}
       </header>
-      <div className="ws-facets" role="group" aria-label="Filter by">
+      <div className="ws-facets" role="group" aria-label={t('Filter by')}>
         {facets.map(key => <button key={key} aria-pressed={key === facet}
           onClick={() => { browse(key); search('') }}>
-          {prettify(key)}
-          <span data-selected={!!f[key]}>{facetName(key, f[key], f.all)}</span>
+          {t(prettify(key))}
+          <span data-selected={!!f[key]}>{t(facetName(key, f[key], f.all))}</span>
         </button>)}
       </div>
       <section key={facet} className="ws-facet">
         {facet === 'subtype' && <div className="ws-search">
           <Glyph name="search" />
-          <input aria-label="Find a subtype" type="search" placeholder="Find a subtype" value={text}
+          <input aria-label={t('Find a subtype')} type="search" placeholder={t('Find a subtype')} value={text}
             onChange={e => search(e.target.value)} onKeyDown={e => {
               if (e.nativeEvent.isComposing) return
               if (e.key === 'Escape' && text) { e.preventDefault(); search('') }
               if (e.key === 'Enter' && needle && choices[1]) { e.preventDefault(); select(choices[1].id) }
             }} />
-          {text && <button aria-label="Clear subtype search" onClick={() => search('')}><Glyph name="close" /></button>}
+          {text && <button aria-label={t('Clear search')} onClick={() => search('')}><Glyph name="close" /></button>}
         </div>}
-        <div className="ws-choices" key={text} role="radiogroup" aria-label={prettify(facet)}>
+        <div className="ws-choices" key={text} role="radiogroup" aria-label={t(prettify(facet))}>
           {choices.map(({ id, count, name }) => <label key={id} data-faction={facet === 'faction' && id || undefined}>
             <input type="radio" name={facet} checked={id === f[facet]} onChange={() => select(id)}
-              aria-label={name} aria-description={count + (count === 1 ? ' card' : ' cards')} />
-            <span>{name}</span><b>{count}</b>
+              aria-label={t(name)} aria-description={count + ' ' + t(count === 1 ? 'card' : 'cards')} />
+            <span>{t(name)}</span><b>{count}</b>
           </label>)}
-          {choices.length === 1 && <p>No matching {facet}s</p>}
+          {choices.length === 1 && <p>{facet === 'subtype' ? t('No matching subtypes') : t('No matching cards')}</p>}
         </div>
       </section>
       <div className="ws-limits">
-        <label>Maximum cost
-          <input type="number" inputMode="numeric" min="0" placeholder="Any" value={f.cost}
+        <label>{t('Maximum cost')}
+          <input type="number" inputMode="numeric" min="0" placeholder={t('Any')} value={f.cost}
             onChange={e => change({ ...f, cost: e.target.value })} />
           <Glyph name="credits" />
         </label>
-        <label><input type="checkbox" checked={f.owned} onChange={e => change({ ...f, owned: e.target.checked })} />Only cards in my deck</label>
-        <label><input type="checkbox" checked={f.all} onChange={e => change({ ...f, all: e.target.checked })} />Entire catalog, including banned cards</label>
+        <label><input type="checkbox" checked={f.owned} onChange={e => change({ ...f, owned: e.target.checked })} />{t('Only cards in my deck')}</label>
+        <label><input type="checkbox" checked={f.all} onChange={e => change({ ...f, all: e.target.checked })} />{t('Entire catalog, including banned cards')}</label>
       </div>
       <footer>
         <button disabled={!text && !Object.values(f).some(Boolean)}
-          onClick={() => { search(''); change(emptyFilters) }}>Clear filters</button>
-        <button className="primary" aria-live="polite" onClick={close}>Show {count} {count === 1 ? 'card' : 'cards'}</button>
+          onClick={() => { search(''); change(emptyFilters) }}>{t('Clear filters')}</button>
+        <button className="primary" aria-live="polite" onClick={close}>{t('Show')} {count} {t(count === 1 ? 'card' : 'cards')}</button>
       </footer>
     </div>
   </Modal>
 }
 
 export function SearchHelp({ runner, example, close }: { runner: boolean; example: (s: string) => void; close: () => void }) {
+  const { t } = useLanguage()
   const examples = runner
     ? ['criminal decoder', 'event "gain 9 credits"', 'icebreaker cost<=3']
     : ['nbn tag', 'barrier cost<=3', 'agenda points=2']
-  return <Modal label="Search help" close={close}>
-    <h2>Find a card</h2>
-    <p>Combine words from a card’s name, rules, faction, type, subtype or set. Use quotes to keep words together. Try one of these searches.</p>
+  return <Modal label={t('Search help')} close={close}>
+    <h2>{t('Find a card')}</h2>
+    <p>{t('Combine words from a card’s name, rules, faction, type, subtype or set. Use quotes to keep words together. Try one of these searches.')}</p>
     <div className="list">{examples.map(q => <button key={q} onClick={() => { example(q); close() }}>{q}</button>)}</div>
-    <p>Compare cost, strength, influence, points, advancement, trash or MU with <code>= &lt; &gt; &lt;= &gt;=</code>. For identities, try <code>size=40</code> or <code>influence=17</code>.</p>
-    <p>Search by name to see why a card can’t go in your deck. Use Filters to browse both sides and all formats.</p>
-    <p>Press <kbd>/</kbd> to search, <kbd>Enter</kbd> to inspect the top result or <kbd>Esc</kbd> to clear.</p>
+    <p>{t('Compare these values')} <code>cost, strength, influence, points, advancement, trash, MU</code> · <code>= &lt; &gt; &lt;= &gt;=</code>.
+      {' '}{t('Identity')} · <code>size=40</code>, <code>influence=17</code>.</p>
+    <p>{t('Search by name to see why a card can’t go in your deck. Use Filters to browse both sides and all formats.')}</p>
+    <p><kbd>/</kbd> {t('Search')} · <kbd>Enter</kbd> {t('Inspect the top result')} · <kbd>Esc</kbd> {t('Clear search')}</p>
   </Modal>
 }

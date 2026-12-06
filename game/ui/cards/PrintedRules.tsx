@@ -1,4 +1,7 @@
 import { Fragment, memo, type ReactNode } from 'react'
+import { cards } from '../../catalog.ts'
+import { useLanguage } from '../i18n/language.tsx'
+import { richText } from '../richText.tsx'
 import type { Emphasis } from './printedEmphasis.ts'
 import { keywordText } from '../table/keywordText.tsx'
 import { SystemRules } from './SystemRules.tsx'
@@ -9,9 +12,20 @@ import type { Term } from '../table/lessonTerms.ts'
 // symbols. Render the canonical text as React nodes, never catalog HTML.
 declare const CARD_EMPHASIS: Emphasis
 
-export const PrintedRules = memo(function PrintedRules({ id, face, rules }: { id: string; face?: number; rules: string }) {
+export const PrintedRules = memo(function PrintedRules({ id, face, rules, english }: {
+  id: string; face?: number; rules: string; english?: boolean
+}) {
+  const { card } = useLanguage()
   const print = systemPrintingForId(id)
   if (print) return <SystemRules print={print} />
+  // The ranges and glossary refer to English only. Keep symbols and
+  // paragraph boundaries in translations without applying English offsets.
+  const original = cards[id]
+  if (!english && !face && original) {
+    const translated = card(original).text
+    if (translated !== original.text) return translated.split('\n').map((line, i) =>
+      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{richText(line)}</p>)
+  }
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0
   return rules.split('\n').map((line, i) => {
@@ -29,6 +43,6 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules }: { id
     }
     if (pos < end) content.push(<Fragment key={pos}>{excerpt(pos, end)}</Fragment>)
     start = end + 1
-    return <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{content}</p>
+    return <p key={i} lang="en" data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{content}</p>
   })
 })

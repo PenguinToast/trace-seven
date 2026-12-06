@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'desktop-action-panel'
+const notesId = 'play-in-your-language'
 const notes: ReleaseNotes = {
-  title: 'Smoother desktop turns',
+  title: 'Choose your language',
   changes: [
-    'On desktop, the action panel resizes smoothly alongside chat. Keep recent plays in view while you inspect a card or choose how to pay.',
-    'Scroll to a remote and select a card to install. If you can install there, the board keeps that server in view.',
+    'Change your language in Settings to see translated cards from Null Signal Games where available.',
+    'Search for cards and import decklists using English or translated names.',
   ],
 }
 

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -15,24 +16,25 @@ const headings: Record<string, string> = {
 }
 
 function Inventory({ counts }: { counts: Record<string, number> }) {
+  const { card, locale, t } = useLanguage()
   const [detail, setDetail] = useState<string>()
   // Even a scripted puzzle's starting list can be in draw order.
-  const ids = Object.keys(counts).sort((a, b) => cards[a].title.localeCompare(cards[b].title))
+  const ids = Object.keys(counts).sort((a, b) => card(cards[a]).title.localeCompare(card(cards[b]).title, locale))
   return <>
     <div className="inventoryGroups">
       {Object.entries(headings).map(([type, heading]) => {
         const group = ids.filter(id => cards[id].type === type)
         if (!group.length) return null
         return <section key={type}>
-          <h3>{heading} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
+          <h3>{locale === 'en' ? heading : t(type)} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
           {group.map(id => <button key={id} className="bare" data-preview={cards[id].art}
             aria-haspopup="dialog" onClick={() => setDetail(id)}>
-            <b>{counts[id]}×</b>{cards[id].title}
+            <b>{counts[id]}×</b>{card(cards[id]).title}
           </button>)}
         </section>
       })}
     </div>
-    {detail && <Modal label={cards[detail].title} wide close={() => setDetail(undefined)}>
+    {detail && <Modal label={card(cards[detail]).title} wide close={() => setDetail(undefined)}>
       <Details card={cards[detail]} />
     </Modal>}
   </>

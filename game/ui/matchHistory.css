@@ -77,10 +77,14 @@
   .archiveTools [role=group] button { padding: 4px; font-size: .96rem; }
 }
 @container archive (max-width: 480px) {
-  .archiveTools [role=group] button { flex: 1; flex-direction: column; gap: 2px; }
+  .archiveTools [role=group] button { min-width: 0; flex: 1; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+  .archiveHeading:not(:lang(en)) { grid-template-columns: minmax(0, 1fr); }
+  .archiveHeading:not(:lang(en)) button { grid-area: auto; justify-self: start; }
   .archiveHeading { gap: 8px; }
   .archiveHeading button { padding-inline: 9px; gap: 6px; }
-  .matchRecord { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
+  /* A long localized expiry date can wrap below Resume. Keep the match
+     status wide enough to read alongside it. */
+  .matchRecord { grid-template-columns: minmax(7rem, 1fr) auto; gap: 7px; padding: 10px; }
   .recordSeat { grid-column: 1 / -1; }
   .recordArt { width: 33px; }
   .recordStatus, .matchRecord footer { padding-top: 4px; }

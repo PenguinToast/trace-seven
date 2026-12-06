@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
@@ -24,8 +25,9 @@ export const examples: Reading[] = [
 // Keep the explanation independent of the selected card and the pending
 // move. Reading Conduit while targeting R&D must leave R&D selected.
 export function ReadingButton({ lesson, named, preview }: { lesson: Reading; named?: boolean; preview?: boolean }) {
+  const { card } = useLanguage()
   const [show, setShow] = useState(false)
-  const title = cards[lesson.card].title
+  const title = card(cards[lesson.card]).title
   const label = 'Explain ' + title
   return <>
     <button className={preview ? 'readingPreview bare' : 'explainCard'} aria-label={label}

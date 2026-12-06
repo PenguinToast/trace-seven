@@ -1,4 +1,5 @@
 import { styleArtPaths } from '../cardStyles.ts'
+import translatedArt from '../data/translatedArt.json' with { type: 'json' }
 import { cards } from '../catalog.ts'
 import { systemArtPaths } from '../heist/physical.ts'
 import { printedPath } from '../server/mediaManifest.ts'
@@ -16,6 +17,7 @@ export function mediaPaths(symbols) {
     '/barlowcondensed-BarlowCondensed-SemiBold.ttf', '/barlowcondensed-BarlowCondensed-BoldItalic.ttf',
     '/barlow-OFL.txt', '/barlowcondensed-OFL.txt',
     ...scenePaths(),
+    ...Object.values(translatedArt).flatMap(prints => Object.values(prints)),
     ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths,
     ...styleArtPaths,

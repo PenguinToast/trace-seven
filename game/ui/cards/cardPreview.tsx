@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
 import { cardSurface, fullArt } from './cardArt.ts'
@@ -142,14 +143,14 @@ function place(preview: HTMLElement, source: HTMLElement) {
 
 // A modal keeps a held card above a pile dialog and consumes the tap
 // that closes it. Leave it up on release so the finger is out of the way.
-function pin(preview: HTMLElement, x: number, close: () => void) {
+function pin(preview: HTMLElement, x: number, close: () => void, t: (key: string) => string) {
   const dialog = document.createElement('dialog')
   dialog.className = 'touchPreview'
-  dialog.setAttribute('aria-label', 'Card preview')
+  dialog.setAttribute('aria-label', t('Card preview'))
   if (x < innerWidth / 2) dialog.dataset.right = ''
   const button = document.createElement('button')
   button.className = 'bare'
-  button.textContent = 'Tap to close'
+  button.textContent = t('Tap to close')
   const layout = document.createElement('div')
   layout.append(preview, button)
   dialog.append(layout)
@@ -164,6 +165,7 @@ function pin(preview: HTMLElement, x: number, close: () => void) {
 // large art, and pointer motion never rerenders the board.
 export function CardPreview() {
   const cardArt = useCardArt()
+  const { t } = useLanguage()
   useEffect(() => {
     let source: HTMLElement | undefined
     let preview: HTMLElement | undefined
@@ -211,14 +213,14 @@ export function CardPreview() {
           if (print) preview.append(systemPreview(print))
         } else if (touch) {
           const label = document.createElement('h3')
-          label.textContent = el.dataset.choice ? 'Active choices' : 'Facedown'
+          label.textContent = t(el.dataset.choice ? 'Active choices' : 'Facedown')
           preview.append(label)
         }
         updateSummary(preview, el)
         if (!preview.childElementCount) return clear()
         if (touch) {
           consumed = true
-          dialog = pin(preview, touch.clientX, clear)
+          dialog = pin(preview, touch.clientX, clear, t)
         } else {
           preview.setAttribute('popover', 'manual')
           preview.setAttribute('aria-hidden', 'true')
@@ -301,6 +303,6 @@ export function CardPreview() {
       clear()
       events.abort()
     }
-  }, [cardArt])
+  }, [cardArt, t])
   return null
 }

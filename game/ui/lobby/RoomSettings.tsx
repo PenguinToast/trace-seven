@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useLanguage } from '../i18n/language.tsx'
 import type { RoomInfo } from '../../protocol.ts'
 import { Glyph } from '../icons.tsx'
 import './roomSettings.css'
@@ -6,36 +7,38 @@ import './roomSettings.css'
 type Policy = Partial<Pick<RoomInfo, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat'>>
 
 export function RoomSettings({ room }: { room: Policy }) {
+  const { t } = useLanguage()
   const { viewing, fullInfo, publicFullInfo } = room
   const shared = !!viewing && viewing !== 'off' && room.allowSpectatorChat
-  return <dl className="roomSettings" aria-label="Room settings">
+  return <dl className="roomSettings" aria-label={t('Room settings')}>
     <div>
-      <dt><Glyph name={room.private ? 'lock' : 'lobby'} />Seats</dt>
-      <dd>{room.private ? 'Invite only' : 'Public'}</dd>
+      <dt><Glyph name={room.private ? 'lock' : 'lobby'} />{t('Seats')}</dt>
+      <dd>{t(room.private ? 'Invite only' : 'Public')}</dd>
     </div>
     <div>
-      <dt><Glyph name="watch" />Spectators</dt>
-      <dd>{viewing === 'public' ? 'Anyone' : viewing === 'invite' ? 'By link' : 'Off'}</dd>
+      <dt><Glyph name="watch" />{t('Spectators')}</dt>
+      <dd>{t(viewing === 'public' ? 'Anyone' : viewing === 'invite' ? 'By link' : 'Off')}</dd>
     </div>
     <div data-full={fullInfo || undefined}>
-      <dt><Glyph name="lock" />Full info</dt>
-      <dd>{publicFullInfo ? 'Lobby + link' : fullInfo ? 'By link only' : 'Off'}</dd>
+      <dt><Glyph name="lock" />{t('Full info')}</dt>
+      <dd>{t(publicFullInfo ? 'Lobby + link' : fullInfo ? 'By link only' : 'Off')}</dd>
     </div>
     <div>
-      <dt><Glyph name="chat" />In-game chat</dt>
-      <dd>{shared ? 'Shared' : 'Players only'}</dd>
+      <dt><Glyph name="chat" />{t('In-game chat')}</dt>
+      <dd>{t(shared ? 'Shared' : 'Players only')}</dd>
     </div>
   </dl>
 }
 
-export function fullInfoWarning(lobby: boolean) {
-  return (lobby ? 'Anyone in the lobby' : 'Anyone with the full-info link') +
-    ' can see both hands, facedown cards and draw order. Both players must agree and either can revoke access.'
+export function fullInfoWarning(lobby: boolean, t: (message: string) => string) {
+  return t('{audience} can see both hands, facedown cards and draw order. Both players must agree and either can revoke access.')
+    .replace('{audience}', t(lobby ? 'Anyone in the lobby' : 'Anyone with the full-info link'))
 }
 
 // The row remains a single join/watch target. A separate button lets touch
 // and keyboard users check the same settings without entering the room.
 export function RoomListing({ room, children }: { room: RoomInfo; children: ReactNode }) {
+  const { t } = useLanguage()
   const id = useId()
   const tip = useRef<HTMLDivElement>(null)
   const timer = useRef<number>(undefined)
@@ -84,7 +87,7 @@ export function RoomListing({ room, children }: { room: RoomInfo; children: Reac
     onFocus={e => { if (e.target.matches(':focus-visible')) show() }}
     onBlur={hide}>
     {children}
-    <button className="bare mpInfo" popoverTarget={id} aria-label={'Room settings for ' + room.title}
+    <button className="bare mpInfo" popoverTarget={id} aria-label={t('Room settings for {name}').replace('{name}', () => room.title)}
       aria-describedby={id} onPointerDown={() => clearTimeout(timer.current)}
       onClick={e => {
         e.preventDefault()
@@ -95,7 +98,7 @@ export function RoomListing({ room, children }: { room: RoomInfo; children: Reac
     </button>
     <div className="mpRoomTip" ref={tip} id={id} role="tooltip" popover="auto"
       onBeforeToggle={e => { if (e.newState === 'closed') tracking.current?.abort() }}>
-      <strong><Glyph name="settings" />Room settings</strong>
+      <strong><Glyph name="settings" />{t('Room settings')}</strong>
       <RoomSettings room={room} />
     </div>
   </div>

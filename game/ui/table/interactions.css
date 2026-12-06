@@ -201,6 +201,10 @@ label.timingOption:has(select) {
   padding-inline: clamp(1px, var(--exposed) * .07 - 2px, 5px);
   letter-spacing: -.01em;
 }
+html:not(:lang(en)) .hand .cardChip.activation {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
 .hand .cardChip.activation .glyph { font-size: .75em; margin-left: -.1em; }
 .cardChip[data-trash] {
   --c: var(--ember);

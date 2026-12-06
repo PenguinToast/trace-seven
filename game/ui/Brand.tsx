@@ -1,3 +1,5 @@
+import { useLanguage } from './i18n/language.tsx'
+
 function Seven() {
   return <>
     <path fill="#73f5d7" d="M10 4h35L20 44H9l20-32H5Z" />
@@ -14,6 +16,7 @@ export function Mark() {
 }
 
 export function Wordmark({ caption = false }: { caption?: boolean }) {
+  const { t } = useLanguage()
   return (
     <span className="wordmark">
       <svg viewBox="8 3 223 51" role="img" aria-label="Trace Seven">
@@ -26,7 +29,7 @@ export function Wordmark({ caption = false }: { caption?: boolean }) {
         </g>
         <g transform="translate(195 0) scale(.8)"><Seven /></g>
       </svg>
-      {caption && <span>Unofficial Netrunner game</span>}
+      {caption && <span>{t('Unofficial Netrunner game')}</span>}
     </span>
   )
 }
