@@ -44,12 +44,10 @@ export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ??
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
-  const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
   const mention = cardMentions(Object.keys(d.cards), set)
   return (
     <div className={'deck-list ' + d.side}>
-      {tier && <small>{sparringLabels[tier]} · {faction(d)}</small>}
       <h2>{d.name}</h2>
       {d.plan && <p>{mention(d.plan)}</p>}
       {guide && (
