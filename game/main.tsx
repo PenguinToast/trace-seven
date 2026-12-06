@@ -108,7 +108,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const { page, room } = route
   const all = { ...library, ...custom }
   const heist = pendingHeist(games, profile.heist)
-  const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
+  // These screens already open with an h1 of the same name.
+  const ownHeading = page === 'practice' || page === 'puzzles' || page === 'archive' || page === 'safehouse' || (page === 'lobby' && !room)
+  const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : ownHeading ? '' : destinations[page]
   return (
     <Frame {...frame} title={title}
       back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>

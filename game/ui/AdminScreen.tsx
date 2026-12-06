@@ -42,7 +42,7 @@ export function AdminScreen({ frame, filter = inbox, table }: {
     </main>
   </Frame>
   if (table) return <AdminViewer key={JSON.stringify(table)} frame={frame} table={table} />
-  return <Frame {...frame} title="Admin"><Directory frame={frame} filter={filter} /></Frame>
+  return <Frame {...frame} title=""><Directory frame={frame} filter={filter} /></Frame>
 }
 
 // Keep privileged boards separate from the player's seats, progress and
