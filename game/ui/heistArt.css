@@ -102,7 +102,7 @@ button.bare.printCard {
   .printInfo h3 { font-size: 1.36rem; margin: 12px 0 7px; }
   .printStatus { font: 1.03rem/1.15 cond; gap: 6px; }
   .printStatus button:is(.bare,.primary) { font: 1rem cond; padding: 5px; }
-  .printSelector header small { font-size: .84rem; letter-spacing: .06em; }
+  .printSelector header small { font-size: .84rem; }
   .systemSwatches { gap: 4px; }
   .systemSwatches button { aspect-ratio: 1.35; }
   .systemSwatches button > span { padding-bottom: 5px; }

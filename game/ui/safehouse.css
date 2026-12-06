@@ -153,7 +153,7 @@
   .safeBrief { grid-template-columns: minmax(0, .9fr) minmax(310px, 1.6fr); }
   .hideout .homeHeistActions { gap: 4px; flex-wrap: nowrap; }
   .hideout .heistAbandon { padding: 4px; min-height: 36px; }
-  .hideout small { font-size: .67rem; letter-spacing: .04em; }
+  .hideout small { font-size: .67rem; }
   .hideout .primary { padding: 6px 10px; font-size: 1.04rem; min-height: 40px; }
   .safePlan > small:first-child, .hideout .primary svg { display: none; }
   .safePlan { padding: 8px 12px; }

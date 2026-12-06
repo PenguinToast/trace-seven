@@ -370,7 +370,6 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .table[data-lesson] .players .objectiveTrack,
   .table[data-independent]:has(.breakPicker) .players .objectiveTrack { display: none; }
   .table[data-independent] .task .row:has(.clickCount) { gap: 4px; }
-  .table[data-independent] .task .row:has(.clickCount) > small { letter-spacing: .025em; }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; margin-block: .4em; }
   .guided .task:has(.lessonText) { max-height: none; }
 }

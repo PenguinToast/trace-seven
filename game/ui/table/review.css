@@ -35,7 +35,7 @@
   align-items: center;
 }
 .replayCaption { justify-content: space-between; }
-.replayCaption > small, .replayMoves small { color: var(--c); letter-spacing: .05em; }
+.replayCaption > small, .replayMoves small { color: var(--c); }
 .replayCaption small span::before { content: ' · '; }
 .replayCaption .bare { min-height: 33px; font-size: .93rem; padding: 2px; }
 .replayMove {

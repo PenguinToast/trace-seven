@@ -119,7 +119,6 @@ button.bare.lootStage {
     .lootGallery > header, .lootShelf, .lootGallery > footer { grid-column: 1 / -1; }
     .lootGallery > header { margin-bottom: 4px; }
     .lootGallery header .bare { font-size: 1rem; }
-    .lootGallery header small { letter-spacing: .04em; }
     .lootShelf button { height: clamp(66px, min(23cqw, 12dvh), 108px); }
     .lootShelf button strong { font-size: clamp(11px, 3.93cqw, 16px); }
     .lootMark { top: 2px; right: 2px; padding: 2px 3px; }
@@ -127,7 +126,7 @@ button.bare.lootStage {
     button.bare.lootStage { grid-area: 3 / 1; padding: 16px 0; gap: 8px; }
     .lootStage img { width: min(100%, clamp(97px, calc(45dvh - 154px), 203px)); }
     .lootInfo { align-self: center; }
-    .lootInfo small { letter-spacing: .025em; text-wrap: balance; }
+    .lootInfo small { text-wrap: balance; }
     .lootInfo > div { min-height: 0; }
     .lootInfo p { line-height: 1.26; }
     .lootGallery > footer { font-size: .96rem; }
@@ -150,7 +149,7 @@ button.bare.lootStage {
   .lootMark svg { width: 12px; height: 12px; }
   .lootInfo { margin: 6px 0; }
   .lootInfo > div { min-height: 0; }
-  .lootInfo small { float: right; letter-spacing: .03em; padding-top: 3px; }
+  .lootInfo small { float: right; padding-top: 3px; }
   .lootInfo h2 { font-size: 1.27rem; margin: 0 0 4px; }
   .lootInfo p, .lootGallery > footer { font: 1rem/1.13 cond; }
   .lootGallery > footer { padding-top: 5px; min-height: 39px; }

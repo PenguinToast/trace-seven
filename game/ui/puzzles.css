@@ -195,7 +195,7 @@
 @container library (max-width: 650px) {
   .puzzleLibrary > header { grid-template-columns: minmax(0, 1fr) minmax(0, 1.13fr); }
   .puzzleDaily header { gap: 9px; }
-  .puzzleDaily small { font-size: .62rem; letter-spacing: .045em; }
+  .puzzleDaily small { font-size: .62rem; }
   .puzzleDaily h2 { font-size: 1.25rem; }
   .puzzleDaily button { padding: 5px 0; min-height: 40px; }
   .puzzleDaily button > svg:last-child { display: none; }

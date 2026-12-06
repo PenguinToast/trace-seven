@@ -100,6 +100,12 @@ h3 {
   line-height: 1.16;
 }
 small {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--dim);
+}
+/* Opt-in monospace for genuine counters: turn number, step 1 / 4, character counts. */
+.serial {
   font:
     0.72rem/1.4 credit, Menlo,
     monospace;

@@ -355,7 +355,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </button>
           )}
         </div>}
-        {signature && effects && <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
+        {signature && effects && <small className="serial"><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={result.at} event={result}

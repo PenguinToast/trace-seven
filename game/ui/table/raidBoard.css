@@ -134,7 +134,7 @@
 .gainRow .gainSource { display: block; color: var(--source); font: 1.04rem/1.2 cond; }
 .gainNames { color: #dae6ee; font: .94rem/1.3 bar; text-wrap: pretty; }
 .gainNames button.heistLink { color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
-.raidReceipt .heistCaption small { font-size: .68rem; letter-spacing: .035em; }
+.raidReceipt .heistCaption small { font-size: .68rem; }
 /* Keep the next job reachable even when the decisive play needs a long explanation. */
 .table .overlay .panel:has(.raidReceipt) { scroll-padding-block-end: 68px; }
 .panel:has(.raidReceipt) .resultActions {
@@ -177,7 +177,7 @@
     font: 1rem cond;
     min-height: 42px;
   }
-  .overlay .gainHeading small { font-size: .88rem; letter-spacing: .03em; }
+  .overlay .gainHeading small { font-size: .88rem; }
 }
 .overlay .milestone:has(+ .raidReceipt) { font-size: clamp(1.65rem, 6vw, 2.5rem); text-wrap: balance; }
 .raidClue.gripWarning { color: #ffa499; border-color: #ffa49988; }
