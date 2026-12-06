@@ -36,7 +36,11 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   const clamp = (n: number) => Math.max(min, Math.min(max, n))
   const share = drag ?? (collapsed ? 0 : saved)
   const log = !expanded || drag === 100 ? 100 : !split || !share ? 0 : clamp(share)
-  const size = log === 100 ? header + grip : `calc(100% - ${header + Math.round(space * log / 100)}px)`
+  // Let layout apply the split on the same frame as the action panel.
+  // Pixel heights from ResizeObserver would restart the chat transition
+  // on every frame of the slide.
+  const size = log === 100 ? header + grip
+    : `calc(100% - ${header}px - (100% - ${2 * header + grip}px) * ${log / 100})`
 
   function reset() {
     save(initial)

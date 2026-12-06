@@ -181,6 +181,16 @@
   width: 40%;
   border-radius: 6px;
 }
+@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
+  .focusCard img { min-width: 0; }
+  .focusCard small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    letter-spacing: .035em;
+    white-space: nowrap;
+  }
+}
 .task .rulesText {
   font-size: 0.94rem;
   line-height: 1.33;

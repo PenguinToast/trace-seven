@@ -86,6 +86,11 @@
   left: 39%;
   translate: -50%;
 }
+@media (min-width: 1081px) and (orientation: landscape) {
+  /* Leave room for the number as the card scales up. Keep the badge
+     attached to the card and the rest of the fan in place. */
+  .table .hand .cardWrap[data-keycap] { --hand-lift: -3px; }
+}
 .table :is(.rig, .roots, .scoreTray) .cardWrap[data-keycap]::before {
   top: 1px;
   left: auto;

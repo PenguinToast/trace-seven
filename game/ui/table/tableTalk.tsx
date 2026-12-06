@@ -111,21 +111,21 @@ function ChatPreview({ recent, shared, inline, dismiss, reply }: {
   )
 }
 
-// The same conversation moves between the right rail and a dialog. Keep
-// short desktops with a full-height desk, but leave touch layouts and
-// split screens their full decision area and space for a virtual keyboard.
-export function useChatDock(enabled: boolean) {
-  const [wide, show] = useState(false)
+// Wide desks can keep the match log in view even in solo play. Touch
+// layouts and split screens need the space for choices and the keyboard.
+export function useChatDock() {
+  const [layout, setLayout] = useState<'compact' | 'log' | 'chat'>('compact')
   const [dock, attach] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
-    if (!enabled) return
-    const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (hover: none), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
-    const update = () => show(!compact.matches)
+    const compact = matchMedia('(max-width: 1080px), (max-height: 559px), (orientation: portrait), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)')
+    const hover = matchMedia('(hover: hover)')
+    const update = () => setLayout(compact.matches ? 'compact' : hover.matches ? 'chat' : 'log')
     update()
-    compact.addEventListener('change', update)
-    return () => compact.removeEventListener('change', update)
-  }, [enabled])
-  return { wide: enabled && wide, attach, dock }
+    const queries = [compact, hover]
+    for (const query of queries) query.addEventListener('change', update)
+    return () => { for (const query of queries) query.removeEventListener('change', update) }
+  }, [])
+  return { layout, attach, dock }
 }
 
 // Spectators can flip the board or change perspective without losing a

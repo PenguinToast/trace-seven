@@ -1,10 +1,5 @@
 .boardJumps, .pilot .seatToggle, .pilot .seatHand { display: none; }
 
-/* Wide touch tablets can use the three-column board in landscape. */
-@media (any-pointer: coarse) {
-  .tablePage .table { --panel-layout: side; }
-}
-
 /* Keep the mat and the current decision in separate scroll areas. This
    also keeps dialogs, the hand and lesson targets clear of the action bar. */
 @media (max-width: 1080px), (max-height: 650px), (orientation: portrait),

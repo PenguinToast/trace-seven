@@ -86,7 +86,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     pressed, select, cancel, open, planning, togglePlan, nextAction, turnPasses,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline)
-  const chat = useChatDock(!review && !!(snap.spectator ? snap.allowSpectatorChat : command && b.room))
+  const chat = useChatDock()
+  const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
+  const keepLog = chat.layout !== 'compact' && !review && !snap.spectator
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
@@ -248,12 +250,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   const log = <RecentLog view={v} heist={b.heist} open={() => open('log')} />
+  const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {chat.wide
+      {dockChat
         ? <div className="deskFeeds">{log}<div className="chatDock" ref={chat.attach} /></div>
-        : !review?.playback && !focus && !funding && !puzzle && (!scripted || review) && log}
+        : showLog && (keepLog ? <div className="soloLog">{log}</div> : log)}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}

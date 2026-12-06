@@ -19,6 +19,23 @@ export function handEdges(row: HTMLElement, fan: HTMLElement) {
 
 export const handInset = (row: HTMLElement) => parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0
 
+const rowInset = 6
+
+// Keep a deliberate pan to a remote when a card lights up several servers.
+// Keyboard navigation starts at the first legal destination as usual.
+export function serverChoice(row: HTMLElement | null, keyboard: boolean) {
+  if (!row) return
+  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .addSite')
+  if (!keyboard && row.scrollLeft > 0) {
+    const bounds = row.getBoundingClientRect()
+    for (const choice of choices) {
+      const site = choice.closest('.site')!.getBoundingClientRect()
+      if (site.left >= bounds.left + rowInset && site.right <= bounds.right - rowInset) return choice
+    }
+  }
+  return choices[0]
+}
+
 export function reveal(button: HTMLElement, localOnly = false) {
   const row = button.closest<HTMLElement>('.hand, .rig, .serverrow')
   if (!row) {
@@ -30,7 +47,7 @@ export function reveal(button: HTMLElement, localOnly = false) {
   const tile = site && site.offsetWidth + 12 <= row.clientWidth ? site : button.closest('.cardWrap, .site')!
   const bounds = row.getBoundingClientRect()
   const rect = tile.getBoundingClientRect()
-  let left = bounds.left + 6, right = bounds.right - 6
+  let left = bounds.left + rowInset, right = bounds.right - rowInset
   if (row.matches('.hand')) {
     // An opponent can finish while the previous reply is still moving
     // the hand. Pan to the card's landing spot, clear of the new guide.

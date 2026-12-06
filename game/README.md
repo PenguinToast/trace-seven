@@ -160,7 +160,7 @@ During play, the latest incoming messages appear briefly on the board. Choose **
 
 Scroll up to read earlier messages. Incoming messages leave your place alone. Tap the **new** count to catch up and follow the conversation again.
 
-On desktop, **Chat** starts open below **Match log**. Drag the divider to resize the two lists or drag to an edge to collapse one. Press Escape during the drag to restore the previous split and your place in chat. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
+On desktop, **Chat** starts open below **Match log**. Both resize with the action panel, keeping your chosen split while there’s room for both lists. Drag the divider to resize the two lists or drag to an edge to collapse one. Press Escape during the drag to restore the previous split and your place in chat. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
 
 With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. This browser remembers the proportions and which lists you collapsed across matches. The saved split returns whenever both lists are open and there’s enough room.
 
@@ -208,7 +208,11 @@ A shortcut can choose the first destination immediately after playing. Extra fee
 
 On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. Replays and results keep the top bar.
 
-The action panel slides to fit your choices. You can tap again before it settles. **Credit** and **Draw** stay in place when **Purge** disappears. Turn on **Reduce motion** for instant changes. If your cards are out of view during your turn, tap **Hand** beside the click count. As the Runner, use **Servers** there to bring the server names back into view. Neither shortcut spends a click. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** also move the board. The **Run** label near the server’s name shows any extra costs.
+The action panel slides to fit your choices. You can click or tap again before it settles. **Credit** and **Draw** stay in place when **Purge** disappears. Turn on **Reduce motion** for instant changes. On desktop, you can keep an eye on **Match log** while inspecting a card or choosing how to pay in solo play.
+
+On a crowded Corp board, scroll to a remote before selecting a card to install. If a legal destination is already in view, the board keeps your place. Keyboard selection starts at the first legal server.
+
+On small screens, tap **Hand** beside the click count to bring your cards back into view during your turn. As the Runner, use **Servers** there to see the server names. Neither shortcut spends a click. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** also move the board. The **Run** label near the server’s name shows any extra costs.
 
 Split displays use separate panes when the browser reports a hinge. In tabletop mode, the lower display can show recent plays beside your actions.
 
