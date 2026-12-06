@@ -15,7 +15,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusTarget, followLesson, followPlay, reframeBoard, reveal, runTarget } from './focus.ts'
+import { discardButton, focusTarget, followLesson, followPlay, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -300,7 +300,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     const next =
       suggested ||
       threat ||
-      (choosingSite && siteRow.current?.querySelector<HTMLElement>('[data-action].sitename, .addSite')) ||
+      (choosingSite && serverChoice(siteRow.current, keyboardMove.current)) ||
       (pile && discardButton(pile)) ||
       (attention &&
         document.querySelector<HTMLElement>('.arena [data-uid="' + CSS.escape(attention.card!) + '"]')) ||

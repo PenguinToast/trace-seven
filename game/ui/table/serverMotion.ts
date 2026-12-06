@@ -197,12 +197,13 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       const key = timeline + '/' + arena.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
       const previous = old?.key === key ? old : undefined
-      // Leave deliberate pans and manual scrolling alone. A larger action
-      // panel should not slowly push a visible hand under the controls.
+      // Leave deliberate pans and manual scrolling alone. If the hand was
+      // at the edge, keep it there as the panel grows or shrinks. During
+      // an interrupted slide the old transform can still extend scrollHeight.
       const mobile = !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
       const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
       if (mobile && previous && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
-          v.phase === 'action' && !boardPanning() && arena.scrollTop < bottom)
+          v.phase === 'action' && !boardPanning() && arena.scrollTop !== bottom)
         arena.scrollTop = bottom
       const next: Mat = { key, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
         sites: new Map(), rows: new Map() }
@@ -249,8 +250,8 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
     }
     queueMicrotask(() => {
       measure()
-      if (skip || !last.current?.panel || last.current.panel.guided) return
-      const task = row.parentElement!.parentElement!.querySelector('.desk > .task')
+      if (skip || !last.current?.panel || row.closest('[data-lesson]')) return
+      const task = row.parentElement!.parentElement!.querySelector('.desk > .task:not([hidden])')
       if (task) observer.observe(task, { childList: true, subtree: true, characterData: true, attributeFilter: ['open'] })
     })
     return () => {

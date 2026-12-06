@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'mobile-action-panel'
+const notesId = 'desktop-action-panel'
 const notes: ReleaseNotes = {
-  title: 'A steadier board',
+  title: 'Smoother desktop turns',
   changes: [
-    'On phones, the action panel slides into place as your choices change. Credit and Draw stay put when Purge disappears.',
-    'Tap Hand to bring your cards back into view on either side. As the Runner, tap Servers to see where you can run.',
+    'On desktop, the action panel resizes smoothly alongside chat. Keep recent plays in view while you inspect a card or choose how to pay.',
+    'Scroll to a remote and select a card to install. If you can install there, the board keeps that server in view.',
   ],
 }
 

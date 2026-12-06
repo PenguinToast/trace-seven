@@ -161,6 +161,18 @@ button.eventCard:is(:hover, :focus-visible) {
   flex-direction: column;
   background: #081622e6;
 }
+/* Reserve only the log header when a decision needs the full column.
+   Give the list the space left over, stopping at its last entry. */
+.soloLog { display: contents; }
+@media (min-height: 651px) {
+  .soloLog {
+    display: block;
+    flex: 1 1 38px;
+    min-height: 38px;
+    max-height: min(34%, 325px);
+  }
+  .soloLog .tape { max-height: 100%; }
+}
 .tape .logLink {
   color: #dfedf5;
   flex: none;
