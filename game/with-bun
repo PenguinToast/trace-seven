@@ -1,10 +1,10 @@
 #!/bin/sh
 # Use the installed runtime, or the verified binary in this checkout's
-# optional toolchain cache. Never fetch or install a runtime on startup.
+# optional runtime cache. Never fetch or install a runtime on startup.
 set -eu
 if ! command -v bun >/dev/null 2>&1; then
   platform=$(node -p 'process.platform + "-" + process.arch')
-  cached="$(dirname "$0")/../toolchain/packages/bun-1.4.4-$platform/bin"
+  cached="$(dirname "$0")/.runtime/bun-1.4.4-$platform/bin"
   if [ ! -x "$cached/bun" ]; then
     echo 'Bun is required. Install Bun 1.4.4 and make bun available on PATH.' >&2
     exit 1

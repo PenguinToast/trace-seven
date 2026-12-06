@@ -202,7 +202,7 @@ class MediaTest(unittest.TestCase):
         def git(*args):
             return subprocess.check_output(["git", "-C", str(self.repo), *args], stderr=subprocess.DEVNULL)
         git("init", "-q")
-        git("remote", "add", "origin", "https://github.com/PenguinToast/netrunner")
+        git("remote", "add", "origin", "https://github.com/PenguinToast/trace-seven")
         unrelated = self.repo/"game/public/stale.mp3"
         unrelated.write_bytes(b"excluded")
         scripts = self.repo/"game/deploy"

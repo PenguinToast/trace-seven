@@ -207,7 +207,7 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:main-${{ github.run_number }}-${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/PenguinToast/netrunner
+          labels: org.opencontainers.image.source=https://github.com/PenguinToast/trace-seven
           cache-from: type=gha,scope=netrunner-linux-amd64
           cache-to: type=gha,scope=netrunner-linux-amd64,mode=max
 
@@ -322,7 +322,7 @@ jobs:
   registry-retention:
     needs: [release, deploy-trace7, record-ready]
     if: >-
-      github.repository == 'PenguinToast/netrunner' &&
+      github.repository == 'PenguinToast/trace-seven' &&
       github.ref == 'refs/heads/main' && vars.TRACE7_DEPLOY_ENABLED == 'true' &&
       !inputs.mirror_only && needs.record-ready.outputs.outcome == 'ready'
     runs-on: netrunner-k3s
