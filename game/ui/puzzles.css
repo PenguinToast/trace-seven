@@ -132,7 +132,7 @@
   text-align: left;
   padding: 0;
   gap: 0;
-  background: linear-gradient(125deg, color-mix(in srgb, var(--c) 10%, #102331), #0b1c29 90%);
+  background: #0b1c29;
   clip-path: var(--clip);
 }
 .puzzleEntry:focus-visible { clip-path: none; }

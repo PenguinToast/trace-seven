@@ -180,7 +180,7 @@ button:disabled {
 }
 button.primary {
   clip-path: var(--clip);
-  background: linear-gradient(100deg, var(--c), color-mix(in srgb, var(--c), white 24%));
+  background: var(--c);
   color: #06232c;
   border: none;
   font: 1.23rem cond;
