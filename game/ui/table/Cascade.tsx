@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, View } from '../../types.ts'
@@ -23,8 +24,9 @@ function outcome(effect: CascadeEffect) {
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
 function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
+  const { card: localize } = useLanguage()
   const art = useCardArt()
-  const card = cards[c.ice.id]
+  const card = localize(cards[c.ice.id])
   return <div data-cascade={c.seq}>
     {c.rows.map(({ status, label, effects, prevented }, i) => {
       const stop = prevented?.some(p => p.kind === 'endRun')
@@ -44,7 +46,7 @@ function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; na
             : runContinues && c.complete ? 'Run continues'
             : effects?.length || status !== 'fired' ? 'Stop prevented' : undefined
           return <span className="preventionSource" key={j}>
-            <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{source.title}</b>
+            <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
             {detail && <span>{detail}</span>}
           </span>
         })}
@@ -56,7 +58,8 @@ function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; na
 export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
   cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
 }) {
-  const card = cards[c.ice.id]
+  const { card: localize } = useLanguage()
+  const card = localize(cards[c.ice.id])
   const preview = useCardArt()(card.art)
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
   const recap = c.complete && !c.standalone && fired.length ? 'Fired ' + fired.join(' → ') : ''

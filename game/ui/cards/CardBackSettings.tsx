@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { cardBacks, type CardBack } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -11,9 +12,10 @@ export type BackChoice = {
 }
 
 export function BackGallery({ current, select, status, side }: BackChoice & { side?: Side }) {
+  const { t } = useLanguage()
   return (
-    <fieldset className="backPicker" aria-label="Your card back">
-      <p>Opponents and spectators see this on your cards. Each match keeps the back you start with.</p>
+    <fieldset className="backPicker" aria-label={t('Your card back')}>
+      <p>{t('Opponents and spectators see this on your cards. Each match keeps the back you start with.')}</p>
       <div className="backGallery">
         {cardBacks.map(back => (
           <label key={back}>
@@ -29,11 +31,12 @@ export function BackGallery({ current, select, status, side }: BackChoice & { si
 }
 
 export function CardBackSettings(choice: BackChoice) {
+  const { t } = useLanguage()
   return (
     <details className="backSettings">
       <summary>
         <Sleeve back={choice.current} />
-        Your card back
+        {t('Your card back')}
         <span className="backName">{choice.current}</span>
         <Glyph name="chevron" />
       </summary>

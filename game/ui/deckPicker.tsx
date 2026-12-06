@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
@@ -43,31 +44,32 @@ export const factions: Record<string, string> = {
 export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ?? 'Neutral'
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
+  const { t, card } = useLanguage()
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
   const mention = cardMentions(Object.keys(d.cards), set)
   return (
     <div className={'deck-list ' + d.side}>
-      {tier && <small>{sparringLabels[tier]} · {faction(d)}</small>}
+      {tier && <small>{t(sparringLabels[tier])} · {faction(d)}</small>}
       <h2>{d.name}</h2>
       {d.plan && <p>{mention(d.plan)}</p>}
       {guide && (
         <div className="deck-guide">
-          <small>Opening hand</small>
+          <small>{t('Opening hand')}</small>
           <p>{mention(guide.opening)}</p>
-          <small>Keep in mind</small>
+          <small>{t('Keep in mind')}</small>
           <p>{mention(guide.watch)}</p>
         </div>
       )}
       <small>
-        {deckStats(d).size} cards · <FormatLabel format={d.format} />
+        {deckStats(d).size} {t('cards')} · <FormatLabel format={d.format} />
       </small>
       <div className="list">
         {[d.identity, ...Object.keys(d.cards)].map((k) => (
           <button key={k} data-preview={cards[k].art} onClick={() => set(k)}>
-            <b>{d.cards[k] ?? <span role="img" aria-label="Identity"><Glyph name="diamond" /></span>}</b>
-            {cards[k].title}
+            <b>{d.cards[k] ?? <span role="img" aria-label={t('Identity')}><Glyph name="diamond" /></span>}</b>
+            {card(cards[k]).title}
           </button>
         ))}
       </div>
@@ -81,8 +83,9 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
 }
 
 export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; compact?: boolean }) {
+  const { t } = useLanguage()
   const [open, set] = useState(false)
-  const action = sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'
+  const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + deckStats(deck).size + ' ' + t('cards')
   return (
     <>
       <button className="bare deck-inspect" onClick={() => set(true)} aria-haspopup="dialog"
@@ -102,24 +105,25 @@ export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : sk
 const plans = ['reacts', 'sets up plays', 'plans ahead']
 
 export function Level({ value, change }: { value: number; change: (n: number) => void }) {
+  const { t } = useLanguage()
   const id = useId()
   return <div className="skillPicker">
     <div className="skillHeading">
-      <strong id={id}>Opponent skill</strong>
+      <strong id={id}>{t('Opponent skill')}</strong>
       <span role="status">
         {value === adaptiveLevel
           ? <Readout className="bare skillHelp" label="How Adaptive works"
               aria-label="Adjusts to your moves. How Adaptive works"
               help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
-              Adjusts to your moves <Glyph name="info" />
+              {t('Adjusts to your moves')} <Glyph name="info" />
             </Readout>
-          : difficulty[value] + ' ' + plans[value]}
+          : t(difficulty[value] + ' ' + plans[value])}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>
       {difficulty.map((name, i) => <label key={name}>
         <input type="radio" name={id} value={i} checked={value === i} onChange={() => change(i)} />
-        {skillName(i)}
+        {t(skillName(i))}
       </label>)}
     </ChoiceGroup>
   </div>

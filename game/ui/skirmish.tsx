@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useState } from 'react'
 import { cards, fixedList, validate } from '../catalog.ts'
@@ -10,6 +11,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { points } from './formatRules.tsx'
 import { ChangeDeck, DeckPreview } from './playDecks.tsx'
 import { sideName } from './playerName.ts'
+import { statText } from './table/keywordText.tsx'
 import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
 
@@ -21,16 +23,18 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
 }
 
 function SeatDetails({ caption }: { caption: string }) {
+  const { t } = useLanguage()
   const [open, expand] = useState(false)
   return <button className="seatDetails bare" aria-expanded={open} aria-label={caption + ' details'}
     onClick={() => expand(!open)}>
-    <Glyph name="chevron" />{open ? 'Hide details' : 'Deck details'}
+    <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
   </button>
 }
 
 export function Practice({ all, solo, initial, online }: {
   all: Library; solo: Navigation['solo']; initial: string; online: boolean
 }) {
+  const { t, locale } = useLanguage()
   const [dealing, deal] = useState(false)
   const [selection, choose] = useState(() => {
     const id = all[initial] && !validate(all[initial]).length ? initial : sparringDeck('runner')
@@ -62,8 +66,8 @@ export function Practice({ all, solo, initial, online }: {
   return (
     <section className="practice sheet">
       <header className="row">
-        <h1>Skirmish</h1>
-        <ChoiceGroup value={side} className="segments" role="group" aria-label="Your side">
+        <h1>{t('Skirmish')}</h1>
+        <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Your side')}>
           {sides.map((s) => (
             <button
               key={s}
@@ -76,12 +80,12 @@ export function Practice({ all, solo, initial, online }: {
               }}
             >
               <Icon name={s} />
-              {s}
+              {t(sideName(s))}
             </button>
           ))}
         </ChoiceGroup>
       </header>
-      <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label="Deck selection">
+      <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
         <ChangeDeck {...own} all />
         {(['faction', 'advanced'] as const).map(set => <button
           key={set}
@@ -91,7 +95,7 @@ export function Practice({ all, solo, initial, online }: {
             setEnemy(sparringDeck(rival(side), set, bots[against].identity))
           }}
         >
-          {sparringLabels[set]}
+          {t(sparringLabels[set])}
         </button>)}
       </ChoiceGroup>
       {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
@@ -100,10 +104,10 @@ export function Practice({ all, solo, initial, online }: {
         {[key, against].map((id, i) => {
           const d = all[id]
           const select = i ? setEnemy : setDeck
-          const caption = i ? 'AI opponent' : 'Your deck'
+          const caption = t(i ? 'AI opponent' : 'Your deck')
           return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + d.side} aria-label={caption}>
             <div className="seatHeading">
-              <small>{caption} · {sideName(d.side)}</small>
+              <small>{caption} · {t(sideName(d.side))}</small>
               {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
                 <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
             </div>
@@ -117,9 +121,10 @@ export function Practice({ all, solo, initial, online }: {
           </section>
         })}
       </div>
-      {spar && <p>Play to 7 <LessonText>agenda points</LessonText>. {spar === 'faction'
+      {spar && <p>{locale === 'en' ? <>Play to 7 <LessonText>agenda points</LessonText>.</> : statText(t('Play to 7 agenda points.'), 'Agenda points')}
+        {' '}{t(spar === 'faction'
         ? 'Built from System Gateway and Elevation. Also legal in Startup.'
-        : 'Practice timing and card combinations.'}</p>}
+        : 'Practice timing and card combinations.')}</p>}
       {fixedList(deck.format) && (
         <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
@@ -134,7 +139,7 @@ export function Practice({ all, solo, initial, online }: {
             deal(false)
           }
         }}>
-          {!online ? 'Connecting…' : dealing ? 'Dealing…' : <>Start match <Icon name="arrow" /></>}
+          {!online ? t('Connecting…') : dealing ? t('Dealing…') : <>{t('Start match')} <Icon name="arrow" /></>}
         </button>
       </div>
     </section>

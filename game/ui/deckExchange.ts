@@ -1,6 +1,7 @@
 import { cards, type Deck } from '../catalog.ts'
 import { parseNetrunnerDBDeck } from './deckPrintings.ts'
 import { parseList } from './deckText.ts'
+import type { LocalizeCard } from './workshop/search.ts'
 
 const deckId = /^(?:[1-9]\d{0,9}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i
 const publicApi = 'https://netrunnerdb.com/api/2.0/public/'
@@ -80,7 +81,7 @@ function readOctgn(xml: string, name: string, format: string) {
   return parseNetrunnerDBDeck({ name, cards: counts }, format)
 }
 
-export function readDeck(text: string, format: string, filename = ''): Deck {
+export function readDeck(text: string, format: string, filename = '', localize?: LocalizeCard): Deck {
   const body = text.trim()
   if (body.startsWith('<')) return readOctgn(body, filename.replace(/\.o8d$/i, ''), format)
   if (body.startsWith('{')) {
@@ -89,5 +90,5 @@ export function readDeck(text: string, format: string, filename = ''): Deck {
     catch { throw Error('This isn’t valid JSON. Try exporting the deck as plain text.') }
     return parseNetrunnerDBDeck(data, format)
   }
-  return parseList(body, format, filename.replace(/\.(txt|md)$/i, ''))
+  return parseList(body, format, filename.replace(/\.(txt|md)$/i, ''), localize)
 }

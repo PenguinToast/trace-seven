@@ -2,7 +2,25 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseList, exportList } from '../../ui/deckText.ts'
 import { library, skirmishOpponents } from '../../lists.ts'
-import { cards, validate } from '../../catalog.ts'
+import { cards, validate, type Card } from '../../catalog.ts'
+import { cardLanguage } from '../../ui/i18n/cards.ts'
+
+test('Localized decklists merge English and translated copies, reject ambiguous aliases and export canonical titles', () => {
+  const identity = cards.rene_loup_arcemont_party_animal
+  const french = cardLanguage('fr').card
+  const lines = ['Essai', french(identity).title, '1x Pari truque (System Gateway)', '2x Sure Gamble']
+  const list = parseList(lines.join('\n'), 'standard', '', french)
+  assert.equal(list.identity, identity.id)
+  assert.equal(list.name, 'Essai')
+  assert.deepEqual(list.cards, { sure_gamble: 3 })
+  assert.equal(exportList(list), identity.title + '\n\n3x Sure Gamble')
+  assert.throws(() => parseList(identity.title + '\n1x Pari Truqué', 'standard'), /Unknown card/)
+  const italian = cardLanguage('it').card
+  const reprints = [identity.title, '1x Scommessa Sicura', '1x Azzardo sicuro', '1x Sure Gamble']
+  assert.deepEqual(parseList(reprints.join('\n'), 'open', '', italian).cards, { sure_gamble: 3 })
+  const ambiguous = (card: Card) => card.id === 'conduit' || card.id === 'cleaver' ? { ...card, title: 'Écho perdu' } : card
+  assert.throws(() => parseList(identity.title + '\n1x Echo perdu', 'standard', '', ambiguous), /Unknown card/)
+})
 
 test('NetrunnerDB clipboard text preserves the name, grouped rows and collector numbers', () => {
   const list = parseList([

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
@@ -65,6 +66,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   manual: Action[]
   disabled: boolean
 }) {
+  const { card } = useLanguage()
   const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
@@ -133,7 +135,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
             const q = a.breakQuote
             const copies = controls.v.rig.filter(f => f.id === a.id)
             const suffix = copies.length > 1 ? ' #' + (copies.findIndex(f => f.uid === a.card) + 1) : ''
-            const name = cards[a.id!].title + suffix
+            const name = card(cards[a.id!]).title + suffix
             const price = breakPrice(q, n)
             const math = q.boost ? q.boost + '₡ boost + ' + (breakCost(q, n).credits - q.boost) + '₡ break' : undefined
             return (

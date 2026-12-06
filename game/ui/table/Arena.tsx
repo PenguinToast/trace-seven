@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, type CSSProperties, type PointerEvent } from 'react'
 import { bonusTargets } from './raidGoals.ts'
@@ -27,6 +28,7 @@ import './duplicateStack.css'
 import './remoteStack.css'
 
 function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
+  const { t, caption } = useLanguage()
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
@@ -128,7 +130,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? runHint ?? (dest.kind === 'choice' ? 'Select ' : '') + text(dest.label)
                     : available
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
-                    : 'Inspect ' + s.label
+                    : t('Inspect') + ' ' + s.label
                 }
                 aria-description={[installHint, group?.note, status?.label, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
               >
@@ -136,7 +138,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
                 {status?.role && <span className="runStamp" aria-hidden="true">{status.label}</span>}
-                {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest)}</span>}
+                {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest, t)}</span>}
               </button>
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
@@ -148,7 +150,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                       <Icon name={central?.icon ?? 'lobby'} />
                     </span>
                     {group ? <ChoiceBadge group={group} controls={controls} /> :
-                      <small aria-hidden="true">{central?.zone ?? 'Empty'}</small>}
+                      <small aria-hidden="true">{t(central?.zone ?? 'Empty')}</small>}
                   </div>
                 )}
               </div>
@@ -163,7 +165,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     </div>
                   })
                 ) : (
-                  <small><Glyph name="outlineDiamond" /> No ice</small>
+                  <small><Glyph name="outlineDiamond" /> {t('No ice')}</small>
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
@@ -179,15 +181,15 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             className="site target addSite"
             data-site="new"
             {...control(newRemote)}
-            aria-label={text(newRemote.label)}
+            aria-label={text(caption(newRemote.label, newRemote.id))}
             {...here(guide?.server === 'new')}
             {...preview.link('new')}
             onClick={() => pressed(newRemote.key)}
             data-drop={drag && drag === newRemote.card ? newRemote.key : undefined}
           >
-            <strong><Glyph name="plus" /></strong> New remote
+            <strong><Glyph name="plus" /></strong> {t('New remote')}
             {newPrice && <span className="siteEdge" aria-hidden="true">
-              <span className="siteVerb">Install · {newPrice}</span>
+              <span className="siteVerb">{t('Install')} · {newPrice}</span>
             </span>}
           </button>
         )}
@@ -199,8 +201,9 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
 type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: string }
 
 function PlayTarget({ action: a }: { action: Action }) {
+  const { caption } = useLanguage()
   return <span className="playDrop" data-drop={a.key}>
-    <span>{richText(a.label)}{a.iceHosts?.length ? ' · Choose ice' : ''}</span>
+    <span>{richText(caption(a.label, a.id))}{a.iceHosts?.length ? ' · Choose ice' : ''}</span>
   </span>
 }
 
@@ -214,6 +217,7 @@ function releaseHandLift({ currentTarget: mat }: PointerEvent<HTMLElement>) {
 }
 
 export function Arena({ controls: live, intro, covered, stage }: Props) {
+  const { t } = useLanguage()
   const { v, drag, actions, taught } = live
   // Only the mat previews a drag. Opening the card panel mid-gesture
   // would resize the mat and move the destination under the finger.
@@ -241,7 +245,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
           ))}
         </div>
       ) : (
-        <small>—　Runner rig　—</small>
+        <small>—　{t('Runner rig')}　—</small>
       )}
     </div>
   )

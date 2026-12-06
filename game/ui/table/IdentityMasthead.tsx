@@ -1,10 +1,11 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { Icon } from '../icons.tsx'
-import { identityName, title } from '../cards/names.ts'
+import { identityName } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
 import { playerSeat, type SeatMatch } from './playerSeat.ts'
@@ -65,8 +66,12 @@ type Props = {
 }
 
 export function IdentityMasthead({ side, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
-  const { name, role, self, presence } = playerSeat(match, side)
+  const seat = playerSeat(match, side)
+  const { self, presence } = seat
+  const role = t(seat.role)
+  const name = self && !match.chapter ? t('You') : seat.name
   const { chapter } = match
   const printed = title(identity)
   const display = identityName(printed)
@@ -75,7 +80,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const stats = cardStats(identity, { hosted: true })
   const limitNote = abilityLimitNote(identity)
   const label = [role, name === role ? undefined : name, presence, printed].filter(Boolean).join(' · ')
-  const note = ready ? 'Review identity abilities' : 'Inspect identity'
+  const note = ready ? 'Review identity abilities' : t('Inspect identity')
   const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
   const usePortrait = chapter && (self || chapter.opponentPortrait)
   const art = faceArt(identity)
@@ -117,7 +122,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>
         {cue && <span className="identityReminder">
-          <FittedLabel wide={ownerReminder ?? cue.wide} short={ownerReminder ? cue.ownerShort : cue.short} />
+          <FittedLabel wide={t(ownerReminder ?? cue.wide)} short={ownerReminder ? cue.ownerShort : t(cue.short)} />
         </span>}
       </button>
       <button className="seatToggle bare" aria-expanded={expanded}

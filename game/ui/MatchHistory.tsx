@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { Pagination } from './Pagination.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
@@ -15,33 +16,33 @@ import { ExportReplay } from './table/replayExport.tsx'
 import { rpc } from './client.ts'
 import './matchHistory.css'
 
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
-
 function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
+  const { t, locale, card: localize } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[g.identities?.[side] ?? '']
+  const title = card && localize(card).title
   return <div className={'recordSeat ' + side}>
     <span className="recordArt">
       {card ? <img loading="lazy" src={cardArt(card.art)} alt="" /> : <Glyph name={side} />}
     </span>
     <div>
-      <span><bdi>{name}</bdi> · {sideName(side)}</span>
-      {card && <strong title={card.title}>{identityName(card.title)}</strong>}
+      <span><bdi>{name}</bdi> · {t(sideName(side))}</span>
+      {title && <strong title={title}>{identityName(title)}</strong>}
     </div>
-    {g.score && <b title="Agenda points" aria-label={g.score[side] + ' agenda points'}>
+    {g.score && <b title={t('Agenda points')} aria-label={g.score[side] + ' ' + t('Agenda points').toLocaleLowerCase(locale)}>
       <Glyph name="points" /> {g.score[side]}
     </b>}
   </div>
 }
 
 function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
+  const { t } = useLanguage()
   const picker = useRef<HTMLInputElement>(null)
   const [busy, load] = useState(false)
   const [error, report] = useState('')
   return <>
-    <button onClick={() => picker.current?.click()} disabled={busy} title="Open a .json or .json.gz replay on this device">
-      <Glyph name="folder" /> {busy ? 'Opening replay…' : 'Import replay'}
+    <button onClick={() => picker.current?.click()} disabled={busy} title={t('Open a .json or .json.gz replay on this device')}>
+      <Glyph name="folder" /> {t(busy ? 'Opening replay…' : 'Import replay')}
     </button>
     <input ref={picker} hidden type="file" accept=".json,.gz,application/json,application/gzip"
       onChange={async e => {
@@ -58,42 +59,48 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
   </>
 }
 
-function MatchRow({ game: g, disabled, open, exportGame }: {
+function MatchRow({ game: g, date, time, disabled, open, exportGame }: {
   game: Brief
+  date: Intl.DateTimeFormat
+  time: Intl.DateTimeFormat
   disabled: boolean
   open: (to: 'board' | 'replay') => void
   exportGame: (game: Brief) => void
 }) {
-  const { mode, opponent, status, detail } = matchSummary(g)
+  const { t } = useLanguage()
+  const { mode, opponent, status, detail } = matchSummary(g, t)
   const expired = replayExpired(g)
   const until = g.guestExpiresAt ?? g.replayExpiresAt
-  const deadline = until ? 'Expires ' + date.format(until) + ' · ' + time.format(until) : undefined
+  const deadline = until ? t('Expires {date}').replace('{date}', date.format(until) + ' · ' + time.format(until)) : undefined
+  const reason = expired ? g.reason : detail
   return <article className="matchRecord">
     <header>
       <bdi>{mode}</bdi>
-      <time dateTime={new Date(g.at).toISOString()} title="Match started">
+      <time dateTime={new Date(g.at).toISOString()} title={t('Match started')}>
         <span>{date.format(g.at)}</span> <span>{time.format(g.at)}</span>
       </time>
     </header>
-    <Seat g={g} side={g.side} name="You" />
+    <Seat g={g} side={g.side} name={t('You')} />
     <Seat g={g} side={rival(g.side)} name={opponent} />
-    <div className="recordStatus" data-status={status}><strong>{status}</strong>{expired ? g.reason : detail}</div>
-    {expired ? <footer>Replay expired</footer> : <footer>
+    <div className="recordStatus" data-status={status}><strong>{t(status)}</strong>{reason && (g.winner ? t(reason) : reason)}</div>
+    {expired ? <footer>{t('Replay expired')}</footer> : <footer>
       <button className="recordOpen" disabled={disabled} onClick={() => open('board')}>
-        {g.winner ? 'Result' : <><Glyph name="play" /> Resume</>}
+        {g.winner ? t('Result') : <><Glyph name="play" /> {t('Resume')}</>}
       </button>
       {g.winner && <>
         <button disabled={disabled} title={deadline} onClick={() => open('replay')}>
-          <Glyph name="replay" /> Replay
+          <Glyph name="replay" /> {t('Replay')}
         </button>
         <ShareReplay game={g} disabled={disabled} />
-        <button disabled={disabled} aria-haspopup="dialog" aria-label="Export replay"
-          title="Export replay" onClick={() => exportGame(g)}>
+        <button disabled={disabled} aria-haspopup="dialog" aria-label={t('Export replay')}
+          title={t('Export replay')} onClick={() => exportGame(g)}>
           <Glyph name="download" />
         </button>
       </>}
       {until !== undefined && (g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
-        <span className="recordDeadline" title={deadline}>{g.guestExpiresAt ? 'Game' : 'Replay'} expires {date.format(until)}</span>
+        <span className="recordDeadline" title={deadline}>
+          {t(g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}').replace('{date}', date.format(until))}
+        </span>
       )}
     </footer>}
   </article>
@@ -148,6 +155,11 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   online: boolean
   onImport: (file: File, archive: ArchivePosition) => Promise<void>
 }) {
+  const { t, locale } = useLanguage()
+  const { date, time } = useMemo(() => ({
+    date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
+    time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }),
+  }), [locale])
   const { route: { archive }, games } = nav
   const filter = useMemo<Filter>(() => archive
     ? { query: archive.query, status: archive.status, page: archive.page, asOf: archive.asOf }
@@ -195,42 +207,42 @@ export function MatchHistory({ nav, online, guest, onImport }: {
   const empty = current && !query && !current.counts[0]
   return <main className="matchArchive" ref={main}>
     <header className="archiveHeading">
-      <h1>Match history</h1>
-      <p>{guest ? 'New guest games and results expire 30 days after the last move.'
-        : 'Replays expire 90 days after a match ends. Results stay in your history.'} Imported files open locally.</p>
+      <h1>{t('Match history')}</h1>
+      <p>{t(guest ? 'New guest games and results expire 30 days after the last move.'
+        : 'Replays expire 90 days after a match ends. Results stay in your history.')} {t('Imported files open locally.')}</p>
       <ImportButton open={file => onImport(file, position())} />
     </header>
     {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}
     {results && !empty && <div className="archiveTools">
-      <ChoiceGroup value={status} role="group" aria-label="Match status">
+      <ChoiceGroup value={status} role="group" aria-label={t('Match status')}>
         {['All', 'In progress', 'Finished'].map((s, i) =>
           <button key={s} aria-pressed={status === i} onClick={() => search(query, i)}>
-            {s} <span>{results.counts[i].toLocaleString()}</span>
+            {t(s)} <span>{results.counts[i].toLocaleString(locale)}</span>
           </button>
         )}
       </ChoiceGroup>
       <div className="ws-search">
         <Glyph name="search" />
-        <input type="search" aria-label="Find matches" placeholder="Identity, opponent or mode"
+        <input type="search" aria-label={t('Find matches')} placeholder={t('Identity, opponent or mode')}
           value={query} maxLength={matchQueryLimit} onChange={e => search(e.target.value)} />
-        {query && <button aria-label="Clear search" onClick={() => search('')}><Glyph name="close" /></button>}
+        {query && <button aria-label={t('Clear search')} onClick={() => search('')}><Glyph name="close" /></button>}
       </div>
     </div>}
-    {!online ? <p role="status">Connecting to your saved games…</p>
-      : error ? <p role="alert">{error} <button onClick={() => nav.browseArchive(position())}>Try again</button></p>
-      : !current && waiting && <p className="archiveLoading" role="status">Loading matches…</p>}
+    {!online ? <p role="status">{t('Connecting to your saved games…')}</p>
+      : error ? <p role="alert">{error} <button onClick={() => nav.browseArchive(position())}>{t('Try again')}</button></p>
+      : !current && waiting && <p className="archiveLoading" role="status">{t('Loading matches…')}</p>}
     {empty && online && <div className="archiveEmpty">
-      <p>No matches saved yet.</p>
-      <button onClick={() => nav.open('learn')}>Learn to play</button>
-      <button onClick={() => nav.go('practice')}>Play a skirmish</button>
+      <p>{t('No matches saved yet.')}</p>
+      <button onClick={() => nav.open('learn')}>{t('Learn to play')}</button>
+      <button onClick={() => nav.go('practice')}>{t('Play a skirmish')}</button>
     </div>}
     {current && !empty && !current.games.length && <div className="archiveEmpty" role="status">
-      <p>No matching games.</p>
-      <button onClick={() => search('', 0)}>Show all matches</button>
+      <p>{t('No matching games.')}</p>
+      <button onClick={() => search('', 0)}>{t('Show all matches')}</button>
     </div>}
     {rows && <div className="archiveResults" aria-busy={!current}>
       {pages}
-      {rows.map(g => <MatchRow key={g.id} game={g} disabled={disabled} exportGame={exportGame}
+      {rows.map(g => <MatchRow key={g.id} game={g} date={date} time={time} disabled={disabled} exportGame={exportGame}
         open={to => nav.historyMatch(g.id, to, position())} />)}
       {pages}
     </div>}

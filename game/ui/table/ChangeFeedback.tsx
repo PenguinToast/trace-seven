@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
@@ -7,9 +8,10 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { identityName } from '../cards/names.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
-import { Details, Modal, richText, title } from '../shared.tsx'
+import { Details, Modal, richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, runCreditChange, signedResource, seatSummary, summarizeChanges, isStatus, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
@@ -156,6 +158,10 @@ function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>) {
 }
 
 function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
+  const { title, t } = useLanguage()
+  const cause = namedCard(row.label)
+  const label = cause?.id ? (row.compactLabel ? identityName(title(cause)) : title(cause))
+    : t(row.compactLabel ?? row.label)
   const payment = paymentReceipt(row)
   const sources = payment && payerList(payment)
   const spareLine = sources && only && !row.destination && row.deltas.every(d => d.reason === 'paid')
@@ -163,7 +169,7 @@ function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
     <span className="changeLine">
       <span className="changeCause" data-advance-source={row.advanceSource}
         data-credit-source={row.deltas.find(d => d.kind === 'credits' && d.amount > 0)?.sourceUid}>
-        {richText(row.compactLabel ?? row.label)}
+        {richText(label)}
         {sources && !spareLine && <span className="paidFrom" data-split={payment.shares.length > 1 || undefined}>
           <span> · {sources}</span>
         </span>}
@@ -181,9 +187,10 @@ function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
 export function SeatChanges({ side, hint, changes, open }: {
   side: Side; hint?: 'card' | 'identity'; changes: Feedback; open: () => void
 }) {
+  const { t } = useLanguage()
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
   const live = batch?.mode === 'live'
-  const label = batch?.mode === 'replay' ? 'This step' : 'Last change'
+  const label = t(batch?.mode === 'replay' ? 'This step' : 'Last change')
   const description = batch && [label, ...rows.map(describeChange)].join('\n')
   return (
     <div className="seatChanges">
@@ -201,7 +208,7 @@ export function SeatChanges({ side, hint, changes, open }: {
               {visible.map((row, i) => <CompactChange key={i} row={row} only={visible.length === 1} />)}
             </span>
             <span className="changeMore">{extra ? '+' + extra : <Glyph name="archive" />}</span>
-          </span> : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}
+          </span> : <span className="changeIdle">{t('Recent changes')} <Glyph name="chevron" /></span>}
         </button>
       ) : hint && (
         <span className="seatHint">
@@ -214,6 +221,7 @@ export function SeatChanges({ side, hint, changes, open }: {
 }
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const award = inspect && row.award?.points !== undefined ? row.award : undefined
   const faces = award ? [{ id: award.id, uid: award.uid ?? '' }] :
@@ -223,14 +231,14 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
     <small>{row.side}</small>
     <div>
       {cause?.id && inspect ? (
-        <button className="card-mention" aria-haspopup="dialog" aria-label={'Inspect ' + cause.text}
+        <button className="card-mention" aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(cause)}
           data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
-          {cause.text}
+          {title(cause)}
         </button>
-      ) : <span>{award ? awardCaption(award) : richText(row.label)}</span>}
+      ) : <span>{award ? awardCaption(award) : richText(t(row.label))}</span>}
       {inspect && faces?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
-          aria-label={'Inspect ' + title(f)} data-preview={faceArt(f)}
+          aria-label={t('Inspect') + ' ' + title(f)} data-preview={faceArt(f)}
           onClick={() => inspect({ kind: 'card', text: title(f), id: f.id, face: f.face })}>
           {title(f)}
         </button>
@@ -242,13 +250,14 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
 }
 
 export function RecentChanges({ changes, close }: { changes: Feedback; close: () => void }) {
+  const { t } = useLanguage()
   const [detail, inspect] = useState<LogPart>()
-  return <Modal close={close} label="Recent changes">
-    <h2>Recent changes</h2>
+  return <Modal close={close} label={t('Recent changes')}>
+    <h2>{t('Recent changes')}</h2>
     <div className="changeHistory">
       {changes.history.map(({ step, turn, rows, cascades }, i) => (
         <div className="changeStep" key={step}>
-          {turn !== changes.history[i - 1]?.turn && <small>Turn {turn}{!i && ' · Latest first'}</small>}
+          {turn !== changes.history[i - 1]?.turn && <small>{t('Turn')} {turn}{!i && ' · ' + t('Latest first')}</small>}
           {cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
           {rows.map((row, j) => <FullChange key={j} row={row} inspect={inspect} />)}
         </div>
@@ -263,6 +272,7 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 // An automatic target picker can cover both the score area and the
 // award. Carry only this decision's result into that dialog.
 export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
+  const { card: localize } = useLanguage()
   const cardArt = useCardArt()
   const batch = changes.history[0]
   const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
@@ -277,12 +287,13 @@ export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedb
   return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}
     data-preview={cardArt(card.art)} role="status">
     <img alt="" src={cardArt(card.art)} />
-    <span>{awardCaption(award)}</span> {card.title}
+    <span>{awardCaption(award)}</span> {localize(card).title}
   </div>
 }
 
 // Choices and results can cover the balances immediately after a payment.
 export function CurrentResources({ view }: { view: View }) {
+  const { card } = useLanguage()
   if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
   return <div className="choiceChanges">
@@ -291,7 +302,7 @@ export function CurrentResources({ view }: { view: View }) {
       const i = c.rows.findIndex(row => row.status === 'resolving')
       const next = i < 0 ? undefined : c.rows.slice(i + 1).find(row => row.status === 'live')
       return <details key={c.seq} className="pickCascade">
-        <summary>{view.focus?.uid === c.ice.uid ? 'Subroutine' : cards[c.ice.id].title}
+        <summary>{view.focus?.uid === c.ice.uid ? 'Subroutine' : card(cards[c.ice.id]).title}
           {i >= 0 && !c.standalone && ' #' + (i + 1)}
           {next && <> · Next {richText(next.label)}</>}
         </summary>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useLanguage } from '../i18n/language.tsx'
 import { fixedList } from '../../catalog.ts'
 import { roomTitleLimit, sides, tableName } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
@@ -18,10 +19,11 @@ export function formatNote(format: string) {
 }
 
 export function usePlayer(user: string | null) {
+  const { t } = useLanguage()
   const [nickname, set] = useStored('nickname', '')
-  const field = user ? <span className="mpAccount">Playing as @{user}</span> :
-    <label>Guest name
-      <input maxLength={24} autoComplete="nickname" placeholder="Guest" value={nickname}
+  const field = user ? <span className="mpAccount">{t('Playing as @{name}').replace('{name}', () => user)}</span> :
+    <label>{t('Guest name')}
+      <input maxLength={24} autoComplete="nickname" placeholder={t('Guest')} value={nickname}
         onChange={e => set(e.target.value)} />
     </label>
   return { name: user ?? nickname, field }
@@ -33,6 +35,7 @@ export function CreateRoom({ user, close, enter, online }: {
   close: () => void
   enter: (room: string) => void
 }) {
+  const { t } = useLanguage()
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>('runner')
@@ -62,78 +65,78 @@ export function CreateRoom({ user, close, enter, online }: {
     }
   }
   return (
-    <Modal close={close} label="Create room">
+    <Modal close={close} label={t('Create room')}>
       <div className="mpSetup">
-        <h2><Glyph name="lobby" /> Create room</h2>
-        <label>Room name (optional)
+        <h2><Glyph name="lobby" /> {t('Create room')}</h2>
+        <label>{t('Room name (optional)')}
           <input autoComplete="off" maxLength={roomTitleLimit} placeholder={tableName(name.trim() || 'Guest')}
             value={title} readOnly={busy} onChange={e => { setTitle(e.target.value); report('') }}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) create()
             }} />
         </label>
-        <span className="mpDirectoryNote">The lobby shows every room’s name and chosen identities.</span>
+        <span className="mpDirectoryNote">{t('The lobby shows every room’s name and chosen identities.')}</span>
         <div className="mpPlayer">
           {field}
-          <ChoiceGroup value={side} role="group" aria-label="Your side" className="mpPair">
+          <ChoiceGroup value={side} role="group" aria-label={t('Your side')} className="mpPair">
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => choose(s)}>
-                <Icon name={s} />{sideName(s)}
+                <Icon name={s} />{t(sideName(s))}
               </button>)}
           </ChoiceGroup>
         </div>
         <FormatPicker format={format} onChange={select} describe includeFixed />
         <fieldset>
-          <legend>Who can join</legend>
+          <legend>{t('Who can join')}</legend>
           <ChoiceGroup value={isPublic} className="mpPair">
             <button aria-pressed={!isPublic} onClick={() => {
               setPublic(false)
               changeViewers(audience)
-            }}><Glyph name="lock" />Invite only</button>
-            <button aria-pressed={isPublic} onClick={() => setPublic(true)}><Glyph name="lobby" />Public</button>
+            }}><Glyph name="lock" />{t('Invite only')}</button>
+            <button aria-pressed={isPublic} onClick={() => setPublic(true)}><Glyph name="lobby" />{t('Public')}</button>
           </ChoiceGroup>
         </fieldset>
         <fieldset>
-          <legend>Who can watch</legend>
+          <legend>{t('Who can watch')}</legend>
           <ChoiceGroup value={viewers} className="mpPair mpViewers">
             <button disabled={isPublic} aria-pressed={viewers === 'off'}
-              onClick={() => changeViewers('off')}>Off</button>
-            <button disabled={isPublic} aria-pressed={viewers === 'link'} onClick={() => changeViewers('link')}>By link</button>
+              onClick={() => changeViewers('off')}>{t('Off')}</button>
+            <button disabled={isPublic} aria-pressed={viewers === 'link'} onClick={() => changeViewers('link')}>{t('By link')}</button>
             <button aria-pressed={viewers === 'public'} onClick={() => { if (!isPublic) changeViewers('public') }}>
-              <Glyph name="watch" />Anyone
+              <Glyph name="watch" />{t('Anyone')}
             </button>
           </ChoiceGroup>
         </fieldset>
         {viewers !== 'off' && <fieldset className="mpSharing">
-          <legend>Who can see hidden cards</legend>
+          <legend>{t('Who can see hidden cards')}</legend>
           <ChoiceGroup value={hidden} className="mpPair mpViewers">
-            <button aria-pressed={hidden === 'off'} onClick={() => share('off')}>No one</button>
-            <button aria-pressed={hidden === 'link'} onClick={() => share('link')}>By link</button>
+            <button aria-pressed={hidden === 'off'} onClick={() => share('off')}>{t('No one')}</button>
+            <button aria-pressed={hidden === 'link'} onClick={() => share('link')}>{t('By link')}</button>
             <button disabled={viewers !== 'public'} aria-pressed={publicFullInfo}
-              onClick={() => share('public')}><Glyph name="watch" />Anyone</button>
+              onClick={() => share('public')}><Glyph name="watch" />{t('Anyone')}</button>
           </ChoiceGroup>
         </fieldset>}
         <div className="mpAccessNote">
           <div aria-live="polite">
             <span key={viewers + hidden} className={hidden === 'off' ? '' : 'mpFullInfo'}>
-              {hidden !== 'off' ? fullInfoWarning(publicFullInfo)
-                : viewers === 'off' ? 'Only invited players can enter. Spectating is off.'
-                : (viewers === 'public' ? 'Anyone in the lobby' : 'Anyone with an invite or watch link') +
-                  ' can watch public cards. Hands and facedown cards stay hidden.'}
+              {hidden !== 'off' ? fullInfoWarning(publicFullInfo, t)
+                : viewers === 'off' ? t('Only invited players can enter. Spectating is off.')
+                : t('{audience} can watch public cards. Hands and facedown cards stay hidden.')
+                  .replace('{audience}', t(viewers === 'public' ? 'Anyone in the lobby' : 'Anyone with an invite or watch link'))}
             </span>
           </div>
           {viewers !== 'off' && <div className="mpPermissions">
             <label>
               <input type="checkbox" checked={allowSpectatorChat}
                 onChange={e => setSpectatorChat(e.currentTarget.checked)} />
-              Allow spectator chat during play
+              {t('Allow spectator chat during play')}
             </label>
-            {!allowSpectatorChat && <span>Chat becomes players-only when the game starts.</span>}
+            {!allowSpectatorChat && <span>{t('Chat becomes players-only when the game starts.')}</span>}
           </div>}
         </div>
-        {error && <span role="alert">{error}</span>}
+        {error && <span role="alert">{t(error)}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
-          {busy ? 'Creating room…' : 'Create as ' + sideName(side)} <Glyph name="arrow" />
+          {busy ? t('Creating room…') : t('Create as {side}').replace('{side}', t(sideName(side)))} <Glyph name="arrow" />
         </button>
       </div>
     </Modal>

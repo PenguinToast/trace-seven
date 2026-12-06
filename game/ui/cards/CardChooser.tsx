@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { TableBacks } from '../../protocol.ts'
@@ -9,7 +10,7 @@ import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from './inspectMenu.ts'
-import { Details, Modal, richText, text, title } from '../shared.tsx'
+import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { IdentitySignature } from '../table/IdentitySignature.tsx'
@@ -65,6 +66,7 @@ export function CardChooser({
   editInstall: boolean
   setEditInstall: (edit: boolean) => void
 }) {
+  const { title, t, caption, card: localize } = useLanguage()
   const faceArt = useFaceArt()
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
@@ -155,7 +157,8 @@ export function CardChooser({
   if (held) options.splice(held.slot, 0, held.item)
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
-    return normalize([text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ')).includes(needle)
+    return normalize([text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
+      zone, card?.type, card && t(card.type), ...(card?.subtypes || [])].join(' ')).includes(needle)
   })
   const results = held ? rows.filter(item => item !== held.item) : rows
   const count = results.reduce((total, item) => total + item.copies.length, 0)
@@ -166,7 +169,7 @@ export function CardChooser({
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
   const large = table || items.length > 6 || rows.length > 6
   return (
-    <Modal close={close} wide={large} label={ordering ? 'Arrange R&D' : view.prompt}>
+    <Modal close={close} wide={large} label={ordering ? t('Arrange R&D') : caption(view.prompt || 'Choose a card')}>
       <div className="pickSheet" ref={sheet} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {signature && (
@@ -175,7 +178,7 @@ export function CardChooser({
             </IdentitySignature>
           )}
           {source?.id && source.uid !== signature?.uid && (
-            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
+            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={t('Inspect') + ' ' + title(source)} aria-description={pile?.title}
               data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
               {title(source)} <Glyph name="info" />
               {pile && <span className="changeDestination" data-destination={source.otherZone}>
@@ -185,7 +188,7 @@ export function CardChooser({
           )}
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
-          <h2>{ordering ? 'Arrange the top of R&D' : richText(view.prompt || 'Choose a card')}</h2>
+          <h2>{ordering ? t('Arrange the top of R&D') : richText(caption(view.prompt || 'Choose a card'))}</h2>
           {ice && <div className="pickIce">
             <button className="bare" data-preview={cards[ice.id!]?.art} onClick={() => inspect(ice)}>
               {title(ice)} <Glyph name="info" />
@@ -196,14 +199,14 @@ export function CardChooser({
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
             {count !== results.length && (results.length + (results.length === 1 ? ' choice · ' : ' choices · '))}
-            {count} {count === 1 ? 'card' : 'cards'}{flipChoices && ' revealed'}
+            {count} {t(count === 1 ? 'card' : 'cards')}{flipChoices && ' revealed'}
             {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
           </small>}
           {feedback}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
             editInstall={editInstall} setEditInstall={setEditInstall} />
           {searchable && (
-            <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
+            <input type="search" aria-label={t('Search cards')} placeholder={t('Find a name or type')}
               value={search} onChange={e => filter(e.target.value)} />
           )}
         </div>
@@ -212,7 +215,7 @@ export function CardChooser({
           <div>{revealed.map((id, i) => {
             const face = { id, uid: 'reveal-' + i }
             const art = faceArt(face)
-            return <button key={i} className="bare" aria-label={'Inspect ' + title(face)}
+            return <button key={i} className="bare" aria-label={t('Inspect') + ' ' + title(face)}
               data-preview={art} onClick={() => inspect(face)}>
               {art ? revealedFace(id, art) : title(face)}
             </button>
@@ -269,35 +272,35 @@ export function CardChooser({
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
                   {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? 'Top' : '#' + a.deckPosition}</span>}
                   <span>
-                    <strong>{richText(a.label)}{copies.length > 1 && (
+                    <strong>{richText(caption(a.label, face.id))}{copies.length > 1 && (
                       <span className="pickCopies" role="img" aria-label={copies.length + ' copies'}>×{copies.length}</span>
                     )}</strong>
-                    {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).join(' · ')}</small>}
+                    {!steps && <small>{[note, (installing && c && programRole(c.id)) || (c && t(c.type)), matches].filter(Boolean).join(' · ')}</small>}
                     {move && !steps && !checkOnly && <b data-trash={destructive || undefined}>
-                      {picked && !table && <Glyph name="check" />} {richText(move)}
+                      {picked && !table && <Glyph name="check" />} {richText(caption(move, face.id))}
                     </b>}
                     {a.installCost != null && a.poolAfter != null && <small>{richText(a.poolAfter + '₡ left in pool')}</small>}
                     {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
-                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)}
+                {art && <button className="bare pickInfo" aria-label={t('Inspect') + ' ' + title(face)}
                   onContextMenu={e => inspectMenu(e, () => inspect(face))}
                   onClick={() => inspect(face)}><Glyph name="info" /></button>}
               </div>
             )
           })}
-          {!results.length && <button className="bare" onClick={() => filter('')}>No matches · Clear filter</button>}
+          {!results.length && <button className="bare" onClick={() => filter('')}>{t('No matches · Clear filter')}</button>}
         </div>}
         <div className="pickFooter">
-          <button className="bare" onClick={close}>View board</button>
+          <button className="bare" onClick={close}>{t('View board')}</button>
           {draft && (draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>
-              {richText(draft.label)}
+              {richText(caption(draft.label))}
             </button> : alternatives.map(a => (
             <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
-              {richText(pickCompletion(view, a) ?? a.label)}
+              {richText(caption(pickCompletion(view, a) ?? a.label, a.id))}
             </button>
           ))}
         </div>

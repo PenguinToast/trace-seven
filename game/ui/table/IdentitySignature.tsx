@@ -1,7 +1,8 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { ReactNode } from 'react'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
-import { identityName, title } from '../cards/names.ts'
+import { identityName } from '../cards/names.ts'
 import { abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { Glyph } from '../icons.tsx'
 import { useFaceArt } from './presentation.ts'
@@ -14,6 +15,7 @@ export function IdentitySignature({ face, inspect, children }: {
   inspect: () => void
   children?: ReactNode
 }) {
+  const { title, t } = useLanguage()
   const faceArt = useFaceArt()
   const card = cards[face.id!]
   const name = title(face)
@@ -24,7 +26,7 @@ export function IdentitySignature({ face, inspect, children }: {
     </div>
     <div className="signatureCopy">
       <button className="bare signatureInspect" data-preview={art} data-limit-note={abilityLimitNote(face)}
-        aria-label={'Inspect ' + name} aria-haspopup="dialog" onClick={inspect}>
+        aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog" onClick={inspect}>
         {identityName(name)} <Glyph name="info" />
       </button>
       {children}

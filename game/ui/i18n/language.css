@@ -1,0 +1,52 @@
+.languagePicker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: center;
+  margin: 14px 0 18px;
+}
+.languagePicker label { margin: 0; }
+.languagePicker select { width: 100%; min-height: 42px; }
+.languagePicker p {
+  grid-column: 1 / -1;
+  color: var(--dim);
+  font-size: .9rem;
+  line-height: 1.3;
+  margin: 0;
+}
+.details .englishTitle {
+  display: block;
+  color: var(--dim);
+  margin: -.45em 0 .7em;
+}
+.details :is(h2, h3, .englishTitle) { overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .languagePicker { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* A translated printing may be the only available copy of the rules in
+   this language. On short screens let readers scroll a full-width face. */
+.details > button.translatedPrint {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+.translatedPrint img {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+}
+.translatedPrint .glyph {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: #061a2ee6;
+  color: white;
+  padding: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.printZoom { display: block; margin: 24px auto 0; width: min(100%, 450px); }

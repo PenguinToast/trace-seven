@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
@@ -10,13 +11,14 @@ import './turnShortcuts.css'
 type Props = { board: BoardControls; keyboard: TableShortcuts }
 
 export function TurnShortcuts({ board, keyboard }: Props) {
+  const { t } = useLanguage()
   const { chosen, disabled, v, actions, planning, togglePlan, pressed } = board
   if (chosen || planning) return null
   if (togglePlan) return (
-    <Readout className="planNext" label="Plan next action" aria-haspopup={false} preferAbove
+    <Readout className="planNext" label={t('Plan next action')} aria-haspopup={false} preferAbove
       {...keyboard.button('prepare')} disabled={disabled} open={togglePlan}
       help="Choose a click action privately and pass priority. If your opponent passes too, you take that action. If they act, you choose again.">
-      <Glyph name="lock" /> Plan next action
+      <Glyph name="lock" /> {t('Plan next action')}
     </Readout>
   )
   const pass = actions.find(a => a.kind === 'continue' && a.keepTurnPass)
@@ -31,21 +33,23 @@ export function TurnShortcuts({ board, keyboard }: Props) {
 }
 
 export function PlanningHeader({ board, keyboard }: Props) {
+  const { t } = useLanguage()
   return <div className="planningHeader">
     <Glyph name="lock" />
     <div role="status"><strong>Pass &amp; play</strong>Choose an action to pass now. It plays only if they pass.</div>
     <button className="bare" aria-label="Cancel planning" {...keyboard.button('prepare')} disabled={board.disabled}
-      onClick={board.togglePlan}>Cancel</button>
+      onClick={board.togglePlan}>{t('Cancel')}</button>
   </div>
 }
 
 export function PendingAction({ board, keyboard }: Props) {
+  const { caption } = useLanguage()
   const a = board.nextAction!
   const name = a.id && cards[a.id]?.title
   const label = name && !a.label.includes(name) ? name + ' · ' + a.label : a.label
   return <div className="preparedChoice" role="status">
     <Glyph name="lock" />
-    <div><small>If they pass</small><strong>{richText(label)}</strong></div>
+    <div><small>If they pass</small><strong>{richText(caption(label, a.id))}</strong></div>
     <button data-action="next/cancel" {...keyboard.button('cancelPrepare')} disabled={board.disabled}
       aria-label="Cancel next action" title="Cancel next action" onClick={() => board.pressed('next/cancel')}>
       <Glyph name="close" />

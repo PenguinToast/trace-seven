@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cards } from '../../catalog.ts'
-import { searchCards, searchTitles, suggestTitle } from '../../ui/workshop/search.ts'
+import { cards, type Card } from '../../catalog.ts'
+import { deckContains, searchCards, searchTitles, suggestTitle } from '../../ui/workshop/search.ts'
+import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { library } from '../../lists.ts'
 
 const pool = Object.values(cards)
 const names = (query: string) => searchCards(query, pool).map(card => card.title)
@@ -38,4 +40,27 @@ test('Out-of-pool matches require card names, not matches on a symbol, faction o
   const outside = [cards.offworld_office, cards.sure_gamble]
   assert.deepEqual(searchTitles('offworld', outside), [cards.offworld_office])
   for (const q of ['', 'cost=5', 'credit', 'neutral']) assert.deepEqual(searchTitles(q, outside), [])
+})
+
+test('Workshop combines localized and English terms without replacing the card or leaking a previous language', () => {
+  const spanish = cardLanguage('es').card
+  for (const name of ['Fondo de Cobertura', 'Fondos de Riesgo', 'Hedge Fund'])
+    assert.equal(searchCards(name, pool, spanish)[0], cards.hedge_fund)
+  const french = cardLanguage('fr').card
+  assert.equal(searchCards('pari gagnez cost=5', pool, french)[0], cards.sure_gamble)
+  const deck = library['spar-anarch']
+  for (const word of ['truque', 'gamble', 'gagnez']) assert(deckContains(deck, word, french))
+  assert(!deckContains(deck, 'truque', cardLanguage('de').card))
+
+  const id = cards.hoshiko_shiro_untold_protagonist
+  const localize = (card: Card) => card.id === id.id ? {
+    ...card, title: '星子', text: 'このターンにカードを引く。',
+    faces: [{ ...id.faces[0], title: '魔法少女', text: '追加の能力' }],
+  } : card
+  assert.equal(searchCards('星子 Hoshiko', pool, localize)[0], id)
+  assert.equal(searchCards('カードを引く', pool, localize)[0], id)
+  assert.deepEqual(searchTitles('少女', pool, localize), [id])
+  assert.deepEqual(searchCards('少女', [{ ...id, faces: [] }], localize), [])
+  assert.deepEqual(searchCards('魔法少女', pool), [])
+  assert.equal(searchTitles('mahou shoujo', pool, localize)[0], id)
 })

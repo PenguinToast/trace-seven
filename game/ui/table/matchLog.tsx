@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
 import { cards } from '../../catalog.ts'
@@ -5,6 +6,7 @@ import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
 import { rpc } from '../client.ts'
+import { logCaption } from '../i18n/log.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
 import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -92,16 +94,18 @@ const Entries = memo(function Entries({
   compact?: boolean
   showTurn?: (turn: number) => void
 }) {
+  const language = useLanguage()
+  const { title, t, locale } = language
   const art = useLogArt()
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
-          {turn ? 'Turn ' + turn + ' · ' + side : puzzle ? 'Puzzle' : 'Opening hands'}
+          {turn ? t('Turn') + ' ' + turn + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
           {showTurn && turn > 0 && (
             <button className="bare" onClick={() => showTurn(turn)} aria-label={'Show all of turn ' + turn}>
-              Full turn <Glyph name="launch" />
+              {t('Full turn')} <Glyph name="launch" />
             </button>
           )}
         </h3>
@@ -119,7 +123,7 @@ const Entries = memo(function Entries({
                     data-preview={art(p)}
                     data-custom-hover={system ? undefined : true}
                     aria-haspopup="dialog"
-                    aria-label={'Inspect ' + p.text}
+                    aria-label={t('Inspect') + ' ' + title(p)}
                     onPointerEnter={(e) => {
                       if (e.pointerType === 'mouse') preview(compact && system ? undefined : p)
                     }}
@@ -130,15 +134,16 @@ const Entries = memo(function Entries({
                     onBlur={compact ? () => preview() : undefined}
                     onClick={() => inspect(p)}
                   >
-                    {p.text}
+                    {title(p)}
                   </button>
                 )
               }
+              const label = logCaption(event.parts, j, language)
               return p.kind === 'text' ? (
-                richText(p.text)
+                richText(label)
               ) : (
                 <span key={j} data-type={p.kind}>
-                  {richText(p.text)}
+                  {richText(label)}
                 </span>
               )
             })}
@@ -157,6 +162,7 @@ const Entries = memo(function Entries({
 const replayBatch = 32
 
 export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: Playback; open: () => void }) {
+  const { t } = useLanguage()
   const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
@@ -194,14 +200,14 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   return (
     <section className="tape">
       <button className="bare logLink" onClick={open} aria-haspopup="dialog">
-        <Icon name="log" /> Match log <span aria-hidden="true"><Glyph name="launch" /></span>
+        <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
       </button>
       <div className="recentStream" ref={stream}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
           <Entries groups={groups} preview={preview} inspect={inspect} compact />
         </div>
-        {!groups.length && <p>Waiting for opening hands.</p>}
+        {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
       </div>
       {hover && !detail && <img className="eventHover" src={art(hover)} alt="" />}
       {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
@@ -247,6 +253,8 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
 }
 
 export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
+  const language = useLanguage()
+  const { t, title, card } = language
   const { lines, partial, failed, retry } = useEvents(snap, replay)
   const [chosenTurn, select] = useState('')
   const [query, search] = useState('')
@@ -271,11 +279,13 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
         entries: g.entries.filter(
           ({ event }) =>
             (!only || highlights.has(event.kind)) &&
-            (!term || fold(text(event.parts.map((p) => p.text).join(''))).includes(term)),
+            (!term || fold(text(event.parts.map(p => p.text).join(''))).includes(term) ||
+              fold(text(event.parts.map((_, j) => logCaption(event.parts, j, language)).join(''))).includes(term) ||
+              event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),
       }))
       .filter((g) => g.entries.length)
-  }, [groups, turn, term, only])
+  }, [groups, turn, term, only, language, card])
   const latest = useMemo(() => {
     for (let i = filtered.length - 1; i >= 0; --i) {
       const { entries } = filtered[i]
@@ -315,21 +325,21 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
   return (
     <Modal close={close} wide>
       <section className="matchEvents">
-        <h2>Match log</h2>
+        <h2>{t('Match log')}</h2>
         <div className="eventFilters">
           <input
             type="search"
-            placeholder="Card or event"
-            aria-label="Search match log"
+            placeholder={t('Card or event')}
+            aria-label={t('Search match log')}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
           {canFilter && (
-            <Select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
-              <option value="">All turns</option>
+            <Select aria-label={t('Filter by turn')} value={turn} onChange={(e) => select(e.target.value)}>
+              <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? 'Turn ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
+                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
                 </option>
               ))}
             </Select>
@@ -339,7 +349,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
             onClick={() => highlight(!only)}
             title="Show scores, damage, tags and results"
           >
-            <Glyph name="diamond" /> Highlights
+            <Glyph name="diamond" /> {t('Highlights')}
           </button>
         </div>
         {partial && (
@@ -376,17 +386,17 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
                 <div className="eventEmpty">
                   {term || only || turn ? (
                     <>
-                      No matching events. <button onClick={reset}>Clear filters</button>
+                      {t('No matching events.')} <button onClick={reset}>{t('Clear filters')}</button>
                     </>
                   ) : (
-                    'Waiting for opening hands.'
+                    t('Waiting for opening hands.')
                   )}
                 </div>
               )}
             </div>
             {away && !turn && (
               <button className="latestEvent" onClick={bottom}>
-                Latest <Glyph name="down" />
+                {t('Latest')} <Glyph name="down" />
               </button>
             )}
           </div>
@@ -395,11 +405,11 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               <button
                 className="bare"
                 onClick={() => inspect(showing)}
-                aria-label={'Read ' + showing.text}
+                aria-label={t('Inspect') + ' ' + title(showing)}
                 aria-haspopup="dialog"
               >
-                <img src={art(showing)} alt={showing.text} />
-                <span>{hover ? 'Card preview' : 'Latest card'} · Inspect <Glyph name="launch" /></span>
+                <img src={art(showing)} alt={title(showing)} />
+                <span>{t(hover ? 'Card preview' : 'Latest card')} · {t('Inspect')} <Glyph name="launch" /></span>
               </button>
               {print && <SystemRules print={print} />}
             </aside>

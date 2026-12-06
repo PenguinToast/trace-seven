@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -144,11 +145,12 @@ export function AccessTicks({ access }: { access: Access }) {
 }
 
 export function AccessReceipt({ result }: { result: NonNullable<View['priorAccess']> }) {
+  const { card: localize } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[result.id]
   return <div className="accessReceipt" role="status" data-preview={cardArt(card.art)}>
     <img alt="" src={cardArt(card.art)} />
-    <div><b>{result.index} · {card.title}</b><span>{richText(result.summary)}</span></div>
+    <div><b>{result.index} · {localize(card).title}</b><span>{richText(result.summary)}</span></div>
   </div>
 }
 
@@ -168,18 +170,20 @@ export function accessCommand(a: Action, access: Access, label: string, only: bo
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {
+  const { title: name, t } = useLanguage()
   const faceArt = useFaceArt()
   const card = cards[face.id!]
-  const { title, text } = spec(face)!
+  const { text } = spec(face)!
+  const title = name(face)
   const art = faceArt(face)!
   const info = card.points != null
     ? card.points + (card.points === 1 ? ' printed point' : ' printed points')
     : card.subtypes.join(' · ')
-  const kind = card.type + (info ? ' · ' + info : '')
+  const kind = t(card.type) + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>
       <button className="accessCard" data-uid={face.uid} data-preview={art} aria-haspopup="dialog"
-        aria-label={'View full card · ' + title} aria-description={kind} onClick={inspect}
+        aria-label={t('View full card') + ' · ' + title} aria-description={kind} onClick={inspect}
         style={{ '--illustration': 'url(' + fullArt(art) + ')' } as CSSProperties}>
         <span className="scanImage" aria-hidden="true" />
         <span className="scanLight" aria-hidden="true" />

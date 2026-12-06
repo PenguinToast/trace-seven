@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
+import { useLanguage } from './i18n/language.tsx'
 import { Icon, Modal } from './shared.tsx'
 import { local, tab } from './storage.ts'
 
@@ -12,17 +13,18 @@ function browserUpdate(info: ReleaseInfo, online: boolean) {
 }
 
 export function UpdateNotice({ info, online, localReplay }: { info: ReleaseInfo; online: boolean; localReplay: boolean }) {
+  const { t } = useLanguage()
   const [dismissed, setDismissed] = useState(() => tab.get(dismissedKey))
   const update = browserUpdate(info, online)
   if (!update || dismissed === update) return null
 
-  return <div className="updateNotice" role="status" aria-label="Update available">
-    <strong>Update available</strong>
-    {localReplay && <span>Refresh closes this replay</span>}
-    <button className="refreshNow" aria-label="Refresh game" onClick={() => location.reload()}>
-      <Icon name="retry" />Refresh
+  return <div className="updateNotice" role="status" aria-label={t('Update available')}>
+    <strong>{t('Update available')}</strong>
+    {localReplay && <span>{t('Refresh closes this replay')}</span>}
+    <button className="refreshNow" aria-label={t('Refresh game')} onClick={() => location.reload()}>
+      <Icon name="retry" />{t('Refresh')}
     </button>
-    <button className="bare" aria-label="Dismiss update" title="Dismiss update" onClick={() => {
+    <button className="bare" aria-label={t('Dismiss update')} title={t('Dismiss update')} onClick={() => {
       tab.set(dismissedKey, update)
       setDismissed(update)
     }}><Icon name="close" /></button>
@@ -30,17 +32,19 @@ export function UpdateNotice({ info, online, localReplay }: { info: ReleaseInfo;
 }
 
 function BuildTime({ at }: { at: number }) {
+  const { locale } = useLanguage()
   const date = new Date(at)
-  return <time dateTime={date.toISOString()} title={date.toString()}>
-    {date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+  return <time dateTime={date.toISOString()} title={date.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'long' })}>
+    {date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
   </time>
 }
 
 function Highlights({ notes }: { notes: ReleaseNotes }) {
-  if (!notes.changes.length) return <p>No new release notes for this build.</p>
+  const { t } = useLanguage()
+  if (!notes.changes.length) return <p>{t('No new release notes for this build.')}</p>
   return <>
-    <h3>{notes.title}</h3>
-    <ul>{notes.changes.map(change => <li key={change}>{change}</li>)}</ul>
+    <h3>{t(notes.title)}</h3>
+    <ul>{notes.changes.map(change => <li key={change}>{t(change)}</li>)}</ul>
   </>
 }
 
@@ -56,33 +60,35 @@ function EarlierBuild({ build }: { build: Release }) {
 }
 
 function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean; refresh: boolean }) {
+  const { t } = useLanguage()
   const { live, earlier } = info
   return <article className="releaseNotes">
-    <h2>What’s new</h2>
+    <h2>{t('What’s new')}</h2>
     <div className="releaseStamp">
-      <strong>{live.number ? 'Build #' + live.number : 'Local build'}</strong>
+      <strong>{live.number ? t('Build') + ' #' + live.number : t('Local build')}</strong>
       {live.commit
         ? <code title={live.commit}>Commit {live.commit.slice(0, 8)}</code>
         : info.browser && <code title={info.browser}>UI {info.browser.slice(0, 8)}</code>}
     </div>
     <div className="releaseTime">
-      {live.firstLive ? 'First live ' : 'Server started '}
+      {t(live.firstLive ? 'First live' : 'Server started')}{' '}
       <BuildTime at={live.firstLive ?? info.started} />
     </div>
-    {offline && <p>Reconnecting. This is the last server you played on.</p>}
+    {offline && <p>{t('Reconnecting. This is the last server you played on.')}</p>}
     {refresh && <div className="refreshGame">
-      <p>This tab and the server are running different game files. Refresh when you’re ready.</p>
-      <button className="primary" onClick={() => location.reload()}>Refresh game</button>
+      <p>{t('This tab and the server are running different game files. Refresh when you’re ready.')}</p>
+      <button className="primary" onClick={() => location.reload()}>{t('Refresh game')}</button>
     </div>}
     <Highlights notes={live.notes} />
     {earlier.length > 0 && <details className="releaseHistory">
-      <summary>Earlier builds</summary>
+      <summary>{t('Earlier builds')}</summary>
       {earlier.map(build => <EarlierBuild key={build.number} build={build} />)}
     </details>}
   </article>
 }
 
 export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolean }) {
+  const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const [viewed, setViewed] = useState(() => Number(local.get(viewedKey)) || 0)
   const number = info.live.number
@@ -94,15 +100,16 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
     local.set(viewedKey, String(latest))
     setViewed(latest)
   }, [open, unread, number])
-  const status = refresh ? 'Refresh' : unread ? 'New' : 'Notes'
+  const status = t(refresh ? 'Refresh' : unread ? 'New' : 'Notes')
+  const label = number ? t('What’s new in build {number}').replace('{number}', String(number)) : t('What’s new in the local build')
   return <>
     <button className="releaseLink" aria-haspopup="dialog"
-      aria-label={`What’s new in ${number ? 'build ' + number : 'the local build'} · ${status}`}
+      aria-label={label + ' · ' + status}
       onClick={() => setOpen(true)}>
-      <span>{number ? <><span className="releaseFull">Build </span>#{number}</> : 'Local'}</span>
+      <span>{number ? <><span className="releaseFull">{t('Build')} </span>#{number}</> : t('Local')}</span>
       <span className={'releaseStatus' + (refresh ? ' needsRefresh' : '')}>{status}</span>
     </button>
-    {open && <Modal label="What’s new" close={() => setOpen(false)}>
+    {open && <Modal label={t('What’s new')} close={() => setOpen(false)}>
       <Notes info={info} offline={!online} refresh={refresh} />
     </Modal>}
   </>

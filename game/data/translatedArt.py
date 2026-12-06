@@ -1,0 +1,118 @@
+"""Rebuild localized stock faces from NSG print-and-play sheets (Pillow and PyMuPDF).
+
+Run with --cache /path/outside/the/repo to keep downloaded sheets for later runs.
+The source index records 1-based PDF pages, in reading order across each 3x3 grid.
+A dash skips an insert, duplicate, or blank. /1, /2, etc. select alternate faces.
+"""
+import argparse
+import hashlib
+import json
+import shutil
+import statistics
+import tempfile
+import urllib.request
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import pymupdf
+from PIL import Image
+
+here = Path(__file__).resolve().parent
+library = here.parents[1] / 'library'
+public = here.parent / 'public'
+
+
+def download(source, path):
+    if not path.is_file():
+        with urllib.request.urlopen(source['url'], timeout=180) as response, \
+                path.with_suffix('.part').open('wb') as output:
+            shutil.copyfileobj(response, output)
+        path.with_suffix('.part').replace(path)
+    with path.open('rb') as pdf:
+        if hashlib.file_digest(pdf, 'sha256').hexdigest() != source['sha256']:
+            raise ValueError(f'Changed source, review the print layout before updating {path}')
+
+
+def crops(page, set_id, original):
+    # Print dimensions in PDF points. Midnight Sun leaves gutters between cards.
+    x, y, width, height, step_x, step_y = 29.78, 49.90, 178.56, 247.37, 178.56, 247.37
+    if set_id == 'midnight_sun':
+        x, y, width, height, step_x, step_y = 24.17, 42.16, 180.24, 251.04, 182.22, 252.42
+    elif original and set_id == 'system_gateway':
+        y, height, step_y = 46.91, 249.36, 249.36
+    elif original:
+        y, height, step_y = 47.26, 249.12, 249.12
+    scale = 460 / width
+    raster = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
+    sheet = Image.frombytes('RGB', (raster.width, raster.height), raster.samples)
+    for slot in range(9):
+        left = x + (slot % 3) * step_x
+        top = y + (slot // 3) * step_y
+        box = (left, top, left + width, top + height)
+        yield sheet.crop(tuple(round(v * scale) for v in box)).resize((450, 630), Image.Resampling.LANCZOS)
+
+
+def art_sample(image, ice):
+    # Compare the shared illustration, excluding translated text and frames.
+    small = image.convert('RGB').resize((36, 50), Image.Resampling.BILINEAR)
+    return small.crop((6, 28, 31, 46) if ice else (5, 8, 31, 23)).tobytes()
+
+
+def extract(task):
+    cache, layout, locale, source = task
+    set_id = layout['set']
+    original = layout.get('original', False)
+    edition = '-original' if original else ''
+    pdf = cache / f'{set_id}{edition}-{locale}.pdf'
+    download(source, pdf)
+    cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
+    folder = public / 'translations' / locale
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    with pymupdf.open(pdf) as doc:
+        for page, row in layout['pages'].items():
+            sheets = crops(doc[int(page) - 1], set_id, original)
+            for key, image in zip(row.split(), sheets, strict=True):
+                if key == '-':
+                    continue
+                code, _, face = key.partition('/')
+                card = cards[code]
+                printed = card['faces'][int(face) - 1] if face else card
+                ice = card['type'] == 'ice'
+                with Image.open(library / printed['art'].lstrip('/')) as english:
+                    similarity = statistics.correlation(art_sample(english, ice), art_sample(image, ice))
+                # These reviewed slots use a different art crop or illustration.
+                reviewed = (original and key in ('26008', '26010', '26019', '30025', '30053')) or (
+                    locale == 'ca' and key == '33053')
+                if key in paths or (similarity < 0.63 and not reviewed):
+                    raise ValueError(f'Check {key} on page {page} of {pdf}: {similarity:.3f}')
+                output = folder / (key.replace('/', '-') + '.webp')
+                image.save(output, quality=80)
+                paths[key] = '/' + output.relative_to(public).as_posix()
+    print(f'{pdf.stem}: {len(paths)} faces', flush=True)
+    return locale, paths
+
+
+def rebuild(cache):
+    layouts = json.loads((here / 'translatedArtSources.json').read_text())
+    tasks = [(cache, layout, lang, source) for layout in layouts for lang, source in layout['sources'].items()]
+    manifest = {}
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        for locale, paths in pool.map(extract, tasks):
+            localized = manifest.setdefault(locale, {})
+            if localized.keys() & paths.keys():
+                raise ValueError(f'Duplicate printing for {locale}')
+            localized.update(paths)
+    (here / 'translatedArt.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cache', type=Path)
+    args = parser.parse_args()
+    if args.cache:
+        args.cache.mkdir(parents=True, exist_ok=True)
+        rebuild(args.cache)
+    else:
+        with tempfile.TemporaryDirectory() as temp:
+            rebuild(Path(temp))

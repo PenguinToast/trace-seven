@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { BoardEvent, PsiBid } from '../../types.ts'
@@ -7,12 +8,13 @@ import { keywordText } from './keywordText.tsx'
 import './psiPanel.css'
 
 export function PsiPanel({ bid, sealed }: { bid: PsiBid; sealed: boolean }) {
+  const { card: localize } = useLanguage()
   const [detail, inspect] = useState(false)
   const card = cards[bid.id]
   return <section className="psiPanel" aria-label="Secret bid">
     <header>
       <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
-        {card.title} <Glyph name="info" />
+        {localize(card).title} <Glyph name="info" />
       </button>
       {keywordText('Psi game')}
     </header>
@@ -29,6 +31,7 @@ export function PsiResult({ event, nextChoice }: {
   event: Extract<BoardEvent, { kind: 'psi' }>
   nextChoice: boolean
 }) {
+  const { card: localize } = useLanguage()
   const card = cards[event.id]
   const equal = event.corp === event.runner
   const effect = event.effect || (equal ? 'Bids match' : 'Bids differ')
@@ -39,7 +42,7 @@ export function PsiResult({ event, nextChoice }: {
       <span className="runner">Runner <b>{richText(event.runner + '₡')}</b></span>
     </div>
     {!nextChoice && <div className="psiEffect" data-preview={card.art}>
-      {effect.includes(card.title) ? effect : card.title + ' · ' + effect}
+      {effect.includes(card.title) ? effect : localize(card).title + ' · ' + effect}
     </div>}
   </section>
 }

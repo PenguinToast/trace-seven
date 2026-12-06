@@ -11,21 +11,22 @@ export function matchTitle(b: Brief) {
   return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 
-// History searches the same public labels the player sees in each row.
-export function matchSummary(game: Brief) {
+// Keep search terms canonical. Localize only fixed labels for display, never
+// free-form room titles, player names or saved game data.
+export function matchSummary(game: Brief, t: (label: string) => string = label => label) {
   const lesson = game.runId === 'lessons'
   const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
-  const mode = game.room ? 'Multiplayer · ' + game.title
+  const mode = game.room ? t('Multiplayer') + ' · ' + game.title
     : game.heist ? game.title
-    : lesson ? 'Lesson · ' + matchTitle(game)
-    : game.chapter ? 'Chapter ' + game.chapter + ' · ' + (chapter?.title ?? matchTitle(game))
-    : 'Skirmish'
+    : lesson ? t('Lesson') + ' · ' + matchTitle(game)
+    : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + (chapter?.title ?? matchTitle(game))
+    : t('Skirmish')
   const opponent = game.opponent ? playerName(game.opponent)
-    : lesson ? 'Opponent' : chapter?.opponent ?? difficulty[game.level ?? 0]
+    : lesson ? t('Opponent') : chapter?.opponent ?? t(difficulty[game.level ?? 0])
   const status = game.heistAbandoned ? 'Abandoned' : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined
     : game.winner ? game.reason?.split(' · ')[0]
-    : !game.score ? undefined : game.score.turn ? 'Turn ' + game.score.turn : 'Opening hands'
+    : !game.score ? undefined : game.score.turn ? t('Turn') + ' ' + game.score.turn : t('Opening hands')
   return { mode, opponent, status, detail }
 }
 

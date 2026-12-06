@@ -1,14 +1,14 @@
+import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
-import { byTitle, CardRow, prettify, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
+import { typeLabel, useTitleOrder, CardRow, prettify, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
 import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
-const pool = Object.values(cards).sort(byTitle)
 const batch = 48
 
 export function DeckCatalog({ actions, openCard, counts, input, focus }: {
@@ -16,6 +16,9 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
   openCard: (selection: CardSelection) => void
 }) {
   const { deck } = actions
+  const { t, card: localize } = useLanguage()
+  const byTitle = useTitleOrder()
+  const pool = useMemo(() => Object.values(cards).sort(byTitle), [byTitle])
   const [query, find] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, order] = useState('best')
@@ -30,9 +33,9 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
   const scroll = useRef<HTMLDivElement>(null)
   const anchor = useRef<Element | null>(null)
   const close = () => open('')
-  const chips = filterChips(filters)
+  const chips = filterChips(filters, t)
   const owned = filters.owned ? counts : null
-  const side = useMemo(() => pool.filter(c => c.side === deck.side), [deck.side])
+  const side = useMemo(() => pool.filter(c => c.side === deck.side), [pool, deck.side])
   const scope = filters.all ? pool : side
   function change(next: Filters) {
     if (filters.all && !next.all) {
@@ -56,16 +59,16 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
     const eligible = candidates.filter(usable)
     // Include restricted titles when explicitly sought. Rank them alongside
     // eligible hits so a banned exact match still beats incidental rules text.
-    const named = query ? searchTitles(query, candidates.filter(c => !usable(c))) : []
+    const named = query ? searchTitles(query, candidates.filter(c => !usable(c)), localize) : []
     const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
-    return { candidates, hits: searchCards(query, sorted) }
-  }, [scope, deck, filters.all, filters.owned, owned, query])
+    return { candidates, hits: searchCards(query, sorted, localize) }
+  }, [scope, deck, filters.all, filters.owned, owned, query, localize])
   const { matches, suggestion } = useMemo(() => {
     const matches = hits.filter(c => fits(c, filters))
     if (sort === 'name') matches.sort(byTitle)
     if (sort === 'cost') matches.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || byTitle(a, b))
-    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters))) }
-  }, [hits, candidates, filters, sort, query])
+    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters)), localize) }
+  }, [hits, candidates, filters, sort, query, localize, byTitle])
   const inspect = useInspectCards(matches, openCard)
 
   useLayoutEffect(() => {
@@ -109,11 +112,11 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
     find(q)
   }
 
-  return <article className="panel collection" aria-label="Catalog">
+  return <article className="panel collection" aria-label={t('Catalog')}>
     <div className="ws-tools">
       <div className="ws-search">
         <Glyph name="search" />
-        <input ref={input} type="search" aria-label="Search cards" placeholder="Search cards or rules"
+        <input ref={input} type="search" aria-label={t('Search cards')} placeholder={t('Search cards or rules')}
           value={query} onChange={e => find(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing) return
@@ -123,43 +126,43 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
               inspect(matches[0])
             }
           }} />
-        {query ? <button aria-label="Clear search" onClick={() => { find(''); input.current?.focus() }}>
+        {query ? <button aria-label={t('Clear search')} onClick={() => { find(''); input.current?.focus() }}>
           <Glyph name="close" />
         </button> : <kbd>/</kbd>}
-        <button aria-label="Search help" title="Search examples and shortcuts" onClick={() => open('help')}>
-          <Glyph name="info" /><span>Search tips</span>
+        <button aria-label={t('Search help')} title={t('Search help')} onClick={() => open('help')}>
+          <Glyph name="info" /><span>{t('Search tips')}</span>
         </button>
       </div>
       <div className="ws-filters">
-        <ChoiceGroup value={filters.type} className="ws-types" role="group" aria-label="Card type" data-all={filters.all}>
-          {['', ...types].map(t => <button key={t} aria-pressed={filters.type === t}
-            onClick={() => type(t)}>{t ? prettify(t) : 'All'}</button>)}
+        <ChoiceGroup value={filters.type} className="ws-types" role="group" aria-label={t('Card type')} data-all={filters.all}>
+          {['', ...types].map(key => <button key={key} aria-pressed={filters.type === key}
+            onClick={() => type(key)}>{key ? typeLabel(key, t) : t('All')}</button>)}
         </ChoiceGroup>
-        <Select aria-label="Card type" value={filters.type} onChange={e => type(e.target.value)}>
-          <option value="">All types</option>
-          {types.map(t => <option key={t} value={t}>{prettify(t)}</option>)}
+        <Select aria-label={t('Card type')} value={filters.type} onChange={e => type(e.target.value)}>
+          <option value="">{t('All types')}</option>
+          {types.map(key => <option key={key} value={key}>{typeLabel(key, t)}</option>)}
         </Select>
-        <button aria-label="Filters" onClick={() => open('filters')}>
-          <Glyph name="settings" /> Filters{chips.length > 0 && ' · ' + chips.length}
+        <button aria-label={t('Filters')} onClick={() => open('filters')}>
+          <Glyph name="settings" /> {t('Filters')}{chips.length > 0 && ' · ' + chips.length}
         </button>
       </div>
       {chips.length > 0 && <div className="ws-chips">{chips.map(([key, label]) =>
-        <button key={key} aria-label={'Clear ' + label} onClick={() => change({ ...filters, [key]: emptyFilters[key] })}>
+        <button key={key} aria-label={t('Clear') + ' ' + label} onClick={() => change({ ...filters, [key]: emptyFilters[key] })}>
           {label}<Glyph name="close" />
         </button>
       )}</div>}
       <div className="ws-count">
-        <span aria-live="polite" aria-atomic="true">{matches.length} {matches.length === 1 ? 'card' : 'cards'}
-          {!filters.all && <span> · {prettify(deck.side)} · {formats[deck.format]}</span>}
+        <span aria-live="polite" aria-atomic="true">{matches.length} {t(matches.length === 1 ? 'card' : 'cards')}
+          {!filters.all && <span> · {t(prettify(deck.side))} · {formats[deck.format]}</span>}
         </span>
-        <label className="ws-sort">Sort
-          <Select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
-            <option value="best">{query.trim() ? 'Best match' : 'Faction first'}</option>
-            <option value="name">Name A–Z</option><option value="cost">Lowest cost</option>
+        <label className="ws-sort">{t('Sort')}
+          <Select aria-label={t('Sort cards')} value={sort} onChange={e => order(e.target.value)}>
+            <option value="best">{t(query.trim() ? 'Best match' : 'Faction first')}</option>
+            <option value="name">{t('Name A–Z')}</option><option value="cost">{t('Lowest cost')}</option>
           </Select>
         </label>
         {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
-          title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
+          title={t(g ? 'Gallery view' : 'List view')} aria-label={t(g ? 'Gallery view' : 'List view')}
           onClick={() => switchLayout(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
       </div>
     </div>
@@ -168,17 +171,17 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
       if (limit < matches.length && node.scrollHeight - node.scrollTop < node.clientHeight + 250) more()
     }}>
       {!matches.length && <div className="ws-empty">
-        <h3>No matching cards</h3>
-        {suggestion && <button onClick={() => find(suggestion)}>Try {suggestion}</button>}
-        {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>Search entire catalog</button>}
-        <button onClick={() => reset()}>Clear search and filters</button>
+        <h3>{t('No matching cards')}</h3>
+        {suggestion && <button onClick={() => find(suggestion)}>{t('Try')} {suggestion}</button>}
+        {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>{t('Search entire catalog')}</button>}
+        <button onClick={() => reset()}>{t('Clear search and filters')}</button>
       </div>}
       {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} inspect={inspect} count={counts[card.id] ?? 0} {...actions} />)}
-      {limit < matches.length && <button className="ws-more" onClick={more}>More cards</button>}
+      {limit < matches.length && <button className="ws-more" onClick={more}>{t('More cards')}</button>}
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
     {dialog === 'filters' && <FilterDialog hits={hits} f={filters}
-      scope={prettify(deck.side) + ' · ' + formats[deck.format]} query={query} clearQuery={() => find('')}
+      scope={t(prettify(deck.side)) + ' · ' + formats[deck.format]} query={query} clearQuery={() => find('')}
       change={change} count={matches.length} close={close} />}
   </article>
 }

@@ -2,6 +2,12 @@
 
 Trace Seven is an unofficial, local-first Netrunner game for one or two players. The name refers to the strength-seven trace on Scapenet and the seven agenda points needed to win a standard game. Choose **Learn to play** for guided practice or **Campaign → Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
 
+**Settings → Language** follows your browser by default. You can also choose English, Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese or Traditional Chinese. The choice stays in this browser, including for guests. You and an opponent can use different languages in the same match. Switching languages keeps your place and your deck edits.
+
+Tap a translated card image in the inspector to enlarge it. The deck workshop accepts printed English names and the selected language’s names in searches and imported lists. Exported lists keep English names for compatibility. The match log also finds cards by either name. Some translations are available only on the printed image. If the name beside it is in English, use that name for search and import.
+
+The main menus, deck tools, lobby, match history and common table controls use the selected language. Untranslated material falls back to English, including some card names, rules, actions and log entries. Lessons, story dialogue, voices and rulings are in English. Some translated editions predate rules updates. Use the English rules in the inspector to check current wording.
+
 Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
 
 **[Safehouse → Collection → Card art](HEIST.md#overdrive-card-art)** lets you inspect and equip card fronts. Win a Heist finale on Security IV to earn Overdrive art for your stolen hardware. Bring none and you earn art for the Corp upgrade from the final site you skipped. Classic remains the default. Guest collections stay in the browser and signed-in players keep their collection and selections across devices.
@@ -598,6 +604,31 @@ The [build manifest](public/manifest.json) identifies the release, deck IDs, car
 **This is a playable beta.** Having a module for every card does not establish conformance with every interaction. Four identities have no in-game ability and use deck or game setup rules. Remaining risks include simultaneous triggers and replacement effects, nesting and changes of position during runs, trigger ownership, attachment movement, and deductions from skipped priority windows. Fast play is intentionally selective. The bots plan around their own lists. Architect also uses an offline model, trained on simulated games, to estimate whether a remote contains an agenda. [AI results](AI.md) compare strategies, difficulties and unfamiliar decks. Unfamiliar combinations can produce poor recommendations. See [campaign and card notes](story/RULES.md) and [acceptance results](CHECKS.md).
 
 Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. See the [npm dependency notices](NOTICES.md).
+
+### Card translations
+
+The [language preference and messages](ui/i18n/language.tsx) and [printed card resolver](ui/i18n/cards.ts) run in the browser. Add interface messages in the [locale order](ui/i18n/messages.ts). Keep card IDs, commands, recordings, user text and saved games independent of the display language. [Artwork selection](ui/cards/artwork.ts) applies after the game determines which cards a player can see. An explicitly equipped style takes precedence over a translated stock face.
+
+[Null Signal Games’ card data](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/translations) supplies searchable names and the few translated rules available as text. Run `python3 data/translations.py` from `game/` to regenerate [the lookup](data/translations.json) from the local archive. It omits unchanged fields. The installer and browser need no translation service.
+
+The [print source index](data/translatedArtSources.json) records 66 publisher PDFs, their SHA-256 digests and page layouts. The game ships 4,495 web images extracted from those sheets, including 39 additional identity faces. Every language below has all 77 System Gateway cards. Counts exclude the game’s original Heist cards.
+
+| Language | Distinct card fronts | Additional faces |
+| --- | ---: | ---: |
+| Catalan | 465 | 2 |
+| German | 613 | 7 |
+| Spanish | 287 | 2 |
+| French | 482 | 4 |
+| Italian | 335 | 2 |
+| Japanese | 272 | 2 |
+| Korean | 207 | 2 |
+| Polish | 335 | 2 |
+| Portuguese | 287 | 2 |
+| Russian | 77 | 0 |
+| Simplified Chinese | 483 | 7 |
+| Traditional Chinese | 613 | 7 |
+
+To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. The first run downloads about 4.6 GB. Keep the source PDFs outside Git. The importer checks the sheet digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
 
 ## Public Kubernetes deployment
 

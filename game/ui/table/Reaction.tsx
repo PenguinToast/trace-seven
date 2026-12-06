@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { Action, Face, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { identityName } from '../cards/names.ts'
@@ -56,19 +57,16 @@ export function ReactionOption({ label, description, identity }: { label: string
   </span>
 }
 
-export function reactionName(id: string) {
-  return identityName(cards[id].title)
-}
-
 // The same path continues inside a picker. Omit the active source when
 // its existing inspection button already names it.
 export function ReactionPath({ view, named }: { view: View; named?: string }) {
+  const { card } = useLanguage()
   const path = view.reaction
   if (!path) return null
   const { parent, source, pending } = path
   const active = source !== named ? source : undefined
   if (!parent && !active && !pending?.length) return null
-  const ref = (id: string) => <b data-preview={cards[id].art}>{reactionName(id)}</b>
+  const ref = (id: string) => <b data-preview={cards[id].art}>{identityName(card(cards[id]).title)}</b>
   const counts = new Map<string, number>()
   for (const id of pending ?? []) counts.set(id, (counts.get(id) ?? 0) + 1)
   return <div key={source} className="reactionPath" role="status">
@@ -100,6 +98,7 @@ export function triggerPlaces(v: View) {
 
 // Keep the active decision separate from the plan for the cards after it.
 export function QueuedOrder({ board }: { board: BoardControls }) {
+  const { title } = useLanguage()
   const { v, disabled, pressed } = board
   const queued = v.reaction?.queued
   if (!queued?.length) return null
@@ -107,7 +106,7 @@ export function QueuedOrder({ board }: { board: BoardControls }) {
   const locations = cardLocations(v)
   const list = queued.map(({ id, uid }) =>
     <b key={uid} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
-      {identityName(locations.get(uid)?.face.title ?? cards[id].title)}
+      {identityName(title(locations.get(uid)?.face ?? { id }))}
       {places.has(uid) && ' · ' + places.get(uid)}
     </b>)
   return <div className="reactionPath orderRemaining">

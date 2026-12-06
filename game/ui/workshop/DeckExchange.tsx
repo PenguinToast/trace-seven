@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, fixedList, formats, validate, type Deck } from '../../catalog.ts'
@@ -6,6 +7,7 @@ import { exportList, parseList } from '../deckText.ts'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
+import type { LocalizeCard } from './search.ts'
 import './exchange.css'
 
 const maxLength = 256 * 1024
@@ -14,26 +16,27 @@ const message = (e: unknown) => e instanceof Error ? e.message : 'Couldn’t rea
 
 function Summary({ deck }: { deck: Deck }) {
   const cardArt = useCardArt()
-  const identity = cards[deck.identity]
+  const { t, card } = useLanguage()
+  const identity = card(cards[deck.identity])
   const issues = validate(deck).length
   return <div className={'exchangeSummary ' + deck.side}>
     <img src={cardArt(identity.art)} alt="" />
     <div>
-      <h3>{deck.name || 'Untitled deck'}</h3>
+      <h3>{deck.name || t('Untitled deck')}</h3>
       <span>{identity.title}</span>
-      <div>{deckStats(deck).size} cards · {formats[deck.format]} · {issues
-        ? <span className="ws-warning">{issues} {issues === 1 ? 'issue' : 'issues'} to fix</span>
-        : <b><Glyph name="check" /> Legal</b>}</div>
+      <div>{deckStats(deck).size} {t('cards')} · {formats[deck.format]} · {issues
+        ? <span className="ws-warning">{issues} {t(issues === 1 ? 'issue' : 'issues')}</span>
+        : <b><Glyph name="check" /> {t('Legal')}</b>}</div>
     </div>
   </div>
 }
 
-function preview(input: string, format: string, name?: string) {
+function preview(input: string, format: string, card: LocalizeCard, name?: string) {
   if (!input.trim()) return {}
   try {
     if (input.length > maxLength) throw Error(tooLarge)
     const endpoint = deckEndpoint(input)
-    return endpoint ? { endpoint } : { deck: name ? parseList(input, format, name) : readDeck(input, format) }
+    return endpoint ? { endpoint } : { deck: name ? parseList(input, format, name, card) : readDeck(input, format, '', card) }
   } catch (e) { return { error: message(e) } }
 }
 
@@ -43,6 +46,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   load: (deck: Deck) => void
   close: () => void
 }) {
+  const { t, card } = useLanguage()
   const [format, setFormat] = useState(fixedList(initialFormat) ? defaultFormat : initialFormat)
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
@@ -51,8 +55,10 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   const request = useRef<AbortController | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
-  const result = useMemo(() => preview(input, format, sourceFile?.deckName), [input, format, sourceFile])
+  const result = useMemo(() => preview(input, format, card, sourceFile?.deckName), [input, format, card, sourceFile])
   const problem = error || result.error
+  // Translate the error label without touching a pasted card name or ID.
+  const separator = problem?.indexOf(' · ') ?? -1
   useEffect(() => {
     if (focusField) field.current?.focus()
     return () => request.current?.abort()
@@ -69,7 +75,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
       if (source.size > maxLength) throw Error(tooLarge)
       const text = await source.text()
       if (!text.trim()) throw Error('This file is empty. Choose another deck.')
-      const deck = readDeck(text, format, source.name)
+      const deck = readDeck(text, format, source.name, card)
       setSourceFile({ filename: source.name, deckName: deck.name })
       change(exportList(deck))
     } catch (e) {
@@ -97,14 +103,14 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
     }
   }
 
-  return <Modal label="Import deck" close={close}>
+  return <Modal label={t('Import deck')} close={close}>
     <div className="deckExchange">
-      <h2>Import deck</h2>
-      <p>Paste a published or shared NetrunnerDB link. For a private deck, paste the list or open an exported file.</p>
-      <textarea ref={field} aria-label="NetrunnerDB link or decklist" spellCheck={false} autoCapitalize="off"
+      <h2>{t('Import deck')}</h2>
+      <p>{t('Paste a published or shared NetrunnerDB link. For a private deck, paste the list or open an exported file.')}</p>
+      <textarea ref={field} aria-label={t('NetrunnerDB link or decklist')} spellCheck={false} autoCapitalize="off"
         readOnly={busy} value={input} onChange={e => change(e.target.value)}
         onPaste={() => setSourceFile(undefined)}
-        placeholder={'https://netrunnerdb.com/en/decklist/…\n\nor paste an identity and card quantities'}
+        placeholder={'https://netrunnerdb.com/en/decklist/…\n\n' + t('or paste an identity and card quantities')}
         onKeyDown={e => {
           if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
           if (result.endpoint || (result.deck && (e.ctrlKey || e.metaKey))) {
@@ -118,19 +124,20 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
           e.target.value = ''
           if (selected) void openFile(selected)
         }} />
-        <button onClick={() => file.current?.click()} disabled={busy}><Glyph name="folder" /> Open file</button>
-        <span>{sourceFile?.filename || 'Text, Markdown, OCTGN or JSON'}</span>
-        {input && !busy && <button className="bare" onClick={() => { change(''); field.current?.focus() }}>Clear</button>}
+        <button onClick={() => file.current?.click()} disabled={busy}><Glyph name="folder" /> {t('Open file')}</button>
+        <span>{sourceFile?.filename || t('Text, Markdown, OCTGN or JSON')}</span>
+        {input && !busy && <button className="bare" onClick={() => { change(''); field.current?.focus() }}>{t('Clear')}</button>}
       </div>
       <div className="exchangeResult" aria-live="polite">
-        {problem ? <p role="alert">{problem}</p> : result.deck ? <Summary deck={result.deck} />
+        {problem ? <p role="alert">{separator < 0 ? t(problem) : t(problem.slice(0, separator)) + problem.slice(separator)}</p>
+          : result.deck ? <Summary deck={result.deck} />
           : result.endpoint ? <p>Import will request this {result.endpoint.includes('/decklist/') ? 'published list' : 'shared deck'} from NetrunnerDB.</p>
-          : <p>Opens as a new draft. Your saved decks stay intact.</p>}
+          : <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
       </div>
       <footer>
         <fieldset disabled={busy}><FormatPicker format={format} onChange={setFormat} /></fieldset>
         <button className="primary" disabled={busy || !(result.deck || result.endpoint)} onClick={submit}>
-          {busy ? 'Reading…' : 'Import deck'} <Glyph name="arrow" />
+          {t(busy ? 'Reading…' : 'Import deck')} <Glyph name="arrow" />
         </button>
       </footer>
     </div>
@@ -148,6 +155,7 @@ function download(deck: Deck, type: 'txt' | 'o8d') {
 }
 
 export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
+  const { t } = useLanguage()
   const text = exportList(deck)
   const field = useRef<HTMLTextAreaElement>(null)
   const [copy, setCopy] = useState<'idle' | 'copied' | 'manual'>('idle')
@@ -161,26 +169,26 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
       setCopy('manual')
     }
   }
-  return <Modal label="Export deck" close={close}>
+  return <Modal label={t('Export deck')} close={close}>
     <div className="deckExchange">
-      <h2>Export deck</h2>
+      <h2>{t('Export deck')}</h2>
       <Summary deck={deck} />
-      <textarea ref={field} aria-label="Decklist to copy" readOnly value={text} spellCheck={false}
+      <textarea ref={field} aria-label={t('Decklist to copy')} readOnly value={text} spellCheck={false}
         onFocus={e => e.target.select()} />
       <div className="exchangeFiles">
-        <button onClick={() => download(deck, 'txt')}><Glyph name="download" /> Text</button>
+        <button onClick={() => download(deck, 'txt')}><Glyph name="download" /> {t('Text')}</button>
         <button onClick={() => download(deck, 'o8d')}><Glyph name="download" /> OCTGN</button>
-        <span>OCTGN keeps exact card IDs.</span>
+        <span>{t('OCTGN keeps exact card IDs.')}</span>
       </div>
-      <p aria-live="polite">{copy === 'manual'
+      <p aria-live="polite">{t(copy === 'manual'
         ? 'Copy the selected text manually, then paste it into NetrunnerDB.'
-        : 'Sign in to NetrunnerDB, paste the list and enter the deck name separately.'}</p>
+        : 'Sign in to NetrunnerDB, paste the list and enter the deck name separately.')}</p>
       <footer>
         <button className="primary" onClick={copyList}>
-          <Glyph name={copy === 'copied' ? 'check' : 'copy'} /> {copy === 'copied' ? 'Copied' : 'Copy list'}
+          <Glyph name={copy === 'copied' ? 'check' : 'copy'} /> {t(copy === 'copied' ? 'Copied' : 'Copy list')}
         </button>
         <a href="https://netrunnerdb.com/en/deck/import" target="_blank" rel="noreferrer">
-          Open NetrunnerDB <Glyph name="launch" />
+          {t('Open NetrunnerDB')} <Glyph name="launch" />
         </a>
       </footer>
     </div>

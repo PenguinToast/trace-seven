@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
@@ -25,13 +26,13 @@ const summaries: Record<string, string> = {
 const boxes = ['system_gateway', 'core']
 const teaching = Object.keys(summaries).filter(fixedList)
 
-function rules(format: string) {
+function rules(format: string, t: (s: string) => string) {
   const pool = format === 'standard'
     ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
     : format === 'startup'
     ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
-  return [pool, ...(banLists[format]?.restrictions ?? [])].join(' ')
+  return [pool, ...(banLists[format]?.restrictions ?? [])].map(t).join(' ')
 }
 
 type FormatChoice = {
@@ -43,6 +44,7 @@ type FormatChoice = {
 }
 
 export function FormatPicker({ format, original, includeFixed, onChange, describe }: FormatChoice) {
+  const { t } = useLanguage()
   const id = useId()
   const presets = teaching.filter(k => includeFixed || k === format || k === original)
   const [open, show] = useState(false)
@@ -52,45 +54,46 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
   function choice(id: string, grouped = false) {
     return <section key={id} data-current={id === format || undefined}>
       <h3>{formats[id]}</h3>
-      {id === format ? <small><Glyph name="check" /> Current</small> :
-        onChange && <button aria-label={'Use ' + formats[id]} onClick={() => {
+      {id === format ? <small><Glyph name="check" /> {t('Current')}</small> :
+        onChange && <button aria-label={t('Use') + ' ' + formats[id]} onClick={() => {
           onChange(id)
           show(false)
-        }}>Use</button>}
-      {!grouped && <p>{rules(id)}</p>}
+        }}>{t('Use')}</button>}
+      {!grouped && <p>{rules(id, t)}</p>}
       <FormatRules format={id} />
     </section>
   }
   return <>
     {describe ? <button type="button" className="formatPicker" aria-haspopup="dialog"
-      aria-label={'Change format · ' + label} aria-describedby={id} onClick={() => show(true)}>
-      <span><small>Format</small> <strong>{label}</strong>
-        <span className="formatSummary" id={id}>{summaries[format]}</span>
+      aria-label={t('Change format') + ' · ' + label} aria-describedby={id} onClick={() => show(true)}>
+      <span><small>{t('Format')}</small> <strong>{label}</strong>
+        <span className="formatSummary" id={id}>{t(summaries[format])}</span>
       </span>
       <Glyph name="chevron" />
     </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
-      label={label + ' · ' + points(format)}
-      aria-label={onChange ? 'Change format · ' + label : label + ' · Compare formats'}
-      help={<>{rules(format)} {list && `${list.banned.length} cards banned.`}
-        <span className="formatHint">Select to compare formats.</span></>}
+      label={label + ' · ' + t(points(format))}
+      aria-label={onChange ? t('Change format') + ' · ' + label : label + ' · ' + t('Compare formats')}
+      help={<>{rules(format, t)} {list && t('{n} cards banned.').replace('{n}', String(list.banned.length))}
+        <span className="formatHint">{t('Select to compare formats.')}</span></>}
       open={() => show(true)}>
       {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
     </Readout>}
     {open && createPortal(
-      <Modal label="Game formats" close={() => show(false)}>
+      <Modal label={t('Game formats')} close={() => show(false)}>
         <div className="formatGuide">
-          <h2>Game formats</h2>
-          <p>The format determines which cards you can use. Play to 7 agenda points{presets.includes('starter') && ', or 6 in First game'}.</p>
+          <h2>{t('Game formats')}</h2>
+          <p>{t('The format determines which cards you can use.')} {t(presets.includes('starter')
+            ? 'Play to 7 agenda points, or 6 in First game.' : 'Play to 7 agenda points.')}</p>
           {choice('standard')}
           {choice('startup')}
           {choice('open')}
           <details open={boxes.includes(format)}>
-            <summary>Boxed sets</summary>
-            <p>Build with System Gateway alone or add Elevation. No bans.</p>
+            <summary>{t('Boxed sets')}</summary>
+            <p>{t('Build with System Gateway alone or add Elevation. No bans.')}</p>
             {boxes.map(id => choice(id, true))}
           </details>
           {presets.length > 0 && <details open={fixedList(format)}>
-            <summary>Preset decks</summary>
+            <summary>{t('Preset decks')}</summary>
             {presets.map(id => choice(id))}
           </details>}
         </div>
@@ -103,40 +106,45 @@ export function FormatLabel({ format }: { format: string }) {
 }
 
 export function LegalityBadge({ card, format }: { card: Card; format: string }) {
+  const { t } = useLanguage()
   if (fixedList(format)) return null
   const status = cardLegality(card, format)
   if (status === 'legal') return null
   return (
     <small className={'legality ' + status}>
-      {status === 'banned' ? 'Banned in ' : 'Outside '}
-      {formats[format]}
+      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}').replace('{format}', formats[format])}
     </small>
   )
 }
 
 export function FormatRules({ format }: { format: string }) {
+  const { card: localize, t, locale } = useLanguage()
   const list = banLists[format]
   const [open, setOpen] = useState(false)
   const [detail, pick] = useState('')
   if (!list) return null
+  const view = t('View {n} banned cards').replace('{n}', String(list.banned.length))
+  const name = list.name.replace(/^(Standard Ban List|Startup Balance Update)/, t)
+  const effective = locale === 'en' ? list.effective
+    : new Date(list.effective).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   return (
     <>
       <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}
-        aria-label={`View ${list.banned.length} banned cards in ${formats[format]}`}>
-        View {list.banned.length} banned cards <Glyph name="chevron" />
+        aria-label={view + ' · ' + formats[format]}>
+        {view} <Glyph name="chevron" />
       </button>
       {open && (
-        <Modal label={list.name} close={() => setOpen(false)} wide>
+        <Modal label={name} close={() => setOpen(false)} wide>
           <div className="ban-list">
-            <small>Effective {list.effective}</small>
-            <h2>{list.name}</h2>
+            <small>{t('Effective {date}').replace('{date}', effective)}</small>
+            <h2>{name}</h2>
             {list.restrictions.map((rule) => (
-              <p key={rule}>{rule}</p>
+              <p key={rule}>{t(rule)}</p>
             ))}
             <p>
-              These cards and identities are banned in {formats[format]}.{' '}
+              {t('These cards and identities are banned in {format}.').replace('{format}', formats[format])}{' '}
               <a href={list.source} target="_blank" rel="noreferrer">
-                Read the NSG update <Glyph name="launch" />
+                {t('Read the NSG update')} <Glyph name="launch" />
               </a>
             </p>
             <div className="ban-sides">
@@ -145,11 +153,11 @@ export function FormatRules({ format }: { format: string }) {
                 return (
                   <div key={side} className={side}>
                     <small>
-                      {side} · {banned.length}
+                      {t(side === 'corp' ? 'Corp' : 'Runner')} · {banned.length}
                     </small>
                     {banned.map((card) => (
                       <button key={card.id} data-preview={card.art} onClick={() => pick(card.id)}>
-                        {card.title}
+                        {localize(card).title}
                       </button>
                     ))}
                   </div>
@@ -158,7 +166,7 @@ export function FormatRules({ format }: { format: string }) {
             </div>
           </div>
           {detail && (
-            <Modal close={() => pick('')} wide>
+            <Modal close={() => pick('')} label={localize(cards[detail]).title} wide>
               <Details card={cards[detail]}>
                 <LegalityBadge card={cards[detail]} format={format} />
               </Details>

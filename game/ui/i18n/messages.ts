@@ -1,0 +1,31 @@
+// Order of the translations in each message row. English is the source key.
+export const translated = ['ca', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt', 'ru', 'zh-Hans', 'zh-Hant'] as const
+export type Locale = 'en' | typeof translated[number]
+export const languages: Record<Locale, string> = {
+  en: 'English', ca: 'Català', de: 'Deutsch', es: 'Español', fr: 'Français', it: 'Italiano',
+  ja: '日本語', ko: '한국어', pl: 'Polski', pt: 'Português', ru: 'Русский',
+  'zh-Hans': '简体中文', 'zh-Hant': '繁體中文',
+}
+
+export function preferredLocale(saved: unknown, preferences: readonly string[]): Locale {
+  if (typeof saved === 'string' && Object.hasOwn(languages, saved)) return saved as Locale
+  for (const tag of preferences) {
+    try {
+      const locale = new Intl.Locale(tag)
+      const lang = locale.language
+      if (lang === 'zh') return locale.maximize().script === 'Hant' ? 'zh-Hant' : 'zh-Hans'
+      if (Object.hasOwn(languages, lang)) return lang as Locale
+    } catch { /* Ignore malformed language tags and try the next preference. */ }
+  }
+  return 'en'
+}
+
+type Row = readonly string[] & { length: typeof translated.length }
+type Messages = Record<string, Row>
+export function messages(rows: Messages) { return rows }
+
+export function translator(locale: Locale, rows: Messages) {
+  if (locale === 'en') return (s: string) => s
+  const index = translated.indexOf(locale)
+  return (s: string) => Object.hasOwn(rows, s) ? rows[s][index] || s : s
+}

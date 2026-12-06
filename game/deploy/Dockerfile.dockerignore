@@ -39,6 +39,7 @@
 !game/public/cel-*.webp
 !game/public/heist-art/*.webp
 !game/public/home-art/*.webp
+!game/public/translations/*/*.webp
 !game/public/barlow*.ttf
 !game/public/credit.ttf
 !game/public/barlow*-OFL.txt

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, type CSSProperties, type MouseEvent } from 'react'
 import { cardIntent } from './cardIntent.ts'
@@ -11,7 +12,7 @@ import type { Action, Face, Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
-import { richText, title } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import { useFaceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
 import { HostButton } from './HostedCards.tsx'
@@ -35,6 +36,7 @@ type Props = {
 const noPlays: readonly Action[] = []
 
 export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
+  const { title, t, caption } = useLanguage()
   const faceArt = useFaceArt()
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
@@ -80,7 +82,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: !!zone?.host,
   })
-  const actionHint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
+  const hint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
+  const actionHint = hint && caption(hint, f.id)
   const name = title(f)
   const copy = copyNumber ? 'Copy #' + copyNumber : undefined
   const group = controls.links.groups.get(f.uid)
@@ -175,11 +178,11 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         ) : (
           <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
-        {fromPile && <span className="pileTitle">{title(f)}</span>}
+        {fromPile && <span className="pileTitle">{name}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">Stays</span>}
         {copyNumber && hostCaption === undefined && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
-        {scoreRow && <strong className="scoreName">{title(f)}</strong>}
+        {scoreRow && <strong className="scoreName">{name}</strong>}
         {hostCaption !== undefined && <span className="hostCaption">
           <strong>{name}{copyNumber && ' #' + copyNumber}</strong>
           <small data-host-state={f.hostedState}>{hostCaption}</small>
@@ -187,10 +190,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {intent?.badge && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
-            {staged ? <><Glyph name="check" /> Chosen</> : intent.badge}{review && <>&nbsp;<Glyph name="launch" /></>}
+            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : caption(intent.badge, f.id)}{review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
-        {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
+        {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> {t('Chosen')}</span>}
         <CardTokens stats={stats} />
         {limitNote && <AbilityNotches face={f} />}
       </button>
@@ -199,7 +202,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       {(intent || picked) && (art || stats.length > 0) && (
         <button
           className="peek"
-          aria-label={'Inspect ' + name + (copy ? ' · ' + copy : '')}
+          aria-label={t('Inspect') + ' ' + name + (copy ? ' · ' + copy : '')}
           title={picked ? 'Read card' : intent?.partial ? 'Review selected breaks' : 'Inspect without playing'}
           onClick={(e) => {
             e.stopPropagation()

@@ -1,7 +1,8 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
-import { identityName, richText, text, title, two } from '../shared.tsx'
+import { identityName, richText, text, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { suppressionNote } from '../cards/cardStats.ts'
 import { abilityLimitNote } from '../cards/AbilityLimits.tsx'
@@ -30,6 +31,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
+  const { title } = useLanguage()
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
@@ -73,6 +75,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
 }
 
 export function Players({ controls, match, covered, changes, hitRevision }: Props) {
+  const { t } = useLanguage()
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter } = match
   const intro = !match.review && match.snap.lessonBoard
@@ -127,7 +130,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />
       ) : (
         <div className="clock">
-          <small>Turn</small>
+          <small>{t('Turn')}</small>
           <strong>{two(v.turn)}</strong>
         </div>
       )}

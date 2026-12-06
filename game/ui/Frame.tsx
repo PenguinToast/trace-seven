@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ReportButton, ReportForm } from './BugReport.tsx'
 import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
@@ -33,7 +34,8 @@ export function connectionWarning(online: boolean, opponentOffline?: boolean) {
 }
 
 function Signal({ warning }: { warning?: string }) {
-  return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
+  const { t } = useLanguage()
+  return <small className={'signal' + (warning ? ' off' : '')}>{t(warning || 'Connected')}</small>
 }
 
 const signInReasons = {
@@ -47,18 +49,20 @@ const signInReasons = {
 } as const
 
 export function SignInPrompt({ account, reason }: { account: SessionControl; reason: keyof typeof signInReasons }) {
+  const { t } = useLanguage()
   const [icon, title, description] = signInReasons[reason]
   return <section className="onlinePrompt">
     <Icon name={icon} />
-    <h2>{title}</h2>
-    <p>{description}</p>
+    <h2>{t(title)}</h2>
+    <p>{t(description)}</p>
     <AccountButton account={account} online />
   </section>
 }
 
 function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
+  const { t } = useLanguage()
   const { muted, mute } = audio
-  const sound = muted ? 'Unmute' : 'Mute'
+  const sound = t(muted ? 'Unmute' : 'Mute')
   function open(popup: 'help' | 'settings' | 'report') {
     close?.()
     nav.open(popup)
@@ -67,14 +71,14 @@ function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFra
     <>
       {/* The persistent account control already opens a dialog on a save conflict. */}
       {(!close || !profile.conflicts.length) && <AccountButton account={account} profile={profile} online={conn.online} />}
-      <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
-        <Icon name="guide" />{close && 'Field guide'}
+      <button className="bare" aria-label={t('Field guide')} title={t('Field guide')} aria-haspopup="dialog" onClick={() => open('help')}>
+        <Icon name="guide" />{close && t('Field guide')}
       </button>
       <button className="bare" aria-label={sound} title={sound} onClick={() => mute(!muted)}>
         <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
       </button>
-      <button className="bare" aria-label="Settings" title="Settings and bug reports" aria-haspopup="dialog" onClick={() => open('settings')}>
-        <Icon name="settings" />{close && 'Settings'}
+      <button className="bare" aria-label={t('Settings')} title={t('Settings and bug reports')} aria-haspopup="dialog" onClick={() => open('settings')}>
+        <Icon name="settings" />{close && t('Settings')}
       </button>
       {close && <ReportButton open={() => open('report')} />}
     </>
@@ -92,14 +96,15 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
   close: () => void
   log: () => void
 }) {
+  const { t } = useLanguage()
   return (
     <section className="playNavigation">
-      <h2>Game menu</h2>
+      <h2>{t('Game menu')}</h2>
       <div className="playContext"><small>{title}</small><Signal warning={warning} /></div>
       {room && <RoomDetails snap={room} offline={!frame.conn.online} compact />}
       <div className="playLinks">
-        <button className="bare" onClick={back}><Icon name="back" />{destination}</button>
-        <button className="bare" aria-haspopup="dialog" onClick={log}><Icon name="log" />Match log</button>
+        <button className="bare" onClick={back}><Icon name="back" />{t(destination)}</button>
+        <button className="bare" aria-haspopup="dialog" onClick={log}><Icon name="log" />{t('Match log')}</button>
         <AppTools {...frame} close={close} />
       </div>
       <BoardJumps side={side} close={close} />
@@ -110,6 +115,7 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
 // The back button takes space on every screen except Home. Move only the
 // wordmark into its new slot, keeping both buttons live at their final bounds.
 function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
+  const { t } = useLanguage()
   const button = useRef<HTMLButtonElement>(null)
   const previous = useRef<{ x: number; y: number; width: number; viewport: number }>(undefined)
   const { reduce } = useMotionPreferences()
@@ -126,7 +132,7 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
     ], { duration: 230, easing: 'cubic-bezier(.18,.8,.3,1)' })
     return () => move.cancel()
   }, [home, reduce])
-  return <button className="brand bare" ref={button} aria-label="Trace Seven home" onClick={() => go('home')}>
+  return <button className="brand bare" ref={button} aria-label={t('Trace Seven home')} onClick={() => go('home')}>
     <Wordmark caption={home} />
     <Mark />
   </button>
@@ -145,6 +151,7 @@ export function Frame({
   opponentOffline?: boolean
   back?: () => void
 }) {
+  const { t } = useLanguage()
   const { route, popup, open, go, games, startLesson } = nav
   const page = route.page === 'file' || route.page === 'shared' || (route.page === 'admin' && route.adminTable && shown)
     ? 'table' : route.page
@@ -155,7 +162,7 @@ export function Frame({
       {conn.release && <UpdateNotice info={conn.release} online={conn.online} localReplay={route.page === 'file'} />}
       <nav>
         {page !== 'home' && (
-          <button className="navBack bare" aria-label="Back" onClick={back}>
+          <button className="navBack bare" aria-label={t('Back')} onClick={back}>
             <Icon name="back" />
           </button>
         )}
@@ -163,7 +170,7 @@ export function Frame({
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
           : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
-          : <small key={page} className="context">{title}</small>}
+          : <small key={page} className="context">{page === 'table' ? title : t(title)}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
@@ -173,14 +180,14 @@ export function Frame({
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}
-      {popup === 'report' && <Modal label="Report a bug" close={() => open(undefined)}>
+      {popup === 'report' && <Modal label={t('Report a bug')} close={() => open(undefined)}>
         {conn.user
           ? <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
               page={position?.move !== undefined || route.page === 'shared' ? 'replay' : route.page === 'safehouse' ? 'heist' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
           : <SignInPrompt account={account} reason="report" />}
       </Modal>}
       {(popup === 'settings' || popup === 'help') && (
-        <Modal label={popup === 'help' ? 'Field guide' : 'Settings'} close={() => open(undefined)}>
+        <Modal label={t(popup === 'help' ? 'Field guide' : 'Settings')} close={() => open(undefined)}>
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
@@ -190,7 +197,7 @@ export function Frame({
         </Modal>
       )}
       {conn.error && (
-        <button className="error" role="alert" title="Dismiss error" onClick={() => conn.report('')}>
+        <button className="error" role="alert" title={t('Dismiss error')} onClick={() => conn.report('')}>
           {conn.error} <Glyph name="close" />
         </button>
       )}

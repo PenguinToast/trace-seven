@@ -20,6 +20,9 @@
 @media (max-width: 380px) {
   .homePage .releaseLink { flex-direction: column; gap: 0; line-height: 1.1; }
 }
+@media (max-width: 460px) {
+  :root:not(:lang(en)) .homePage .releaseLink { flex-direction: column; gap: 0; line-height: 1.1; }
+}
 .homePage > nav .accountButton { flex-shrink: 1; }
 .releaseNotes h2 { margin: 0 36px 1em 0; }
 .releaseStamp { display:flex; align-items: baseline; flex-wrap: wrap; gap: .45rem .8rem; color: var(--mint); }
@@ -63,6 +66,7 @@
   background: linear-gradient(110deg, #113440, #091e2c);
   box-shadow: 0 4px 18px #0009;
 }
+.updateNotice strong, .updateNotice span { overflow-wrap: anywhere; }
 .updateNotice strong { font-size: 1.05rem; line-height: 1.1; }
 .updateNotice span { font: .94rem cond; color: var(--dim); }
 .updateNotice button { flex: none; }

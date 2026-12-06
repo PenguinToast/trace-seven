@@ -2,7 +2,7 @@ import type { Face, Side, View } from '../../types.ts'
 import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
 type Copy = { uid: string; location: string; score?: Side }
-type Reference = { copies: Copy[]; server?: string }
+type Reference = { face?: Face; copies: Copy[]; server?: string }
 
 // Only the current seat's readable cards can supply a name. Never resolve a
 // guess about a facedown card from the lesson script, decklist or old log.
@@ -13,7 +13,7 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     name = nameKey(name)
     let ref = names.get(name)
     if (!ref) {
-      ref = { copies: [] }
+      ref = { face, copies: [] }
       names.set(name, ref)
     }
     if (!ref.copies.some(c => c.uid === face.uid)) ref.copies.push({ uid: face.uid, location, score })

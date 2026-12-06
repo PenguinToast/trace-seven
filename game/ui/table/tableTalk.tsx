@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Fragment, useState, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
@@ -161,6 +162,7 @@ export function TableTalk(props: TalkProps) {
 export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, undo }: TalkProps & {
   chat: ReturnType<typeof useTableChat>
 }) {
+  const { t } = useLanguage()
   const { brief: b, rewind: r, spectator } = snap
   const { page, open, draft, edit, seen, unread, recent, dismiss } = chat
   const blocked = rewindBlock(b)
@@ -288,18 +290,18 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     </>
   )
   const toggle = (
-    <button ref={chatButton} aria-label="Chat" aria-haspopup={dock ? undefined : 'dialog'}
+    <button ref={chatButton} aria-label={t('Chat')} aria-haspopup={dock ? undefined : 'dialog'}
       aria-expanded={dock ? !!panel : undefined} aria-controls={panel ? id : undefined}
       className={'chatButton' + (dock ? ' bare' : '') + (unread.length ? ' incoming' : '')}
       aria-description={unread.length ? unread.length + ' unread' : undefined}
       title={unread.at(-1)?.text ?? (dock ? panel ? 'Collapse chat' : 'Expand chat' : undefined)}
       {...(panel ? { onClick: collapseChat } : openChat)}>
-      <Glyph name="chat" /><span>Chat</span>
+      <Glyph name="chat" /><span>{t('Chat')}</span>
       {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
       {dock && <>
         <span className={'chatWith' + (snap.allowSpectatorChat ? ' audience' : '')}
           title={snap.allowSpectatorChat ? 'Keep hidden cards secret.' : undefined}>
-          {!panel && draft ? 'Draft' : snap.allowSpectatorChat ? 'Players and spectators' : 'Players only'}
+          {!panel && draft ? 'Draft' : t(snap.allowSpectatorChat ? 'Players and spectators' : 'Players only')}
         </span>
         <Glyph name="chevron" />
       </>}
@@ -313,9 +315,9 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
             <button disabled={offline || (!undo && !b.revision)} aria-disabled={undo?.busy || undefined}
               onClick={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}
               aria-haspopup={undo ? undefined : 'dialog'} title={undo ? 'Undo your last decision immediately' : 'Rewind · Choose an earlier decision'}>
-              <Glyph name={guided && notice ? 'check' : undo ? 'undo' : 'archive'} />{undo ? 'Undo' : 'Rewind'}
+              <Glyph name={guided && notice ? 'check' : undo ? 'undo' : 'archive'} />{t(undo ? 'Undo' : 'Rewind')}
             </button>
-            {undo && <Readout className="toolArrow" label="Rewind" help="Choose an earlier decision to return to."
+            {undo && <Readout className="toolArrow" label={t('Rewind')} help="Choose an earlier decision to return to."
               disabled={offline || undo.busy} open={openHistory}>
               <Glyph name="chevron" />
             </Readout>}

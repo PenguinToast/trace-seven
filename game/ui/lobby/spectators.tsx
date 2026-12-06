@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLanguage } from '../i18n/language.tsx'
 import type { RoomInfo, SpectatorRoom } from '../../protocol.ts'
 import type { Connection } from '../client.ts'
 import type { Navigation } from '../navigation.ts'
@@ -10,16 +11,17 @@ import { LobbyChat } from './chat.tsx'
 export function RoomSpectators({ room, conn, nav, close }: {
   room: RoomInfo; conn: Connection; nav: Navigation; close: () => void
 }) {
+  const { t } = useLanguage()
   const [feed, receive] = useState<SpectatorRoom>()
   useEffect(() => conn.followSpectators(room.id, receive), [conn.lobbySession, room.id])
   useEffect(() => {
     if (feed?.match) nav.spectate({ match: feed.match, perspective: feed.publicFullInfo ? 'omni' : 'public', watchKey: feed.watchKey })
   }, [feed?.match])
-  return <Modal label="Room chat" close={close}>
+  return <Modal label={t('Room chat')} close={close}>
     {feed?.closed ? <>
-      <h2>Room closed</h2>
-      <p>This room is no longer open to spectators.</p>
-      <button onClick={close}>Back</button>
+      <h2>{t('Room closed')}</h2>
+      <p>{t('This room is no longer open to spectators.')}</p>
+      <button onClick={close}>{t('Back')}</button>
     </> : <LobbyChat conn={conn} room={room} feed={feed} />}
   </Modal>
 }

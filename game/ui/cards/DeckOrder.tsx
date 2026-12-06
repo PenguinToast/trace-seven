@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Action, Face } from '../../types.ts'
@@ -22,6 +23,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   rows: Row[]; offset: number; edit: (keys: string[]) => void
   inspect: (f: Face) => void; disabled: boolean
 }) {
+  const { caption, t } = useLanguage()
   const cardArt = useCardArt()
   const [armed, arm] = useState<string>()
   const positions = useRef(new Map<HTMLElement, [number, number]>())
@@ -71,10 +73,11 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
       {shown.map(({ a, face }, i) => {
         const n = offset + i + 1
         const card = cards[face.id!]
+        const name = caption(a.label, face.id)
         return <li key={a.key} data-armed={a.key === armed || undefined}
           data-top={n === 1 || undefined} data-drag={i === drag?.to || undefined}>
           <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}
-            aria-pressed={a.key === armed} aria-label={'Swap ' + a.label + ' at position ' + n}
+            aria-pressed={a.key === armed} aria-label={'Swap ' + name + ' at position ' + n}
             onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={e => {
               const button = e.currentTarget
@@ -83,14 +86,14 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               if (!e.detail) requestAnimationFrame(() => button.focus())
             }}>
             <img src={cardArt(card.art)} alt="" draggable={false} />
-            <span>{a.label}<small>{a.deckPosition && a.deckPosition !== n ? 'was #' + a.deckPosition : card.type}</small></span>
+            <span>{name}<small>{a.deckPosition && a.deckPosition !== n ? 'was #' + a.deckPosition : t(card.type)}</small></span>
           </button>
           <span className="orderNumber" onPointerDown={e => {
             if (!e.isPrimary || e.button !== 0 || disabled || drag) return
             arm(undefined)
             grab(e, i)
           }}>{n === 1 ? 'Top' : n}<Glyph name="handle" /></span>
-          <button className="bare pickInfo" aria-label={'Inspect ' + a.label + ' at position ' + n}
+          <button className="bare pickInfo" aria-label={t('Inspect') + ' ' + name + ' at position ' + n}
             onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={() => inspect(face)}><Glyph name="info" /></button>
           <div className="orderArrows">
@@ -98,7 +101,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               const to = i + (j ? 1 : -1)
               return <button key={direction} className="bare" disabled={disabled}
                 aria-disabled={to < 0 || to >= rows.length}
-                aria-label={'Move ' + a.label + (j ? ' later' : ' earlier') + ' from position ' + n}
+                aria-label={'Move ' + name + (j ? ' later' : ' earlier') + ' from position ' + n}
                 onClick={e => {
                   const button = e.currentTarget
                   move(a.key, to)

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from './artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { Glyph } from '../icons.tsx'
@@ -10,6 +11,7 @@ import { useFaceArt } from '../table/presentation.ts'
 import { travelPick } from './pickMotion.ts'
 
 export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) {
+  const { card } = useLanguage()
   const cardArt = useCardArt()
   const current = steps.findIndex(s => !s.id)
   return <div className="pickSteps" role="status" aria-label="Card destinations">
@@ -18,13 +20,14 @@ export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) 
       return <div key={i} data-zone={zone} aria-current={i === current ? 'step' : undefined}
         data-preview={c ? cardArt(c.art) : undefined}>
         {c && <img data-step={i} src={cardArt(c.art)} alt="" />}
-        <span>{zone}<small>{c ? c.title : task}</small></span>
+        <span>{zone}<small>{c ? card(c).title : task}</small></span>
       </div>
     })}
   </div>
 }
 
 export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: boolean }) {
+  const { caption, t } = useLanguage()
   const faceArt = useFaceArt()
   const progress = view.pickProgress
   const tray = useRef<HTMLDivElement>(null)
@@ -50,15 +53,16 @@ export function PickProgress({ view, draft, disabled }: { view: View; draft?: Pi
   const ordered = !!progress.orderedPrints
   const editable = draft && !ordered
   return <div className="pickProgress" role="status">
-    <small>{ordered ? 'Order from top' : draft?.group.commit ?? 'Chosen'} · {picks.length} / {progress.limit}</small>
+    <small>{t(ordered ? 'Order from top' : draft?.group.commit ?? 'Chosen')} · {picks.length} / {progress.limit}</small>
     {(picks.length > 0 || editable) && <div className="pickSlots" ref={tray}>
-      {picks.map(({ id, name }, i) => {
+      {picks.map(({ id, name: label }, i) => {
+        const name = caption(label, id)
         const item = draft?.selected[i - draft.fixed]
         const art = item ? faceArt(item.face) : id && faceArt({ uid: '', id })
         const content = <>{art && <img src={art} alt="" />}<span>{ordered && <b>{i + 1}</b>}{name}</span></>
         return editable && item
           ? <button key={item.a.key} data-pick-key={item.a.key} data-preview={art} disabled={disabled}
-              aria-label={'Deselect ' + name} onClick={() => draft.toggle(item.a)}>
+              aria-label={t('Deselect') + ' ' + name} onClick={() => draft.toggle(item.a)}>
               {content}<Glyph name="minus" />
             </button>
           : <div key={i} data-preview={art}>{content}</div>

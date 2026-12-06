@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
@@ -61,6 +62,7 @@ export function MarkedArt({ cardId, note, targets, children }: {
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {
+  const { card: localize } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[lesson.card]
   const art = fullArt(cardArt(card.art))
@@ -81,7 +83,7 @@ export function CardReading({ lesson }: { lesson: Reading }) {
         <Excerpt note={note} art={art} rules={card.text} />
       </MarkedArt>
       <div className="readingCopy">
-        <h2>{card.title}</h2>
+        <h2>{localize(card).title}</h2>
         <div className="readingParts" role="group" aria-label="Parts of the card">
           {parts.map(([key, part]) =>
             <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{part.label}</button>

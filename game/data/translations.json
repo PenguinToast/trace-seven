@@ -1,0 +1,7048 @@
+{
+  "ca": {
+    "30001": {
+      "title": "René \"Loup\" Arcemont: Animal de festa"
+    },
+    "30002": {
+      "title": "Vaga encoberta"
+    },
+    "30003": {
+      "title": "Carnívora"
+    },
+    "30005": {
+      "title": "Serra circular"
+    },
+    "30006": {
+      "title": "Ganiveta"
+    },
+    "30007": {
+      "title": "Fermentador"
+    },
+    "30008": {
+      "title": "Sangonera"
+    },
+    "30009": {
+      "title": "Llibre de cuina"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Contrabandista versàtil"
+    },
+    "30011": {
+      "title": "Favor mutu"
+    },
+    "30012": {
+      "title": "Sigil·losament"
+    },
+    "30013": {
+      "title": "Passe als molls"
+    },
+    "30014": {
+      "title": "Esgarrapacèntims"
+    },
+    "30017": {
+      "title": "Sedant"
+    },
+    "30018": {
+      "title": "Equip roig"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Mag de la telepresència"
+    },
+    "30020": {
+      "title": "Encàrrec creatiu"
+    },
+    "30021": {
+      "title": "VRcances"
+    },
+    "30022": {
+      "title": "Optimitzador DZMZ"
+    },
+    "30023": {
+      "title": "Pantògraf"
+    },
+    "30024": {
+      "title": "Conducte"
+    },
+    "30025": {
+      "title": "Esglaó"
+    },
+    "30026": {
+      "title": "Unitat"
+    },
+    "30027": {
+      "title": "Contracte de teletreball"
+    },
+    "30028": {
+      "title": "Alliberament"
+    },
+    "30029": {
+      "title": "Sobrecàrrega"
+    },
+    "30030": {
+      "title": "Aposta segura"
+    },
+    "30031": {
+      "title": "Memòria de diamant T400"
+    },
+    "30032": {
+      "title": "Efímera"
+    },
+    "30033": {
+      "title": "Distribuïdor d'smartware"
+    },
+    "30034": {
+      "title": "Plasticitat verbal"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Disseny de precisió"
+    },
+    "30036": {
+      "title": "Transsubstanciació luminal"
+    },
+    "30037": {
+      "title": "Campanya Nico"
+    },
+    "30040": {
+      "title": "Llançament impecable"
+    },
+    "30041": {
+      "title": "Esprint"
+    },
+    "30042": {
+      "title": "Laboratori de Manegarm"
+    },
+    "30043": {
+      "title": "Jinteki: Restaurant la humanitat"
+    },
+    "30044": {
+      "title": "Sèrum de la longevitat"
+    },
+    "30045": {
+      "title": "Xifrat Ortiga"
+    },
+    "30046": {
+      "title": "Vident"
+    },
+    "30048": {
+      "title": "Revisió Hansei"
+    },
+    "30049": {
+      "title": "Neuropunxa"
+    },
+    "30050": {
+      "title": "Buit anoic"
+    },
+    "30051": {
+      "title": "NBN: Realitat augmentada"
+    },
+    "30052": {
+      "title": "El titular de demà"
+    },
+    "30053": {
+      "title": "Assessor de programació"
+    },
+    "30054": {
+      "title": "Casa de la diversió"
+    },
+    "30056": {
+      "title": "Planograma predictiu"
+    },
+    "30057": {
+      "title": "Petjada pública"
+    },
+    "30058": {
+      "title": "Recreatives AMAZE"
+    },
+    "30059": {
+      "title": "Consorci Weyland: Construït per a durar"
+    },
+    "30060": {
+      "title": "Per sobre de la llei"
+    },
+    "30061": {
+      "title": "Centre d'intercanvi"
+    },
+    "30062": {
+      "title": "Ballesta"
+    },
+    "30064": {
+      "title": "Subsidi del govern"
+    },
+    "30065": {
+      "title": "Retribució"
+    },
+    "30066": {
+      "title": "Cúpula de dades Malapert"
+    },
+    "30067": {
+      "title": "Oficina fora de la terra"
+    },
+    "30068": {
+      "title": "Superioritat orbital"
+    },
+    "30069": {
+      "title": "Primer avís"
+    },
+    "30070": {
+      "title": "Central superconductora"
+    },
+    "30071": {
+      "title": "Llicència minera de regolita"
+    },
+    "30072": {
+      "title": "Alardó"
+    },
+    "30073": {
+      "title": "Delme"
+    },
+    "30074": {
+      "title": "Espai en blanc"
+    },
+    "30075": {
+      "title": "Fons d'inversió lliure"
+    },
+    "30076": {
+      "title": "Catàlisi: Trencamotlles"
+    },
+    "30077": {
+      "title": "El sindicat: Profit sobre principis"
+    },
+    "33001": {
+      "title": "Esa Afòntov: Eco-insurgent"
+    },
+    "33002": {
+      "title": "Txatuska"
+    },
+    "33003": {
+      "title": "Reescalfat"
+    },
+    "33004": {
+      "title": "Cicatriu de pell-acer"
+    },
+    "33005": {
+      "title": "Llenguafantasma"
+    },
+    "33006": {
+      "title": "Medul·la"
+    },
+    "33008": {
+      "title": "Augustina Ivanòvskaia"
+    },
+    "33009": {
+      "title": "Encén el foc!"
+    },
+    "33010": {
+      "title": "Macla"
+    },
+    "33011": {
+      "title": "Niuxa \"Marta Gibelina\" Sintaixtà: Prodigi simfònic"
+    },
+    "33013": {
+      "title": "Enfilar"
+    },
+    "33014": {
+      "title": "Teixit XAP"
+    },
+    "33015": {
+      "title": "Virtuosa"
+    },
+    "33016": {
+      "title": "Plegar el cordill"
+    },
+    "33018": {
+      "title": "Revòlver"
+    },
+    "33019": {
+      "title": "Repunt"
+    },
+    "33020": {
+      "title": "Res no és gratis"
+    },
+    "33021": {
+      "title": "Capitana Padma Isbister: Exploradora intrèpida"
+    },
+    "33022": {
+      "title": "En profunditat"
+    },
+    "33023": {
+      "title": "Cap a les profunditats"
+    },
+    "33024": {
+      "title": "Equipant-se"
+    },
+    "33025": {
+      "title": "{i}Endurance{/i}"
+    },
+    "33026": {
+      "title": "Hiperbàric"
+    },
+    "33027": {
+      "title": "Hèlix"
+    },
+    "33028": {
+      "title": "Daeg, el primer gat-xarxa"
+    },
+    "33029": {
+      "title": "Proves mediambientals"
+    },
+    "33030": {
+      "title": "Sala de navegació de Vaixellpedra"
+    },
+    "33031": {
+      "title": "Bifurcació a Élivágar"
+    },
+    "33032": {
+      "title": "Arcologia Mitjanit-3"
+    },
+    "33033": {
+      "title": "Campanya refugi"
+    },
+    "33034": {
+      "title": "Bioroids Model Trieste"
+    },
+    "33035": {
+      "title": "Eco"
+    },
+    "33036": {
+      "title": "Hàkarl 1.0"
+    },
+    "33037": {
+      "title": "Ona"
+    },
+    "33038": {
+      "title": "Negoci important"
+    },
+    "33039": {
+      "title": "Sang a l'aigua"
+    },
+    "33040": {
+      "title": "Regènesi"
+    },
+    "33041": {
+      "title": "Utriculària"
+    },
+    "33042": {
+      "title": "Piscina subnàutica"
+    },
+    "33046": {
+      "title": "Mitosi"
+    },
+    "33048": {
+      "title": "Consultors Pravdívost: Solucions polítiques"
+    },
+    "33049": {
+      "title": "Criptoxoc artificial"
+    },
+    "33050": {
+      "title": "Hereu Txequista"
+    },
+    "33052": {
+      "title": "Vig ubic"
+    },
+    "33053": {
+      "title": "Méstnitxestvo"
+    },
+    "33055": {
+      "title": "Maquinacions de rebotiga"
+    },
+    "33056": {
+      "title": "Xarxa elèctrica de Vladisíbirsk"
+    },
+    "33057": {
+      "title": "Logístiques superpesades Ob: Extreure. Exportar. Excel·lir."
+    },
+    "33058": {
+      "title": "Protocol Àzef"
+    },
+    "33059": {
+      "title": "Excavador Sviatogor"
+    },
+    "33060": {
+      "title": "Encerclament"
+    },
+    "33063": {
+      "title": "Extracte"
+    },
+    "33064": {
+      "title": "Destrucció mútua assegurada"
+    },
+    "33065": {
+      "title": "Operació confiança"
+    },
+    "33066": {
+      "title": "Sacrifici final"
+    },
+    "33067": {
+      "title": "Escapada de Katorga"
+    },
+    "33068": {
+      "title": "Les gotes tallen la pedra"
+    },
+    "33069": {
+      "title": "Bomba de temps"
+    },
+    "33070": {
+      "title": "Abasí"
+    },
+    "33071": {
+      "title": "Silenci"
+    },
+    "33076": {
+      "title": "Repetició"
+    },
+    "33077": {
+      "title": "Pot de verí"
+    },
+    "33078": {
+      "title": "Implant WAKE v2A-JRJ"
+    },
+    "33079": {
+      "title": "Xip Zenit JZ-2MJ"
+    },
+    "33080": {
+      "title": "Trèmolo"
+    },
+    "33081": {
+      "title": "Visió tubular"
+    },
+    "33083": {
+      "title": "Recompensa per informació"
+    },
+    "33084": {
+      "title": "Moment d'inspiració"
+    },
+    "33085": {
+      "title": "Mecanocits hipocampics"
+    },
+    "33086": {
+      "title": "Sintglàndula Basilar 2KVJ"
+    },
+    "33087": {
+      "title": "Capacitador de flux"
+    },
+    "33090": {
+      "title": "Turbina K2CP"
+    },
+    "33091": {
+      "title": "Arbre del món"
+    },
+    "33092": {
+      "title": "Dra. Nuka Vrolyck"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Catàlisi i Ímpetu"
+    },
+    "33094": {
+      "title": "Matrioixca"
+    },
+    "33095": {
+      "title": "Thule Submarí: Seguretat a les profunditats"
+    },
+    "33096": {
+      "title": "Dependència ontològica"
+    },
+    "33097": {
+      "title": "Arxiu de malsons"
+    },
+    "33099": {
+      "title": "Puls"
+    },
+    "33100": {
+      "title": "Rastreig distribuit"
+    },
+    "33101": {
+      "title": "Hipòxia"
+    },
+    "33102": {
+      "title": "Xarxa elèctrica de Djupstad"
+    },
+    "33104": {
+      "title": "Adàptiques Issuaq: Mantenint la diversitat"
+    },
+    "33105": {
+      "title": "Alliberament dels hibrids"
+    },
+    "33106": {
+      "title": "Dra. Vientiane Keeling"
+    },
+    "33107": {
+      "title": "Funció Segador"
+    },
+    "33110": {
+      "title": "Reinici de la simulació"
+    },
+    "33111": {
+      "title": "Xarxa elèctrica de Nanisivik"
+    },
+    "33112": {
+      "title": "Llibertat d'informació"
+    },
+    "33113": {
+      "title": "Dividend post-veritat"
+    },
+    "33114": {
+      "title": "Manipulació"
+    },
+    "33115": {
+      "title": "Vera Ivànovna Xuiskaia"
+    },
+    "33116": {
+      "title": "Klevètnik"
+    },
+    "33117": {
+      "title": "Tsarevna Sensesomriure"
+    },
+    "33118": {
+      "title": "Intercanvi no equivalent"
+    },
+    "33119": {
+      "title": "Enviament des de Vladisibirsk"
+    },
+    "33120": {
+      "title": "Captura regulatòria"
+    },
+    "33121": {
+      "title": "Camp de kimberlita"
+    },
+    "33122": {
+      "title": "Arquitectura hostil"
+    },
+    "33123": {
+      "title": "Pou megaprofund"
+    },
+    "33124": {
+      "title": "Enclusa"
+    },
+    "33125": {
+      "title": "Última parada"
+    },
+    "33126": {
+      "title": "Iàkov Eríkovitx Avdàvok"
+    },
+    "33127": {
+      "title": "Xarxa elèctrica de ZATO"
+    },
+    "33128": {
+      "title": "Ampère: Cibernètica per a tothom"
+    }
+  },
+  "de": {
+    "26090": {
+      "title": "Selbstschreibender Code",
+      "text": "2[credit], [trash]: Durchsuche deinen Stapel nach einem Programm und installiere es (und bezahle die Installationskosten). Mische deinen Stapel."
+    },
+    "26094": {
+      "title": "Tägliche Sendungen",
+      "text": "Lege 8[credit] aus der Credit-Bank auf tägliche Sendungen, wenn sie installiert werden. Wenn keine Credits mehr auf tägliche Sendungen liegen, zerstöre diese Karte.\nNimm 2[credit] von Tägliche Sendungen, wenn dein Zug beginnt."
+    },
+    "26099": {
+      "title": "Zerebral-Überschreiber",
+      "text": "Zerebral-Überschreiber kann entwickelt werden.\nFalls du 3[credit] zahlst, wenn der Runner auf Zerebral-Überschreiber zugreift, verursache 1 Hirn-Schaden für jeden Entwicklungsmarker auf Zerebral-Überschreiber."
+    },
+    "26124": {
+      "title": "Koloss",
+      "text": "Koloss kann entwickelt werden und hat +1 Stärke für jeden Entwicklungsmarker darauf.\nFalls sich 3 oder mehr Entwicklungsmarker auf Koloss befinden, verwende stattdessen den Text in Klammern aus (führe ihn ansonsten nicht aus).\n[subroutine] Verpasse dem Runner 1 Markierung. (Verpasse dem Runner 2 Markierungen.)\n[subroutine] Zerstöre 1 Programm. (Zerstöre 1 Programm und 1 Resource.)"
+    },
+    "26129": {
+      "title": "Falsche Fährte",
+      "text": "Aufgeben von Falsche Fährte:: Der Runner verliert [click][click], wenn möglich."
+    },
+    "30001": {
+      "title": "René \"Loup\" Arcemont: Tanzbär"
+    },
+    "30002": {
+      "title": "Wilder Streik"
+    },
+    "30003": {
+      "title": "Karnivore"
+    },
+    "30005": {
+      "title": "Kreissäge"
+    },
+    "30006": {
+      "title": "Hackbeil"
+    },
+    "30008": {
+      "title": "Egel"
+    },
+    "30009": {
+      "title": "Kochbuch"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Vielseitige Schmugglerin"
+    },
+    "30011": {
+      "title": "Wechselseitige Gefälligkeiten"
+    },
+    "30012": {
+      "title": "Leichtfüßig"
+    },
+    "30013": {
+      "title": "Hafenpass"
+    },
+    "30014": {
+      "title": "Pfennigfeiler"
+    },
+    "30017": {
+      "title": "Beruhigungsmittel"
+    },
+    "30018": {
+      "title": "Rotes Team"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Telepräsenz-Magier"
+    },
+    "30020": {
+      "title": "Kreativauftrag"
+    },
+    "30021": {
+      "title": "VRlaub"
+    },
+    "30022": {
+      "title": "DZMZ Optimierer"
+    },
+    "30023": {
+      "title": "Pantograf"
+    },
+    "30024": {
+      "title": "Leitung"
+    },
+    "30026": {
+      "title": "Einigkeit"
+    },
+    "30027": {
+      "title": "Telearbeitsvertrag"
+    },
+    "30028": {
+      "title": "Gefängnisausbruch"
+    },
+    "30029": {
+      "title": "Übertakten"
+    },
+    "30030": {
+      "title": "Sichere Hand",
+      "text": "Du erhältst 9[credit]."
+    },
+    "30031": {
+      "title": "T400 Speicherdiamant"
+    },
+    "30032": {
+      "title": "Eintagsfliege"
+    },
+    "30033": {
+      "title": "Smartware-Vertreiber"
+    },
+    "30034": {
+      "title": "Verbale Formbarkeit"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Präzisionsdesign"
+    },
+    "30036": {
+      "title": "Luminale Transubstantiation"
+    },
+    "30037": {
+      "title": "Nico-Kampagne"
+    },
+    "30040": {
+      "title": "Nahtloser Start"
+    },
+    "30043": {
+      "title": "Jinteki: Die Menschheit Wiederherstellen"
+    },
+    "30044": {
+      "title": "Langlebigkeitsserum"
+    },
+    "30045": {
+      "title": "Urtica-Chiffre"
+    },
+    "30046": {
+      "title": "Wahrsager"
+    },
+    "30048": {
+      "title": "Hansei-Überprüfung"
+    },
+    "30049": {
+      "title": "Neuronadel"
+    },
+    "30050": {
+      "title": "Anoetisches Nichts"
+    },
+    "30051": {
+      "title": "NBN: Wirklichkeit Plus"
+    },
+    "30052": {
+      "title": "Die Schlagzeilen von Morgen"
+    },
+    "30053": {
+      "title": "Meinungsmacher"
+    },
+    "30054": {
+      "title": "Gruselkabinett"
+    },
+    "30056": {
+      "title": "Vorausschauendes Planogramm"
+    },
+    "30057": {
+      "title": "Öffentliche Spur"
+    },
+    "30058": {
+      "title": "1rrgArtiger Spaß"
+    },
+    "30059": {
+      "title": "Weyland-Konsortium: Gebaut für die Ewigkeit"
+    },
+    "30060": {
+      "title": "Über dem Gesetz"
+    },
+    "30061": {
+      "title": "Verrechnungsstelle"
+    },
+    "30062": {
+      "title": "Balliste"
+    },
+    "30064": {
+      "title": "Staatliche Unterstützung"
+    },
+    "30065": {
+      "title": "Vergeltung"
+    },
+    "30066": {
+      "title": "Malapert Daten-Tresor"
+    },
+    "30067": {
+      "title": "Außerwelt-Büro"
+    },
+    "30068": {
+      "title": "Orbitale Überlegenheit"
+    },
+    "30069": {
+      "title": "Eine Nachricht senden"
+    },
+    "30070": {
+      "title": "Supraleiter-Netzknoten"
+    },
+    "30071": {
+      "title": "Regolith-Mienenlizenz"
+    },
+    "30073": {
+      "title": "Zehnt"
+    },
+    "30074": {
+      "title": "Weißraum"
+    },
+    "30075": {
+      "title": "Hedgefonds",
+      "text": "Du erhältst 9[credit]."
+    },
+    "30076": {
+      "title": "Der Katalysator: Sittenbrecher"
+    },
+    "30077": {
+      "title": "Das Syndikat: Profit über Prinzip."
+    },
+    "33001": {
+      "title": "Esâ Afontov: Öko-Aufständisch"
+    },
+    "33003": {
+      "title": "Heißlaufen"
+    },
+    "33004": {
+      "title": "Stahlhaut-Vernarbung"
+    },
+    "33005": {
+      "title": "Geisterzunge"
+    },
+    "33006": {
+      "title": "Mark"
+    },
+    "33007": {
+      "title": "Behemoth"
+    },
+    "33009": {
+      "title": "Setz Es In Brand!"
+    },
+    "33010": {
+      "title": "Die Verzwillingung"
+    },
+    "33011": {
+      "title": "Nyusha \"Sable\" Sintashta: Symphonisches Genie"
+    },
+    "33013": {
+      "title": "Einfädeln"
+    },
+    "33014": {
+      "title": "PAN-Gewebe"
+    },
+    "33015": {
+      "title": "Virtuosin"
+    },
+    "33016": {
+      "title": "Fadenspiel"
+    },
+    "33019": {
+      "title": "Rückstich"
+    },
+    "33020": {
+      "title": "Nichts Ist Umsonst"
+    },
+    "33021": {
+      "title": "Kapitänin Padma Isbister: Furchtlose Entdeckerin"
+    },
+    "33022": {
+      "title": "Tauchgang"
+    },
+    "33023": {
+      "title": "In Die Tiefen"
+    },
+    "33024": {
+      "title": "Auftakeln"
+    },
+    "33025": {
+      "title": "{i}Endurance{/i}"
+    },
+    "33026": {
+      "title": "Hyperbar"
+    },
+    "33028": {
+      "title": "Daeg, Erster Netz-Maater"
+    },
+    "33029": {
+      "title": "Umwelttest"
+    },
+    "33030": {
+      "title": "Stoneship-Kartenraum"
+    },
+    "33031": {
+      "title": "Élivágar-Gabelung"
+    },
+    "33032": {
+      "title": "Midnight-3 Arkologie"
+    },
+    "33033": {
+      "title": "Zufluchts-Kampagne"
+    },
+    "33034": {
+      "title": "Bioroiden-Modell Trieste"
+    },
+    "33037": {
+      "title": "Welle"
+    },
+    "33038": {
+      "title": "Große Sache"
+    },
+    "33039": {
+      "title": "Blut im Wasser"
+    },
+    "33040": {
+      "title": "Wiedergeburt"
+    },
+    "33041": {
+      "title": "Utricularia"
+    },
+    "33042": {
+      "title": "Moonpool"
+    },
+    "33046": {
+      "title": "Mitose"
+    },
+    "33048": {
+      "title": "Pravdivost Consulting: Politische Lösungen"
+    },
+    "33049": {
+      "title": "Künstlicher Kryptocrash"
+    },
+    "33050": {
+      "title": "Tschekisten-Sprössling"
+    },
+    "33052": {
+      "title": "Omnipräsente Provision"
+    },
+    "33055": {
+      "title": "Machenschaften Im Hinterzimmer"
+    },
+    "33056": {
+      "title": "Stadtnetz von Vladisibirsk"
+    },
+    "33057": {
+      "title": "Ob Überschwere Logistik: Extrahieren. Exportieren. Exzellieren."
+    },
+    "33058": {
+      "title": "Azef Protokoll"
+    },
+    "33059": {
+      "title": "Svyatogor-Bagger"
+    },
+    "33060": {
+      "title": "Umklammerung"
+    },
+    "33063": {
+      "title": "Extrahieren"
+    },
+    "33064": {
+      "title": "Gleichgewicht Des Schreckens"
+    },
+    "33065": {
+      "title": "Vertrauensübung"
+    },
+    "33066": {
+      "title": "Finalität"
+    },
+    "33067": {
+      "title": "Katorga-Ausbruch"
+    },
+    "33068": {
+      "title": "Regentropfen Schneiden Steine"
+    },
+    "33069": {
+      "title": "Zeitbombe"
+    },
+    "33071": {
+      "title": "Pscht"
+    },
+    "33074": {
+      "title": "Tsakhia „Bankhar\" Gantulga"
+    },
+    "33077": {
+      "title": "Giftfläschchen"
+    },
+    "33078": {
+      "title": "WACH Implantat v2A-JRJ"
+    },
+    "33081": {
+      "title": "Tunnelblick"
+    },
+    "33083": {
+      "title": "Info-Kopfgeld"
+    },
+    "33084": {
+      "title": "Geistesblitz"
+    },
+    "33085": {
+      "title": "Hippocampische Mechanozyten"
+    },
+    "33086": {
+      "title": "Basilare Synthdrüse 2KVJ"
+    },
+    "33087": {
+      "title": "Fluxkompensator"
+    },
+    "33089": {
+      "title": "Orka"
+    },
+    "33091": {
+      "title": "Weltenbaum"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Katalysator & Impetus"
+    },
+    "33094": {
+      "title": "Matrjoschka"
+    },
+    "33095": {
+      "title": "Thule Untersee: Sicherheit Darunter"
+    },
+    "33096": {
+      "title": "Ontologische Abhängigkeit"
+    },
+    "33097": {
+      "title": "Nachtmahr-Archiv"
+    },
+    "33099": {
+      "title": "Puls"
+    },
+    "33100": {
+      "title": "Verteilte Rückverfolgung"
+    },
+    "33101": {
+      "title": "Hypoxie"
+    },
+    "33103": {
+      "title": "Herr Hendrik"
+    },
+    "33104": {
+      "title": "Issuaq Adaptics: Vielfalt Erhalten"
+    },
+    "33105": {
+      "title": "Hybriden-Freisetzung"
+    },
+    "33107": {
+      "title": "Schnitter-Funktion"
+    },
+    "33110": {
+      "title": "Simulations-Nullstellung"
+    },
+    "33112": {
+      "title": "Informationsfreiheit"
+    },
+    "33113": {
+      "title": "Postfaktische Dividende"
+    },
+    "33114": {
+      "title": "Gaslighting"
+    },
+    "33117": {
+      "title": "Die Zarewna, die nie lächelte"
+    },
+    "33118": {
+      "title": "Ungleicher Austausch"
+    },
+    "33119": {
+      "title": "Lieferung aus Vladisibirsk"
+    },
+    "33120": {
+      "title": "Vereinnahmung einer Regulierungsbehörde"
+    },
+    "33121": {
+      "title": "Kimberlit-Feld"
+    },
+    "33122": {
+      "title": "Feindliche Architektur"
+    },
+    "33123": {
+      "title": "Supertiefes Bohrloch"
+    },
+    "33124": {
+      "title": "Amboss"
+    },
+    "33125": {
+      "title": "Endstation"
+    },
+    "33127": {
+      "title": "Stadtnetz von ZATO"
+    },
+    "33128": {
+      "title": "Ampère: Kybernetik Für Alle"
+    }
+  },
+  "es": {
+    "26090": {
+      "title": "Código Automodificado",
+      "text": "2[credit], [trash]: Busca un programa en tu Montón e instálalo pagando el coste de instalación. Baraja tu Montón."
+    },
+    "26099": {
+      "title": "Sobrescritor Cerebral",
+      "text": "Sobrescritor Cerebral puede ser avanzado.\nSi pagas 3[credit] cuando el Runner acceda a Sobrescritor Cerebral, inflige 1 punto de daño cerebral por cada ficha de Avance que haya sobre Sobrescritor Cerebral."
+    },
+    "26129": {
+      "title": "Pista Falsa",
+      "text": "Renuncia a Pista Falsa: El Runner pierde [click][click] si puede."
+    },
+    "30001": {
+      "title": "René \"Lobo\" Arcemont: Calavera"
+    },
+    "30002": {
+      "title": "Huelga Salvaje"
+    },
+    "30003": {
+      "title": "Carnívora"
+    },
+    "30005": {
+      "title": "Sierra Circular"
+    },
+    "30006": {
+      "title": "Cuchillo de Carnicero"
+    },
+    "30007": {
+      "title": "Fermentador"
+    },
+    "30008": {
+      "title": "Sanguijuela"
+    },
+    "30009": {
+      "title": "Libro de Cocina"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Contrabandista Versátil"
+    },
+    "30011": {
+      "title": "Favor Mutuo"
+    },
+    "30012": {
+      "title": "Sigilosamente"
+    },
+    "30013": {
+      "title": "Pase a los Muelles"
+    },
+    "30014": {
+      "title": "Envilecedora"
+    },
+    "30017": {
+      "title": "Sedante"
+    },
+    "30018": {
+      "title": "Equipo Rojo"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Mago de la Telepresencia"
+    },
+    "30020": {
+      "title": "Encargo Creativo"
+    },
+    "30021": {
+      "title": "VRcaciones"
+    },
+    "30022": {
+      "title": "Optimizador DZMZ"
+    },
+    "30023": {
+      "title": "Pantógrafo"
+    },
+    "30024": {
+      "title": "Conducto"
+    },
+    "30025": {
+      "title": "Eslabón"
+    },
+    "30026": {
+      "title": "Unidad"
+    },
+    "30027": {
+      "title": "Contrato de Teletrabajo"
+    },
+    "30028": {
+      "title": "Liberación"
+    },
+    "30029": {
+      "title": "Sobrecargar"
+    },
+    "30030": {
+      "title": "Apuesta Segura",
+      "text": "Gana 9[credit]."
+    },
+    "30031": {
+      "title": "Memoria de Diamante T400"
+    },
+    "30032": {
+      "title": "Efémera"
+    },
+    "30033": {
+      "title": "Distribuidor de Smartware"
+    },
+    "30034": {
+      "title": "Plasticidad Verbal"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Diseño Preciso"
+    },
+    "30036": {
+      "title": "Transustanciación Luminal"
+    },
+    "30037": {
+      "title": "Campaña Nico"
+    },
+    "30040": {
+      "title": "Lanzamiento Impecable"
+    },
+    "30043": {
+      "title": "Jinteki: Restaurando la Humanidad"
+    },
+    "30044": {
+      "title": "Suero de la Longevidad"
+    },
+    "30045": {
+      "title": "Cifrado Urtica"
+    },
+    "30046": {
+      "title": "Vidente"
+    },
+    "30048": {
+      "title": "Revisión Hansei"
+    },
+    "30049": {
+      "title": "Espina Neural"
+    },
+    "30050": {
+      "title": "Vacío Anético"
+    },
+    "30051": {
+      "title": "NBN: Realidad Aumentada"
+    },
+    "30052": {
+      "title": "El Titular de Mañana"
+    },
+    "30053": {
+      "title": "Doblepensador"
+    },
+    "30054": {
+      "title": "Casa de la Risa"
+    },
+    "30056": {
+      "title": "Planograma Predictivo"
+    },
+    "30057": {
+      "title": "Huella Digital"
+    },
+    "30058": {
+      "title": "Recreativos AMAZE"
+    },
+    "30059": {
+      "title": "Weyland Consortium: Construido para Durar"
+    },
+    "30060": {
+      "title": "Por Encima de la Ley"
+    },
+    "30061": {
+      "title": "Cámara de Compensación"
+    },
+    "30062": {
+      "title": "Balista"
+    },
+    "30064": {
+      "title": "Subsidio del Gobierno"
+    },
+    "30065": {
+      "title": "Venganza"
+    },
+    "30066": {
+      "title": "Bóveda de Datos Malapert"
+    },
+    "30067": {
+      "title": "Oficina Extraterrestre"
+    },
+    "30068": {
+      "title": "Superioridad Orbital"
+    },
+    "30069": {
+      "title": "Primer Aviso"
+    },
+    "30070": {
+      "title": "Central Superconductora"
+    },
+    "30071": {
+      "title": "Licencia Minera de Regolito"
+    },
+    "30072": {
+      "title": "Empalizada"
+    },
+    "30073": {
+      "title": "Diezmo"
+    },
+    "30074": {
+      "title": "Espacio en Blanco"
+    },
+    "30075": {
+      "title": "Fondos de Riesgo",
+      "alias": "Fondo de Cobertura",
+      "text": "Gana 9[credit]."
+    },
+    "30076": {
+      "title": "Le Catalizadore: RompeMoldes"
+    },
+    "30077": {
+      "title": "El Sindicato: Beneficio sobre Principio"
+    },
+    "33001": {
+      "title": "Esâ Afontov: Eco-Terrorista"
+    },
+    "33003": {
+      "title": "Sobrecalentando"
+    },
+    "33004": {
+      "title": "Acero Cicatrizado"
+    },
+    "33005": {
+      "title": "Lengua de Plata"
+    },
+    "33006": {
+      "title": "Médula"
+    },
+    "33009": {
+      "title": "¡Prende la mecha!"
+    },
+    "33010": {
+      "title": "Macla"
+    },
+    "33011": {
+      "title": "Nyusha \"Cibelina\" Sintashta: Prodigio Sinfónico"
+    },
+    "33013": {
+      "title": "Enhebrar la Aguja"
+    },
+    "33014": {
+      "title": "Tejido-ARP"
+    },
+    "33015": {
+      "title": "Virtuosa"
+    },
+    "33016": {
+      "title": "Cunita de Gato"
+    },
+    "33018": {
+      "title": "Revólver"
+    },
+    "33019": {
+      "title": "Remate"
+    },
+    "33020": {
+      "title": "Nada es Gratis"
+    },
+    "33021": {
+      "title": "Capitana Padma Isbister: Exploradora Intrépida"
+    },
+    "33022": {
+      "title": "Inmersión Profunda"
+    },
+    "33023": {
+      "title": "En las Profundidades"
+    },
+    "33024": {
+      "title": "Armar"
+    },
+    "33025": {
+      "title": "{i}Resistencia{/i}"
+    },
+    "33026": {
+      "title": "Hiperbárico"
+    },
+    "33027": {
+      "title": "Hélice"
+    },
+    "33028": {
+      "title": "Oficial Daeg, Gato Red"
+    },
+    "33029": {
+      "title": "Pruebas Medioambientales"
+    },
+    "33030": {
+      "title": "Cuarto de Derrota Stoneship"
+    },
+    "33031": {
+      "title": "Bifurcación del Élivágar"
+    },
+    "33032": {
+      "title": "Arcología Medianoche-3"
+    },
+    "33033": {
+      "title": "Campaña Refugio"
+    },
+    "33034": {
+      "title": "Bioroides Modelo Trieste"
+    },
+    "33035": {
+      "title": "Eco"
+    },
+    "33037": {
+      "title": "Onda"
+    },
+    "33038": {
+      "title": "El Negocio del Siglo"
+    },
+    "33039": {
+      "title": "Sangre en el Agua"
+    },
+    "33040": {
+      "title": "Regénesis"
+    },
+    "33041": {
+      "title": "Utricularia"
+    },
+    "33042": {
+      "title": "Piscina Lunar"
+    },
+    "33043": {
+      "title": "Anémona"
+    },
+    "33044": {
+      "title": "Batinomo"
+    },
+    "33048": {
+      "title": "Consultoría Pravdivost: Soluciones Políticas"
+    },
+    "33049": {
+      "title": "Criptoquiebra Artificial"
+    },
+    "33050": {
+      "title": "Vástago Chequista"
+    },
+    "33052": {
+      "title": "Vig Omnipresente"
+    },
+    "33053": {
+      "title": "Méstnichestvo"
+    },
+    "33055": {
+      "title": "Entre Bastidores"
+    },
+    "33056": {
+      "title": "Red Eléctrica de Vladisibirsk"
+    },
+    "33057": {
+      "title": "Logísticas Superpesadas Ob: Extraer. Exportar. Exceder."
+    },
+    "33058": {
+      "title": "Protocolo Azef"
+    },
+    "33059": {
+      "title": "Excavadora Svyatogor"
+    },
+    "33060": {
+      "title": "Envolvimiento"
+    },
+    "33063": {
+      "title": "Extraer"
+    },
+    "33064": {
+      "title": "Destrucción Mutua Asegurada"
+    },
+    "33065": {
+      "title": "Operación Confianza"
+    },
+    "33066": {
+      "title": "Irreversible"
+    },
+    "33067": {
+      "title": "Fuga de Kátorga"
+    },
+    "33068": {
+      "title": "Las Gotas Cortan Piedra"
+    },
+    "33069": {
+      "title": "Bomba de Relojería"
+    },
+    "33070": {
+      "title": "Abasy"
+    },
+    "33071": {
+      "title": "Silencio"
+    },
+    "33076": {
+      "title": "Reprís"
+    },
+    "33077": {
+      "title": "Frasco de Veneno"
+    },
+    "33078": {
+      "title": "Implante WAKE v2A-JRJ"
+    },
+    "33079": {
+      "title": "Chip Zenit JZ-2MJ"
+    },
+    "33080": {
+      "title": "Trémolo"
+    },
+    "33081": {
+      "title": "Visión de Túnel"
+    },
+    "33083": {
+      "title": "Recompensa por Información"
+    },
+    "33084": {
+      "title": "Chispa de Inspiración"
+    },
+    "33085": {
+      "title": "Mecanocitos Hipocámpicos"
+    },
+    "33086": {
+      "title": "Glándula Sintetizada Basilar 2KVJ"
+    },
+    "33087": {
+      "title": "Condensador de Fluzo"
+    },
+    "33090": {
+      "title": "Turbina K2CP"
+    },
+    "33091": {
+      "title": "Árbol del Mundo"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Ímpetu y Cataliste"
+    },
+    "33094": {
+      "title": "Matrioshka"
+    },
+    "33095": {
+      "title": "Tule Abisal: Seguridad Subacuática"
+    },
+    "33096": {
+      "title": "Dependencia Ontológica"
+    },
+    "33097": {
+      "title": "Archivo Pesadilla"
+    },
+    "33099": {
+      "title": "Pulso"
+    },
+    "33100": {
+      "title": "Rastreo Distribuido"
+    },
+    "33101": {
+      "title": "Hipoxia"
+    },
+    "33102": {
+      "title": "Red Eléctrica de Djupstad"
+    },
+    "33104": {
+      "title": "Issuaq Adaptics: Sustentando la Diversidad"
+    },
+    "33105": {
+      "title": "Soltar a los Híbridos"
+    },
+    "33107": {
+      "title": "Función Parca"
+    },
+    "33110": {
+      "title": "Reinicio de la Simulación"
+    },
+    "33111": {
+      "title": "Red Eléctrica de Nanisivik"
+    },
+    "33112": {
+      "title": "Libre Acceso a la Información"
+    },
+    "33113": {
+      "title": "Dividendos de la Posverdad"
+    },
+    "33114": {
+      "title": "Luz de Gas"
+    },
+    "33117": {
+      "title": "Tsarevna Ceñuda"
+    },
+    "33118": {
+      "title": "Intercambio No Equivalente"
+    },
+    "33119": {
+      "title": "Envío desde Vladisibirsk"
+    },
+    "33120": {
+      "title": "Captura Regulatoria"
+    },
+    "33121": {
+      "title": "Campo de Kimberlita"
+    },
+    "33122": {
+      "title": "Arquitectura Hostil"
+    },
+    "33123": {
+      "title": "Perforación Superprofunda"
+    },
+    "33124": {
+      "title": "Yunque"
+    },
+    "33125": {
+      "title": "Final de Línea"
+    },
+    "33127": {
+      "title": "Red Eléctrica de ZATO"
+    },
+    "33128": {
+      "title": "Ampère: Cibernéticos Para Todes"
+    }
+  },
+  "fr": {
+    "26001": {
+      "title": "Isolement"
+    },
+    "26002": {
+      "title": "Démolisseur"
+    },
+    "26003": {
+      "title": "Burin"
+    },
+    "26004": {
+      "title": "Porte Stellaire"
+    },
+    "26006": {
+      "title": "Confrontation Décisive"
+    },
+    "26007": {
+      "title": "Fueno l'Escrimeur"
+    },
+    "26008": {
+      "title": "Le Nihiliste"
+    },
+    "26009": {
+      "title": "Taka le Rusé"
+    },
+    "26010": {
+      "title": "Az McCaffrey : Prodige Mécanique"
+    },
+    "26011": {
+      "title": "Toujours Avoir un Plan B"
+    },
+    "26012": {
+      "title": "Myrtille !™ Diesel"
+    },
+    "26013": {
+      "title": "Interrupteur"
+    },
+    "26014": {
+      "title": "Porte Bonheur"
+    },
+    "26015": {
+      "title": "Chef d'Oeuvre (v37)"
+    },
+    "26017": {
+      "title": "« Baklan » Bochkin"
+    },
+    "26018": {
+      "title": "La Grande Classe"
+    },
+    "26019": {
+      "title": "Lat : Freelance Éthique"
+    },
+    "26020": {
+      "title": "Sur ma Lancée"
+    },
+    "26022": {
+      "title": "Démarchage"
+    },
+    "26027": {
+      "title": "L'Artiste"
+    },
+    "26028": {
+      "title": "Accès Direct"
+    },
+    "26030": {
+      "title": "Lanceur d'Alerte"
+    },
+    "26031": {
+      "title": "MirrorMorph : Itération Perpétuelle"
+    },
+    "26032": {
+      "title": "Test de Déploiement d'Architecte"
+    },
+    "26034": {
+      "title": "Matrice de Nanogravure"
+    },
+    "26036": {
+      "title": "Totalement Opérationnel"
+    },
+    "26037": {
+      "title": "Accès au Niveau Rouge"
+    },
+    "26038": {
+      "title": "Serveur en Site Froid"
+    },
+    "26039": {
+      "title": "Institut Hyoubu : La Clarté Absolue"
+    },
+    "26040": {
+      "title": "Projet Yagi-Uda"
+    },
+    "26041": {
+      "title": "Piqûre !"
+    },
+    "26042": {
+      "title": "Portail de Santé Publique"
+    },
+    "26043": {
+      "title": "Résonateur Storgotique"
+    },
+    "26045": {
+      "title": "Image Intégrale"
+    },
+    "26047": {
+      "title": "Édition Remaniée"
+    },
+    "26048": {
+      "title": "Quête Journalière"
+    },
+    "26049": {
+      "title": "Abonnement Multi-Niveaux"
+    },
+    "26050": {
+      "title": "Félicitations !"
+    },
+    "26051": {
+      "title": "Paquet Surprise"
+    },
+    "26052": {
+      "title": "Panel Consommateurs"
+    },
+    "26054": {
+      "title": "Meilleures Probabilités"
+    },
+    "26055": {
+      "title": "Fond d'Investissement Privé"
+    },
+    "26056": {
+      "title": "Déploiement de Drones SDS"
+    },
+    "26057": {
+      "title": "Escouade de Réparation"
+    },
+    "26059": {
+      "title": "Grès"
+    },
+    "26060": {
+      "title": "Trébuchet"
+    },
+    "26061": {
+      "title": "Protéger et Sécuriser"
+    },
+    "26062": {
+      "title": "Restriction des Services"
+    },
+    "26063": {
+      "title": "Audit de Vulnérabilité"
+    },
+    "26064": {
+      "title": "Campagne RSE"
+    },
+    "26065": {
+      "title": "Givre"
+    },
+    "26066": {
+      "title": "Hoshiko Shiro : Protagoniste Méconnue"
+    },
+    "26067": {
+      "title": "Pogo"
+    },
+    "26068": {
+      "title": "Talisman Diabolique"
+    },
+    "26073": {
+      "title": "Poemu le Paladin"
+    },
+    "26074": {
+      "title": "Bravade"
+    },
+    "26076": {
+      "title": "Casseur de Code Mu"
+    },
+    "26077": {
+      "title": "Boucle Prognostique Q"
+    },
+    "26079": {
+      "title": "Rémanence"
+    },
+    "26081": {
+      "title": "Boîte à Outils Pénombrale"
+    },
+    "26082": {
+      "title": "L'Arrière-Salle"
+    },
+    "26083": {
+      "title": "Thérapie AR Harmonie"
+    },
+    "26085": {
+      "title": "Puce Simul"
+    },
+    "26088": {
+      "title": "Manteau"
+    },
+    "26090": {
+      "title": "Code Auto-Modifiable"
+    },
+    "26092": {
+      "title": "Le Café de Paule"
+    },
+    "26093": {
+      "title": "Disque Tampon"
+    },
+    "26094": {
+      "title": "Flux Quotidien",
+      "alias": "Flux Quotidiens"
+    },
+    "26097": {
+      "title": "Projet Vacheron"
+    },
+    "26098": {
+      "title": "Bass CH1R1B0G4"
+    },
+    "26099": {
+      "title": "Écraseur Cérébral"
+    },
+    "26100": {
+      "title": "Fabricant de Trame"
+    },
+    "26101": {
+      "title": "Dessinateur"
+    },
+    "26103": {
+      "title": "Commande d'Activation"
+    },
+    "26105": {
+      "title": "Grille du Foyer Paisible"
+    },
+    "26106": {
+      "title": "Sermon de la Fleur"
+    },
+    "26107": {
+      "title": "Condensateur de Prāna"
+    },
+    "26108": {
+      "title": "Vidange des Engrammes"
+    },
+    "26110": {
+      "title": "Collectif de Précogs"
+    },
+    "26113": {
+      "title": "GameNET : Là Où Vos Rêves Prennent Vie"
+    },
+    "26116": {
+      "title": "Farmeur d'Or"
+    },
+    "26118": {
+      "title": "Reroutage SYNC"
+    },
+    "26119": {
+      "title": "Coincé !"
+    },
+    "26120": {
+      "title": "Station Terrestre : Quartiers Généraux de SEA"
+    },
+    "26121": {
+      "title": "Monopole du Transport"
+    },
+    "26122": {
+      "title": "En Continu"
+    },
+    "26124": {
+      "title": "Colosse"
+    },
+    "26126": {
+      "title": "Mesures Répressives d'Argus"
+    },
+    "26128": {
+      "title": "Environnement de Test Cyberdex"
+    },
+    "26129": {
+      "title": "Fausse Piste"
+    },
+    "26130": {
+      "title": "Cordon NAPD"
+    },
+    "27001": {
+      "title": "Maemi la Mystique"
+    },
+    "27002": {
+      "title": "Véloce"
+    },
+    "27003": {
+      "title": "Talut le Cybersoldat"
+    },
+    "27004": {
+      "title": "Qualifications du Megaprix"
+    },
+    "27005": {
+      "title": "Grille de La Costa"
+    },
+    "27006": {
+      "title": "Gestion des Droits"
+    },
+    "27007": {
+      "title": "Grille de Cayambe"
+    },
+    "30001": {
+      "title": "René « Loup » Arcemont : Teufeur"
+    },
+    "30002": {
+      "title": "Grève Sauvage"
+    },
+    "30005": {
+      "title": "Scie Circulaire"
+    },
+    "30006": {
+      "title": "Couperet"
+    },
+    "30007": {
+      "title": "Ferment"
+    },
+    "30008": {
+      "title": "Sangsue"
+    },
+    "30009": {
+      "title": "Livre de Recettes"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi : Contrebandière Versatile"
+    },
+    "30011": {
+      "title": "Services Mutuels"
+    },
+    "30012": {
+      "title": "À Pas Feutrés"
+    },
+    "30013": {
+      "title": "Passe pour Docklands"
+    },
+    "30014": {
+      "title": "Erreur d'Arrondi"
+    },
+    "30017": {
+      "title": "Tranquillisant"
+    },
+    "30018": {
+      "title": "Équipe Rouge"
+    },
+    "30019": {
+      "title": "Tāo Salonga : Magicien de la Téléprésence"
+    },
+    "30020": {
+      "title": "Commande Artistique"
+    },
+    "30021": {
+      "title": "VRcances"
+    },
+    "30022": {
+      "title": "Optimiseur DZMZ"
+    },
+    "30023": {
+      "title": "Pantographe"
+    },
+    "30025": {
+      "title": "Échelon"
+    },
+    "30026": {
+      "title": "Unité"
+    },
+    "30027": {
+      "title": "Contrats de Télétravail"
+    },
+    "30028": {
+      "title": "Évasion"
+    },
+    "30029": {
+      "title": "Surcadençage"
+    },
+    "30030": {
+      "title": "Pari Truqué",
+      "text": "Gagnez 9[credit]."
+    },
+    "30031": {
+      "title": "Diamant de Mémoire T400"
+    },
+    "30032": {
+      "title": "Éphémère"
+    },
+    "30033": {
+      "title": "Distributeur de Smartware"
+    },
+    "30034": {
+      "title": "Adaptabilité Verbale"
+    },
+    "30035": {
+      "title": "Haas-Bioroid : Design de Précision"
+    },
+    "30036": {
+      "title": "Transsubstantiation Lumineuse"
+    },
+    "30037": {
+      "title": "Campagne Nico"
+    },
+    "30040": {
+      "title": "Lancement Irréprochable"
+    },
+    "30042": {
+      "title": "Skunkworks Manegarm"
+    },
+    "30043": {
+      "title": "Jinteki : Rétablir l'Humanité"
+    },
+    "30044": {
+      "title": "Sérum de Longévité"
+    },
+    "30045": {
+      "title": "Cryptage Urtica"
+    },
+    "30046": {
+      "title": "Devin"
+    },
+    "30048": {
+      "title": "Revue Hansei"
+    },
+    "30049": {
+      "title": "Neurochoc"
+    },
+    "30050": {
+      "title": "Vide Anoétique"
+    },
+    "30051": {
+      "title": "NBN : La Réalité Plus"
+    },
+    "30052": {
+      "title": "La Une de Demain"
+    },
+    "30053": {
+      "title": "Conseiller en Communication"
+    },
+    "30054": {
+      "title": "Palais du Rire"
+    },
+    "30056": {
+      "title": "Planogramme Prédictif"
+    },
+    "30057": {
+      "title": "Piste Publique"
+    },
+    "30058": {
+      "title": "AMAZE Divertissements"
+    },
+    "30059": {
+      "title": "Consortium Weyland : Construit pour Durer"
+    },
+    "30060": {
+      "title": "Au-dessus des Lois"
+    },
+    "30061": {
+      "title": "Chambre de Compensation"
+    },
+    "30062": {
+      "title": "Baliste"
+    },
+    "30064": {
+      "title": "Subvention Gouvernementale"
+    },
+    "30065": {
+      "title": "Représailles"
+    },
+    "30066": {
+      "title": "Banque de Données Malapert"
+    },
+    "30067": {
+      "title": "Bureau Extra-Planétaire"
+    },
+    "30068": {
+      "title": "Supériorité Orbitale"
+    },
+    "30069": {
+      "title": "Envoyer un Message"
+    },
+    "30070": {
+      "title": "Noeud Supraconducteur"
+    },
+    "30071": {
+      "title": "Licence d'Exploitation de Régolithe"
+    },
+    "30072": {
+      "title": "Palissade"
+    },
+    "30073": {
+      "title": "Dîme"
+    },
+    "30074": {
+      "title": "Espace Blanc"
+    },
+    "30075": {
+      "title": "Fonds d'Investissement",
+      "text": "Gagnez 9[credit]."
+    },
+    "30076": {
+      "title": "Le Catalyseur: Casseur de conventions"
+    },
+    "30077": {
+      "title": "Le Syndicat: Les profits avant les principes"
+    },
+    "33001": {
+      "title": "Esâ Afontov : Écorévolté·e"
+    },
+    "33003": {
+      "title": "Surchauffer"
+    },
+    "33004": {
+      "title": "Scarification Dermacier"
+    },
+    "33005": {
+      "title": "Langue Spectrale"
+    },
+    "33006": {
+      "title": "Moelle"
+    },
+    "33007": {
+      "title": "Behemoth"
+    },
+    "33009": {
+      "title": "Mettre le feu !"
+    },
+    "33010": {
+      "title": "Le Jumelage"
+    },
+    "33011": {
+      "title": "Nyusha « Sable » Sintashta : Prodige symphonique"
+    },
+    "33013": {
+      "title": "Passer par le Chas"
+    },
+    "33014": {
+      "title": "Tissage Subdermal Réseau"
+    },
+    "33015": {
+      "title": "Virtuose"
+    },
+    "33016": {
+      "title": "Berceau du Chat"
+    },
+    "33019": {
+      "title": "Point Arrière"
+    },
+    "33020": {
+      "title": "On Ne Déjeune Pas à l’Œil"
+    },
+    "33021": {
+      "title": "Capitaine Padma Isbister : Exploratrice intrépide"
+    },
+    "33022": {
+      "title": "Plongée en Profondeur"
+    },
+    "33023": {
+      "title": "Dans les Abysses"
+    },
+    "33024": {
+      "title": "S'équiper"
+    },
+    "33025": {
+      "title": "{i}Endurance{/i}"
+    },
+    "33026": {
+      "title": "Hyperbare"
+    },
+    "33027": {
+      "title": "Propulseur"
+    },
+    "33028": {
+      "title": "Daeg, Premier Chat du Réseau"
+    },
+    "33029": {
+      "title": "Test Environnemental"
+    },
+    "33030": {
+      "title": "Chambre des Cartes"
+    },
+    "33031": {
+      "title": "Bifurcation Élivágar"
+    },
+    "33032": {
+      "title": "Arcologie Minuit-3"
+    },
+    "33033": {
+      "title": "Campagne Refuge"
+    },
+    "33034": {
+      "title": "Bioroïdes Modèle Trieste"
+    },
+    "33035": {
+      "title": "Écho"
+    },
+    "33037": {
+      "title": "Vague"
+    },
+    "33038": {
+      "title": "Gros Contrat"
+    },
+    "33039": {
+      "title": "Du Sang dans l'Eau"
+    },
+    "33040": {
+      "title": "Régenèse"
+    },
+    "33041": {
+      "title": "Utriculaire"
+    },
+    "33042": {
+      "title": "Bassin Lunaire"
+    },
+    "33043": {
+      "title": "Anémone"
+    },
+    "33046": {
+      "title": "Mitose"
+    },
+    "33048": {
+      "title": "Pravdivost Conseil : Solutions Politiques"
+    },
+    "33049": {
+      "title": "Cryptocrash Artificiel"
+    },
+    "33050": {
+      "title": "Rejeton Tchèquiste"
+    },
+    "33052": {
+      "title": "Comissions Omniprésentes"
+    },
+    "33053": {
+      "title": "Mestnishestvo"
+    },
+    "33055": {
+      "title": "Complots d'Arrière-Boutique"
+    },
+    "33056": {
+      "title": "Grille de Vladisibirsk"
+    },
+    "33057": {
+      "title": "Logistique Superlourde de l'Ob : Extrayez. Exportez. Excellez."
+    },
+    "33058": {
+      "title": "Protocole Azef"
+    },
+    "33059": {
+      "title": "Excavateur Svyatogor"
+    },
+    "33060": {
+      "title": "Enveloppement"
+    },
+    "33062": {
+      "title": "Stravka"
+    },
+    "33063": {
+      "title": "Extraction"
+    },
+    "33064": {
+      "title": "Destruction Mutuelle Assurée"
+    },
+    "33065": {
+      "title": "Opération de Confiance"
+    },
+    "33066": {
+      "title": "Irrévocabilité"
+    },
+    "33067": {
+      "title": "Évasion du katorga"
+    },
+    "33068": {
+      "title": "Érosion"
+    },
+    "33069": {
+      "title": "Bombe Temporelle"
+    },
+    "33071": {
+      "title": "Chut !"
+    },
+    "33077": {
+      "title": "Fiole de Poison"
+    },
+    "33078": {
+      "title": "Implant WAKE V2A-JRJ"
+    },
+    "33079": {
+      "title": "Puce Zenit JZ-2MJ"
+    },
+    "33081": {
+      "title": "Vision en Tunnel"
+    },
+    "33083": {
+      "title": "Prime Info"
+    },
+    "33084": {
+      "title": "Éclair d'Inspiration"
+    },
+    "33085": {
+      "title": "Mechanocytes Hippocampiques"
+    },
+    "33086": {
+      "title": "Synthglande Basilaire 2KVJ"
+    },
+    "33087": {
+      "title": "Condensateur de Flux"
+    },
+    "33089": {
+      "title": "Orque"
+    },
+    "33090": {
+      "title": "Turbine K2CP"
+    },
+    "33091": {
+      "title": "Arbre Monde"
+    },
+    "33093": {
+      "title": "Nova Initiumia : Catalyseur & Impetus"
+    },
+    "33095": {
+      "title": "Thule Subaquatique : La sécurité du dessous"
+    },
+    "33096": {
+      "title": "Dépendance Ontologique"
+    },
+    "33097": {
+      "title": "Archive Cauchemar"
+    },
+    "33099": {
+      "title": "Impulsion"
+    },
+    "33100": {
+      "title": "Traçage Distribué"
+    },
+    "33101": {
+      "title": "Hypoxie"
+    },
+    "33102": {
+      "title": "Grille de Djupstad"
+    },
+    "33103": {
+      "title": "M. Hendrik"
+    },
+    "33104": {
+      "title": "Adaptiques Issuaq : Entretenir la diversité"
+    },
+    "33105": {
+      "title": "Version Hybride"
+    },
+    "33107": {
+      "title": "Fonction Faucheuse"
+    },
+    "33110": {
+      "title": "Refaire la Simulation"
+    },
+    "33111": {
+      "title": "Grille de Nanisivik"
+    },
+    "33112": {
+      "title": "Liberté d'Information"
+    },
+    "33113": {
+      "title": "Dividendes Post-Vérité"
+    },
+    "33114": {
+      "title": "Détournement Cognitif"
+    },
+    "33117": {
+      "title": "Tsarevna Sans-Sourire"
+    },
+    "33118": {
+      "title": "Échange Non-équivalent"
+    },
+    "33119": {
+      "title": "Livraison de Vladisibirsk"
+    },
+    "33120": {
+      "title": "Corruption des Réglementations"
+    },
+    "33121": {
+      "title": "Champ de Kimberlite"
+    },
+    "33122": {
+      "title": "Architecture Hostile"
+    },
+    "33123": {
+      "title": "Forage Ultra-profond"
+    },
+    "33124": {
+      "title": "Enclume"
+    },
+    "33125": {
+      "title": "Terminus"
+    },
+    "33127": {
+      "title": "Grille de ZATO"
+    },
+    "33128": {
+      "title": "Ampère : La Cybernétique pour tous"
+    },
+    "34001": {
+      "title": "Caisse de Grève"
+    },
+    "34002": {
+      "title": "Le Prix"
+    },
+    "34003": {
+      "title": "Insigne de Solidarité"
+    },
+    "34005": {
+      "title": "Bannière"
+    },
+    "34006": {
+      "title": "Clé à Molette"
+    },
+    "34008": {
+      "title": "Hannah « Scooter » Pilintra"
+    },
+    "34009": {
+      "title": "Abri de Lago Paranoá"
+    },
+    "34010": {
+      "title": "Mercure : Libertador de Chrome"
+    },
+    "34011": {
+      "title": "Prélèvement Chrysopéen"
+    },
+    "34014": {
+      "title": "Hermès"
+    },
+    "34016": {
+      "title": "Pointeur Laser"
+    },
+    "34019": {
+      "title": "Debbie « Centre-ville » Moreira"
+    },
+    "34020": {
+      "title": "Arissana Rocha Nahu : Artiste de Rue"
+    },
+    "34021": {
+      "title": "Virée"
+    },
+    "34022": {
+      "title": "AirbladeX (Éd. JSRF)"
+    },
+    "34023": {
+      "title": "NénuPAD"
+    },
+    "34024": {
+      "title": "Fresque Animée"
+    },
+    "34026": {
+      "title": "Colleur Sauvage"
+    },
+    "34027": {
+      "title": "Parapluie"
+    },
+    "34029": {
+      "title": "Vernissage d'Art Urbain"
+    },
+    "34030": {
+      "title": "Bandes de Bahia"
+    },
+    "34031": {
+      "title": "Tests en Salve"
+    },
+    "34032": {
+      "title": "Stégodon Modèle IV"
+    },
+    "34033": {
+      "title": "Travailleurs Salariés"
+    },
+    "34034": {
+      "title": "Barrière Ablative"
+    },
+    "34036": {
+      "title": "C.M.I."
+    },
+    "34037": {
+      "title": "Graisser la Patte"
+    },
+    "34039": {
+      "title": "A Teia : Récupération de Propriété Intellectuelle"
+    },
+    "34040": {
+      "title": "Récupération d'Actifs Fuji"
+    },
+    "34041": {
+      "title": "Société Écran"
+    },
+    "34045": {
+      "title": "Paysagisme de l'Esprit"
+    },
+    "34048": {
+      "title": "Épiphanie Analytica : Nations Solidaires"
+    },
+    "34049": {
+      "title": "Groupe de Réflexion Oracle"
+    },
+    "34050": {
+      "title": "Couverture Médiatique Équilibrée"
+    },
+    "34051": {
+      "title": "Voici !"
+    },
+    "34052": {
+      "title": "Levée de Fonds Fédérale"
+    },
+    "34053": {
+      "title": "Chevalier Étoilé"
+    },
+    "34054": {
+      "title": "Agent de Service Virtuel"
+    },
+    "34055": {
+      "title": "Monter un Dossier"
+    },
+    "34056": {
+      "title": "Votre Vie Digitale"
+    },
+    "34057": {
+      "title": "Agriculture de Brûlis"
+    },
+    "34058": {
+      "title": "Moissonneur Cybersable"
+    },
+    "34059": {
+      "title": "Limite des Arbres"
+    },
+    "34061": {
+      "title": "Protection d'Avoir Armée"
+    },
+    "34066": {
+      "title": "Sebastião Souza Pessoa : Organisateur Militant"
+    },
+    "34067": {
+      "title": "Œil pour Œil"
+    },
+    "34068": {
+      "title": "Accès Privilégié"
+    },
+    "34070": {
+      "title": "Le Coffre du Magicien"
+    },
+    "34072": {
+      "title": "Héliamphore"
+    },
+    "34073": {
+      "title": "Bande d'Arruaceiras"
+    },
+    "34074": {
+      "title": "Ami d'un Ami"
+    },
+    "34076": {
+      "title": "Convergence des Vues"
+    },
+    "34077": {
+      "title": "Fenêtre de Tir"
+    },
+    "34078": {
+      "title": "Réveil"
+    },
+    "34080": {
+      "title": "Coupellation"
+    },
+    "34082": {
+      "title": "Enchevêtreur Physarum"
+    },
+    "34085": {
+      "title": "Masterpiece"
+    },
+    "34086": {
+      "title": "Frénésie"
+    },
+    "34087": {
+      "title": "Coup Improbable"
+    },
+    "34088": {
+      "title": "Catalogueur"
+    },
+    "34092": {
+      "title": "Pic de Pression"
+    },
+    "34093": {
+      "title": "« Jolie » Mary de Silva"
+    },
+    "34094": {
+      "title": "Conclusion au Goût de Cendres"
+    },
+    "34096": {
+      "title": "Armements Tonnerre : La Paix par le Pouvoir"
+    },
+    "34097": {
+      "title": "Laboratoire Éclair"
+    },
+    "34098": {
+      "title": "Accueil Chaleureux"
+    },
+    "34099": {
+      "title": "Prototype Fonctionnel"
+    },
+    "34100": {
+      "title": "Multi-Munition Lycien"
+    },
+    "34101": {
+      "title": "Lame de Sorocaba"
+    },
+    "34102": {
+      "title": "Régulation Active"
+    },
+    "34103": {
+      "title": "Hospitalité Corporatiste"
+    },
+    "34104": {
+      "title": "Grille du Gouvernement de Brasília"
+    },
+    "34105": {
+      "title": "Vois Comme Iels Fuient"
+    },
+    "34106": {
+      "title": "Protocole Sisyphe"
+    },
+    "34108": {
+      "title": "Programme de Guidage de Cohorte"
+    },
+    "34110": {
+      "title": "Dévoreur de Nuage"
+    },
+    "34111": {
+      "title": "Affluent"
+    },
+    "34112": {
+      "title": "Ramenez-les à la Maison"
+    },
+    "34113": {
+      "title": "Couronnement Fabriqué"
+    },
+    "34114": {
+      "title": "Mettre de l'Huile sur le Feu"
+    },
+    "34115": {
+      "title": "Janaína « JK » Dumont Kindelán"
+    },
+    "34116": {
+      "title": "Condensateur"
+    },
+    "34118": {
+      "title": "Séraphin"
+    },
+    "34119": {
+      "title": "Commandement Soudain"
+    },
+    "34120": {
+      "title": "L'Homme Holo"
+    },
+    "34121": {
+      "title": "Nuvem SA : Les Lois du Pays"
+    },
+    "34122": {
+      "title": "Expropriation"
+    },
+    "34123": {
+      "title": "La Flèche de Basalte"
+    },
+    "34124": {
+      "title": "Le Cœur et l'Esprit"
+    },
+    "34125": {
+      "title": "Descente"
+    },
+    "34126": {
+      "title": "Marteau"
+    },
+    "34127": {
+      "title": "Embâcle"
+    },
+    "34128": {
+      "title": "La Routine du Business"
+    },
+    "34130": {
+      "title": "Les Hautes Sphères"
+    },
+    "35001": {
+      "title": "Ryō « Phoenix » Ōno : Né·e des Cendres"
+    },
+    "35002": {
+      "title": "Topan : Chef·fe des Ormas"
+    },
+    "35003": {
+      "title": "Offensive de charme"
+    },
+    "35004": {
+      "title": "Farfouiller"
+    },
+    "35005": {
+      "title": "Déchiqueter"
+    },
+    "35009": {
+      "title": "Marée montante"
+    },
+    "35010": {
+      "title": "Cacophonie"
+    },
+    "35011": {
+      "title": "Émeutiers du Loyer"
+    },
+    "35012": {
+      "title": "Barry « Baz » Wong : Vétéran des Tri-Maf"
+    },
+    "35013": {
+      "title": "MuslihaT : Marchande Multiforme"
+    },
+    "35014": {
+      "title": "Fuite réussie"
+    },
+    "35015": {
+      "title": "Faire profil bas"
+    },
+    "35016": {
+      "title": "Accès de maintenance"
+    },
+    "35017": {
+      "title": "Transfert de richesses"
+    },
+    "35018": {
+      "title": "Détente"
+    },
+    "35022": {
+      "title": "Marché ouvert"
+    },
+    "35023": {
+      "title": "Dewi Subrotoputri : Dhalang Pédagogique"
+    },
+    "35024": {
+      "title": "Magdalene Keino-Chemutai : Cryptarchitecte"
+    },
+    "35026": {
+      "title": "Rituel"
+    },
+    "35031": {
+      "title": "Drone Devadatta"
+    },
+    "35033": {
+      "title": "O'Brian « la Babiole »"
+    },
+    "35034": {
+      "title": "Boulot d'Appoint"
+    },
+    "35035": {
+      "title": "OTB Construction : Solutions de Main d'Œuvre"
+    },
+    "35036": {
+      "title": "Marques de luxe Poétrï : Faire Fureur"
+    },
+    "35037": {
+      "title": "Définition agressive des tendances"
+    },
+    "35038": {
+      "title": "Projet Ingatan"
+    },
+    "35039": {
+      "title": "Ressources Humanoïdes"
+    },
+    "35040": {
+      "title": "Campagne Otto"
+    },
+    "35042": {
+      "title": "Champ de diffusion"
+    },
+    "35044": {
+      "title": "Solutions descendantes"
+    },
+    "35045": {
+      "title": "Mercia B4ll4rd"
+    },
+    "35046": {
+      "title": "AU Co. : La Référence en Clones"
+    },
+    "35047": {
+      "title": "PT Untaian : Les Blocs de Construction de la Vie"
+    },
+    "35048": {
+      "title": "Propoprionégation"
+    },
+    "35049": {
+      "title": "Extension de la Sériculture"
+    },
+    "35050": {
+      "title": "Morsur3 !"
+    },
+    "35052": {
+      "title": "Empiriciste"
+    },
+    "35053": {
+      "title": "Mycotoile"
+    },
+    "35055": {
+      "title": "Revue par les pairs"
+    },
+    "35057": {
+      "title": "Gestion des Talents Nebula : La Fabrique des Vedettes"
+    },
+    "35058": {
+      "title": "Synapse Global : Plus Rapide que la Pensée"
+    },
+    "35059": {
+      "title": "Investigation sous Couverture"
+    },
+    "35060": {
+      "title": "Le Prochain Carton"
+    },
+    "35061": {
+      "title": "Idiosyncrésie"
+    },
+    "35062": {
+      "title": "Place de l'Accès Public"
+    },
+    "35063": {
+      "title": "Défilement Morbide"
+    },
+    "35065": {
+      "title": "Vue d'Ensemble"
+    },
+    "35066": {
+      "title": "Application de la P.I."
+    },
+    "35067": {
+      "title": "Retouches"
+    },
+    "35068": {
+      "title": "BANGUN : Quand le Désastre Frappe"
+    },
+    "35069": {
+      "title": "Le Groupe Zwicky : Mains Invisibles"
+    },
+    "35070": {
+      "title": "Chantage financier"
+    },
+    "35071": {
+      "title": "Sous le manteau"
+    },
+    "35072": {
+      "title": "Contrat d'Excavation Anthill"
+    },
+    "35075": {
+      "title": "Kessleroïde"
+    },
+    "35077": {
+      "title": "Indicateurs Clés de Performance"
+    },
+    "35078": {
+      "title": "Réponse mesurée"
+    },
+    "35079": {
+      "title": "Tapette à mouches"
+    },
+    "35080": {
+      "title": "Allumeur de Réverbères"
+    },
+    "35081": {
+      "title": "Petite Monnaie"
+    },
+    "35082": {
+      "title": "Grille de Mahkota Langit"
+    },
+    "36001": {
+      "title": "Réaction en Chaine"
+    },
+    "36002": {
+      "title": "Plonger"
+    },
+    "36003": {
+      "title": "Le Tailleur en Tungstène"
+    },
+    "36004": {
+      "title": "Corsaire"
+    },
+    "36006": {
+      "title": "Laboratoire Numérique"
+    },
+    "36007": {
+      "title": "Infirmier Hạnh"
+    },
+    "36008": {
+      "title": "Stick et Poke"
+    },
+    "36009": {
+      "title": "Intelligence Virtuelle, D.P. :  « Vous Pouvez m'Appeler Vic »"
+    },
+    "36011": {
+      "title": "Dénoncer"
+    },
+    "36012": {
+      "title": "Le Pied dans la Porte"
+    },
+    "36013": {
+      "title": "Tombé du Camion"
+    },
+    "36014": {
+      "title": "Téléphone Crapaud"
+    },
+    "36016": {
+      "title": "Irréguliers Intradômes"
+    },
+    "36017": {
+      "title": "Hiram « 0mission » Svensson : L'Ombre du Passé"
+    },
+    "36018": {
+      "title": "Prouesse Radiophonique"
+    },
+    "36019": {
+      "title": "Version Bêta"
+    },
+    "36021": {
+      "title": "Pierre de Touche"
+    },
+    "36022": {
+      "title": "Partage en Lecture-Écriture"
+    },
+    "36024": {
+      "title": "Passager Clandestin"
+    },
+    "36025": {
+      "title": "La Rumeur"
+    },
+    "36026": {
+      "title": "Ligne de Luxe de Méliès"
+    },
+    "36029": {
+      "title": "Réverbération"
+    },
+    "36031": {
+      "title": "Vertige"
+    },
+    "36032": {
+      "title": "Avertissement au Consommateur"
+    },
+    "36034": {
+      "title": "Plan de Retraite"
+    },
+    "36035": {
+      "title": "Rappel Parfait"
+    },
+    "36036": {
+      "title": "Méliès U : Seulement les Meilleurs"
+    },
+    "36037": {
+      "title": "Brume de Lotus"
+    },
+    "36039": {
+      "title": "ehtnyribaL"
+    },
+    "36040": {
+      "title": "Chercheur de Savoir"
+    },
+    "36041": {
+      "title": "Crinière de Lion"
+    },
+    "36043": {
+      "title": "Cultiver"
+    },
+    "36044": {
+      "title": "Déchaîner"
+    },
+    "36045": {
+      "title": "La Salle Rouge"
+    },
+    "36046": {
+      "title": "Division Éditoriale : Ad Nihilum"
+    },
+    "36047": {
+      "title": "Chasse aux Sorcières"
+    },
+    "36048": {
+      "title": "Magistrat Revontulet"
+    },
+    "36049": {
+      "title": "Agent Nihilo"
+    },
+    "36050": {
+      "title": "Avide"
+    },
+    "36052": {
+      "title": "Accès Payant"
+    },
+    "36053": {
+      "title": "Inonder le Marché"
+    },
+    "36054": {
+      "title": "Bouc Émissaire"
+    },
+    "36055": {
+      "title": "Machine à Battage"
+    },
+    "36056": {
+      "title": "Expansion de la Zone Sacrifiée"
+    },
+    "36058": {
+      "title": "Horizon des Évènements"
+    },
+    "36059": {
+      "title": "Volant d'Inertie"
+    },
+    "36062": {
+      "title": "Protocole de Réanimation"
+    },
+    "36063": {
+      "title": "Fonds Vautour"
+    },
+    "36064": {
+      "title": "Fleuron"
+    },
+    "36065": {
+      "title": "Grille de Shackleton"
+    },
+    "36066": {
+      "title": "Laissez-les Rêver"
+    }
+  },
+  "it": {
+    "26090": {
+      "title": "Codice Automodificante",
+      "text": "2[credit], [trash]: Cerca un programma nel tuo stack e installalo (paga il costo di installazione). Mescola il tuo stack."
+    },
+    "26094": {
+      "title": "Notizie del Giorno",
+      "text": "Colloca 8[credit] dalla banca su Notizie del Giorno quando viene installato. Quando non rimangono più crediti su Notizie del Giorno, eliminalo.\nPrendi 2[credit] da Notizie del Giorno quando il tuo turno ha inizio."
+    },
+    "26099": {
+      "title": "Sovrascrittura Cerebrale",
+      "text": "Sovrascrittura Cerebrale può essere fatta progredire.\nSe paghi 3[credit] quando il Runner accede a Sovrascrittura Cerebrale, infliggi 1 danno cerebrale per ogni segnalino progresso presente su Sovrascrittura Cerebrale."
+    },
+    "30001": {
+      "title": "René \"Loup\" Arcemont: Animale da Festa"
+    },
+    "30002": {
+      "title": "Sciopero Selvaggio"
+    },
+    "30003": {
+      "title": "Carnivoro"
+    },
+    "30005": {
+      "title": "Sega Circolare"
+    },
+    "30006": {
+      "title": "Mannaia"
+    },
+    "30007": {
+      "title": "Fermentatore"
+    },
+    "30008": {
+      "title": "Sanguisuga"
+    },
+    "30009": {
+      "title": "Ricettario"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Contrabbandiera Versatile"
+    },
+    "30011": {
+      "title": "Favore Reciproco"
+    },
+    "30012": {
+      "title": "Massima Cautela"
+    },
+    "30013": {
+      "title": "Lasciapassare per Docklands"
+    },
+    "30017": {
+      "title": "Tranquillante"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Mago della Telepresenza"
+    },
+    "30020": {
+      "title": "Commissione Creativa"
+    },
+    "30021": {
+      "title": "VRcanza"
+    },
+    "30022": {
+      "title": "Ottimizzatore DZMZ"
+    },
+    "30023": {
+      "title": "Pantografo"
+    },
+    "30024": {
+      "title": "Condotto"
+    },
+    "30025": {
+      "title": "Scaglione"
+    },
+    "30026": {
+      "title": "Coesione"
+    },
+    "30027": {
+      "title": "Contratto di Telelavoro"
+    },
+    "30030": {
+      "title": "Scommessa Sicura",
+      "alias": "Azzardo sicuro",
+      "text": "Ottieni 9[credit]."
+    },
+    "30031": {
+      "title": "Diamante di Memoria T400"
+    },
+    "30032": {
+      "title": "Efemerottoro"
+    },
+    "30033": {
+      "title": "Distributore di Smartware"
+    },
+    "30034": {
+      "title": "Plasticità Verbale"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Design di Precisione"
+    },
+    "30036": {
+      "title": "Transustanziazione di Luce"
+    },
+    "30037": {
+      "title": "Campagna Nico"
+    },
+    "30040": {
+      "title": "Lancio Impeccabile"
+    },
+    "30042": {
+      "title": "Divisione Segreta Manegarm"
+    },
+    "30043": {
+      "title": "Jinteki: Ripristinare l'Umanità"
+    },
+    "30044": {
+      "title": "Siero di Longevità"
+    },
+    "30045": {
+      "title": "Codice Urtica"
+    },
+    "30046": {
+      "title": "Indovino"
+    },
+    "30048": {
+      "title": "Revisione Hansei"
+    },
+    "30050": {
+      "title": "Vuoto Anoetico"
+    },
+    "30051": {
+      "title": "NBN: Superrealtà"
+    },
+    "30052": {
+      "title": "Titoli di Domani"
+    },
+    "30054": {
+      "title": "Luna Park"
+    },
+    "30056": {
+      "title": "Planogramma Predittivo"
+    },
+    "30057": {
+      "title": "Pista Pubblica"
+    },
+    "30058": {
+      "title": "Svaghi da CAPOGIRO"
+    },
+    "30059": {
+      "title": "Weyland Consortium: Costruito per Durare"
+    },
+    "30060": {
+      "title": "Al di Sopra della Legge"
+    },
+    "30061": {
+      "title": "Camera di Compensazione"
+    },
+    "30062": {
+      "title": "Balista"
+    },
+    "30063": {
+      "title": "Faro"
+    },
+    "30064": {
+      "title": "Sovvenzione Governativa"
+    },
+    "30065": {
+      "title": "Ritorsione"
+    },
+    "30066": {
+      "title": "Centro Dati Malapert"
+    },
+    "30067": {
+      "title": "Ufficio Extraterrestre"
+    },
+    "30068": {
+      "title": "Superiorità Orbitale"
+    },
+    "30069": {
+      "title": "Mandare un Messaggio"
+    },
+    "30070": {
+      "title": "Centro Superconduttivo"
+    },
+    "30071": {
+      "title": "Concessione Mineraria di Regolite"
+    },
+    "30072": {
+      "title": "Palizzata"
+    },
+    "30073": {
+      "title": "Decima"
+    },
+    "30074": {
+      "title": "Spazio Bianco"
+    },
+    "30075": {
+      "title": "Fondo Speculativo",
+      "text": "Ottieni 9[credit]."
+    },
+    "30076": {
+      "title": "Il Catalizzatore: Controcorrente"
+    },
+    "30077": {
+      "title": "Il Sindacato: Utili davanti ai Principi"
+    },
+    "33001": {
+      "title": "Esâ Afontov: Eco-Insurrezionalista"
+    },
+    "33003": {
+      "title": "Surriscaldamento"
+    },
+    "33004": {
+      "title": "Cicatrici di Pelleacciaio"
+    },
+    "33005": {
+      "title": "Spettrolingua"
+    },
+    "33006": {
+      "title": "Midollo"
+    },
+    "33009": {
+      "title": "Accendi il Fuoco!"
+    },
+    "33010": {
+      "title": "Il Gemellaggio"
+    },
+    "33011": {
+      "title": "Nyusha \"Zibellino\" Sintashta: Prodigio Sinfonico"
+    },
+    "33013": {
+      "title": "Infilare l'Ago"
+    },
+    "33014": {
+      "title": "PAN-treccio"
+    },
+    "33015": {
+      "title": "Virtuosa"
+    },
+    "33016": {
+      "title": "Ripiglino"
+    },
+    "33019": {
+      "title": "Punto Indietro"
+    },
+    "33020": {
+      "title": "Niente Pasto Gratis"
+    },
+    "33021": {
+      "title": "Capitan Padma Isbister: Esploratrice Intrepida"
+    },
+    "33022": {
+      "title": "Approfondimento"
+    },
+    "33023": {
+      "title": "Nelle Profondità"
+    },
+    "33024": {
+      "title": "Allestimento"
+    },
+    "33026": {
+      "title": "Iperbarico"
+    },
+    "33027": {
+      "title": "Propulsore"
+    },
+    "33028": {
+      "title": "Daeg, Primo Net-Cat"
+    },
+    "33029": {
+      "title": "Analisi Ambientale"
+    },
+    "33030": {
+      "title": "Sala Carteggio Stoneship"
+    },
+    "33031": {
+      "title": "Biforcazione degli Élivágar"
+    },
+    "33032": {
+      "title": "Arcologia Midnight-3"
+    },
+    "33033": {
+      "title": "Campagna Rifugiati"
+    },
+    "33034": {
+      "title": "Bioroidi Modello Trieste"
+    },
+    "33035": {
+      "title": "Eco"
+    },
+    "33037": {
+      "title": "Onda"
+    },
+    "33038": {
+      "title": "Grande Affare"
+    },
+    "33039": {
+      "title": "Sangue in Acqua"
+    },
+    "33040": {
+      "title": "Regenesi"
+    },
+    "33041": {
+      "title": "Utricularia"
+    },
+    "33042": {
+      "title": "Piscina Lunare"
+    },
+    "33046": {
+      "title": "Mitosi"
+    },
+    "33048": {
+      "title": "Consulenza Pravdivost: Soluzioni Politiche"
+    },
+    "33049": {
+      "title": "Criptoschianto Artificiale"
+    },
+    "33050": {
+      "title": "Rampollo Chekist"
+    },
+    "33052": {
+      "title": "Vig Onnipresente"
+    },
+    "33055": {
+      "title": "Macchinazioni Dietro le Quinte"
+    },
+    "33057": {
+      "title": "Logistica Superpesante Ob: Estrai. Esporta. Eccelli."
+    },
+    "33058": {
+      "title": "Protocollo Azef"
+    },
+    "33059": {
+      "title": "Scavatore Svyatogor"
+    },
+    "33060": {
+      "title": "Accerchiamento"
+    },
+    "33063": {
+      "title": "Estrarre"
+    },
+    "33064": {
+      "title": "Distruzione Mutua Assicurata"
+    },
+    "33065": {
+      "title": "Operazione Fiducia"
+    },
+    "33066": {
+      "title": "Finalità"
+    },
+    "33067": {
+      "title": "Evasione di Katorga"
+    },
+    "33068": {
+      "title": "La Goccia Perfora la Pietra"
+    },
+    "33069": {
+      "title": "Bomba a Orologeria"
+    },
+    "33071": {
+      "title": "Quiete"
+    },
+    "33076": {
+      "title": "Ripresa"
+    },
+    "33077": {
+      "title": "Fiala di Veleno"
+    },
+    "33078": {
+      "title": "Impianto SCIA v2A-JRJ"
+    },
+    "33079": {
+      "title": "Chip Zenit JZ-2MJ"
+    },
+    "33081": {
+      "title": "Visione a Tunnel"
+    },
+    "33083": {
+      "title": "Taglia per Informazioni"
+    },
+    "33084": {
+      "title": "Scintilla di Ispirazione"
+    },
+    "33085": {
+      "title": "Meccanociti Ippocampici"
+    },
+    "33086": {
+      "title": "Sintoghiandola Basilare 2KVJ"
+    },
+    "33087": {
+      "title": "Flusso Canalizzatore"
+    },
+    "33090": {
+      "title": "Turbina K2CP"
+    },
+    "33091": {
+      "title": "Albero del Mondo"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Catalizzatore & Impulso"
+    },
+    "33094": {
+      "title": "Matrioska"
+    },
+    "33095": {
+      "title": "Thule Sottomarina: Sicurezza Sotto"
+    },
+    "33096": {
+      "title": "Dipendenza Ontologica"
+    },
+    "33097": {
+      "title": "Archivio degli Incubi"
+    },
+    "33099": {
+      "title": "Battito"
+    },
+    "33100": {
+      "title": "Traccia Distribuita"
+    },
+    "33101": {
+      "title": "Ipossia"
+    },
+    "33104": {
+      "title": "Adattica Issuaq: Sostenere la Diversità"
+    },
+    "33105": {
+      "title": "Rilascio degli Ibridi"
+    },
+    "33107": {
+      "title": "Funzione Mietitrice"
+    },
+    "33110": {
+      "title": "Reset della Simulazione"
+    },
+    "33112": {
+      "title": "Libertà di Informazione"
+    },
+    "33113": {
+      "title": "Dividendi di Post-Verità"
+    },
+    "33114": {
+      "title": "Angoscia"
+    },
+    "33117": {
+      "title": "Trasrevna Seria"
+    },
+    "33118": {
+      "title": "Scambio Non Equivalente"
+    },
+    "33119": {
+      "title": "Spedizione da Vladisibirsk"
+    },
+    "33121": {
+      "title": "Campo di Kimberlite"
+    },
+    "33122": {
+      "title": "Architettura Ostile"
+    },
+    "33123": {
+      "title": "Foro Superprofondo"
+    },
+    "33124": {
+      "title": "Incudine"
+    },
+    "33125": {
+      "title": "Capolinea"
+    },
+    "33128": {
+      "title": "Ampère: Cibernetica per Tutti"
+    }
+  },
+  "ja": {
+    "26090": {
+      "text": "2[credit], [trash]: 君のスタックからプログラムを 1 つ, 探してインストールする（インストールコストは支払う）。君のデッキをシャッフルする。"
+    },
+    "26094": {
+      "title": "デイリーキャスト",
+      "text": "デイリーキャストのインストール時、バンクから8[credit]を上に置く。デイリーキャストの上にクレジットが残っていない時、これをトラッシュする。\n君のターン開始時、デイリーキャストから2[credit]を得る。"
+    },
+    "26099": {
+      "text": "大脳の上書きはアドバンスできる。\nランナーが大脳の上書きにアクセスした時、君が 3[credit]支払った場合、大脳の上書きの上のアドバンストークン 1 個につき 1 ブレインダメージを与える。"
+    },
+    "30001": {
+      "title": "ルネ・“ルウ”・アースモント: パーティー・アニマル"
+    },
+    "30002": {
+      "title": "山猫ストライキ"
+    },
+    "30003": {
+      "title": "カーニボー"
+    },
+    "30004": {
+      "title": "ボチュラス"
+    },
+    "30005": {
+      "title": "バズソー"
+    },
+    "30006": {
+      "title": "クリーヴァー"
+    },
+    "30007": {
+      "title": "ファーメンター"
+    },
+    "30008": {
+      "title": "リーチ"
+    },
+    "30009": {
+      "title": "クックブック"
+    },
+    "30010": {
+      "title": "ザイア・サデギ: 多才な密輸人"
+    },
+    "30011": {
+      "title": "互恵"
+    },
+    "30012": {
+      "title": "慎重に事を運べ"
+    },
+    "30013": {
+      "title": "ドックランド・パス"
+    },
+    "30014": {
+      "title": "ペニーシェイバー"
+    },
+    "30015": {
+      "title": "カルメン"
+    },
+    "30016": {
+      "title": "マリワナ"
+    },
+    "30017": {
+      "title": "トランキライザー"
+    },
+    "30018": {
+      "title": "レッド・チーム"
+    },
+    "30019": {
+      "title": "タオ・サロンガ: テレプレゼンスの魔法使い"
+    },
+    "30020": {
+      "title": "創造的委託"
+    },
+    "30021": {
+      "title": "ＶＲ休暇"
+    },
+    "30022": {
+      "title": "DZMZオプティマイザー"
+    },
+    "30023": {
+      "title": "パンタグラフ"
+    },
+    "30024": {
+      "title": "コンジット"
+    },
+    "30025": {
+      "title": "エシュロン"
+    },
+    "30026": {
+      "title": "ユニティ"
+    },
+    "30027": {
+      "title": "テレワークの契約"
+    },
+    "30028": {
+      "title": "脱獄"
+    },
+    "30029": {
+      "title": "オーバークロック"
+    },
+    "30030": {
+      "title": "確実なギャンブル",
+      "text": "9[credit]得る。"
+    },
+    "30031": {
+      "title": "T400メモリー・ダイアモンド"
+    },
+    "30032": {
+      "title": "メイフライ"
+    },
+    "30033": {
+      "title": "スマートウェアの販売屋"
+    },
+    "30034": {
+      "title": "言葉の可塑性"
+    },
+    "30035": {
+      "title": "ハース=バイオロイド: 精密デザイン"
+    },
+    "30036": {
+      "title": "ルミナル全質変化"
+    },
+    "30037": {
+      "title": "ニコ・キャンペーン"
+    },
+    "30038": {
+      "title": "アンセル1.0"
+    },
+    "30039": {
+      "title": "ブラン1.0"
+    },
+    "30040": {
+      "title": "絶え間ない発売"
+    },
+    "30041": {
+      "title": "全速前進"
+    },
+    "30042": {
+      "title": "モーネガルム・スカンクワークス"
+    },
+    "30043": {
+      "title": "ジンテキ: 人間性の修復"
+    },
+    "30044": {
+      "title": "長命血清"
+    },
+    "30045": {
+      "title": "イラクサの暗号"
+    },
+    "30046": {
+      "title": "ディヴァイナー"
+    },
+    "30047": {
+      "title": "カルナ"
+    },
+    "30048": {
+      "title": "反省レビュー"
+    },
+    "30049": {
+      "title": "神経電位スパイク"
+    },
+    "30050": {
+      "title": "原初の虚無"
+    },
+    "30051": {
+      "title": "NBN: リアリティー・プラス"
+    },
+    "30052": {
+      "title": "明日の見出し"
+    },
+    "30053": {
+      "title": "御用学者"
+    },
+    "30054": {
+      "title": "ファンハウス"
+    },
+    "30055": {
+      "title": "ピング"
+    },
+    "30056": {
+      "title": "予測陳列計画"
+    },
+    "30057": {
+      "title": "公共トレイル"
+    },
+    "30058": {
+      "title": "アメイズ・アミューズメント"
+    },
+    "30059": {
+      "title": "ウェイランド・コンソーシアム: 永年建設"
+    },
+    "30060": {
+      "title": "法を超えて"
+    },
+    "30061": {
+      "title": "清算機関"
+    },
+    "30062": {
+      "title": "バリスタ"
+    },
+    "30063": {
+      "title": "ファロス"
+    },
+    "30064": {
+      "title": "政府の補助金"
+    },
+    "30065": {
+      "title": "報い"
+    },
+    "30066": {
+      "title": "マラパートのデータ・ドーム"
+    },
+    "30067": {
+      "title": "オフワールド事務所"
+    },
+    "30068": {
+      "title": "軌道優勢"
+    },
+    "30069": {
+      "title": "メッセージを送れ"
+    },
+    "30070": {
+      "title": "超電導ハブ"
+    },
+    "30071": {
+      "title": "リゴリス採掘許可証"
+    },
+    "30072": {
+      "title": "パリセード"
+    },
+    "30073": {
+      "title": "タイズ"
+    },
+    "30074": {
+      "title": "ホワイトスケープ"
+    },
+    "30075": {
+      "title": "ヘッジファンド",
+      "text": "9[credit]得る。"
+    },
+    "30076": {
+      "title": "キャタリスト: 型破り"
+    },
+    "30077": {
+      "title": "シンジケート: 利潤は倫理を越える"
+    },
+    "33001": {
+      "title": "イーサ・アフォントヴォ: エコの暴徒"
+    },
+    "33002": {
+      "title": "チャストゥーシカ"
+    },
+    "33003": {
+      "title": "ランニング・ホット"
+    },
+    "33004": {
+      "title": "スティールスキンの傷跡"
+    },
+    "33005": {
+      "title": "ゴーストタン"
+    },
+    "33006": {
+      "title": "マロウ"
+    },
+    "33007": {
+      "title": "ビギモット"
+    },
+    "33008": {
+      "title": "アヴグスティーナ・イワノフスカヤ"
+    },
+    "33009": {
+      "title": "火をつけろ！"
+    },
+    "33010": {
+      "title": "ツイニング"
+    },
+    "33011": {
+      "title": "ニューシャ・“セーブル”・シンタシュタ: 交響の神童"
+    },
+    "33012": {
+      "title": "今を生きろ"
+    },
+    "33013": {
+      "title": "針穴の糸通し"
+    },
+    "33014": {
+      "title": "ＰＡＮ=ウィーブ"
+    },
+    "33015": {
+      "title": "ヴィルトゥオーソ"
+    },
+    "33016": {
+      "title": "キャット・クレイドル"
+    },
+    "33017": {
+      "title": "ジェズヴェ"
+    },
+    "33018": {
+      "title": "リボルバー"
+    },
+    "33019": {
+      "title": "バックステッチ"
+    },
+    "33020": {
+      "title": "ノー・フリーランチ"
+    },
+    "33021": {
+      "title": "パドマ・イズビスター船長: 恐れ知らずな探検家"
+    },
+    "33022": {
+      "title": "深層ダイブ"
+    },
+    "33023": {
+      "title": "深みへと"
+    },
+    "33024": {
+      "title": "急ごしらえ"
+    },
+    "33025": {
+      "title": "エンデュランス"
+    },
+    "33026": {
+      "title": "ハイパーバリック"
+    },
+    "33027": {
+      "title": "プロペラ"
+    },
+    "33028": {
+      "title": "一等通信猫、ダエグ"
+    },
+    "33029": {
+      "title": "環境試験"
+    },
+    "33030": {
+      "title": "ストーンシップの海図室"
+    },
+    "33031": {
+      "title": "エーリヴァーガルの分岐点"
+    },
+    "33032": {
+      "title": "ミッドナイト=３環境都市"
+    },
+    "33033": {
+      "title": "避難所キャンペーン"
+    },
+    "33034": {
+      "title": "トリエステ型バイオロイド"
+    },
+    "33035": {
+      "title": "エコー"
+    },
+    "33036": {
+      "title": "ハカール1.0"
+    },
+    "33037": {
+      "title": "ウェーブ"
+    },
+    "33038": {
+      "title": "大口の取り引き"
+    },
+    "33039": {
+      "title": "弱り目に祟り目"
+    },
+    "33040": {
+      "title": "再創生"
+    },
+    "33041": {
+      "title": "タヌキモ"
+    },
+    "33042": {
+      "title": "ムーンプール"
+    },
+    "33043": {
+      "title": "アネモネ"
+    },
+    "33044": {
+      "title": "ダイオウグソクムシ"
+    },
+    "33045": {
+      "title": "ヌタウナギ"
+    },
+    "33046": {
+      "title": "有糸分裂"
+    },
+    "33047": {
+      "title": "マウィルス"
+    },
+    "33048": {
+      "title": "プラヴディヴォスト・コンサルティング: 政治的ソリューション"
+    },
+    "33049": {
+      "title": "人為的クリプトクラッシュ"
+    },
+    "33050": {
+      "title": "チェキストの末裔"
+    },
+    "33051": {
+      "title": "ドラゴ・イワノフ"
+    },
+    "33052": {
+      "title": "ユビキタス利息"
+    },
+    "33053": {
+      "title": "門地制"
+    },
+    "33054": {
+      "title": "ワシリーサ"
+    },
+    "33055": {
+      "title": "密室の謀略"
+    },
+    "33056": {
+      "title": "ウラジシビルスク・シティーグリッド"
+    },
+    "33057": {
+      "title": "オビ超重ロジスティック: 抽出、輸出、傑出"
+    },
+    "33058": {
+      "title": "アゼフ・プロトコル"
+    },
+    "33059": {
+      "title": "スヴャトゴール油圧ショベル"
+    },
+    "33060": {
+      "title": "エンベロップメント"
+    },
+    "33061": {
+      "title": "マスキロフカ"
+    },
+    "33062": {
+      "title": "スタフカ"
+    },
+    "33063": {
+      "title": "抽出"
+    },
+    "33064": {
+      "title": "相互確証破壊"
+    },
+    "33065": {
+      "title": "トレスト作戦"
+    },
+    "33066": {
+      "title": "決断"
+    },
+    "33067": {
+      "title": "カトルガの脱走"
+    },
+    "33068": {
+      "title": "雨垂れ石をも穿つ"
+    },
+    "33069": {
+      "title": "タイムボム"
+    },
+    "33070": {
+      "title": "アバーシ"
+    },
+    "33071": {
+      "title": "ハッシュ"
+    },
+    "33072": {
+      "title": "エンガー"
+    },
+    "33073": {
+      "title": "ヌーム"
+    },
+    "33074": {
+      "title": "ツァヒア･\"バンクハー\"･ガントゥルガ"
+    },
+    "33075": {
+      "title": "コンチェルト"
+    },
+    "33076": {
+      "title": "リプリーズ"
+    },
+    "33077": {
+      "title": "ポイズン・ヴァイアル"
+    },
+    "33078": {
+      "title": "ウェイク・インプラント v2A-JRJ"
+    },
+    "33079": {
+      "title": "ゼニト・チップ JZ-2MJ"
+    },
+    "33080": {
+      "title": "トレモロ"
+    },
+    "33081": {
+      "title": "トンネル・ビジョン"
+    },
+    "33082": {
+      "title": "オスマン・プーラ"
+    },
+    "33083": {
+      "title": "インフォ・バウンティ"
+    },
+    "33084": {
+      "title": "霊感の火花"
+    },
+    "33085": {
+      "title": "ヒッポカムピック・メカノサイト"
+    },
+    "33086": {
+      "title": "バシラー・シンセグランド 2KVJ"
+    },
+    "33087": {
+      "title": "フラックス・キャパシタ"
+    },
+    "33088": {
+      "title": "ナヌーク"
+    },
+    "33089": {
+      "title": "オルカ"
+    },
+    "33090": {
+      "title": "K2CP タービン"
+    },
+    "33091": {
+      "title": "ワールドツリー"
+    },
+    "33092": {
+      "title": "ヌーカ・ヴロリック博士"
+    },
+    "33093": {
+      "title": "ノヴァ・イニティウミア: キャタリストとインペタス"
+    },
+    "33094": {
+      "title": "マトリョーシカ"
+    },
+    "33095": {
+      "title": "トゥーレ・サブシー: 眼下の安全"
+    },
+    "33096": {
+      "title": "存在論的依存"
+    },
+    "33097": {
+      "title": "悪夢の保管庫"
+    },
+    "33098": {
+      "title": "ブループ"
+    },
+    "33099": {
+      "title": "パルス"
+    },
+    "33100": {
+      "title": "分散トレーシング"
+    },
+    "33101": {
+      "title": "低酸素症"
+    },
+    "33102": {
+      "title": "ユープスタ・グリッド"
+    },
+    "33103": {
+      "title": "ミスター・ヘンドリック"
+    },
+    "33104": {
+      "title": "イスアーク・アダプティクス: 持続する多様性"
+    },
+    "33105": {
+      "title": "ハイブリッドリリース"
+    },
+    "33106": {
+      "title": "ヴィエンチャン・キーリング博士"
+    },
+    "33107": {
+      "title": "死神の役割"
+    },
+    "33108": {
+      "title": "ハフルン"
+    },
+    "33109": {
+      "title": "ヴァンピロナッサ"
+    },
+    "33110": {
+      "title": "シミュレーションのリセット"
+    },
+    "33111": {
+      "title": "ナニシビク・グリッド"
+    },
+    "33112": {
+      "title": "情報の自由"
+    },
+    "33113": {
+      "title": "ポストトゥルースの配当"
+    },
+    "33114": {
+      "title": "ガスライト"
+    },
+    "33115": {
+      "title": "ヴェラ・イワノーワ・シュイスカヤ"
+    },
+    "33116": {
+      "title": "クレべトニーク"
+    },
+    "33117": {
+      "title": "アンスマイリング・ツァレヴナ"
+    },
+    "33118": {
+      "title": "不均衡な交換"
+    },
+    "33119": {
+      "title": "ウラジシビルスクからの出荷"
+    },
+    "33120": {
+      "title": "規制の虜"
+    },
+    "33121": {
+      "title": "キンバーライトの原野"
+    },
+    "33122": {
+      "title": "敵対的インフラストラクチャ"
+    },
+    "33123": {
+      "title": "超深層の掘削孔"
+    },
+    "33124": {
+      "title": "アンビル"
+    },
+    "33125": {
+      "title": "終点"
+    },
+    "33126": {
+      "title": "ヤコブ・エリコヒチ・アブダコフ"
+    },
+    "33127": {
+      "title": "ZATOシティーグリッド"
+    },
+    "33128": {
+      "title": "アンペア: 誰でもサイバネティック"
+    }
+  },
+  "ko": {
+    "26090": {
+      "title": "자가 수정 코드",
+      "text": "2[credit], [trash]: 스택으로부터 프로그램 하나를 찾아 설치한다(설치 비용을 지불한다). 당신의 스택을 섞는다."
+    },
+    "26094": {
+      "title": "일일 보도",
+      "text": "일일 보도가 설치될 때 뱅크로부터 8[credit]를 가져와 이 위에 놓는다. 일일 보도에 크레딧이 없으면, 폐기한다.\n당신의 차례가 시작될 때 일일 보도로부터 2[credit]를 가져간다."
+    },
+    "26099": {
+      "title": "대뇌 오버라이터",
+      "text": "대뇌 오버라이터는 발전될 수 있다.\n러너가 대뇌 오버라이터를 액세스할 때 당신이 3[credit]을 지불하면, 대뇌 오버라이터에 있는 발전 토큰 1개당 두뇌 피해 1점을 입힌다."
+    },
+    "26129": {
+      "title": "잘못된 인도",
+      "text": "잘못된 인도를 포기: 러너는 가능하다면 [click][click]을 잃는다."
+    },
+    "30001": {
+      "title": "르네 \"루\" 아스몬: 파티광"
+    },
+    "30002": {
+      "title": "살쾡이 파업"
+    },
+    "30003": {
+      "title": "육식동물"
+    },
+    "30004": {
+      "title": "보툴루스"
+    },
+    "30005": {
+      "title": "원형 톱"
+    },
+    "30006": {
+      "title": "고기칼"
+    },
+    "30007": {
+      "title": "발효기"
+    },
+    "30008": {
+      "title": "거머리"
+    },
+    "30009": {
+      "title": "요리책"
+    },
+    "30010": {
+      "title": "자이아 사데기: 다재다능한 밀수업자"
+    },
+    "30011": {
+      "title": "상부상조"
+    },
+    "30012": {
+      "title": "가벼운 발걸음"
+    },
+    "30013": {
+      "title": "도크랜드 통행증"
+    },
+    "30014": {
+      "title": "크레딧 깎이"
+    },
+    "30015": {
+      "title": "카르멘"
+    },
+    "30016": {
+      "title": "마르자나"
+    },
+    "30017": {
+      "title": "신경 안정제"
+    },
+    "30018": {
+      "title": "레드 팀"
+    },
+    "30019": {
+      "title": "타오 살롱가: 텔레프레즌스 마술사"
+    },
+    "30020": {
+      "title": "창작 의뢰"
+    },
+    "30021": {
+      "title": "VR 바캉스"
+    },
+    "30022": {
+      "title": "DZMZ 최적화기"
+    },
+    "30023": {
+      "title": "팬터그래프"
+    },
+    "30024": {
+      "title": "전선관"
+    },
+    "30025": {
+      "title": "제대"
+    },
+    "30026": {
+      "title": "통합"
+    },
+    "30027": {
+      "title": "원격근무 계약"
+    },
+    "30028": {
+      "title": "탈옥"
+    },
+    "30029": {
+      "title": "오버클럭"
+    },
+    "30030": {
+      "title": "확실한 도박",
+      "text": "9[credit]을 얻는다."
+    },
+    "30031": {
+      "title": "T400 메모리 다이아몬드"
+    },
+    "30032": {
+      "title": "하루살이"
+    },
+    "30033": {
+      "title": "스마트웨어 판매업체"
+    },
+    "30034": {
+      "title": "다국어 모드 훈련기관"
+    },
+    "30035": {
+      "title": "하스-바이오로이드: 정밀 설계"
+    },
+    "30036": {
+      "title": "루미날 성변화"
+    },
+    "30037": {
+      "title": "니코 캠페인"
+    },
+    "30038": {
+      "title": "안셀 1.0"
+    },
+    "30039": {
+      "title": "브란 1.0"
+    },
+    "30040": {
+      "title": "연이은 출시 발표"
+    },
+    "30041": {
+      "title": "전력 질주"
+    },
+    "30042": {
+      "title": "마네감 비밀 실험실"
+    },
+    "30043": {
+      "title": "진테키: 인류 회복"
+    },
+    "30044": {
+      "title": "장수 혈청"
+    },
+    "30045": {
+      "title": "쐐기풀 암호"
+    },
+    "30046": {
+      "title": "역술가"
+    },
+    "30047": {
+      "title": "카루나"
+    },
+    "30048": {
+      "title": "한세이 재검토"
+    },
+    "30049": {
+      "title": "신경 스파이크"
+    },
+    "30050": {
+      "title": "감각적 공허"
+    },
+    "30051": {
+      "title": "NBN: 리얼리티 플러스"
+    },
+    "30052": {
+      "title": "내일의 헤드라인"
+    },
+    "30053": {
+      "title": "스핀 닥터"
+    },
+    "30054": {
+      "title": "유령의 집"
+    },
+    "30055": {
+      "title": "핑"
+    },
+    "30056": {
+      "title": "사용자 추적 상품 진열"
+    },
+    "30057": {
+      "title": "노출된 방문 기록"
+    },
+    "30058": {
+      "title": "AMAZE 어뮤즈먼트"
+    },
+    "30059": {
+      "title": "웨이랜드 컨소시엄: 천년건축"
+    },
+    "30060": {
+      "title": "법을 초월하여"
+    },
+    "30061": {
+      "title": "청산소"
+    },
+    "30062": {
+      "title": "노포"
+    },
+    "30063": {
+      "title": "파로스"
+    },
+    "30064": {
+      "title": "정부 보조금"
+    },
+    "30065": {
+      "title": "응징"
+    },
+    "30066": {
+      "title": "말라퍼트 데이터 볼트"
+    },
+    "30067": {
+      "title": "지구 밖의 사무소"
+    },
+    "30068": {
+      "title": "궤도 우월성"
+    },
+    "30069": {
+      "title": "메시지 보내기"
+    },
+    "30070": {
+      "title": "초전도 허브"
+    },
+    "30071": {
+      "title": "표토 채굴권"
+    },
+    "30072": {
+      "title": "방책"
+    },
+    "30073": {
+      "title": "십일조"
+    },
+    "30074": {
+      "title": "화이트스페이스"
+    },
+    "30075": {
+      "title": "헤지 펀드",
+      "text": "9[credit]을 얻는다."
+    },
+    "30076": {
+      "title": "카탈리스트: 관습을 깨는 자"
+    },
+    "30077": {
+      "title": "신디케이트: 이익은 원칙을 뛰어 넘는다"
+    },
+    "33001": {
+      "title": "에사 아폰토브: 환경 반란자"
+    },
+    "33002": {
+      "title": "차스투쉬카"
+    },
+    "33003": {
+      "title": "러닝 핫"
+    },
+    "33004": {
+      "title": "강철피부 흉터"
+    },
+    "33005": {
+      "title": "유령의 혀"
+    },
+    "33006": {
+      "title": "골수"
+    },
+    "33007": {
+      "title": "비기못"
+    },
+    "33008": {
+      "title": "아브구스티나 이바놉스카야"
+    },
+    "33009": {
+      "title": "불을 붙여라!"
+    },
+    "33010": {
+      "title": "쌍정"
+    },
+    "33011": {
+      "title": "뉴샤 \"세이블\" 신타슈타: 교향곡의 천재"
+    },
+    "33012": {
+      "title": "카르페 디엠"
+    },
+    "33013": {
+      "title": "바늘구멍 스레딩"
+    },
+    "33014": {
+      "title": "개인 영역 네트워크 뜨개질"
+    },
+    "33015": {
+      "title": "비르투오소"
+    },
+    "33016": {
+      "title": "고양이 요람"
+    },
+    "33017": {
+      "title": "체즈베"
+    },
+    "33018": {
+      "title": "리볼버"
+    },
+    "33019": {
+      "title": "박음질"
+    },
+    "33020": {
+      "title": "공짜 점심은 없다"
+    },
+    "33021": {
+      "title": "파드마 이즈비스터 선장: 용기있는 탐험가"
+    },
+    "33022": {
+      "title": "딥 다이브"
+    },
+    "33023": {
+      "title": "깊은 곳으로"
+    },
+    "33024": {
+      "title": "준비태세"
+    },
+    "33025": {
+      "title": "{i}인듀어런스호{/i}"
+    },
+    "33026": {
+      "title": "고압"
+    },
+    "33027": {
+      "title": "프로펠러"
+    },
+    "33028": {
+      "title": "대그, 첫째 넷-고양이"
+    },
+    "33029": {
+      "title": "환경 실험"
+    },
+    "33030": {
+      "title": "스톤쉽 해도실"
+    },
+    "33031": {
+      "title": "엘리바가르 분기점"
+    },
+    "33032": {
+      "title": "미드나이트-3 생태 건축학"
+    },
+    "33033": {
+      "title": "피난처 캠페인"
+    },
+    "33034": {
+      "title": "트리에스테 모델 바이오로이드"
+    },
+    "33035": {
+      "title": "반향"
+    },
+    "33036": {
+      "title": "하칼 1.0"
+    },
+    "33037": {
+      "title": "파형"
+    },
+    "33038": {
+      "title": "빅딜"
+    },
+    "33039": {
+      "title": "물 속의 피"
+    },
+    "33040": {
+      "title": "부활"
+    },
+    "33041": {
+      "title": "통발"
+    },
+    "33042": {
+      "title": "문풀"
+    },
+    "33043": {
+      "title": "아네모네"
+    },
+    "33044": {
+      "title": "바티노무스"
+    },
+    "33045": {
+      "title": "아이빅"
+    },
+    "33046": {
+      "title": "체세포 분열"
+    },
+    "33047": {
+      "title": "마바이러스"
+    },
+    "33048": {
+      "title": "프라브디보스트 컨설팅: 정치적인 해결책"
+    },
+    "33049": {
+      "title": "조작된 암호화폐 붕괴"
+    },
+    "33050": {
+      "title": "체키스트의 후예"
+    },
+    "33051": {
+      "title": "드라고 이바노프"
+    },
+    "33052": {
+      "title": "흔해빠진 돈 복사"
+    },
+    "33053": {
+      "title": "메스트니체스트보"
+    },
+    "33054": {
+      "title": "바실리사"
+    },
+    "33055": {
+      "title": "밀실 공작"
+    },
+    "33056": {
+      "title": "블라디시비르스크 시티 그리드"
+    },
+    "33057": {
+      "title": "오비 슈퍼헤비 로지스틱스: 추출. 수출. 진출."
+    },
+    "33058": {
+      "title": "아제프 프로토콜"
+    },
+    "33059": {
+      "title": "스비야토고르 굴삭기"
+    },
+    "33060": {
+      "title": "포위"
+    },
+    "33061": {
+      "title": "마스키로프카"
+    },
+    "33062": {
+      "title": "스타프카"
+    },
+    "33063": {
+      "title": "추출"
+    },
+    "33064": {
+      "title": "상호확증파괴"
+    },
+    "33065": {
+      "title": "트러스트 작전"
+    }
+  },
+  "pl": {
+    "26090": {
+      "title": "Program samomodyfikujący",
+      "text": "2[credit], [trash]: Poszukaj programu w swoim stosie i zainstaluj go (płacąc koszt instalacji). Przetasuj swój stos."
+    },
+    "26094": {
+      "title": "Codzienne audycje",
+      "text": "Gdy instalujesz Codzienne audycje, połóż na nich 8[credit] z banku. Skasuj Codzienne audycje, gdy nie ma już na nich kredytów.\nWeź 2[credit] z Codziennych audycji, gdy zaczynasz swoją turę."
+    },
+    "26099": {
+      "title": "Korektor mózgowy",
+      "text": "Korektor mózgowy można awansować.\nJeśli zapłacisz 3[credit], gdy runner uzyska dostęp do Korektora mózgowego, zadaj 1 obrażenie mózgu za każdy znacznik zaawansowania leżący na Korektorze mózgowym."
+    },
+    "26129": {
+      "title": "Fałszywy trop",
+      "text": "Poświęć Fałszywy trop: Runner traci [click][click], jeśli może."
+    },
+    "30001": {
+      "title": "René „Loup” Arcemont: Imprezowa bestia"
+    },
+    "30002": {
+      "title": "Dziki strajk"
+    },
+    "30003": {
+      "title": "Mięsożer"
+    },
+    "30005": {
+      "title": "Piła tarczowa"
+    },
+    "30006": {
+      "title": "Tasak"
+    },
+    "30007": {
+      "title": "Fermentator"
+    },
+    "30008": {
+      "title": "Pijawka"
+    },
+    "30009": {
+      "title": "Książka kucharska"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Wszechstronna szmuglerka"
+    },
+    "30011": {
+      "title": "Coś za coś"
+    },
+    "30012": {
+      "title": "Stąpaj lekko"
+    },
+    "30013": {
+      "title": "Przepustka do Doków"
+    },
+    "30014": {
+      "title": "Grosiarka"
+    },
+    "30017": {
+      "title": "Uspokajacz"
+    },
+    "30018": {
+      "title": "Czerwoni"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Magik teleprezencji"
+    },
+    "30020": {
+      "title": "Kreatywne zlecenie"
+    },
+    "30021": {
+      "title": "VRkacje"
+    },
+    "30022": {
+      "title": "Optymalizator DZMZ"
+    },
+    "30023": {
+      "title": "Pantograf"
+    },
+    "30024": {
+      "title": "Kanał"
+    },
+    "30025": {
+      "title": "Eszelon"
+    },
+    "30026": {
+      "title": "Jedność"
+    },
+    "30027": {
+      "title": "Kontrakt na telepracę"
+    },
+    "30028": {
+      "title": "Wyłam z więzienia"
+    },
+    "30029": {
+      "title": "Przetaktowanie"
+    },
+    "30030": {
+      "title": "Pewny zakład",
+      "text": "Pobierz 9[credit]."
+    },
+    "30031": {
+      "title": "Diament pamięciowy T400"
+    },
+    "30032": {
+      "title": "Jętka"
+    },
+    "30033": {
+      "title": "Dystrybutor smartsprzętu"
+    },
+    "30034": {
+      "title": "Plastyczność werbalna"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Precyzyjne projektowanie"
+    },
+    "30036": {
+      "title": "Świetlna transubstantacja"
+    },
+    "30037": {
+      "title": "Kampania Nico"
+    },
+    "30040": {
+      "title": "Bezproblemowa premiera"
+    },
+    "30042": {
+      "title": "Lab innowacyjny Manegarm"
+    },
+    "30043": {
+      "title": "Jinteki: Przywracanie ludzkości"
+    },
+    "30044": {
+      "title": "Serum długowieczności"
+    },
+    "30045": {
+      "title": "Szyfr Urtica"
+    },
+    "30046": {
+      "title": "Wróż"
+    },
+    "30048": {
+      "title": "Raport Hansei"
+    },
+    "30049": {
+      "title": "Neuroszpikulec"
+    },
+    "30050": {
+      "title": "Anoetyczna pustka"
+    },
+    "30051": {
+      "title": "NBN: Rzeczywistość Plus"
+    },
+    "30052": {
+      "title": "Jutrzejszy nagłówek"
+    },
+    "30053": {
+      "title": "Socjotechnik"
+    },
+    "30054": {
+      "title": "Dom uciech i zabaw"
+    },
+    "30056": {
+      "title": "Planogram predyktywny"
+    },
+    "30057": {
+      "title": "Publiczny trop"
+    },
+    "30058": {
+      "title": "Park rozrywki AMAZE"
+    },
+    "30059": {
+      "title": "Weyland Consortium: Na zawsze"
+    },
+    "30060": {
+      "title": "Ponad prawem"
+    },
+    "30061": {
+      "title": "Dom rozliczeniowy"
+    },
+    "30062": {
+      "title": "Balista"
+    },
+    "30063": {
+      "title": "Faros"
+    },
+    "30064": {
+      "title": "Rządowa subwencja"
+    },
+    "30065": {
+      "title": "W ramach kary"
+    },
+    "30066": {
+      "title": "Sejf danych Malapert"
+    },
+    "30067": {
+      "title": "Biuro pozaplanetarne"
+    },
+    "30068": {
+      "title": "Przewaga orbitalna"
+    },
+    "30069": {
+      "title": "Ostrzeżenie"
+    },
+    "30070": {
+      "title": "Węzeł nadprzewodzący"
+    },
+    "30071": {
+      "title": "Licencja na wydobycie regolitu"
+    },
+    "30072": {
+      "title": "Palisada"
+    },
+    "30073": {
+      "title": "Dziesięcina"
+    },
+    "30074": {
+      "title": "Odstęp"
+    },
+    "30075": {
+      "title": "Fundusz hedgingowy",
+      "text": "Pobierz 9[credit]."
+    },
+    "30076": {
+      "title": "Katalizator: Łamax konwencji"
+    },
+    "30077": {
+      "title": "Syndykat: Zyski ponad zasadami"
+    },
+    "33001": {
+      "title": "Esâ Afontov: Eko-powstańcu"
+    },
+    "33002": {
+      "title": "Czastuszka"
+    },
+    "33003": {
+      "title": "Ciepło, cieplej, gorąco"
+    },
+    "33004": {
+      "title": "Blizny po staloskórze"
+    },
+    "33005": {
+      "title": "Widmojęzyk"
+    },
+    "33006": {
+      "title": "Szpik"
+    },
+    "33007": {
+      "title": "Behemot"
+    },
+    "33008": {
+      "title": "Augustyna Iwanowskaja"
+    },
+    "33009": {
+      "title": "Rozpal ogień!"
+    },
+    "33010": {
+      "title": "Bliźniacza więź"
+    },
+    "33011": {
+      "title": "Nyusha „Sobolica” Sintashta: Talent symfoniczny"
+    },
+    "33012": {
+      "title": "Carpe diem"
+    },
+    "33013": {
+      "title": "Przez ucho igielne"
+    },
+    "33014": {
+      "title": "PAN-splot"
+    },
+    "33015": {
+      "title": "Wirtuozka"
+    },
+    "33016": {
+      "title": "Kocia kołyska"
+    },
+    "33017": {
+      "title": "Dżezwa"
+    },
+    "33018": {
+      "title": "Rewolwer"
+    },
+    "33019": {
+      "title": "Za igłą"
+    },
+    "33020": {
+      "title": "Nic za darmo"
+    },
+    "33021": {
+      "title": "Kapitan Padma Isbister: Dzielna badaczka"
+    },
+    "33022": {
+      "title": "Głębokie zanurzenie"
+    },
+    "33023": {
+      "title": "W głębiny"
+    },
+    "33024": {
+      "title": "Osprzętowanie"
+    },
+    "33025": {
+      "title": "{i}Endurance{/i}"
+    },
+    "33026": {
+      "title": "Dzwon nurkowy"
+    },
+    "33027": {
+      "title": "Śruba okrętowa"
+    },
+    "33028": {
+      "title": "Daeg, pierwszy siecio-kot"
+    },
+    "33029": {
+      "title": "Testy środowiskowe"
+    },
+    "33030": {
+      "title": "Pokój map Stoneship"
+    },
+    "33031": {
+      "title": "Bifurkacja Élivágar"
+    },
+    "33032": {
+      "title": "Arkologia Północ-3"
+    },
+    "33033": {
+      "title": "Kampania schronienia"
+    },
+    "33034": {
+      "title": "Bioroidy model Trieste"
+    },
+    "33037": {
+      "title": "Fala"
+    },
+    "33038": {
+      "title": "Gruby interes"
+    },
+    "33039": {
+      "title": "Krew w wodzie"
+    },
+    "33040": {
+      "title": "Regeneza"
+    },
+    "33041": {
+      "title": "Pływacz"
+    },
+    "33042": {
+      "title": "Stacja dokująca"
+    },
+    "33043": {
+      "title": "Ukwiał"
+    },
+    "33045": {
+      "title": "Śluzice"
+    },
+    "33046": {
+      "title": "Mitoza"
+    },
+    "33047": {
+      "title": "Mawirus"
+    },
+    "33048": {
+      "title": "Agencja konsultingowa Pravdivost: Polityczne rozwiązania"
+    },
+    "33049": {
+      "title": "Sterowany kryptokrach"
+    },
+    "33050": {
+      "title": "Potomek czekistów"
+    },
+    "33051": {
+      "title": "Drago Iwanow"
+    },
+    "33052": {
+      "title": "Wszechobecne prowizje"
+    },
+    "33053": {
+      "title": "Miestniczestwo"
+    },
+    "33054": {
+      "title": "Wasylisa"
+    },
+    "33055": {
+      "title": "Zakulisowe machinacje"
+    },
+    "33056": {
+      "title": "Sieć miejska Władysybirsk"
+    },
+    "33057": {
+      "title": "Superciężka Logistyka Ob: Eksploatacja. Eksport. Efektywność."
+    },
+    "33058": {
+      "title": "Protokół Azef"
+    },
+    "33059": {
+      "title": "Megakopara Światogor"
+    },
+    "33060": {
+      "title": "Otoczenie"
+    },
+    "33061": {
+      "title": "Maskirowka"
+    },
+    "33062": {
+      "title": "Stawka"
+    },
+    "33063": {
+      "title": "Eksploatacja"
+    },
+    "33064": {
+      "title": "Wzajemnie zagwarantowane zniszczenie"
+    },
+    "33065": {
+      "title": "Operacja „Trust”"
+    },
+    "33066": {
+      "title": "Ostateczność"
+    },
+    "33067": {
+      "title": "Ucieczka z katorgi"
+    },
+    "33068": {
+      "title": "Krople drążą skałę"
+    },
+    "33069": {
+      "title": "Bomba zegarowa"
+    },
+    "33071": {
+      "title": "Ciii"
+    },
+    "33074": {
+      "title": "Tsakhia „Bankhar\" Gantulga"
+    },
+    "33075": {
+      "title": "Koncert"
+    },
+    "33076": {
+      "title": "Repryza"
+    },
+    "33077": {
+      "title": "Fiolka trucizny"
+    },
+    "33078": {
+      "title": "Implant WAKE v2A-JRJ"
+    },
+    "33079": {
+      "title": "Czip Zenit JZ-2MJ"
+    },
+    "33081": {
+      "title": "Klapki na oczach"
+    },
+    "33083": {
+      "title": "Nagroda za informacje"
+    },
+    "33084": {
+      "title": "Iskra inspiracji"
+    },
+    "33085": {
+      "title": "Mechanocyty hipokampu"
+    },
+    "33086": {
+      "title": "Syntgruczoł podstawny 2KVJ"
+    },
+    "33087": {
+      "title": "Kompresor czasu"
+    },
+    "33088": {
+      "title": "Nanuk"
+    },
+    "33089": {
+      "title": "Orka"
+    },
+    "33090": {
+      "title": "Turbina K2CP"
+    },
+    "33091": {
+      "title": "Światodrzewo"
+    },
+    "33092": {
+      "title": "Dr Nuka Vrolyck"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Katalizator i Impet"
+    },
+    "33094": {
+      "title": "Matrioszka"
+    },
+    "33095": {
+      "title": "Operacje Głębinowe Thule: Bezpieczeństwo pod powierzchnią"
+    },
+    "33096": {
+      "title": "Ontologiczna zależność"
+    },
+    "33097": {
+      "title": "Archiwum koszmarów"
+    },
+    "33099": {
+      "title": "Pulsacja"
+    },
+    "33100": {
+      "title": "Rozproszone namierzanie"
+    },
+    "33101": {
+      "title": "Niedotlenienie"
+    },
+    "33102": {
+      "title": "Sieć Djupstad"
+    },
+    "33103": {
+      "title": "Pan Hendrik"
+    },
+    "33104": {
+      "title": "Adaptyka Issuaq: Podtrzymywanie różnorodności"
+    },
+    "33105": {
+      "title": "Wypuszczenie hybryd"
+    },
+    "33106": {
+      "title": "Dr Vientiane Keeling"
+    },
+    "33107": {
+      "title": "Funkcja: żniwiarz"
+    },
+    "33110": {
+      "title": "Resetowanie symulacji"
+    },
+    "33111": {
+      "title": "Sieć Nanisivik"
+    },
+    "33112": {
+      "title": "Wolność informacji"
+    },
+    "33113": {
+      "title": "Dywidendy z postprawdy"
+    },
+    "33114": {
+      "title": "Gasnący płomień"
+    },
+    "33115": {
+      "title": "Wiera Iwanowna Szujskaja"
+    },
+    "33116": {
+      "title": "Oszczerca"
+    },
+    "33117": {
+      "title": "Carewna bez uśmiechu"
+    },
+    "33118": {
+      "title": "Nierówna wymiana"
+    },
+    "33119": {
+      "title": "Przesyłka z Władysybirska"
+    },
+    "33120": {
+      "title": "Pełnoprawne przejęcie"
+    },
+    "33121": {
+      "title": "Pole kimberlitu"
+    },
+    "33122": {
+      "title": "Nieprzyjazna architektura"
+    },
+    "33123": {
+      "title": "Supergłęboki odwiert"
+    },
+    "33124": {
+      "title": "Kowadło"
+    },
+    "33125": {
+      "title": "Koniec jazdy"
+    },
+    "33126": {
+      "title": "Jakow Erykowicz Awdakow"
+    },
+    "33127": {
+      "title": "Sieć miejska ZATO"
+    },
+    "33128": {
+      "title": "Ampère: Cybernetyka dla wszystkich"
+    }
+  },
+  "pt": {
+    "30001": {
+      "title": "René \"Loup\" Arcemont: Rato de Festa"
+    },
+    "30002": {
+      "title": "Greve Selvagem"
+    },
+    "30003": {
+      "title": "Carnívora"
+    },
+    "30005": {
+      "title": "Serrote"
+    },
+    "30006": {
+      "title": "Cutelo"
+    },
+    "30007": {
+      "title": "Fermentador"
+    },
+    "30008": {
+      "title": "Sanguessuga"
+    },
+    "30009": {
+      "title": "Livro de Receitas"
+    },
+    "30010": {
+      "title": "Zahya Sadeghi: Contrabandista Versátil"
+    },
+    "30011": {
+      "title": "Favor Mútuo"
+    },
+    "30012": {
+      "title": "Máxima Cautela"
+    },
+    "30013": {
+      "title": "Passe para as Docas"
+    },
+    "30014": {
+      "title": "Raspa Moedas"
+    },
+    "30017": {
+      "title": "Tranquilizante"
+    },
+    "30018": {
+      "title": "Time Vermelho"
+    },
+    "30019": {
+      "title": "Tāo Salonga: Mágico da Telepresença"
+    },
+    "30020": {
+      "title": "Comissão Criativa"
+    },
+    "30021": {
+      "title": "Férias VR"
+    },
+    "30022": {
+      "title": "Otimizador DZMZ"
+    },
+    "30023": {
+      "title": "Pantógrafo"
+    },
+    "30024": {
+      "title": "Conduíte"
+    },
+    "30025": {
+      "title": "Escalão"
+    },
+    "30026": {
+      "title": "Unicidade"
+    },
+    "30027": {
+      "title": "Contrato de Teletrabalho"
+    },
+    "30030": {
+      "title": "Aposta Garantida"
+    },
+    "30031": {
+      "title": "Diamante de Memória T400"
+    },
+    "30032": {
+      "title": "Efêmero"
+    },
+    "30033": {
+      "title": "Distribuidor de Smartware"
+    },
+    "30034": {
+      "title": "Plasticidade Verbal"
+    },
+    "30035": {
+      "title": "Haas-Bioroid: Design Preciso"
+    },
+    "30036": {
+      "title": "Transubstanciação de Luz"
+    },
+    "30037": {
+      "title": "Campanha Nico"
+    },
+    "30040": {
+      "title": "Lançamento Impecável"
+    },
+    "30041": {
+      "title": "Arrancada"
+    },
+    "30042": {
+      "title": "Divisão Secreta Manegarm"
+    },
+    "30043": {
+      "title": "Jinteki: Restaurando a Humanidade"
+    },
+    "30044": {
+      "title": "Soro da Longevidade"
+    },
+    "30045": {
+      "title": "Cifra Urtica"
+    },
+    "30046": {
+      "title": "Adivinha"
+    },
+    "30048": {
+      "title": "Revisão Hansei"
+    },
+    "30049": {
+      "title": "Lança Neural"
+    },
+    "30050": {
+      "title": "Vazio Anoético"
+    },
+    "30051": {
+      "title": "NBN: Realidade Aumentada"
+    },
+    "30052": {
+      "title": "Manchete de Amanhã"
+    },
+    "30053": {
+      "title": "Assessor de Imprensa"
+    },
+    "30054": {
+      "title": "Casa Divertida"
+    },
+    "30056": {
+      "title": "Planograma Preditivo"
+    },
+    "30057": {
+      "title": "Trilha Pública"
+    },
+    "30058": {
+      "title": "Diversões AMAZE"
+    },
+    "30059": {
+      "title": "Consórcio Weyland: Feito para Durar"
+    },
+    "30060": {
+      "title": "Acima da Lei"
+    },
+    "30061": {
+      "title": "Câmara de Compensação"
+    },
+    "30062": {
+      "title": "Balista"
+    },
+    "30064": {
+      "title": "Subsídio Governamental"
+    },
+    "30065": {
+      "title": "Retribuição"
+    },
+    "30066": {
+      "title": "Cofre de Dados Malapert"
+    },
+    "30067": {
+      "title": "Escritório Espacial"
+    },
+    "30068": {
+      "title": "Superioridade Orbital"
+    },
+    "30069": {
+      "title": "Mandar um Recado"
+    },
+    "30070": {
+      "title": "Central Supercondutora"
+    },
+    "30071": {
+      "title": "Licença de Mineração Regolito"
+    },
+    "30072": {
+      "title": "Paliçada"
+    },
+    "30073": {
+      "title": "Dízimo"
+    },
+    "30074": {
+      "title": "Espaço em Branco"
+    },
+    "30075": {
+      "title": "Fundo de Cobertura"
+    },
+    "30076": {
+      "title": "Catálise: Quebra-Convenções"
+    },
+    "30077": {
+      "title": "O Sindicato: Lucro acima de Princípios"
+    },
+    "33001": {
+      "title": "Esâ Afontov: Eco-Insurrecionalista"
+    },
+    "33003": {
+      "title": "Correndo Quente"
+    },
+    "33004": {
+      "title": "Cicatriz da Pele-de-aço"
+    },
+    "33005": {
+      "title": "Língua-fantasma"
+    },
+    "33006": {
+      "title": "Medula"
+    },
+    "33007": {
+      "title": "Bieguemot"
+    },
+    "33009": {
+      "title": "Acenda o Fogo!"
+    },
+    "33010": {
+      "title": "A Geminação"
+    },
+    "33011": {
+      "title": "Nyusha \"Zibelina\" Sintashta: Prodígio Sinfônico"
+    },
+    "33013": {
+      "title": "Passando a Linha na Agulha"
+    },
+    "33014": {
+      "title": "Tecedura-PAN"
+    },
+    "33015": {
+      "title": "Virtuose"
+    },
+    "33016": {
+      "title": "Cama de Gato"
+    },
+    "33018": {
+      "title": "Revólver"
+    },
+    "33019": {
+      "title": "Pespontando"
+    },
+    "33020": {
+      "title": "Sem Almoço Grátis"
+    },
+    "33021": {
+      "title": "Capitã Padma Isbister: Exploradora Intrépida"
+    },
+    "33022": {
+      "title": "Mergulho Profundo"
+    },
+    "33023": {
+      "title": "Às Profundezas"
+    },
+    "33024": {
+      "title": "Equipando-se"
+    },
+    "33025": {
+      "title": "{i}Endurance{/i}"
+    },
+    "33026": {
+      "title": "Hiperbárico"
+    },
+    "33027": {
+      "title": "Propulsor"
+    },
+    "33028": {
+      "title": "Daeg, Gato Imediato"
+    },
+    "33029": {
+      "title": "Teste Ambiental"
+    },
+    "33030": {
+      "title": "Sala de Cartas do Navio de Pedra"
+    },
+    "33031": {
+      "title": "Bifurcação de Elivagar"
+    },
+    "33032": {
+      "title": "Arcologia Midnight-3"
+    },
+    "33033": {
+      "title": "Campanha de Refúgio"
+    },
+    "33034": {
+      "title": "Bioroides Modelo Trieste"
+    },
+    "33035": {
+      "title": "Eco"
+    },
+    "33037": {
+      "title": "Onda"
+    },
+    "33038": {
+      "title": "Ótimo Negócio"
+    },
+    "33039": {
+      "title": "Sangue na Água"
+    },
+    "33040": {
+      "title": "Regênesis"
+    },
+    "33041": {
+      "title": "Utricularia"
+    },
+    "33043": {
+      "title": "Anêmona"
+    },
+    "33046": {
+      "title": "Mitose"
+    },
+    "33047": {
+      "title": "Mavírus"
+    },
+    "33048": {
+      "title": "Consultoria Pravdivost: Soluções Políticas"
+    },
+    "33049": {
+      "title": "Criptoquebra Artificial"
+    },
+    "33050": {
+      "title": "Sucessor Chekist"
+    },
+    "33052": {
+      "title": "Vig Ubíquo"
+    },
+    "33055": {
+      "title": "Maquinações na Sala dos Fundos"
+    },
+    "33056": {
+      "title": "Rede Urbana de Vladisibirsk"
+    },
+    "33057": {
+      "title": "Logística de Superpesados Ob: Extração, Exportação e Excelência."
+    },
+    "33058": {
+      "title": "Protocolo Azef"
+    },
+    "33059": {
+      "title": "Escavadora Svyatogor"
+    },
+    "33060": {
+      "title": "Invólucro"
+    },
+    "33063": {
+      "title": "Extrair"
+    },
+    "33064": {
+      "title": "Destruição Mútua Assegurada"
+    },
+    "33065": {
+      "title": "Operação Trust"
+    },
+    "33066": {
+      "title": "Finalidade"
+    },
+    "33067": {
+      "title": "Fuga da Katorga"
+    },
+    "33068": {
+      "title": "Gotas de Chuva Cortam Pedra"
+    },
+    "33069": {
+      "title": "Bomba Relógio"
+    },
+    "33070": {
+      "title": "Abassy"
+    },
+    "33071": {
+      "title": "Calma"
+    },
+    "33077": {
+      "title": "Frasco de Veneno"
+    },
+    "33078": {
+      "title": "Implante WAKE v2A-JRJ"
+    },
+    "33079": {
+      "title": "Chip Zenit JZ-2MJ"
+    },
+    "33081": {
+      "title": "Visão em Túnel"
+    },
+    "33083": {
+      "title": "Recompensa por Informação"
+    },
+    "33084": {
+      "title": "Fagulha de Inspiração"
+    },
+    "33085": {
+      "title": "Mecanócitos Hipocâmpicos"
+    },
+    "33086": {
+      "title": "Sintglande Basilar 2KVJ"
+    },
+    "33087": {
+      "title": "Capacitor de Fluxo"
+    },
+    "33090": {
+      "title": "Turbina K2CP"
+    },
+    "33091": {
+      "title": "Árvore do Mundo"
+    },
+    "33092": {
+      "title": "Dra. Nuka Vrolyck"
+    },
+    "33093": {
+      "title": "Nova Initiumia: Catálise e Impetus"
+    },
+    "33095": {
+      "title": "Submar Thule: Segurança Abaixo"
+    },
+    "33096": {
+      "title": "Dependência Ontológica"
+    },
+    "33097": {
+      "title": "Arquivo de Pesadelos"
+    },
+    "33099": {
+      "title": "Pulso"
+    },
+    "33100": {
+      "title": "Rastreamento Distribuído"
+    },
+    "33101": {
+      "title": "Hipóxia"
+    },
+    "33102": {
+      "title": "Rede Djupstad"
+    },
+    "33104": {
+      "title": "Issuaq Adápticos: Apoiando a Diversidade"
+    },
+    "33105": {
+      "title": "Lançamento de Híbridos"
+    },
+    "33106": {
+      "title": "Dra. Vientiane Keeling"
+    },
+    "33107": {
+      "title": "Função Ceifadora"
+    },
+    "33110": {
+      "title": "Reiniciar Simulação"
+    },
+    "33111": {
+      "title": "Rede Nanisivik"
+    },
+    "33112": {
+      "title": "Liberdade de Informação"
+    },
+    "33113": {
+      "title": "Dividendos de Pós-Verdades"
+    },
+    "33117": {
+      "title": "Tsarevna Que Não Ria"
+    },
+    "33118": {
+      "title": "Troca Não-Equivalente"
+    },
+    "33119": {
+      "title": "Carregamento de Vladisibirsk"
+    },
+    "33120": {
+      "title": "Captura do Regulador"
+    },
+    "33121": {
+      "title": "Campo de Quimberlito"
+    },
+    "33122": {
+      "title": "Arquitetura Hostil"
+    },
+    "33123": {
+      "title": "Poço Superprofundo"
+    },
+    "33124": {
+      "title": "Bigorna"
+    },
+    "33125": {
+      "title": "Fim da Linha"
+    },
+    "33127": {
+      "title": "Rede da Cidade ZATO"
+    },
+    "33128": {
+      "title": "Ampère: Cibernética' para Todos"
+    }
+  },
+  "ru": {
+    "30001": {
+      "title": "Рене \"Волк\" Арсемон: Зверский тусовщик"
+    },
+    "30002": {
+      "title": "Дикая стачка"
+    },
+    "30003": {
+      "title": "Хищник"
+    },
+    "30004": {
+      "title": "Ботулизм"
+    },
+    "30005": {
+      "title": "Циркулярка"
+    },
+    "30006": {
+      "title": "Тесак"
+    },
+    "30007": {
+      "title": "Ферментер"
+    },
+    "30008": {
+      "title": "Пиявка"
+    },
+    "30009": {
+      "title": "Поваренная Книга"
+    },
+    "30010": {
+      "title": "Захья Садеги: Контрабандистка широкого профиля"
+    },
+    "30011": {
+      "title": "Услуга за услугу"
+    },
+    "30012": {
+      "title": "Действуй Осторожно"
+    },
+    "30013": {
+      "title": "Пропуск в Доки"
+    },
+    "30014": {
+      "title": "Скупец"
+    },
+    "30015": {
+      "title": "Кармен"
+    },
+    "30016": {
+      "title": "Маржанах"
+    },
+    "30017": {
+      "title": "Транквилизатор"
+    },
+    "30018": {
+      "title": "Красная команда"
+    },
+    "30019": {
+      "title": "Тāо Салонга: Волшебник Телеприсутствия."
+    },
+    "30020": {
+      "title": "Творческий заказ"
+    },
+    "30021": {
+      "title": "Отпуск в ВР"
+    },
+    "30022": {
+      "title": "Оптимизатор ДЗМЗ"
+    },
+    "30023": {
+      "title": "Пантограф"
+    },
+    "30024": {
+      "title": "Проводник"
+    },
+    "30025": {
+      "title": "Эшелон"
+    },
+    "30026": {
+      "title": "Единство"
+    },
+    "30027": {
+      "title": "Контракт по Удалёнке"
+    },
+    "30028": {
+      "title": "Джейлбрейк"
+    },
+    "30029": {
+      "title": "Разгон"
+    },
+    "30030": {
+      "title": "Беспроигрышная Ставка"
+    },
+    "30031": {
+      "title": "Алмаз Памяти Т400"
+    },
+    "30032": {
+      "title": "Однодневка"
+    },
+    "30033": {
+      "title": "Торговец гаджетами"
+    },
+    "30034": {
+      "title": "Вербальная Пластичность"
+    },
+    "30035": {
+      "title": "Хаас-Биороид: Высокоточное Проектирование"
+    },
+    "30036": {
+      "title": "Пресуществление в Свет"
+    },
+    "30037": {
+      "title": "Рекламная кампания Нико"
+    },
+    "30038": {
+      "title": "Ансел 1.0"
+    },
+    "30039": {
+      "title": "Брâн 1.0"
+    },
+    "30040": {
+      "title": "Запуск без накладок"
+    },
+    "30041": {
+      "title": "Спринт"
+    },
+    "30042": {
+      "title": "Опытный цех Манагарм"
+    },
+    "30043": {
+      "title": "Джинтеки: Возрождая Человечность"
+    },
+    "30044": {
+      "title": "Сыворотка Долголетия"
+    },
+    "30045": {
+      "title": "Шифр Крапива"
+    },
+    "30046": {
+      "title": "Прорицатель"
+    },
+    "30047": {
+      "title": "Карунā"
+    },
+    "30048": {
+      "title": "Хансей"
+    },
+    "30049": {
+      "title": "Нейровсплеск"
+    },
+    "30050": {
+      "title": "Неосознанная Пустота"
+    },
+    "30051": {
+      "title": "NBN: Реальность Плюс"
+    },
+    "30052": {
+      "title": "Завтрашний Заголовок"
+    },
+    "30053": {
+      "title": "Пиарщик"
+    },
+    "30054": {
+      "title": "Комната смеха"
+    },
+    "30055": {
+      "title": "Пинг"
+    },
+    "30056": {
+      "title": "Предсказывающая Планограмма"
+    },
+    "30057": {
+      "title": "Публичный След"
+    },
+    "30058": {
+      "title": "Развлечения AMAZE"
+    },
+    "30059": {
+      "title": "Консорциум Вейланда: Создано на Века"
+    },
+    "30060": {
+      "title": "Выше Закона"
+    },
+    "30061": {
+      "title": "Расчётная"
+    },
+    "30062": {
+      "title": "Баллиста"
+    },
+    "30063": {
+      "title": "Фарос"
+    },
+    "30064": {
+      "title": "Правительственная субсидия"
+    },
+    "30065": {
+      "title": "Возмездие"
+    },
+    "30066": {
+      "title": "Хранилище данных под Малапертом"
+    },
+    "30067": {
+      "title": "Внеземной офис"
+    },
+    "30068": {
+      "title": "Орбитальное Превосходство"
+    },
+    "30069": {
+      "title": "Последнее предупреждение"
+    },
+    "30070": {
+      "title": "Сверхпроводящий Узел"
+    },
+    "30071": {
+      "title": "Лицензия на Добычу Реголита"
+    },
+    "30072": {
+      "title": "Палисад"
+    },
+    "30073": {
+      "title": "Десятина"
+    },
+    "30074": {
+      "title": "Чистый лист"
+    },
+    "30075": {
+      "title": "Хедж-фонд"
+    },
+    "30076": {
+      "title": "Катализатор: Нарушитель Устоев"
+    },
+    "30077": {
+      "title": "Синдикат: Прибыль выше Принципов."
+    }
+  },
+  "zh-Hans": {
+    "26090": {
+      "title": "自修正代码",
+      "text": "2[credit], [trash]: 在你的存储栈搜寻一个程序并安装它（支付安装费用）。将你的存储栈重洗。"
+    },
+    "26094": {
+      "title": "每日播报",
+      "text": "当每日播报被安装时，从银行中放置8[credit]到本卡牌上。当每日播报上没有信用点时，销毁本卡牌。\n当你的回合开始时，从每日播报上拿取2[credit]。"
+    },
+    "26099": {
+      "title": "脑部复写器",
+      "text": "当潜袭者读取脑部复写器时，如果你支付3[credit]，脑部复写器上每有1枚推进标记，造成1点脑部伤害。"
+    },
+    "26124": {
+      "title": "巨像",
+      "text": "巨像能被推进，并且其上每有1枚推进标记，其强度+1。\n如果巨像具有3枚或更多的推进标记，改为结算括号内的规则文字（否则，不结算它）。\n[subroutine] 给予潜袭者1枚锁定标记。（给予潜袭者2枚锁定标记。）\n[subroutine] 销毁一个程序。（销毁一个程序和一个资源。）"
+    },
+    "26129": {
+      "title": "误导",
+      "text": "废除误导: 如可能，潜袭者失去[click][click]。"
+    },
+    "30001": {
+      "title": "勒内·“野狼”·阿斯蒙特: 派对野兽"
+    },
+    "30002": {
+      "title": "野猫罢工"
+    },
+    "30003": {
+      "title": "肉食动物"
+    },
+    "30004": {
+      "title": "肉毒杆菌"
+    },
+    "30005": {
+      "title": "电锯"
+    },
+    "30006": {
+      "title": "剁肉刀"
+    },
+    "30007": {
+      "title": "发酵罐"
+    },
+    "30008": {
+      "title": "水蛭"
+    },
+    "30009": {
+      "title": "食谱"
+    },
+    "30010": {
+      "title": "扎赫亚·萨迪吉: 多才多艺的走私者"
+    },
+    "30011": {
+      "title": "互惠互利"
+    },
+    "30012": {
+      "title": "蹑手蹑脚"
+    },
+    "30013": {
+      "title": "码头区通行证"
+    },
+    "30014": {
+      "title": "便士刮刀"
+    },
+    "30015": {
+      "title": "卡门"
+    },
+    "30016": {
+      "title": "玛雅娜"
+    },
+    "30017": {
+      "title": "镇静剂"
+    },
+    "30018": {
+      "title": "假想敌"
+    },
+    "30019": {
+      "title": "涛·萨隆加: 网真魔术师"
+    },
+    "30020": {
+      "title": "创作委托"
+    },
+    "30021": {
+      "title": "虚幻假日"
+    },
+    "30022": {
+      "title": "DZMZ优化器"
+    },
+    "30023": {
+      "title": "缩放仪"
+    },
+    "30024": {
+      "title": "灵媒"
+    },
+    "30025": {
+      "title": "梯队"
+    },
+    "30026": {
+      "title": "团结"
+    },
+    "30027": {
+      "title": "远程工作合约"
+    },
+    "30028": {
+      "title": "越狱"
+    },
+    "30029": {
+      "title": "超频"
+    },
+    "30030": {
+      "title": "胜券在握",
+      "text": "获得9[credit]。"
+    },
+    "30031": {
+      "title": "T400记忆钻石"
+    },
+    "30032": {
+      "title": "蜉蝣"
+    },
+    "30033": {
+      "title": "智能装置经销商"
+    },
+    "30034": {
+      "title": "口才再塑"
+    },
+    "30035": {
+      "title": "哈斯生化: 精密设计"
+    },
+    "30036": {
+      "title": "光脑体变"
+    },
+    "30037": {
+      "title": "尼可营销计划"
+    },
+    "30038": {
+      "title": "安塞尔1.0"
+    },
+    "30039": {
+      "title": "布兰1.0"
+    },
+    "30040": {
+      "title": "无瑕发布会"
+    },
+    "30041": {
+      "title": "疾跑"
+    },
+    "30042": {
+      "title": "逐月狼秘密开发部"
+    },
+    "30043": {
+      "title": "人间会社: 修复人性"
+    },
+    "30044": {
+      "title": "长生精华液"
+    },
+    "30045": {
+      "title": "荨麻暗码"
+    },
+    "30046": {
+      "title": "卜卦者"
+    },
+    "30047": {
+      "title": "慈悲"
+    },
+    "30048": {
+      "title": "自我反省"
+    },
+    "30049": {
+      "title": "神经突刺"
+    },
+    "30050": {
+      "title": "无明虚空"
+    },
+    "30051": {
+      "title": "网际传媒: 身临其境"
+    },
+    "30052": {
+      "title": "明日头条"
+    },
+    "30053": {
+      "title": "舆论操盘手"
+    },
+    "30054": {
+      "title": "欢乐屋"
+    },
+    "30055": {
+      "title": "ping"
+    },
+    "30056": {
+      "title": "消费预测智慧商城"
+    },
+    "30057": {
+      "title": "公开足迹"
+    },
+    "30058": {
+      "title": "惊奇迷乐园"
+    },
+    "30059": {
+      "title": "威兰财团: 建造不朽"
+    },
+    "30060": {
+      "title": "凌驾法律"
+    },
+    "30061": {
+      "title": "清算所"
+    },
+    "30062": {
+      "title": "弩炮"
+    },
+    "30063": {
+      "title": "大灯塔"
+    },
+    "30064": {
+      "title": "政府补贴"
+    },
+    "30065": {
+      "title": "打击报复"
+    },
+    "30066": {
+      "title": "马拉柏特数据密库"
+    },
+    "30067": {
+      "title": "地外办公室"
+    },
+    "30068": {
+      "title": "轨道压制"
+    },
+    "30069": {
+      "title": "以儆效尤"
+    },
+    "30070": {
+      "title": "超导枢纽"
+    },
+    "30071": {
+      "title": "表岩屑开采许可"
+    },
+    "30072": {
+      "title": "围栏"
+    },
+    "30073": {
+      "title": "什一税"
+    },
+    "30074": {
+      "title": "空白"
+    },
+    "30075": {
+      "title": "对冲基金",
+      "text": "获得9[credit]。"
+    },
+    "30076": {
+      "title": "触媒: 特立独行"
+    },
+    "30077": {
+      "title": "商盟: 利益高于原则"
+    },
+    "33001": {
+      "title": "艾萨·阿方托夫: 生态起义者"
+    },
+    "33002": {
+      "title": "恰斯图什卡"
+    },
+    "33003": {
+      "title": "过热运行"
+    },
+    "33004": {
+      "title": "钢肤疤痕"
+    },
+    "33005": {
+      "title": "幽灵之舌"
+    },
+    "33006": {
+      "title": "骨髓"
+    },
+    "33007": {
+      "title": "别格莫特"
+    },
+    "33008": {
+      "title": "奥古斯蒂娜·伊万诺夫斯卡娅"
+    },
+    "33009": {
+      "title": "点燃星火！"
+    },
+    "33010": {
+      "title": "孪晶"
+    },
+    "33011": {
+      "title": "纽纱·“黑貂”·辛塔什塔: 交响奇才"
+    },
+    "33012": {
+      "title": "时不再来"
+    },
+    "33013": {
+      "title": "穿针引线"
+    },
+    "33014": {
+      "title": "个域网编织"
+    },
+    "33015": {
+      "title": "演奏大师"
+    },
+    "33016": {
+      "title": "翻花绳"
+    },
+    "33017": {
+      "title": "土耳其咖啡壶"
+    },
+    "33018": {
+      "title": "左轮手枪"
+    },
+    "33019": {
+      "title": "回针绣"
+    },
+    "33020": {
+      "title": "没有免费午餐定理"
+    },
+    "33021": {
+      "title": "帕德玛·伊斯比斯特船长: 无畏探索者"
+    },
+    "33022": {
+      "title": "深潜"
+    },
+    "33023": {
+      "title": "深海探险"
+    },
+    "33024": {
+      "title": "设备装配"
+    },
+    "33025": {
+      "title": "坚忍号"
+    },
+    "33026": {
+      "title": "高压舱"
+    },
+    "33027": {
+      "title": "螺旋桨"
+    },
+    "33028": {
+      "title": "网域猫首领戴格"
+    },
+    "33029": {
+      "title": "环境测试"
+    },
+    "33030": {
+      "title": "石船海图室"
+    },
+    "33031": {
+      "title": "埃利伐加尔分岔"
+    },
+    "33032": {
+      "title": "午夜-3型生态屋"
+    },
+    "33033": {
+      "title": "庇护所营销计划"
+    },
+    "33034": {
+      "title": "的里雅斯特型生化人"
+    },
+    "33035": {
+      "title": "回声"
+    },
+    "33036": {
+      "title": "生化鲨1.0"
+    },
+    "33037": {
+      "title": "波动"
+    },
+    "33038": {
+      "title": "大手笔"
+    },
+    "33039": {
+      "title": "血诱"
+    },
+    "33040": {
+      "title": "二度起源"
+    },
+    "33041": {
+      "title": "狸藻"
+    },
+    "33042": {
+      "title": "月池"
+    },
+    "33043": {
+      "title": "海葵"
+    },
+    "33044": {
+      "title": "大王具足虫"
+    },
+    "33045": {
+      "title": "盲鳗"
+    },
+    "33046": {
+      "title": "有丝分裂"
+    },
+    "33047": {
+      "title": "噬病毒体"
+    },
+    "33048": {
+      "title": "真理咨询: 政治解决方案"
+    },
+    "33049": {
+      "title": "币圈洗盘"
+    },
+    "33050": {
+      "title": "契卡子弟"
+    },
+    "33051": {
+      "title": "德拉戈·伊万诺夫"
+    },
+    "33052": {
+      "title": "无处不在的抽头"
+    },
+    "33053": {
+      "title": "门第选官制"
+    },
+    "33054": {
+      "title": "瓦西丽莎"
+    },
+    "33055": {
+      "title": "密室阴谋"
+    },
+    "33056": {
+      "title": "符拉迪西比尔斯克城际网阵"
+    },
+    "33057": {
+      "title": "鄂毕超重型物流: 采出 运出 杰出"
+    },
+    "33058": {
+      "title": "阿泽夫协议"
+    },
+    "33059": {
+      "title": "斯维亚托戈尔号挖掘机"
+    },
+    "33060": {
+      "title": "包围"
+    },
+    "33061": {
+      "title": "伪装"
+    },
+    "33062": {
+      "title": "最高统帅部"
+    },
+    "33063": {
+      "title": "开采"
+    },
+    "33064": {
+      "title": "共同毁灭原则"
+    },
+    "33065": {
+      "title": "信托行动"
+    },
+    "33066": {
+      "title": "终局"
+    },
+    "33067": {
+      "title": "卡托加脱逃"
+    },
+    "33068": {
+      "title": "滴水穿石"
+    },
+    "33069": {
+      "title": "定时炸弹"
+    },
+    "33070": {
+      "title": "阿巴契"
+    },
+    "33071": {
+      "title": "消音"
+    },
+    "33072": {
+      "title": "地神恩嘎"
+    },
+    "33073": {
+      "title": "天神努姆"
+    },
+    "33074": {
+      "title": "查希亚·\"蒙獒\"·钢图拉嘎"
+    },
+    "33075": {
+      "title": "协奏曲"
+    },
+    "33076": {
+      "title": "再现部"
+    },
+    "33077": {
+      "title": "毒药瓶"
+    },
+    "33078": {
+      "title": "尾迹植入体v2A-JRJ"
+    },
+    "33079": {
+      "title": "天顶芯片JZ-2MJ"
+    },
+    "33080": {
+      "title": "震音"
+    },
+    "33081": {
+      "title": "隧道视觉"
+    },
+    "33082": {
+      "title": "阿斯蒙德·普德拉特"
+    },
+    "33083": {
+      "title": "信息赏金"
+    },
+    "33084": {
+      "title": "灵感的火花"
+    },
+    "33085": {
+      "title": "海马体机械细胞"
+    },
+    "33086": {
+      "title": "基底动脉合成腺体2KVJ"
+    },
+    "33087": {
+      "title": "通量电容器"
+    },
+    "33088": {
+      "title": "北极熊"
+    },
+    "33089": {
+      "title": "逆戟鲸"
+    },
+    "33090": {
+      "title": "K2CP涡轮机"
+    },
+    "33091": {
+      "title": "世界树"
+    },
+    "33092": {
+      "title": "努卡·弗罗丽克博士"
+    },
+    "33093": {
+      "title": "复始: 触媒 & 促力"
+    },
+    "33094": {
+      "title": "俄罗斯套娃"
+    },
+    "33095": {
+      "title": "图勒海底城: 水下安全区"
+    },
+    "33096": {
+      "title": "本体依赖性"
+    },
+    "33097": {
+      "title": "噩梦档案室"
+    },
+    "33098": {
+      "title": "海洋怪声"
+    },
+    "33099": {
+      "title": "脉动"
+    },
+    "33100": {
+      "title": "分布式追踪"
+    },
+    "33101": {
+      "title": "缺氧"
+    },
+    "33102": {
+      "title": "久普斯塔德网阵"
+    },
+    "33103": {
+      "title": "亨德里克先生"
+    },
+    "33104": {
+      "title": "伊雪克适应体: 维持多样性"
+    },
+    "33105": {
+      "title": "杂交人投放"
+    },
+    "33106": {
+      "title": "万象·基林博士"
+    },
+    "33107": {
+      "title": "死神函数"
+    },
+    "33108": {
+      "title": "明蛤"
+    },
+    "33109": {
+      "title": "陷阱幽灵蛸"
+    },
+    "33110": {
+      "title": "重启模拟器"
+    },
+    "33111": {
+      "title": "纳尼西维克网阵"
+    },
+    "33112": {
+      "title": "信息自由"
+    },
+    "33113": {
+      "title": "后真相分红"
+    },
+    "33114": {
+      "title": "煤气灯下"
+    },
+    "33115": {
+      "title": "维拉·伊万诺芙娜·舒伊斯卡娅"
+    },
+    "33116": {
+      "title": "诽谤者"
+    },
+    "33117": {
+      "title": "不会笑的查瑞芙娜"
+    },
+    "33118": {
+      "title": "非等价交换"
+    },
+    "33119": {
+      "title": "符拉迪西比尔斯克的货物"
+    },
+    "33120": {
+      "title": "监管俘获"
+    },
+    "33121": {
+      "title": "金伯利岩矿场"
+    },
+    "33122": {
+      "title": "不友好建筑"
+    },
+    "33123": {
+      "title": "超深钻井"
+    },
+    "33124": {
+      "title": "铁砧"
+    },
+    "33125": {
+      "title": "穷途末路"
+    },
+    "33126": {
+      "title": "雅科夫·埃里科维奇·阿夫达科夫"
+    },
+    "33127": {
+      "title": "保密行政区网阵"
+    },
+    "33128": {
+      "title": "安培: 全民的义体"
+    }
+  },
+  "zh-Hant": {
+    "30001": {
+      "title": "吼涅·「野狼」·奧斯蒙: 派對動物"
+    },
+    "30002": {
+      "title": "野貓罷工"
+    },
+    "30003": {
+      "title": "肉食動物"
+    },
+    "30004": {
+      "title": "肉毒桿菌"
+    },
+    "30005": {
+      "title": "圓鋸"
+    },
+    "30006": {
+      "title": "剁肉刀"
+    },
+    "30007": {
+      "title": "發酵罐"
+    },
+    "30008": {
+      "title": "吸血蛭"
+    },
+    "30009": {
+      "title": "烹調書"
+    },
+    "30010": {
+      "title": "札亞·薩迪奇: 走私高手"
+    },
+    "30011": {
+      "title": "互助合作"
+    },
+    "30012": {
+      "title": "躡手躡腳"
+    },
+    "30013": {
+      "title": "碼頭區通行證"
+    },
+    "30014": {
+      "title": "硬幣剃刀"
+    },
+    "30015": {
+      "title": "卡門"
+    },
+    "30016": {
+      "title": "瑪加納"
+    },
+    "30017": {
+      "title": "鎮靜劑"
+    },
+    "30018": {
+      "title": "紅隊演練"
+    },
+    "30019": {
+      "title": "濤·薩隆加: 遠端操控魔術師"
+    },
+    "30020": {
+      "title": "創作委託"
+    },
+    "30021": {
+      "title": "實境假期"
+    },
+    "30022": {
+      "title": "DZMZ優化器"
+    },
+    "30023": {
+      "title": "縮放儀"
+    },
+    "30024": {
+      "title": "通靈渠道"
+    },
+    "30025": {
+      "title": "梯隊"
+    },
+    "30026": {
+      "title": "集合體"
+    },
+    "30027": {
+      "title": "遠端工作合約"
+    },
+    "30028": {
+      "title": "越獄"
+    },
+    "30029": {
+      "title": "超頻"
+    },
+    "30030": {
+      "title": "勝券在握"
+    },
+    "30031": {
+      "title": "T400記憶體鑽石"
+    },
+    "30032": {
+      "title": "蜉蝣"
+    },
+    "30033": {
+      "title": "智慧裝置經銷商"
+    },
+    "30034": {
+      "title": "語言天才"
+    },
+    "30035": {
+      "title": "哈斯生化: 精密設計"
+    },
+    "30036": {
+      "title": "光腦體變"
+    },
+    "30037": {
+      "title": "尼科行銷"
+    },
+    "30038": {
+      "title": "安索 1.0"
+    },
+    "30039": {
+      "title": "布蘭 1.0"
+    },
+    "30040": {
+      "title": "無瑕發表會"
+    },
+    "30041": {
+      "title": "疾跑"
+    },
+    "30042": {
+      "title": "逐月狼秘密開發部"
+    },
+    "30043": {
+      "title": "人間會社: 修復人性"
+    },
+    "30044": {
+      "title": "長壽藥水"
+    },
+    "30045": {
+      "title": "咬人貓加密"
+    },
+    "30046": {
+      "title": "卜卦者"
+    },
+    "30047": {
+      "title": "慈悲"
+    },
+    "30048": {
+      "title": "自我反省"
+    },
+    "30049": {
+      "title": "神經突刺"
+    },
+    "30050": {
+      "title": "無明虛空"
+    },
+    "30051": {
+      "title": "網際傳媒: 身歷其境"
+    },
+    "30052": {
+      "title": "明日頭條"
+    },
+    "30053": {
+      "title": "輿論操盤手"
+    },
+    "30054": {
+      "title": "快樂小屋"
+    },
+    "30055": {
+      "title": "丟封包"
+    },
+    "30056": {
+      "title": "消費預測智慧商城"
+    },
+    "30057": {
+      "title": "公開足跡"
+    },
+    "30058": {
+      "title": "驚奇迷樂園"
+    },
+    "30059": {
+      "title": "威蘭財團: 建造不朽"
+    },
+    "30060": {
+      "title": "凌駕法律"
+    },
+    "30061": {
+      "title": "清算中心"
+    },
+    "30062": {
+      "title": "弩砲"
+    },
+    "30063": {
+      "title": "大燈塔"
+    },
+    "30064": {
+      "title": "政府補助"
+    },
+    "30065": {
+      "title": "報復行動"
+    },
+    "30066": {
+      "title": "馬拉柏特資料庫"
+    },
+    "30067": {
+      "title": "地外辦公室"
+    },
+    "30068": {
+      "title": "軌道優勢"
+    },
+    "30069": {
+      "title": "以儆效尤"
+    },
+    "30070": {
+      "title": "超導體傳輸中心"
+    },
+    "30071": {
+      "title": "表岩屑採礦許可"
+    },
+    "30072": {
+      "title": "柵欄"
+    },
+    "30073": {
+      "title": "什一奉獻"
+    },
+    "30074": {
+      "title": "白頻段"
+    },
+    "30075": {
+      "title": "對沖基金"
+    },
+    "30076": {
+      "title": "催化者: 傳統擊破者"
+    },
+    "30077": {
+      "title": "商盟: 利益比原則重要"
+    },
+    "33001": {
+      "title": "伊莎·阿方托夫: 環保革命志士"
+    },
+    "33002": {
+      "title": "恰斯圖什卡民謠"
+    },
+    "33003": {
+      "title": "急速運行"
+    },
+    "33004": {
+      "title": "強化皮層戰損數據"
+    },
+    "33005": {
+      "title": "鬼才的舌頭"
+    },
+    "33006": {
+      "title": "脊髓"
+    },
+    "33007": {
+      "title": "貝格喵特"
+    },
+    "33008": {
+      "title": "艾格斯提娜·伊萬諾夫斯卡婭"
+    },
+    "33009": {
+      "title": "點火！"
+    },
+    "33010": {
+      "title": "雙晶體"
+    },
+    "33011": {
+      "title": "紐莎·「紫貂」·辛塔席塔: 合奏天才"
+    },
+    "33012": {
+      "title": "把握時機"
+    },
+    "33013": {
+      "title": "精準穿針"
+    },
+    "33014": {
+      "title": "皮下網路層"
+    },
+    "33015": {
+      "title": "演奏家"
+    },
+    "33016": {
+      "title": "翻花繩"
+    },
+    "33017": {
+      "title": "土耳其咖啡壺"
+    },
+    "33018": {
+      "title": "左輪手槍"
+    },
+    "33019": {
+      "title": "回針縫"
+    },
+    "33020": {
+      "title": "沒有免費的午餐"
+    },
+    "33021": {
+      "title": "帕德瑪·伊斯彼特隊長: 無畏探險家"
+    },
+    "33022": {
+      "title": "深潛"
+    },
+    "33023": {
+      "title": "探索秘境"
+    },
+    "33024": {
+      "title": "預組裝備"
+    },
+    "33025": {
+      "title": "堅忍號"
+    },
+    "33026": {
+      "title": "加壓艙"
+    },
+    "33027": {
+      "title": "螺旋槳"
+    },
+    "33028": {
+      "title": "德格，貓大副"
+    },
+    "33029": {
+      "title": "環境檢測"
+    },
+    "33030": {
+      "title": "石船海圖室"
+    },
+    "33031": {
+      "title": "埃利伐加爾分岔"
+    },
+    "33032": {
+      "title": "午夜三號生態城"
+    },
+    "33033": {
+      "title": "避難城行銷"
+    },
+    "33034": {
+      "title": "迪里亞斯德生化人型號"
+    },
+    "33035": {
+      "title": "回聲"
+    },
+    "33036": {
+      "title": "鯊卡羅 1.0"
+    },
+    "33037": {
+      "title": "音波"
+    },
+    "33038": {
+      "title": "鉅額交易案"
+    },
+    "33039": {
+      "title": "水中的血腥味"
+    },
+    "33040": {
+      "title": "重現創世紀"
+    },
+    "33041": {
+      "title": "狸藻"
+    },
+    "33042": {
+      "title": "月池艙"
+    },
+    "33043": {
+      "title": "海葵"
+    },
+    "33044": {
+      "title": "大王具足蟲"
+    },
+    "33045": {
+      "title": "盲鰻群"
+    },
+    "33046": {
+      "title": "有絲分裂"
+    },
+    "33047": {
+      "title": "特異噬病毒體"
+    },
+    "33048": {
+      "title": "絕對真理顧問公司: 解決政治問題"
+    },
+    "33049": {
+      "title": "加密貨幣市場蓄意砸盤"
+    },
+    "33050": {
+      "title": "祕密警察集團"
+    },
+    "33051": {
+      "title": "德拉格·伊萬諾夫"
+    },
+    "33052": {
+      "title": "隨處抽成"
+    },
+    "33053": {
+      "title": "門第制度"
+    },
+    "33054": {
+      "title": "瓦西麗莎"
+    },
+    "33055": {
+      "title": "閉門密會"
+    },
+    "33056": {
+      "title": "符拉迪西伯利亞城網路"
+    },
+    "33057": {
+      "title": "鄂畢超重工物流: 提煉、運送、世界之最"
+    },
+    "33058": {
+      "title": "阿澤夫協議"
+    },
+    "33059": {
+      "title": "斯維亞托戈巨型挖掘機"
+    },
+    "33060": {
+      "title": "包圍"
+    },
+    "33061": {
+      "title": "馬斯基洛夫卡欺敵術"
+    },
+    "33062": {
+      "title": "最高統帥部"
+    },
+    "33063": {
+      "title": "提煉"
+    },
+    "33064": {
+      "title": "相互保證毀滅"
+    },
+    "33065": {
+      "title": "信賴行動"
+    },
+    "33066": {
+      "title": "放手一搏"
+    },
+    "33067": {
+      "title": "逃出勞改營"
+    },
+    "33068": {
+      "title": "滴水穿石"
+    },
+    "33069": {
+      "title": "定時炸彈"
+    },
+    "33070": {
+      "title": "阿巴斯"
+    },
+    "33071": {
+      "title": "安靜點"
+    },
+    "33072": {
+      "title": "毀滅者納姆"
+    },
+    "33073": {
+      "title": "造物者拿姆"
+    },
+    "33074": {
+      "title": "查希亞·「蒙獒」·甘圖加"
+    },
+    "33075": {
+      "title": "協奏曲"
+    },
+    "33076": {
+      "title": "重新詮釋"
+    },
+    "33077": {
+      "title": "毒藥瓶"
+    },
+    "33078": {
+      "title": "尾跡植入體v2A-JRJ"
+    },
+    "33079": {
+      "title": "天頂晶片JZ-2MJ"
+    },
+    "33080": {
+      "title": "震音"
+    },
+    "33081": {
+      "title": "隧道視野"
+    },
+    "33082": {
+      "title": "阿斯蒙·普德拉特"
+    },
+    "33083": {
+      "title": "數據懸賞"
+    },
+    "33084": {
+      "title": "靈感的火花"
+    },
+    "33085": {
+      "title": "海馬迴人造記憶體"
+    },
+    "33086": {
+      "title": "腦底合成腺2KVJ"
+    },
+    "33087": {
+      "title": "通量電容器"
+    },
+    "33088": {
+      "title": "白熊"
+    },
+    "33089": {
+      "title": "虎鯨"
+    },
+    "33090": {
+      "title": "K2CP渦輪機"
+    },
+    "33091": {
+      "title": "世界樹"
+    },
+    "33092": {
+      "title": "紐卡·弗羅里克博士"
+    },
+    "33093": {
+      "title": "諾瓦·伊尼舒米亞: 推動與催化"
+    },
+    "33094": {
+      "title": "俄羅斯套娃"
+    },
+    "33095": {
+      "title": "圖勒深海之城: 安全的海底"
+    },
+    "33096": {
+      "title": "本體依賴"
+    },
+    "33097": {
+      "title": "夢魘檔案庫"
+    },
+    "33098": {
+      "title": "海洋怪聲"
+    },
+    "33099": {
+      "title": "脈動"
+    },
+    "33100": {
+      "title": "分散式追蹤"
+    },
+    "33101": {
+      "title": "缺氧"
+    },
+    "33102": {
+      "title": "久普斯德網路"
+    },
+    "33103": {
+      "title": "亨德里克先生"
+    },
+    "33104": {
+      "title": "伊蘇威克生物適應科技: 維護多樣性"
+    },
+    "33105": {
+      "title": "混種野放"
+    },
+    "33106": {
+      "title": "永珍·基林博士"
+    },
+    "33107": {
+      "title": "收割者函式"
+    },
+    "33108": {
+      "title": "赫夫倫"
+    },
+    "33109": {
+      "title": "吸血烏賊"
+    },
+    "33110": {
+      "title": "清空模擬區"
+    },
+    "33111": {
+      "title": "納尼希維克網路"
+    },
+    "33112": {
+      "title": "資訊自由"
+    },
+    "33113": {
+      "title": "後真相紅利"
+    },
+    "33114": {
+      "title": "煤氣燈"
+    },
+    "33115": {
+      "title": "維拉·伊萬諾夫娜·蘇伊斯卡婭"
+    },
+    "33116": {
+      "title": "尖酸毒舌"
+    },
+    "33117": {
+      "title": "不笑公主"
+    },
+    "33118": {
+      "title": "不等價交換"
+    },
+    "33119": {
+      "title": "符拉迪西伯利亞的貨物"
+    },
+    "33120": {
+      "title": "掌控監管者"
+    },
+    "33121": {
+      "title": "金伯利岩礦場"
+    },
+    "33122": {
+      "title": "敵意建築"
+    },
+    "33123": {
+      "title": "超深鑽孔"
+    },
+    "33124": {
+      "title": "鐵砧"
+    },
+    "33125": {
+      "title": "送上絕路"
+    },
+    "33126": {
+      "title": "雅科夫·艾瑞克維奇·阿夫達科夫"
+    },
+    "33127": {
+      "title": "封閉城市網路"
+    },
+    "33128": {
+      "title": "安培: 大家的植入裝置"
+    }
+  }
+}

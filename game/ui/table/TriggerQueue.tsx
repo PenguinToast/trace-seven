@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Action, Face } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -29,6 +30,7 @@ export function TriggerQueue({ board, actions, face, label }: {
   face: (a: Action) => Face
   label: (a: Action) => string
 }) {
+  const { title: display } = useLanguage()
   const faceArt = useFaceArt()
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
@@ -42,7 +44,7 @@ export function TriggerQueue({ board, actions, face, label }: {
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
     const detail = amount ? '+' + amount + '₡' + (held ? ' · ' + (held - amount) + '₡ left' : '') : orderDescription(a, f)
-    return { a, face: f, name: identityName(name), detail, place }
+    return { a, face: f, name: identityName(display(f)), detail, place }
   })
   function renderGroup(group: TriggerEntry[]) {
     const { name, a } = group[0]

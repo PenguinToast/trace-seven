@@ -89,7 +89,7 @@
 .ws-types { display: none; }
 .ws-filters select { width: min(60%, 205px); }
 @container (min-width: 590px) {
-  .ws-types[data-all=false] { display: flex; gap: 4px; }
+  .ws-types[data-all=false] { display: flex; flex-wrap: wrap; gap: 4px; }
   .ws-types[data-all=false] + select { display: none; }
   .ws-types button { font-size: .94rem; padding-inline: clamp(5px, 1cqw, 10px); }
 }
@@ -160,11 +160,11 @@
 .ws-detail :is(.ws-current, .ws-warning) { margin: 0; }
 .ws-reading { min-height: 0; overflow: auto; overscroll-behavior: contain; container-type: size; }
 .ws-reading .details { display: flex; gap: clamp(12px, 3cqw, 24px); padding: clamp(8px, 3cqh, 18px) 4px 4px; }
-.ws-reading .details > img { width: min(45%, 67cqh); margin: 0; }
+.ws-reading .details > :is(img, .translatedPrint) { width: min(45%, 67cqh); margin: 0; }
 .ws-reading .details h2 { margin-block: 5px 10px; }
 @container (max-width: 460px) {
   .ws-reading .details { display: block; }
-  .ws-reading .details > img { display: block; width: min(87%, 46cqh, 320px); margin: 0 auto 12px; }
+  .ws-reading .details > :is(img, .translatedPrint) { display: block; width: min(87%, 46cqh, 320px); margin: 0 auto 12px; }
   .ws-browser header, .ws-browse { gap: 5px; }
   .ws-browse button { width: 36px; }
   .ws-browse [role=status] { font-size: 1rem; min-width: 3.5em; }
@@ -258,13 +258,14 @@
     .ws-chips { display: none; }
   }
   @container (min-width: 490px) and (max-width: 689px) {
-    .ws-budget.bare { min-height: 32px; }
+    .ws-budget.bare { min-height: 32px; width: auto; flex: 1 0 min-content; }
     .editor[data-pane=catalog] .ws-budget b { display: inline; margin-left: 6px; }
     .ws-hero { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin-top: 4px; }
     .ws-hero > div { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 3px 12px; }
     .ws-hero > div > span { grid-area: 2 / 2; }
     .ws-format { grid-area: 1 / 2; margin: 0; }
     .workshop-save { display: flex; align-items: center; gap: 12px; }
-    .workshop-save > .row { flex: none; margin: 0; }
+    .workshop-save > .row { margin: 0; }
+    .workshop-save .row button { height: auto; padding-inline: 7px; }
   }
 }
