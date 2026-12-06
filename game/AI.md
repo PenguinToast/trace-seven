@@ -250,7 +250,7 @@ On the same 336-game league, a two-round comparison with Node 25.6.1 reduced Bun
 
 All 62,616 recorded decisions and final boards matched across 276 games. Timed trials also matched their deterministic results, including paired outcomes and training examples. The held-out model report from `bench/measure.ts` was identical. For targeted rules and AI checks use `bun test --no-env-file --isolate tests/ai tests/engine tests/rulings`. All 852 tests passed with file isolation. Three failed when temporary card definitions carried over between files. Keep using `npm test` for the application.
 
-On the Mac used for these trials, the verified Bun executable is in the ignored toolchain directory. To use it only for the current shell, run `export PATH="$PWD/../toolchain/packages/bun-1.4.4-darwin-arm64/bin:$PATH"` from `game/`. Other checkouts need their own binary.
+To use the [launcher’s local Bun runtime](README.md#start) for a single command, run it from `game/` with `./with-bun`, for example `./with-bun bun --version`.
 
 ## Tactics from the Worlds lists
 

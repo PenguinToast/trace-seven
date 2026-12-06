@@ -14,8 +14,7 @@ __pycache__/
 
 # Packaged copies, runtimes and developer-only media
 /*.zip
-/offline-project/
-/toolchain/packages/
+/game/.runtime/
 /game/releases/
 /game/public/voice/a1-*
 /game/public/voice/audition-*

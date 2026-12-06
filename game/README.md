@@ -53,7 +53,7 @@ Each dashboard list shows 20 results per page. Use the arrows or select the page
 
 ## Start
 
-From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy in the ignored toolchain cache. It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
+From the repository root, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Bun 1.4.4 for the game server, Node 22.13+ and npm 10+ for development tools, and PostgreSQL. The [launcher](with-bun) uses Bun on your PATH or a local copy at `game/.runtime/bun-1.4.4-<platform>-<arch>/bin/bun` (ignored by Git). It does not download Bun. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset.
 
 To reinstall and rebuild, run these commands inside `game`.
 
@@ -75,7 +75,7 @@ After you’ve started a game on a phone or tablet, Home offers a one-time guide
 
 On both public game domains, the browser loads these files from `/static/<sha256>.<ext>` on the same host. Cloudflare serves them from R2 through its CDN. Local play serves the same URLs from disk. PostgreSQL stores no browser bundles.
 
-The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
+The lockfile pins npm versions and integrity checksums. The build reads card art, text, rules and rulings from the sibling [library](../library/README.md) and [reference index](../reference/README.md). Gameplay needs no external services or model credentials.
 
 ## What’s new
 
@@ -597,7 +597,7 @@ The [build manifest](public/manifest.json) identifies the release, deck IDs, car
 
 **This is a playable beta.** Having a module for every card does not establish conformance with every interaction. Four identities have no in-game ability and use deck or game setup rules. Remaining risks include simultaneous triggers and replacement effects, nesting and changes of position during runs, trigger ownership, attachment movement, and deductions from skipped priority windows. Fast play is intentionally selective. The bots plan around their own lists. Architect also uses an offline model, trained on simulated games, to estimate whether a remote contains an agenda. [AI results](AI.md) compare strategies, difficulties and unfamiliar decks. Unfamiliar combinations can produce poor recommendations. See [campaign and card notes](story/RULES.md) and [acceptance results](CHECKS.md).
 
-Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. Dependency notices are in the [toolchain](../toolchain/NOTICES.md).
+Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. See the [npm dependency notices](NOTICES.md).
 
 ## Public Kubernetes deployment
 
@@ -614,6 +614,8 @@ CI uploads missing files and checks the candidate through both public domains be
 The [recovery workflow](../.github/workflows/media-recovery.yml) reconciles assets after failed, cancelled or timed-out releases. It uses the same deployment lock and checks live intent before archiving unused files. A retained container image alone does not guarantee its media is available. To restore an earlier game, publish and verify its assets through the release pipeline before directing players to it.
 
 ### Release workflow
+
+The GitHub repository is [PenguinToast/trace-seven](https://github.com/PenguinToast/trace-seven). The runner configuration and release checks in the home infrastructure project must use the same repository name. The runner labels and container registry paths still use `netrunner`.
 
 The production game is served directly at [traceseven.net](https://traceseven.net/) and [netrunner.penguintoast.net](https://netrunner.penguintoast.net/). Both connect to the same game and PostgreSQL database in DigitalOcean. The branded aliases `trace7.net`, `www.trace7.net` and `www.traceseven.net` redirect to the primary address, `traceseven.net`, preserving the path and query string. The home infrastructure Terraform project defines the cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
 

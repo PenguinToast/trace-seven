@@ -131,7 +131,7 @@ def checkout_missing(repo, handoff, plan, sha, token):
     if (not re.fullmatch("[a-f0-9]{40}", sha)
             or subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"]).decode().strip() != sha
             or subprocess.check_output(["git", "-C", repo, "remote", "get-url", "origin"]).decode().strip().lower()
-            not in ("https://github.com/penguintoast/netrunner", "https://github.com/penguintoast/netrunner.git")):
+            not in ("https://github.com/penguintoast/trace-seven", "https://github.com/penguintoast/trace-seven.git")):
         raise BundleError("Media source checkout is not the expected game revision.")
     credential = base64.b64encode(("x-access-token:" + token).encode()).decode()
     n = int(os.environ.get("GIT_CONFIG_COUNT", 0))

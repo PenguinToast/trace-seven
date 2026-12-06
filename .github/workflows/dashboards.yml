@@ -37,7 +37,7 @@ jobs:
           python3 -B -m unittest discover -s game/monitoring
 
   publish:
-    if: github.repository == 'PenguinToast/netrunner' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.repository == 'PenguinToast/trace-seven' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: netrunner-k3s
     environment: trace7-dashboards
     concurrency:
