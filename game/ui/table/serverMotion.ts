@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
-import { fitGuide, revealServer, type GuideHeight } from './lessonMotion.ts'
+import { revealServer } from './lessonMotion.ts'
+import { fitPanel, type PanelHeight } from './panelMotion.ts'
+import { boardPanning } from './focus.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -65,7 +67,8 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 
 type Mat = {
   key: string
-  guide?: GuideHeight
+  panel?: PanelHeight
+  bottom: number
   scroll: number
   scrollTop: number
   sites: Map<HTMLElement, Server>
@@ -98,18 +101,18 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   const resized = gone.length || [...next.sites].some(([el, site]) =>
     site.width !== old.sites.get(el)?.width || site.cards !== old.sites.get(el)?.cards)
   const scroll = resized ? next.scroll - old.scroll : 0
-  // Closing a prompt can give a scrolled mat more room. The browser
-  // clamps its scroll offset immediately. Ease that displacement too,
-  // without undoing manual scrolling or a deliberate camera pan.
-  const arena = row.parentElement!
-  const clamp = Math.max(0, old.scrollTop - Math.max(0, arena.scrollHeight - arena.clientHeight))
+  // WebKit can clamp the scroll position as a prompt closes, before new
+  // ice extends the mat again. Check the old edge as well as the new one.
+  const atEdge = next.scrollTop >= next.bottom - 1 ||
+    (old.scrollTop >= old.bottom - 1 && next.scrollTop < old.scrollTop)
+  const shift = atEdge ? next.scrollTop - old.scrollTop : 0
   // On a compact mat the picker and the growing bank can shift the
   // whole row, hand, rig and turn divider. Keep their spacing in sync.
   for (const [el, part] of next.rows) {
     const prior = old.rows.get(el)
     // CardRows handles sideways movement within a row of unchanged width.
     // When the lesson splits into columns, move the whole fan instead.
-    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y - clamp, time, 1, 1,
+    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y + shift, time, 1, 1,
       reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
   }
   for (const [, site] of gone)
@@ -150,14 +153,22 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   }
 }
 
-export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: BoardControls) {
+// A hand sliding up can temporarily extend scrollHeight past the bottom
+// of the mat. Use its layout slot so a quick reply cannot inherit that gap.
+function matBottom(arena: HTMLElement) {
+  const hand = arena.querySelector<HTMLElement>(':scope > :is(.hand, .discardHand)')!
+  const top = hand.offsetParent === arena ? 0 : arena.offsetTop
+  return Math.max(0, hand.offsetTop + hand.offsetHeight - top - arena.clientHeight)
+}
+
+export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen }: BoardControls) {
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
     const row = siteRow.current!
     const arena = row.parentElement!
     const scrolled = () => { if (last.current) last.current.scroll = row.scrollLeft }
     const panned = () => { if (last.current) last.current.scrollTop = arena.scrollTop }
-    const resized = () => last.current?.guide?.stop?.()
+    const resized = () => last.current?.panel?.stop?.()
     row.addEventListener('scroll', scrolled)
     arena.addEventListener('scroll', panned)
     window.addEventListener('resize', resized)
@@ -173,16 +184,31 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
     // Selection can change without a snapshot. Let focus and automatic
     // scrolling reach the final target before measuring its new slot.
     let skip = false
-    queueMicrotask(() => {
+    // More options, hints and individual subroutines can change this
+    // decision without a new menu. Remeasure before the next paint.
+    const observer = new MutationObserver(() => {
+      last.current?.panel?.stop?.()
+      measure()
+    })
+    function measure() {
       if (skip) return
       const still = !!row.closest('.still')
       const arena = row.parentElement!
       const key = timeline + '/' + arena.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
-      const next: Mat = { key, scroll: row.scrollLeft, scrollTop: arena.scrollTop, sites: new Map(), rows: new Map() }
+      const previous = old?.key === key ? old : undefined
+      // Leave deliberate pans and manual scrolling alone. A larger action
+      // panel should not slowly push a visible hand under the controls.
+      const mobile = !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
+      const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
+      if (mobile && previous && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
+          v.phase === 'action' && !boardPanning() && arena.scrollTop < bottom)
+        arena.scrollTop = bottom
+      const next: Mat = { key, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
+        sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
-        next.guide = fitGuide(arena, old?.key === key ? old.guide : undefined, ms)
+        next.panel = fitPanel(arena, previous?.panel, ms)
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
           if (el.offsetWidth) next.sites.set(el, layout(el, corp))
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
@@ -202,7 +228,7 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
         // Refresh the initial positions once, after the typefaces settle.
         if (!still && document.fonts.status === 'loading') void document.fonts.ready.then(() => {
           if (last.current !== next || !row.isConnected) return
-          if (next.guide) next.guide = fitGuide(arena, undefined, ms)
+          if (next.panel) next.panel = fitPanel(arena, undefined, ms)
           for (const el of next.sites.keys()) next.sites.set(el, layout(el, corp))
           next.scroll = row.scrollLeft
         })
@@ -220,12 +246,19 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: Boa
         return
       }
       settle(row, old, next, corp)
+    }
+    queueMicrotask(() => {
+      measure()
+      if (skip || !last.current?.panel || last.current.panel.guided) return
+      const task = row.parentElement!.parentElement!.querySelector('.desk > .task')
+      if (task) observer.observe(task, { childList: true, subtree: true, characterData: true, attributeFilter: ['open'] })
     })
     return () => {
       skip = true
+      observer.disconnect()
       // Remove the previous height before the next layout effects pan
       // to the highlighted move, even between rapid opponent actions.
-      last.current?.guide?.stop?.()
+      last.current?.panel?.stop?.()
     }
   }, [siteRow, menu, timeline, v.side, stackCopies])
 }
