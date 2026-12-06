@@ -221,7 +221,7 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
 
 function User({ user, browse }: { user: AdminUser; browse: Browse }) {
   return <article id={'admin-' + user.id} tabIndex={-1} className="adminUser">
-    <div><h3><bdi>@{user.name}</bdi></h3><small>{user.role}</small></div>
+    <div><h3><bdi>@{user.name}</bdi></h3>{user.role === 'admin' && <small>Admin</small>}</div>
     <span>Joined {date.format(user.created)}</span>
     <span>{user.games} {user.games === 1 ? 'game' : 'games'}</span>
     <button onClick={() => browse.history(user.id, user.id)}><Glyph name="archive" />History</button>
