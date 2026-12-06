@@ -31,7 +31,7 @@ export function RunnerPicker({ h, runner, collection }: {
     <button className="heistSide" data-heist-slot="runner" aria-label={fixed ? 'Your Runner · Zahya' : 'Choose Runner'} aria-description={current.summary}
       aria-haspopup="dialog" onClick={() => show(true)}>
       <Art id={current.identity} />
-      <span><small>{factions[cards[current.identity].faction]} · Runner</small><strong key={current.identity}>{current.title}</strong></span>
+      <span><small>{factions[cards[current.identity].faction]}</small><strong key={current.identity}>{current.title}</strong></span>
       <Glyph name={fixed ? 'info' : 'swap'} />
     </button>
     {open && <RunnerRoster c={collection} current={h.runner ?? 'criminal'} close={() => show(false)}
