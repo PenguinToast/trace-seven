@@ -33,7 +33,7 @@ export function connectionWarning(online: boolean, opponentOffline?: boolean) {
 }
 
 function Signal({ warning }: { warning?: string }) {
-  return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
+  return warning ? <small className="signal off">{warning}</small> : null
 }
 
 const signInReasons = {
