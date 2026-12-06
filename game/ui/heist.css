@@ -169,7 +169,7 @@
 .heistGear:not(:has(.gearTools > .heistCard + .heistCard)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .heistLane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .heistLane > .heistCard { flex: 1; }
-.heistLane > small { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; color: #c9dde9; line-height: 1.2; letter-spacing: .02em; }
+.heistLane > small { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; color: #c9dde9; line-height: 1.2; }
 .gearTools:has(> .heistCard + .heistCard) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px,100%),1fr)); grid-column: 1 / -1; }
 .gearTools > small { grid-column: 1 / -1; }
 .heistGrid .heistTitle h2 { text-wrap: balance; }
@@ -220,7 +220,7 @@
 }
 @media (max-width: 500px) {
   .heistSheet { --inset: 12px; }
-  .heistSheet > header small { font-size: .69rem; letter-spacing: .04em; }
+  .heistSheet > header small { font-size: .69rem; }
   .heistSheet h1 { font-size: clamp(1.95rem, 8.6vw, 2.45rem); }
   .heistRoute { font-size: .94rem; }
   .heistRoute li { gap: 3px; }
@@ -331,7 +331,7 @@ button.heistTipLink:is(:hover, :focus-visible, :has(+ :popover-open)), .gainName
   color: #d6e6ee;
   font: .96rem/1.23 bar;
 }
-.finaleIntel > small, .overlay .finaleIntel > small { color: var(--dim); font: .86rem cond; letter-spacing: .04em; }
+.finaleIntel > small, .overlay .finaleIntel > small { color: var(--dim); font: .86rem cond; }
 .finaleIntel .heistTipLink { font: 1.04rem/1.24 cond; color: #ffdc87; }
 .finaleIntel .heistTipLink svg { margin-right: 5px; }
 .intelReports { display: flex; flex-wrap: wrap; gap: 4px 15px; align-items: baseline; }

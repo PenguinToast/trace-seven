@@ -25,7 +25,7 @@
 }
 .ws-hero { display: grid; grid-template-columns: min(82px, 24%) minmax(0,1fr); gap: 12px; margin-top: 10px; align-items: start; }
 .ws-hero > div { color: var(--dim); font-size: .91rem; }
-.ws-hero > div > span { font: .82rem bar; color: var(--c); text-transform: uppercase; letter-spacing: .07em; }
+.ws-hero > div > span { font: .82rem bar; color: var(--c); }
 .ws-id { padding: 0; overflow: hidden; border-radius: 6%; }
 .ws-id img { width: 100%; aspect-ratio: 5/7; }
 .ws-id img[data-ready] { animation: artArrives .26s ease-out; }

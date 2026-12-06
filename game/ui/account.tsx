@@ -280,9 +280,7 @@ export function AccountButton({
           <div className="accountPanel">
             {standalone ? (
               <Wordmark caption />
-            ) : (
-              <small>{user || 'Playing as a guest'}</small>
-            )}
+            ) : null}
             {entry && !('token' in entry) && user ? (
               <>
                 <p role="status">{notice}</p>

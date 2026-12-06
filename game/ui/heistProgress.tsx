@@ -71,7 +71,7 @@ export function SafehouseBrief({ match, next, c }: { match?: Brief; next?: Heist
       <CityScene district="safehouse" attempt={match?.heist?.attempt ?? 1} />
       <div className="safeIdentity">
         <span style={{ backgroundImage: 'url(' + art(cards[kit.identity].art) + ')' }} />
-        <div><small>{match?.heist ? 'Your Runner' : 'Your first Runner'}</small>
+        <div>
           <h2>{match?.heist ? kit.title + ' · ' + title(match.heist.signature) : 'Zahya Sadeghi'}</h2>
         </div>
       </div>
@@ -81,7 +81,6 @@ export function SafehouseBrief({ match, next, c }: { match?: Brief; next?: Heist
         <HeistPath h={next} winner={ended(match) ? match.winner : undefined} />
         <NextStep match={match} c={c} />
       </> : <>
-        <small>First stop · Warehouse</small>
         <h2>Three raids, one finale</h2>
         <ol className="safeSteps">
           <li><Glyph name="target" /><span><b>Raid wins</b> add loot to your deck. A lost raid still advances the route.</span></li>

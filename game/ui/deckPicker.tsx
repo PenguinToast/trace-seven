@@ -1,5 +1,5 @@
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
+import { adaptiveLevel, difficulty, skillName } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useId, useState } from 'react'
@@ -44,12 +44,10 @@ export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ??
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
-  const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
   const mention = cardMentions(Object.keys(d.cards), set)
   return (
     <div className={'deck-list ' + d.side}>
-      {tier && <small>{sparringLabels[tier]} · {faction(d)}</small>}
       <h2>{d.name}</h2>
       {d.plan && <p>{mention(d.plan)}</p>}
       {guide && (
@@ -98,7 +96,7 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
+export { skillName }
 const plans = ['reacts', 'sets up plays', 'plans ahead']
 
 export function Level({ value, change }: { value: number; change: (n: number) => void }) {
@@ -113,7 +111,7 @@ export function Level({ value, change }: { value: number; change: (n: number) =>
               help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
               Adjusts to your moves <Glyph name="info" />
             </Readout>
-          : difficulty[value] + ' ' + plans[value]}
+          : skillName(value) + ' AI ' + plans[value]}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>

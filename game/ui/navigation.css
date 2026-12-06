@@ -4,23 +4,6 @@
 @keyframes pageTitle {
   from { opacity: .52; translate: -8px; }
 }
-@keyframes pageEdge {
-  from { transform: translateX(-100%); opacity: 0; }
-  22% { opacity: .9; }
-  to { transform: translateX(145%); opacity: 0; }
-}
-.navLight {
-  position: absolute; bottom: 0; left: 0; width: min(100%, 620px); height: 9px;
-  overflow: clip; pointer-events: none;
-}
-.navLight::before {
-  content: ''; position: absolute; inset: 0; opacity: 0;
-  background:
-    linear-gradient(90deg, transparent 8%, #76ffdc85 42%, #dcfff8 58%, transparent 68%) bottom / 100% 1px no-repeat,
-    radial-gradient(ellipse 38% 100% at 50% 100%, #79ffe72e, transparent);
-  animation: pageEdge .38s ease-out;
-}
-.homePage .navLight { transform: scaleX(-1); }
 .brand.bare { transition: none; }
 .brand .wordmark { transform-origin: top left; pointer-events: none; }
 .screen:not(.tablePage) > nav .navBack svg,

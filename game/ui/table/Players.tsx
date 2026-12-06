@@ -127,7 +127,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />
       ) : (
         <div className="clock">
-          <small>Turn</small>
+          <small className="serial">Turn</small>
           <strong>{two(v.turn)}</strong>
         </div>
       )}

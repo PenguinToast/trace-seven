@@ -187,7 +187,6 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    letter-spacing: .035em;
     white-space: nowrap;
   }
 }

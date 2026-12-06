@@ -301,7 +301,7 @@ dialog .chapter-label + .mission-story {
 }
 .courseTitle { display: grid; gap: 2px; }
 .courseTitle strong { font: 1.18rem/1.15 cond; }
-.courseTitle small { color: var(--c); font: .86rem cond; letter-spacing: .06em; }
+.courseTitle small { color: var(--c); font: .86rem cond; }
 .courseState { color: var(--c); font: 1rem cond; }
 .courseState .srOnly { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
 .courseGoal {

@@ -46,8 +46,6 @@
   min-height: 44px;
   align-items: center;
   font: clamp(.88rem, 1.03vw, 1.13rem) cond;
-  text-transform: uppercase;
-  letter-spacing: .11em;
   color: var(--mint);
 }
 .homeStar.bare, .homeStar.bare[aria-pressed=true] {

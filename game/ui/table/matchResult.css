@@ -35,7 +35,6 @@
 .table .matchEnd > .panel > small {
   margin: 0 0 5px;
   color: var(--dim);
-  letter-spacing: .05em;
   text-wrap: balance;
 }
 .table .matchEnd > .panel > .resultContext {
@@ -176,7 +175,7 @@
   right: 20%;
   text-shadow: 0 2px 8px #000b;
 }
-.table .matchEnd .resultStamp small { margin: 0 0 5px; letter-spacing: .12em; }
+.table .matchEnd .resultStamp small { margin: 0 0 5px; }
 .matchEnd .resultStamp strong {
   display: block;
   text-transform: uppercase;
@@ -281,7 +280,6 @@
   .table .matchEnd > .panel > small {
     display: inline;
     font-size: .68rem;
-    letter-spacing: .04em;
   }
   .table .matchEnd > .panel > .resultContext::after { content: ' · '; }
   .table .matchEnd .ending button.decisive {

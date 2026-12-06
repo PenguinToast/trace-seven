@@ -71,7 +71,7 @@ function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean
     </div>
     {offline && <p>Reconnecting. This is the last server you played on.</p>}
     {refresh && <div className="refreshGame">
-      <p>This tab and the server are running different game files. Refresh when you’re ready.</p>
+      <p>A new version is ready. Refresh when you’re ready.</p>
       <button className="primary" onClick={() => location.reload()}>Refresh game</button>
     </div>}
     <Highlights notes={live.notes} />
@@ -100,7 +100,7 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
       aria-label={`What’s new in ${number ? 'build ' + number : 'the local build'} · ${status}`}
       onClick={() => setOpen(true)}>
       <span>{number ? <><span className="releaseFull">Build </span>#{number}</> : 'Local'}</span>
-      <span className={'releaseStatus' + (refresh ? ' needsRefresh' : '')}>{status}</span>
+      {status !== 'Notes' && <span className={'releaseStatus' + (refresh ? ' needsRefresh' : '')}>{status}</span>}
     </button>
     {open && <Modal label="What’s new" close={() => setOpen(false)}>
       <Notes info={info} offline={!online} refresh={refresh} />

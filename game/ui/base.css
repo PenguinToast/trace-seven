@@ -100,6 +100,15 @@ h3 {
   line-height: 1.16;
 }
 small {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--dim);
+}
+small:empty {
+  display: none;
+}
+/* Opt-in monospace for genuine counters: turn number, step 1 / 4, character counts. */
+.serial {
   font:
     0.72rem/1.4 credit, Menlo,
     monospace;
@@ -171,7 +180,7 @@ button:disabled {
 }
 button.primary {
   clip-path: var(--clip);
-  background: linear-gradient(100deg, var(--c), color-mix(in srgb, var(--c), white 24%));
+  background: var(--c);
   color: #06232c;
   border: none;
   font: 1.23rem cond;

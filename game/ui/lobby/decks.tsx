@@ -5,7 +5,6 @@ import type { Library } from '../deckPicker.tsx'
 import { DeckBrowser, DeckPreview } from '../playDecks.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sameJson } from '../storage.ts'
-import { sideName } from '../playerName.ts'
 
 function choices(all: Library, side: Side, format: string) {
   const lists: Library = {}
@@ -35,7 +34,7 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
     {picked ? (
       <section className={'deckSeat ' + side} aria-label="Your deck">
         <div className="seatHeading">
-          <small>{fixedList(format) ? 'Your preset deck' : 'Your deck'} · {sideName(side)}</small>
+          <small>{fixedList(format) ? 'Your preset deck' : 'Your deck'}</small>
           {!fixedList(format) && <button className="changeDeck" disabled={disabled}
             onClick={() => open(true)} aria-haspopup="dialog"><Glyph name="swap" /> Change deck</button>}
         </div>

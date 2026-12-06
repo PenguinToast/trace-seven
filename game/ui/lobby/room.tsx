@@ -128,8 +128,6 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     <section className="mpLead">
       <header className="mpBanner">
         <div className="mpAccess">
-          <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}
-            {!r.spectators && ' · No spectators'}</small>
           <LobbySound />
         </div>
         <h1>{r.title}</h1>

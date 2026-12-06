@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'desktop-action-panel'
+const notesId = 'quieter-labels'
 const notes: ReleaseNotes = {
-  title: 'Smoother desktop turns',
+  title: 'Quieter labels',
   changes: [
-    'On desktop, the action panel resizes smoothly alongside chat. Keep recent plays in view while you inspect a card or choose how to pay.',
-    'Scroll to a remote and select a card to install. If you can install there, the board keeps that server in view.',
+    'Labels are plain text instead of small monospace capitals, and screens no longer repeat their own title or whose turn it is.',
+    'Skirmish tables and History show the skill you chose, such as Medium AI, instead of an internal name.',
+    'The Connected indicator only appears when you are reconnecting or your opponent is offline.',
   ],
 }
 

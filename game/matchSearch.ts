@@ -1,6 +1,6 @@
 import { winCondition } from './outcomes.ts'
 import { cards } from './catalog.ts'
-import { difficulty, playerName, retiredChapter, type Brief } from './protocol.ts'
+import { playerName, retiredChapter, skillName, type Brief } from './protocol.ts'
 import { getChapter } from './story/index.ts'
 import { exercise } from './story/course.ts'
 import { normalize } from './searchText.ts'
@@ -21,7 +21,7 @@ export function matchSummary(game: Brief) {
     : game.chapter ? 'Chapter ' + game.chapter + ' · ' + (chapter?.title ?? matchTitle(game))
     : 'Skirmish'
   const opponent = game.opponent ? playerName(game.opponent)
-    : lesson ? 'Opponent' : chapter?.opponent ?? difficulty[game.level ?? 0]
+    : lesson ? 'Opponent' : chapter?.opponent ?? skillName(game.level ?? 0) + ' AI'
   const status = game.heistAbandoned ? 'Abandoned' : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined
     : game.winner ? game.reason?.split(' · ')[0]

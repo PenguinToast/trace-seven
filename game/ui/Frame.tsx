@@ -33,7 +33,7 @@ export function connectionWarning(online: boolean, opponentOffline?: boolean) {
 }
 
 function Signal({ warning }: { warning?: string }) {
-  return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
+  return warning ? <small className="signal off">{warning}</small> : null
 }
 
 const signInReasons = {
@@ -163,13 +163,11 @@ export function Frame({
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
           : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
-          : <small key={page} className="context">{title}</small>}
+          : title ? <small key={page} className="context">{title}</small> : null}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
         <AppTools {...{ account, conn, profile, nav, audio }} />
-        {page !== 'table' && <span className="navLight" aria-hidden="true"
-          key={'light-' + page + ('room' in route && route.room ? '-room' : '')} />}
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}

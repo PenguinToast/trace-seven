@@ -62,7 +62,6 @@
   color: var(--copy-ring, var(--dim));
   white-space: nowrap;
   font-size: 10px;
-  letter-spacing: .03em;
   pointer-events: none;
 }
 .site[data-copy-group] .icebank > small svg { display: none; }

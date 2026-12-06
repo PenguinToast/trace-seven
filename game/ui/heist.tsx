@@ -31,7 +31,7 @@ import { chooseLender, contactIds, network, serverName, type Contact } from '../
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { breakerAdvice } from '../heist/lesson.ts'
-import { district, districtFor, districts, freightCredits, localLift, nextChoices, routeChoices } from '../heist/routes.ts'
+import { district, districts, freightCredits, localLift, nextChoices, routeChoices } from '../heist/routes.ts'
 import { CollectionBook, Guide } from './heistCollection.tsx'
 import { Invite, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
@@ -115,7 +115,6 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   return <main className="safehouse">
     <header className="hideout">
       <div>
-        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name}</small>
         <h1>Safehouse</h1>
         {!hasBrief && <p>{c.attempts <= 2
           ? runnerFor({ edition: heistEdition, runner: featured }).title + ' joined your crew. '

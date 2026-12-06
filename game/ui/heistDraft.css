@@ -38,7 +38,7 @@ dialog.wide[open]:has(> div > .lootDraft) {
 }
 .draftPair .heistCaption { justify-content: start; min-height: 0; gap: 6px; }
 .draftPair .heistCaption strong { font-size: 1.5rem; }
-.draftPair small { letter-spacing: .045em; font-size: .74rem; }
+.draftPair small { font-size: .74rem; }
 .draftSupport { padding: 10px 12px; display: grid; gap: 7px; }
 .draftSupport > span, .lootDraft p { font: 1.04rem/1.18 cond; color: #c0d3df; }
 .draftSupport .heistLinks { margin: 0; gap: 4px; }

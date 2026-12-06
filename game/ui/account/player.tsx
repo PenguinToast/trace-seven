@@ -105,7 +105,6 @@ export function Recovery({
   return (
     <Modal close={() => note('Save the key and confirm below to continue.')}>
       <div className="accountPanel">
-        <small>{user}</small>
         <h2>Save your recovery key</h2>
         {warning}
         <p>

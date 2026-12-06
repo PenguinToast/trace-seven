@@ -13,9 +13,6 @@
     padding: 0 var(--reading-inset) var(--gutter);
     order: -1;
   }
-  .story header small {
-    letter-spacing: 0.04em;
-  }
   .story header small span {
     display: inline-block;
     max-width: 100%;
@@ -164,7 +161,6 @@
   }
   .story header small {
     font-size: 12px;
-    letter-spacing: 0.02em;
   }
   .story header h2 {
     font-size: clamp(19px, 2.7vw, 28px);

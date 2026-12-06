@@ -4,7 +4,7 @@
   align-content: start;
   gap: inherit;
 }
-.mpAccess { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.mpAccess { display: flex; align-items: center; justify-content: flex-end; min-height: 30px; }
 .mp .mpSoundStart { flex: none; color: var(--mint); gap: 6px; font-size: .9rem; }
 .mpAccess .mpSoundStart { margin-block: -6px; }
 .mpChat {

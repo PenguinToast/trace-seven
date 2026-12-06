@@ -72,7 +72,7 @@ export function ReportForm({ page, position, shown, online, close }: {
     {error && <p role="alert">{error}</p>}
     {!online && <p role="status">Reconnecting. Keep this form open to send your report.</p>}
     <div className="reportActions">
-      {description.length > bugTextLimit - 300 && <small>{description.length} / {bugTextLimit}</small>}
+      {description.length > bugTextLimit - 300 && <small className="serial">{description.length} / {bugTextLimit}</small>}
       <button type="button" onClick={close}>{sending ? 'Close' : 'Cancel'}</button>
       <button type="submit" className="primary" disabled={!canSend}>{sending ? 'Sending…' : 'Send report'}</button>
     </div>

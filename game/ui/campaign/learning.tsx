@@ -79,8 +79,8 @@ export function Learn({
   const rows = course.map(row)
   return (
     <Modal label="Learn to play" close={close} wide={!!intro}>
-      <small>{complete.size} of {course.length} lessons complete</small>
       <h2>Learn to play</h2>
+      <small>{complete.size} of {course.length} lessons complete</small>
       {intro ? <>
         <div className="courseIntro">
           <AgendaExample />

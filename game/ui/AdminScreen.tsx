@@ -42,7 +42,7 @@ export function AdminScreen({ frame, filter = inbox, table }: {
     </main>
   </Frame>
   if (table) return <AdminViewer key={JSON.stringify(table)} frame={frame} table={table} />
-  return <Frame {...frame} title="Admin"><Directory frame={frame} filter={filter} /></Frame>
+  return <Frame {...frame} title=""><Directory frame={frame} filter={filter} /></Frame>
 }
 
 // Keep privileged boards separate from the player's seats, progress and
@@ -221,7 +221,7 @@ function Directory({ frame: { nav }, filter }: { frame: SessionFrame; filter: Ad
 
 function User({ user, browse }: { user: AdminUser; browse: Browse }) {
   return <article id={'admin-' + user.id} tabIndex={-1} className="adminUser">
-    <div><h3><bdi>@{user.name}</bdi></h3><small>{user.role}</small></div>
+    <div><h3><bdi>@{user.name}</bdi></h3>{user.role === 'admin' && <small>Admin</small>}</div>
     <span>Joined {date.format(user.created)}</span>
     <span>{user.games} {user.games === 1 ? 'game' : 'games'}</span>
     <button onClick={() => browse.history(user.id, user.id)}><Glyph name="archive" />History</button>

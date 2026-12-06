@@ -354,7 +354,7 @@
   .mp.sheet { --inset: 14px; margin-block: 8px 16px; width: min(96%, 800px); gap: 12px; }
   .mp h2 { font-size: 1.45rem; }
   .mpSeat { padding: 10px; gap: 4px; }
-  .mpSeat small { font-size: .7rem; letter-spacing: .05em; }
+  .mpSeat small { font-size: .7rem; }
   .mpSeat strong { font-size: 1.15rem; }
   .mpSeat > svg { right: 6px; opacity: .1; }
   .mpJoin :is(button, input), .mpRow { padding-inline: 8px; column-gap: 8px; }

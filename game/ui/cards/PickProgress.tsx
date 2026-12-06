@@ -50,7 +50,7 @@ export function PickProgress({ view, draft, disabled }: { view: View; draft?: Pi
   const ordered = !!progress.orderedPrints
   const editable = draft && !ordered
   return <div className="pickProgress" role="status">
-    <small>{ordered ? 'Order from top' : draft?.group.commit ?? 'Chosen'} · {picks.length} / {progress.limit}</small>
+    <small className="serial">{ordered ? 'Order from top' : draft?.group.commit ?? 'Chosen'} · {picks.length} / {progress.limit}</small>
     {(picks.length > 0 || editable) && <div className="pickSlots" ref={tray}>
       {picks.map(({ id, name }, i) => {
         const item = draft?.selected[i - draft.fixed]

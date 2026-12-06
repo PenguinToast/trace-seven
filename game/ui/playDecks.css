@@ -16,7 +16,7 @@
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
 }
 .seatHeading, .deckExtras { justify-content: space-between; }
-.seatHeading small, .deckPlan > small { color: var(--c); letter-spacing: .06em; }
+.seatHeading small, .deckPlan > small { color: var(--c); }
 .changeDeck, .useDeck { min-height: 36px; font-size: .95rem; gap: 5px; padding: 5px 10px; }
 .deckSeat .factions { gap: 3px; flex-wrap: wrap; }
 .deckSeat .factions button { font-family: cond; padding: 4px; flex: auto; white-space: nowrap; min-height: 34px; }
@@ -34,7 +34,7 @@
 .deckPreview summary { cursor: pointer; color: var(--c); padding-block: 5px; }
 .deckAbility details > div { margin-top: 6px; }
 .deckPlan { font-size: .96rem; line-height: 1.36; color: #c2d5e0; }
-.deckAbility > small { color: var(--faction); letter-spacing: .06em; }
+.deckAbility > small { color: var(--faction); }
 .deckAbility > small, .deckPlan > small { display: block; margin-bottom: 3px; }
 .deckExtras { margin-top: auto; color: var(--dim); font-size: .91rem; padding-top: 3px; border-top: 1px solid var(--line); }
 

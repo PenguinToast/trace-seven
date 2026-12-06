@@ -9,7 +9,6 @@ import type { Navigation } from './navigation.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { points } from './formatRules.tsx'
 import { ChangeDeck, DeckPreview } from './playDecks.tsx'
-import { sideName } from './playerName.ts'
 import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
 
@@ -103,7 +102,7 @@ export function Practice({ all, solo, initial, online }: {
           const caption = i ? 'AI opponent' : 'Your deck'
           return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + d.side} aria-label={caption}>
             <div className="seatHeading">
-              <small>{caption} · {sideName(d.side)}</small>
+              <small>{caption}</small>
               {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
                 <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
             </div>

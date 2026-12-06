@@ -19,6 +19,7 @@ export const levels = ['easy', 'medium', 'hard'] as const
 export const adaptiveLevel = levels.length
 export const difficulty = ['Apprentice', 'Operator', 'Architect', 'Adaptive']
 export const skillLabels = ['Easy', 'Medium', 'Hard', 'Auto']
+export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
