@@ -168,8 +168,6 @@ export function Frame({
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
         <AppTools {...{ account, conn, profile, nav, audio }} />
-        {page !== 'table' && <span className="navLight" aria-hidden="true"
-          key={'light-' + page + ('room' in route && route.room ? '-room' : '')} />}
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}
