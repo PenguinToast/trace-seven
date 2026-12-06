@@ -104,6 +104,9 @@ small {
   line-height: 1.4;
   color: var(--dim);
 }
+small:empty {
+  display: none;
+}
 /* Opt-in monospace for genuine counters: turn number, step 1 / 4, character counts. */
 .serial {
   font:

@@ -318,9 +318,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
                 ? 'Your choice' + (!v.mission ? ' · Play to ' + our.goal : '')
-                : v.phase === 'action'
-                ? 'Your turn'
-                : 'Your decision'}
+                : null}
             </small>
           )}
           {access && !instruction && <AccessTicks access={reveal} />}
