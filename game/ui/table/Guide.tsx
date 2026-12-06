@@ -89,8 +89,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
   return (
     <>
       <header className="guideHeading">
-        <small>Field guide</small>
-        <h2>{chapter?.title || 'How to play'}</h2>
+        <h2>{chapter?.title || 'Field guide'}</h2>
         <div className="ws-search">
           <Glyph name="search" />
           <input type="search" ref={input} aria-label="Search the field guide" placeholder="Find a term or topic"

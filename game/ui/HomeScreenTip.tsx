@@ -40,7 +40,7 @@ export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean
     <section className="homeScreenTip">
       <header>
         <img src={mediaUrl('/apple-touch-icon.png')} width="48" height="48" alt="" />
-        <div><small>Trace Seven</small><h2 ref={title} tabIndex={-1}>More room to play</h2></div>
+        <div><h2 ref={title} tabIndex={-1}>More room to play</h2></div>
       </header>
       <p>Add Trace Seven to your home screen to play without browser bars.</p>
       {ios ? <ol>

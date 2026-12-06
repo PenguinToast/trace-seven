@@ -51,7 +51,6 @@ export function Journal({
     [...beforeMatch, ...afterMatch].some((l) => l.speaker === key && !l.anonymous)
   return (
     <Modal close={() => read(0)}>
-      <small>Chapter journal</small>
       <ChoiceGroup value={journal} className="journal-pages">
         {Array.from({ length: chapterCount }, (_, i) => (
           <button

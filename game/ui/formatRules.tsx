@@ -64,7 +64,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
   return <>
     {describe ? <button type="button" className="formatPicker" aria-haspopup="dialog"
       aria-label={'Change format · ' + label} aria-describedby={id} onClick={() => show(true)}>
-      <span><small>Format</small> <strong>{label}</strong>
+      <span><strong>{label}</strong>
         <span className="formatSummary" id={id}>{summaries[format]}</span>
       </span>
       <Glyph name="chevron" />
