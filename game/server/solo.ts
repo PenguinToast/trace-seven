@@ -6,7 +6,7 @@ import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollectio
 import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
-import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
+import { adaptiveLevel, campaignId, difficulty, rival, sides, skillName } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -153,7 +153,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   let side = selectSide(p.side)
   let deck = p.deck
   let enemy = typeof p.enemy === 'string' ? bots[p.enemy] : p.enemy
-  let title = 'Practice • ' + difficulty[level]
+  let title = 'Skirmish · ' + skillName(level)
   const options: MatchOptions = {}
 
   if (p.runId === 'lessons') {
