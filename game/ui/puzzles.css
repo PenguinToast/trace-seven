@@ -149,7 +149,7 @@
 }
 .puzzleCopy { display: flex; flex-direction: column; gap: 6px; padding: 14px 15px 12px 8px; color: #c7d9df; font: .94rem/1.21 bar; }
 .puzzleCopy strong { color: #fff; font: 1.54rem/1.04 cond; }
-.puzzleMeta, .puzzleScope, .puzzleCost { color: var(--c); font: .9rem cond; letter-spacing: .035em; text-transform: uppercase; }
+.puzzleMeta, .puzzleScope, .puzzleCost { color: var(--c); font: .9rem cond; }
 .puzzleMeta { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
 .puzzleMeta .puzzleLevel { text-transform: none; letter-spacing: 0; }
 .puzzleCost { margin-top: auto; padding-top: 3px; color: var(--dim); text-transform: none; letter-spacing: 0; }
