@@ -1,5 +1,10 @@
 .boardJumps, .pilot .seatToggle, .pilot .seatHand { display: none; }
 
+/* Wide touch tablets can use the three-column board in landscape. */
+@media (any-pointer: coarse) {
+  .tablePage .table { --panel-layout: side; }
+}
+
 /* Keep the mat and the current decision in separate scroll areas. This
    also keeps dialogs, the hand and lesson targets clear of the action bar. */
 @media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
@@ -11,6 +16,7 @@
     --gutter: clamp(6px, 1vw, 12px);
     --bottom: max(6px, env(safe-area-inset-bottom));
     --mat-height: calc(100dvh - var(--nav) - var(--bottom));
+    --panel-layout: stacked;
     height: calc(100dvh - var(--nav));
     min-height: 0;
     display: grid;
@@ -101,6 +107,7 @@
   @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
          (horizontal-viewport-segments: 2) {
     .tablePage .table {
+      --panel-layout: side;
       --desk-width: clamp(229px, var(--usable-width) * .32, 356px);
       grid-template-columns: minmax(0, 1fr) var(--desk-width);
       grid-template-rows: auto minmax(0, 1fr);
@@ -115,9 +122,12 @@
     .table .focusCard img { width: auto; height: 70px; }
     /* Without the log above it, keep a heading and its first action
        at the same height even as the list of choices changes. */
-    @media (max-height: 939px) {
-      .table:not(.replay) .desk .task { margin-top: 0; }
-      .table:not(.replay) .desk .tools { margin-top: auto; }
+    @media (max-height: 650px), (max-width: 850px) and (max-height: 939px) {
+      .table:not(.replay) .desk:not(:has(.chatRail)) {
+        --action-anchor: top;
+        .task { margin-top: 0; }
+        .tools { margin-top: auto; }
+      }
     }
     @media (min-height: 940px) {
       .table .players { --tablet-scores: 2; }
@@ -127,6 +137,17 @@
       .table .desk:has(.tape) .compactLog { display: none; }
       .table .desk .compactIntel { display: none; }
     }
+  }
+}
+
+/* The stacked panel expands up from the tools. */
+@container style(--panel-layout: stacked) {
+  .table:not(.replay, [data-viewing], [data-lesson]) .desk {
+    /* The mat already occupies its final size as the panel retreats.
+       Keep its scrollport behind the moving controls. */
+    isolation: isolate;
+    .task { margin-top: 0; flex: 1 1 auto; }
+    .tools { margin-top: auto; }
   }
 }
 
@@ -285,6 +306,8 @@
 }
 @media (vertical-viewport-segments: 2) {
   .tablePage .table {
+    --panel-layout: side;
+    .desk { --action-anchor: top; }
     --crease: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
     grid-template-areas: 'players' 'arena' 'desk';
     grid-template-columns: minmax(0, 1fr);
@@ -315,7 +338,7 @@
 /* On a tabletop fold the lower display is often wide but only a few
    hundred pixels high. Put the log or puzzle beside the decision. */
 @media (vertical-viewport-segments: 2) and (min-width: 620px) {
-  .tablePage .table:not(.replay) .desk:has(.task:not([hidden])) {
+  .tablePage .table:not(.replay) .desk:has(.task) {
     display: grid;
     grid-template-areas: 'decision context' 'decision tools';
     grid-template-columns: minmax(0, 1fr) clamp(215px, 36%, 320px);
@@ -324,6 +347,13 @@
     max-height: none;
   }
   .tablePage .table .desk .task { grid-area: decision; margin-top: 0; max-height: none; }
+  /* Keep the tools in their column when the discard tray takes over.
+     Only the decision needs to grow and shrink on the lower display. */
+  .tablePage .table:not(.replay, [data-viewing]) .desk {
+    .task { align-self: start; max-height: 100%; }
+    > .tape { display: flex; }
+    &:has(> .tape) .compactLog { display: none; }
+  }
   .tablePage .desk :is(.tape, .puzzleDesk:not(.finished)) {
     grid-area: context;
     align-self: start;

@@ -1,4 +1,5 @@
 .desk {
+  --action-anchor: bottom;
   gap: 0;
 }
 .watchMode {
@@ -126,6 +127,21 @@
 }
 .commands .passOnApproach:nth-child(odd) {
   grid-column: 1 / -1;
+}
+/* Pin repeatable actions next to the tools as Purge disappears. Short
+   side panels grow down from the heading and keep the usual order. */
+@container style(--action-anchor: bottom) {
+  .desk .task:has(.clickCount):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    > * { flex: none; }
+    .commands {
+      margin-top: auto;
+      padding-top: 10px;
+      @media (max-height: 650px) { padding-top: 4px; }
+    }
+    .commands > [data-kind=purge] { order: -1; }
+  }
 }
 .commands button[data-kind=purge] {
   padding-inline: 7px;

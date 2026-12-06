@@ -73,12 +73,12 @@ export function holdGlides() {
   document.addEventListener('pointerdown', event => {
     if (!event.isPrimary) return
     resume()
-    const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow), :is([data-lesson], [data-independent]) .task')
+    const row = (event.target as Element).closest('.arena :is(.hand, .rig, .serverrow), .desk .task')
     pressed = row && event.pointerType === 'touch' ? control(event) : null
     if (!row) return
     if (row.matches('.task')) {
       // On a short landscape screen a pinned action travels with the
-      // guide's bottom edge. Keep it under the pointer until the click.
+      // panel's bottom edge. Keep it under the pointer until the click.
       const desk = row.parentElement!
       held = [...row.getAnimations(), ...desk.getAnimations()]
         .filter(move => move.id === 'boardMotion' && move.playState === 'running')

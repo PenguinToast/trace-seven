@@ -140,9 +140,9 @@
   .discardBar .commitDiscards { min-width: 0; width: 117px; padding: 6px 2px; font: 15px cond; }
   .discardBar .resetDiscards { margin: 0; padding: 2px 4px; }
 }
-@media (min-width: 851px) {
-  .task[hidden] + .tools { margin-top: auto; }
-}
+/* The discard tray takes over from the action panel. Keep the tools
+   in place even on a portrait tablet with the log above them. */
+.task[hidden] + .tools { margin-top: auto; }
 @media (min-width: 851px) and (max-width: 1180px) {
   .discardSlot { width: clamp(63px, calc(100% / var(--hand-count) - 6px), min(70cqh, 128px)); }
   .discardSpread { gap: 6px; }

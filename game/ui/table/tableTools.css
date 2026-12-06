@@ -67,6 +67,12 @@
   .table .playerTools > button:not(.tableNote) { padding-inline: 4px; }
 }
 @container tools (max-width: 284px) {
+  /* During discard, give the log its own row above the usual controls
+     so Rewind, Pause and Menu stay under the player's thumb. */
+  .table .playerTools > button.compactLog {
+    flex-basis: 100%;
+    &::after { content: attr(aria-label); }
+  }
   .pauseTools { flex-basis: 76px; }
   .pauseTools .nextLabel, .pauseTools > button:is([data-keycap], [aria-pressed=true]) > span { display: none; }
   .table .playerTools > .playMenu:has(.spectatorCount) { flex-direction: column; gap: 0; font-size: 14px; }

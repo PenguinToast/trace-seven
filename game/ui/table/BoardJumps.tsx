@@ -1,36 +1,49 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import type { Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { focusTarget } from './focus.ts'
+import { focusTarget, followPlay } from './focus.ts'
 
-// On a short mat the Runner can see only their grip or only the servers.
-// Reuse the turn caption for a jump to the other end, without moving any
-// of the action buttons or spending a click.
-export function RunnerJump({ row, hasHand }: { row: RefObject<HTMLDivElement | null>; hasHand: boolean }) {
+// Reuse the turn caption to reach the other end of a short mat without
+// moving the action buttons or spending a click.
+export function TurnJump({ row, hasHand, canRun }: {
+  row: RefObject<HTMLDivElement | null>
+  hasHand: boolean
+  canRun: boolean
+}) {
   const [jump, setJump] = useState<'run' | 'hand'>()
   useLayoutEffect(() => {
     const servers = row.current
     const arena = servers?.parentElement
     if (!arena || !servers) return
     const hand = hasHand && arena.querySelector('.hand')
-    const hidden = new Set<Element>()
+    // A row of identical Run tabs can remain onscreen after the names
+    // scroll away. Any readable target counts, even after a sideways pan.
+    const names = canRun ? [...servers.querySelectorAll('.sitename[data-action]')] : []
+    const visible = new Set<Element>()
     const observer = new IntersectionObserver(entries => {
       for (const e of entries) {
-        if (e.isIntersecting) hidden.delete(e.target)
-        else hidden.add(e.target)
+        if (e.intersectionRatio >= .5) visible.add(e.target)
+        else visible.delete(e.target)
       }
-      setJump(hidden.has(servers) ? 'run' : hand && hidden.has(hand) ? 'hand' : undefined)
-    }, { root: arena, rootMargin: '-32px 0px' })
-    observer.observe(servers)
+      const showServers = names.length && !names.some(name => visible.has(name))
+      setJump(showServers ? 'run' : hand && !visible.has(hand) ? 'hand' : undefined)
+    }, { root: arena, threshold: .5 })
+    for (const name of names) observer.observe(name)
     if (hand) observer.observe(hand)
+    if (!names.length && !hand) setJump(undefined)
     return () => observer.disconnect()
-  }, [row, hasHand])
+  }, [row, hasHand, canRun])
   if (!jump) return <small>Your turn</small>
   const run = jump === 'run'
   return <button className="bare runnerJump" aria-label={run ? 'Show servers to run' : 'Show hand'}
-    onClick={() => focusTarget(row.current?.parentElement?.querySelector<HTMLElement>(
-      run ? '.sitename[data-action]' : '.hand .face',
-    ))}>
+    onClick={e => {
+      const target = row.current?.parentElement?.querySelector<HTMLElement>(
+        run ? '.sitename[data-action]' : '.hand .face',
+      )
+      if (!target || !e.detail) return focusTarget(target)
+      followPlay(target)
+      target.focus({ preventScroll: true })
+    }}>
     <Glyph name={run ? 'up' : 'down'} />{run ? 'Servers' : 'Hand'}
   </button>
 }

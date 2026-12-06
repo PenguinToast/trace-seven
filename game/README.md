@@ -206,7 +206,13 @@ When reordering R&D or turn-start abilities, drag a number and hold it near the 
 
 A shortcut can choose the first destination immediately after playing. Extra fees, reactions, guided choices and later runs still have their own prompts. When a play and its destination are separate decisions, they remain separate in replay and rewind. Discards and required replacements keep their confirmation steps.
 
-On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. If the other end of the board is out of view during your Runner turn, use **Servers** or **Hand** beside the click count to jump there for free. On short screens, the **Run** label near the server’s name shows any extra costs. Replays and results keep the top bar. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Switching between **List view** and **Gallery view** keeps the current card in sight and preserves loaded results. Split displays use separate panes when the browser reports a hinge.
+On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. Replays and results keep the top bar.
+
+The action panel slides to fit your choices. You can tap again before it settles. **Credit** and **Draw** stay in place when **Purge** disappears. Turn on **Reduce motion** for instant changes. If your cards are out of view during your turn, tap **Hand** beside the click count. As the Runner, use **Servers** there to bring the server names back into view. Neither shortcut spends a click. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** also move the board. The **Run** label near the server’s name shows any extra costs.
+
+Split displays use separate panes when the browser reports a hinge. In tabletop mode, the lower display can show recent plays beside your actions.
+
+On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Switching between **List view** and **Gallery view** keeps the current card in sight and preserves loaded results.
 
 Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.
 

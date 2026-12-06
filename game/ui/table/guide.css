@@ -409,9 +409,6 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   /* The guide has a separate pane. Its height cannot move the mat. */
   .tablePage .table[data-lesson] { --guide-limit: initial; }
 }
-@media (vertical-viewport-segments: 2) and (min-width: 620px) {
-  .tablePage .table[data-lesson] .desk .task { align-self: start; max-height: 100%; }
-}
 
 .table[data-lesson] :is(.lessonWatch, .task [aria-live=polite]) {
   animation: lessonIn 220ms ease-out;

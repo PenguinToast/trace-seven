@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'mobile-lesson-course'
+const notesId = 'mobile-action-panel'
 const notes: ReleaseNotes = {
-  title: 'Smoother lessons',
+  title: 'A steadier board',
   changes: [
-    'Read longer instructions alongside your next move on a phone. The guide slides into place as you take over each practice game.',
-    'When VRcation draws four cards at the end of your turn, the new cards light up right where you can select them to discard.',
+    'On phones, the action panel slides into place as your choices change. Credit and Draw stay put when Purge disappears.',
+    'Tap Hand to bring your cards back into view on either side. As the Runner, tap Servers to see where you can run.',
   ],
 }
 
