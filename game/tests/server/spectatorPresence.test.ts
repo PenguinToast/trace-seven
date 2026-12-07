@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { ChatEvent, RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, session, type Peer } from './testServer.ts'
@@ -100,6 +101,52 @@ test('waiting and live public counts follow distinct accounts across tabs, seat 
     ])
     assert.ok(changes.every(e => e.at > 0 && !e.side))
     assert.deepEqual(outside.events, [])
+  })
+
+for (const duplicate of [false, true]) test(
+  'a delayed replica handles a spectator taking and leaving a seat ' + (duplicate ? 'with a second tab' : 'from one tab'),
+  { timeout: 30000 }, async t => {
+    const { db, left, right } = await accountNodes(t)
+    const host = observe(await left.peer('Host')), player = observe(await right.peer('Player'))
+    const room = await host.peer.send('room', { format: 'starter', side: 'corp', private: false })
+    await player.follow(room)
+    await host.until(() => host.events.some(e => e.name === 'Player' && e.joined))
+    const tab = duplicate ? observe(await left.peer('Player')) : undefined
+    await tab?.follow(room)
+
+    // Hold the host's command queue before it locks the room. Both seat
+    // changes must commit before this replica can process either notice.
+    await db.query('BEGIN')
+    let ready: Promise<unknown>
+    try {
+      await db.query(`SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || owner, 0))
+        FROM accounts WHERE username='Host'`)
+      ready = host.peer.send('ready', { room, ready: true, spectators: true })
+      const until = Date.now() + 5000
+      while (!(await db.query(`SELECT 1 FROM pg_locks WHERE NOT granted
+        AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`)).rowCount) {
+        assert.ok(Date.now() < until, 'Host did not reach the receipt lock')
+        await delay(10)
+      }
+      await player.peer.send('join', { room, side: 'runner' })
+      await player.peer.send('leave', { room })
+    } finally {
+      await db.query('ROLLBACK')
+    }
+    await ready
+    await host.until(() => host.events.some(e => e.side === 'runner' && !e.joined))
+    if (tab) await tab.until(() => !!tab.feeds.at(-1)?.closed)
+    await host.count(0)
+
+    // Only the seat transition is silent. A later visit by the same
+    // account must still announce an ordinary arrival and departure.
+    await player.follow(room)
+    await host.count(1)
+    await player.follow(room, false)
+    await host.count(0)
+    await host.until(() => host.events.at(-1)?.side === undefined && host.events.at(-1)?.joined === false)
+    assert.deepEqual(host.events.filter(e => e.name === 'Player').map(e => [e.side, e.joined]),
+      [[undefined, true], ['runner', true], ['runner', false], [undefined, true], [undefined, false]])
   })
 
 test('private lobby counts reveal no names or invite, even when the same watcher uses both addresses',

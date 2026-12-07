@@ -38,7 +38,7 @@ function matches(value: Slot | undefined, pattern: Slot): boolean {
     Object.entries(pattern.args).every(([key, child]) => matches(value.args![key], child))
 }
 
-function legacyText(value?: Slot) {
+export function legacyText(value?: Slot) {
   if (typeof value === 'object' && value?.key === '@legacy' && typeof value.args?.[0] === 'string') return value.args[0]
 }
 

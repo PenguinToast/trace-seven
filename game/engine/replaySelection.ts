@@ -57,10 +57,12 @@ function selectedMessages(actions: Action[], text: string): Message[] | undefine
 export function replaySelection(view: View | undefined, perspective: Tape['perspective'], text: string, recorded: Message) {
   const group = view?.pickGroup
   if (!view || !group || (group.commit !== 'Trash' && group.commit !== 'Advance') ||
-      view.side !== view.decision || (perspective !== 'omni' && perspective !== view.side) ||
+      (perspective !== 'omni' && (perspective !== view.side || perspective !== view.decision)) ||
       view.pickProgress?.orderedPrints || !group.commitMessage || !validMessage(group.commitMessage, group.commit) ||
       !fullyStructured(group.commitMessage)) return
-  const prefix = view.side + ' · '
+  // In an omniscient export, side is the viewer's seat. The menu and
+  // recorded prefix still belong to the player making this decision.
+  const prefix = view.decision + ' · '
   const scoped = text.startsWith(prefix)
   if (perspective === 'omni' && !scoped) return
   const original = scoped && recorded.key === '@join' && recorded.args?.separator === ' · '
@@ -71,6 +73,6 @@ export function replaySelection(view: View | undefined, perspective: Tape['persp
   const picks = selectedMessages(view.actions, text.slice(start.length))
   if (!picks || (view.pickProgress && picks.length > view.pickProgress.limit - view.pickProgress.picked.length)) return
   const result = joinMessages([group.commitMessage, joinMessages(picks, ', ')])
-  const visible = scoped ? joinMessages([msg(view.side), result]) : result
+  const visible = scoped ? joinMessages([msg(view.decision), result]) : result
   return validMessage(visible, text) ? visible : undefined
 }

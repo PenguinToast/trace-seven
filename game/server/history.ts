@@ -245,8 +245,11 @@ export function matchHistory(db: Client) {
       const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
       const saved = recordedCaption(label, move.labelMessage)
+      // For a selection or trigger order the action key identifies only
+      // the first option. The saved caption describes the complete move.
+      const grouped = typeof input === 'object' && 'choice' in input && (input.picks || input.order)
       if (saved && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
-          input?.passOnApproach || action?.subIndex !== undefined))
+          input?.passOnApproach || grouped || action?.subIndex !== undefined))
         return visible(saved)
       const caption = action ? decisionMessage(previous, action) : original === 'concede' ? msg('Concede') : saved
       return caption ? visible(caption) : hidden

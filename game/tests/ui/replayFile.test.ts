@@ -738,6 +738,13 @@ test('old multi-pick captions use only uniquely named options shown to the actin
   const compact = JSON.parse(await replayJSON(migrated).text())
   assert.deepEqual((await importReplay(json(compact))).tape.decisionMessages![1], expected)
 
+  // An omniscient recording is oriented to the viewer, but offers the
+  // acting seat's menu even when the other player is watching.
+  const omni = structuredClone(file)
+  omni.perspective = 'omni'
+  omni.views[0].side = 'runner'
+  assert.deepEqual((await importReplay(json(omni))).tape.decisionMessages![1], expected)
+
   for (const change of [
     (t: Tape) => { t.views[0].actions.push({ ...own.actions[0], key: '7.2' }) },
     (t: Tape) => { t.views[0].actions.push({ key: '7.2', kind: 'select', label: 'Daeg' }) },
@@ -748,7 +755,8 @@ test('old multi-pick captions use only uniquely named options shown to the actin
     (t: Tape) => { t.decisions[1] = 'corp · Trash · Cleaver, Cleaver' },
     (t: Tape) => { t.decisions[1] = 'corp · Trash' },
     (t: Tape) => { t.decisions[1] = 'runner decision' },
-    (t: Tape) => { t.perspective = 'omni'; t.views[0].side = 'runner' },
+    (t: Tape) => { t.perspective = 'omni'; t.views[0].decision = 'runner' },
+    (t: Tape) => { t.perspective = 'omni'; t.decisions[1] = 'Trash · ' + names.join(', ') },
     (t: Tape) => { t.views[0].actions[0].labelMessage = msg('Unrelated {0}', msg('@legacy', 'literal')) },
   ]) {
     const ambiguous = structuredClone(file)

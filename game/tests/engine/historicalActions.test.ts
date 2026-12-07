@@ -19,6 +19,8 @@ test('reviewed historical action owners recover exact labels, prices and catalog
     ['Pay 3 credits to trigger Cerebral Overwriter?', msg('Pay {0} to trigger {1}?', creditMessage(3), cardName('Cerebral Overwriter'))],
     ['Pay 4 credits to trigger Byte!?', msg('Pay {0} to trigger {1}?', creditMessage(4), cardName('Byte!'))],
     ['Resolve 2 net damage', msg('Resolve {0}', msg('{0} net damage', '2'))],
+    ['Trash · 0 cr', joinMessages([msg('Trash'), msg('{0} cr', '0')])],
+    ['Trash · 3 cr', joinMessages([msg('Trash'), msg('{0} cr', '3')])],
     ['Bypass Palisade? Spending the last counter removes Malandragem from the game.',
       msg('Bypass {0}?{1}', cardName('Palisade'), msg(' {0}', msg('Spending the last counter removes Malandragem from the game.')))],
     ['Access · Manegarm Skunkworks · trash 2 cards from grip to trash this card',
@@ -44,4 +46,17 @@ test('private targets, unrelated clauses, wrong prices and literal slots retain 
   assert.equal(mappedReplayMessage(literal, 'caption'), literal)
   const caption = legacyMessage('Access · Freedom of Information')
   assert.equal(mappedReplayMessage(caption, 'log'), caption)
+})
+
+test('older breaker prices and partially promoted prices resolve to the same complete caption', () => {
+  const label = 'Break any number · 2 cr'
+  const price = msg('{0} cr', '2')
+  const partial = msg('Break {0} · {1}', msg('@legacy', 'any number'), price)
+  const expected = joinMessages([msg('Break any number'), price])
+  for (const old of [legacyMessage(label), partial]) {
+    const result = mappedReplayMessage(old, 'caption')
+    assert.deepEqual(result, expected)
+    assert.equal(english(result), label)
+    assert.equal(mappedReplayMessage(result, 'caption'), result)
+  }
 })
