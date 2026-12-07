@@ -1,4 +1,4 @@
-import { after, follow } from '../../effects.ts'
+import { ask } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -14,8 +14,7 @@ export const resourceCards: Record<string, Definition> = {
       // A virus may check its counters during its own install (Tranquilizer).
       install: optionalWhen((_g, _p, t) => t?.zone === 'installed', function* (g, p, t) {
         if (!t) return
-        const place = g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p)
-        return yield* follow(place, cookbookCounter, { t })
+        return yield* cookbookCounterConfirm({ g, p, t })
       }),
     },
   },
@@ -26,7 +25,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: click(
       'Run a new central · take 3₡ on success',
       msg('Run'),
-      runEvent(freshCentral),
+      runEvent('red_team', freshCentral),
       g => g.servers.some(s => freshCentral(s, g)),
     ),
   },
@@ -46,6 +45,8 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const cookbookCounter = after('cookbook', 'place-virus', function* ({ t }: { t: Piece }, place: boolean) {
-  if (place) add(t, 'virus')
-})
+const cookbookCounterConfirm = ask('cookbook', 'confirm-place-virus',
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p),
+  function* ({ t }, place) {
+    if (place) add(t, 'virus')
+  })

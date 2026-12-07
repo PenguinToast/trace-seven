@@ -1,9 +1,9 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { arrangeRD } from '../shared/events.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -36,42 +36,35 @@ import {
 } from '../shared/ice.ts'
 
 const shuffleCard: Effect = function* (g, p) {
-  return yield* follow(g.pick(
-    'corp',
-    msg('Shuffle a card into R&D'),
-    [...g.corp.hand, ...g.corp.discard],
-    true,
-    p,
-    { purpose: 'recycle' },
-  ), vantagePointIceShuffleCardAfterPick, { g })
+  return yield* vantagePointIceShuffleCardTarget({ g, p })
 }
 
-const gainDraw = chain(gain(1), mayDraw())
+const gainDraw = chain('flywheel', gain(1), mayDraw())
 
 type Tocsin = { g: Game; p: Piece; subtype: 'barrier' | 'sentry' }
 const searchIce: Effect = (g, p) => searchSubtype({ g, p, subtype: 'barrier' })
 
 function* searchSubtype(data: Tocsin): Flow {
-  const { g, p, subtype } = data
-  const pick = g.pick(
+  return yield* tocsinSelectedTarget(data)
+}
+
+const tocsinSelectedTarget = ask('tocsin', 'target-selected-ice',
+  ({ g, p, subtype }: { g: Game; p: Piece; subtype: 'barrier' | 'sentry' }) => g.pick(
     'corp',
     msg('Search R&D for a {0}', msg(subtype)),
     g.corp.deck.filter((t) => is(t, subtype)),
     true,
     p,
     { declineLabel: msg('Skip {0}', msg(subtype)), verb: 'Reveal' },
-  )
-  return yield* follow(pick, tocsinSelected, data)
-}
-
-const tocsinSelected = after('tocsin', 'selected-ice', function* ({ g, p, subtype }: Tocsin, q?: Piece): Flow {
-  if (q) {
-    g.revealCards('corp', [q])
-    g.move(q, 'hand')
-  }
-  if (subtype === 'barrier') return yield* searchSubtype({ g, p, subtype: 'sentry' })
-  g.shuffle('corp')
-})
+  ),
+  function* ({ g, p, subtype }, q?: Piece): Flow {
+    if (q) {
+      g.revealCards('corp', [q])
+      g.move(q, 'hand')
+    }
+    if (subtype === 'barrier') return yield* searchSubtype({ g, p, subtype: 'sentry' })
+    g.shuffle('corp')
+  })
 
 const moveBottom = (g: Game, q: Piece) => {
   g.move(q, 'deck')
@@ -84,7 +77,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       trash(),
       function* (g, p) {
-        return yield* follow(g.pick('corp', msg('Remove a card in the heap from the game'), g.runner.discard, false, p), ansel20SubsAfterPick, { g })
+        return yield* ansel20SubsTarget({ g, p })
       },
       installFrom(true),
       end,
@@ -116,13 +109,7 @@ export const iceCards: Record<string, Definition> = {
               ...labeled(msg('Spend 1 click to swap Ezam with another ice')), pickVerb: 'Swap',
               singleClick: true,
               exec: function* () {
-                return yield* follow(g.pick(
-                  'corp',
-                  msg('Swap with which ice?'),
-                  defenses(g).filter((t) => t !== p),
-                  false,
-                  p,
-                ), ezamAbilitiesExecAfterPick, { g, p })
+                return yield* ezamAbilitiesExecTarget({ g, p })
               },
             },
           ]
@@ -132,7 +119,7 @@ export const iceCards: Record<string, Definition> = {
         const q = g.corp.deck[0]
         if (!q) return
         g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.card(q.card.title)), 'corp')
-        return yield* follow(g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q.card.title)), q), ezamSubsAfterYes, { g, q })
+        return yield* ezamSubsConfirm({ g, q })
       },
       upAll(1),
     ],
@@ -162,9 +149,9 @@ export const iceCards: Record<string, Definition> = {
   lionsmane: {
     subs: [
       net(2),
-      payOr(3, 'Suffer 2 net damage', net(2)),
+      payOr(3, 'net2'),
       risk({ damage: 2 }, function* (g, p) {
-        return yield* follow(g.yes('runner', msg('Jack out to avoid 2 net damage?'), p, 'jackOut'), lionsmaneSubsAfterYes, { g, p })
+        return yield* lionsmaneSubsConfirm({ g, p })
       }),
     ],
   },
@@ -176,7 +163,7 @@ export const iceCards: Record<string, Definition> = {
           return yield* follow(g.damage(x, 'net', p), vicsekSubsAfterDamage, { g, x })
         }
       }),
-      chain(tag(), selfTrash),
+      chain('vicsek', tag(), selfTrash),
     ],
   },
   grubber: {
@@ -190,7 +177,7 @@ export const iceCards: Record<string, Definition> = {
     on: { bypass: tag(), fullBreak: tag() },
     subs: [
       function* (g, p) {
-        return yield* follow(g.pick('corp', msg('Move a card from Archives to R&D'), g.corp.discard, true, p), letheSubsAfterPick, { g, p })
+        return yield* letheSubsTarget({ g, p })
       },
       bounce,
     ],
@@ -212,40 +199,57 @@ export const iceCards: Record<string, Definition> = {
             },
           ]
         : [],
-    subs: [payOr(3, 'Let the Corp trash a program', trash('program')), payEnd(3)],
+    subs: [payOr(3, 'trashProgram'), payEnd(3)],
   },
   flywheel: { subs: [gainDraw, gainDraw] },
-  tocsin: { ...expend(searchIce), subs: [loss(2), end, end] },
+  tocsin: { ...expend('tocsin', searchIce), subs: [loss(2), end, end] },
 }
 
-const vantagePointIceShuffleCardAfterPick = after('vantage_point-ice', 'shuffle-card-after-pick',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const vantagePointIceShuffleCardTarget = ask('vantage_point-ice', 'shuffle-card-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Shuffle a card into R&D'),
+    [...g.corp.hand, ...g.corp.discard],
+    true,
+    p,
+    { purpose: 'recycle' },
+  ),
+  function* ({ g }, q): Flow {
     if (q) {
       g.move(q, 'deck')
       g.shuffle('corp')
     }
   })
 
-const ansel20SubsAfterPick = after('ansel_2_0', 'subs-after-pick',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const ansel20SubsTarget = ask('ansel_2_0', 'subs-target',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Remove a card in the heap from the game'), g.runner.discard, false, p),
+  function* ({ g }, t): Flow {
     if (t) yield* expel(g, t)
   })
 
-const ezamAbilitiesExecAfterPick = after('ezam', 'abilities-exec-after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const ezamAbilitiesExecTarget = ask('ezam', 'abilities-exec-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Swap with which ice?'),
+    defenses(g).filter((t) => t !== p),
+    false,
+    p,
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) {
       g.spendClicks('corp', 1, p)
       swapIce(g, p, q, 'corp')
     }
   })
 
-const ezamSubsAfterYes = after('ezam', 'subs-after-yes',
-  function* ({ g, q }: { g: Game; q: Piece }, answer: boolean): Flow {
+const ezamSubsConfirm = ask('ezam', 'subs-confirm',
+  ({ g, q }: { g: Game; q: Piece }) => g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q.card.title)), q),
+  function* ({ g, q }, answer): Flow {
     if (answer) moveBottom(g, q)
   })
 
 const knowledgeSeekerOnEncounterEndAfterPurge = after('knowledge_seeker', 'on-encounter-end-after-purge',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     p.rezzed = false
     g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
     yield* g.emit('derez', p)
@@ -256,8 +260,9 @@ const knowledgeSeekerSubsAfterArrangeRdOrder = after('knowledge_seeker', 'subs-a
     for (const q of order.reverse()) g.move(q, 'deck')
   })
 
-const lionsmaneSubsAfterYes = after('lionsmane', 'subs-after-yes',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const lionsmaneSubsConfirm = ask('lionsmane', 'subs-confirm',
+  ({ g, p }: CardContext) => g.yes('runner', msg('Jack out to avoid 2 net damage?'), p, 'jackOut'),
+  function* ({ g, p }, answer): Flow {
     if (answer) yield* g.jackOut()
     else yield* g.damage(2, 'net', p)
   })
@@ -267,18 +272,11 @@ const vicsekSubsAfterDamage = after('vicsek', 'subs-after-damage',
     yield* g.tag(x)
   })
 
-const letheSubsAfterPick = after('lethe', 'subs-after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const letheSubsTarget = ask('lethe', 'subs-target',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Move a card from Archives to R&D'), g.corp.discard, true, p),
+  function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* follow(g.choose(
-          'corp',
-          msg('Where in R&D?'),
-          [
-            { value: 'top', ...labeled(msg('Top')) },
-            { value: 'bottom', ...labeled(msg('Bottom')) },
-          ],
-          p,
-        ), letheSubsAfterChoose, { g, q })
+      return yield* letheSubsChoice({ g, p, q })
     }
   })
 
@@ -287,8 +285,17 @@ const eventHorizonAbilitiesExecAfterTrash = after('event_horizon', 'abilities-ex
     g.endRun()
   })
 
-const letheSubsAfterChoose = after('lethe', 'subs-after-choose',
-  function* ({ g, q }: { g: Game; q: Piece }, answer: number): Flow {
+const letheSubsChoice = ask('lethe', 'subs-choice',
+  ({ g, p }: { g: Game; p: Piece; q: Piece }) => g.choose(
+    'corp',
+    msg('Where in R&D?'),
+    [
+      { value: 'top', ...labeled(msg('Top')) },
+      { value: 'bottom', ...labeled(msg('Bottom')) },
+    ],
+    p,
+  ),
+  function* ({ g, q }, answer): Flow {
     if (answer === 0) g.move(q, 'deck')
     else moveBottom(g, q)
   })

@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { creditMessage, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, registry } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
 import { swapIce } from '../shared/ice.ts'
 
@@ -20,14 +20,7 @@ function swapChoices(g: Game) {
 }
 
 const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'unavailable', function* (g, p) {
-  const { targets } = swapChoices(g)
-  return yield* follow(g.pick(
-    'runner',
-    msg('Swap two pieces of ice?'),
-    targets,
-    true,
-    p,
-  ), swapFirst, { g, p })
+  return yield* swapFirstTarget({ g, p })
 })
 
 export const identityCards: Record<string, Definition> = {
@@ -46,7 +39,7 @@ export const identityCards: Record<string, Definition> = {
     on: {
       runEnd: function* (g, p) {
         const n = g.run!.accessed
-        return yield* follow(g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(n)), p), zahyaSadeghiVersatileSmugglerOnRunEndAfterYes, { g, p, n })
+        return yield* zahyaSadeghiVersatileSmugglerOnRunEndConfirm({ g, p, n })
       },
     },
   },
@@ -57,14 +50,7 @@ export const identityCards: Record<string, Definition> = {
     mod: { handSize: () => 1 },
     on: {
       score: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {
-        return yield* follow(g.pick(
-          'corp',
-          msg('Return a card from Archives to HQ?'),
-          g.corp.discard,
-          true,
-          p,
-          { purpose: 'recover' },
-        ), haasBioroidPrecisionDesignOnScoreAfterPick, { g })
+        return yield* haasBioroidPrecisionDesignOnScoreTarget({ g, p })
       }),
     },
   },
@@ -77,16 +63,7 @@ export const identityCards: Record<string, Definition> = {
     when: { tag: (g) => g.flags.tagged === 1 },
     on: {
       tag: function* (g, p) {
-        return yield* follow(g.choose(
-            'corp',
-            msg('Reality Plus'),
-            [
-              { value: 'gain', ...labeled(msg('Gain 2 credits')) },
-              { value: 'draw', ...labeled(msg('Draw 2 cards')) },
-            ],
-            p,
-            'mode',
-          ), nbnRealityPlusOnTagAfterChoose, { g, p })
+        return yield* nbnRealityPlusOnTagChoice({ g, p })
       },
     },
   },
@@ -98,11 +75,20 @@ export const identityCards: Record<string, Definition> = {
   the_syndicate_profit_over_principle: {},
 }
 
-const swapFirst = after('swap-ice', 'first',
-  function* ({ g, p }: { g: Game; p: Piece }, a: Piece | undefined): Flow {
+const swapFirstTarget = ask('swap-ice', 'target-first',
+  ({ g, p }: CardContext) => {
+    const targets = swapChoices(g).targets
+    return g.pick(
+      'runner',
+      msg('Swap two pieces of ice?'),
+      targets,
+      true,
+      p,
+    )
+  },
+  function* ({ g, p }, a): Flow {
     if (!a) return
-    const pick = g.pick('runner', msg('Choose another piece of ice'), swapChoices(g).choices(a), false, p)
-    return yield* follow(pick, swapPartner, { g, a })
+    return yield* swapPartnerTarget({ g, p, a })
   })
 
 const reneLoupArcemontPartyAnimalOnAccessTrashAfterGain1 = after('rene_loup_arcemont_party_animal', 'on-access-trash-after-gain1',
@@ -110,27 +96,47 @@ const reneLoupArcemontPartyAnimalOnAccessTrashAfterGain1 = after('rene_loup_arce
     yield* g.draw('runner', 1)
   })
 
-const zahyaSadeghiVersatileSmugglerOnRunEndAfterYes = after('zahya_sadeghi_versatile_smuggler', 'on-run-end-after-yes',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, answer: boolean): Flow {
+const zahyaSadeghiVersatileSmugglerOnRunEndConfirm = ask('zahya_sadeghi_versatile_smuggler', 'on-run-end-confirm',
+  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(n)), p),
+  function* ({ g, p, n }, answer): Flow {
     if (answer) {
       p.marks.used = g.serial
       yield* gain(n)(g, p)
     }
   })
 
-const haasBioroidPrecisionDesignOnScoreAfterPick = after('haas_bioroid_precision_design', 'on-score-after-pick',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const haasBioroidPrecisionDesignOnScoreTarget = ask('haas_bioroid_precision_design', 'on-score-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Return a card from Archives to HQ?'),
+    g.corp.discard,
+    true,
+    p,
+    { purpose: 'recover' },
+  ),
+  function* ({ g }, t): Flow {
     if (t) g.move(t, 'hand')
   })
 
-const nbnRealityPlusOnTagAfterChoose = after('nbn_reality_plus', 'on-tag-after-choose',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const nbnRealityPlusOnTagChoice = ask('nbn_reality_plus', 'on-tag-choice',
+  ({ g, p }: CardContext) => g.choose(
+    'corp',
+    msg('Reality Plus'),
+    [
+      { value: 'gain', ...labeled(msg('Gain 2 credits')) },
+      { value: 'draw', ...labeled(msg('Draw 2 cards')) },
+    ],
+    p,
+    'mode',
+  ),
+  function* ({ g, p }, answer): Flow {
     if (answer)
       yield* g.draw('corp', 2)
     else yield* gain(2)(g, p)
   })
 
-const swapPartner = after('swap-ice', 'partner',
-  function* ({ g, a }: { g: Game; a: Piece }, b?: Piece): Flow {
+const swapPartnerTarget = ask('swap-ice', 'target-partner',
+  ({ g, p, a }: { g: Game; p: Piece; a: Piece }) => g.pick('runner', msg('Choose another piece of ice'), swapChoices(g).choices(a), false, p),
+  function* ({ g, a }, b?: Piece): Flow {
     if (b) swapIce(g, a, b, 'runner')
   })

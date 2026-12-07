@@ -1,3 +1,5 @@
+import { ask } from '../../engine/effects.ts'
+import type { Game } from '../../engine/api.ts'
 import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +20,10 @@ import {
   dynamic,
 } from './rigCases.ts'
 
+const jackOutCost = ask('fixture', 'jack-out-cost', ({ g }: { g: Game }) =>
+  g.pick('runner', msg('Trash a program to jack out'), g.rig.filter(t => t.card.type === 'program'), true),
+  function* (_, program) { return program })
+
 test('NRDB 368 · Flip Switch pays extra jack-out costs and its trace interrupt is a trash ability (fixture)', () => {
   const m = F()
   rez(
@@ -25,12 +31,7 @@ test('NRDB 368 · Flip Switch pays extra jack-out costs and its trace interrupt 
     mock('manegarm_skunkworks', {
       on: {
         jackOut: function* (g) {
-          const p = yield* g.pick(
-            'runner',
-            msg('Trash a program to jack out'),
-            g.rig.filter((t) => t.card.type === 'program'),
-            true,
-          )
+          const p = yield* jackOutCost({ g })
           if (p) yield* g.trash(p)
           else g.run!.flags.stopJack = 1
         },

@@ -69,11 +69,10 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
       const waiting = decision.options[0].pickPurpose === 'psiBid' && decision.side === 'runner'
       const original = registry.konjin.encounter
       if (waiting) {
-        const pending = base.state.engine!.pending
-        assert.ok(pending.some(e => e.effect === 'psi' && e.stage === 'runnerBid'))
-        const konjin = pending.find(e => e.effect === 'konjin')
-        assert.equal(konjin?.stage, 'encounter-after-psi')
-        assert.deepEqual(Object.keys(konjin!.data).sort(), ['g', 'p'])
+        const { waiting, consequences } = base.state.engine!.resolution
+        assert.deepEqual(waiting, { rule: 'psi:bid', p: { $piece: game.run!.ice!.uid }, waitingFor: 'runner' })
+        assert.equal(consequences, undefined)
+        assert.deepEqual(base.state.engine!.root.sealedBids, { corp: 1 })
         registry.konjin.encounter = () => assert.fail('restarted Konjin')
       }
       try {
@@ -137,6 +136,13 @@ test('Winchester retains its printed trash effect across cold restores at both t
     const move = rev ? { kind: 'private' as const, actor: other(side) } : { kind: 'opening' as const }
     const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
     base = expandArchive(readStored(bytes), rev, base)
+    if (rev < 2) {
+      const { waiting } = base.state.engine!.resolution
+      assert.deepEqual(waiting, {
+        rule: 'trace:bid', id: 'winchester:program', p: { $piece: game.run!.ice!.uid }, base: 4,
+        ...(rev && { corp: 1 }),
+      })
+    }
     game = restorePosition(base, table)
     assert.deepEqual(game.frame(false)[side].actions, frame[side].actions)
     act(rev < 2 ? 'choice' : 'select')
@@ -150,13 +156,13 @@ test('Winchester retains its printed trash effect across cold restores at both t
 test('resuming an offered priority window skips the deal and any new Smart timing decision', t => {
   const original = deal(match)
   const stages = (game: Game) => game.pendingEffects().map(e => [e.effect, e.stage])
-  assert.deepEqual(stages(original), [['opening', 'keep-hand'], ['opening', 'redraw'], ['turn', 'after-opening']])
+  assert.deepEqual(stages(original), [['opening', 'keep-hand']])
   for (const side of ['corp', 'runner'] as const) original.apply(side, 'windows')
   for (const side of ['corp', 'runner'] as const)
     original.apply(side, original.project(side).actions.find(a => a.kind === 'keep')!.key)
   const frame = original.frame(false)
   assert.equal(frame.corp.phase, 'start-window')
-  assert.deepEqual(stages(original).slice(0, 2), [['priority', 'paid-ability'], ['priority', 'selected-ability']])
+  assert.deepEqual(stages(original).filter(([rule]) => rule === 'priority'), [['priority', 'paid-ability']])
   const { bytes } = archiveStep({ frame, menu: original.menu() }, { kind: 'opening' }, 0, undefined, original)
   const base = expandArchive(readStored(bytes), 0)
   const rules = Game.prototype as unknown as { match(): never; priorityStep(): never }

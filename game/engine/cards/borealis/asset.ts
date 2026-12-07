@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
@@ -10,7 +10,7 @@ import { selectCards, trashFromHand } from '../shared/selection.ts'
 const poolCapacity = 2
 
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
-  return yield* follow(g.yes(C, msg('Reveal the grip and trash {0} card?', 1), p), veraRevealHand, { g, p })
+  return yield* veraRevealHandConfirm({ g, p })
 })
 
 export const assetCards: Record<string, Definition> = {
@@ -23,13 +23,7 @@ export const assetCards: Record<string, Definition> = {
     },
     ...corpTiming.encounterRez('remote', (g, ice) => ice.rezzed && g.subtype(ice, 'bioroid')),
     rez: function* (g, p) {
-      return yield* follow(g.pick(
-        C,
-        msg('Choose a rezzed bioroid'),
-        ice(g).filter((t) => t.rezzed && g.subtype(t, 'bioroid')),
-        false,
-        p,
-      ), triesteMarkBioroid, { p })
+      return yield* triesteMarkBioroidTarget({ g, p })
     },
     mod: { preventBreak: (g, p, t) => p.marks['trieste:' + t?.uid] || 0 },
   },
@@ -59,10 +53,7 @@ export const assetCards: Record<string, Definition> = {
 
     abilities: ability('Remove · recycle cards and advance', msg('Remove'), 0, function* (g, p) {
       g.removeFromGame(p)
-      return yield* follow(trashFromHand(g, p, poolCapacity, {
-        optional: true,
-        hint: msg('Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.'),
-      }), moonPoolChooseFacedown, { g, p })
+      return yield* follow(moonPoolTrash({ g, p }), moonPoolChooseFacedown, { g, p })
     }),
   },
   chekist_scion: {
@@ -96,28 +87,12 @@ export const assetCards: Record<string, Definition> = {
     })),
   },
   svyatogor_excavator: atStart(optionalWhen((g, p) => g.installed(C).some(t => t !== p), function* (g, p) {
-    return yield* follow(g.pick(
-      C,
-      msg('Trash another card for {0} credits?', 3),
-      g.installed(C).filter((q) => q !== p),
-      true,
-      p,
-      { purpose: 'trash' },
-    ), excavatorTrashCard, { g })
+    return yield* excavatorTrashCardTarget({ g, p })
   })),
   nightmare_archive: {
     revealFromRD: true,
     access: function* (g, p) {
-      return yield* follow(g.choose(
-          R,
-          cardName(p.card.title),
-          [
-            { value: 'score', ...labeled(msg('Add to score area · −1 point')) },
-            { value: 'damage', ...labeled(msg('Suffer 1 core damage')), subEffect: { core: true, damage: 1 } },
-          ],
-          p,
-          'mode',
-        ), nightmareResolveAccess, { g, p })
+      return yield* nightmareResolveAccessChoice({ g, p })
     },
   },
   dr_vientiane_keeling: {
@@ -130,11 +105,11 @@ export const assetCards: Record<string, Definition> = {
   reaper_function: {
     threatensTurnStartDamage: () => true,
     ...atStart(function* (g, p) {
-      return yield* follow(g.yes(C, msg('Trash to do {0} net damage?', 2), p), reaperTrashAsset, { g, p })
+      return yield* reaperTrashAssetConfirm({ g, p })
     }),
   },
   gaslight: atStart(function* (g, p) {
-    return yield* follow(g.yes(C, msg('Trash Gaslight to search for an operation?'), p), gaslightTrashAsset, { g, p })
+    return yield* gaslightTrashAssetConfirm({ g, p })
   }),
   vera_ivanovna_shuyskaya: {
     rezBluff: { beforeSteal: true },
@@ -163,39 +138,61 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const veraRevealHand = after('vera', 'reveal-hand',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const veraRevealHandConfirm = ask('vera', 'confirm-reveal-hand',
+  ({ g, p }: CardContext) => g.yes(C, msg('Reveal the grip and trash {0} card?', 1), p),
+  function* ({ g, p }, answer): Flow {
     if (!answer) return
     g.revealCards(C, g.runner.hand)
-    return yield* follow(choosePrints(C, msg('Trash {0} card', 1), g.runner.hand, p), veraTrashCard, { g })
+    return yield* veraTrashCardCard({ g, p })
   })
 
-const triesteMarkBioroid = after('trieste_model_bioroids', 'mark-bioroid',
-  function* ({ p }: { p: Piece }, t: Piece | undefined): Flow {
+const triesteMarkBioroidTarget = ask('trieste_model_bioroids', 'target-mark-bioroid',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Choose a rezzed bioroid'),
+    ice(g).filter((t) => t.rezzed && g.subtype(t, 'bioroid')),
+    false,
+    p,
+  ),
+  function* ({ p }, t): Flow {
     if (t) p.marks['trieste:' + t.uid] = 1
   })
 
 const bladderwortCheckDamage = after('bladderwort', 'check-damage',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
   })
 
 const moonPoolChooseFacedown = after('moon_pool', 'choose-facedown',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    const facedown = g.corp.discard.filter(t => !t.faceup)
-    return yield* follow(selectCards(g, C, msg('Reveal up to 2 facedown cards from Archives'), facedown, poolCapacity, {
-      focus: p, optional: true, purpose: 'recycle', verb: 'Reveal',
-      hint: msg('Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.'),
-    }), moonPoolShuffleBack, { g, p })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* moonPoolReveal({ g, p })
   })
 
-const excavatorTrashCard = after('svyatogor_excavator', 'trash-card',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const excavatorTrashCardTarget = ask('svyatogor_excavator', 'target-trash-card',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Trash another card for {0} credits?', 3),
+    g.installed(C).filter((q) => q !== p),
+    true,
+    p,
+    { purpose: 'trash' },
+  ),
+  function* ({ g }, t): Flow {
     if (t) return yield* follow(g.trash(t), excavatorGainCredits, { g })
   })
 
-const nightmareResolveAccess = after('nightmare_archive', 'resolve-access',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const nightmareResolveAccessChoice = ask('nightmare_archive', 'choice-resolve-access',
+  ({ g, p }: CardContext) => g.choose(
+    R,
+    cardName(p.card.title),
+    [
+      { value: 'score', ...labeled(msg('Add to score area · −1 point')) },
+      { value: 'damage', ...labeled(msg('Suffer 1 core damage')), subEffect: { core: true, damage: 1 } },
+    ],
+    p,
+    'mode',
+  ),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       g.removeFromGame(p)
       yield* g.damage(1, 'core', p)
@@ -204,29 +201,38 @@ const nightmareResolveAccess = after('nightmare_archive', 'resolve-access',
     }
   })
 
-const reaperTrashAsset = after('reaper_function', 'trash-asset',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const reaperTrashAssetConfirm = ask('reaper_function', 'confirm-trash-asset',
+  ({ g, p }: CardContext) => g.yes(C, msg('Trash to do {0} net damage?', 2), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), reaperDealDamage, { g, p })
   })
 
-const gaslightTrashAsset = after('gaslight', 'trash-asset',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const gaslightTrashAssetConfirm = ask('gaslight', 'confirm-trash-asset',
+  ({ g, p }: CardContext) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
+  function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* follow(g.trash(p), gaslightFindOperation, { g, p })
   })
 
 const boreholeCheckWin = after('superdeep_borehole', 'check-win',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     if (plus(p, 'badPub', -1) === 0) g.finish(C, 'superdeep_borehole')
   })
 
-const veraTrashCard = after('vera', 'trash-card',
-  function* ({ g }: { g: Game }, i: number): Flow {
+const veraTrashCardCard = ask('vera', 'card-trash-card',
+  ({ g, p }: CardContext) => choosePrints(C, msg('Trash {0} card', 1), g.runner.hand, p),
+  function* ({ g }, i): Flow {
     yield* g.trash(g.runner.hand[i])
   })
 
-const moonPoolShuffleBack = after('moon_pool', 'shuffle-back',
-  function* ({ g, p }: { g: Game; p: Piece }, cards: Piece[]): Flow {
+const moonPoolReveal = selectCards('moon_pool',
+  ({ g, p }: CardContext) => ({
+    side: C, pieces: g.corp.discard.filter(t => !t.faceup), count: poolCapacity,
+    prompt: msg('Reveal up to 2 facedown cards from Archives'),
+    focus: p, optional: true, purpose: 'recycle', verb: 'Reveal',
+    hint: msg('Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.'),
+  }),
+  function* ({ g, p }: CardContext, cards: Piece[]): Flow {
     const agendas = cards.filter(t => t.card.type === 'agenda').length
     if (cards.length) g.revealCards(C, cards)
     for (const c of cards) g.move(c, 'deck')
@@ -235,7 +241,11 @@ const moonPoolShuffleBack = after('moon_pool', 'shuffle-back',
   })
 
 function* moonPoolCounter(g: Game, p: Piece, agendas: number, remaining: number): Flow {
-  return yield* follow(g.pick(
+  return yield* moonPoolAdvanceTarget({ g, p, agendas, remaining })
+}
+
+const moonPoolAdvanceTarget = ask('moon_pool', 'target-place-advancement',
+  ({ g, p, agendas, remaining }: { g: Game; p: Piece; agendas: number; remaining: number }) => g.pick(
     C,
     agendas === 1 ? msg('Place 1 advancement counter?') : msg('Place advancement counter {0} of 2?', agendas - remaining + 1),
     [...g.installed(C), ...g.rig],
@@ -245,11 +255,8 @@ function* moonPoolCounter(g: Game, p: Piece, agendas: number, remaining: number)
       purpose: 'advance', declineLabel: 'Skip this counter',
       hint: agendas === 2 ? msg('You can choose the same card for both counters.') : undefined,
     },
-  ), moonPoolAdvance, { g, p, agendas, remaining })
-}
-
-const moonPoolAdvance = after('moon_pool', 'place-advancement',
-  function* ({ g, p, agendas, remaining }: { g: Game; p: Piece; agendas: number; remaining: number }, t?: Piece): Flow {
+  ),
+  function* ({ g, p, agendas, remaining }, t?: Piece): Flow {
     if (t) g.placeAdvancement(t, 1, p)
     if (remaining > 1) return yield* moonPoolCounter(g, p, agendas, remaining - 1)
   })
@@ -260,26 +267,32 @@ const excavatorGainCredits = after('svyatogor_excavator', 'gain-credits',
   })
 
 const reaperDealDamage = after('reaper_function', 'deal-damage',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     yield* g.damage(2, 'net', p)
   })
 
 const gaslightFindOperation = after('gaslight', 'find-operation',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.pick(
-      C,
-      msg('Reveal an operation'),
-      g.corp.deck.filter((t) => t.card.type === 'operation'),
-      true,
-      p,
-    ), gaslightTakeOperation, { g })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* gaslightTakeOperationTarget({ g, p })
   })
 
-const gaslightTakeOperation = after('gaslight', 'take-operation',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const gaslightTakeOperationTarget = ask('gaslight', 'target-take-operation',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Reveal an operation'),
+    g.corp.deck.filter((t) => t.card.type === 'operation'),
+    true,
+    p,
+  ),
+  function* ({ g }, t): Flow {
     if (t) {
       g.revealCards(C, [t])
       g.move(t, 'hand')
     }
     g.shuffle(C)
   })
+
+const moonPoolTrash = trashFromHand('moon_pool', () => ({
+  count: poolCapacity, optional: true,
+  hint: msg('Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.'),
+}))

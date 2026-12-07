@@ -115,7 +115,7 @@ test('NRDB 613 614 615 618 1334 1335 · Light the Fire trashes hidden blocked ag
       on: {
         runStart: function* (g) {
           assert.ok(!g.activeCards('corp').includes(ask))
-          g.run!.protectedTitles = new Map([['bellona', 'Perfect Recall']])
+          g.run!.protectedTitles = new Map([['bellona', 'perfect_recall']])
         },
         replaceBreach: function* (g) {
           if (replace) {

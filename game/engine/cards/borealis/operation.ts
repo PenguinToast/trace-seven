@@ -1,5 +1,5 @@
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
-import { after, follow, resolved } from '../../effects.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { ask, after, follow, resolved } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
@@ -8,9 +8,9 @@ import {
   C,
   R,
   actionChange,
-  advance,
+  advanceable,
   hasTag,
-  install,
+  defineInstall,
   remove,
   stolen,
 } from '../shared/events.ts'
@@ -22,14 +22,7 @@ const endOfLineDamage = 4
 export const operationCards: Record<string, Definition> = {
   big_deal: {
     play: function* (g, p) {
-      return yield* follow(g.pick(
-        C,
-        msg('Place {0} advancement counters', 4),
-        [...g.installed(C), ...g.rig],
-        false,
-        undefined,
-        { purpose: 'advance' },
-      ), bigDealAdvance, { g, p })
+      return yield* bigDealAdvanceTarget({ g, p })
     },
   },
   mitosis: {
@@ -58,24 +51,13 @@ export const operationCards: Record<string, Definition> = {
   },
   mutually_assured_destruction: {
     play: function* (g) {
-      const list = g.installed(C).filter((t) => t.rezzed)
-      return yield* follow(selectCards(g, C, msg('Choose rezzed cards to trash'), list, list.length, {
-        optional: true, purpose: 'trash', verb: 'Trash',
-        hint: msg('Give the Runner 1 tag for each card trashed.'),
-      }), madTrashCards, { g })
+      return yield* madTargets({ g })
     },
   },
   trust_operation: {
     canPlay: hasTag,
     play: function* (g) {
-      return yield* follow(g.pick(
-        C,
-        msg('Trash a resource'),
-        g.rig.filter((t) => printed(t)?.type === 'resource'),
-        false,
-        undefined,
-        { purpose: 'trash', hint: msg('Then install and rez a card from Archives for free.') },
-      ), trustTrashCard, { g })
+      return yield* trustTrashCardTarget({ g })
     },
   },
   distributed_tracing: {
@@ -94,9 +76,7 @@ export const operationCards: Record<string, Definition> = {
   },
   simulation_reset: {
     play: function* (g, p) {
-      return yield* follow(trashFromHand(g, p, 5, {
-        optional: true, hint: msg('Then shuffle that many cards from Archives into R&D and draw that many.'),
-      }), simulationRecoverCards, { g, p })
+      return yield* follow(simulationTrash({ g, p }), simulationRecoverCards, { g, p })
     },
   },
   nonequivalent_exchange: {
@@ -123,58 +103,79 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
-const bigDealAdvance = after('big_deal', 'advance',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const bigDealAdvanceTarget = ask('big_deal', 'target-advance',
+  ({ g }: CardContext) => g.pick(
+    C,
+    msg('Place {0} advancement counters', 4),
+    [...g.installed(C), ...g.rig],
+    false,
+    undefined,
+    { purpose: 'advance' },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) {
       g.placeAdvancement(q, 4, p)
       if (g.canScore(q))
-        return yield* follow(g.yes(C, msg('Score {0}?', cardName(q.card.title)), p), bigDealScore, { g, p, q })
+        return yield* bigDealScoreConfirm({ g, p, q })
     }
     remove(g, p)
   })
 
 const extractChooseTarget = after('extract', 'choose-target',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.pick(
-      C,
-      msg('Trash a card for 3 more credits?'),
-      g.installed(C),
-      true,
-      undefined,
-      { purpose: 'trash' },
-    ), extractTrashCard, { g, p })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* extractTrashCardTarget({ g, p })
   })
 
-const madTrashCards = after('mutually_assured_destruction', 'trash-cards',
+const madTargets = selectCards('mutually_assured_destruction',
+  ({ g }: { g: Game }) => ({
+    side: C, pieces: g.installed(C).filter(t => t.rezzed), count: Infinity,
+    prompt: msg('Choose rezzed cards to trash'),
+    optional: true, purpose: 'trash', verb: 'Trash',
+    hint: msg('Give the Runner 1 tag for each card trashed.'),
+  }),
   function* ({ g }: { g: Game }, targets: Piece[]): Flow {
     return yield* follow(g.trashMany(targets, C), madGiveTags, { g, targets })
   })
 
-const trustTrashCard = after('trust_operation', 'trash-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const trustTrashCardTarget = ask('trust_operation', 'target-trash-card',
+  ({ g }: { g: Game }) => g.pick(
+    C,
+    msg('Trash a resource'),
+    g.rig.filter((t) => printed(t)?.type === 'resource'),
+    false,
+    undefined,
+    { purpose: 'trash', hint: msg('Then install and rez a card from Archives for free.') },
+  ),
+  function* ({ g }, q): Flow {
     return yield* follow(q ? g.trash(q) : resolved(), trustChooseInstall, { g })
   })
 
 const hypoxiaLoseClick = after('hypoxia', 'lose-click',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     actionChange(g, p, -1)
     remove(g, p)
   })
 
 const simulationRecoverCards = after('simulation_reset', 'recover-cards',
-  function* ({ g, p }: { g: Game; p: Piece }, list: Piece[]): Flow {
-    return yield* follow(shuffleIntoRD(g, p, 'discard', list.length, {
-      hint: msg('Then draw {0} and remove Simulation Reset from the game.', list.length),
-    }), simulationDraw, { g, p, list })
+  function* ({ g, p }: CardContext, list: Piece[]): Flow {
+    return yield* follow(simulationRecycle({ g, p, count: list.length }), simulationDraw, { g, p, count: list.length })
   })
 
 const exchangeOfferCredits = after('nonequivalent_exchange', 'offer-credits',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.yes(C, msg('Give both players {0} credits?', 2), p), exchangeGainCredits, { g, p })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* exchangeGainCreditsConfirm({ g, p })
   })
 
-const extractTrashCard = after('extract', 'trash-card',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const extractTrashCardTarget = ask('extract', 'target-trash-card',
+  ({ g }: CardContext) => g.pick(
+    C,
+    msg('Trash a card for 3 more credits?'),
+    g.installed(C),
+    true,
+    undefined,
+    { purpose: 'trash' },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) return yield* follow(g.trash(q), extractGainCredits, { g, p })
   })
 
@@ -185,23 +186,17 @@ const madGiveTags = after('mutually_assured_destruction', 'give-tags',
 
 const trustChooseInstall = after('trust_operation', 'choose-install',
   function* ({ g }: { g: Game }): Flow {
-    return yield* follow(g.pick(
-      C,
-      msg('Install and rez from Archives for free'),
-      g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
-      false,
-      undefined,
-      { installDiscount: Infinity, hint: msg('Choose a server next. If the card can’t be rezzed, reveal it.') },
-    ), trustInstallAndRez, { g })
+    return yield* trustInstallAndRezTarget({ g })
   })
 
 const simulationDraw = after('simulation_reset', 'draw',
-  function* ({ g, p, list }: { g: Game; p: Piece; list: Piece[] }): Flow {
-    return yield* follow(list.length ? g.draw(C, list.length) : resolved(), simulationRemoveOperation, { g, p })
+  function* ({ g, p, count }: { g: Game; p: Piece; count: number }): Flow {
+    return yield* follow(count ? g.draw(C, count) : resolved(), simulationRemoveOperation, { g, p })
   })
 
-const exchangeGainCredits = after('nonequivalent_exchange', 'gain-credits',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const exchangeGainCreditsConfirm = ask('nonequivalent_exchange', 'confirm-gain-credits',
+  ({ g, p }: CardContext) => g.yes(C, msg('Give both players {0} credits?', 2), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       g.gain(R, 2)
       yield* g.gainFrom(p, 2)
@@ -209,29 +204,30 @@ const exchangeGainCredits = after('nonequivalent_exchange', 'gain-credits',
   })
 
 const extractGainCredits = after('extract', 'gain-credits',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     yield* g.gainFrom(p, 3)
   })
 
-const trustInstallAndRez = after('trust_operation', 'install-and-rez',
-  function* ({ g }: { g: Game }, card: Piece | undefined): Flow {
+const trustInstallAndRezTarget = ask('trust_operation', 'target-install-and-rez',
+  ({ g }: { g: Game }) => g.pick(
+    C,
+    msg('Install and rez from Archives for free'),
+    g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
+    false,
+    undefined,
+    { installDiscount: Infinity, hint: msg('Choose a server next. If the card can’t be rezzed, reveal it.') },
+  ),
+  function* ({ g }, card): Flow {
     if (card) yield* g.installAndRez(card, Infinity)
   })
 
 const simulationRemoveOperation = after('simulation_reset', 'remove-operation',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     remove(g, p)
   })
 
 function* mitosisInstall(g: Game, p: Piece, targets: Piece[]): Flow {
-  return yield* follow(install(g, C, g.corp.hand, 0, true, 'new', undefined, {
-    prompt: targets.length ? msg('Install a second card from HQ?') : msg('Install up to {0} cards from HQ', 2),
-    hint: joinMessages([
-      ...(targets.length ? [msg('Installed {0}.', cardName(targets[0].card.title))] : []),
-      msg('Once you finish, each gets {0} advancement counters. You can’t score or rez them this turn.', 2),
-    ], ' '),
-    declineLabel: targets.length ? 'Finish with 1' : 'Install none',
-  }), mitosisAdvance, { g, p, targets })
+  return yield* follow(mitosisCard({ g, targets }), mitosisAdvance, { g, p, targets })
 }
 
 const mitosisAdvance = after('mitosis', 'advance-installed',
@@ -244,22 +240,47 @@ const mitosisAdvance = after('mitosis', 'advance-installed',
       if (q.zone !== 'installed') continue
       g.placeAdvancement(q, splitInstall.counters, p)
       q.marks.noScoreRez = g.serial
-      turnChoice(g, p, { card: q, effect: msg('The Corp can’t score or rez this card this turn.') })
+      turnChoice(g, p, { card: q, rule: 'scoreRezLock' })
     }
   })
 
-function* shipAdvancements({ g, p, remaining }: { g: Game; p: Piece; remaining: number }): Flow {
-  if (!remaining) return
-  return yield* follow(advance(1, {
-    prompt: msg('Place advancement counter {0} of 4', 5 - remaining),
-    hint: msg('You can split the counters or keep choosing the same card.'),
-  })(g, p), shipmentCounter, { g, p, remaining: remaining - 1 })
-}
-const shipmentCounter = after('shipment_from_vladisibirsk', 'place-counter', shipAdvancements)
+type Shipment = { g: Game; p: Piece; remaining: number }
+const shipmentTarget = ask('shipment_from_vladisibirsk', 'choose-target', ({ g, p, remaining }: Shipment) =>
+  g.pick(C, msg('Place advancement counter {0} of 4', 5 - remaining), g.installed(C).filter(advanceable), false, p, {
+    purpose: 'advance', hint: msg('You can split the counters or keep choosing the same card.'),
+  }),
+  function* (data, q?: Piece): Flow {
+    if (q) data.g.placeAdvancement(q, 1, data.p)
+    data.remaining--
+    return yield* shipAdvancements(data)
+  })
 
-const bigDealScore = after('big_deal', 'score-agenda',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }, score: boolean): Flow {
+function* shipAdvancements(data: Shipment): Flow {
+  if (data.remaining) return yield* shipmentTarget(data)
+}
+
+const bigDealScoreConfirm = ask('big_deal', 'confirm-score-agenda',
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Score {0}?', cardName(q.card.title)), p),
+  function* ({ g, p, q }, score): Flow {
     return yield* follow(score ? g.score(q) : resolved(), removeBigDeal, { g, p })
   })
 const removeBigDeal = after('big_deal', 'remove-from-game',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow { remove(g, p) })
+  function* ({ g, p }: CardContext): Flow { remove(g, p) })
+
+const mitosisCard = defineInstall('mitosis', C, ({ g, targets }: { g: Game; targets: Piece[] }) => ({
+  cards: g.corp.hand, server: 'new',
+  prompt: targets.length ? msg('Install a second card from HQ?') : msg('Install up to {0} cards from HQ', 2),
+  hint: joinMessages([
+    ...(targets.length ? [msg('Installed {0}.', cardName(targets[0].card.title))] : []),
+    msg('Once you finish, each gets {0} advancement counters. You can’t score or rez them this turn.', 2),
+  ], ' '),
+  declineLabel: targets.length ? 'Finish with 1' : 'Install none',
+}))
+
+const simulationTrash = trashFromHand('simulation_reset', () => ({
+  count: 5, optional: true, hint: msg('Then shuffle that many cards from Archives into R&D and draw that many.'),
+}))
+
+const simulationRecycle = shuffleIntoRD('simulation_reset', 'discard', ({ count }: { g: Game; p: Piece; count: number }) => ({
+  count, hint: msg('Then draw {0} and remove Simulation Reset from the game.', count),
+}))

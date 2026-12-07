@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
 
@@ -47,7 +47,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   luana_campos: atStart(optionalWhen(g => g.corp.badPub > 0, function* (g, p) {
-    return yield* follow(g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'), luanaCamposAfterYes, { g, p })
+    return yield* luanaCamposConfirm({ g, p })
   })),
 }
 
@@ -57,24 +57,25 @@ const nihiloAgentOnTurnStartAfterRemoveTags = after('nihilo_agent', 'on-turn-sta
   })
 
 const nihiloAgentOnTurnEndAfterTag = after('nihilo_agent', 'on-turn-end-after-tag',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     return yield* follow(g.badPublicity(1), nihiloAgentOnTurnEndAfterBadPublicity, { g, p })
   })
 
-const luanaCamposAfterYes = after('luana_campos', 'after-yes',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const luanaCamposConfirm = ask('luana_campos', 'host-bad-publicity',
+  ({ g, p }: CardContext) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       return yield* follow(g.badPublicity(-1), luanaCamposAfterBadPublicity, { g, p })
     }
   })
 
 const nihiloAgentOnTurnEndAfterBadPublicity = after('nihilo_agent', 'on-turn-end-after-bad-publicity',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     if (plus(p, 'power', -1) <= 0) yield* g.trash(p)
   })
 
 const luanaCamposAfterBadPublicity = after('luana_campos', 'after-bad-publicity',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     plus(p, 'hostedBadPub')
     g.gain(C, 3)
     yield* g.draw(C, 1)

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Resuming pending effects · December 7, 2026
+
+- `npm run check` checked 449 decision definitions and 1,549 rule delegations, then restored and re-encoded each decision in two seeded games. TypeScript, voice and all 12 language packs passed. The browser build covered 669 cards and 864 rulings with five documented exceptions.
+- Compared 30 default games (seeds 1–30), 20 Hard games with manual funding (301–320) and 10 games with manual timing (401–410) to the engine at `173fe11d`. All 16,680 decisions agreed across uninterrupted play, cold recovery and the previous engine. The Hard games also exposed a Runner planner lookup for a facedown inner ice with open lists. The regression test compares the plan with and without that hidden layer.
+- All 2,235 Node tests and 35 targeted production Bun tests passed. The PostgreSQL playback test recorded 82 positions with one opening and one delta per subsequent move. It wrote 68,908 bytes of frame and key data compared with 243,443 for the legacy writer. The five playback tests also passed after tightening the recursive check for controls and localized messages.
+- In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
+- All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
+
 ## Remote defense and HQ recovery · December 7, 2026
 
 ### Why the first layer failed

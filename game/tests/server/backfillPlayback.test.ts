@@ -123,6 +123,21 @@ test('conversion resumes a historical Sprint between its two individual moves in
   const stats = await backfillPlayback(db, { apply: true })
   assert.equal(stats.invalid + stats.playbackOnly, 0)
   assert.equal(stats.updated, 5)
+  const { rows } = await db.query<Step>('SELECT rev,frame FROM steps WHERE id=$1 ORDER BY rev', [m.id])
+  let base: ReturnType<typeof expandArchive> | undefined
+  for (const { rev, frame } of rows) {
+    const saved = readStored(frame)
+    base = expandArchive(saved, rev, base)
+    verifyPosition(base, saved)
+    const image = base.state.engine!
+    assert.ok(!('pending' in image))
+    assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler)":/)
+  }
+  const { waiting } = base!.state.engine!.resolution
+  assert.equal(waiting.rule, 'recycle:card')
+  const returned = old.corp.deck.find(p => p.uid === 'N4rUdig4e8aUxP')
+  assert.equal(returned?.id, 'palisade')
+  assert.deepEqual(waiting.targets, { $array: [{ $piece: returned!.uid }] })
   assert.equal(replay.mock.callCount(), inputs.length)
   const store = matchStore(db)
   const match = await store.get('matches', m.id)
@@ -493,7 +508,9 @@ test('backfill verifies every branch and commits a whole match or none, even acr
   assert.equal(invalid.invalid, 1)
   assert.equal(invalid.updated, 0)
   assert.deepEqual(await steps(), broken)
-  await set(raw)
+  // A retained pre-envelope branch has no inputs or private digest.
+  const bare = decode({ frame: raw }).frame
+  await set(deflateSync(JSON.stringify(bare)))
   const before = await steps()
   const query = db.query.bind(db)
   let writes = 0
@@ -513,7 +530,7 @@ test('backfill verifies every branch and commits a whole match or none, even acr
   assert.doesNotMatch(JSON.stringify(result), /retired-input|Captured actor-only label/)
   const after = await steps()
   assert.equal(result.plannedByteChange, after.reduce((n, row, i) =>
-    n + row.frame.length - raw.length - Buffer.byteLength(before[i].key ?? ''), -Buffer.byteLength('Captured actor-only label')))
+    n + row.frame.length - before[i].frame.length - Buffer.byteLength(before[i].key ?? ''), -Buffer.byteLength('Captured actor-only label')))
   for (const row of after) {
     assert.ok(isStored(row.frame))
     const saved = readStored(row.frame)
@@ -522,6 +539,10 @@ test('backfill verifies every branch and commits a whole match or none, even acr
     assert.equal(saved.base, row.rev ? row.parent : undefined)
     assert.equal(Array.isArray(saved.delta) && saved.delta.length === 1, row.rev === 0)
   }
+  const retained = (await readRecordings(db, game.id, [66])).get(66)!
+  assert.deepEqual(retained.frame.corp.log, bare.corp.log)
+  assert.deepEqual(retained.frame.runner.runner.hand, bare.runner.runner.hand)
+  assert.equal(retained.menu, undefined)
   assert.deepEqual(readStored(after[65].frame).playback, {
     kind: 'legacy', actor: 'corp', message: msg('@legacy', 'Captured actor-only label'),
   })

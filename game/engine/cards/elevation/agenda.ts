@@ -1,9 +1,9 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { redirectRun } from '../../run.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { actionChange } from '../shared/events.ts'
@@ -13,12 +13,14 @@ import { shuffleIntoRD } from '../shared/selection.ts'
 function dividends(id: string, n: number, benefit: Message, grant: Effect, hasTarget?: (g: Game) => boolean): Definition {
   // Register each benefit with its printed agenda once at startup.
   const spend = after(id, 'spend-agenda-counter',
-    function* ({ g, p }: { g: Game; p: Piece }, accepted: boolean): Flow {
+    function* ({ g, p }: CardContext, accepted: boolean): Flow {
       if (!accepted) return
       p.counters.agenda--
       g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
       return yield* grant(g, p)
     })
+  const spendConfirm = ask(id, 'confirm-spend-agenda-counter',
+    ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
       p.counters.agenda = p.marks.excess * n
@@ -28,7 +30,7 @@ function dividends(id: string, n: number, benefit: Message, grant: Effect, hasTa
       // Smart timing waits for a possible target. Manual play may still
       // spend the counter. Searching R&D can matter purely for the shuffle.
       turnEnd: optionalWhen(g => !hasTarget || g.manualTiming('corp') || hasTarget(g), function* (g, p) {
-        return yield* follow(g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend, { g, p })
+        return yield* spendConfirm({ g, p })
       }),
     },
   }
@@ -45,21 +47,13 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       trash: function* (g, p) {
         if (g.runner.clicks)
-          return yield* follow(g.yes('runner', msg('Spend a click to deny the Corp an extra click?'), p),
-            denyExtraClick, { g, p })
+          return yield* denyExtraClickConfirm({ g, p })
         actionChange(g, p, 1)
       },
     },
   },
   project_ingatan: dividends('project_ingatan', 1, msg('install a card from Archives for free'), function* (g, p) {
-    return yield* follow(g.pick(
-      'corp',
-      msg('Install from Archives for free'),
-      g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
-      false,
-      p,
-      { installDiscount: Infinity },
-    ), ingatanInstall, { g })
+    return yield* ingatanInstallTarget({ g, p })
   }, g => g.corp.discard.some(t => !t.faceup || g.canInstall(t, Infinity))),
   proprionegation: {
     smartStop: ({ game, window }) =>
@@ -84,19 +78,10 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   sericulture_expansion: dividends('sericulture_expansion', 1, msg('place 2 advancement counters'), function* (g, p) {
-    return yield* follow(g.pick('corp', msg('Place 2 advancement counters'), all(g), false, p, {
-      purpose: 'advance', hint: msg('You can’t score the chosen card this turn.'),
-    }), sericultureAdvance, { g, p })
+    return yield* sericultureAdvanceTarget({ g, p })
   }, g => all(g).length > 0),
   embedded_reporting: dividends('embedded_reporting', 2, msg('find an operation and put it on top of R&D'), function* (g, p) {
-    return yield* follow(g.pick(
-      'corp',
-      msg('Reveal an operation'),
-      g.corp.deck.filter((t) => t.card.type === 'operation'),
-      true,
-      p,
-      { verb: 'Reveal', hint: msg('Shuffle R&D and put the revealed operation on top.'), declineLabel: 'Shuffle only' },
-    ), reportingRevealOperation, { g })
+    return yield* reportingRevealOperationTarget({ g, p })
   }),
   next_big_thing: {
     stolenActive: true,
@@ -118,27 +103,44 @@ export const agendaCards: Record<string, Definition> = {
     when: { forfeit: (g, p, t) => p === t },
   },
   off_the_books: dividends('off_the_books', 1, msg('find a card in R&D and install it for free or add it to HQ'), function* (g, p) {
-    return yield* follow(g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, true, p, {
-      verb: 'Reveal', hint: msg('Then you can install it for free or add it to HQ.'), declineLabel: 'Shuffle only',
-    }), offTheBooksReveal, { g })
+    return yield* offTheBooksRevealTarget({ g, p })
   }),
 }
 
-const ingatanInstall = after('project_ingatan', 'install',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const ingatanInstallTarget = ask('project_ingatan', 'target-install',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Install from Archives for free'),
+    g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
+    false,
+    p,
+    { installDiscount: Infinity },
+  ),
+  function* ({ g }, t): Flow {
     if (t) yield* g.install(t, undefined, Infinity)
   })
 
-const sericultureAdvance = after('sericulture_expansion', 'advance',
-  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+const sericultureAdvanceTarget = ask('sericulture_expansion', 'target-advance',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Place 2 advancement counters'), all(g), false, p, {
+    purpose: 'advance', hint: msg('You can’t score the chosen card this turn.'),
+  }),
+  function* ({ g, p }, t): Flow {
     if (t) {
       g.placeAdvancement(t, 2, p)
       preventScore(g, p, t)
     }
   })
 
-const reportingRevealOperation = after('embedded_reporting', 'reveal-operation',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const reportingRevealOperationTarget = ask('embedded_reporting', 'target-reveal-operation',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Reveal an operation'),
+    g.corp.deck.filter((t) => t.card.type === 'operation'),
+    true,
+    p,
+    { verb: 'Reveal', hint: msg('Shuffle R&D and put the revealed operation on top.'), declineLabel: 'Shuffle only' },
+  ),
+  function* ({ g }, t): Flow {
     g.shuffle('corp')
     if (t) {
       g.revealCards('corp', [t])
@@ -147,32 +149,38 @@ const reportingRevealOperation = after('embedded_reporting', 'reveal-operation',
   })
 
 const bigThingShuffleBack = after('next_big_thing', 'shuffle-back',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    yield* shuffleIntoRD(g, p, 'hand', Infinity, {
-      optional: true, hint: msg('You can choose cards you just drew, too.'),
-    })
+  function* ({ g, p }: CardContext): Flow {
+    yield* bigThingRecycle({ g, p })
   })
 
-const offTheBooksReveal = after('off_the_books', 'reveal',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const offTheBooksRevealTarget = ask('off_the_books', 'target-reveal',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, true, p, {
+    verb: 'Reveal', hint: msg('Then you can install it for free or add it to HQ.'), declineLabel: 'Shuffle only',
+  }),
+  function* ({ g }, t): Flow {
     g.shuffle('corp')
     if (t) {
       g.revealCards('corp', [t])
       if (g.canInstall(t, Infinity))
-        return yield* follow(g.yes('corp', msg('Install for free? If you decline, add it to HQ.'), t),
-          offTheBooksInstall, { g, t })
+        return yield* offTheBooksInstallConfirm({ g, t })
       g.move(t, 'hand')
     }
   })
 
-const denyExtraClick = after('aggressive_trendsetting', 'deny-click',
-  function* ({ g, p }: { g: Game; p: Piece }, deny: boolean): Flow {
+const denyExtraClickConfirm = ask('aggressive_trendsetting', 'confirm-deny-click',
+  ({ g, p }: CardContext) => g.yes('runner', msg('Spend a click to deny the Corp an extra click?'), p),
+  function* ({ g, p }, deny): Flow {
     if (deny) g.spendClicks('runner', 1, p)
     else actionChange(g, p, 1)
   })
 
-const offTheBooksInstall = after('off_the_books', 'install-or-keep',
-  function* ({ g, t }: { g: Game; t: Piece }, install: boolean): Flow {
+const offTheBooksInstallConfirm = ask('off_the_books', 'confirm-install-or-keep',
+  ({ g, t }: { g: Game; t: Piece }) => g.yes('corp', msg('Install for free? If you decline, add it to HQ.'), t),
+  function* ({ g, t }, install): Flow {
     if (install) yield* g.install(t, undefined, Infinity)
     else g.move(t, 'hand')
   })
+
+const bigThingRecycle = shuffleIntoRD('next_big_thing', 'hand', () => ({
+  count: Infinity, optional: true, hint: msg('You can choose cards you just drew, too.'),
+}))

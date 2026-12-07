@@ -1,8 +1,8 @@
 import { InvalidInstall } from './errors.ts'
-import { after, follow, question, request } from './effects.ts'
+import { offer, type Offer } from './effects.ts'
 import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
-import { promptFields, type Decision, type Flow, type Game, type Option, type Piece, type Site } from './api.ts'
+import { promptFields, type Decision, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
@@ -201,12 +201,15 @@ function freeDestination(option: Option) {
   return !option.serverInstall && option.installCost === 0
 }
 
-type Destination = {
-  g: Game; p: Piece; question: Message; sites: { id: string; label: string }[]
-  discount: number; split: boolean
-}
-const destination = question('install', 'destination',
-  ({ g, p, question, sites, discount, split }: Destination): Decision => {
+export function installDestination(
+  g: Game,
+  p: Piece,
+  question: Message,
+  sites: { id: string; label: string }[],
+  discount = 0,
+  split = false,
+): Offer<string> {
+  const menu = (): Decision => {
     const options = sites.map((site) => {
       const a = action('choice', serverName(site.label), undefined, undefined, site.id)
       a.pickPurpose = 'install'
@@ -214,26 +217,12 @@ const destination = question('install', 'destination',
       return a
     })
     return { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
+  }
+  return offer(menu, index => sites[index].id, () => {
+    if (sites.length !== 1 || !freeDestination(menu().options[0])) return
+    const direct = g.effectOrder(p.owner, () => 0, menu)
+    if (direct !== undefined) return { value: sites[direct].id }
   })
-
-const selectedDestination = after('install', 'selected-destination',
-  function* ({ sites }: Destination, index: number): Flow<string> { return sites[index].id })
-
-export function* installDestination(
-  g: Game,
-  p: Piece,
-  question: Message,
-  sites: { id: string; label: string }[],
-  discount = 0,
-  split = false,
-): Flow<string> {
-  const data = { g, p, question, sites, discount, split }
-  const menu = () => destination.open(data)
-  // Even the sole legal destination can offer a choice to trash old cards.
-  const direct = sites.length === 1 && freeDestination(menu().options[0])
-    ? g.effectOrder(p.owner, () => 0, menu) : undefined
-  if (direct !== undefined) return sites[direct].id
-  return yield* follow(request(destination, data), selectedDestination, data)
 }
 
 export function canInstall(g: Match, p: Piece, discount = 0) {

@@ -1,4 +1,4 @@
-import { after, follow, question, request } from './effects.ts'
+import { after, domainQuestion, follow } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -376,17 +376,19 @@ function* startReactions({ queue, ...window }: Matched): Flow {
   })
 }
 
-type ReactionOrder = { reactions: Reactions; offered: Pending[] }
-function orderDecision({ reactions: { g, side, batch, turnOrder }, offered }: ReactionOrder): Decision {
+type ReactionOrder = { reactions: Reactions; subset?: number[] }
+function orderDecision({ reactions: { g, side, batch, turnOrder, list }, subset }: ReactionOrder): Decision {
+  const offered = subset?.map(i => list[i]) ?? list
   const decision = explainOrder(g, reactionMenu(side, offered), offered, batch)
   if (turnOrder) decision.turnOrder = turnOrder
   return decision
 }
 
-const chooseOrder = question('reactions', 'chooseOrder', orderDecision)
-const onOrder = after('reactions', 'ordered', function* ({ reactions, offered }: ReactionOrder, index: number): Flow {
-  return yield* takeReaction(reactions, reactions.list.indexOf(offered[index]))
+const onOrder = after('reactions', 'ordered', function* ({ reactions, subset }: ReactionOrder, index: number): Flow {
+  return yield* takeReaction(reactions, subset?.[index] ?? index)
 })
+
+const chooseOrder = domainQuestion('reactions', 'chooseOrder', orderDecision, onOrder)
 
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
@@ -420,10 +422,11 @@ function* nextReaction(reactions: Reactions): Flow {
     }, () => reactionMenu(side, list))
     if (automatic !== undefined) return yield* takeReaction(reactions, automatic)
     reactions.ordered = true
-    const order = { reactions, offered: ready.length > 1 ? ready : list }
+    const subset = ready.length > 1 && ready.length < list.length ? ready.map(p => list.indexOf(p)) : undefined
+    const order = { reactions, subset }
     if (reactions.learnOrder)
       reactions.turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
-    return yield* follow(request(chooseOrder, order), onOrder, order)
+    return yield* chooseOrder(order)
   }
 }
 
@@ -458,16 +461,16 @@ function* resolveAbility(reactions: Reactions, { card, effect, target }: Pending
     owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
   }
   const ability = g.controlled(card.owner, () => effect(g, card, target), card)
-  return yield* follow(ability, afterAbility, { reactions, parent })
+  const remaining = list.length || reactions.opposing.length ? reactions : undefined
+  return yield* follow(ability, afterAbility, { g, remaining })
 }
 
-const afterAbility = after('reactions', 'ability', function* (
-  { reactions }: { reactions: Reactions; parent?: Resolving },
-): Flow {
-  return yield* follow(reactions.g.resolveEndRun(), afterRunCheck, reactions)
-}, ({ reactions, parent }) => { reactions.g.resolving = parent })
+type AfterAbility = { g: Match; remaining?: Reactions }
+const afterAbility = after('reactions', 'ability', function* (data: AfterAbility): Flow {
+  return yield* follow(data.g.resolveEndRun(), afterRunCheck, data)
+}, ({ g }) => { g.resolving = g.resolving!.parent })
 
-const afterRunCheck = after('reactions', 'endRun', function* (reactions: Reactions): Flow {
-  reactions.g.check()
-  return yield* nextReaction(reactions)
+const afterRunCheck = after('reactions', 'endRun', function* ({ g, remaining }: AfterAbility): Flow {
+  g.check()
+  if (remaining) return yield* nextReaction(remaining)
 })

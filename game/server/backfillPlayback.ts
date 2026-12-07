@@ -9,6 +9,7 @@ import {
   archiveStep, decodeUnpacked, expandArchive,
   isStored, offerFingerprint, readStored, unpack, verifyPosition, type ArchiveBase,
 } from './boardStorage.ts'
+import { captureEngine } from './engineState.ts'
 import { extraCaption } from './decisionCaptions.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
@@ -52,8 +53,15 @@ function sameJSON(a: unknown, b: unknown) {
   return isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }
 
-function stages(game: Game) {
-  return game.pendingEffects().map(({ effect, stage }) => [effect, stage])
+// A matching menu and recovery digest alone cannot prove the next
+// consequence retained its targets, controller, visibility or paid costs.
+// Re-encode against the same recorded boards, including on repeat runs.
+function reopen(base: ArchiveBase, match: Match) {
+  const game = restorePosition(base, match)
+  const restored = captureEngine(game, base.boards)
+  if (!sameJSON(base.state.engine!.resolution, restored.resolution))
+    throw Error('Changed pending obligations')
+  return game
 }
 
 function currentOffer(game: Game, match: Match) {
@@ -130,7 +138,7 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
         // A valid position hash proves integrity, not compatibility with
         // this release's effects. Reopen the current question on repeat
         // runs too. An earlier build can legitimately need a fresh offer.
-        const game = restorePosition(base, match)
+        const game = reopen(base, match)
         if (currentOffer(game, match) !== stored.offer && stored.build === version)
           throw Error('Changed playable position')
       }
@@ -169,11 +177,10 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     if (game) {
       // Compare live controls and hidden state against the verified legacy
       // execution. Historical board facts may legitimately differ by build.
-      restored = restorePosition(base, match)
+      restored = reopen(base, match)
       restored.copyLegacyAnswers(game)
       const current = currentOffer(game, match)
       if (restored.recoveryDigest() !== record.digest || current !== currentOffer(restored, match) ||
-          !isDeepStrictEqual(stages(game), stages(restored)) ||
           (saved.build === version && current !== saved.offer))
         throw Error('Changed playable position')
     }

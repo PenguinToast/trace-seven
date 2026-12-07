@@ -1,4 +1,4 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -6,7 +6,7 @@ import { def, printed } from '../../pieces.ts'
 import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
 import { duringRun, orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece, Site } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -34,7 +34,7 @@ export const agendaCards: Record<string, Definition> = {
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
       g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title), ' / ')), 'corp')
-      return yield* follow(g.pick('corp', msg('Install and rez for free'), installRez(g, top), true, p, { purpose: 'install', fromTop: top }), architectInstallFree, { g })
+      return yield* architectInstallFreeTarget({ g, p })
     },
   },
   project_yagi_uda: {
@@ -52,10 +52,7 @@ export const agendaCards: Record<string, Definition> = {
       msg('Swap'),
       function* (g, p) {
         const site = g.servers.find(s => s.id === g.run!.server)!
-        return yield* follow(g.pick('corp', msg('Return which card to HQ?'), swappable(g), false, p, {
-          verb: 'To HQ',
-          hint: msg('Next, choose its replacement from HQ. The Runner may then jack out.'),
-        }), yagiChooseReplacement, { g, p, site })
+        return yield* yagiChooseReplacementTarget({ g, p, site })
       },
       (g) => duringRun(g) && swappable(g).length > 0,
     ),
@@ -89,8 +86,7 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'unavailable', function* (g, p, t) {
         if (!t || !isCorp(g, p) || !g.runner.scored.includes(t)) return
-        return yield* follow(g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t.card.title)), p, 'forfeit'),
-          divestTrust, { g, p, t })
+        return yield* divestTrustConfirm({ g, p, t })
       }),
     },
   },
@@ -98,10 +94,10 @@ export const agendaCards: Record<string, Definition> = {
     canSteal: (g) => programs(g).length > 0,
     stealLabel: 'trash 1 installed program',
     beforeSteal: function* (g, p) {
-      return yield* follow(g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p.card.title)), programs(g), false, p, { purpose: 'trash' }), sdsPayStealCost, { g })
+      return yield* sdsPayStealCostTarget({ g, p })
     },
     score: orderAs(g => programs(g).length ? undefined : 'noTargets', function* (g, p) {
-      return yield* follow(g.pick('corp', msg('Trash a program'), programs(g), false, p, { purpose: 'trash' }), sdsTrashProgram, { g })
+      return yield* sdsTrashProgramTarget({ g, p })
     }),
   },
   vulnerability_audit: { canScore: (g, p) => p.installed !== g.serial },
@@ -167,7 +163,7 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
     score: function* (g, p) {
-      return yield* follow(g.yes('corp', msg('Purge virus counters?'), p, 'purge'), cyberdexPurge, { g, p })
+      return yield* cyberdexPurgeConfirm({ g, p })
     },
   },
   false_lead: {
@@ -209,68 +205,86 @@ export const agendaCards: Record<string, Definition> = {
   },
 }
 
-const architectInstallFree = after('architect_deployment_test', 'install-free',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const architectInstallFreeTarget = ask('architect_deployment_test', 'target-install-free',
+  ({ g, p }: CardContext) => {
+    const top = g.corp.deck.slice(0, 5)
+    return g.pick('corp', msg('Install and rez for free'), installRez(g, top), true, p, { purpose: 'install', fromTop: top })
+  },
+  function* ({ g }, t): Flow {
     if (t) yield* free(g, t)
   })
 
-const yagiChooseReplacement = after('project_yagi_uda', 'choose-replacement',
-  function* ({ g, p, site }: { g: Game; p: Piece; site: Site }, answer: Piece | undefined): Flow {
+const yagiChooseReplacementTarget = ask('project_yagi_uda', 'target-choose-replacement',
+  ({ g, p }: { g: Game; p: Piece; site: Site }) => g.pick('corp', msg('Return which card to HQ?'), swappable(g), false, p, {
+    verb: 'To HQ',
+    hint: msg('Next, choose its replacement from HQ. The Runner may then jack out.'),
+  }),
+  function* ({ g, p, site }, answer): Flow {
     const a = answer!
-    const slot = a.card.type === 'ice' ? msg('ice {0}', site.ice.indexOf(a) + 1) : msg('root {0}', site.root.indexOf(a) + 1)
-    return yield* follow(g.pick('corp', msg('Choose a replacement from HQ'), replacements(g, a), false, p, {
-      verb: 'Swap in',
-      hint: msg('Replace {0} in {1} · {2}.', cardName(a.card.title), serverName(site.label), slot),
-    }), yagiSwapCards, { g, p, a, slot, site })
+    return yield* yagiSwapCardsTarget({ g, p, a, site })
   })
 
-const sdsPayStealCost = after('sds_drone_deployment', 'pay-steal-cost',
-  function* ({ g }: { g: Game }, answer: Piece | undefined): Flow {
+const sdsPayStealCostTarget = ask('sds_drone_deployment', 'target-pay-steal-cost',
+  ({ g, p }: CardContext) => g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p.card.title)), programs(g), false, p, { purpose: 'trash' }),
+  function* ({ g }, answer): Flow {
     yield* g.trash(answer!)
   })
 
-const sdsTrashProgram = after('sds_drone_deployment', 'trash-program',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const sdsTrashProgramTarget = ask('sds_drone_deployment', 'target-trash-program',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Trash a program'), programs(g), false, p, { purpose: 'trash' }),
+  function* ({ g }, t): Flow {
     if (t) yield* g.trash(t)
   })
 
 const sermonChooseCard = after('flower_sermon', 'choose-card',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.pick('corp', msg('Put on top of R&D'), g.corp.hand, false, p, { purpose: 'returnToDeck' }), sermonReturnCard, { g })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* sermonReturnCardTarget({ g, p })
   })
 
-const cyberdexPurge = after('cyberdex_sandbox', 'purge',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const cyberdexPurgeConfirm = ask('cyberdex_sandbox', 'confirm-purge',
+  ({ g, p }: CardContext) => g.yes('corp', msg('Purge virus counters?'), p, 'purge'),
+  function* ({ g, p }, answer): Flow {
     if (answer) yield* purge(g, p)
   })
 
 const falseLeadLoseClicks = after('false_lead', 'lose-clicks',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)
   })
 
-const yagiSwapCards = after('project_yagi_uda', 'swap-cards',
-  function* ({ g, p, a, slot, site }: { g: Game; p: Piece; a: Piece; slot: L.Message; site: Site }, answer: Piece | undefined): Flow {
+const yagiSwapCardsTarget = ask('project_yagi_uda', 'target-swap-cards',
+  ({ g, p, a, site }: { g: Game; p: Piece; a: Piece; site: Site }) => {
+    const slot = a.card.type === 'ice' ? msg('ice {0}', site.ice.indexOf(a) + 1) : msg('root {0}', site.root.indexOf(a) + 1)
+    return g.pick('corp', msg('Choose a replacement from HQ'), replacements(g, a), false, p, {
+      verb: 'Swap in',
+      hint: msg('Replace {0} in {1} · {2}.', cardName(a.card.title), serverName(site.label), slot),
+    })
+  },
+  function* ({ g, p, a, site }, answer): Flow {
+    const slot = a.card.type === 'ice' ? site.ice.indexOf(a) + 1 : -(site.root.indexOf(a) + 1)
     return yield* follow(g.swapCorpCard(a, answer!, 'hq'), yagiOfferJackOut, { g, p, slot, site })
   })
 
-const sermonReturnCard = after('flower_sermon', 'return-card',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const sermonReturnCardTarget = ask('flower_sermon', 'target-return-card',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Put on top of R&D'), g.corp.hand, false, p, { purpose: 'returnToDeck' }),
+  function* ({ g }, t): Flow {
     if (t) g.move(t, 'deck')
   })
 
 const yagiOfferJackOut = after('project_yagi_uda', 'offer-jack-out',
-  function* ({ g, p, slot, site }: { g: Game; p: Piece; slot: L.Message; site: Site }): Flow {
-    return yield* follow(g.yes('runner', msg('Corp replaced {0} in {1}. Jack out?', slot, serverName(site.label)), p, 'jackOut'), yagiJackOut, { g })
+  function* ({ g, p, slot, site }: { g: Game; p: Piece; slot: number; site: Site }): Flow {
+    return yield* yagiJackOutConfirm({ g, p, slot, site })
   })
 
-const yagiJackOut = after('project_yagi_uda', 'jack-out',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
+const yagiJackOutConfirm = ask('project_yagi_uda', 'confirm-jack-out',
+  ({ g, p, slot, site }: { g: Game; p: Piece; slot: number; site: Site }) => g.yes('runner', msg('Corp replaced {0} in {1}. Jack out?', slot > 0 ? msg('ice {0}', slot) : msg('root {0}', -slot), serverName(site.label)), p, 'jackOut'),
+  function* ({ g }, answer): Flow {
     if (answer) yield* g.jackOut()
   })
 
-const divestTrust = after('divested_trust', 'forfeit',
-  function* (data: { g: Game; p: Piece; t: Piece }, accepted: boolean): Flow {
+const divestTrustConfirm = ask('divested_trust', 'confirm-forfeit',
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t.card.title)), p, 'forfeit'),
+  function* (data, accepted): Flow {
     if (accepted) return yield* follow(forfeit(data.g, data.p), recoverAgenda, data)
   })
 

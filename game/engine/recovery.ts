@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { cards } from '../catalog.ts'
 import { Effects as HeistEffects } from '../heist/effects.ts'
 import type { Decision, Run, Site, Subroutine } from './api.ts'
+import { describeChoice } from './persistentChoices.ts'
+import { EncounterRow, encounterInstruction } from './encounterSubs.ts'
 import { TurnOrder } from './turnOrder.ts'
 
 // Most decision fields are instructions for drawing a prompt. Keep the
@@ -21,17 +23,29 @@ export function pendingState(decision: Decision) {
   return { ...state, focus: focus?.uid, turnOrder, pickProgress, payment, trace, psi }
 }
 
-function instruction({ label, settled, ...rule }: Subroutine & { settled?: unknown }) {
+function instruction(sub: Subroutine & { settled?: unknown }) {
+  // V2 expanded each instruction into the active encounter row.
+  if (sub instanceof EncounterRow) {
+    const { instruction, native, broken, fired, by } = sub
+    const { label, ...rule } = instruction
+    return { ...rule, native, broken, fired, by }
+  }
+  const { label, settled, ...rule } = sub
   return rule
 }
 
 function pendingEnd({ row, ...state }: NonNullable<Run['wouldEnd']>) { return state }
 
 export function runState(run: Run) {
-  const { publicSource, wouldEnd, subs, beforeSubs, gainedSubs, ...state } = run
+  const { publicSource, wouldEnd, declarations, subs, beforeSubs, gainedSubs, encounterInstruction: declared, ...state } = run
   return {
     ...state,
+    choices: declarations,
+    accessLock: run.accessLock && cards[run.accessLock].title,
+    protectedAccess: run.protectedAccess && { ...run.protectedAccess, source: cards[run.protectedAccess.source].title },
+    protectedTitles: run.protectedTitles && new Map([...run.protectedTitles].map(([id, source]) => [id, cards[source].title])),
     wouldEnd: wouldEnd && pendingEnd(wouldEnd),
+    encounterInstruction: declared && encounterInstruction(declared),
     subs: subs.map(instruction),
     beforeSubs: beforeSubs?.map(instruction),
     gainedSubs: gainedSubs && Object.fromEntries(Object.entries(gainedSubs).map(([id, rows]) => [id, rows.map(instruction)])),
@@ -80,6 +94,8 @@ export function stateDigest(state: object, answers: string) {
       // newly explicit duration. V3 carries the actual condition instead.
       if (key === 'board' && value instanceof HeistEffects) entries.push('corpActive', ['code'])
       else if (key === 'applies' && 'choice' in data) entries.push(key, ['code'])
+      else if (key === 'choice' && typeof data.choice === 'object' && data.choice && 'rule' in data.choice)
+        entries.push(key, encode(describeChoice(data.choice as Parameters<typeof describeChoice>[0])))
       else entries.push(key, encode(data[key]))
     }
     return entries

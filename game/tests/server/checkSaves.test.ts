@@ -43,7 +43,7 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const incompatible = await create()
   const live = deal(incompatible)
   const offer = await legacyOffer(db, incompatible.id, 0)
-  live.pendingEffects()[1].stage = 'retired-stage'
+  live.pendingEffects().push({ effect: 'retired-card', stage: 'unavailable', data: {} })
   const unknown = archiveStep(offer, { kind: 'opening' }, 0, undefined, live)
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [incompatible.id, unknown.bytes])
 

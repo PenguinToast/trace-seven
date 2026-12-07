@@ -188,7 +188,7 @@ export class Effects {
   *collected(g: Match, steal = false): Flow {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
       g.log(L.source('Backup', L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
-      const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, systems.backup.name)
+      const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, 'backup')
       return yield* follow(damage, Effects.afterBackup, { g, effects: this })
     }
     return yield* this.collectBackup(g)

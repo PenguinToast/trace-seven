@@ -1,11 +1,11 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { arrangeRD } from '../shared/events.ts'
 import { advanceable } from '../shared/resources.ts'
@@ -55,30 +55,12 @@ export const assetCards: Record<string, Definition> = {
   balanced_coverage: atStart(orderAs(g => g.corp.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
     const t = g.corp.deck[0]
     if (!t) return
-    const choices = [
-      'agenda',
-      'asset',
-      'ice',
-      'operation',
-      'upgrade',
-      'program',
-      'resource',
-      'hardware',
-      'event',
-      'identity',
-    ]
-    return yield* follow(g.choose(
-      C,
-      msg('Predict the type of the top card of R&D'),
-      [...choices.map(value => ({ value, ...labeled(msg(value)) })), { value: 'decline', ...labeled(msg('Decline')) }],
-      p,
-      'mode',
-    ), balancedCoverageAfterChoose, { g, choices, t })
+    return yield* balancedCoverageChoice({ g, p })
   })),
   behold: {
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap(4, function* (g) {
+    access: paidTrap('behold', 4, function* (g) {
       yield* g.tag(2)
     }),
   },
@@ -86,7 +68,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { optionalStartDraw: true },
     ...atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
       if (!g.corp.deck.length) return yield* offerFederalDraw({ g, p })
-      return yield* follow(g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p), federalLook, { g, p })
+      return yield* federalLookConfirm({ g, p })
     })),
   },
   cybersand_harvester: {
@@ -156,13 +138,7 @@ export const assetCards: Record<string, Definition> = {
           function* (g, p) {
             plus(p, 'power', -5)
             g.gain(C, 6)
-            return yield* follow(g.pick(
-              C,
-              msg('Return a resource to the top of the stack'),
-              g.rig.filter((t) => printed(t)?.type === 'resource'),
-              false,
-              p,
-            ), workingPrototypeAbilitiesAfterPick, { g })
+            return yield* workingPrototypeAbilitiesTarget({ g, p })
           },
           (g, p) => p.counters.power >= 5,
         ),
@@ -176,7 +152,7 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {
-      return yield* follow(g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'), charlotteCacadorAfterYes, { g, p })
+      return yield* charlotteCacadorConfirm({ g, p })
     })),
     abilities: ability(
       'Trash · gain 3',
@@ -192,22 +168,7 @@ export const assetCards: Record<string, Definition> = {
     changesTurnStartAdvancements: g => g.corp.discard.some(t => !t.faceup),
     ...atStart(optionalWhen(g =>
       !!g.corp.hand.length || g.corp.discard.some(t => !t.faceup), function* (g, p) {
-      const archived = g.corp.discard.filter(t => !t.faceup)
-      const held = g.corp.hand
-      const fromHQ = msg('Trash from HQ to gain 2₡ and draw 1.')
-      const fromArchives = msg('Turn a card faceup in Archives to place 1 advancement.')
-      return yield* follow(g.pick(
-        C,
-        held.length && archived.length ? msg('Choose 1 card in HQ or Archives') : msg('Choose 1 card'),
-        [...held, ...archived],
-        true,
-        p,
-        {
-          purpose: 'trash', declineLabel: 'Skip',
-          visibleVerb: 'trashOrReveal',
-          hint: !held.length ? fromArchives : !archived.length ? fromHQ : joinMessages([fromHQ, fromArchives], ' '),
-        },
-      ), cohortGuidanceProgramAfterPick, { g, p })
+      return yield* cohortGuidanceProgramTarget({ g, p })
     })),
   },
   janaina_jk_dumont_kindelan: {
@@ -223,15 +184,7 @@ export const assetCards: Record<string, Definition> = {
   hearts_and_minds: {
     changesTurnStartAdvancements: heartsReady,
     ...atStart(optionalWhen(heartsReady, function* (g, p) {
-      const targets = g.installed(C).filter(advanceable)
-      return yield* follow(g.pick(
-        C,
-        msg('Move 1 advancement from a card?'),
-        advancementSources(g, targets),
-        true,
-        p,
-        { purpose: 'removeAdvancement' },
-      ), heartsAndMindsAfterPick, { g, p, targets })
+      return yield* heartsAndMindsTarget({ g, p })
     })),
   },
   the_powers_that_be: {
@@ -243,11 +196,20 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const balancedCoverageAfterChoose = after('balanced_coverage', 'after-choose',
-  function* ({ g, choices, t }: { g: Game; choices: string[]; t: Piece }, i: number): Flow {
-    if (i === choices.length) return
+const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity']
+const balancedCoverageChoice = ask('balanced_coverage', 'predict-type',
+  ({ g, p }: CardContext) => g.choose(
+    C,
+    msg('Predict the type of the top card of R&D'),
+    [...coverageTypes.map(value => ({ value, ...labeled(msg(value)) })), { value: 'decline', ...labeled(msg('Decline')) }],
+    p,
+    'mode',
+  ),
+  function* ({ g }, i): Flow {
+    const t = g.corp.deck[0]
+    if (i === coverageTypes.length) return
     g.log(L.event(L.msg('Top card'), L.card(t.card.title)), C)
-    if (t.card.type === choices[i]) return yield* follow(g.yes(C, msg('Reveal for 2 credits?'), t), balancedReveal, { g, t })
+    if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
   })
 
 const cybersandHarvesterAbilitiesAfterTrash = after('cybersand_harvester', 'abilities-after-trash',
@@ -261,27 +223,28 @@ const b1001AbilitiesAfterRemoveTags = after('b_1001', 'abilities-after-remove-ta
   })
 
 const warmReceptionAfterInstall = after('warm_reception', 'after-install',
-  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+  function* ({ g, p }: CardContext, t: Piece | undefined): Flow {
     if (t) preventScore(g, p, t)
     if (bare(g, p)) {
-      return yield* follow(g.pick(
-        C,
-        msg('Derez Warm Reception and another card?'),
-        g.installed(C).filter((t) => t.rezzed && t !== p),
-        true,
-        p,
-        { purpose: 'derez' },
-      ), warmReceptionAfterPick, { g, p })
+      return yield* warmReceptionTarget({ g, p })
     }
   })
 
-const workingPrototypeAbilitiesAfterPick = after('working_prototype', 'abilities-after-pick',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const workingPrototypeAbilitiesTarget = ask('working_prototype', 'abilities-target',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Return a resource to the top of the stack'),
+    g.rig.filter((t) => printed(t)?.type === 'resource'),
+    false,
+    p,
+  ),
+  function* ({ g }, t): Flow {
     if (t) yield* g.uninstall(t, 'deck')
   })
 
-const charlotteCacadorAfterYes = after('charlotte_cacador', 'after-yes',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const charlotteCacadorConfirm = ask('charlotte_cacador', 'remove-advancement',
+  ({ g, p }: CardContext) => g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       plus(p, 'advancement', -1)
       g.gain(C, 4)
@@ -294,63 +257,88 @@ const charlotteCacadorAbilitiesAfterTrash = after('charlotte_cacador', 'abilitie
     g.gain(C, 3)
   })
 
-const cohortGuidanceProgramAfterPick = after('cohort_guidance_program', 'after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+const cohortGuidanceProgramTarget = ask('cohort_guidance_program', 'reveal-in-archives',
+  ({ g, p }: CardContext) => {
+    const held = g.corp.hand
+    const archived = g.corp.discard.filter(t => !t.faceup)
+    const fromArchives = msg('Turn a card faceup in Archives to place 1 advancement.')
+    const fromHQ = msg('Trash from HQ to gain 2₡ and draw 1.')
+    return g.pick(
+      C,
+      held.length && archived.length ? msg('Choose 1 card in HQ or Archives') : msg('Choose 1 card'),
+      [...held, ...archived],
+      true,
+      p,
+      {
+        purpose: 'trash', declineLabel: 'Skip',
+        visibleVerb: 'trashOrReveal',
+        hint: !held.length ? fromArchives : !archived.length ? fromHQ : joinMessages([fromHQ, fromArchives], ' '),
+      },
+    )
+  },
+  function* ({ g, p }, t): Flow {
     if (t?.zone === 'hand') {
       return yield* follow(g.trash(t), cohortGuidanceProgramAfterTrash, { g })
     } else if (t) {
       t.faceup = true
       g.disclose()
-      return yield* follow(g.pick(
-        C,
-        msg('Place 1 advancement'),
-        [...g.installed(C), ...g.rig],
-        false,
-        p,
-        { purpose: 'advance' },
-      ), advanceRevealedTarget, { g, p })
+      return yield* advanceRevealedTargetTarget({ g, p })
     }
   })
 
-const heartsAndMindsAfterPick = after('hearts_and_minds', 'after-pick',
-  function* ({ g, p, targets }: { g: Game; p: Piece; targets: Piece[] }, t: Piece | undefined): Flow {
-    if (!t) return yield* extraAdvancement({ g, p, targets })
-    const choice = g.pick(C, msg('Move the advancement to'), targets.filter(c => c !== t), false, p, { purpose: 'advance' })
-    return yield* follow(choice, moveAdvancement, { g, p, targets, t })
+const heartsAndMindsTarget = ask('hearts_and_minds', 'advancement-source',
+  ({ g, p }: HeartsAndMinds) => g.pick(
+    C,
+    msg('Move 1 advancement from a card?'),
+    advancementSources(g, advancementTargets(g)),
+    true,
+    p,
+    { purpose: 'removeAdvancement' },
+  ),
+  function* ({ g, p }, t): Flow {
+    if (!t) return yield* extraAdvancement({ g, p })
+    return yield* moveAdvancementTarget({ g, p, t })
   })
 
-type HeartsAndMinds = { g: Game; p: Piece; targets: Piece[] }
-const moveAdvancement = after('hearts_and_minds', 'moveAdvancement', function* (
-  { g, p, targets, t }: HeartsAndMinds & { t: Piece }, q?: Piece,
-): Flow {
-  if (q) {
-    plus(t, 'advancement', -1)
-    g.placeAdvancement(q, 1, t)
-  }
-  return yield* extraAdvancement({ g, p, targets })
-})
+type HeartsAndMinds = CardContext
+const advancementTargets = (g: Game) => g.installed(C).filter(advanceable)
+const moveAdvancementTarget = ask('hearts_and_minds', 'target-moveAdvancement',
+  ({ g, p, t }: HeartsAndMinds & { t: Piece }) => g.pick(C, msg('Move the advancement to'), advancementTargets(g).filter(c => c !== t), false, p, { purpose: 'advance' }),
+  function* (
+    { g, p, t }, q?: Piece,
+  ): Flow {
+    if (q) {
+      plus(t, 'advancement', -1)
+      g.placeAdvancement(q, 1, t)
+    }
+    return yield* extraAdvancement({ g, p })
+  })
 
-function* extraAdvancement({ g, p, targets }: HeartsAndMinds): Flow {
+function* extraAdvancement({ g, p }: HeartsAndMinds): Flow {
   if (bare(g, p)) {
-    return yield* follow(g.pick(C, msg('Place 1 advancement?'), targets, true, p, { purpose: 'advance' }), placeExtraAdvancement, { g, p })
+    return yield* placeExtraAdvancementTarget({ g, p })
   }
 }
 
-const balancedReveal = after('balanced_coverage', 'reveal', function* ({ g, t }: { g: Game; t: Piece }, accepted: boolean): Flow {
-  if (!accepted) return
-  g.revealCards(C, [t])
-  g.gain(C, 2)
-})
+const balancedRevealConfirm = ask('balanced_coverage', 'confirm-reveal',
+  ({ g, t }: { g: Game; t: Piece }) => g.yes(C, msg('Reveal for 2 credits?'), t),
+  function* ({ g, t }, accepted): Flow {
+    if (!accepted) return
+    g.revealCards(C, [t])
+    g.gain(C, 2)
+  })
 
-type Federal = { g: Game; p: Piece }
-const federalLook = after('federal_fundraising', 'look', function* (data: Federal, accepted: boolean): Flow {
-  if (!accepted) return yield* offerFederalDraw(data)
-  const { g, p } = data
-  const list = g.corp.deck.slice(0, 3)
-  g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
-  const order = arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: msg('Next, you may draw the top card.') } : undefined)
-  return yield* follow(order, federalArranged, data)
-})
+type Federal = CardContext
+const federalLookConfirm = ask('federal_fundraising', 'confirm-look',
+  ({ g, p }: CardContext) => g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p),
+  function* (data, accepted): Flow {
+    if (!accepted) return yield* offerFederalDraw(data)
+    const { g, p } = data
+    const list = g.corp.deck.slice(0, 3)
+    g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
+    const order = arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? 'mayDraw' : undefined)
+    return yield* follow(order, federalArranged, data)
+  })
 
 const federalArranged = after('federal_fundraising', 'ordered', function* (data: Federal): Flow {
   return yield* offerFederalDraw(data, data.g.corp.deck[0].card.title)
@@ -358,16 +346,28 @@ const federalArranged = after('federal_fundraising', 'ordered', function* (data:
 
 function* offerFederalDraw({ g, p }: Federal, known?: string): Flow {
   if (!bare(g, p)) return
-  const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card'))
-  return yield* follow(g.yes(C, prompt, p, 'draw'), federalDraw, { g })
+  return yield* federalDrawConfirm({ g, p, known })
 }
 
-const federalDraw = after('federal_fundraising', 'draw', function* ({ g }: { g: Game }, accepted: boolean): Flow {
-  if (accepted) return yield* g.draw(C, 1)
-})
+const federalDrawConfirm = ask('federal_fundraising', 'confirm-draw',
+  ({ g, p, known }: { g: Game; p: Piece; known: string | undefined }) => {
+    const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card'))
+    return g.yes(C, prompt, p, 'draw')
+  },
+  function* ({ g }, accepted): Flow {
+    if (accepted) return yield* g.draw(C, 1)
+  })
 
-const warmReceptionAfterPick = after('warm_reception', 'after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const warmReceptionTarget = ask('warm_reception', 'derez-partner',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Derez Warm Reception and another card?'),
+    g.installed(C).filter((t) => t.rezzed && t !== p),
+    true,
+    p,
+    { purpose: 'derez' },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) {
       p.rezzed = false
       q.rezzed = false
@@ -381,13 +381,22 @@ const cohortGuidanceProgramAfterTrash = after('cohort_guidance_program', 'after-
     yield* g.draw(C, 1)
   })
 
-const advanceRevealedTarget = after('cohort_guidance_program', 'advance-target',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const advanceRevealedTargetTarget = ask('cohort_guidance_program', 'target-advance-target',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Place 1 advancement'),
+    [...g.installed(C), ...g.rig],
+    false,
+    p,
+    { purpose: 'advance' },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const placeExtraAdvancement = after('hearts_and_minds', 'extra-advancement',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const placeExtraAdvancementTarget = ask('hearts_and_minds', 'target-extra-advancement',
+  ({ g, p }: HeartsAndMinds) => g.pick(C, msg('Place 1 advancement?'), advancementTargets(g), true, p, { purpose: 'advance' }),
+  function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 

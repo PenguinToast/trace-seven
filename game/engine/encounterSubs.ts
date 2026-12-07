@@ -1,6 +1,77 @@
+import { cards, type Card } from '../catalog.ts'
 import { joinMessages, labeled, msg } from './messages.ts'
-import { registry, type Game, type Run, type Subroutine } from './api.ts'
+import { registry, type Effect, type EncounterSub, type Game, type Piece, type Run, type Subroutine } from './api.ts'
 import { def } from './pieces.ts'
+
+// Printed and variable instructions are immutable rules. A live encounter
+// owns one independently breakable row per occurrence of a rule.
+const definitions = new Map<string, Subroutine>()
+const printed = new WeakMap<Effect[], Subroutine[]>()
+
+export function namedSub(id: string, sub: Subroutine) {
+  if (definitions.has(id)) throw Error('Duplicate subroutine ' + id)
+  definitions.set(id, sub)
+  return sub
+}
+
+function printedRows(card: Card, effects: Effect[]) {
+  if (!effects.length) return []
+  const known = printed.get(effects)
+  if (known) return known
+  // Quoted subroutines in an ability aren't printed arrows.
+  const arrow = '[subroutine]'
+  const labels = card.text.split('\n')
+    .filter(line => line.startsWith(arrow))
+    .map(line => line.slice(arrow.length).trim())
+  const rows = effects.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
+  printed.set(effects, rows)
+  return rows
+}
+
+export function subroutineDefinitions() {
+  for (const [id, rule] of Object.entries(registry))
+    if (Array.isArray(rule.subs) && cards[id])
+      printedRows(cards[id], rule.subs).forEach((row, i) => definitions.set(id + '/' + i, row))
+  return definitions
+}
+
+export function iceSubs(g: Game, ice: Piece): Subroutine[] {
+  const rule = def(ice)
+  const subs = (!ice.rezzed ? rule.printedSubs : undefined) ?? rule.subs ?? []
+  return typeof subs === 'function' ? subs(g, ice) : printedRows(ice.card, subs)
+}
+
+export class EncounterRow implements EncounterSub {
+  instruction: Subroutine
+  private status?: 'broken' | 'fired'
+  by?: Piece
+  settled?: EncounterSub['settled']
+
+  constructor(instruction: Subroutine) { this.instruction = instruction }
+  get broken() { return this.status === 'broken' }
+  set broken(value: boolean) { this.status = value ? 'broken' : undefined }
+  get fired() { return this.status === 'fired' }
+  set fired(value: boolean) { this.status = value ? 'fired' : undefined }
+  get label() { return this.instruction.label }
+  get effect() { return this.instruction.effect }
+  get origin() { return this.instruction.origin }
+  get native() { return this.instruction.native ?? true }
+}
+
+// Only exceptions to the printed rule need a snapshot. A settled row
+// without an exception ignores later replacements and prohibitions.
+export function settleSub(row: EncounterSub, replacement?: Subroutine, noEnd?: number) {
+  if (replacement || noEnd) row.settled = { replacement, noEnd: noEnd || undefined }
+}
+
+export function liveInstruction(row: EncounterSub, replacement?: Subroutine, noEnd?: number) {
+  if (row.broken || row.fired) return { instruction: row.settled?.replacement ?? row, noEnd: row.settled?.noEnd }
+  return { instruction: replacement ?? row, noEnd }
+}
+
+export function encounterInstruction({ index, sub }: NonNullable<Run['encounterInstruction']>) {
+  return joinMessages([msg('ZATO City Grid lets the Corp trash this ice to fire #{0}', index + 1), msg(sub.label)])
+}
 
 // Preview and resolution consult the same live sources. Never replace the
 // actual subroutine objects. A source may be blanked or leave play before
@@ -37,6 +108,6 @@ export function refreshSubs(g: Game) {
   }
   for (const s of r.subs) old[group(s)].push(s)
   r.subs = next.map((s) =>
-    old[group(s)].shift() ?? { ...s, native: s.native ?? true, fired: false, broken: false },
+    old[group(s)].shift() ?? new EncounterRow(s),
   )
 }

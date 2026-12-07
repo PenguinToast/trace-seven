@@ -1,5 +1,5 @@
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
-import { after, follow } from '../../effects.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
 
@@ -8,14 +8,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { actionEnd: own },
     on: {
       actionEnd: function* (g, p) {
-        return yield* follow(g.pick(
-          C,
-          msg('Install ice with a {0}-credit discount and move Mercia?', 1),
-          g.corp.hand.filter(ice),
-          true,
-          p,
-          { installDiscount: 1 },
-        ), merciaInstall, { g, p })
+        return yield* merciaInstallTarget({ g, p })
       },
     },
   },
@@ -27,8 +20,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachIce: attacks },
     on: {
       approachIce: function* (g, p, old) {
-        if (old) return yield* follow(g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p),
-          mitraSwap, { g, p, old })
+        if (old) return yield* mitraSwapConfirm({ g, p, old })
       },
     },
   },
@@ -44,26 +36,23 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-const merciaInstall = after('mercia_b4ll4rd', 'install',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const merciaInstallTarget = ask('mercia_b4ll4rd', 'target-install',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Install ice with a {0}-credit discount and move Mercia?', 1),
+    g.corp.hand.filter(ice),
+    true,
+    p,
+    { installDiscount: 1 },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) return yield* follow(g.install(q, undefined, 1), merciaMove, { g, p, q })
   })
 
 const mitraChooseReplacement = after('mitra_aman', 'choose-replacement',
   function* ({ g, old }: { g: Game; old: Piece }): Flow {
     g.gain(C, 3)
-    return yield* follow(g.pick(
-      C,
-      msg('Replace {0}?', cardName(old.card.title)),
-      [...g.corp.hand, ...g.corp.discard].filter(ice),
-      true,
-      undefined,
-      {
-        verb: 'Swap in',
-        hint: msg('The old ice goes to HQ or Archives, wherever the new ice came from. You keep the 3 credits either way.'),
-        declineLabel: 'Keep current ice',
-      },
-    ), mitraSwapIce, { g, old })
+    return yield* mitraSwapIceTarget({ g, old })
   })
 
 const merciaMove = after('mercia_b4ll4rd', 'move',
@@ -71,13 +60,26 @@ const merciaMove = after('mercia_b4ll4rd', 'move',
     if (q.zone === 'installed') yield* moveGrid(g, p, q.server)
   })
 
-const mitraSwapIce = after('mitra_aman', 'swap-ice',
-  function* ({ g, old }: { g: Game; old: Piece }, q: Piece | undefined): Flow {
+const mitraSwapIceTarget = ask('mitra_aman', 'target-swap-ice',
+  ({ g, old }: { g: Game; old: Piece }) => g.pick(
+    C,
+    msg('Replace {0}?', cardName(old.card.title)),
+    [...g.corp.hand, ...g.corp.discard].filter(ice),
+    true,
+    undefined,
+    {
+      verb: 'Swap in',
+      hint: msg('The old ice goes to HQ or Archives, wherever the new ice came from. You keep the 3 credits either way.'),
+      declineLabel: 'Keep current ice',
+    },
+  ),
+  function* ({ g, old }, q): Flow {
     if (!q) return
     yield* g.swapCorpCard(old, q)
   })
 
-const mitraSwap = after('mitra_aman', 'trash-to-swap',
-  function* ({ g, p, old }: { g: Game; p: Piece; old: Piece }, accepted: boolean): Flow {
+const mitraSwapConfirm = ask('mitra_aman', 'confirm-trash-to-swap',
+  ({ g, p }: { g: Game; p: Piece; old: Piece }) => g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p),
+  function* ({ g, p, old }, accepted): Flow {
     if (accepted) return yield* follow(g.trash(p), mitraChooseReplacement, { g, old })
   })

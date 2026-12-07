@@ -1,6 +1,6 @@
 import { msg } from './messages.ts'
 import { def } from './pieces.ts'
-import { describeSub, replacementSub } from './encounterSubs.ts'
+import { describeSub, liveInstruction, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
@@ -115,9 +115,10 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       if (p.card.type === 'ice' && p.zone === 'installed') {
         if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))
         if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
-          f.subs = r.subs.map(s => ({
-            ...(s.settled ?? describeSub(replacement ?? s, r.flags.noEtr)), broken: s.broken, fired: s.fired,
-          }))
+          f.subs = r.subs.map(s => {
+            const { instruction, noEnd } = liveInstruction(s, replacement, r.flags.noEtr)
+            return { ...describeSub(instruction, noEnd), broken: s.broken, fired: s.fired }
+          })
         else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false }))
       }
     }

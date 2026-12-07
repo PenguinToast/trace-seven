@@ -1,4 +1,4 @@
-import { after, follow, question, request } from './effects.ts'
+import { after, domainQuestion, follow } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
@@ -131,7 +131,13 @@ function funding(g: Match, payment: Payment, accounts: Account[], current: Accou
 // The default spends run credits first, followed by the initiating event,
 // other eligible cards and finally the pool. Manual choices use the same
 // order, and each choice must leave enough to complete the payment.
-function* allocate(g: Match, payment: Payment): Flow<Account[]> {
+type Allocation = {
+  g: Match; payment: Payment; assigned: Pick<Account, 'source' | 'used'>[]; advance?: true
+}
+
+// The debit is atomic. Until then all balances still come from the board.
+// Keep the player's commitments by source, even when zero was selected.
+function allocation({ g, payment, assigned }: Allocation) {
   const { side, amount, purpose, target } = payment
   const accounts: Account[] = []
   const temporary = runCredits(g, side, purpose)
@@ -146,38 +152,27 @@ function* allocate(g: Match, payment: Payment): Flow<Account[]> {
   const pool = poolCredits(g, side, purpose)
   if (pool) accounts.push({ source: 'pool', total: pool, used: 0 })
 
-  const available = accounts.reduce((sum, a) => sum + a.total, 0)
-  if (available < amount) throw Error('Unpayable cost')
-  return yield* assignCredits({ g, payment, accounts, available, owed: amount, index: 0 })
-}
-
-type Allocation = {
-  g: Match; payment: Payment; accounts: Account[]
-  available: number; owed: number; index: number
-}
-
-function* assignCredits(data: Allocation): Flow<Account[]> {
-  const { g, payment, accounts } = data
-  while (data.owed > 0) {
-    const a = accounts[data.index]
-    data.available -= a.total
-    const min = Math.max(0, data.owed - data.available)
-    const max = Math.min(data.owed, a.total)
-    if (min < max && g.manualFunding[payment.side])
-      return yield* follow(request(fundingSource, data), allocated, data)
-    a.used = max
-    data.owed -= max
-    data.index++
+  let owed = amount
+  for (const [i, { source, used }] of assigned.entries()) {
+    const account = accounts[i]
+    if (account?.source !== source || used < 0 || used > account.total || used > owed)
+      throw Error('Invalid funding commitment')
+    account.used = used
+    owed -= used
   }
-  return accounts
+  const available = accounts.slice(assigned.length).reduce((sum, a) => sum + a.total, 0)
+  if (available < owed) throw Error('Unpayable cost')
+  return { accounts, owed, available }
 }
 
-const fundingSource = question('payment', 'funding-source', ({ g, payment, accounts, available, owed, index }: Allocation) => {
+function fundingMenu(data: Allocation) {
+  const { g, payment, assigned } = data
+  const { accounts, owed, available } = allocation(data)
   const { side, purpose, target } = payment
-  const a = accounts[index]
+  const a = accounts[assigned.length]
   const card = typeof a.source === 'string' ? undefined : a.source
   const label = card ? cardName(title(card)) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
-  const min = Math.max(0, owed - available)
+  const min = Math.max(0, owed - (available - a.total))
   const max = Math.min(owed, a.total)
   const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
   return g.choiceMenu(
@@ -190,14 +185,7 @@ const fundingSource = question('payment', 'funding-source', ({ g, payment, accou
     })),
     card ?? target, undefined, { funding: funding(g, payment, accounts, a) },
   )
-})
-
-const allocated = after('payment', 'assign-source', (data: Allocation, index: number) => {
-  const a = data.accounts[data.index++]
-  a.used = Math.min(data.owed, a.total) - index
-  data.owed -= a.used
-  return assignCredits(data)
-})
+}
 
 // One cost, one checkpoint (CR 10.3.4). Synchronous effects can queue
 // occurrences here too. Collect them in order before granting priority.
@@ -329,41 +317,62 @@ export class Payments {
 
   *fund(g: Match, payment: Payment): Flow {
     if (payment.amount <= 0) return
-    return yield* follow(allocate(g, payment), Payments.allocated, { g, payment })
+    return yield* Payments.allocate({ g, payment, assigned: [] })
   }
 
   *advance(g: Match, target: Piece): Flow<Piece | 'pool'> {
     const payment: Payment = { side: 'corp', amount: 1, purpose: 'advance', target }
-    return yield* follow(allocate(g, payment), Payments.advanceAllocated, { g, payment })
+    return yield* Payments.allocate({ g, payment, assigned: [], advance: true })
   }
 
-  private static readonly advanceAllocated = after('payment', 'spend-advance',
-    function* (data: { g: Match; payment: Payment }, accounts: Account[]): Flow<Piece | 'pool'> {
-      // The single credit comes from exactly one account. Keep just that
-      // source through any reactions, so the placement can credit its payer.
-      const payer = accounts.find(a => a.used)!.source
-      return yield* follow(Payments.allocated.resolve(data, accounts), Payments.advancePayer, { payer })
-    })
+  private static allocate(data: Allocation & { advance: true }): Flow<Piece | 'pool'>
+  private static allocate(data: Allocation & { advance?: undefined }): Flow
+  private static allocate(data: Allocation, answer: number): Flow<void | Piece | 'pool'>
+  private static *allocate(data: Allocation, answer?: number): Flow<void | Piece | 'pool'> {
+    const { g, payment, assigned } = data
+    const { accounts, ...balance } = allocation(data)
+    while (balance.owed > 0) {
+      const a = accounts[assigned.length]
+      balance.available -= a.total
+      const min = Math.max(0, balance.owed - balance.available)
+      const max = Math.min(balance.owed, a.total)
+      if (answer === undefined && min < max && g.manualFunding[payment.side])
+        return yield* Payments.fundingSource(data)
+      a.used = max - (answer ?? 0)
+      answer = undefined
+      balance.owed -= a.used
+      assigned.push({ source: a.source, used: a.used })
+    }
+    const debit = Payments.debit(g, payment, accounts)
+    if (!data.advance) return yield* debit
+    // The single credit comes from exactly one account. Keep just that
+    // source through reactions, so the placement can credit its payer.
+    const payer = accounts.find(a => a.used)!.source
+    return yield* follow(debit, Payments.advancePayer, { payer })
+  }
+
+  private static readonly allocated = after('payment', 'assign-source', (data: Allocation, index: number) =>
+    Payments.allocate(data, index))
+
+  private static readonly fundingSource = domainQuestion('payment', 'funding-source', fundingMenu, Payments.allocated)
 
   private static readonly advancePayer = after('payment', 'advance-payer',
     function* ({ payer }: { payer: Account['source'] }): Flow<Piece | 'pool'> {
       return typeof payer === 'string' ? 'pool' : payer
     })
 
-  private static readonly allocated = after('payment', 'spend',
-    function* ({ g, payment }: { g: Match; payment: Payment }, accounts: Account[]): Flow {
-      const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
-      if (corpEffect) corpDemand(g)
-      g.payments.spend(g, payment, accounts)
-      const demand = payment.stealFee && !corpEffect
-      if (g.payments.pending) {
-        if (payment.extraPlayCost) g.payments.playCost = g.payments.outcomes()
-        else if (demand) return yield* follow(g.payments.settle(g), Payments.stealPaid, { g })
-        else return yield* g.payments.settle(g)
-      }
-      if (demand) corpDemand(g)
-    })
-
+  private static *debit(g: Match, payment: Payment, accounts: Account[]): Flow {
+    const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
+    if (corpEffect) corpDemand(g)
+    g.payments.spend(g, payment, accounts)
+    const demand = payment.stealFee && !corpEffect
+    if (g.payments.pending) {
+      if (payment.extraPlayCost) g.payments.playCost = g.payments.outcomes()
+      else if (demand) return yield* follow(g.payments.settle(g), Payments.stealPaid, { g })
+      else return yield* g.payments.settle(g)
+    }
+    if (demand) corpDemand(g)
+  }
   // A steal fee imposed on an ordinary access counts after payment. A
   // Corp effect that initiated the access already counted the same cost.
   private static readonly stealPaid = after('payment', 'steal-paid',

@@ -1,11 +1,12 @@
+import { createHash } from 'node:crypto'
 import type { View } from '../types.ts'
 import { choiceValue, sourcePiece, type Option, type Piece } from './api.ts'
 import { InvalidPick } from './groupPick.ts'
 
 // Learn actual resolutions, including Smart's tail, starting at the first
 // order prompt. Keep at most one list per seat and type of turn. This state
-// lives in the running match and is reconstructed by the ordinary move tape.
-type Source = { uid: string; id: string; marks: Piece['marks']; preview: string }
+// survives a reconnect. Only a fingerprint is needed to flag a changed offer.
+type Source = { uid: string; id: string; marks: Piece['marks']; fingerprint: string }
 export type TurnOrders = Map<string, Source[]>
 type OrderView = NonNullable<NonNullable<View['reaction']>['order']>
 
@@ -22,9 +23,9 @@ export class TurnOrder {
       const p = a[sourcePiece]!
       // The explanation affects whether to offer a review, never what
       // executes. A zone change resets marks even on the same copy.
-      const preview = JSON.stringify([a[choiceValue], p.server, p.host?.uid, p.marks.face,
-        p.marks.derezzed, p.counters.advancement, a.triggerIncome, a.triggerText])
-      this.initial.set(p.uid, { uid: p.uid, id: p.id, marks: p.marks, preview })
+      const fingerprint = createHash('sha256').update(JSON.stringify([a[choiceValue], p.server, p.host?.uid, p.marks.face,
+        p.marks.derezzed, p.counters.advancement, a.triggerIncome, a.triggerMessage])).digest('base64url').slice(0, 22)
+      this.initial.set(p.uid, { uid: p.uid, id: p.id, marks: p.marks, fingerprint })
     }
   }
 
@@ -37,7 +38,7 @@ export class TurnOrder {
     const matched = prior.filter(p => current.delete(p.uid))
     const changed = matched.filter(p => {
       const now = this.initial.get(p.uid)!
-      return now.marks !== p.marks || now.preview !== p.preview || now.id !== p.id
+      return now.marks !== p.marks || now.fingerprint !== p.fingerprint || now.id !== p.id
     }).map(p => p.uid)
     const added = [...current]
     return { cards: [...matched.map(p => p.uid), ...added], previous: true,

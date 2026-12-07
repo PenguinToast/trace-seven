@@ -86,10 +86,8 @@ test('Cultivate shows the viewed order, then builds a private new order despite 
   step(g, 'select', top[3])
   assert.deepEqual(g.corp.deck.slice(0, 3), [top[4], top[3], top[2]])
   // Being allowed to search the same deck never grants position information.
-  exercise(g.pick('corp', msg('Search R&D'), g.corp.deck), d => {
-    assert.ok(d.options.every(a => a.deckPosition === undefined))
-    return 0
-  })
+  const search = g.pick('corp', msg('Search R&D'), g.corp.deck).open()
+  assert.ok(search.options.every(a => a.deckPosition === undefined))
 })
 
 test('Cataloguer can reorder identical revealed cards without exposing Corp copy handles', () => {

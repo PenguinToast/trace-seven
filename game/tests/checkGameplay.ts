@@ -42,10 +42,11 @@ export function checkGameplay(file: ts.SourceFile, problems: string[], keys: Map
       const [first, ...rest] = n.arguments
       if (first && ['msg', 'L.msg', 'named', 'L.text'].includes(name)) checkKey(first, rest, name === 'named' || name === 'L.text')
       if (producer && first) {
-        if (['paid', 'click', 'clickAction', 'ability', 'toolBreak', 'spendOr'].includes(name)) checkKey(first)
+        if (['paid', 'click', 'clickAction', 'ability', 'toolBreak'].includes(name)) checkKey(first)
         if (name === 'toolBreak' && rest[1]) checkKey(rest[1])
         if (name === 'paid' && rest[2]) checkKey(rest[2])
-        if (['payOr', 'identityAbility'].includes(name) && rest[0]) checkKey(rest[0])
+        // Penalty IDs are rule keys. The penalties table supplies their messages.
+        if (name === 'identityAbility' && rest[1]) checkKey(rest[1])
         if (['legacyLog', 'legacyMessage', 'parseLog', 'recordedChoice'].includes(name) && path !== 'server/history.ts')
           issue(n, 'Do not parse gameplay prose at emission time')
       }

@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto'
 import { cards } from '../catalog.ts'
 import { Match as Game } from '../engine.ts'
-import { choiceValue, registry, sourcePiece } from '../engine/api.ts'
+import { registry } from '../engine/api.ts'
 import { bounce, click, end, expel, lockAccess, selfTrash, trashNonSpecialist } from '../engine/cards/shared/ice.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
-import { english } from '../engine/messages.ts'
+import { serverLabel } from '../engine/state.ts'
 import { restoreView } from '../engine/recordedMessages.ts'
-import { restoreQuestion, type PendingEffect } from '../engine/effects.ts'
-import { Cascades, Resolution } from '../engine/cascades.ts'
+import { restoreQuestion } from '../engine/effects.ts'
+import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
+import { Cascades, Resolution, LiveCascadeRow } from '../engine/cascades.ts'
 import { Resources } from '../engine/resources.ts'
 import { Payments } from '../engine/payments.ts'
 import { Transcript, History } from '../engine/transcript.ts'
@@ -20,6 +21,7 @@ import { Effects } from '../heist/effects.ts'
 import { thunderboltSub } from '../engine/cards/liberation/identity.ts'
 import { stickAndPokeSub } from '../engine/cards/vantage_point/resource.ts'
 import type { Match } from './model.ts'
+import { loadResolution, saveResolution, type ResolutionState } from './obligations.ts'
 
 // Private fields complement the audience-tagged board. Links preserve object
 // identity (notably installed card marks), even through nested interruptions.
@@ -27,9 +29,10 @@ import type { Match } from './model.ts'
 // a single source. Piles reference copies; drawing a card moves only its ID.
 type Boards = Partial<Record<Viewer, Board>>
 type Row = Record<string, any>
-export type EngineImage = { schema: 1; deal: string; root: Row; pieces: Record<string, Row>; pending: PendingEffect[] }
+export type EngineImage = { schema: 1; deal: string; root: Row; pieces: Record<string, Row>; resolution: ResolutionState }
 // Stable names in the on-disk schema, independent of file paths and class names.
 const components = {
+  encounterRow: EncounterRow, cascadeRow: LiveCascadeRow,
   match: Game, cascades: Cascades, resolution: Resolution, resources: Resources,
   payments: Payments, transcript: Transcript, history: History, order: TurnOrder,
   mission: Mission, puzzle: Objective, heist: HeistRules, heistEffects: Effects,
@@ -37,10 +40,21 @@ const components = {
 const types = new Map(Object.entries(components))
 const names = new Map<Function, string>(Object.entries(components).map(([name, ctor]) => [ctor, name]))
 
-const transient = new Set(['program','current','answers','seed','lists','route','order','reissued','transitions','responsePlayed','selectedBreak'])
+const transient = new Set(['effectSide','effectSource','firingIce','windowDepth','program','current','answers','seed','lists','route','order','reissued','transitions','responsePlayed','selectedBreak'])
 const balances = { corp: ['credits','clicks','points','badPub'], runner: ['credits','clicks','points','tags'] } as const
 const hidden = new Set(['logMessages', 'events', 'count', 'previous', 'fatal'])
-const special = new Map<symbol,string>([[sourcePiece,'$source'],[choiceValue,'$choice']])
+// Rule state references physical cards and rules. All text and interactive
+// controls are rebuilt; the playback track owns any historical messages.
+const controls = new Set([
+  'menu', 'prompt', 'question', 'options', 'choices', 'label', 'handler', 'continuation',
+  'pickGroup', 'pickHint', 'declineLabel', 'effectChoices', 'publicPurpose', 'caption',
+])
+function site(row: Row) {
+  return row.id === 'new' || (typeof row.id === 'string' && 'ice' in row && 'root' in row)
+}
+function checkField(key: string) {
+  if (controls.has(key) || key.endsWith('Message')) throw Error('Presentation in saved rules: ' + key)
+}
 const className = (o: object) => names.get(Object.getPrototypeOf(o)?.constructor)
 
 // Printed rules are shared objects. Some effects explicitly check that
@@ -60,6 +74,7 @@ for (const [id, rule] of Object.entries({ bounce, click, end, expel, lockAccess,
   rememberDefinition('ice/' + id, rule)
 rememberDefinition('thunderbolt/granted', thunderboltSub)
 rememberDefinition('stick-and-poke/granted', stickAndPokeSub)
+for (const [id, sub] of subroutineDefinitions()) rememberDefinition('sub/' + id, sub)
 for (const [id, definition] of Object.entries(registry)) rememberDefinition(id, definition)
 
 export function captureEngine(game: Game, boards: Boards): EngineImage {
@@ -122,29 +137,27 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
       throw Error('Unregistered rule state ' + value.constructor?.name)
     const player = value === game.corp ? 'corp' : value === game.runner ? 'runner' : undefined
     const history = type === 'history' && boards[value.viewer as Viewer]
-    for (const key of Object.keys(value)) {
+    // A delta may add fields in a different order from the original live
+    // object. Stable traversal gives shared objects the same reference IDs.
+    for (const key of Object.keys(value).sort()) {
       if (value[key] === undefined || (value === game && transient.has(key)) ||
+          (key === 'current' && (type === 'resources' || type === 'cascades')) ||
           (piece && (key === 'card' || key === 'uid')) ||
           (player && (balances[player] as readonly string[]).includes(key)) ||
           (history && hidden.has(key))) continue
       if (key.startsWith('$') || key === '__proto__') throw Error('Reserved rule field ' + key)
-      const message = value[key + 'Message']
-      if (typeof value[key] === 'string' && message?.key && english(message) === value[key]) {
-        ;(row.$text ??= []).push(key)
-        continue
-      }
+      if (key === 'label' && site(value) && value.label === serverLabel(value.id)) continue
+      checkField(key)
       row[key] = encode(value[key])
     }
-    for (const symbol of Object.getOwnPropertySymbols(value)) {
-      const key = special.get(symbol)
-      if (!key) throw Error('Unregistered rule symbol')
-      row[key] = encode(value[symbol])
-    }
+    if (Object.getOwnPropertySymbols(value).length) throw Error('Unregistered rule symbol')
+    if (typeof value.key === 'string' && Object.keys(value).every(k => k === 'key' || k === 'args'))
+      throw Error('Localized message in saved rules: ' + value.key)
     return piece ? { $piece: value.uid } : row
   }
   const root = encode(game)
-  const pending = game.pendingEffects().map(({ effect, stage, data }) => ({ effect, stage, data: encode(data) }))
-  return { schema: 1, deal: game.dealFingerprint(), root, pieces, pending }
+  const resolution = saveResolution(game, encode)
+  return { schema: 1, deal: game.dealFingerprint(), root, pieces, resolution }
 }
 
 export function restoreEngine(image: EngineImage, boards: Boards, match: Match): Game {
@@ -160,8 +173,7 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   }
   index(image)
   const work: (() => void)[] = []
-  const captions: (() => void)[] = []
-  function read(row: any): any {
+  function read(row: any, obligation = false): any {
     if (row === null || typeof row !== 'object') return row
     if (objects.has(row)) return objects.get(row)
     if (row.$undefined) return undefined
@@ -205,13 +217,13 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
       if (row.$map) { for (const [k,v] of row.$map) value.set(read(k),read(v)); return }
       for (const key of Object.keys(row)) {
         if (key === '__proto__') throw Error('Invalid rule state')
-        if (!key.startsWith('$')) value[key] = read(row[key])
+        if (obligation && (key === 'rule' || key === 'acting')) continue
+        if (!key.startsWith('$')) {
+          checkField(key)
+          value[key] = read(row[key])
+        }
       }
-      if (row.$text) captions.push(() => {
-        for (const key of row.$text) value[key] = english(value[key + 'Message'])
-      })
-      if ('$source' in row) value[sourcePiece] = read(row.$source)
-      if ('$choice' in row) value[choiceValue] = read(row.$choice)
+      if (site(row)) value.label = serverLabel(row.id)
       if (row.$type === 'history' && boards[value.viewer as Viewer]) {
         const board = restoreView({ ...structuredClone(boards[value.viewer as Viewer]), actions: [] })
         value.logMessages = board.logMessages
@@ -230,9 +242,8 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
     piece.card = cards[row.id]
     if (!piece.card) throw Error('Unknown card in saved match')
   }
-  const pending = image.pending.map(({ effect, stage, data }) => ({ effect, stage, data: read(data) }))
+  const pending = loadResolution(game, image.resolution, read)
   for (const load of work) load()
-  for (const render of captions) render()
   for (const side of ['corp','runner'] as const) {
     const player = boards[side]?.[side] as Row
     for (const key of balances[side]) (game[side] as Row)[key] = player[key]
@@ -249,6 +260,7 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   live.responsePlayed = false
   live.spectators = !!match.room && !!match.spectators
   if (!live.spectators) game.transcript.closeSpectators()
+  game.restoreWindows(pending)
   live.current = restoreQuestion(pending)
   if (!live.current.options.length) throw Error('No pending rule question')
   return game

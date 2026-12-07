@@ -1,4 +1,4 @@
-import { after, follow } from './effects.ts'
+import { after, ask } from './effects.ts'
 import { msg } from './messages.ts'
 import { printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
@@ -34,15 +34,6 @@ export function* enforceMemory(g: Game): Flow {
   if (excess > 0) return yield* selectProgram({ g, excess, selected: [] })
 }
 
-function* selectProgram(data: Memory): Flow {
-  const { g, excess, selected } = data
-  const smallest = Math.min(...selected.map(p => p.card.memory!))
-  const remaining = g.rig.filter(p => (printed(p)?.memory ?? 0) > 0 && !selected.includes(p))
-  const valid = remaining.filter(p => canCompleteSelection(remaining, p, excess, smallest))
-  const pick = g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
-  return yield* follow(pick, selectedProgram, data)
-}
-
 const selectedProgram = after('memory', 'selected-program', function* (data: Memory, program?: Piece): Flow {
   if (!program) throw Error('No legal selection to free memory')
   data.selected.push(program)
@@ -50,3 +41,11 @@ const selectedProgram = after('memory', 'selected-program', function* (data: Mem
   if (data.excess > 0) return yield* selectProgram(data)
   return yield* data.g.trashMany(data.selected, 'game')
 })
+
+const selectProgram = ask('memory', 'free-memory', (data: Memory) => {
+  const { g, excess, selected } = data
+  const smallest = Math.min(...selected.map(p => p.card.memory!))
+  const remaining = g.rig.filter(p => (printed(p)?.memory ?? 0) > 0 && !selected.includes(p))
+  const valid = remaining.filter(p => canCompleteSelection(remaining, p, excess, smallest))
+  return g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
+}, selectedProgram)

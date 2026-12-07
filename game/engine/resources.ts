@@ -1,14 +1,27 @@
-import { after, follow, resolved } from './effects.ts'
 import * as L from './logMessages.ts'
+import { systems } from '../heist/systems.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
-import type { Flow, Piece } from './api.ts'
+import type { Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
 import { title } from './pieces.ts'
 
-type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
+const costs = {
+  access: 'Access', install: 'Install', score: 'Score', rez: 'Rez', expend: 'Expend', play: 'Play', bank: 'Facedown card',
+}
+const basic = {
+  credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
+}
+const abilities = { ...basic, backup: systems.backup.name }
+export type AbilityName = keyof typeof abilities
+export type HiddenCost = keyof typeof costs
+export function basicSource(kind: string) {
+  return Object.hasOwn(basic, kind) ? kind as keyof typeof basic : undefined
+}
+
 type Seat = Side | 'omni'
-type CardName = { card: Piece; title: string; audience?: Seat; fallback: string; slot?: string }
+type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string }
+export type ResourceSource = AbilityName | CardName
 type Name = string | CardName
 type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
@@ -20,7 +33,7 @@ function disclosed(name: CardName, viewer: Viewer) {
 
 function label(name: Name, viewer: Viewer) {
   if (typeof name === 'string') return name
-  return disclosed(name, viewer) ? name.title : name.fallback
+  return disclosed(name, viewer) ? title(name.card) : name.cost ? costs[name.cost] : 'Card ability'
 }
 
 // Mask before deduplicating. A payer may know a fee without learning
@@ -40,7 +53,7 @@ export function attribution(cause?: Cause, viewer: Viewer = 'spectator') {
   if (!cause) return []
   const names = new Set<string>()
   for (const name of Array.isArray(cause) ? cause : [cause]) {
-    if (typeof name !== 'string' && disclosed(name, viewer)) names.add(name.title)
+    if (typeof name !== 'string' && disclosed(name, viewer)) names.add(title(name.card))
   }
   return [...names].map(L.card)
 }
@@ -61,7 +74,7 @@ export class Resources {
   private entries: Entry[] = []
   private placements: (Advancement & { audience?: Seat })[] = []
   private clicks: ClickEntry[] = []
-  private current?: Name
+  current?: Name
   private board: Pick<Match, 'sourceAudience'>
 
   constructor(board: Pick<Match, 'sourceAudience'>) {
@@ -116,17 +129,27 @@ export class Resources {
     })
   }
 
-  card(p: Piece, fallback = 'Card ability'): Name {
+  begin(source?: ResourceSource) {
+    this.current = typeof source === 'string' ? abilities[source] : source
+  }
+
+  card(p: Piece, cost?: HiddenCost): CardName {
     const audience = this.board.sourceAudience(p)
+    // Moving into a hidden zone rotates the card's UID. Attribute later
+    // payments to the public copy that began the effect, never its new handle.
     const slot = !audience && p.zone === 'installed' && publicCard(p) ? p.uid : undefined
-    return { card: p, title: title(p), audience, fallback, slot }
+    return { card: p, audience, cost: audience ? cost : undefined, slot }
   }
 
   // A nested operation temporarily becomes the source of its own draws
   // and choices. Use the audience captured before the ability resolves.
   get publicSource() {
-    const name = this.current
-    if (typeof name === 'object' && !name.audience) return name.card.id
+    return this.publicOrigin()?.id
+  }
+
+  publicOrigin(source?: Piece) {
+    const name = source ? this.cause(source) : this.current
+    if (typeof name === 'object' && !name.audience) return name.card
   }
 
   get identitySource() {
@@ -145,7 +168,7 @@ export class Resources {
   // that cost, in this input, when the corresponding action succeeds.
   publish(p: Piece, cost: HiddenCost) {
     const reveal = (name: Name) => {
-      if (typeof name !== 'string' && name.card === p && name.fallback === cost)
+      if (typeof name !== 'string' && name.card === p && name.cost === cost)
         name.audience = undefined
     }
     if (this.current) reveal(this.current)
@@ -155,25 +178,14 @@ export class Resources {
     }
   }
 
-  *from(source: Piece | string | undefined, resolve: () => Flow, fallback?: string): Flow {
-    const previous = this.current
-    this.current = typeof source === 'object' ? this.card(source, fallback) : source
-    // Enter the scope before invoking the ability, even if it throws synchronously.
-    function* ability(): Flow { return yield* resolve() }
-    return yield* follow(ability(), Resources.restoreSource, { resources: this, previous })
-  }
-
-  private static readonly restoreSource = after('resources', 'restore-source', () => resolved(),
-    ({ resources, previous }: { resources: Resources; previous?: Name }) => { resources.current = previous })
-
   record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
     { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {
     if (!amount) return
-    const account = bank && this.card(bank, 'Facedown card')
+    const account = bank && this.card(bank, 'bank')
     // Capture the payer before it can empty or move. Public run events
     // also contribute to the temporary balance when loaded or cleared.
     const bankUid = publicCard(bank) && (reason === 'paid' || bank.card.type === 'event') ? bank.uid : undefined
-    const sourceUid = !reason && amount < 0 && typeof account === 'object' ? account.slot : undefined
+    const sourceUid = !reason && amount < 0 ? account?.slot : undefined
     this.entries.push({
       side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
       bank: account, bankUid, sourceUid, reason,
@@ -187,7 +199,7 @@ export class Resources {
     const source = typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability'
     const visible = typeof source === 'object' && !source.audience ? source : undefined
     this.entries.push({ side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined })
-    return visible?.title
+    return visible && title(visible.card)
   }
 
   spent(side: Side, used: number, cause: Cause | undefined, payer: 'run' | 'pool' | Piece) {
@@ -203,18 +215,18 @@ export class Resources {
   }
 
   payment(purpose: string, target?: Piece, fees?: Piece[]): Cause | undefined {
-    if (fees?.length) return fees.map(p => this.card(p, 'Access'))
+    if (fees?.length) return fees.map(p => this.card(p, 'access'))
     if (!target) return this.current
     if (purpose === 'install') {
       // A previously known card (e.g. in Archives) may be installed
       // facedown. Never identify the new card from its old zone.
       if (target.owner === 'corp')
-        return { card: target, title: title(target), audience: 'corp', fallback: 'Install' }
-      return this.card(target, 'Install')
+        return { card: target, audience: 'corp', cost: 'install' }
+      return this.card(target, 'install')
     }
-    if (purpose === 'rez') return this.card(target, 'Rez')
-    if (purpose === 'play') return this.card(target, 'Play')
-    if (purpose === 'trash') return this.card(target, 'Access')
+    if (purpose === 'rez') return this.card(target, 'rez')
+    if (purpose === 'play') return this.card(target, 'play')
+    if (purpose === 'trash') return this.card(target, 'access')
     return this.current ?? this.card(target)
   }
 

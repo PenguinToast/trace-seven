@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { add, central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
 import { derez } from '../shared/rig.ts'
@@ -103,7 +103,7 @@ export const programCards: Record<string, Definition> = {
     when: { runEnd: (g) => !!g.run?.successful && g.run.server === 'rd' },
     on: {
       runEnd: function* (g, p) {
-        return yield* follow(g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p), conduitOnRunEndAfterYes, { g, p })
+        return yield* conduitOnRunEndConfirm({ g, p })
       },
     },
   },
@@ -127,8 +127,9 @@ const fermenterAbilitiesAfterTrash = after('fermenter', 'abilities-after-trash',
     yield* gain(n * 2)(g, p)
   })
 
-const conduitOnRunEndAfterYes = after('conduit', 'on-run-end-after-yes',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const conduitOnRunEndConfirm = ask('conduit', 'on-run-end-confirm',
+  ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       const total = add(p, 'virus')
       g.log(L.source('Conduit', L.text('{counter} ({n} total)', { counter: L.msg('+{0}', L.counter(1, 'virus')), n: total })))

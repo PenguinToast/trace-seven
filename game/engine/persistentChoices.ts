@@ -1,4 +1,5 @@
-import { english, type Message } from './messages.ts'
+import { cards } from '../catalog.ts'
+import { cardName, english, msg, type Message } from './messages.ts'
 import type { PersistentChoice } from '../types.ts'
 import type { Game, Piece, Run } from './api.ts'
 import { def } from './pieces.ts'
@@ -10,7 +11,18 @@ type Declaration = { effect: Message } & (
   | { value: Message }
 )
 export type ChoiceTarget = Declaration & { secret?: boolean }
-type Linked = { choice: PersistentChoice; installation?: Piece['marks'] }
+type DeclarationRule =
+  | { rule: 'scoreLock' | 'scoreRezLock' | 'breakLock' | 'noEnd' | 'weaken' | 'strengthen' | 'trashOnRunEnd' }
+  | { rule: 'iceType'; subtype: string }
+  | { rule: 'mute'; turn: number }
+type TimedChoice =
+  | (DeclarationRule & { card: Piece })
+  | { rule: 'protectCopies' | 'freeSteal'; print: string }
+  | { rule: 'mainAccess' | 'bioroidLock' }
+type SavedChoice = (DeclarationRule | Exclude<TimedChoice, { card: Piece }>) & {
+  source: string; id: string; card?: string
+}
+type Linked = { choice: SavedChoice; installation?: Piece['marks'] }
 export type TurnChoice = Linked & { through: number; applies?: 'nextMainAccess'; mutes?: true }
 export type RunChoice = Linked & {
   applies?: { freeSteal: string } | { encounter: Run['boosts']; noEtr?: true }
@@ -37,19 +49,50 @@ function describe(p: Piece, target: Declaration): PersistentChoice | undefined {
   }
 }
 
-function link(p: Piece, target: Declaration): Linked | undefined {
-  const choice = describe(p, target)
-  if (choice) return { choice, installation: 'card' in target ? target.card.marks : undefined }
+function description(choice: SavedChoice): [Message, Message?] {
+  switch (choice.rule) {
+    case 'scoreLock': return [msg('The Corp can’t score this card this turn.')]
+    case 'scoreRezLock': return [msg('The Corp can’t score or rez this card this turn.')]
+    case 'breakLock': return [msg('This card can’t break subroutines this run.')]
+    case 'noEnd': return [msg('This ice’s subroutines can’t end the run this encounter.')]
+    case 'weaken': return [msg('This ice gets −6 strength for the rest of the run.')]
+    case 'strengthen': return [msg('This ice gets +3 strength for the rest of the run.')]
+    case 'trashOnRunEnd': return [msg('Trash this program when the run ends.')]
+    case 'iceType': return [msg('This ice gains {0} for this encounter.', msg(choice.subtype)), msg(choice.subtype)]
+    case 'mute': return [msg('This resource has no abilities through the end of Corp turn {0}.', choice.turn)]
+    case 'mainAccess': return [msg('Access 2 extra cards on the next breach of either server this turn.'), msg('HQ or R&D')]
+    case 'bioroidLock': return [msg('The Runner can’t use paid abilities printed on bioroid ice this turn.'), msg('Bioroid')]
+    case 'protectCopies': return [msg('Copies of this card can’t be stolen or trashed this run.'), cardName(cards[choice.print].title)]
+    case 'freeSteal': return [msg('Steal the next copy accessed this run, ignoring all costs.'), cardName(cards[choice.print].title)]
+  }
 }
 
-export function runChoice(g: Game, p: Piece, target: Declaration, applies?: RunChoice['applies']) {
-  const held = link(p, target)
-  if (g.run && held) (g.run.choices ??= []).push({ ...held, applies })
+export function describeChoice(choice: SavedChoice): PersistentChoice {
+  const [effect, value] = description(choice)
+  return {
+    source: choice.source, id: choice.id, effect: english(effect), effectMessage: effect,
+    ...(choice.card && { card: choice.card }),
+    ...(value && { value: english(value), valueMessage: value }),
+  }
 }
 
-export function turnChoice(g: Game, p: Piece, target: Declaration & { mutes?: true }, through = g.serial, applies?: TurnChoice['applies']) {
+function link(p: Piece, target: TimedChoice): Linked | undefined {
+  if (!publicCard(p)) return
+  const source = { source: p.uid, id: p.id }
+  if (!('card' in target)) return { choice: { ...source, ...target } }
+  const { card, ...effect } = target
+  if (card.zone !== 'installed') return
+  return { choice: { ...source, ...effect, card: card.uid }, installation: card.marks }
+}
+
+export function runChoice(g: Game, p: Piece, target: TimedChoice, applies?: RunChoice['applies']) {
   const held = link(p, target)
-  if (held) (g.turnChoices ??= []).push({ ...held, through, applies, mutes: target.mutes })
+  if (g.run && held) (g.run.declarations ??= []).push({ ...held, applies })
+}
+
+export function turnChoice(g: Game, p: Piece, target: TimedChoice, through = g.serial, applies?: TurnChoice['applies']) {
+  const held = link(p, target)
+  if (held) (g.turnChoices ??= []).push({ ...held, through, applies, mutes: target.rule === 'mute' || undefined })
 }
 
 export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
@@ -65,12 +108,11 @@ export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
       const matches = (p: Piece) => p.marks === installation && p.uid === choice.card
       if (!g.rig.some(matches) && !g.servers.some(s => s.ice.some(matches) || s.root.some(matches))) return
     }
-    if (choice.server && !g.servers.some(s => s.id === choice.server)) return
-    result.push({ ...choice })
+    result.push(describeChoice(choice))
   }
   if (g.turnChoices) for (const held of g.turnChoices)
     if (held.through >= g.serial && (!held.applies || g.flags[held.applies])) add(held)
-  if (g.run?.choices) for (const held of g.run.choices)
+  if (g.run?.declarations) for (const held of g.run.declarations)
     if (activeDuring(g.run, held.applies)) add(held)
   return result.length ? result : undefined
 }

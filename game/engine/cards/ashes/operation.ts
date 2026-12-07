@@ -1,11 +1,11 @@
-import { after, follow, question, request } from '../../effects.ts'
+import { ask, after, follow, domainQuestion } from '../../effects.ts'
 import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { cards } from '../../../catalog.ts'
 import { prevented, printed } from '../../pieces.ts'
 import { choosePrint, orderAs } from '../../api.ts'
-import type { Decision, Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Decision, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -16,15 +16,15 @@ import {
   drawWarning,
   gain,
   ice,
-  install,
+  defineInstall,
   installRemote,
   defineModes,
-  number,
+  amounts,
   remove,
   psi,
   resolveTrace,
   reveal,
-  search,
+  defineSearch,
   site,
   stolen,
   types,
@@ -38,9 +38,7 @@ export const operationCards: Record<string, Definition> = {
   fully_operational: {
     ai: { protectedRemotePayoff: 'economy' },
     play: function* (g, p) {
-      yield* fullyOperationalModes(g, p, 1, {
-        first: msg('Choose once, then once per remote with ice and a card in its root'),
-      })
+      yield* fullyOperationalModes(g, p, 1)
     },
   },
   red_level_clearance: {
@@ -58,25 +56,18 @@ export const operationCards: Record<string, Definition> = {
   focus_group: {
     canPlay: (g) => !!g.flags.lastSuccess,
     play: function* (g, p) {
-      return yield* follow(g.choose(C, msg('Choose a Runner card type'),
-        types.map(value => ({ value, ...labeled(msg(value)) }))), focusGroupChooseAmount, { g, p })
+      return yield* focusGroupChooseAmountChoice({ g, p })
     },
   },
   game_over: {
     canPlay: stolen,
     play: function* (g, p) {
-      const groups = types.map(type => g.rig.filter(q => printed(q)?.type === type && !g.subtype(q, 'icebreaker')))
-      return yield* follow(g.choose(C,
-        msg('Game Over · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.'),
-        types.map((type, i) => ({ value: type, mode: type, ...labeled(joinMessages([msg(type), msg('{0}', groups[i].length)])) })),
-      ), gameOverChooseTargets, { g, p, groups })
+      return yield* gameOverChooseTargetsChoice({ g, p })
     },
   },
   secure_and_protect: {
     play: function* (g) {
-      return yield* follow(g.pick(C, msg('Search R&D for ice'), g.corp.deck.filter(ice), true, undefined, {
-        verb: 'Reveal', hint: msg('Then choose a central server and install this ice for {0}₡ less.', 3),
-      }), secureChooseCentral, { g })
+      return yield* secureChooseCentralTarget({ g })
     },
   },
   next_activation_command: {
@@ -85,9 +76,7 @@ export const operationCards: Record<string, Definition> = {
   },
   scapenet: {
     canPlay: (g) => !!g.flags.lastSuccess,
-    play: function* (g, p) {
-      return yield* follow(resolveTrace(g, p, 7, msg('Remove 1 installed chip or virtual card from the game')), scapenetChooseTarget, { g })
-    },
+    play: resolveTrace('scapenet', 7, msg('Remove 1 installed chip or virtual card from the game'), scapenetChooseTarget),
   },
   hyoubu_precog_manifold: {
     choice: (g, p) => {
@@ -96,28 +85,17 @@ export const operationCards: Record<string, Definition> = {
     },
     canPlay: lockdown,
     play: function* (g, p) {
-      return yield* follow(g.choose(
-            C,
-            msg('Choose a server'),
-            g.servers.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
-            undefined,
-            'targetServer',
-          ), manifoldMarkServer, { g, p })
+      return yield* manifoldMarkServerChoice({ g, p })
     },
     when: { success: (g, p) => !!p.marks[g.run!.server] },
     on: {
-      success: function* (g, p) {
-        return yield* follow(psi(g, p, { match: msg('Run continues'), differ: msg('End the run before access') }), manifoldEndRun, { g })
-      },
+      success: psi('hyoubu_precog_manifold', { match: msg('Run continues'), differ: msg('End the run before access') }, manifoldEndRun),
     },
   },
   kakurenbo: {
     ai: { advancedInstall: archiveInstall },
     play: function* (g, p) {
-      return yield* follow(trashFromHand(g, p, Infinity, {
-        optional: true,
-        hint: msg('All of Archives turns facedown. Then you may install a card from there with 2 advancement counters.'),
-      }), kakurenboInstall, { g, p })
+      return yield* follow(kakurenboTrash({ g, p }), kakurenboInstall, { g, p })
     },
   },
   sync_rerouting: {
@@ -125,7 +103,7 @@ export const operationCards: Record<string, Definition> = {
     on: {
       runStart: function* (g, p) {
         if (g.money(R) < 4) return yield* g.tag(1)
-        return yield* follow(g.yes(R, msg('Pay 4 credits to avoid 1 tag?'), p), reroutingPayment, { g })
+        return yield* reroutingPaymentConfirm({ g, p })
       },
     },
   },
@@ -145,53 +123,62 @@ export const operationCards: Record<string, Definition> = {
     canPlay: (g) => g.serial > 1 && !g.flags.lastHQ,
     play: function* (g) {
       g.flags.noScore = 1
-      return yield* follow(search(g, C, agenda), drmInstallRemote, { g })
+      return yield* follow(searchAgenda({ g }), drmInstallRemote, { g })
     },
   },
 }
 
-const focusGroupChooseAmount = after('focus_group', 'choose-amount',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const focusGroupChooseAmountChoice = ask('focus_group', 'choice-choose-amount',
+  ({ g }: CardContext) => g.choose(C, msg('Choose a Runner card type'),
+    types.map(value => ({ value, ...labeled(msg(value)) }))),
+  function* ({ g, p }, answer): Flow {
     const type = types[answer]
     reveal(g, g.runner.hand)
-    return yield* follow(number(
-      g,
-      C,
-      msg('Pay for how many advancements?'),
-      Math.min(g.corp.credits, g.runner.hand.filter((q) => q.card.type === type).length),
-    ), focusGroupChooseTarget, { g, p })
+    const max = Math.min(g.corp.credits, g.runner.hand.filter(q => q.card.type === type).length)
+    if (max) return yield* focusGroupAmount({ g, p, max })
   })
 
-const gameOverChooseTargets = after('game_over', 'choose-targets',
-  function* ({ g, p, groups }: { g: Game; p: Piece; groups: Piece[][] }, index: number): Flow {
+const gameOverTargets = (g: Game, type: string) => g.rig.filter(q => printed(q)?.type === type && !g.subtype(q, 'icebreaker'))
+const gameOverChooseTargetsChoice = ask('game_over', 'choice-choose-targets',
+  ({ g }: CardContext) => {
+    const groups = types.map(type => gameOverTargets(g, type))
+    return g.choose(C,
+      msg('Game Over · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.'),
+      types.map((type, i) => ({ value: type, mode: type, ...labeled(joinMessages([msg(type), msg('{0}', groups[i].length)])) })),
+    )
+  },
+  function* ({ g, p }, index): Flow {
     const type = types[index]
-    const group = type === 'hardware' ? msg('hardware') : type === 'resource' ? msg('resources')
-      : type === 'event' ? msg('events') : msg('programs')
-    return yield* saveGameOverCards({ g, p, group, targets: groups[index], spared: [] })
+    return yield* saveGameOverCards({ g, p, type, targets: gameOverTargets(g, type), spared: [] })
   })
 
-type GameOver = { g: Game; p: Piece; group: L.Message; targets: Piece[]; spared: Piece[] }
+type GameOver = { g: Game; p: Piece; type: string; targets: Piece[]; spared: Piece[] }
 
 function* saveGameOverCards(state: GameOver): Flow {
-  const { g, group, targets, spared } = state
+  const { g } = state
   if (g.money(R) < 3) return yield* trashGameOverCards(state)
-  return yield* follow(g.pick(
-    R,
-    msg('Game Over · Save any {0} for 3₡ each?', group),
-    targets.filter((t) => !spared.includes(t)),
-    true,
-    undefined,
-    {
-      verb: 'Pay 3₡',
-      hint: msg('Pay as you choose. Any you don’t save are trashed. Icebreakers are safe.'),
-      progress: { picked: spared.map(t => t.uid), limit: targets.length },
-      declineLabel: msg('Trash {0} remaining', targets.length - spared.length),
-    },
-  ), gameOverSave, state)
+  return yield* gameOverSaveTarget(state)
 }
 
-const gameOverSave = after('game_over', 'pay-to-save',
-  function* (state: GameOver, q?: Piece): Flow {
+const gameOverSaveTarget = ask('game_over', 'target-pay-to-save',
+  ({ g, type, targets, spared }: GameOver) => {
+    const group = type === 'hardware' ? msg('hardware') : type === 'resource' ? msg('resources')
+      : type === 'event' ? msg('events') : msg('programs')
+    return g.pick(
+      R,
+      msg('Game Over · Save any {0} for 3₡ each?', group),
+      targets.filter((t) => !spared.includes(t)),
+      true,
+      undefined,
+      {
+        verb: 'Pay 3₡',
+        hint: msg('Pay as you choose. Any you don’t save are trashed. Icebreakers are safe.'),
+        progress: { picked: spared.map(t => t.uid), limit: targets.length },
+        declineLabel: msg('Trash {0} remaining', targets.length - spared.length),
+      },
+    )
+  },
+  function* (state, q?: Piece): Flow {
     if (!q) return yield* trashGameOverCards(state)
     return yield* follow(state.g.fund(R, 3, { receipt: 'included' }), gameOverPaid, { state, q })
   })
@@ -210,64 +197,60 @@ function* trashGameOverCards({ g, targets, spared }: GameOver): Flow {
   ), gameOverTakePublicity, { g })
 }
 
-const secureChooseCentral = after('secure_and_protect', 'choose-central',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const secureChooseCentralTarget = ask('secure_and_protect', 'target-choose-central',
+  ({ g }: { g: Game }) => g.pick(C, msg('Search R&D for ice'), g.corp.deck.filter(ice), true, undefined, {
+    verb: 'Reveal', hint: msg('Then choose a central server and install this ice for {0}₡ less.', 3),
+  }),
+  function* ({ g }, q): Flow {
     if (q) g.move(q, 'other')
     g.shuffle(C)
     if (q) {
       g.revealCards(C, [q])
-      const sites = central.map((id) => g.servers.find((s) => s.id === id)!)
-      return yield* follow(g.installDestination(q, msg('Protect a central'), sites, 3), secureInstall, { g, q })
+      return yield* secureInstallServer({ g, q })
     }
   })
 
-const scapenetChooseTarget = after('scapenet', 'choose-target',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
-    if (!answer) return
-    return yield* follow(g.pick(
-      C,
-      msg('Remove a chip or virtual card'),
-      g.rig.filter((t) => g.subtype(t, 'chip') || g.subtype(t, 'virtual')),
-    ), scapenetRemoveCard, { g })
-  })
+function* scapenetChooseTarget(g: Game): Flow {
+  return yield* scapenetRemoveCardTarget({ g })
+}
 
-const manifoldMarkServer = after('hyoubu_precog_manifold', 'mark-server',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const manifoldMarkServerChoice = ask('hyoubu_precog_manifold', 'choice-mark-server',
+  ({ g }: CardContext) => g.choose(
+    C,
+    msg('Choose a server'),
+    g.servers.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
+    undefined,
+    'targetServer',
+  ),
+  function* ({ g, p }, answer): Flow {
     const s = g.servers[answer]
     p.marks[s.id] = 1
     g.log(L.corp(L.text('Corp selects {server}', { server: L.server(s) })))
   })
 
-const manifoldEndRun = after('hyoubu_precog_manifold', 'end-run',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
-    if (answer) g.endRun()
-  })
+function* manifoldEndRun({ g }: { g: Game }, answer: boolean): Flow {
+  if (answer) g.endRun()
+}
 
 const kakurenboInstall = after('kakurenbo', 'install',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     for (const t of g.corp.discard.slice()) {
       t.faceup = false
       g.move(t, 'discard')
     }
-    return yield* follow(installRemote(g, g.corp.discard, msg('The card gets 2 advancement counters. Then Kakurenbo leaves the game.')), kakurenboAdvance, { g, p })
+    return yield* follow(installRemote(g, 'discard'), kakurenboAdvance, { g, p })
   })
 
 const drmInstallRemote = after('digital_rights_management', 'install-remote',
   function* ({ g }: { g: Game }): Flow {
-    yield* installRemote(g, g.corp.hand)
+    yield* installRemote(g)
   })
 
-const focusGroupChooseTarget = after('focus_group', 'choose-target',
-  function* ({ g, p }: { g: Game; p: Piece }, n: number): Flow {
+const focusGroupAmount = ask('focus_group', 'select-amount',
+  ({ g, max }: { g: Game; p: Piece; max: number }) => g.choose(C, msg('Pay for how many advancements?'), amounts(max)),
+  function* ({ g, p }, n): Flow {
     if (!n) return
-    return yield* follow(g.pick(
-      C,
-      msg('Place {0} advancement counters', n),
-      [...g.installed(C), ...g.rig],
-      false,
-      undefined,
-      { purpose: 'advance' },
-    ), focusGroupPay, { g, p, n })
+    return yield* focusGroupPayTarget({ g, p, n })
   })
 
 const gameOverTakePublicity = after('game_over', 'take-publicity',
@@ -275,24 +258,41 @@ const gameOverTakePublicity = after('game_over', 'take-publicity',
     yield* g.badPublicity(1)
   })
 
-const secureInstall = after('secure_and_protect', 'install',
-  function* ({ g, q }: { g: Game; q: Piece }, answer: string): Flow {
+const secureInstallServer = ask('secure_and_protect', 'server-install',
+  ({ g, q }: { g: Game; q: Piece }) => {
+    const sites = central.map((id) => g.servers.find((s) => s.id === id)!)
+    return g.installDestination(q, msg('Protect a central'), sites, 3)
+  },
+  function* ({ g, q }, answer): Flow {
     yield* g.install(q, answer, 3)
   })
 
-const scapenetRemoveCard = after('scapenet', 'remove-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const scapenetRemoveCardTarget = ask('scapenet', 'target-remove-card',
+  ({ g }: { g: Game }) => g.pick(
+    C,
+    msg('Remove a chip or virtual card'),
+    g.rig.filter((t) => g.subtype(t, 'chip') || g.subtype(t, 'virtual')),
+  ),
+  function* ({ g }, q): Flow {
     if (q) yield* g.uninstall(q, 'removed')
   })
 
 const kakurenboAdvance = after('kakurenbo', 'advance',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
     if (q) g.placeAdvancement(q, archiveInstall.counters, p)
     remove(g, p)
   })
 
-const focusGroupPay = after('focus_group', 'pay',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, q: Piece | undefined): Flow {
+const focusGroupPayTarget = ask('focus_group', 'target-pay',
+  ({ g, n }: { g: Game; p: Piece; n: number }) => g.pick(
+    C,
+    msg('Place {0} advancement counters', n),
+    [...g.installed(C), ...g.rig],
+    false,
+    undefined,
+    { purpose: 'advance' },
+  ),
+  function* ({ g, p, n }, q): Flow {
     if (q) return yield* follow(g.fund(C, n), focusGroupAdvance, { g, p, q, n })
   })
 
@@ -301,32 +301,33 @@ const focusGroupAdvance = after('focus_group', 'advance',
     g.placeAdvancement(q, n, p)
   })
 
-// Rebuild the public catalogue at the question. Neither a deck list nor
-// hundreds of print references belong to a pending naming effect.
-const runnerLibrary = question('complete_image', 'name-card', ({ p }: { p: Piece }) =>
-  choosePrint.open({
-    side: C, prompt: msg('Name a card'), focus: p,
-    prints: Object.values(cards).filter(c => c.side === R && c.type !== 'identity'),
-  }), true)
-
 function* nameRunnerCard(g: Game, p: Piece): Flow {
-  return yield* follow(request(runnerLibrary, { p }), completeImageName, { g, p })
+  return yield* runnerLibrary({ g, p })
 }
 
 const completeImageName = after('complete_image', 'damage',
-  function* ({ g, p }: { g: Game; p: Piece }, { decision, index }: { decision: Decision; index: number }): Flow {
+  function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[id].title) })))
     return yield* follow(g.damage(1, 'net', p), completeImageHit, { g, p, id })
   })
+
+// Rebuild the public catalogue at the question. Neither a deck list nor
+// hundreds of print references belong to a pending naming effect.
+const runnerLibrary = domainQuestion('complete_image', 'name-card', ({ p }: CardContext) =>
+  choosePrint.open({
+    side: C, prompt: msg('Name a card'), focus: p,
+    prints: Object.values(cards).filter(c => c.side === R && c.type !== 'identity'),
+  }), completeImageName, true)
 
 const completeImageHit = after('complete_image', 'check-hit',
   function* ({ g, p, id }: { g: Game; p: Piece; id: string }, damaged: Piece[]): Flow {
     if (damaged.some(q => q.id === id)) return yield* nameRunnerCard(g, p)
   })
 
-const reroutingPayment = after('sync_rerouting', 'avoid-tag',
-  function* ({ g }: { g: Game }, pay: boolean): Flow {
+const reroutingPaymentConfirm = ask('sync_rerouting', 'confirm-avoid-tag',
+  ({ g, p }: CardContext) => g.yes(R, msg('Pay 4 credits to avoid 1 tag?'), p),
+  function* ({ g }, pay): Flow {
     if (pay) yield* g.fund(R, 4, { reason: 'avoidTag' })
     else yield* g.tag(1)
   })
@@ -334,7 +335,10 @@ const reroutingPayment = after('sync_rerouting', 'avoid-tag',
 const fullyOperationalModes = defineModes('fully_operational', (g, p) => ({
   'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
   'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
-}), defended)
+}), {
+  first: () => msg('Choose once, then once per remote with ice and a card in its root'),
+  repeatAfterFirst: defended,
+})
 
 const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
   'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
@@ -349,13 +353,18 @@ const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
     ...labeled(msg('Install a non-agenda from HQ')),
     warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : msg('Nothing to install'),
     effect: function* (g) {
-      yield* install(
-        g,
-        C,
-        g.corp.hand.filter((t) => !agenda(t)),
-        0,
-        false,
-      )
+      yield* redLevelInstall({ g })
     },
   },
+}))
+
+const searchAgenda = defineSearch('digital_rights_management', C, () => ({ matches: agenda }))
+
+const redLevelInstall = defineInstall('red_level_clearance', C, ({ g }) => ({
+  cards: g.corp.hand.filter(t => !agenda(t)), optional: false,
+}))
+
+const kakurenboTrash = trashFromHand('kakurenbo', () => ({
+  count: Infinity, optional: true,
+  hint: msg('All of Archives turns facedown. Then you may install a card from there with 2 advancement counters.'),
 }))
