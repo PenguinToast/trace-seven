@@ -22,7 +22,11 @@ The Corp checks whether two layers that appear free individually would exhaust a
 
 In ordinary Hard games the [opponent estimate](ai/opponent.ts) remembers the largest number of copies of each card seen together. A card seen twice in HQ may be the same copy. Two copies seen together in HQ and Archives prove two imports. Subtracting the minimum observed influence from the identity’s limit gives an **upper bound** on remaining influence. Known copies that disappeared into hidden zones might still be available. The estimate also applies copy and faction limits. It makes no influence deduction from a missing limit and skips missions and Heists.
 
-The Corp gives more weight to defending a central after seeing a multiaccess event that could recur. Only the current run and visible bonuses enter the breach calculation. The Runner can remember imported damage cards and traps, recognize tag payoffs and keep enough cards or clicks to survive. Spare influence alone does not predict a particular import. These are specific threat estimates, with no attempt to reconstruct the opponent’s list or assign odds to all legal decks.
+The Corp distinguishes a possible second multiaccess event from a bonus already on the table. For each targeted event seen, it estimates the chance of another copy in the grip by sampling without replacement from the combined grip and stack. This deliberately assumes the maximum legal remaining copies. A one-copy splash can fool it. The Corp checks the current cost and restrictions, then weights extra accesses by that probability and the central’s agenda density. Only the strongest such event can help justify a useful, affordable layer on a vulnerable central. This nudge does not interrupt a deployed agenda, raise emergency priorities or add speculative cards to a live breach.
+
+The Runner distinguishes evidence that the Corp can exploit tags from evidence of a particular damage operation. A tag plan can warrant one last-click precaution. For a revealed or in-faction damage operation it estimates a single hit, including Mindscaping’s cap. Expecting two End of the Line hits also requires a revealed copy, enough potential copies, tags and funding. These are threat estimates, with no attempt to reconstruct the opponent’s list. The Runner still remembers imported damage cards and traps.
+
+During a multi-card breach the Runner reserves public steal fees before spending credits on optional trashing. Deep Dive and visible Archives steals use the value of the agenda when stolen, including Project Vacheron’s immediate points from Archives. The Runner can take a winning agenda before spending a limited payment on another card.
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
@@ -60,6 +64,28 @@ BASELINE="$previous/game/ai.ts" SEAT=corp CORP='horizontal hypoxia nrdb99046' ./
 ```
 
 For [loss review](CHECKS.md#hard-ai-loss-review-and-deck-adaptation--december-6-2026), use `BASELINE="$previous/game/ai.ts"` in the paired commands above. Set `OPPONENT_POLICY="$control/game/ai.ts"` to keep the original targeted opponent, or `OPPONENT_POLICY="$old/game/ai.ts"` for the original stock games. Without that override the opponent uses the baseline. The evaluator checks observed copy counts against the actual list after ranking. The `reads` totals count games where the candidate saw each signal along the baseline path.
+
+### Reviewing scouting decisions
+
+[The scouting benchmark](bench/scouting.ts) switches off the use of opponent estimates for one seat while leaving observations and the opposing policy intact. It compares the first disagreement from the same history. When the winner changes, it replays the deal twice more. `skipFirst` uses the control action on that decision alone. `onlyFirst` uses the scouting action on that decision alone. Both fields report whether the evaluated seat won. Comparing the two helps distinguish a decisive choice from a change that sends later turns down different paths.
+
+The evaluator records the opponent’s actual copies in the list, hand and draw pile **after** both choices are fixed. This information never goes to either pilot. The reported threats are possible explanations of a decision. Their presence does not prove causation. Use the per-pair `wonDeals` indices to match outcomes across revisions, including games where scouting no longer affects a choice.
+
+```sh
+# From game/. Keep the opposing pilot fixed in each sample.
+prior=$(mktemp -d)
+earlier=$(mktemp -d)
+git -C .. archive a7387b1 game ':!game/public' | tar -x -C "$prior"
+git -C .. archive 55567e9 game ':!game/public' | tar -x -C "$earlier"
+cp bench/{probes,scouting}.ts "$prior/game/bench/"
+for script in "$prior/game/bench/scouting.ts" bench/scouting.ts; do
+  OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun "$script" 10 read-holdout
+  STOCK=1 OPPONENT_POLICY="$earlier/game/ai.ts" ./with-bun bun "$script" 3 hidden-reads
+  STOCK=1 OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun "$script" 5 scout-transfer
+done
+```
+
+Each command writes JSON lines. Set `SEAT=corp` or `SEAT=runner` to study one pilot. See the [matched scouting results](CHECKS.md#hard-ai-scouting-decisions--december-6-2026).
 
 ## Offline engine search
 

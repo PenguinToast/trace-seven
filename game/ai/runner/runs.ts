@@ -8,10 +8,10 @@ import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, iceEffects, openIce, planBreak } from '../encounters.ts'
 import { missionRun } from './mission.ts'
-import { canRecharge } from './core.ts'
+import { canRecharge, coreCost } from './core.ts'
 import {
   ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun, magistrateCost,
-  responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, valuable,
+  responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, valuable, winningArchives,
 } from './targets.ts'
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -94,7 +94,7 @@ function targetValue(x: Context, s: Server, via: string) {
   if (v.heist && v.heist.job !== 'hq' && !mission &&
       (remote(s) || (via !== 'clean_getaway' && via !== 'bravado'))) return
   const event = cards[via]?.subtypes.includes('run')
-  const grip = r.hand.length - (event && v.phase === 'action' ? 1 + Number(via === 'finality') : 0)
+  const grip = r.hand.length - (event && v.phase === 'action' ? 1 + coreCost(via) : 0)
   const shield = runShield(x)
   const atAccess = grip + shield + successDraw(x)
   const count = m.runs?.[s.id] ?? 0
@@ -289,7 +289,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   let grip = target.grip + target.shield
   let { reward, risk } = target
   const priceToPlay =
-    event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
+    event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (cardHints[via]?.access?.discountPerIce ?? 0) * s.ice.length) : 0
   const capacitor = systemReady(v, 'capacitor') && r.credits - priceToPlay <= capacitorLimit
   const funding = runFunding(v, s, via) + (capacitor ? capacitorCredits : 0)
   const entry = priceToPlay - slipstreamIncome(v, via)
@@ -432,20 +432,21 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // All pilots account for Bangun's printed damage. Operator also plans
   // how to pay for the faceup agenda and clear the resulting tag.
   const bangun = facingBangun(v)
-  const agenda = (hard || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
-  if (agenda) {
-    if (via === 'pinhole_threading') return skip
-    const steal = exposedAgenda(x, s, agenda, {
-      hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
-      afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
-    })
-    if (!steal) return skip
+  const installed = (hard || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
+  const budget = {
+    hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
+    afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
+  }
+  const steal = installed ? exposedAgenda(x, s, installed, budget)
+    : hard && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined
+  if (installed && (via === 'pinhole_threading' || !steal)) return skip
+  if (steal) {
     reward += steal.score
     reason = steal.reason
   } else if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
     risk += 5
   if ((hard || bangun) && buffer < ambushBuffer(x, s)) return skip
-  if (hard && !agenda) {
+  if (hard && !steal) {
     const danger = centralRisk(x, s, grip - damage - successDamage, via)
     if (danger) risk += danger === 'steal' ? 13 : 2
   }

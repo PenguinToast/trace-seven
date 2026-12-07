@@ -9,7 +9,7 @@ import { classes, encounterInstallCost, planBreak, price, subDanger, supports } 
 import { setupReason, installValue } from './cards.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
-import { ambushBuffer, centralRisk, exposedAgenda, responseRisk, runShield, valuable } from './targets.ts'
+import { ambushBuffer, centralRisk, exposedAgenda, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -76,6 +76,14 @@ function accessChoice(x: Context, a: Action, source: string) {
       return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
     const funds = trashFunds(x)
     const fee = Math.max(0, (a.creditCost ?? 0) - funds)
+    if (x.hard && v.accessing?.total && v.accessing.index < v.accessing.total &&
+        a.creditCost && source !== 'magistrate_revontulet') {
+      const reserve = stealFee(x)
+      // Run credits can pay for either action. Trash-only credits can cover
+      // this card without consuming the reserve for the remaining accesses.
+      if (r.credits + (v.run?.credits ?? 0) >= reserve && r.credits + funds - a.creditCost < reserve)
+        return plan(-1, 'Keep enough credits to steal an agenda on the next access.')
+    }
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
       return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
     const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
@@ -283,6 +291,13 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (x.hard && a.pickPurpose === 'access' && f && v.corp.discard.some(t => t.uid === f.uid)) {
+    const archives = x.server('archives')!
+    const win = winningArchives(x, archives, [f], {
+      hand: r.hand.length, clicks: r.clicks, credits: r.credits, runCredits: v.run?.credits ?? 0, afterRun: 0,
+    })
+    if (win) return win
+  }
   if ((v.heist?.centralRuns || (x.hard && f?.otherZone === 'aside')) &&
       a.pickVerb === 'Access' && f && cards[id]?.type === 'agenda') {
     // Deep Dive sets these cards aside, so R&D root upgrades do not apply.

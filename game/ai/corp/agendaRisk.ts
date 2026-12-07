@@ -2,19 +2,13 @@ import { cards } from '../../catalog.ts'
 import { projectedAccesses } from '../../engine/accessHints.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
-import { isAgenda, spec } from '../shared.ts'
+import { isAgenda, spec, stealValue } from '../shared.ts'
 
 function combinations(n: number, k: number) {
   if (k < 0 || k > n) return 0
   let count = 1
   for (let i = 1; i <= Math.min(k, n - k); i++) count = count * (n - i + 1) / i
   return count
-}
-
-function stealValue(id: string, archives = false) {
-  const points = cardHints[id]?.stolenPoints
-  if (points?.delayedOutsideArchives && !archives) return 0
-  return (cards[id].points ?? 0) + (points?.adjustment ?? 0)
 }
 
 // Recover the multiset, never the order. Incomplete lists and scripted

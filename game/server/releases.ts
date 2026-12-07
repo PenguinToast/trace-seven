@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-opponent-reads-and-central-runs'
+const notesId = 'hard-scouting-and-steal-costs'
 const notes: ReleaseNotes = {
-  title: 'Adapting on Hard',
+  title: 'Reading the game on Hard',
   changes: [
     'The AI uses cards it has seen and their influence costs to anticipate threats.',
-    'The Corp plans defenses around the Runner’s visible tools. The Runner plans runs on several central servers in one turn.',
+    'The Corp weighs the odds of another multiaccess run before adding ice.',
+    'The Runner reacts to the damage your cards can deal and saves credits to steal agendas.',
   ],
 }
 

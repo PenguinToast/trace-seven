@@ -8,7 +8,7 @@ import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { canRecharge } from './core.ts'
 import { run } from './runs.ts'
-import { clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagPunishment } from './targets.ts'
+import { clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -28,6 +28,50 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
     responseRisk(x, hand - 1, money - (cards[id]?.cost ?? 0))
   )
     return plan(-1, 'Keep this card and the credits to survive Measured Response.')
+}
+
+function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): Plan | undefined {
+  const { v, opponent } = x, r = v.runner, hand = r.hand.length
+  const clear = clicksToClear(tags, r.credits)
+  const damage = tagDamage(x, tags)
+  // Prefer a removal that also pays for setup, provided we can still
+  // clear all tags or draw to safety with our remaining clicks.
+  const lastTag = opponent?.tagPlan && tags === 1 && r.clicks === 1
+  if (opponent && a.kind === 'ability' && (hand < damage || lastTag)) {
+    const canSpendClick = r.clicks >= tags || hand + r.clicks > damage
+    if (a.abilityMode === 'extra-clicks' ||
+        (a.abilityMode === 'remove-tag' && (a.dynamic !== 'resource-action' || canSpendClick)))
+      return plan(16, 'Clear a tag without spending two credits.')
+  }
+  // Weak evidence is worth one precaution, not a multi-click commitment.
+  if (opponent?.tagPlan && r.clicks === 1) {
+    if (tags === 1 && a.kind === 'remove-tag')
+      return plan(11, 'Clear the last tag before the Corp can use it.')
+    if (a.kind === 'draw' && hand === 3 && r.handSize >= 4 && r.deck &&
+        clear > 1 && opponent.possible('end_of_the_line'))
+      return plan(13, 'Keep enough cards to survive a possible damage operation.')
+  }
+  if (!damage) return
+  const why = 'Use the last safe window to clear your tags before the Corp can deal damage.'
+  // A second hit takes a second operation, tag, click and payment.
+  const repeat = opponent?.seen.end_of_the_line && tags >= 2 && opponent.possible('end_of_the_line') >= 2 &&
+    v.corp.credits >= 5 && v.corp.hand.length >= 1
+  if (clear === r.clicks && (hand < damage || repeat)) {
+    if (a.kind === 'remove-tag') return plan(15, why)
+    if (r.credits < 2) {
+      if (a.kind === 'credit') return plan(13, why)
+      if (a.kind === 'ability' && (f?.id === 'telework_contract' || f?.id === 'pennyshaver')) return plan(14, why)
+    }
+  }
+  if (opponent && clear > r.clicks) {
+    if (repeat && a.kind === 'remove-tag' && hand >= damage && clicksToClear(tags - 1, r.credits) <= r.clicks)
+      return plan(15, why)
+    const drawEvent = a.kind === 'play' && (f?.id === 'vrcation' || f?.id === 'steelskin_scarring')
+    if (r.clicks <= damage - hand && r.deck && hand < r.handSize && (drawEvent || a.kind === 'draw'))
+      return plan(drawEvent ? 15 : 13, 'Refill your grip to survive damage on the Corp turn.')
+    if (r.clicks === 1 && hand === damage && a.kind === 'play' && !drawEvent && spec(f)?.type !== 'event')
+      return plan(-1, 'Save this card to survive damage on the Corp turn.')
+  }
 }
 
 function defendRetaliation(x: Context, a: Action, id: string) {
@@ -87,28 +131,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     if (a.kind === 'play' && id === 'airbladex_jsrf_ed')
       return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
   }
-  if (r.tags && (hard || facingBangun(v)) && tagPunishment(x)) {
-    const clear = clicksToClear(r.tags, money)
-    const why = 'Use the last safe window to clear your tags before the Corp can play End of the Line.'
-    // Keep a four-card buffer when there's no time to clear every tag.
-    // A second hit takes a second operation, tag, click and payment.
-    const repeat = x.opponent && r.tags >= 2 && x.opponent.possible('end_of_the_line') >= 2 &&
-      v.corp.credits >= 5 && v.corp.hand.length >= 1
-    if (clear === r.clicks && (hand < 4 || repeat)) {
-      if (a.kind === 'remove-tag') return plan(15, why)
-      if (money < 2) {
-        if (a.kind === 'credit') return plan(13, why)
-        if (a.kind === 'ability' && (id === 'telework_contract' || id === 'pennyshaver')) return plan(14, why)
-      }
-    }
-    if (x.opponent && clear > r.clicks) {
-      if (repeat && money >= 2 && a.kind === 'remove-tag' && hand >= 4) return plan(15, why)
-      const drawEvent = a.kind === 'play' && (id === 'vrcation' || id === 'steelskin_scarring')
-      if (hand < 4 && r.deck && hand < r.handSize && (drawEvent || a.kind === 'draw'))
-        return plan(drawEvent ? 15 : 13, 'Refill your grip to survive meat damage on the Corp turn.')
-      if (r.clicks === 1 && hand === 4 && a.kind === 'play' && !drawEvent && spec(f)?.type !== 'event')
-        return plan(-1, 'Save this card to survive meat damage on the Corp turn.')
-    }
+  if (r.tags && (hard || facingBangun(v))) {
+    const defense = defendTags(x, a, f, r.tags)
+    if (defense) return defense
   }
   if (m.success && hard) {
     const defense = defendResponse(x, a, f)

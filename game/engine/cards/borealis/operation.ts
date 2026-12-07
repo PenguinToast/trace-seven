@@ -14,6 +14,9 @@ import {
   stolen,
 } from '../shared/events.ts'
 
+const hypoxiaDamage = 1
+const endOfLineDamage = 4
+
 export const operationCards: Record<string, Definition> = {
   big_deal: {
     play: function* (g, p) {
@@ -125,10 +128,11 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   hypoxia: {
+    ai: { tagDamage: { max: hypoxiaDamage } },
     canPlay: hasTag,
-    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < 1 },
+    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < hypoxiaDamage },
     play: function* (g, p) {
-      yield* g.damage(1, 'core', p)
+      yield* g.damage(hypoxiaDamage, 'core', p)
       actionChange(g, p, -1)
       remove(g, p)
     },
@@ -164,13 +168,14 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   end_of_the_line: {
+    ai: { tagDamage: { max: endOfLineDamage } },
     canPlay: hasTag,
-    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < 4 },
+    damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < endOfLineDamage },
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
     },
     play: function* (g, p) {
-      yield* g.damage(4, 'meat', p)
+      yield* g.damage(endOfLineDamage, 'meat', p)
     },
   },
 }

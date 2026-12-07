@@ -139,7 +139,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   eye_for_an_eye: {
-    ai: { access: { server: 'hq', when: 'source', cards: 1 } },
+    ai: { access: { server: 'hq', when: 'source', cards: 1, requiresUntagged: true } },
     tagsBeforeAccess: success => success === 'hq',
     accessBonus: (_g, _p, { success }) => success === 'hq' ? 1 : 0,
     when: { success: (g) => g.run?.server === 'hq' },

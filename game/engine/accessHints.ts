@@ -9,6 +9,10 @@ export type AccessHint = {
   when?: 'uniced' | 'marked' | 'tagged' | 'hosting' | 'source' | 'multiaccess'
   once?: true
   cost?: number
+  /** Public play costs and restrictions for events that start the run. */
+  coreDamage?: number
+  discountPerIce?: number
+  requiresUntagged?: true
 }
 
 export function projectedAccesses(v: View, s: Server, hints: Partial<Record<string, { access?: AccessHint }>>, base: number) {

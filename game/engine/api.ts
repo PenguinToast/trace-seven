@@ -295,6 +295,8 @@ export type BreakDiscount = {
 export type CardHints = {
   access?: AccessHint
   allCentrals?: 'access' | 'trash'
+  /** Damage from one operation while tagged. Per-tag effects cap at max. */
+  tagDamage?: { max: number; perTag?: true }
   discount?: BreakDiscount
   /** Trade a program for one in the heap at this install discount. */
   heapSwapDiscount?: number

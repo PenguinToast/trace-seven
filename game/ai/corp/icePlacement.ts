@@ -83,6 +83,12 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
         score = Math.max(score, 8.1 + Math.min(1, risk))
       else if (payoff && !s.ice.length) score = Math.max(score, 5.4)
     } else if (pressure || s.ice.length) score = Math.max(score, pressure ? 8.3 : 6.1)
+    // Weight a possible repeat event by the expected extra agendas seen.
+    // Without live multiaccess the single-card hit rate is agenda density.
+    // Finish a deployed agenda before diverting ice to a speculative threat.
+    const repeat = rd ? x.strategy.repeatRD : x.strategy.repeatHQ
+    if (repeat && !pressure && site.hit && !deployed)
+      score += Math.max(0, 8.3 - score) * Math.min(1, repeat * site.hit)
   }
   // Repeated cheap central visits can fund the next attack. Add
   // a payable tax even when no single layer will stop the Runner.

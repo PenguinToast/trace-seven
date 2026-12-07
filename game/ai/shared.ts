@@ -1,4 +1,5 @@
 import { cards } from '../catalog.ts'
+import { cardHints } from '../registry.ts'
 import { central } from '../engine/state.ts'
 import type { Action, Face, Server, View } from '../types.ts'
 
@@ -13,6 +14,14 @@ export function runServer(a: Action) {
 
 export const remote = (s: Server) => !central(s.id)
 export const isAgenda = (c: Face) => spec(c)?.type === 'agenda'
+
+// Points the Runner gains immediately when stealing a known agenda.
+export function stealValue(id: string, archives = false) {
+  const points = cardHints[id]?.stolenPoints
+  if (points?.delayedOutsideArchives && !archives) return 0
+  return (cards[id].points ?? 0) + (points?.adjustment ?? 0)
+}
+
 export const left = (c: Face) => (c.advancement ?? spec(c)?.advancement ?? 0) - counters(c)
 export const has = (list: Face[], id: string) => list.some((c) => c.id === id)
 export const strength = (c: Face) => c.strength ?? spec(c)?.strength ?? 0
