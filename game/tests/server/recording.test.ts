@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { deflateSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
@@ -246,6 +247,16 @@ test('both seats must approve reopening a result and consent to sharing the new 
     return { ...stamp(pending), proposal: pending.rewind!.proposal }
   }
   const request = await propose(corp)
+  const { rows: [row] } = await db.query(`SELECT m.data::json->'rewind' AS proposal, s.key, d.label
+    FROM matches m JOIN steps s USING(id) JOIN decisions d USING(id,rev)
+    WHERE m.id=$1 AND s.rev=$2`, [match, result.step])
+  assert.equal(row.label, null)
+  assert.deepEqual(JSON.parse(row.key).labelMessage, { key: 'Concede' })
+  assert.equal(row.proposal.point.label, undefined)
+  assert.equal(row.proposal.context, undefined)
+  const own = (await watch(corp)).rewind!
+  assert.equal(own.point.label, 'Concede')
+  assert.match(own.context!, /^1 decision back/)
   await assert.rejects(corp.send('answer', { ...request, agree: true }))
   await assert.rejects(runner.send('share', request), /pending rewind/)
   await assert.rejects(corp.send('rematch', request), /pending rewind/)
@@ -453,11 +464,12 @@ test('Semantic saves survive menu edits, including buttons still open on the old
       })
       delete view.promptMessage
       if (!row.rev) view.prompt = 'Earlier prompt'
+      delete view.logMessages
       view.log.push('Earlier text')
       view.servers[0].label = 'Earlier name'
     }
     await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2', [
-      match, row.rev, encode(frame, menu, digest, stored.version), key,
+      match, row.rev, deflateSync(JSON.stringify({ frame, menu, digest, build: stored.version })), key,
     ])
   }
   await restart()

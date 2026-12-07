@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from 'node:util'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { Match as Game } from '../engine.ts'
+import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
+import { compactReplayVersion } from '../protocol.ts'
 import { promoteFrame } from '../engine/promoteReplay.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
@@ -16,12 +19,16 @@ type Recording = { frame: Frame; menu?: string[]; digest?: string; build?: strin
 // Keep engine metadata outside the views. The small move, stored
 // in steps.key, lets a restart under the same rules skip inflating older frames.
 export function encode(frame: Frame, menu: string[], digest?: string, build = version) {
-  return deflateSync(JSON.stringify({ frame, menu, digest, build }), { level: 6 })
+  return deflateSync(JSON.stringify({ formatVersion: compactReplayVersion, frame: compactFrame(frame), menu, digest, build }), { level: 6 })
 }
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())
   check(value?.frame, 'Missing recorded board')
-  promoteFrame(value.frame)
+  if (value.formatVersion === undefined) promoteFrame(value.frame)
+  else {
+    check(value.formatVersion === compactReplayVersion, 'This replay format version is unsupported. Try a newer version of Trace Seven.')
+    restoreFrame(value.frame)
+  }
   return value
 }
 export function moveFrom(key: string): Move {
@@ -70,9 +77,11 @@ function restoreOffer(game: Game, { frame, build, menu }: Recording) {
     const current = game.project(seat, false)
     // An older board may have different display metadata for the same
     // canonical offer. Keep the wire keys when the choices are unchanged.
-    const offer = (actions: typeof saved.actions) => JSON.stringify(actions, (key, value) =>
-      key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ? undefined : value)
-    if (saved.prompt === current.prompt && offer(saved.actions) === offer(current.actions)) return
+    // Reconstructed labels have a different property order. Compare the
+    // JSON values while preserving array order, prices and targets.
+    const offer = (actions: typeof saved.actions) => JSON.parse(JSON.stringify(actions, (key, value) =>
+      key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ? undefined : value))
+    if (saved.prompt === current.prompt && isDeepStrictEqual(offer(saved.actions), offer(current.actions))) return
   }
   check(canReissue)
   game.reissueMenu(version)

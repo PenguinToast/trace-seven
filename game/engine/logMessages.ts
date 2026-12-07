@@ -52,7 +52,7 @@ export function source(title: string, ...clauses: Clause[]) {
 // The original wire transcript uses lowercase seat names in some entries.
 // Preserve that spelling for old clients, recordings and rule assertions.
 export function lower(entry: StructuredLog): StructuredLog {
-  return { ...entry, raw: entry.raw[0].toLowerCase() + entry.raw.slice(1) }
+  return { ...entry, raw: lowercase(entry.raw) }
 }
 export function turn(n: number, side: Side): StructuredLog {
   return { ...line(side, 'other', msg('Turn {0}', n), msg(side === 'corp' ? 'Corp' : 'Runner')), turn: n, raw: 'Turn ' + n + ' · ' + side }
@@ -102,16 +102,52 @@ export function changeClicks(side: Side, n: number, next = false) {
 export function validLog(value: unknown, raw: string): value is StructuredLog {
   if (!value || typeof value !== 'object') return false
   const entry = value as StructuredLog
-  if (entry.raw !== raw || !kinds.includes(entry.kind) ||
+  return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && spelling(entry.message, raw) !== false
+}
+
+function validFields(entry: StructuredLog) {
+  if (typeof entry.raw !== 'string' || !kinds.includes(entry.kind) ||
       (entry.side !== undefined && entry.side !== 'corp' && entry.side !== 'runner') ||
       (entry.tagChange !== undefined && entry.tagChange !== 'gain' && entry.tagChange !== 'loss')) return false
-  if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || !entry.side || raw.toLowerCase() !== turn(entry.turn, entry.side).raw.toLowerCase())) return false
-  if (Object.keys(entry).some(k => !['raw', 'kind', 'side', 'turn', 'tagChange', 'message'].includes(k)) ||
-      !validMessageData(entry.message)) return false
+  if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || !entry.side ||
+      entry.raw.toLowerCase() !== turn(entry.turn, entry.side).raw.toLowerCase())) return false
+  return Object.keys(entry).every(k => ['raw', 'kind', 'side', 'turn', 'tagChange', 'message'].includes(k))
+}
+
+// A handful of transcript spellings predate the templates. Preserve which
+// convention was used, so the original log can be regenerated losslessly.
+function original(rendered: string) {
+  return rendered.replace(/^Runner loses (\d+ tags?)$/, 'Runner removes $1')
+    .replace(/^Spent (\d+) credits? from /, 'Spent $1 from ')
+    .replace(/^Corp places (\d+) advancement counters? on /, 'Corp places $1 advancement on ')
+    .replace(/^Turn (\d+) · (Corp|Runner)$/, line => line.slice(0, 1) + line.slice(1).toLowerCase())
+}
+const lowercase = (text: string) => text.slice(0, 1).toLowerCase() + text.slice(1)
+type Spelling = 'lower' | 'original'
+function spelling(message: Message, raw: string): Spelling | undefined | false {
+  const rendered = english(message)
+  if (rendered === raw) return undefined
+  if (lowercase(rendered) === raw) return 'lower'
+  return original(rendered) === raw ? 'original' : false
+}
+
+type RecordedLog = Omit<StructuredLog, 'raw'> & { variant?: Spelling }
+export function compactLog(line: StructuredLog): RecordedLog {
+  if (!validFields(line) || !validMessageData(line.message)) throw Error('Invalid recorded log')
+  const { raw, ...entry } = line
+  const variant = spelling(entry.message, raw)
+  if (variant === false) throw Error('Inconsistent recorded log')
+  return variant ? { ...entry, variant } : entry
+}
+
+export function restoreLog(value: unknown): StructuredLog {
+  if (!value || typeof value !== 'object' || 'raw' in value) throw Error('Invalid recorded log')
+  const { variant, ...entry } = value as RecordedLog
+  if (!validMessageData(entry.message)) throw Error('Invalid recorded log message')
   const rendered = english(entry.message)
-  return rendered === raw || rendered[0]?.toLowerCase() + rendered.slice(1) === raw ||
-    rendered.replace(/^Runner loses (\d+ tags?)$/, 'Runner removes $1')
-      .replace(/^Spent (\d+) credits? from /, 'Spent $1 from ')
-      .replace(/^Corp places (\d+) advancement counters? on /, 'Corp places $1 advancement on ')
-      .replace(/^Turn (\d+) · (Corp|Runner)$/, line => line.slice(0, 1) + line.slice(1).toLowerCase()) === raw
+  const raw = variant === 'lower' ? lowercase(rendered) : variant === 'original' ? original(rendered) : rendered
+  const result = { ...entry, raw }
+  if (variant !== undefined && raw === rendered) throw Error('Invalid transcript spelling')
+  if (!validFields(result)) throw Error('Invalid recorded log')
+  return result
 }

@@ -1,8 +1,9 @@
 import type { Message } from './messages.ts'
 import type { Tape } from '../protocol.ts'
-import type { Action, Face, Frame, View } from '../types.ts'
+import type { Frame, View } from '../types.ts'
 import { legacyLog } from './legacyLog.ts'
 import { legacyMessage, validMessage } from './legacyMessages.ts'
+import { visitCaptions } from './recordedMessages.ts'
 import { validLog } from './logMessages.ts'
 
 // Promote each projection in isolation. Even an omniscient recording must
@@ -21,67 +22,9 @@ export function promoteView(view: View, verify = false, inspect?: (message: Mess
       inspect?.(message)
     }
   }
-  function action(row: Action) {
+  visitCaptions(view, add, row => {
     if (!row.labelMessage && row.defaultDecline === undefined && row.mode === 'decline' && row.label === 'Decline')
       row.defaultDecline = true
-    add(row, 'label', 'labelMessage')
-    if (row.breakQuote) add(row.breakQuote, 'otherCost', 'otherCostMessage')
-    add(row, 'triggerText', 'triggerMessage')
-    add(row, 'pickVerb', 'pickVerbMessage')
-    add(row, 'playWarning', 'playWarningMessage')
-  }
-  function face(card: Face) {
-    card.subs?.forEach(sub => add(sub, 'label', 'labelMessage'))
-    card.hosted?.forEach(face)
-  }
-  for (const player of [view.corp, view.runner]) {
-    face(player.identity)
-    for (const pile of [player.hand, player.discard, player.scored, player.other]) pile.forEach(face)
-  }
-  for (const site of view.servers) {
-    site.root.forEach(face)
-    site.ice.forEach(face)
-  }
-  view.rig.forEach(face)
-  view.choices?.forEach(row => {
-    add(row, 'value', 'valueMessage')
-    add(row, 'effect', 'effectMessage')
-  })
-  view.cascades?.forEach(cascade => cascade.rows.forEach(row => add(row, 'label', 'labelMessage')))
-  if (view.focus) face(view.focus)
-  view.resources?.forEach(row => {
-    add(row, 'source', 'sourceMessage')
-    add(row, 'bank', 'bankMessage')
-  })
-  add(view, 'prompt', 'promptMessage')
-  add(view, 'pickHint', 'pickHintMessage')
-  view.actions.forEach(action)
-  view.responses?.forEach(action)
-  view.prepare?.actions.forEach(action)
-  view.nextActions?.forEach(action)
-  if (view.nextAction) action(view.nextAction)
-  view.effectChoices?.rows.forEach(row => {
-    add(row, 'label', 'labelMessage')
-    add(row, 'warning', 'warningMessage')
-  })
-  if (view.pickGroup) {
-    add(view.pickGroup, 'commit', 'commitMessage')
-    add(view.pickGroup, 'remainder', 'remainderMessage')
-  }
-  view.pickSteps?.forEach(step => {
-    add(step, 'task', 'taskMessage')
-    add(step, 'zone', 'zoneMessage')
-  })
-  if (view.psiBid) {
-    add(view.psiBid, 'match', 'matchMessage')
-    add(view.psiBid, 'differ', 'differMessage')
-  }
-  if (view.funding) add(view.funding, 'reason', 'reasonMessage')
-  if (view.priorAccess) add(view.priorAccess, 'summary', 'summaryMessage')
-  if (view.traceBid) add(view.traceBid, 'consequence', 'consequenceMessage')
-  view.events?.forEach(event => {
-    if (event.kind === 'psi' || event.kind === 'prevent') add(event, 'effect', 'effectMessage')
-    if (event.kind === 'trace') add(event, 'consequence', 'consequenceMessage')
   })
   if (!view.logMessages) {
     view.logMessages = view.log.map(legacyLog)

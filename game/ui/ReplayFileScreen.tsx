@@ -5,7 +5,7 @@ import { Frame, PlayNavigation, SignInPrompt, type SessionFrame } from './Frame.
 import { useTableAudio } from './audio.ts'
 import { useFileReview } from './table/Review.tsx'
 import { Table } from './table/Table.tsx'
-import { openReplay, type ReplayFile } from './table/replayFile.ts'
+import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
 import { rpc } from './client.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
 
@@ -22,8 +22,7 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
     if (!accessKey) return report('This link is incomplete. Ask the player to copy the full replay link.')
     let active = true
     report('')
-    const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
-    rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, compression }).then(openReplay).then(
+    rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, ...replayOptions }).then(openReplay).then(
       result => { if (active) ready(result) },
       e => { if (active) report(e.message) },
     )

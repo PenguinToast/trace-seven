@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { gzipSync } from 'node:zlib'
-import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
+import { compactReplayVersion, maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { seatSummary, statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
-import { openReplay } from '../../ui/table/replayFile.ts'
+import { openReplay, replayJSON } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
@@ -535,9 +535,14 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
     const raw = JSON.stringify({
       ...recording(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
     })
-    const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
+    const previous = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
+    assert.equal(previous.gzip, undefined)
+    const compact = await replayJSON(previous.tape).text()
+    const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(compact).toString('base64') })
     assert.ok(gzip)
-    for (const file of [json(tape), gzip]) {
+    assert.deepEqual(tape, previous.tape)
+    assert.deepEqual((await openReplay(JSON.parse(compact))).tape, previous.tape)
+    for (const file of [replayJSON(tape), gzip]) {
       const { tape: restored } = await importReplay(file)
       assert.deepEqual(restored, JSON.parse(raw))
       assert.equal(restored.views[1].flatline?.kind, 'damage')
@@ -585,7 +590,7 @@ test('An install preview preserves the printed name of the card being replaced',
 
 test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
   const tape = recording('corp')
-  await assert.rejects(importReplay(json({ ...tape, formatVersion: replayFormatVersion + 1 })), /version/)
+  await assert.rejects(importReplay(json({ ...tape, formatVersion: compactReplayVersion + 1 })), /version/)
   await assert.rejects(importReplay(json({ ...tape, decisions: [] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })), /perspective/)
   tape.views[1].runner.deckOrder = []
@@ -613,7 +618,7 @@ test('old replies and files promote only visible text and cannot re-export stale
   v.prompt = 'Keep or mulligan?'
   v.pickHint = 'Choose a card'
   v.effectChoices = { step: 1, rows: [{ mode: '1', label: 'Draw 1 card', taken: 0 }] }
-  v.log = ['Turn 1 · corp', 'Old rule from a retired build']
+  v.log = ['Turn 1 · corp', 'Unpublished retired rule xyzzy']
   delete v.logMessages
   delete v.promptMessage
   delete v.pickHintMessage
@@ -630,7 +635,18 @@ test('old replies and files promote only visible text and cannot re-export stale
   assert.equal(english(view.pickHintMessage!), v.pickHint)
   assert.equal(english(view.effectChoices!.rows[0].labelMessage!), 'Draw 1 card')
   assert.deepEqual(view.logMessages!.map(m => m.raw), v.log)
-  assert.deepEqual((await importReplay(json(promoted))).tape, promoted)
+  const download = replayJSON(promoted)
+  const compact = JSON.parse(await download.text())
+  assert.equal(compact.formatVersion, compactReplayVersion)
+  assert.ok(!('decisions' in compact))
+  const saved = compact.views[0]
+  assert.ok(!('prompt' in saved || 'pickHint' in saved || 'log' in saved))
+  assert.ok(!('label' in saved.actions[0] || 'label' in saved.effectChoices.rows[0]))
+  assert.ok(saved.logMessages.every((line: object) => !('raw' in line)))
+  assert.equal(saved.logMessages[1].message.key, '@legacy')
+  const restored = await importReplay(download)
+  assert.deepEqual(restored.tape, promoted)
+  assert.deepEqual(JSON.parse(await replayJSON(restored.tape).text()), compact)
 
   const invalid = async (change: (copy: Tape) => void) => {
     const copy = structuredClone(promoted)
@@ -643,4 +659,24 @@ test('old replies and files promote only visible text and cannot re-export stale
   await invalid(t => { t.views[0].logMessages!.reverse() })
   await invalid(t => { Object.assign(t.views[0].logMessages![0], { secret: 'do not export' }) })
   await invalid(t => { Object.assign(t.views[0].promptMessage!, { secret: 'do not export' }) })
+})
+
+test('Compact imports bound the board before regeneration and validate each restored caption', async () => {
+  const { tape } = await importReplay(json(recording('corp')))
+  const compact = JSON.parse(await replayJSON(tape).text())
+  const [first] = compact.views
+  const bad = (change: object) => assert.rejects(importReplay(json({
+    ...compact, views: [{ ...first, ...change }, compact.views[1]],
+  })), /move 0/)
+  await bad({ actions: [{ kind: 'keep', key: '1' }] })
+  await bad({ promptMessage: msg('x'.repeat(8193)) })
+  await bad({ promptMessage: msg('Draw {0} cards') })
+  await bad({ logMessages: [{ kind: 'other', message: msg('Credit'), raw: 'Text' }] })
+  await bad({ logMessages: [{ kind: 'other', message: msg('Credit'), variant: 'unknown' }] })
+  let deep: object = { uid: 'card' }
+  for (let i = 0; i < 40; i++) deep = { uid: 'card', hosted: [deep] }
+  await bad({ rig: [deep] })
+  await assert.rejects(importReplay(json({ ...compact, decisionMessages: [] })), /positions or decisions/)
+  await assert.rejects(importReplay(json({ ...compact, decisionMessages: [msg('Missing {0}'), msg('Turn')] })), /positions or decisions/)
+  await assert.rejects(importReplay(json({ ...compact, decisions: tape.decisions })), /header/)
 })

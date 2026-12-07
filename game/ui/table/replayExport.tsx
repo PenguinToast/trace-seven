@@ -6,11 +6,10 @@ import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { Perspectives } from './Perspectives.tsx'
-import { downloadReplay, openReplay, type ReplayFile } from './replayFile.ts'
+import { downloadReplay, openReplay, replayOptions, type ReplayFile } from './replayFile.ts'
 
 export async function fetchReplay(game: Brief, perspective: Tape['perspective']) {
-  const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
-  const response = await rpc<ReplayResponse>('replay', { match: game.id, perspective, compression })
+  const response = await rpc<ReplayResponse>('replay', { match: game.id, perspective, ...replayOptions })
   const file = await openReplay(response)
   if (file.tape.branch !== game.branch || file.tape.perspective !== perspective) {
     throw Error('The replay changed. Open the match again.')

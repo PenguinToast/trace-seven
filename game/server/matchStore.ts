@@ -16,10 +16,10 @@ import type { Action, Frame, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, rewindContext,
-  type Match, type Room, type Seat, type Head,
+  restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { english } from '../engine/messages.ts'
+import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { actionMessage, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
@@ -51,8 +51,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
     check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
     const entry = JSON.parse(rows[0].data)
-    if (table === 'matches') check(!guestExpired(entry), 'Table unavailable')
-    else await refreshSeatNames(db, entry)
+    if (table === 'matches') {
+      check(!guestExpired(entry), 'Table unavailable')
+      restorePendingCaptions(entry)
+    } else await refreshSeatNames(db, entry)
     return entry
   }
   // Two tabs on different replicas may open the same position concurrently.
@@ -103,7 +105,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   async function save(m: Match) {
     await db.query(
       'INSERT INTO matches VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET data=excluded.data',
-      [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(m)],
+      [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(storedMatch(m))],
     )
   }
   async function saveRoom(r: Room) {
@@ -370,6 +372,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // on the new branch without changing the historical recovery digest.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
+    await preserveDecisionCaptions(db, m.id, to)
     await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
       WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])
     await db.query(`UPDATE decisions SET memory=NULL, memory_rev=NULL
@@ -546,17 +549,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       // Reuse only the actual parent's checkpoint, following at most one
       // reference. A numerically adjacent revision may be on a discarded fork.
       const labelMessage = actionMessage(before, key, plan)
-      await db.query(`INSERT INTO decisions(id,rev,turn,phase,label,memory,memory_rev)
-        SELECT $1,$2,$3,$4,$5, CASE WHEN source.memory=$6 THEN NULL ELSE $6 END,
-          CASE WHEN source.memory=$6 THEN source.rev END
-        FROM (VALUES ($7::int)) AS head(rev)
-        LEFT JOIN decisions parent ON parent.id=$1 AND parent.rev=head.rev AND $6::text IS NOT NULL
+      await db.query(`INSERT INTO decisions(id,rev,turn,phase,memory,memory_rev)
+        SELECT $1,$2,$3,$4, CASE WHEN source.memory=$5 THEN NULL ELSE $5 END,
+          CASE WHEN source.memory=$5 THEN source.rev END
+        FROM (VALUES ($6::int)) AS head(rev)
+        LEFT JOIN decisions parent ON parent.id=$1 AND parent.rev=head.rev AND $5::text IS NOT NULL
         LEFT JOIN decisions source ON source.id=parent.id AND source.rev=coalesce(parent.memory_rev,parent.rev)`, [
         m.id,
         m.revision,
         v.turn,
         v.phase,
-        english(labelMessage),
         checkpoint(m),
         m.head,
       ])

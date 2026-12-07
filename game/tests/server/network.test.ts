@@ -6,7 +6,7 @@ import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { campaignId, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { campaignId, compactReplayVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 
@@ -191,13 +191,21 @@ test(
     await move(a, 'concede')
     const replay = (p: typeof a, perspective: string) => p.send('replay', { match, perspective })
     const recorded = await replay(a, 'corp')
-    const compressed = (perspective: string) => a.send('replay', { match, perspective, compression: 'gzip' })
+    const compressed = (perspective: string) => a.send('replay', { match, perspective, compression: 'gzip', formatVersion: compactReplayVersion })
     const response = await compressed('corp')
     assert.equal(response.encoding, 'gzip')
     assert(Buffer.byteLength(JSON.stringify(response)) < Buffer.byteLength(JSON.stringify(recorded)))
     const { tape, gzip } = await openReplay(response)
     assert.deepEqual(tape, recorded)
-    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await gzip!.arrayBuffer())).toString()), recorded)
+    const compact = JSON.parse(gunzipSync(Buffer.from(await gzip!.arrayBuffer())).toString())
+    assert.equal(compact.formatVersion, compactReplayVersion)
+    assert(!('decisions' in compact))
+    assert.deepEqual(compact.decisionMessages, recorded.decisionMessages)
+    assert(compact.views.every((v: any) => !('log' in v) && !('prompt' in v) &&
+      v.actions.every((a: any) => !('label' in a)) && v.logMessages.every((l: any) => !('raw' in l))))
+    assert.deepEqual(await a.send('replay', { match, perspective: 'corp', formatVersion: compactReplayVersion }), compact)
+    const older = await a.send('replay', { match, perspective: 'corp', compression: 'gzip' })
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(older.data, 'base64')).toString()), recorded)
     assert.deepEqual(await log(a), collectLog(recorded.views))
     assert.deepEqual(await b.send('log', body(before, '')), runnerLog)
     assert.deepEqual(recorded.views[0], first)

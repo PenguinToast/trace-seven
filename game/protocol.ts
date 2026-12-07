@@ -29,7 +29,10 @@ export type CardBack = typeof cardBacks[number]
 export const defaultCardBack = cardBacks[0]
 export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
 export type TableBacks = Record<Side, CardBack>
+// Expanded playback model and compatibility replies for older clients.
 export const replayFormatVersion = 1
+// New downloads and opt-in RPCs store structured captions only.
+export const compactReplayVersion = 2
 export type Tape = {
   /** Cursor on the saved branch when opened from an admin report. */
   reportedMove?: number
@@ -43,7 +46,12 @@ export type Tape = {
   branch: number
   cardBacks?: TableBacks
 }
-export type ReplayResponse = Tape | { encoding: 'gzip'; data: string }
+export type CompactTape = Omit<Tape, 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
+  formatVersion: typeof compactReplayVersion
+  decisionMessages: import('./engine/messages.ts').Message[]
+  views: unknown[]
+}
+export type ReplayResponse = Tape | CompactTape | { encoding: 'gzip'; data: string }
 export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }
 export const replaySignIn = 'Sign in to watch this replay.'
 export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }

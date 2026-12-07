@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { heistEdition } from '../../heist/model.ts'
-import { replaySignIn } from '../../protocol.ts'
+import { compactReplayVersion, replaySignIn } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
@@ -37,7 +37,7 @@ test('replay links grant one seat only, independently of opponent sharing and ta
   assert(!JSON.stringify((await db.query('SELECT result FROM receipts')).rows).includes(link.key))
   const read = { match, key: link.key }
   const own = await corp.send('replay', { match, perspective: 'corp' })
-  const response = await viewer.send('linkedReplay', { ...read, compression: 'gzip', perspective: 'omni' })
+  const response = await viewer.send('linkedReplay', { ...read, compression: 'gzip', perspective: 'omni', formatVersion: compactReplayVersion })
   assert.deepEqual((await openReplay(response)).tape, own)
   assert(!JSON.stringify(own).includes('For the seats only'))
   await assert.rejects(guest.send('linkedReplay', read), { message: replaySignIn })

@@ -73,6 +73,9 @@ for (const side of ['corp', 'runner'] as const) test(side + ' can plan one priva
   }
   // A rolling update may give this exact action a different button key.
   const store = matchStore(db)
+  const { rows: [row] } = await db.query("SELECT data::json#>'{nextAction,action}' AS action FROM matches WHERE id=$1", [match])
+  assert.equal(row.action.label, undefined)
+  assert.deepEqual(row.action.labelMessage, credit.labelMessage)
   const saved = await store.get('matches', match)
   saved.nextAction!.action.key = 'previous-client-key'
   await store.save(saved)

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
+import { english } from '../../engine/messages.ts'
 import { compactRecordings } from '../../server/compactRecordings.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
@@ -36,7 +37,7 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
   // Mixed-version data can already have readers pointing at a redundant full copy.
   for (const row of abandoned) {
     await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2', [game.id, row.rev, row.frame, row.key])
-    await db.query('UPDATE decisions SET memory=$3,memory_rev=$4 WHERE id=$1 AND rev=$2',
+    await db.query('UPDATE decisions SET label=NULL,memory=$3,memory_rev=$4 WHERE id=$1 AND rev=$2',
       [game.id, row.rev, row.memory, row.memory_rev])
   }
   await db.query(`UPDATE decisions d SET memory=first.memory,memory_rev=NULL FROM decisions first
@@ -60,12 +61,16 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
   const result = await compactRecordings(db, { apply: true })
   assert.ok(preview.frameBytesSaved > 0 && result.frameBytesSaved > 0)
   const after = await saved()
-  const metadata = (row: typeof opening) => [row.rev, row.parent, row.label]
+  const metadata = (row: typeof opening) => {
+    const message = row.key && JSON.parse(row.key).labelMessage
+    return [row.rev, row.parent, message ? english(message) : row.label]
+  }
   assert.deepEqual(after.map(metadata), before.map(metadata))
   for (const [i, row] of after.entries()) {
     if (row.rev === 3 || row.rev === 4) {
       assert.equal(row.frame.length, 0)
       assert.equal(row.key, null)
+      assert.equal(row.label, row.rev === 3 ? 'Change credit sources' : 'Change next priority stop')
       assert.equal(row.memory, null)
       assert.equal(row.memory_rev, null)
     } else {
