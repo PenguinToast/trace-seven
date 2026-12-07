@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import type { ClickChange, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -19,7 +20,7 @@ function receipts(layer: HTMLElement, row: HTMLElement, steps: ClickChange[], cu
     // instead of guessing another copy or a hidden pile.
     if (!cues[i]) {
       const name = document.createElement('b')
-      name.textContent = cards[source.id].title
+      name.textContent = motionText(cards[source.id].title)
       badge.append(name)
     }
     badge.append((amount > 0 ? '+' : '−') + Math.abs(amount))

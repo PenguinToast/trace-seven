@@ -32,8 +32,11 @@ const subroutine = glossaryEntry('Subroutine')!
 export function SubroutineNumber({ index, status, icon }: {
   index?: number; status: string; icon?: 'close' | 'check'
 }) {
+  const { locale, t } = useLanguage()
   const number = index === undefined ? undefined : index + 1
-  return <Readout className="subNumber" label={status + ' subroutine' + (number ? ' ' + number : '')} help={subroutine.help}>
+  const suffix = number ? ' ' + number : ''
+  const label = locale === 'en' ? status + ' subroutine' + suffix : t('Subroutine') + suffix + ' · ' + t(status)
+  return <Readout className="subNumber" localizedLabel label={label} help={subroutine.help}>
     {icon ? <Glyph name={icon} /> : number ?? <Glyph name="branch" />}
   </Readout>
 }

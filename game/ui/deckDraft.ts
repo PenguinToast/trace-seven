@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { Deck } from '../catalog.ts'
+import { formatMessage, type Translate } from './i18n/messages.ts'
 import { library } from '../lists.ts'
 import type { Library } from './deckPicker.tsx'
 import { sameJson, uid, useStored } from './storage.ts'
@@ -15,18 +16,21 @@ function resolveDraft({ base, d }: Draft, latest?: Deck) {
   return { deck, dirty, conflict }
 }
 
-export function copyName(deck: Deck, all: Library) {
+export function copyName(deck: Deck, all: Library, t: Translate = formatMessage, id?: string) {
   const names = new Set(Object.values(all).map(d => d.name))
-  const stem = deck.name.trim().replace(/ \(copy(?: \d+)?\)$/, '') || 'Untitled deck'
+  const copy = t('copy')
+  const source = id && library[id]?.name === deck.name ? t(deck.name) : deck.name
+  const stem = source.trim().replace(/ \(([^()]+?)(?: \d+)?\)$/, (suffix, label) =>
+    label === copy || label === 'copy' ? '' : suffix) || t('Untitled deck')
   for (let n = 1; ; n++) {
-    const suffix = n === 1 ? ' (copy)' : ' (copy ' + n + ')'
+    const suffix = ' (' + copy + (n === 1 ? '' : ' ' + n) + ')'
     const prefix = stem.slice(0, 120 - suffix.length).replace(/\p{Cs}$/u, '')
     const name = prefix.trimEnd() + suffix
     if (!names.has(name)) return name
   }
 }
 
-export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => void) {
+export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => void, t: Translate) {
   const [draft, setDraft] = useStored<Draft>('draft', {
     key: 'spar-anarch',
     d: all['spar-anarch'],
@@ -75,7 +79,7 @@ export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => vo
 
   function commit() {
     if (conflict || library[key] || !latest) {
-      const name = conflict || library[key]?.name === deck.name ? copyName(deck, all) : deck.name
+      const name = conflict || library[key]?.name === deck.name ? copyName(deck, all, t, key) : deck.name
       return duplicate(deck, name, true)
     }
     return store(key, deck, true)

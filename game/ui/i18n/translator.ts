@@ -13,25 +13,26 @@ const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: c
 
 export function language(locale: Locale, catalog?: Catalog) {
   const base = translator(locale, rows)
-  const t = catalog ? proseTranslator(catalog, base) : base
+  const { title, card, name, names } = cardLanguage(locale, (text, values) => t(text, values))
+  const t: typeof base = catalog ? proseTranslator(catalog, base, name) : base
+  const known = (key: string) => Object.hasOwn(rows, key) || !!catalog && Object.hasOwn(catalog, key)
   // A short phrase can have several meanings. Look up the unambiguous
   // phrase, keeping the original text in English and while a pack loads.
   const phrase = (english: string, meaning?: string) => {
     if (!meaning) return t(english)
-    if (locale === 'en' || !(Object.hasOwn(rows, meaning) || catalog && Object.hasOwn(catalog, meaning))) return english
+    if (locale === 'en' || !known(meaning)) return english
     return t(meaning)
   }
   // Expand only markup in already translated text, without translating
   // player names or captions a second time.
   const { quantity, symbol } = quantities(locale, t, phrase)
   const text = (display: string) => expandSymbols(display, symbol)
-  const { title, card } = cardLanguage(locale, t)
-  const caption = (value: string, id?: string) => locale === 'en' ? value : actionCaption(value, id, t, card)
+  const caption = (value: string, id?: string) => locale === 'en' ? value : actionCaption(value, id, t, card, names, known)
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, phrase, text, card, title, caption, list, quantity, symbol }
+  return { locale, t, known, phrase, text, card, title, name, names, caption, list, quantity, symbol }
 }
 export type Language = ReturnType<typeof language>
 

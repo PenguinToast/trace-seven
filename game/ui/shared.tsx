@@ -1,6 +1,7 @@
 import { LanguagePicker, useLanguage } from './i18n/language.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards, type Card } from '../catalog.ts'
+import { prettify } from './cards/labels.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { AbilityLimitDetails } from './cards/AbilityLimits.tsx'
@@ -16,7 +17,7 @@ import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
-import { keywordText, statText, subtypeText } from './table/keywordText.tsx'
+import { displayKeywords, statText, subtypeText } from './table/keywordText.tsx'
 import { Glyph, Icon } from './icons.tsx'
 export { Icon, richText }
 export { text } from './symbols.ts'
@@ -77,7 +78,7 @@ type Rulings = Record<
 >
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
-  const { t } = useLanguage()
+  const { t, names, locale } = useLanguage()
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -97,9 +98,9 @@ function RulingList({ id }: { id: string }) {
             {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
             {t(r.value) !== r.value && ' · ' + t('Trace Seven translation')}
           </small>
-          <p className="rulesText">{keywordText(r.value)}</p>
+          <p className="rulesText">{displayKeywords(names(t(r.value)), undefined, locale === 'en' ? undefined : t)}</p>
           {t(r.value) !== r.value && <details lang="en">
-            <summary>English</summary>
+            <summary lang={locale}>{t('English')}</summary>
             <p className="rulesText">{richText(r.value)}</p>
           </details>}
           {r.tests && (
@@ -142,18 +143,18 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
 
 function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
-  const { t, card: localize } = useLanguage()
+  const { t, locale, card: localize } = useLanguage()
   const [zoom, show] = useState<number>()
   const front = localize(card)
-  const faces = [front, ...card.faces]
+  const faces = [front, ...front.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
   const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
   return <>
     <div className="identityFaces">
       {order.map(i => {
         const side = faces[i]
-        const original = i ? side.text : card.text
-        const translated = i ? t(original) !== original : side.text !== original
+        const original = i ? card.faces[i - 1] : card
+        const translated = side.text !== original.text
         return <section key={i} data-active-face={i === current || undefined}>
           <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
             aria-label={t('View full card') + ' · ' + side.title} aria-haspopup="dialog">
@@ -162,13 +163,13 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
           <div>
             <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
             <h3>{side.title}</h3>
-            {!i && side.title !== card.title && <span lang="en">{card.title}</span>}
             <div className="rulesText printedRules">
               {translated && (i > 0 || front.gameTranslation) && <small>{t('Trace Seven translation')}</small>}
-              <PrintedRules id={card.id} rules={side.text} face={i} />
-              {translated && <details lang="en">
-                <summary>English</summary>
-                <PrintedRules id={card.id} rules={original} face={i} english />
+              <PrintedRules id={card.id} rules={original.text} face={i} />
+              {(translated || original.title !== side.title) && <details lang="en">
+                <summary lang={locale}>{t('English')}</summary>
+                <strong className="englishTitle">{original.title}</strong>
+                <PrintedRules id={card.id} rules={original.text} face={i} english />
               </details>}
             </div>
           </div>
@@ -205,17 +206,16 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
       <div>
         <small>{c ? <>{statText(t(c.type), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
-        {!multiple && original && original.title !== localized?.title &&
-          <span className="englishTitle" lang="en">{original.title}</span>}
         {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
         {face && <AbilityLimitDetails face={face} />}
-        {!multiple && c?.text && (
+        {!multiple && c && (c.text || original?.title !== localized?.title) && (
           <div className="rulesText printedRules">
             {!system && localized?.gameTranslation && <small>{t('Trace Seven translation')}</small>}
             <PrintedRules id={c.id} rules={c.text} />
-            {!system && original && localized?.text !== original.text && <details lang="en">
-              <summary>English</summary>
+            {!system && original && (localized?.text !== original.text || localized?.title !== original.title) && <details lang="en">
+              <summary lang={locale}>{t('English')}</summary>
+              <strong className="englishTitle">{original.title}</strong>
               <PrintedRules id={c.id} rules={original.text} english />
             </details>}
           </div>
@@ -224,7 +224,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
         {c && !system && <RulingList id={c.id} />}
         {c && !system && (
           <small>
-            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {c.set.replaceAll('_', ' ')} · {c.artist}
+            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {locale === 'en' ? c.set.replaceAll('_', ' ') : t(prettify(c.set))} · {c.artist}
           </small>
         )}
       </div>

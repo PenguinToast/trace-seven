@@ -126,7 +126,7 @@
 .playLinks > button > svg { color: var(--mint); width: 18px; flex: none; }
 .playLinks .accountButton span { display: inline; }
 .tablePage .table .playNavigation .boardJumps { margin-left: 0; align-items: center; }
-.playNavigation .boardJumps::before { content: 'Show'; color: var(--dim); margin-right: 6px; }
+.playNavigation .boardJumps::before { content: attr(data-show); color: var(--dim); margin-right: 6px; }
 .playNavigation .boardJumps button { flex: 1; }
 .playNavigation + h3 { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 

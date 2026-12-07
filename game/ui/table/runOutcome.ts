@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
@@ -106,7 +107,7 @@ export function animateRunOutcome(result: RunOutcome, caption: string | undefine
     }
     const label = document.createElement('small')
     label.className = 'outcomeCaption'
-    label.textContent = caption
+    label.textContent = motionText(caption)
     label.style.color = colors[result.kind]
     label.setAttribute('aria-hidden', 'true') // Last change announces the result.
     divider.append(label)

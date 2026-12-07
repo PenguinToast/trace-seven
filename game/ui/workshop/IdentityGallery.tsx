@@ -8,7 +8,7 @@ import { IdentityArt, IdentityRules } from '../cards/IdentityRules.tsx'
 import { LegalityBadge } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Details, identityName, Modal } from '../shared.tsx'
-import { factionName } from './cards.tsx'
+import { factionName } from '../cards/labels.ts'
 import { searchCards, searchTitles } from './search.ts'
 
 const beginner = new Set(Object.values(sparringSets.faction).map(deck => deck.identity))
@@ -37,11 +37,11 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
       <div>
         <button className="bare pickIdentity" aria-pressed={selected} aria-label={t('Select') + ' ' + title}
           disabled={!legal || (fixed && selected)} onClick={() => pick(card)}>
-          <strong>{identityName(title)}</strong>
+          <strong>{identityName(title, card.title)}</strong>
           {selected && <Glyph name="check" />}
         </button>
         <div className="identityStats">
-          <span className="ws-faction">{factionName(card.faction)}</span>
+          <span className="ws-faction">{t(factionName(card.faction))}</span>
           {!fixed && <span>{card.minSize}+ {t('cards')} · {card.limit === null ? t('Unlimited influence') : card.limit + ' ' + t('influence')}
             {card.link > 0 && ' · ' + card.link + ' ' + phrase('link', 'Link')}</span>}
         </div>
@@ -53,7 +53,8 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
 }
 
 export function IdentityGallery({ card, format, pick, legal }: Choice & { legal: Card[] }) {
-  const { card: localize, t, quantity } = useLanguage()
+  const language = useLanguage()
+  const { card: localize, t, quantity } = language
   const [query, search] = useState('')
   const [faction, filter] = useState('')
   const [detail, inspect] = useState<Card>()
@@ -66,10 +67,10 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
     Number(a.startsWith('neutral')) - Number(b.startsWith('neutral')) || a.localeCompare(b))
   const eligible = legal.includes(initial) ? [initial, ...legal.filter(c => c !== initial)] : legal
   const visible = (c: Card) => !faction || c.faction === faction
-  const matches = searchCards(query, eligible.filter(visible), localize)
+  const matches = searchCards(query, eligible.filter(visible), language)
   // Like the catalog, explain out-of-pool or banned identities when sought by name.
   const blocked = query ? searchTitles(query, identities.filter(c =>
-    c.side === card.side && c.formats.length && !legal.includes(c) && visible(c)), localize) : []
+    c.side === card.side && c.formats.length && !legal.includes(c) && visible(c)), language) : []
 
   useLayoutEffect(() => { scroll.current!.scrollTop = 0 }, [query, faction])
   return <>
@@ -89,13 +90,13 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
       </div>
       <div className="identityFactions" role="group" aria-label={t('Identity faction')}>
         {['', ...groups].map(f => <button key={f} data-faction={f} aria-pressed={faction === f}
-          onClick={() => filter(f === faction ? '' : f)}>{f ? factionName(f) : t('All')}</button>)}
+          onClick={() => filter(f === faction ? '' : f)}>{f ? t(factionName(f)) : t('All')}</button>)}
       </div>
     </div>}
     <div className="identityScroll" ref={scroll} role="group" aria-label={t('Identities')}>
       <div role="status" className="identityCount">
         {fixed ? t('Preset list. Change format to customize it.')
-          : quantity(matches.length, 'identity') + ' · ' + formats[format]}
+          : quantity(matches.length, 'identity') + ' · ' + t(formats[format])}
       </div>
       {!matches.length && !blocked.length && <div className="ws-empty">
         <h3>{t('No matching identities')}</h3>

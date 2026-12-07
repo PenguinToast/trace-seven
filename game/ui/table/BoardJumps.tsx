@@ -58,7 +58,7 @@ export function BoardJumps({ side, close }: { side: Side; close?: () => void }) 
   const zones = side === 'corp' ? [rig, servers] : [servers, rig]
   zones.push([side === 'corp' ? 'HQ' : 'Grip', '.hand, .discardHand'])
   return (
-    <div className="boardJumps" role="group" aria-label={t('Jump to board area')}>
+    <div className="boardJumps" data-show={t('Show')} role="group" aria-label={t('Jump to board area')}>
       {zones.map(([name, selector]) => (
         <button key={name} aria-label={t('Show ' + name)} onClick={() => {
           const area = document.querySelector<HTMLElement>('.arena')?.querySelector(selector)

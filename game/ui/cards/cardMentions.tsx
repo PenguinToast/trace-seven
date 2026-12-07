@@ -1,15 +1,17 @@
 import { useLanguage } from '../i18n/language.tsx'
+import type { Translate } from '../i18n/messages.ts'
 import { Fragment } from 'react'
 import { cards, type Card } from '../../catalog.ts'
-import { keywordText } from '../table/keywordText.tsx'
+import { displayKeywords } from '../table/keywordText.tsx'
 import type { Term } from '../table/lessonTerms.ts'
 import { nameKey, nameMatcher } from './names.ts'
 
-// Match full titles only among the cards in this guide or puzzle.
-export function cardMentions(ids: string[], pick: (id: string) => void, localize?: (card: Card) => Card) {
-  if (!ids.length) return keywordText
+// The caller supplies display text. Match only cards in this guide or puzzle.
+export function cardMentions(ids: string[], pick: (id: string) => void, localize: (card: Card) => Card, t: Translate) {
+  const prose = (part: string, seen?: Set<Term>) => displayKeywords(part, seen, t)
+  if (!ids.length) return prose
   const byTitle = new Map(ids.map((id) => [nameKey(cards[id].title), cards[id]]))
-  if (localize) for (const id of ids) {
+  for (const id of ids) {
     const card = cards[id]
     byTitle.set(nameKey(localize(card).title), card)
   }
@@ -17,7 +19,7 @@ export function cardMentions(ids: string[], pick: (id: string) => void, localize
   return (text: string) => {
     const seen = new Set<Term>()
     return split(text).map(({ text: part, ref: c }, i) => {
-      return c ? <Mention key={i} c={c} pick={pick} /> : <Fragment key={i}>{keywordText(part, seen)}</Fragment>
+      return c ? <Mention key={i} c={c} pick={pick} /> : <Fragment key={i}>{prose(part, seen)}</Fragment>
     })
   }
 }

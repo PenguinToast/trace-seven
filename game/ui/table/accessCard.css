@@ -166,7 +166,7 @@
 @media (max-width: 679px) and (orientation: portrait), (max-height: 480px) {
   .guided .task[data-accessing] .accessRules { display: none; }
   .guided .accessFace .accessCard { min-height: 55px; padding: 5px 10px; }
-  .guided .accessTitle i::before { content: 'Read '; font: 14px cond; }
+  .guided .accessTitle i::before { content: var(--read-card); font: 14px cond; }
 }
 @media (max-height: 650px) and (orientation: portrait), (max-height: 400px) {
   .guided .task[data-accessing] > .row,
@@ -182,7 +182,7 @@
   .task[data-accessing] .commands [data-access] { padding: 4px 2px; }
   .accessReceipt { font: 15px/1.1 cond; }
   .accessReceipt img { width: 24px; height: 34px; }
-  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessTitle i::before { content: 'Read '; font: 14px cond; }
+  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessTitle i::before { content: var(--read-card); font: 14px cond; }
 }
 @media (max-height: 540px) {
   .accessFace .accessCard { min-height: 55px; padding: 4px 8px; }

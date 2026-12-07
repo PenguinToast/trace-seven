@@ -13,6 +13,7 @@ export type ChangeRow = {
   side: Side
   label: string
   compactLabel?: string
+  log?: boolean
   deltas: ResourceChange[]
   inferred?: boolean
   break?: SubroutineBreak
@@ -201,6 +202,8 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       continue
     }
     const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, faces }
+    // Reuse the same formatting as the match log for verbatim event lines.
+    if (current.log.includes(label)) row.log = true
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination

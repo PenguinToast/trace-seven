@@ -3,6 +3,9 @@ import test from 'node:test'
 import { cards, type Card } from '../../catalog.ts'
 import { deckContains, searchCards, searchTitles, suggestTitle } from '../../ui/workshop/search.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { language } from '../../ui/i18n/translator.ts'
+import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
+import frPack from '../../data/languages/fr.json' with { type: 'json' }
 import { library } from '../../lists.ts'
 
 const pool = Object.values(cards)
@@ -34,6 +37,15 @@ test('Identity discovery uses abilities and deckbuilding limits, including singu
   assert(!names('"tags" size=40').includes('NBN: Reality Plus'))
   assert(names('influence=17').includes('GameNET: Where Dreams are Real'))
   assert(!names('size=45 influence=0').includes('Ampère: Cybernetics For Anyone'))
+})
+
+test('Localized factions, subtypes and multiword stat labels work alongside canonical queries', () => {
+  const zh = language('zh-Hant', zhPack)
+  const fr = language('fr', frPack)
+  assert.deepEqual(searchCards('犯罪派系 解碼程式 費用<=2', pool, zh), searchCards('criminal decoder cost<=2', pool))
+  assert.deepEqual(searchCards('Coût d’effacement = 3', pool, fr), searchCards('trash=3', pool))
+  assert.equal(searchTitles('孤立', pool, zh)[0], cards.isolation)
+  assert.equal(searchTitles('Isolation', pool, zh)[0], cards.isolation)
 })
 
 test('Out-of-pool matches require card names, not matches on a symbol, faction or number', () => {

@@ -14,7 +14,7 @@ import { divisionFor, planFor } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
-import { LessonText } from './LessonText.tsx'
+import { LessonContent, LessonText } from './LessonText.tsx'
 import { PrepTimer } from './PrepTimer.tsx'
 import { bonusGoal, liveGoal, thinGrip, timeLeft, warehouseHint } from './raidGoals.ts'
 import { ObjectiveRoute } from './ObjectiveRoute.tsx'
@@ -166,12 +166,12 @@ function Pressure({ view }: { view: View }) {
 }
 
 export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () => void }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const art = useCardArt()
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const { site, name } = currentMission(h)
   const route = raidRoute(view)
-  const goal = route ? '' : liveGoal(view, jeitinho, t)
+  const goal = route ? '' : names(liveGoal(view, jeitinho, t))
   const required = raidGoal(h.job)
   const guard = route && warehouseHint(view, t)
   const target = view.heist!.systemTarget
@@ -248,8 +248,9 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
       <Pressure view={view} />
     </div>
     {grip && <p className="gripWarning">{t(grip.tip)}</p>}
-    <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
-      : pushing ? bonusGoal(view, t) : underway ? liveGoal(view, jeitinho, t) : goal}</LessonText></h2>
+    <h2 className="heistGoal">{!view.winner && (pushing || underway)
+      ? <LessonContent localizeNames>{pushing ? bonusGoal(view, t) : liveGoal(view, jeitinho, t)}</LessonContent>
+      : <LessonText>{view.winner ? view.reason ?? 'Job over' : goal}</LessonText>}</h2>
     {site && system && !view.winner && <>
       {raceRaid(h) && <p>{due === undefined && t('No turn limit.') + ' '}{t('The Corp wins at')} {view.corp.goal} {t('points.')}</p>}
       {due !== undefined && <p>{t('Lockdown after Runner turn')} {due}. {timeLeft(view, due, t)}.</p>}

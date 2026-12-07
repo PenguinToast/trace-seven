@@ -11,7 +11,8 @@ import type { References } from './boardReferences.ts'
 import { LessonContent } from './LessonText.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
 import { sideName } from '../playerName.ts'
-import { replayCaption, replayMoves, ReplayMoves } from './ReplayMoves.tsx'
+import { recordedCaption } from '../i18n/log.ts'
+import { replayMoves, ReplayMoves } from './ReplayMoves.tsx'
 import type { ReplayFile } from './replayFile.ts'
 import { fetchReplay } from './replayExport.tsx'
 import { Perspectives } from './Perspectives.tsx'
@@ -190,7 +191,7 @@ export function ReviewControls({ b, online, review, log, references }: {
   const reported = review.source === 'admin' ? tape.reportedMove : undefined
   const viewTitle = review.source === 'admin' ? 'Admin view' : review.source === 'shared' ? 'Shared perspective' : 'Perspective saved in this file'
   const move = moves[index]
-  const caption = replayCaption(move.label, language)
+  const caption = recordedCaption(move.label, language)
   const group = tr(move.group)
   const actor = move.actor && tr(sideName(move.actor))
   const header = actor ? group + ' · ' + actor : group

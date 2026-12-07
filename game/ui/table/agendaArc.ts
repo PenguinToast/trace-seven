@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -127,8 +128,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   front.style.backgroundImage = 'url(' + cardArt(cards[award.id].art) + ')'
   const label = document.createElement('div')
   const verb = document.createElement('span')
-  verb.textContent = awardCaption(award)
-  label.append(verb, cards[award.id].title)
+  verb.textContent = motionText(awardCaption(award))
+  label.append(verb, motionText(cards[award.id].title))
   const foil = document.createElement('i')
   front.append(foil, label)
   layer.append(svg, back, front)

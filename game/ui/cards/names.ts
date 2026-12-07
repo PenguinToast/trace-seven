@@ -5,9 +5,9 @@ export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedo
 // A parent corporation's name identifies the faction. Its subtitle
 // distinguishes the identity. Divisions and Runners go by name.
 const parentCorporations = new Set(['Haas-Bioroid', 'Jinteki', 'NBN', 'Weyland Consortium'])
-export function identityName(printed: string) {
+export function identityName(printed: string, original = printed) {
   const [name, subtitle] = printed.split(/\s*:\s+|\s*：\s*/u, 2)
-  return subtitle && parentCorporations.has(name) ? subtitle : name
+  return subtitle && parentCorporations.has(original.split(/\s*:\s+|\s*：\s*/u, 1)[0]) ? subtitle : name
 }
 
 export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")

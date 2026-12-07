@@ -276,7 +276,7 @@
   .table .breakConfirm { min-height: 40px; }
   .desk:has(.breakPicker) .puzzleDesk > strong,
   .desk:has(.breakPicker) .puzzleDesk .compactIntel { display: none; }
-  .desk:has(.breakPicker) .puzzleDesk .puzzleActions button:first-child::before { content: "Goal & "; }
+  .desk:has(.breakPicker) .puzzleDesk .puzzleActions button:first-child::before { content: var(--goal-prefix); }
   .table .task:has(.clickCount) .commands { margin-top: 4px; }
   .players:not([data-expanded]) .objectiveTrack:not([data-show-progress]) .checks { display: none; }
 }

@@ -5,6 +5,7 @@ import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
 import { damageCalculation } from './damageCalculation.ts'
+import { feedbackLabel } from './feedbackText.ts'
 import './damage.css'
 
 type Impact = {
@@ -63,7 +64,8 @@ export function IncomingDamage({ threat, grip, source }: {
 }
 
 function Hit({ hits }: { hits: DamageHit[] }) {
-  const { t, card } = useLanguage()
+  const language = useLanguage()
+  const { t, card } = language
   const last = hits.at(-1)!
   // Combine consecutive hits from the same named source. A lethal hit
   // stands alone so its amount agrees with the grip check at flatline.
@@ -80,7 +82,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
       <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
       <strong>{damage(t, amount, last.type)}{burst.length > 1 && ' · ' + t(burst.length + ' hits')}</strong>
     </div>
-    {burst.length === 1 && last.formula && <div className="hitFormula">{t(damageCalculation(last)!)}</div>}
+    {burst.length === 1 && last.formula && <div className="hitFormula">{feedbackLabel(damageCalculation(last)!, language)}</div>}
     {(penalty || lost.length > 0 || last.lethal) && <div className="hitFoot">
       {last.lethal && <b>{t('Flatline')}</b>}
       {penalty && <b>{t('Grip limit −')}{amount}{lost.length > 0 && ' · '}</b>}

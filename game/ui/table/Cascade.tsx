@@ -24,7 +24,7 @@ function outcome(effect: CascadeEffect) {
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
 function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
-  const { card: localize, t } = useLanguage()
+  const { card: localize, t, locale } = useLanguage()
   const art = useCardArt()
   const card = localize(cards[c.ice.id])
   return <div data-cascade={c.seq}>
@@ -47,7 +47,8 @@ function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; na
             : effects?.length || status !== 'fired' ? 'Stop prevented' : undefined
           return <span className="preventionSource" key={j}>
             <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
-            {detail && <span>{t(detail)}</span>}
+            {detail && <span>{p.kind === 'damage' && locale !== 'en'
+              ? t('Prevented') + ' ' + t(p.amount + ' ' + p.type + ' damage') : t(detail)}</span>}
           </span>
         })}
       </div>

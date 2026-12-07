@@ -250,7 +250,7 @@ function SecurityRule({ h }: { h: Heist }) {
 }
 
 function Opening({ h }: { h: Heist }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const hq = h.job === 'hq'
   const pinned = pinnedOpening(h)
   const { rig, hand, credits } = hq
@@ -266,7 +266,7 @@ function Opening({ h }: { h: Heist }) {
     {!pinned && hq && <p>{t('A mulligan reshuffles your hand.')}</p>}
     {!!rig.length && <><small>{t('Installed')}</small>
       <div className="heistLinks">{rig.map(id => <CardLink key={id} id={id} />)}</div></>}
-    {hq && hasJeitinho(h) && <p>{t('Successful runs on all three centrals let you score Jeitinho at turn end. Three copies win.')}</p>}
+    {hq && hasJeitinho(h) && <p>{names(t('Successful runs on all three centrals let you score Jeitinho at turn end. Three copies win.'))}</p>}
   </section>
 }
 
@@ -305,11 +305,11 @@ function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
 }
 
 export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: View; details: () => void }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   if (h.sites) return <RaidTrack h={h} view={view} details={details} jeitinho={hasJeitinho(h)} />
   const { pushing, progress, ice, plan } = view.heist!
   const route = raidRoute(view)
-  const title = view.winner ? t(jobNames[h.job]) : h.job === 'hq' ? t(hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points')
+  const title = view.winner ? t(jobNames[h.job]) : h.job === 'hq' ? names(t(hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points'))
     : pushing ? t('Breach Server 1') : progress === 2 ? t('Leave or push?') : h.job === 'lab' ? t('R&D') + ' · ' + progress + '/2 ' + t('turns')
     : t(progress ? 'Breach HQ' : 'Breach Archives')
   return <button className="objectiveTrack" aria-haspopup="dialog" onClick={details} title={t(goals[h.job])}>
@@ -637,8 +637,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           {canRefit && <Refit h={h} choose={refit} />}
           <section>
             <h3>{t('Deck changes')}</h3>
-            <p>{t('Two copies replace')} {t(previous?.loot.length ? 'Verbal Plasticity' : 'Side Hustle')}.
-              {picked === 'jeitinho' && ' ' + t('A third Jeitinho replaces one Daily Casts.')}
+            <p>{t('Two copies replace')} {kitName(previous?.loot.length ? 'verbal_plasticity' : 'side_hustle')}.
+              {picked === 'jeitinho' && ' ' + language.names(t('A third Jeitinho replaces one Daily Casts.'))}
               {usesEquipment(h) && h.edition !== 5 && ' ' + t('Your signature and its support cards stay in the deck.')}</p>
           </section>
         </section>

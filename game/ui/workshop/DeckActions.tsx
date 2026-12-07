@@ -48,7 +48,7 @@ export function ChangeDeck({ change, all, dirty, apply, close }: {
   const { t } = useLanguage()
   const { action, id, saved, draft } = change
   const source = draft ?? saved
-  const [value, set] = useState(() => action === 'duplicate' ? copyName(source, all) : source.name)
+  const [value, set] = useState(() => action === 'duplicate' ? copyName(source, all, t, id) : source.name)
   const name = value.trim()
   const deleting = action === 'delete'
   const label = t(actions[action].label + ' deck')

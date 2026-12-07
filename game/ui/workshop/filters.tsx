@@ -4,8 +4,8 @@ import { useState } from 'react'
 import type { Card } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
-import { factionName, prettify, typeLabel } from './cards.tsx'
-import { normalize } from './search.ts'
+import { factionName, prettify, typeLabel } from '../cards/labels.ts'
+import { normalize, searchFields } from './search.ts'
 import './filters.css'
 
 export const emptyFilters = { type: '', faction: '', subtype: '', set: '', cost: '', owned: false, all: false }
@@ -22,9 +22,8 @@ export function filterChips(f: Filters, t: Translate): [keyof Filters, string][]
   const chips: [keyof Filters, string][] = []
   if (f.all) chips.push(['all', t('Entire catalog')])
   if (f.owned) chips.push(['owned', t('In deck')])
-  if (f.faction) chips.push(['faction', facetName('faction', f.faction, f.all)])
-  if (f.subtype) chips.push(['subtype', prettify(f.subtype)])
-  if (f.set) chips.push(['set', prettify(f.set)])
+  for (const facet of facets)
+    if (f[facet]) chips.push([facet, facetName(facet, f[facet], f.all, t)])
   if (f.cost) chips.push(['cost', t('Cost') + ' ≤ ' + f.cost])
   return chips
 }
@@ -32,14 +31,16 @@ export function filterChips(f: Filters, t: Translate): [keyof Filters, string][]
 const facets = ['faction', 'subtype', 'set'] as const
 type Facet = (typeof facets)[number]
 
-function facetName(facet: Facet, id: string, all: boolean) {
-  if (!id) return 'Any'
-  if (facet !== 'faction' || (id.startsWith('neutral') && all)) return prettify(id)
-  return factionName(id)
+function facetName(facet: Facet, id: string, all: boolean, t: Translate) {
+  if (!id) return t('Any')
+  if (facet === 'subtype') return typeLabel(id, t)
+  if (facet === 'set') return t(prettify(id))
+  if (all && id.startsWith('neutral')) return t(prettify(id))
+  return t(factionName(id))
 }
 
 // Count the cards each choice would show, keeping every other filter in place.
-function facetChoices(hits: Card[], f: Filters, facet: Facet) {
+function facetChoices(hits: Card[], f: Filters, facet: Facet, t: Translate, locale: string) {
   const other = { ...f, [facet]: '' }
   const counts = new Map<string, number>([['', 0], [f[facet], 0]])
   for (const card of hits) {
@@ -49,8 +50,8 @@ function facetChoices(hits: Card[], f: Filters, facet: Facet) {
       counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   return [...counts].map(([id, count]) =>
-    ({ id, count, name: id ? facetName(facet, id, f.all) : 'Any ' + facet })
-  ).sort((a, b) => !a.id ? -1 : !b.id ? 1 : a.name.localeCompare(b.name))
+    ({ id, count, name: id ? facetName(facet, id, f.all, t) : t('Any ' + facet) })
+  ).sort((a, b) => !a.id ? -1 : !b.id ? 1 : a.name.localeCompare(b.name, locale))
 }
 
 type Props = {
@@ -59,12 +60,12 @@ type Props = {
 }
 
 export function FilterDialog({ hits, scope, query, clearQuery, f, change, count, close }: Props) {
-  const { t, quantity } = useLanguage()
+  const { t, quantity, locale } = useLanguage()
   const [facet, browse] = useState<Facet>(facets.find(key => f[key]) ?? 'faction')
   const [text, search] = useState('')
   const needle = normalize(text).replaceAll(' ', '')
-  const choices = facetChoices(hits, f, facet).filter(({ id, name }) =>
-    !id || !needle || normalize(name).replaceAll(' ', '').includes(needle))
+  const choices = facetChoices(hits, f, facet, t, locale).filter(({ id, name }) =>
+    !id || !needle || [name, id].some(value => normalize(value).replaceAll(' ', '').includes(needle)))
   const select = (id: string) => change({ ...f, [facet]: id })
   return <Modal label={t('Card filters')} close={close}>
     <div className="ws-refine">
@@ -84,7 +85,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
         {facets.map(key => <button key={key} aria-pressed={key === facet}
           onClick={() => { browse(key); search('') }}>
           {t(prettify(key))}
-          <span data-selected={!!f[key]}>{t(facetName(key, f[key], f.all))}</span>
+          <span data-selected={!!f[key]}>{facetName(key, f[key], f.all, t)}</span>
         </button>)}
       </div>
       <section key={facet} className="ws-facet">
@@ -101,8 +102,8 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
         <div className="ws-choices" key={text} role="radiogroup" aria-label={t(prettify(facet))}>
           {choices.map(({ id, count, name }) => <label key={id} data-faction={facet === 'faction' && id || undefined}>
             <input type="radio" name={facet} checked={id === f[facet]} onChange={() => select(id)}
-              aria-label={t(name)} aria-description={quantity(count, 'card')} />
-            <span>{t(name)}</span><b>{count}</b>
+              aria-label={name} aria-description={quantity(count, 'card')} />
+            <span>{name}</span><b>{count}</b>
           </label>)}
           {choices.length === 1 && <p>{facet === 'subtype' ? t('No matching subtypes') : t('No matching cards')}</p>}
         </div>
@@ -126,16 +127,22 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
 }
 
 export function SearchHelp({ runner, example, close }: { runner: boolean; example: (s: string) => void; close: () => void }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t, locale } = language
+  const fields = searchFields(language)
+  const { size, ...stats } = fields
   const examples = runner
-    ? ['criminal decoder', 'event "gain 9 credits"', 'icebreaker cost<=3']
-    : ['nbn tag', 'barrier cost<=3', 'agenda points=2']
+    ? [locale === 'en' ? 'criminal decoder' : t('Criminal') + ' ' + t('decoder'),
+      locale === 'en' ? 'event "gain 9 credits"' : t('event') + ' ' + fields.cost + '=5',
+      t('icebreaker') + ' ' + fields.cost + '<=3']
+    : [locale === 'en' ? 'nbn tag' : t('NBN') + ' ' + t('Tag'),
+      t('barrier') + ' ' + fields.cost + '<=3', t('agenda') + ' ' + fields.points + '=2']
   return <Modal label={t('Search help')} close={close}>
     <h2>{t('Find a card')}</h2>
     <p>{t('Combine words from a card’s name, rules, faction, type, subtype or set. Use quotes to keep words together. Try one of these searches.')}</p>
     <div className="list">{examples.map(q => <button key={q} onClick={() => { example(q); close() }}>{q}</button>)}</div>
-    <p>{t('Compare these values')} <code>cost, strength, influence, points, advancement, trash, MU</code> · <code>= &lt; &gt; &lt;= &gt;=</code>.
-      {' '}{t('Identity')} · <code>size=40</code>, <code>influence=17</code>.</p>
+    <p>{t('Compare these values')} <code>{Object.values(stats).join(', ')}</code> · <code>= &lt; &gt; &lt;= &gt;=</code>.
+      {' '}{t('Identity')} · <code>{size}=40</code>, <code>{fields.influence}=17</code>.</p>
     <p>{t('Search by name to see why a card can’t go in your deck. Use Filters to browse both sides and all formats.')}</p>
     <p><kbd>/</kbd> {t('Search')} · <kbd>Enter</kbd> {t('Inspect the top result')} · <kbd>Esc</kbd> {t('Clear search')}</p>
   </Modal>

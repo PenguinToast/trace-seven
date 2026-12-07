@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
-import { typeLabel, useTitleOrder, CardRow, prettify, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
+import { typeLabel, prettify } from './cards/labels.ts'
+import { useTitleOrder, CardRow, restriction, useInspectCards, type CardActions, type CardSelection } from './workshop/cards.tsx'
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
 import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
@@ -16,7 +17,8 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
   openCard: (selection: CardSelection) => void
 }) {
   const { deck } = actions
-  const { t, card: localize, quantity } = useLanguage()
+  const language = useLanguage()
+  const { t, quantity } = language
   const byTitle = useTitleOrder()
   const pool = useMemo(() => Object.values(cards).sort(byTitle), [byTitle])
   const [query, find] = useState('')
@@ -59,16 +61,16 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
     const eligible = candidates.filter(usable)
     // Include restricted titles when explicitly sought. Rank them alongside
     // eligible hits so a banned exact match still beats incidental rules text.
-    const named = query ? searchTitles(query, candidates.filter(c => !usable(c)), localize) : []
+    const named = query ? searchTitles(query, candidates.filter(c => !usable(c)), language) : []
     const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
-    return { candidates, hits: searchCards(query, sorted, localize) }
-  }, [scope, deck, filters.all, filters.owned, owned, query, localize])
+    return { candidates, hits: searchCards(query, sorted, language) }
+  }, [scope, deck, filters.all, filters.owned, owned, query, language])
   const { matches, suggestion } = useMemo(() => {
     const matches = hits.filter(c => fits(c, filters))
     if (sort === 'name') matches.sort(byTitle)
     if (sort === 'cost') matches.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || byTitle(a, b))
-    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters)), localize) }
-  }, [hits, candidates, filters, sort, query, localize, byTitle])
+    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters)), language) }
+  }, [hits, candidates, filters, sort, query, language, byTitle])
   const inspect = useInspectCards(matches, openCard)
 
   useLayoutEffect(() => {
@@ -153,7 +155,7 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
       )}</div>}
       <div className="ws-count">
         <span aria-live="polite" aria-atomic="true">{quantity(matches.length, 'card')}
-          {!filters.all && <span> · {t(prettify(deck.side))} · {formats[deck.format]}</span>}
+          {!filters.all && <span> · {t(prettify(deck.side))} · {t(formats[deck.format])}</span>}
         </span>
         <label className="ws-sort">{t('Sort')}
           <Select aria-label={t('Sort cards')} value={sort} onChange={e => order(e.target.value)}>
@@ -181,7 +183,7 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
     {dialog === 'filters' && <FilterDialog hits={hits} f={filters}
-      scope={t(prettify(deck.side)) + ' · ' + formats[deck.format]} query={query} clearQuery={() => find('')}
+      scope={t(prettify(deck.side)) + ' · ' + t(formats[deck.format])} query={query} clearQuery={() => find('')}
       change={change} count={matches.length} close={close} />}
   </article>
 }

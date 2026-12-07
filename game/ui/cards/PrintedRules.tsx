@@ -21,7 +21,8 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
   // paragraph boundaries in translations without applying English offsets.
   const original = cards[id]
   if (!english && original) {
-    const translated = face ? t(rules) : card(original).text
+    const local = card(original)
+    const translated = face ? local.faces[face - 1]?.text ?? t(rules) : local.text
     if (translated !== (face ? rules : original.text)) return translated.split('\n').map((line, i) =>
       <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{displayKeywords(line, undefined, t)}</p>)
   }

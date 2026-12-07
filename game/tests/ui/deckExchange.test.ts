@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deckEndpoint, readDeck } from '../../ui/deckExchange.ts'
+import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { language } from '../../ui/i18n/translator.ts'
+import { deckIssue, importProblem } from '../../ui/workshop/messages.ts'
+import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
+
+test('Deck diagnostics distinguish card titles from commands and pasted input', () => {
+  const zh = language('zh-Hant', zhPack)
+  const title = zh.name('Take a Dive')!
+  assert.equal(deckIssue('Take a Dive is ineligible for Standard.', zh),
+    zh.t('{0} is ineligible for {1}.', { 0: title, 1: zh.t('Standard') }))
+  assert.ok(importProblem('Check the quantity for Take a Dive.', zh).includes(title))
+  assert.equal(importProblem('Unknown card · Take a Dive', zh), zh.t('Unknown card') + ' · Take a Dive')
+})
+
+test('Nameless imports use the localized identity while explicit deck names stay literal', () => {
+  const zh = cardLanguage('zh-Hant').card
+  const list = 'Weyland Consortium: Built to Last\n4x Hedge Fund'
+  const deck = readDeck(list, 'standard', '', zh)
+  assert.deepEqual(deck, readDeck('{"cards":{"30059":1,"30075":4}}', 'standard', '', zh))
+  assert.doesNotMatch(deck.name, /Weyland|Built to Last|imported/)
+  assert.equal(readDeck('Hedge Fund\n' + list, 'standard', '', zh).name, 'Hedge Fund')
+})
 
 test('Published and shared deck links request only the public NetrunnerDB deck ID', () => {
   const root = 'https://netrunnerdb.com/api/2.0/public/'

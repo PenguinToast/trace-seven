@@ -17,7 +17,7 @@
 .details .englishTitle {
   display: block;
   color: var(--dim);
-  margin: -.45em 0 .7em;
+  margin: .35em 0;
 }
 .details :is(h2, h3, .englishTitle) { overflow-wrap: anywhere; }
 @media (max-width: 420px) {
