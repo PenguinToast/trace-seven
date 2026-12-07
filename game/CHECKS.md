@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Replay reads across replicas · December 7, 2026
+
+- **Handoffs** · With two warm PostgreSQL clients alternating 64 moves, the writer and receiving replica each read just the current step. This removed 63 recursive queries returning 1,055 extra rows. [CI](tests/server/playback.test.ts) also skips notifications to check that catch-up stops at the cached board.
+- **Gameplay** · In a separate 82-move run with alternating writers, all 83 positions matched an independent engine in Corp, Runner and Both views. The two clients read 164 step rows and made no recursive queries.
+- **Checkpoint policy** · Verified a cold seek, export and backfill with only an opening board on a path longer than the default interval. Repeated the 289-position historical migration in disposable PostgreSQL. All three views matched, each legacy row changed once and the second apply wrote nothing.
+- **Validation** · All 2,165 tests, TypeScript, 473 campaign clips, 12 language packs and the production build passed. Verified the updated server on port 4310 including the browser assets and WebSocket handshake. No UI changes.
+
 ## PostgreSQL replay writes · December 7, 2026
 
 - **Normal play** · The [CI game](tests/server/playback.test.ts) recorded 82 inserts, zero updates or deletes and three checkpoints. Frames and private inputs totaled 92,225 logical bytes written and 92,869 bytes retained, compared with 252,415 and 252,747 for v2. Each pending position was checked before the next move. Playback, logs, cold restarts, rewinds and reported branches passed.

@@ -15,7 +15,8 @@ import { check } from './validation.ts'
 // Distinct from both the recovery schema and the downloadable file format.
 // The short prefix lets PostgreSQL stop at a checkpoint without inflating it.
 export const storageVersion = 3
-// Bound cold seeks and cross-replica appends. See the measurements in REPLAY.md.
+// Writer policy only. A reader follows the recorded bases regardless of
+// how frequently a particular writer chose to start an independent board.
 export const checkpointInterval = 32
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const delta = Buffer.from([...signature, 1])
@@ -30,7 +31,6 @@ export type Archived = {
   playback: PlaybackMove
   offer?: string
   boards: Boards
-  depth: number
   base?: number
   reversible: boolean
 }
@@ -43,7 +43,7 @@ export function isStored(bytes: Uint8Array) {
 }
 
 function compress(value: Archived) {
-  const header = value.depth ? delta : independent
+  const header = value.base === undefined ? independent : delta
   return Buffer.concat([header, deflateSync(JSON.stringify(value), { level: 6 })])
 }
 
@@ -51,8 +51,9 @@ export function readStored(bytes: Uint8Array): Archived {
   check(isStored(bytes), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length + 1)).toString())
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
-  check(Number.isInteger(value.depth) && value.depth >= 0 && value.depth < checkpointInterval &&
-    bytes[signature.length] === (value.depth ? 1 : 0) && (value.depth ? Number.isSafeInteger(value.base) : value.base === undefined) &&
+  const { base } = value
+  check(bytes[signature.length] === (base === undefined ? 0 : 1) &&
+    (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
     value.boards?.corp && value.boards.runner && typeof value.reversible === 'boolean' &&
     (value.offer === undefined || typeof value.offer === 'string' && /^[\w-]{22}$/.test(value.offer)), broken)
   return value
@@ -80,27 +81,28 @@ function mapBoards<T extends { corp: unknown; runner: unknown; omni?: unknown; s
 
 // Return the same detached projection used to compute the patch. The next
 // move on this engine can use it without rereading or rewriting the row.
-export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase) {
+export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase, interval = checkpointInterval) {
   const { frame, menu, digest, build } = record
   const boards = mapBoards(frame, view => packBoard(view))
   // Restart at a legacy boundary or a change of available perspectives.
   // Never inherit hidden information from a different view.
-  const patch = previous && previous.depth + 1 < checkpointInterval &&
+  const patch = previous && previous.depth + 1 < interval &&
     seats.every(seat => !!boards[seat] === !!previous.boards[seat])
   const depth = patch ? previous.depth + 1 : 0
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const bytes = compress({ formatVersion: storageVersion, digest, build, playback, offer, reversible: frame.reversible,
-    depth, base: patch ? previous.rev : undefined,
+    base: patch ? previous.rev : undefined,
     boards: patch ? mapBoards(boards, (board, seat) => boardDelta(previous.boards[seat], board)) : boards })
   return { bytes, base: { rev, depth, boards } }
 }
 
 export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
-  const { depth, base, boards } = saved
-  if (depth) check(previous && previous.rev === base && previous.rev < rev && previous.depth + 1 === depth &&
-    seats.every(seat => !!boards[seat] === !!previous.boards[seat]), broken)
-  return { rev, depth, boards: mapBoards(boards, (patch, seat) =>
-    applyBoard(depth ? previous!.boards[seat] : undefined, patch, boardFields)) }
+  const { base, boards } = saved
+  const source = base === undefined ? undefined : previous
+  if (base !== undefined) check(source && source.rev === base && source.rev < rev &&
+    seats.every(seat => !!boards[seat] === !!source.boards[seat]), broken)
+  return { rev, depth: source ? source.depth + 1 : 0, boards: mapBoards(boards, (patch, seat) =>
+    applyBoard(source?.boards[seat], patch, boardFields)) }
 }
 
 // Legacy snapshots are self-contained, including the original pending offer.
@@ -142,28 +144,29 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
 
 // Join missing ancestors only. A whole branch batch usually needs no
 // extra rows. A seek follows actual parent links, never rev - 1.
-async function readBatch(db: Client, id: string, revisions: number[], basesOnly = false) {
+async function readBatch(db: Client, id: string, revisions: number[], basesOnly = false, cached?: ArchiveBase) {
   const rows = new Map<number, Row>()
   if (revisions.length) {
     const result = await db.query<Row>(`
       WITH RECURSIVE line AS (
-        SELECT rev,parent,frame,0 AS hops FROM steps WHERE id=$1 AND rev=ANY($2::int[])
+        SELECT rev,parent,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])
         UNION ALL
-        SELECT s.rev,s.parent,s.frame,l.hops+1 FROM line l
+        SELECT s.rev,s.parent,s.frame FROM line l
         JOIN steps s ON s.id=$1 AND s.rev=l.parent
-        WHERE substring(l.frame FROM 1 FOR 4)=$3::bytea AND l.hops<$4
+        WHERE substring(l.frame FROM 1 FOR 4)=$3::bytea AND l.parent<>$4
           AND l.parent<l.rev AND NOT (l.parent=ANY($2::int[]))
-      ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, delta, checkpointInterval - 1])
+      ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, delta, cached?.rev ?? -1])
     for (const row of result.rows) rows.set(row.rev, row)
   }
   const bases = new Map<number, ArchiveBase>()
+  if (cached) bases.set(cached.rev, cached)
   const requested = new Set(revisions)
   const records = new Map<number, Recording>()
   for (const row of rows.values()) {
     check(row.frame.length, missing)
     if (isStored(row.frame)) {
       const saved = readStored(row.frame)
-      check(!saved.depth || saved.base === row.parent, broken)
+      check(saved.base === undefined || saved.base === row.parent, broken)
       const base = expandArchive(saved, row.rev, bases.get(row.parent))
       bases.set(row.rev, base)
       if (!basesOnly && requested.has(row.rev)) records.set(row.rev, recording(saved, base))
@@ -181,6 +184,6 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
 
 // On a cold writer, recover the exact recorded parent. Re-projecting the
 // current engine could apply a delta to a different board after an update.
-export async function readArchiveBase(db: Client, id: string, rev: number) {
-  return (await readBatch(db, id, [rev], true)).bases.get(rev)
+export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
+  return (await readBatch(db, id, [rev], true, cached)).bases.get(rev)
 }

@@ -5,7 +5,7 @@ import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import type { Side } from '../types.ts'
 import {
-  archiveStep, checkpointInterval, decodeUnpacked, expandArchive,
+  archiveStep, decodeUnpacked, expandArchive,
   isStored, offerFingerprint, readStored, unpack, type ArchiveBase,
 } from './boardStorage.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
@@ -62,13 +62,24 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
   // Only the preceding archive is kept expanded. When a fork jumps back to
   // an earlier parent, follow the converted bytes to its nearest checkpoint.
   let last: ArchiveBase | undefined
-  function previous(rev: number, limit = checkpointInterval): ArchiveBase | undefined {
-    if (rev === -1) return
-    if (last?.rev === rev) return last
-    const row = original.get(rev)
-    if (!row || limit <= 0) throw Error('Missing archive base')
-    const saved = readStored(changes.get(rev)?.frame ?? row.frame)
-    return expandArchive(saved, rev, saved.depth ? previous(row.parent, limit - 1) : undefined)
+  function previous(rev: number): ArchiveBase | undefined {
+    const path = []
+    let base: ArchiveBase | undefined
+    while (rev !== -1) {
+      if (last?.rev === rev) {
+        base = last
+        break
+      }
+      const row = original.get(rev)
+      if (!row) throw Error('Missing archive base')
+      const saved = readStored(changes.get(rev)?.frame ?? row.frame)
+      path.push({ rev, saved })
+      if (saved.base === undefined) break
+      if (saved.base !== row.parent || row.parent >= rev) throw Error('Invalid archive base')
+      rev = row.parent
+    }
+    for (const step of path.reverse()) base = expandArchive(step.saved, step.rev, base)
+    return base
   }
 
   for (const row of rows) {
@@ -88,7 +99,7 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
     if (playback.kind === 'legacy') stats.legacy++
     if (playback.kind === 'private') stats.masked++
     if (stored) {
-      last = expandArchive(stored, rev, stored.depth ? previous(parent) : undefined)
+      last = expandArchive(stored, rev, stored.base === undefined ? undefined : previous(parent))
       continue
     }
     // Even a live head becomes immutable. Hash the original offer so recovery

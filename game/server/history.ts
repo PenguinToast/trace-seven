@@ -254,7 +254,7 @@ export function matchHistory(db: Client) {
         check(step?.frame.length, 'This position was removed when the match was rewound.')
         const saved = isStored(step.frame) ? readStored(step.frame) : unpack(step)
         if ('boards' in saved) {
-          check(!saved.depth || saved.base === d.parent, 'This recording is incomplete.')
+          check(saved.base === undefined || saved.base === d.parent, 'This recording is incomplete.')
           base = expandArchive(saved, d.rev, base)
         } else base = undefined
         const move = saved.formatVersion === storageVersion ? saved.playback : historicalMove(parent && decode(parent), d)

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { gzipSync } from 'node:zlib'
+import pg from 'pg'
 import { choose } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
 import { adminReplay } from '../../server/adminPlayback.ts'
-import { checkpointInterval, readRecordings, readStored, storageVersion } from '../../server/boardStorage.ts'
+import { archiveStep, checkpointInterval, readRecordings, readStored, storageVersion, type ArchiveBase } from '../../server/boardStorage.ts'
+import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView } from '../../server/model.ts'
@@ -22,7 +24,7 @@ const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
 const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepared|prompt|promptMessage|window|stops|log|menu|identityAbility|selected|pickHint|pickGroup|effectChoices)"\s*:/
 
 async function fixture(t: TestContext) {
-  const { db } = await testDB(t)
+  const { db, url } = await testDB(t)
   await db.query(gameSchema + accountSchema + bugReportSchema + adminSchema)
   await trackStepWrites(db)
   const store = matchStore(db)
@@ -30,7 +32,7 @@ async function fixture(t: TestContext) {
     corp: { owner: 'P', name: 'North', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'AI', name: 'South', ready: true, deck: decks['starter-runner'] },
   }, 'Playback', { level: 1, seed: 'playback-size' })
-  return { db, store, game }
+  return { db, url, store, game }
 }
 
 test('each position is written once and preserves every perspective across checkpoints, restarts and a reported fork', async t => {
@@ -56,10 +58,9 @@ test('each position is written once and preserves every perspective across check
     for (const value of [row.data, row.key ?? ''])
       assert.doesNotMatch(value, /"(?:frame|boards|menu|actions|prompt|promptMessage)"\s*:/)
     for (const board of Object.values(saved.boards)) assert.ok(!('reason' in board))
-    assert.equal(saved.depth, i % checkpointInterval)
-    if (!saved.depth) checkpoints++
+    assert.equal(saved.base, i % checkpointInterval ? row.parent : undefined)
+    if (saved.base === undefined) checkpoints++
     else {
-      assert.equal(saved.base, row.parent)
       assert.ok(!('side' in saved.boards.corp) && !('side' in saved.boards.runner), 'a change must omit unchanged board fields')
     }
     const digest = oracle.recoveryDigest()
@@ -179,4 +180,74 @@ test('rewinding a reported live position preserves its original payload without 
   assert.ok('boards' in saved)
   assert.doesNotMatch(JSON.stringify(saved), liveFields)
   assert.deepEqual(await adminReplay(db, { match, report }, true), before)
+})
+
+test('warm replicas advance from the head row alone and only fill gaps back to their cached board', async t => {
+  const { db, url, store, game } = await fixture(t)
+  const peer = new pg.Client({ connectionString: url })
+  await peer.connect()
+  t.after(() => peer.end())
+  const other = matchStore(peer)
+  const sync = (s: typeof store) => s.read(async () => s.displayHead(await s.get('matches', game.id)))
+  const move = (s: typeof store) => s.write(async () => s.move(await s.get('matches', game.id), 'corp', 'hold'))
+  await sync(other)
+
+  // Count rows actually returned to both processes, including any reads of
+  // just the private inputs. A single recursive query can return many rows.
+  const reads: number[] = []
+  for (const client of [db, peer]) {
+    const query = client.query.bind(client)
+    t.mock.method(client, 'query', async (sql: string, values?: unknown[]) => {
+      const result = await query(sql, values)
+      if (result.command === 'SELECT' && /\bsteps\b/i.test(sql))
+        for (const row of result.rows) reads.push(row.rev)
+      return result
+    })
+  }
+  const replicas = [store, other]
+  const turns = 2 * checkpointInterval
+  for (let i = 0; i < turns; i++) {
+    await move(replicas[i % 2])
+    assert.equal((await sync(replicas[1 - i % 2])).rev, i + 1)
+    assert.deepEqual(reads.splice(0), [i, i + 1], 'only the writer and receiving replica need the head')
+  }
+
+  // Skip two notifications after advancing well past the last checkpoint.
+  const [writer, receiver] = replicas
+  for (let i = 0; i < 8; i++) {
+    await move(writer)
+    await sync(receiver)
+  }
+  await move(writer)
+  await move(writer)
+  reads.length = 0
+  await move(receiver)
+  assert.ok(reads.length && reads.every(rev => rev > turns + 8), 'the cached prefix must not be reread')
+  assert.equal((await sync(writer)).rev, turns + 11)
+})
+
+test('checkpoint spacing can change without changing playback, cold seeks or backfill', async t => {
+  const { db, store, game } = await fixture(t)
+  for (let i = 0; i < checkpointInterval + 3; i++) await store.move(game, 'corp', 'hold')
+  await store.move(game, 'corp', 'concede')
+  const before = await store.playback(game, 'corp', 'omni')
+  const rows = (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [game.id])).rows
+  const positions = await readRecordings(db, game.id, rows.map(row => row.rev))
+  // Simulate another writer using only an opening board, even on a path
+  // longer than today's seek interval. Keep the same views and moves.
+  let previous: ArchiveBase | undefined
+  const frames = rows.map(row => {
+    const record = positions.get(row.rev)!
+    const { bytes, base } = archiveStep(record, record.playback!, row.rev, previous, Infinity)
+    previous = base
+    assert.equal(readStored(bytes).base, row.rev ? row.parent : undefined)
+    return bytes
+  })
+  await db.query(`UPDATE steps SET frame=b.frame FROM unnest($2::bytea[]) WITH ORDINALITY b(frame,n)
+    WHERE id=$1 AND rev=b.n-1`, [game.id, frames])
+  const end = (await readRecordings(db, game.id, [game.head])).get(game.head)!
+  assert.deepEqual(end.frame, positions.get(game.head)!.frame)
+  assert.deepEqual(await matchStore(db).playback(game, 'corp', 'omni'), before)
+  const result = await backfillPlayback(db, { apply: true })
+  assert.equal(result.invalid + result.needsBackfill + result.updated, 0)
 })
