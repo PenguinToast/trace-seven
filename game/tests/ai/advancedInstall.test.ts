@@ -142,3 +142,112 @@ test('Medium and Adaptive can recover a winning agenda without seeing the opposi
     assert.equal(target.zone, skirmish && level !== 'easy' ? 'scored' : 'discard')
   }
 })
+
+test('Hard checks the points left in Archives after recovery and takes a winning score immediately', () => {
+  for (const mode of ['clear', 'residual', 'win'] as const) {
+    const g = fixture()
+    const ice = add(g, 'palisade')
+    add(g, 'kakurenbo')
+    const target = add(g, 'elivagar_bifurcation', 'discard')
+    if (mode !== 'clear') add(g, 'send_a_message', 'discard')
+    g.runner.points = 5
+    if (mode === 'win') g.corp.points = g.project('corp').corp.goal - 1
+    const actions = turn(g, 12)
+    if (mode === 'residual') {
+      assert.equal(actions[0], 'play palisade')
+      assert.equal(ice.server, 'archives')
+    } else {
+      assert.equal(actions[0], 'play kakurenbo')
+      assert.equal(target.zone, 'scored')
+    }
+  }
+})
+
+test('Hard protects HQ if the operation and its covering ice would leave only a winning steal', () => {
+  for (const exposed of [false, true]) {
+    const g = fixture()
+    const ice = add(g, 'palisade')
+    add(g, 'mitosis')
+    add(g, 'send_a_message')
+    if (exposed) add(g, 'offworld_office')
+    g.runner.points = 5
+    const actions = turn(g, 12)
+    assert.equal(actions[0], exposed ? 'play palisade' : 'play mitosis')
+    if (exposed) assert.equal(ice.server, 'hq')
+  }
+})
+
+test('A winning Archives access can wait only when the Corp scores the winning points first', () => {
+  for (const win of [false, true]) {
+    const g = fixture()
+    const ice = add(g, 'palisade')
+    add(g, 'send_a_message', 'discard')
+    const target = add(g, 'elivagar_bifurcation')
+    g.runner.points = 5
+    if (win) g.corp.points = g.project('corp').corp.goal - 1
+    const actions = turn(g, 12)
+    if (win) assert.equal(target.zone, 'scored')
+    else {
+      assert.equal(actions[0], 'play palisade')
+      assert.equal(ice.server, 'archives')
+    }
+  }
+})
+
+test('A visible Arruaceiras Crew can remove Flyswatter but cannot trash a stronger remote Palisade', () => {
+  for (const id of ['flyswatter', 'palisade']) {
+    const g = fixture()
+    put(g, 'arruaceiras_crew')
+    add(g, id)
+    add(g, 'mitosis')
+    add(g, 'send_a_message')
+    assert.equal(turn(g, 12)[0] === 'play mitosis', id === 'palisade')
+  }
+})
+
+test('Hard keeps enough credits to rez the only stop against a winning breach', () => {
+  for (const credits of [3, 4, 5]) {
+    const g = fixture()
+    put(g, 'palisade', 'archives')
+    add(g, 'send_a_message', 'discard')
+    const target = add(g, 'elivagar_bifurcation')
+    g.runner.points = 5
+    const actions = turn(g, credits)
+    if (credits < 5) assert.equal(actions[0].trim(), 'credit')
+    else assert.equal(target.zone, 'scored')
+    assert.ok(g.corp.credits >= 3)
+  }
+})
+
+test('An operation scoring itself takes the win, otherwise it protects a winning Archives steal first', () => {
+  for (const win of [true, false]) {
+    const g = fixture()
+    const ice = add(g, 'palisade')
+    add(g, 'backroom_machinations')
+    add(g, 'send_a_message', 'discard')
+    g.runner.points = 5
+    g.runner.tags = 1
+    if (win) g.corp.points = g.project('corp').corp.goal - 1
+    const actions = turn(g, 8)
+    if (win) assert.equal(actions[0], 'play backroom_machinations')
+    else {
+      assert.equal(actions[0], 'play palisade')
+      assert.equal(ice.server, 'archives')
+    }
+  }
+})
+
+test('Reclaiming a stolen point can remove the threat of a winning Archives breach', () => {
+  const g = fixture()
+  const target = add(g, 'oracle_thinktank')
+  g.move(target, 'scored', 'runner')
+  for (let i = 0; i < 2; i++) g.move(add(g, 'offworld_office'), 'scored', 'runner')
+  add(g, 'palisade')
+  add(g, 'ip_enforcement')
+  add(g, 'elivagar_bifurcation', 'discard')
+  g.runner.tags = 2
+  g.runner.points = 5
+  assert.equal(turn(g, 12)[0], 'play ip_enforcement')
+  assert.ok(g.corp.scored.includes(target))
+  assert.equal(g.runner.points, 4)
+})

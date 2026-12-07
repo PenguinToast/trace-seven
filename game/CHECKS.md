@@ -31,6 +31,45 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Archives recovery and central defense · December 7, 2026
+
+### What Kakurenbo adds
+
+[Paired replays](AI.md#archives-recovery-and-central-defense) used the Hard pilots at `ad3d2aaf`. The control disables Kakurenbo at its first use while keeping the same card, shuffle and opponent. Count the first use per deal and follow the physical agenda. An agenda in HQ before playing the operation counts as an HQ play even though it goes through Archives.
+
+| Matchups | Deals | Starting zone | Plays | Same agenda scored without → with | Corp wins without → with | Gained / lost |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Ten Kakurenbo variants × 15 constructed Runners | 12,000 | HQ | 532 | 397 → 433 | 427 → 439 | 41 / 29 |
+| Same deals | 12,000 | Archives | 31 | 1 → 22 | 17 → 14 | 0 / 3 |
+| Six recovery decks × six sabotage or Stargate decks | 5,400 | Archives | 197 | 10 → 182 | 126 → 150 | 50 / 26 |
+
+In the ordinary sample, 23 of 31 controls immediately installed a different agenda, including all three new losses. In 22 of these 23 cases the alternative was worth at least two points. Through the following Corp turn the recovery line and control averaged almost identical Corp points, Runner points and credits.
+
+The targeted lists include short agendas and omit Stoke the Embers. Nothing was placed into Archives by the evaluator. Of 197 recoveries, 109 scored immediately, 73 scored the next turn and 15 were stolen. The controls lost 136 of those copies to steals. Through the next Corp turn, recovery averaged +0.76 Corp points, −0.62 Runner points and −1.06 credits. Removing enough points to deny a winning Archives steal moved 5 wins to 15 in 23 cases. A one-point rescue leaving other points behind scored in all 15 examples but moved 9 wins to 6. These small groups overlap. The enriched set measures play under pressure and cannot estimate how often that pressure occurs in ordinary play.
+
+### What changed in Hard Skirmish
+
+The last server breached can be misleading. In 139 Mitosis games from `select-lists` and `split-holdout`, 24 wins became losses when Mitosis was allowed. Eight conceded a remote steal on the very next Runner turn, only one a central steal. Six immediate thefts across all 139 games involved a visible Arruaceiras Crew removing Flyswatter. In two games a draw during setup gave Audrey v2 enough grip to break the cover, and the Corp abandoned the install entirely.
+
+We compared three pilots on those 139 games plus 139 more Mitosis games from `fresh-tempo` (48 deals per pairing). The previous pilot won 153 of 278. Accounting for visible answers to a lone layer and following through on committed cover won 160. Adding the central check won 161 (nine gained, one lost versus the original). A broader version that defended any newly concentrated HQ with at least a 50% hit chance won 157. The final policy needs a credible winning steal before giving up tempo. The 228 selected Kakurenbo recovery deals finished with the same 164 wins under all three pilots. The large gain from having Kakurenbo in the targeted comparison above was already available to the previous AI.
+
+### Fresh paired policy checks
+
+Both versions played the same deals against the fixed Hard Runner from `173fe11d`. The first two groups include 18 stock Corps, 20 additional Corp lists and 15 Runners, eight deals per pairing. Both altered lists replace three legal playsets apiece. The recovery group uses 80 fresh deals per pairing. Only the Corp pilot changed.
+
+| Sample | Deals | Previous → new Corp wins | Gained / lost |
+| --- | ---: | ---: | ---: |
+| Original lists | 4,560 | 2,180 → 2,193 | 16 / 3 |
+| Both lists altered | 4,560 | 2,374 → 2,376 | 10 / 8 |
+| Archives pressure | 2,880 | 1,867 → 1,866 | 5 / 6 |
+| Total | 12,000 | 6,421 → 6,435 | 31 / 17 |
+
+The net gain is 0.12 percentage points. Among games with changed review summaries, the central check gained six wins on original lists, broke even on altered lists, and gained one win under Archives pressure compared with the visible-cover change alone. Most interventions were taking a credit to keep existing ice usable before a conventional score. The comparison against different decklists remains close. These bot games give little evidence of a general change against human opponents.
+
+Adding direct point operations and IP Enforcement changed one line of play and no winners when replaying all 1,000 deals where these operations appeared on the menu.
+
+**Validation.** In a snapshot based on `173fe11d` with just these changes, all 2,221 game and server tests, TypeScript, effect checks, 473 campaign clips, all 12 languages and the production build passed. All 70 release-note checks passed across Chromium and WebKit, including short landscape phones, every iPhone Duo layout, rotation, scrolling, dismissal, focus and mixed input. Four WebKit timeouts under load passed on the full rerun. Physical devices were not tested.
+
 ## Pending effects and cold recovery · December 7, 2026
 
 - **Rule coverage** · [CI](tests/checkEffects.mjs) checked 1,559 rule delegations for work that would be lost at a decision. It also exercised two complete games through compressed storage and fresh restores. The [focused tests](tests/server/continuations.test.ts) cover a changed priority policy, Konjin’s sealed bids and nested encounter, and Winchester’s printed consequence after two trace bids.

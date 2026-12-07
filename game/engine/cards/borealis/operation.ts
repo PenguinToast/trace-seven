@@ -41,6 +41,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   backroom_machinations: {
+    ai: { scoreAsAgenda: 1 },
     canPlay: hasTag,
     payExtra: function* (g, p) {
       yield* g.removeTags(1, p)

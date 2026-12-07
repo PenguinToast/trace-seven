@@ -12,6 +12,12 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ## Hard play under pressure
 
+Before committing to an agenda, fixed Hard Skirmish [compares scoring with defending a central](ai/corp/tempo.ts). Ordinary installs, same-turn acceleration, operations that install with counters and operations that score themselves use the same comparison. Reclaiming a stolen agenda also raises the number of points the Runner needs to win. It projects the agenda, operation, accelerator and planned covering ice leaving their current zones, then reserves mandatory advances and tool costs. R&D uses the original count of known cards outside the deck. Recovering a card subtracts just that copy from Archives.
+
+The Corp keeps an immediate winning score. Otherwise it checks whether a winning steal is possible on a reachable central. A credit can keep a stop affordable. If the conditional win chance is at least 75%, or an install short of victory concentrates HQ to at least a 50% chance of hitting an agenda, it can spend the click on a legal, affordable layer that actually stops the projected run. An ordinary nonwinning steal alone does not justify delaying the score. The policy leaves paid choices and follow-up advances alone. It does not guarantee the Runner will choose that central or model the next turn's draws.
+
+[Remote and central defense](ai/corp/defense.ts) share a check for a lone layer removable with visible tools or answerable by a hosted program in the heap. The Corp does not assume a single answer will work on multiple layers. When a draw during a delayed install makes the planned ice breakable, the Corp can still install it to tax the run.
+
 In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threatens several agendas or the winning points. It checks the hand limit, remaining R&D, visible extra accesses and how much the Runner can pay. A useful ice install can still come first. When recovering cards from Archives, the Corp weighs a refill or a playable defense against more income. It avoids funding an extra layer on an empty remote when it cannot afford to rez that ice even after taking credits for the rest of the turn.
 
 For a normal breach the Corp [calculates two probabilities](ai/corp/agendaRisk.ts). The first is the chance of accessing at least one agenda. The second is the chance of reaching the Runner’s goal if all accessed agendas are stolen. With two agendas and two operations in HQ, two accesses hit at least one agenda in five of six possible pairs. If both are needed for the win, only one pair wins. A server with a lower hit rate can still be the more urgent defense.
@@ -209,6 +215,26 @@ Run `./with-bun bun bench/routeReview.ts select-lists 15` from this directory. [
 For each operation used, replay the seed up to its first play and remove that title's play options from then on. The card stays available for other purposes, including discards. Both seats make fresh decisions. The evaluator matches the targeted copy by its original hand or Archives slot and follows it through subsequent moves. Only the evaluator sees that physical identity. Compare `used` and `skipped` for the next action, turns to score or steal, resources at the end of the next Corp turn (or game end if earlier), final resources and winner. Each comparison includes any later uses of that operation. A deal with both titles can contribute to both comparisons.
 
 `offers` records the furthest stage reached per title in each deal. An operation can appear in the menu (`offered`), have no conflicting agenda in play (`free`), have a relevant agenda (`target`), have time and a potential site or ice (`setup`), pass a rough printed-cost screen (`funded`), receive a positive policy score but lose to another action (`outbid`), or be used (`played`). The budget screen ignores actual ice strength, breakers and equally fast normal installs. A funded line can still be a bad play.
+
+### Archives recovery and central defense
+
+The default [route review](bench/routeReview.ts) still uses the original lists. `RECOVERY=natural` selects the ten lists containing Kakurenbo against all 15 constructed Runners. `RECOVERY=enriched` selects six [legal Corp variants and six Runners](bench/scoringLists.ts) with opportunities for sabotage or Stargate. It never inserts agendas directly into Archives. Run these sets separately. In each first-use pair filter for `id === "kakurenbo"` and `from === "discard"` to exclude HQ installs. Compare `before.archives` and `remainingArchives` with `before.toWin` to identify a rescue that removes a winning steal. These are point totals conditional on taking the agendas, before any later changes to Archives.
+
+The first two commands measure an operation's contribution with the current pilot. The league commands measure a policy change with a frozen opposing seat. [Results and controls](CHECKS.md#archives-recovery-and-central-defense--december-7-2026) record which pilot played each sample.
+
+```sh
+results=$(mktemp -d)
+RECOVERY=natural ./with-bun bun bench/routeReview.ts recover-natural 80 > "$results/natural.jsonl"
+RECOVERY=enriched ./with-bun bun bench/routeReview.ts recover-mill 150 > "$results/mill.jsonl"
+git -C .. archive 173fe11d game ':!game/public' | tar -x -C "$results"
+export BASELINE="$results/game/ai.ts" CORP_REVIEW=1
+EXTRA_SCORING=1 ./with-bun bun league.ts evaluate tempo-original 8 \
+  baseline,baseline new,baseline > "$results/original.jsonl"
+EXTRA_SCORING=1 PERTURB=both ./with-bun bun league.ts evaluate tempo-changed 8 \
+  baseline,baseline new,baseline > "$results/changed.jsonl"
+RECOVERY=enriched ./with-bun bun league.ts evaluate tempo-mill 80 \
+  baseline,baseline new,baseline > "$results/pressure.jsonl"
+```
 
 ### Comparing lower difficulties
 

@@ -50,3 +50,35 @@ export function scoringLists(): Record<string, Deck> {
   extra['bench-kakurenbo-nrdb99046'] = substitutePlaysets('nrdb99046', { flood_the_market: 'kakurenbo' })
   return extra
 }
+
+// Enrich for actual Archives rescues without seeding Archives or changing the
+// pilots. No Stoke the Embers in HQ. Each Corp can score a short agenda off
+// the install, and each Runner can put agendas into Archives during play.
+export function recoveryLists(): { corps: Record<string, Deck>; runners: Record<string, Deck> } {
+  return {
+    corps: {
+      'recover-mirror': substitutePlaysets('mirror', {
+        seamless_launch: 'kakurenbo', offworld_office: 'sericulture_expansion', superconducting_hub: 'hybrid_release',
+      }, 'standard'),
+      'recover-adv-jinteki': substitutePlaysets('adv-jinteki', {
+        spin_doctor: 'kakurenbo', regenesis: 'hybrid_release',
+      }),
+      'recover-spar-hb': substitutePlaysets('spar-hb', {
+        hansei_review: 'kakurenbo', superconducting_hub: 'elivagar_bifurcation',
+      }),
+      'recover-undertow': substitutePlaysets('undertow', { afshar: 'kakurenbo' }),
+      'recover-adv-nbn': substitutePlaysets('adv-nbn', {
+        nico_campaign: 'kakurenbo', stoke_the_embers: 'freedom_of_information',
+      }),
+      'recover-spar-weyland': substitutePlaysets('spar-weyland', { sprint: 'kakurenbo' }),
+    },
+    runners: {
+      'adv-anarch': library['adv-anarch'],
+      snowmelt: library.snowmelt,
+      'mill-spar-anarch': substitutePlaysets('spar-anarch', { jailbreak: 'stargate' }),
+      'mill-adv-criminal': substitutePlaysets('adv-criminal', { s_dobrado: 'stargate' }),
+      'mill-depthsounder': substitutePlaysets('depthsounder', { bravado: 'stargate' }),
+      'mill-nrdb92519': substitutePlaysets('nrdb92519', { pinhole_threading: 'stargate' }),
+    },
+  }
+}

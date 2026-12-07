@@ -61,6 +61,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const style = m.corpStyle
   const grip = r.hand.length
   const money = c.credits
+  if (cardHints[id]?.scoreAsAgenda) return plan(26, 'Score the operation for extra agenda points.')
   if (cardHints[id]?.tagDamage && lethalTagDamage(x, f, 'now'))
     return plan(tagDamage(id, tags(x)) > grip ? 80 : 79, damage)
   switch (id) {
@@ -70,12 +71,16 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
       return plan(9, economy)
     case 'measured_response':
       return plan(r.credits < 8 && grip < 4 ? 80 : 12, damage)
-    case 'backroom_machinations':
-    case 'myoshu':
-      return plan(26, 'Score the operation for extra agenda points.')
     case 'ip_enforcement':
-      if (hard) return r.scored.some(t => recoverable(x, t))
-        ? plan(33, 'Reclaim a stolen agenda and score it this turn.') : skip
+      if (hard) {
+        // The tag payment menu chooses the highest reachable point value.
+        let install: Plan['install']
+        for (const t of r.scored) {
+          if (install && (spec(t).points ?? 0) <= (spec(install.agenda).points ?? 0)) continue
+          install = recoverable(x, t) ?? install
+        }
+        return install ? { ...plan(33, 'Reclaim a stolen agenda and score it this turn.'), install } : skip
+      }
       if (c.clicks < 3 || !x.roots.some(t => t.id === 'the_holo_man' && c.credits >= (t.rezzed ? 7 : 9)))
         return skip
       return r.scored.some((t) => (spec(t).points ?? 99) <= Math.min(tags(x), c.credits))

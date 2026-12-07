@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, heapSwapCost, iceEffects, planBreak } from '../encounters.ts'
+import { classes, encounterInstallCost, heapSwapCost, iceEffects, planBreak, removeIce } from '../encounters.ts'
 import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -156,9 +156,23 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
   let guard = serverDefense(x, s, budget)
   const { rig, runner } = x.v
   if (!x.hard || !x.strategy.shared || !guard.tax) return guard
+  // One visible answer can invalidate a lone stop. Do not reuse the same
+  // removal across layers or assume it can bypass root upgrades.
+  const lone = x.opponent?.list && s.ice.length === 1 && !s.root.some(t => spec(t).type === 'upgrade')
+  if (lone) {
+    const removal = removeIce(x, s.ice[0], s, runner.credits + 3)
+    if (removal && (guard.stop || removal.cost < guard.tax))
+      guard = { ...guard, stop: false, tax: removal.cost }
+  }
   const free = (runner.maxMemory ?? 4) - (runner.memory ?? 0)
   function consider(id: string, setup: number, source: Face, sacrifice: Face) {
     if ((cards[id].memory ?? 0) > free + (spec(sacrifice).memory ?? 0)) return
+    // A program hosted on the encountered ice need not be a conventional breaker.
+    if (lone && !classes[id]) {
+      const cost = encounterInstallCost(x, id, s.ice[0], s, setup)
+      if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost }
+      return
+    }
     const breaker = { id, uid: source.uid }
     const next = {
       ...x,
@@ -171,8 +185,10 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
   const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
   if (chip) {
     const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
-    if (spare) for (const f of runner.discard)
-      if (f.id && classes[f.id]) consider(f.id, heapSwapCost(chip.id!, f), chip, spare)
+    if (spare) for (const f of runner.discard) {
+      if (!f.id || (!classes[f.id] && !(lone && cardHints[f.id]?.discount?.target === 'host'))) continue
+      consider(f.id, heapSwapCost(chip.id!, f), chip, spare)
+    }
   }
   const search = rig.find(t => cardHints[t.id!]?.stackSearchCost !== undefined && !t.suppressed)
   if (search && runner.deck && x.opponent?.list) {

@@ -338,6 +338,8 @@ export type CardHints = {
   /** Trash this program to search the stack, then pay the install cost. */
   stackSearchCost?: number
   fracterOnly?: true
+  untrashable?: true
+  scoreAsAgenda?: number
   /** Operation scales with each remote with both ice and a card in its root. */
   protectedRemotePayoff?: 'economy' | 'advancement'
   deferredIncome?: true
