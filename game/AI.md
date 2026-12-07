@@ -66,7 +66,9 @@ With Spin Doctor active, Hard can discard surplus agendas and draw through a flo
 
 Spin Doctor can leave an agenda for a protected Regenesis, an immediate Kakurenbo score or a Moon Pool line that needs it. An attack on Archives or the Doctor, or an empty R&D, can force the rescue. Moon Pool counts only the counters still needed before trashing more agendas from HQ. Before a winning HQ breach it can instead hide the smallest group of agendas that minimizes defeat risk, including on multiaccess. These forecasts cover a single scoring turn and cannot predict a change in the board during the Runner’s turn.
 
-The [scoring search](ai/corp/scoring.ts) can spend a click to install a recycling asset from HQ, pay its rez cost and convert spare agendas into counters on the same turn. The target itself and faceup Archives cards contribute nothing. Pending selections and facedown agendas count against the same capacity. The [damage search](ai/corp/tactics.ts) tries both orders of two operations and tracks tags spent. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
+The [scoring search](ai/corp/scoring.ts) can spend a click to install a recycling asset from HQ, pay its rez cost and convert spare agendas into counters on the same turn. The target itself and faceup Archives cards contribute nothing. Pending selections and facedown agendas count against the same capacity. A fast score that would flatline the Runner ranks above an ordinary score. The Corp counts printed score damage, the Runner’s copies of Sting, tags for Orbital Superiority and affordable first-agenda triggers. It reserves advancement and accelerator costs before counting an unrezzed asset. Either psi result on See How They Run deals one damage.
+
+The [damage search](ai/corp/tactics.ts) checks up to three operations on Hard. It tracks remaining clicks, credits, tags, grip and individual card copies after each hit. Mindscaping can use a tag before End of the Line spends it. When the Runner would survive and the operation would remove the final tag, Hard keeps that threat available instead. A spare click can fund the extra tags on a legal terminal operation at threat 3. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
 
 A Corp with enough assets and operations that reward protected remotes can fill an iced server or put the first ice over a root before taking income. It reserves the operation's click and credits. Empty protected servers do not count. The benchmark records scoring actions, scores installed that turn, the most occupied protected remotes at a Corp turn end, and basic credit clicks with an agenda in HQ and at least ten credits. These counts depend on game length.
 
@@ -120,7 +122,7 @@ EXTRA_ASSETS=1 CORP=bench-palisade,bench-b_1001,bench-virtual_service_agent,benc
 ./with-bun bun league.ts evaluate asset-stock 4 baseline,baseline new,baseline
 ```
 
-League reviews count tags given, tags attributed to ice, basic tag clears, credits entering the Corp pool from assets, basic credit actions and accepted optional draw prompts. A positive asset payout is gross income. Basic clears exclude tags removed by other effects. Treat these counters as diagnostics because game lengths and opportunities vary.
+With `CORP_REVIEW=1`, `review.flatline` records the projected final cause, including the source, damage, grip and tags when available. League reviews count tags given, tags attributed to ice, basic tag clears, credits entering the Corp pool from assets, basic credit actions and accepted optional draw prompts. A positive asset payout is gross income. Basic clears exclude tags removed by other effects. Treat these counters as diagnostics because game lengths and opportunities vary.
 
 ### Reviewing remote defense
 

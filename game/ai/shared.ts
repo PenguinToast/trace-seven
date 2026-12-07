@@ -13,6 +13,10 @@ export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
+export function firstAgendaDamage(f: Face) {
+  const effect = cardHints[f.id!]?.firstAgendaDamage
+  return effect && !f.suppressed ? effect.base + Math.min(effect.maxPower, counters(f, 'power')) : 0
+}
 export function runServer(a: Action) {
   return a.server ?? (a.pickPurpose === 'run' && typeof a.mode === 'string' ? a.mode : undefined)
 }

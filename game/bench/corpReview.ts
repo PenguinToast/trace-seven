@@ -66,6 +66,7 @@ export function corpReview() {
       tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
       scores, fastScores, peakProtected, bankedCredits,
       offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
+      flatline: v.flatline,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,
