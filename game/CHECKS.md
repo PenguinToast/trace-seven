@@ -54,6 +54,30 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Trickster Taka upkeep · December 7, 2026
+
+The [last-tag comparison](#when-to-spend-the-last-tag--december-7-2026) measured a weakness in the opposing pilot. The Runner assigned the generic optional-effect scores of 5 for yes and −0.5 for no. On the same 1,152 `pressure-late` deals it accepted **all 1,719 offers** in 621 games. In 174 games the Runner was clean at the prompt, took the tag and died to End of the Line on the next Corp turn. In 118 of those games End was the first action. The revised Runner won 73 of those 174 deals. Avoiding a flatline still leaves a game to win.
+
+For example, in `pressure-late/nrdb92328/spar-anarch-trickster_taka/46`, the Runner ended turn four with two cards, six credits and no tags. Kikai had 14 credits. Keeping Taka gave Kikai a first-click flatline. Trashing it left Kikai playing Petty Cash, installing Anemone on HQ and drawing. The Runner stole Fujii Asset Retrieval from Archives to win on turn 11.
+
+### Matched Hard games
+
+Run `league.ts evaluate` with `BASELINE` pointing at the `374e278e` pilot, `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1` and the six Runner lists from `pressure-late` below. Compare `baseline,baseline` with `new,new`. The first row repeats 48 deals per matchup against the same four Corps. The others use six per matchup against all 38 Corp lists with the Corp filter unset. These samples deliberately concentrate Taka decks. They do not estimate overall win rates against people.
+
+| Sample | Deals | Runner wins before → after | Gained / lost | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| `pressure-late` | 1,152 | 355 → 449 | 156 / 62 | 524 → 401 |
+| `taka-mix` with `PERTURB=both` | 1,368 | 505 → 556 | 114 / 63 | 156 → 130 |
+| `taka-fresh` | 1,368 | 541 → 608 | 155 / 88 | 159 → 113 |
+
+Changing only the Runner gave 448 wins on `pressure-late`. Against that Runner, the Corp from `5d554de2` won 703 and the Corp from `374e278e` won 704. The earlier eight-win gain shrank to one. Removing optional upkeep from the Corp’s follow-up forecast left 703 Corp wins. The Runner declined all 803 prompts with both pilots updated. The number of offers falls because a trashed companion stops asking.
+
+### Is keeping the credits ever worth the tag?
+
+On `taka-mix` and `taka-fresh` respectively, keeping Taka when no other resource was exposed and no material tag payoff remained gave 550 and 592 Runner wins. Requiring an installed breaker gave 551 and 595. Lowering the priority of basic clears when only the companion needed protection gave 549 and 596. Declining every offer gave 556 and 608. The first exception also led to 377 and 446 more basic tag clears across the games. These counts include later changes to the game. The six Runner lists leave deliberate tag strategies such as Sebastião’s first-tag install untested.
+
+The final policy passed `npm run check`, the staged-media build, all 2,263 tests and 70 release-dialog checks. The first Portuguese title assertion ran before the language pack finished loading. The full repeat waited for the translated title and verified the title and bullets, opening, closing, scrolling, rotation and keyboard focus. Chromium and WebKit covered desktop, tablet, phones, short landscape and all ten iPhone Duo sizes. Chromium also covered display folds, safe areas and mixed input. Mobile checks used emulation. Physical devices were not tested.
+
 ## When to spend the last tag · December 7, 2026
 
 ### What happened in Kikai’s losses

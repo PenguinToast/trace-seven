@@ -3,7 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
-import { has, isAgenda, left, plan, type Plan, skip, spec, threat, upkeepTag } from '../shared.ts'
+import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
@@ -58,14 +58,13 @@ export function fundTags(x: Context) {
   })
 }
 
-// A tag during a run can be cleared. End-of-turn upkeep comes after
-// the Runner's last basic action, though they may still spend the credits.
+// Count tags we can force. The Runner can sacrifice a companion
+// instead of accepting its upkeep tag after a nonlethal hit.
 function pressureAfterHit(x: Context, f: Face, hit: number) {
   const { corp: c, runner: r, rig, actions } = x.v
   const bank = c.credits - (spec(f).cost ?? 0)
   const grip = r.hand.length - hit
   if (!x.opponent?.list || grip > 1 || bank < 0) return false
-  const upkeep = rig.some(upkeepTag)
   // Count only an offered tag play we can pay for after this hit.
   let forced = 0, reserve = bank
   for (const a of actions) {
@@ -80,7 +79,7 @@ function pressureAfterHit(x: Context, f: Face, hit: number) {
       reserve = left - (boost ? tags.cost : 0)
     }
   }
-  if (!upkeep && !forced) return false
+  if (forced < 2) return false
   // Estimate automatic refills from the unseen pool. A listed card may
   // already be in the heap. Never inspect individual cards in the grip.
   let refill = 0
@@ -96,12 +95,9 @@ function pressureAfterHit(x: Context, f: Face, hit: number) {
   for (const t of c.hand)
     if (t.uid !== f.uid && (spec(t).cost ?? 0) <= reserve + 2)
       follow = Math.max(follow, tagDamage(t.id!, 1))
-  const expectedGrip = grip + Math.min(refill, r.deck)
-  if (upkeep && follow - expectedGrip >= 2) return true
-  // Don't trade a tag for a few draws. Require pressure beyond four
-  // basic clicks, plus either a second hit or a late tag after clearing.
-  const rebuild = (follow || hit) - expectedGrip
-  return (upkeep || follow > 0) && forced >= 2 && rebuild > 0 && rebuild + forced > 4
+  // Require a second hit and more draws and clears than four basic clicks.
+  const rebuild = follow - grip - Math.min(refill, r.deck)
+  return rebuild > 0 && rebuild + forced > 4
 }
 
 // A basic draw must leave a click to play the hit. Spare clicks can

@@ -132,43 +132,37 @@ test('A surviving hit can lower the scoring requirement and put agenda damage in
   assert.notEqual(line(5, 2).actions[0], 'end_of_the_line')
 })
 
-test('Only a charged late tag with a follow-up justifies spending the last tag through a refill', () => {
-  function first(credits: number, copies: number, scarring = 0, discarded = 0, plasticity = false) {
-    const g = fixture()
-    g.active = 'corp'
-    g.corp.clicks = 1
-    g.corp.credits = 6
-    g.runner.tags = 1
-    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
-    if (credits >= 0) put(g, 'trickster_taka').counters.credit = credits
-    if (plasticity) put(g, 'verbal_plasticity')
-    for (let i = 0; i < discarded; i++) add(g, 'steelskin_scarring', 'discard').faceup = true
-    const hand = Array<string>(copies).fill('end_of_the_line')
-    for (const id of hand) add(g, id)
-    return pilot(g, hand, { trickster_taka: 3, steelskin_scarring: scarring, verbal_plasticity: 2 }).actions[0]
-  }
-  assert.equal(first(2, 2), 'end_of_the_line')
-  assert.notEqual(first(-1, 2), 'end_of_the_line')
-  assert.notEqual(first(1, 2), 'end_of_the_line')
-  assert.notEqual(first(2, 1), 'end_of_the_line')
-  assert.notEqual(first(2, 2, 3), 'end_of_the_line')
-  assert.equal(first(2, 2, 3, 3), 'end_of_the_line')
-  assert.notEqual(first(2, 2, 1, 0, true), 'end_of_the_line')
+test('A charged companion cannot promise a second tag even with a follow-up in HQ', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.corp.credits = 6
+  g.runner.tags = 1
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  put(g, 'trickster_taka').counters.credit = 3
+  const hand = ['end_of_the_line', 'end_of_the_line']
+  for (const id of hand) add(g, id)
+  assert.notEqual(pilot(g, hand, { trickster_taka: 3 }).actions[0], 'end_of_the_line')
 })
 
 test('A legal terminal follow-up can force more clears and draws than the Runner has clicks', () => {
-  function first(live: boolean, credits: number) {
+  function first(live: boolean, credits: number, scarring = 0, discarded = 0, plasticity = false) {
     const g = fixture()
     g.active = 'corp'
     g.corp.clicks = 2
     g.corp.credits = credits
     g.runner.tags = 1
     if (live) g.flags.lastTrash = 1
+    if (plasticity) put(g, 'verbal_plasticity')
+    for (let i = 0; i < discarded; i++) add(g, 'steelskin_scarring', 'discard').faceup = true
     for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
     const hand = ['end_of_the_line', 'end_of_the_line', 'oppo_research']
     for (const id of hand) add(g, id)
-    return pilot(g, hand).actions
+    return pilot(g, hand, { steelskin_scarring: scarring, verbal_plasticity: 2 }).actions
   }
+  assert.notEqual(first(true, 6, 3)[0], 'end_of_the_line')
+  assert.equal(first(true, 6, 3, 3)[0], 'end_of_the_line')
+  assert.notEqual(first(true, 6, 1, 0, true)[0], 'end_of_the_line')
   assert.deepEqual(first(true, 6).slice(0, 2), ['end_of_the_line', 'oppo_research'])
   assert.notEqual(first(false, 6)[0], 'end_of_the_line')
   assert.notEqual(first(true, 5)[0], 'end_of_the_line')

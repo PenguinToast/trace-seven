@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-damage-timing'
+const notesId = 'hard-tag-risk'
 const notes: ReleaseNotes = {
-  title: 'Timing the hit',
+  title: 'The price of a tag',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'On Hard, the Corp weighs how fast you can refill your grip, whether you might take another tag and which agendas it can score after dealing damage.',
+    'On Hard, the Corp times damage based on how fast you can refill your grip. The Runner lets Trickster Taka go when taking a tag is too risky.',
     'On Hard, the Corp checks whether scoring an agenda would leave HQ, R&D or Archives open to a winning steal.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',

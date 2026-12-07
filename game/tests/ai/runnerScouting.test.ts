@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { choose, type Difficulty } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { rank } from '../../ai/policy.ts'
 import { tagDamage } from '../../ai/runner/targets.ts'
@@ -56,4 +57,30 @@ test('Use a profitable tag removal unless spending the last click still leaves a
   assert.equal(rank(position(g, 'end_of_the_line'))!.action.abilityMode, 'remove-tag')
   g.runner.tags = 2
   assert.equal(rank(position(g, 'end_of_the_line'))!.action.kind, 'draw')
+})
+
+test('Give up a companion instead of taking an upkeep tag after the last click', () => {
+  function upkeep(level: Difficulty, tags = 0, list?: Record<string, number>) {
+    const g = fixture()
+    for (let i = 0; i < (tags ? 5 : 3); i++) add(g, 'sure_gamble')
+    const taka = put(g, 'trickster_taka')
+    taka.counters.credit = 3
+    g.runner.tags = tags
+    g.runner.clicks = 0
+    play(g.emit('turnEnd'), d => {
+      if (d.side !== 'runner') return next(d)
+      const previous = g['current']
+      g['current'] = d
+      const v = g.project('runner')
+      g['current'] = previous
+      const key = choose(v, level, {}, list)
+      return v.actions.findIndex(a => a.key === key)
+    })
+    assert.equal(taka.zone, 'discard')
+    assert.equal(g.runner.tags, tags)
+  }
+  upkeep('hard', 0, { end_of_the_line: 1 })
+  upkeep('hard', 1, { end_of_the_line: 2 })
+  upkeep('hard', 0, { hedge_fund: 3 })
+  for (const level of ['easy', 'medium', 'hard'] as const) upkeep(level)
 })
