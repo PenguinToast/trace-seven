@@ -6259,7 +6259,7 @@
   "Sluice": "Шлюз",
   "Open decklists on Hard": "Открытые списки колод на сложном уровне",
   "In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.": "В схватке на сложном уровне ИИ знает начальный состав вашей колоды. Карты в руке, порядок карт в колоде и закрытые карты остаются в тайне.",
-  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp anticipates cards you can search for.": "Раннер подбирает ледоколы и решает, когда брать карты и снимать метки, с учётом вашей колоды. Корпорация учитывает, какие карты вы можете найти.",
+  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp plans when to score, where to install ice and when to rez it.": "Раннер подбирает ледоколы и решает, когда брать карты и снимать метки, с учётом вашей колоды. Корпорация планирует, когда набирать очки, где устанавливать лёд и когда его активировать.",
   "Smaller replays": "Компактные повторы",
   "Smart": "Умный",
   "Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.": "Умный режим задаёт порядок одновременных способностей, когда он не влияет на игру. Цели и необязательные эффекты вы по-прежнему выбираете сами. Включите «Останавливаться в каждом окне», чтобы всегда выбирать порядок самостоятельно.",

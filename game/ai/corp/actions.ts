@@ -1,14 +1,14 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { planBreak } from '../encounters.ts'
-import { serverDefense } from './defense.ts'
+import { iceEffects, planBreak } from '../encounters.ts'
+import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
-import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
+import { iceFee, upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
   bonusAdvance,
@@ -75,7 +75,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     case 'advance':
       return f ? advance(x, f) : skip
     case 'rez':
-      return f?.id ? rez(x, position, f) : skip
+      return f?.id ? rez(x, position, a, f) : skip
     case 'ability':
       return f?.id ? ability(x, position, a, f) : skip
     case 'expend':
@@ -193,7 +193,7 @@ function advance(x: Context, f: Face): Plan {
   return skip
 }
 
-function rez(x: Context, position: ScoringPosition, f: Face): Plan {
+function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   const { v, hard } = x
   const type = spec(f).type
   if (type === 'upgrade') return rezUpgrade(x, position, f)
@@ -205,14 +205,27 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&
       !x.strategy.hqIncome)
     return skip
+  const site = x.server(v.run.server)
+  const fee = rezPrice(a, f)
+  // If we can only rez one layer, prefer a stop to a cheap break.
+  // Quote the inner ice alone so the Runner retains every tool and
+  // can still search for a listed breaker. Keep substantial taxes.
+  const next = site?.ice[v.run.position - 2]
+  if (x.opponent?.list && site && next && !next.rezzed && fee &&
+      v.actions.some(t => t.kind === 'continue') && iceEffects(next, site).some(fx => fx?.end === 'run')) {
+    const reserve = iceFee(x, next)
+    if (reserve <= v.corp.credits && reserve > v.corp.credits - fee) {
+      const { cost } = planBreak(x, f, site, v.runSource?.id)
+      if (cost < fee && cost <= v.runner.credits + (v.run.credits ?? 0) &&
+          scoringDefense(x, { ...site, root: [], ice: [next] }, v.corp.credits).stop) return skip
+    }
+  }
   // A surcharge can strand the very upgrade this ice guards. Keep
   // credits for HQ if this is the last toll and the Runner can pay it.
-  const site = x.server(v.run.server)
   if (hard && x.strategy.shared && site && remote(site) && site.root.length === 1 &&
       spec(site.root[0]).type === 'upgrade' && v.corp.hand.some(isAgenda) &&
       v.actions.some(a => a.kind === 'continue')) {
     const gate = site.root[0]
-    const fee = v.actions.find(a => a.kind === 'rez' && a.card === f.uid)?.creditCost ?? 0
     const reserve = v.actions.find(a => a.kind === 'rez' && a.card === gate.uid)?.creditCost ?? 0
     if (fee > (spec(f).cost ?? 0) && v.corp.credits - fee < reserve &&
         !site.ice.slice(0, v.run.position - 1).some(t => t.rezzed)) {

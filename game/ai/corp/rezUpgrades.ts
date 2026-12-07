@@ -20,7 +20,7 @@ const replacesUnique = (x: Context, f: Face) =>
 
 // If an ice is currently unaffordable it has no quote. Include visible
 // Runner surcharges before paying for Ozetti to unlock that rez.
-function iceFee(x: Context, f: Face) {
+export function iceFee(x: Context, f: Face) {
   const gate = (f.iceTypes ?? spec(f).subtypes).includes('code gate')
   return (spec(f).cost ?? 0) + (has(x.v.runner.other, 'tread_lightly') ? 3 : 0) +
     x.v.rig.filter(t => t.id === 'fransofia_ward' || (gate && t.id === 'cats_cradle')).length

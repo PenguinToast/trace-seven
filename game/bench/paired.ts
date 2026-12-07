@@ -3,6 +3,7 @@
 // CARD restricts play to pairings containing that card or identity.
 // EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
 // OPPONENT_POLICY can keep a historical opponent fixed when comparing two newer pilots.
+// CORP_REVIEW=1 replays changed Corp results with just the first change reverted.
 // Each JSON line compares Hard against the same opponent on the same deals.
 import { resolve } from 'node:path'
 import { choose, type Context, type Difficulty, type Memory } from '../ai.ts'
@@ -128,9 +129,10 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     const signals = new Set<keyof typeof reads>()
     const offered = new Set<string>(), reconsidered = new Set<string>()
     let first: { seed: string; step: number; turn: number; groups: Category[]; before: string; after: string } | undefined
+    let original: Action | undefined
     // Measure the candidate on every baseline menu. Update its separate
     // memory with the action actually played, even after a disagreement.
-    const play = (candidate: boolean): Side => {
+    const play = (candidate: boolean, revertFirst = false): Side => {
       const game = new Match(seed, library[c], library[r])
       const memory: Record<Side, Memory> = { corp: {}, runner: {} }, shadow: Memory = {}
       for (let step = 1; !game.winner; step++) {
@@ -139,6 +141,16 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
         const policy = side !== seat ? fixed : candidate ? choose : baseline
         const list = library[side === 'corp' ? r : c].cards
         const level = side === seat ? 'hard' : opponent
+        // Use the same decision history on both branches. In particular,
+        // do not let choose record an action we are about to override.
+        if (revertFirst && step === first?.step) {
+          const actual = v.actions.find(a => a.key === original?.key)
+          if (!actual || side !== seat) throw Error('Diverged before intervention on ' + seed)
+          const x = observeDecision(v, 'hard', memory[side], list)
+          rememberAction(x, actual, memory[side])
+          game.apply(side, actual.key)
+          continue
+        }
         const key = policy(v, level, memory[side], level === 'hard' ? list : undefined)
         if (!candidate && side === seat) {
           const x = observeDecision(v, 'hard', shadow, list)
@@ -180,8 +192,10 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
               if (!first) t.firstChanges++
             }
           }
-          if (!first && key !== proposed.key)
+          if (!first && key !== proposed.key) {
+            original = actual
             first = { seed, step, turn: v.turn, groups, before: actual.label, after: proposed.label }
+          }
           rememberAction(x, actual, shadow)
         }
         game.apply(side, key)
@@ -191,7 +205,11 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     const before = play(false) === seat
     // If every action matched, deterministic play follows the same line.
     const after = first ? play(true) === seat : before
-    if (first) changes.push({ ...first, beforeWin: before, afterWin: after })
+    if (first) {
+      const revertedWin = seat === 'corp' && process.env.CORP_REVIEW === '1' && before !== after
+        ? play(true, true) === seat : undefined
+      changes.push({ ...first, beforeWin: before, afterWin: after, revertedWin })
+    }
     for (const signal of signals) reads[signal]++
     for (const id of offered) offers[id].deals++
     for (const id of reconsidered) offers[id].changedDeals++

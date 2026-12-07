@@ -1,6 +1,7 @@
 /** Offline self-play. Hard gets the opposing starting list in addition to
  * its seat view. Only the label collector and evaluator see hidden cards. */
 import { resolve } from 'node:path'
+import { corpReview } from './bench/corpReview.ts'
 import { Match } from './engine.ts'
 import { library } from './lists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
@@ -133,6 +134,7 @@ for (const c of corp)
       for (const variant of styles) {
         const [left, right] = variant.split(',')
         const g = new Match(seed, leftDeck, rightDeck)
+        const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
         let seen: Observed = {},
           seenTurn = -1
@@ -174,8 +176,10 @@ for (const c of corp)
             tail.push(v.phase + ' ' + a.label)
             if (tail.length > 10) tail.shift()
             if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
+            review?.action(v, a)
             g.apply(v.side, key)
             if (v.active === 'corp' && g.active === 'runner') {
+              review?.endTurn(g)
               turns++
               const sites = g.servers.filter(
                 (s) => !s.ice.length && s.root.some((t) => t.card.type === 'agenda'),
@@ -211,6 +215,7 @@ for (const c of corp)
                     seed,
                     variant,
                     winner: g.winner,
+                    review: review?.finish(g),
                     steps,
                     turns,
                     open,

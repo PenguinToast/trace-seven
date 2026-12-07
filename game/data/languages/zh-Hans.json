@@ -6318,7 +6318,7 @@
   "Sluice": "水闸",
   "Open decklists on Hard": "困难模式公开牌组清单",
   "In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.": "在困难遭遇战中，AI 知道你的初始牌组清单，但看不到你的手牌、牌库顺序和面朝下的牌。",
-  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp anticipates cards you can search for.": "潜袭者会根据你的牌组选择破解器，决定何时抽牌或移除锁定标记。公司会考虑你能从牌库中搜索到的牌。",
+  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp plans when to score, where to install ice and when to rez it.": "潜袭者会根据你的牌组选择破解器，决定何时抽牌或移除锁定标记。公司会规划何时得分、在哪里安装防火墙以及何时激活。",
   "Smaller replays": "更小的回放文件",
   "Smart": "智能",
   "Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.": "当多个能力同时触发，且结算顺序不影响对局时，「智能」模式会自动安排顺序。目标和可选效果仍由你选择。若想每次都自行决定顺序，请开启「在所有时机窗口暂停」。",
