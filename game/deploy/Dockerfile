@@ -24,8 +24,7 @@ COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/server/overdriveMotion/ ./server/overdriveMotion/
 COPY --link game/server/systemArt.ts game/server/overdrive.ts game/server/overdriveGlyphs.json \
     game/server/mediaManifest.ts ./server/
-COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs game/deploy/rules-media.mjs ./deploy/
-COPY --link library/rules/offline.html ../library/rules/
+COPY --link game/deploy/stage-media.mjs game/deploy/media-paths.mjs ./deploy/
 RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     node --experimental-strip-types deploy/stage-media.mjs /export
@@ -52,8 +51,7 @@ FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/server/mediaManifest.ts ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
-COPY --link game/deploy/media-paths.mjs game/deploy/rules-media.mjs ./deploy/
-COPY --link library/rules/offline.html ../library/rules/
+COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
 # The catalog test checks each printed face against the source archive. Both
@@ -93,7 +91,7 @@ COPY --link game/package.json game/admin.ts game/ai.ts game/cardStyles.ts game/c
     game/decisionLabels.ts game/matchSearch.ts game/searchText.ts game/logEvents.ts game/playSpeed.ts game/protocol.ts game/registry.ts game/routes.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \
-    /srv/netrunner/game/public/site.webmanifest /srv/netrunner/game/public/rules.html ./public/
+    /srv/netrunner/game/public/site.webmanifest ./public/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}

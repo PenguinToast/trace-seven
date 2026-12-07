@@ -50,7 +50,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
-  const mention = cardMentions(Object.keys(d.cards), set, card, t)
+  const mention = cardMentions(Object.keys(d.cards), set, language)
   const preset = guideKey && library[guideKey]
   return (
     <div className={'deck-list ' + d.side}>

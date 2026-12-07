@@ -34,7 +34,7 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
   const source = (a: Action) => a.card && (a.kind === 'rez' ? places.get(a.card)?.zone : fundingName(view, a.card, places))
   function label(a: Action) {
     const name = source(a)
-    const action = caption(a.label, a.id)
+    const action = caption(a.label, a.id, a.message)
     if (!name) return action
     return a.kind === 'rez' ? action + ' · ' + t(name) : t(name) + ' · ' + action
   }
@@ -74,7 +74,7 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
       <div className="prepareDefaults">
         {actions.filter(a => !a.card).map(a => <button key={a.key} data-prepare={a.kind}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
-          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{caption(a.label, a.id)}
+          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{caption(a.label, a.id, a.message)}
         </button>)}
       </div>
       {actions.filter(a => a.card).map(a => {
@@ -83,7 +83,7 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
         return <button key={a.key} data-prepare={a.kind} aria-label={text(label(a))}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
           {image && <img src={image} alt="" />}
-          <span><small>{t(source(a) || '')}</small>{richText(caption(a.label, a.id))}</span>
+          <span><small>{t(source(a) || '')}</small>{richText(caption(a.label, a.id, a.message))}</span>
           <Glyph name={a.key === selected?.key ? 'check' : 'chevron'} />
         </button>
       })}

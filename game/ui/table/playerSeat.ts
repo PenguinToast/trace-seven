@@ -18,7 +18,7 @@ export function playerSeat(match: SeatMatch, side: Side, t: Translate = formatMe
     : chapter ? t(adaptiveSkill(tier)) + ' · ' + t(chapter.opponent) : t('Auto') + ' · ' + t(adaptiveSkill(tier))
   const role = t(side === 'corp' ? 'Corp' : 'Runner')
   const name = snap.spectator ? snap.spectator[side] || role : self
-    ? chapter ? t('You') + ' · ' + cast[side === 'runner' ? 'Iara' : 'Celia'].name : t('You')
+    ? chapter ? t('You') + ' · ' + t(cast[side === 'runner' ? 'Iara' : 'Celia'].name) : t('You')
     : b.opponent ? playerName(b.opponent) : b.room || snap.openHands ? t('Opponent') : aiName
   const presence = !self && !b.winner && !waiting && opponentOnline !== undefined
     ? opponentOnline ? 'Online' : 'Offline'

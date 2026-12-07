@@ -36,7 +36,7 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
       : <main className="sheet">
         {error ? <>
           <h2>{tr('Can’t open this replay')}</h2>
-          <p role="alert">{error}</p>
+          <p role="alert">{tr(error)}</p>
           {accessKey && <button onClick={() => again(n => n + 1)} disabled={!online}>{tr('Try again')}</button>}
           <button onClick={home}>{tr('Home')}</button>
         </> : <p role="status">{online ? tr('Loading shared replay…') : tr('Connecting…')}</p>}
@@ -44,14 +44,15 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
   </Frame>
 }
 
-function fileNavigation({ nav }: SessionFrame) {
+function useFileNavigation({ nav }: SessionFrame) {
+  const { t } = useLanguage()
   if (nav.route.page === 'admin') return {
-    title: 'Admin replay' + (nav.route.adminTable?.report ? ' · ' + nav.route.adminTable.report : ''),
+    title: t('Admin replay') + (nav.route.adminTable?.report ? ' · ' + nav.route.adminTable.report : ''),
     destination: 'Admin', back: nav.returnToAdmin,
   }
   const linked = nav.route.page === 'shared'
   return {
-    title: linked ? 'Shared replay' : 'Local replay',
+    title: t(linked ? 'Shared replay' : 'Local replay'),
     destination: linked ? 'Home' : 'Match history',
     back: () => nav.go(linked ? 'home' : 'archive'),
   }
@@ -61,7 +62,7 @@ function fileNavigation({ nav }: SessionFrame) {
 // supplies board positions, log entries and animations.
 function Player({ frame, file }: Props) {
   const { tape } = file
-  const { title, destination, back } = fileNavigation(frame)
+  const { title, destination, back } = useFileNavigation(frame)
   const brief: Brief = {
     id: 'file', title, at: 0, branch: tape.branch, revision: tape.views.length - 1,
     side: tape.views[0].side, winner: tape.views.at(-1)?.winner,
@@ -86,12 +87,15 @@ function Player({ frame, file }: Props) {
 }
 
 // Even a structurally valid recording can contain inconsistent positions.
-function ReplayFailure({ back, destination }: { back: () => void; destination: string }) {
+function ReplayFailure({ frame }: { frame: SessionFrame }) {
   const { t } = useLanguage()
-  return <main className="sheet">
-    <p role="alert">{t('This version of Trace Seven can’t display a position in this replay.')}</p>
-    <button onClick={back}>{t(destination)}</button>
-  </main>
+  const { title, destination, back } = useFileNavigation(frame)
+  return <Frame {...frame} title={title} back={back}>
+    <main className="sheet">
+      <p role="alert">{t('This version of Trace Seven can’t display a position in this replay.')}</p>
+      <button onClick={back}>{t(destination)}</button>
+    </main>
+  </Frame>
 }
 
 export class ReplayFileScreen extends Component<Props> {
@@ -100,10 +104,6 @@ export class ReplayFileScreen extends Component<Props> {
 
   render() {
     if (!this.state.failed) return <Player {...this.props} />
-    const { frame } = this.props
-    const { title, destination, back } = fileNavigation(frame)
-    return <Frame {...frame} title={title} back={back}>
-      <ReplayFailure back={back} destination={destination} />
-    </Frame>
+    return <ReplayFailure frame={this.props.frame} />
   }
 }

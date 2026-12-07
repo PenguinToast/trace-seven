@@ -22,7 +22,7 @@ async function host(t: TestContext, externalMedia?: boolean) {
 
 test('Only game assets are exposed, and only the game page can run scripts', async t => {
   const get = await host(t)
-  for (const path of ['/voice-auditions.html', '/voice/preview.mp3', '/game.js.map']) {
+  for (const path of ['/rules', '/voice-auditions.html', '/voice/preview.mp3', '/game.js.map']) {
     const r = await get(path)
     assert.equal(r.status, 404)
     assert.equal(r.headers.get('cache-control'), 'no-store')
@@ -30,13 +30,13 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
     assert.match(r.headers.get('content-security-policy')!, /default-src 'none'/)
   }
   assert.equal((await get('/', { method: 'POST' })).status, 405)
-  for (const path of ['/', '/index.html', '/rules', '/privacy']) {
+  for (const path of ['/', '/index.html', '/privacy']) {
     const r = await get(path, { method: 'HEAD' })
     assert.equal(r.status, 200)
     const csp = r.headers.get('content-security-policy')!
     assert.match(csp, /frame-ancestors 'none'/)
     assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-origin')
-    if (path === '/rules' || path === '/privacy') {
+    if (path === '/privacy') {
       assert.match(csp, /default-src 'none'/)
       assert.doesNotMatch(csp, /script-src/)
     } else {
@@ -90,23 +90,6 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
     assert.equal(cached.status, 304)
     assert.match(cached.headers.get('cache-control')!, path.startsWith('/art/') ? /immutable/ : /no-cache/)
     assert.equal(cached.headers.get('content-security-policy'), first.headers.get('content-security-policy'))
-  }
-})
-
-test('The online rules reuse same-origin immutable symbol images', async t => {
-  const get = await host(t)
-  const res = await get('/rules')
-  const html = await res.text()
-  assert.match(res.headers.get('content-security-policy')!, /img-src 'self'/)
-  assert.doesNotMatch(html, /data:image\//i)
-  const refs = [...html.matchAll(/src="(\/static\/([a-f0-9]{64})\.svg)"/g)]
-  const symbols = new Map(refs.map(([, url, digest]) => [url, digest]))
-  assert.ok(symbols.size > 0 && refs.length > symbols.size)
-  for (const [url, digest] of symbols) {
-    const symbol = await get(url)
-    assert.equal(symbol.status, 200)
-    assert.match(symbol.headers.get('content-type')!, /image\/svg\+xml/)
-    assert.equal(createHash('sha256').update(Buffer.from(await symbol.arrayBuffer())).digest('hex'), digest)
   }
 })
 

@@ -32,10 +32,12 @@ type Spotlight = {
   resuming?: Brief
 }
 
-function opponents(game: Brief, card: Language['card']) {
+function opponents(game: Brief, card: Language['card'], t: Language['t']) {
   const own = cards[game.identities?.[game.side] ?? '']
   const other = cards[game.identities?.[rival(game.side)] ?? '']
-  return own && other ? identityName(card(own).title) + ' vs. ' + identityName(card(other).title) : undefined
+  return own && other ? t('{player} vs. {opponent}', {
+    player: identityName(card(own).title), opponent: identityName(card(other).title),
+  }) : undefined
 }
 
 function score(game: Brief, t: Language['t']) {
@@ -73,7 +75,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       }
       const seat = t(sideName(skirmish.side)) + ' · ' + t(skillName(skirmish.level ?? 1)) + ' ' + t('AI')
       return {
-        title: 'Skirmish', subtitle: opponents(skirmish, card),
+        title: 'Skirmish', subtitle: opponents(skirmish, card, t),
         description: skirmish.winner ? seat : seat + ' · ' + score(skirmish, t),
         action: skirmish.winner
           ? { label: 'Rematch', run: () => nav.soloRematch(skirmish), connected: true } : resume(skirmish, 'Resume game'),

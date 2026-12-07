@@ -1,3 +1,4 @@
+import { choiceLabel } from '../../gameplayMessages.ts'
 import { bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { publicCard } from '../../projection.ts'
@@ -282,8 +283,10 @@ export const eventCards: Record<string, Definition> = {
           const idx = yield* choosePrints(R, 'Move a card to R&D · ' + (i + 1) + ' of ' + total, list, undefined, undefined, { hint })
           const q = list.splice(idx, 1)[0]
           const toBottom = !!(yield* g.choose(R, 'Where in R&D should ' + q.card.title + ' go?', [
-            { value: 'top', label: placed && !placed.bottom ? 'Top · above ' + placed.name : 'Top' },
-            { value: 'bottom', label: placed?.bottom ? 'Bottom · below ' + placed.name : 'Bottom' },
+            { value: 'top', ...(placed && !placed.bottom
+              ? choiceLabel({ kind: 'placement', bottom: false, card: placed.name }) : { label: 'Top' }) },
+            { value: 'bottom', ...(placed?.bottom
+              ? choiceLabel({ kind: 'placement', bottom: true, card: placed.name }) : { label: 'Bottom' }) },
           ]))
           if (toBottom) bottom(g, q)
           else g.move(q, 'deck')

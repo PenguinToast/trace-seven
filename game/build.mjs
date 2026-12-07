@@ -1,10 +1,10 @@
 import { rulingChecks } from './rulingChecks.mjs'
+import { translated } from './ui/i18n/messages.ts'
 import { bundleBrowser } from './ui/bundle.ts'
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { mediaEntries } from './server/mediaManifest.ts'
 import { mediaPaths } from './deploy/media-paths.mjs'
-import { rulesMedia } from './deploy/rules-media.mjs'
 import { supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { library } from './lists.ts'
@@ -12,22 +12,17 @@ import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
 
 const staged = process.env.TRACE7_STAGED_MEDIA
-const rules = await rulesMedia()
 const media = staged
   ? await readFile(staged, 'utf8')
-  : await (await import('./deploy/stage-media.mjs')).stageMedia(undefined, rules)
+  : await (await import('./deploy/stage-media.mjs')).stageMedia()
 const entries = mediaEntries(media)
 if (staged) {
-  const expected = mediaPaths(rules.symbols)
+  const expected = mediaPaths()
   for (const { path } of entries) {
     if (!expected.delete(path)) throw Error('Unexpected staged media: ' + path)
   }
   if (expected.size) throw Error('Missing staged media: ' + [...expected].join(', '))
-} else {
-  await mkdir('public/rules-symbols', { recursive: true })
-  for (const [path, bytes] of rules.symbols) await writeFile('public' + path, bytes)
 }
-await writeFile('public/rules.html', rules.html)
 for (const id of supported) if (!cards[id]) throw Error('Unknown card ' + id)
 for (const c of Object.values(cards)) {
   if (!supported.has(c.id)) throw Error('No rules module for ' + c.id)
@@ -57,9 +52,16 @@ for (const row of rows) {
     row: row.source_row,
     verified: row.nsg_rules_team_verified,
     value,
-    tests: cases[row.source_row]?.map((t) => t.label),
-    exception: exceptions[row.source_row],
+    tested: !!cases[row.source_row],
   })
+}
+// Rulings can span paragraphs. Require the complete source entry in
+// each pack so an updated ruling cannot silently revert to English.
+const rulings = Object.values(index).flat()
+for (const locale of translated) {
+  const pack = JSON.parse(await readFile('data/languages/' + locale + '.json', 'utf8'))
+  const gaps = rulings.filter(r => !Object.hasOwn(pack, r.value) || !pack[r.value].trim())
+  if (gaps.length) throw Error(locale + ' missing rulings ' + gaps.map(r => r.row).join(', '))
 }
 await writeFile('public/rulings.json', JSON.stringify(index))
 const manifest = {
@@ -72,7 +74,7 @@ const manifest = {
   definitions: [...supported].sort(),
   formats,
   decks: Object.keys(library),
-  rulings: Object.values(index).flat().length,
+  rulings: rulings.length,
   cases,
   exceptions,
   missing,

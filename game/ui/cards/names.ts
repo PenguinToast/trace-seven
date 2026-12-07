@@ -1,13 +1,25 @@
 import { cards } from '../../catalog.ts'
+import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
 
 export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
 // A parent corporation's name identifies the faction. Its subtitle
 // distinguishes the identity. Divisions and Runners go by name.
 const parentCorporations = new Set(['Haas-Bioroid', 'Jinteki', 'NBN', 'Weyland Consortium'])
+const separator = /\s*:\s+|\s*：\s*/u
+// Compact labels often receive only the displayed title. Index the exact
+// printings of the parent identities so a translated faction name still
+// selects its subtitle without treating a similarly named division as one.
+const parentPrintings = new Set<string>()
+for (const card of Object.values(cards)) {
+  if (card.type !== 'identity' || !parentCorporations.has(card.title.split(separator, 1)[0])) continue
+  for (const sheet of Object.values<Record<string, string>>(printedTitles)) {
+    if (sheet[card.code]) parentPrintings.add(sheet[card.code])
+  }
+}
 export function identityName(printed: string, original = printed) {
-  const [name, subtitle] = printed.split(/\s*:\s+|\s*：\s*/u, 2)
-  return subtitle && parentCorporations.has(original.split(/\s*:\s+|\s*：\s*/u, 1)[0]) ? subtitle : name
+  const [name, subtitle] = printed.split(separator, 2)
+  return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
 }
 
 export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")

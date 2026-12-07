@@ -130,6 +130,8 @@ type ChoicePurpose =
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'preventDamage' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
+  // Optional on earlier recordings. The canonical label is kept for old clients.
+  message?: import('./engine/gameplayMessages.ts').ChoiceMessage
   key: string
   kind: string
   label: string

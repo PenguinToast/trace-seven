@@ -1,15 +1,17 @@
-import type { Translate } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { Fragment, memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
 import { Readout } from './Readout.tsx'
-import { lessonTerms, subtypeEntry, glossaryEntry, type Term } from './lessonTerms.ts'
+import { definitionText, lessonTerms, subtypeEntry, glossaryEntry, type Term } from './lessonTerms.ts'
 
 const Keyword = memo(function Keyword({ text, term, passive, translate }: { text: string; term?: Term; passive?: boolean; translate?: boolean }) {
-  const { t, text: spoken } = useLanguage()
+  const language = useLanguage()
+  const { t, text: spoken } = language
   const label = translate ? t(text) : text
   return term
-    ? <Readout passive={passive} className="lessonTerm" aria-label={spoken(label)} {...term}>{richText(label)}</Readout>
+    ? <Readout passive={passive} className="lessonTerm" aria-label={spoken(label)}
+      label={term.label} help={<>{definitionText(term, language)}</>}>{richText(label)}</Readout>
     : richText(label)
 })
 
@@ -23,15 +25,16 @@ function words(parts: Parts, passive?: boolean, strike?: Term) {
 
 // Already localized text needs glossary links without a second translation.
 // Omit the translator for English printings with canonical emphasis offsets.
-export function displayKeywords(text: string, seen?: Set<Term>, t?: Translate) {
-  return words(lessonTerms(text, seen, t))
+export function displayKeywords(text: string, seen?: Set<Term>, language?: Language, source?: string) {
+  return words(lessonTerms(text, seen, language, source))
 }
 
 function Keywords({ source, original, prior, passive, strike }: {
   source: string; original: Parts; prior?: Set<Term>; passive: boolean; strike?: Term
 }) {
-  const { locale, t, names } = useLanguage()
-  const parts = locale === 'en' ? original : lessonTerms(names(t(source)), new Set(prior), t)
+  const language = useLanguage()
+  const { locale, t, names } = language
+  const parts = locale === 'en' ? original : lessonTerms(names(t(source)), new Set(prior), language, source)
   return words(parts, passive, strike)
 }
 

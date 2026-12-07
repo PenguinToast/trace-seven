@@ -31,7 +31,7 @@ function usePortrait({ snap, chapter }: Props, side: Side) {
   let credit = role + ' · ' + name
   let crop: 'identity' | 'radio' | 'desk' | 'portrait' | 'landscape' = 'identity'
   if (chapter) {
-    hero = self ? protagonist(chapter) : t(chapter.opponent)
+    hero = self ? protagonist(chapter, t) : t(chapter.opponent)
     credit = role + (self ? ' · ' + t('You') : '')
     // Use the same portraits as the seat. Keep a generic opponent's
     // actual identity illustration when the story supplies no character.

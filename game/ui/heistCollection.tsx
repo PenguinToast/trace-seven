@@ -24,7 +24,7 @@ export function Guide({ learn }: { learn?: () => void }) {
     <section>
       <h3><Glyph name="hq" /> {t('How to breach')}</h3>
       <p>{t('Run a server. Getting past its ice and reaching the cards inside is a breach.')}</p>
-      <p><b>{t('Archives')}</b> {t('· Discard  ')} <b>{t('HQ')}</b> {t('· Hand  ')} <b>R&amp;D</b> {t('· Deck')}</p>
+      <p><b>{t('Archives')}</b> {t('· Discard  ')} <b>{t('HQ')}</b> {t('· Hand  ')} <b>{t('R&D')}</b> {t('· Deck')}</p>
     </section>
     {learn && <button className="bare heistLearn" onClick={learn}><Glyph name="guide" /> {t('New to Netrunner? Learn to play')} <Glyph name="arrow" /></button>}
     <details>

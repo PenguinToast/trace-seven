@@ -1,3 +1,6 @@
+import { formatMessage, type Translate } from '../../engine/messageFormat.ts'
+export { formatMessage, type Translate, type MessageValues } from '../../engine/messageFormat.ts'
+
 // Order of the translations in each message row. English is the source key.
 export const translated = ['ca', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pl', 'pt', 'ru', 'zh-Hans', 'zh-Hant'] as const
 export type Locale = 'en' | typeof translated[number]
@@ -23,16 +26,6 @@ export function preferredLocale(saved: unknown, preferences: readonly string[]):
 type Row = readonly string[] & { length: typeof translated.length }
 type Messages = Record<string, Row>
 export function messages(rows: Messages) { return rows }
-
-// Interpolate only after lookup. Names and other user input can contain
-// dollar signs or even another placeholder, and must stay literal.
-export type MessageValues = Record<string, string | number>
-export function formatMessage(text: string, values?: MessageValues) {
-  if (!values) return text
-  return text.replace(/\{(\w+)\}/g, (slot, name) =>
-    Object.hasOwn(values, name) ? String(values[name]) : slot)
-}
-export type Translate = typeof formatMessage
 
 export function translator(locale: Locale, rows: Messages): Translate {
   if (locale === 'en') return formatMessage

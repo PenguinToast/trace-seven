@@ -54,7 +54,7 @@ function EmailField({ email, login = false, readOnly = false }: { email?: string
 function PasswordField({ create, label, name }: { create?: boolean; label: string; name: string }) {
   const { t } = useLanguage()
   return <label>
-    {t(label)}
+    {label}
     <input type="password" name={name} autoComplete={create ? 'new-password' : 'current-password'}
       required minLength={create ? minPasswordLength : undefined} />
     {create && <span>{t('Use {min}–{max} characters.', { min: minPasswordLength, max: maxPasswordLength })}</span>}
@@ -112,7 +112,7 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
   }
   return <>
     <h2>{t(title)}</h2>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status">{t(notice)}</p>}
     {login && <p>
       {t('Guest games expire 30 days after your last move.')}{' '}
       {(canRegister || registration && googleLogin) && t('Create an account here to keep your games, decks and campaign.') + ' '}

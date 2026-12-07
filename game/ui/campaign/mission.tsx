@@ -33,9 +33,9 @@ export function milestone(mission: MissionId, reason?: string) {
   return milestones[mission]
 }
 
-export const protagonist = (chapter: Chapter) => chapter.side === 'runner' ? 'Iara' : 'Célia'
+export const protagonist = (chapter: Chapter, t: Translate) => t(chapter.side === 'runner' ? 'Iara' : 'Célia')
 export const pointOfView = (chapter: Chapter, t: Translate) =>
-  protagonist(chapter) + ' · ' + t(chapter.side === 'runner' ? 'Runner' : 'Corp')
+  protagonist(chapter, t) + ' · ' + t(chapter.side === 'runner' ? 'Runner' : 'Corp')
 
 export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?: boolean }) {
   const { t } = useLanguage()

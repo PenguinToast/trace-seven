@@ -13,6 +13,10 @@ export const useCardArt = () => useContext(ArtworkContext)
 // Resolve a player's art once per selection, after the game has decided
 // which faces are visible. Each view can use its own resolver.
 const localized: Partial<Record<Locale, Record<string, string>>> = translatedArt
+export function translatedPrinting(locale: Locale, code: string) {
+  return localized[locale]?.[code]
+}
+
 export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en'): Artwork {
   const stock = localized[locale]
   if (!equipped.length && !stock) return originalArt

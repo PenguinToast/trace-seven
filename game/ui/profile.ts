@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
+import { formatMessage, type Translate } from './i18n/messages.ts'
+import type { Language } from './i18n/translator.ts'
+import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
@@ -54,21 +57,28 @@ export function sameAccount(session: Session, other: Session) {
 }
 
 export async function request<T>(op: string, body?: object): Promise<T> {
-  const response = await fetch('/api/' + op, {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body && JSON.stringify(body),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(20000),
-  })
-  const result = await response.json()
+  let response, result
+  try {
+    response = await fetch('/api/' + op, {
+      method: body ? 'POST' : 'GET',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body && JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20000),
+    })
+    result = await response.json()
+  } catch {
+    // Browsers supply their own wording for timeouts, offline requests and
+    // non-JSON gateway responses. Keep API errors and conflict data intact.
+    throw Error('Could not reach the account service. Please try again.')
+  }
   if (!response.ok)
     throw Object.assign(Error(result.error || 'Please try again.'), { status: response.status, result })
   return result
 }
 
-export function storyPlace(s?: Save, other?: Save) {
-  if (!s) return 'No progress'
+export function storyPlace(s: Save | undefined, t: Translate, other?: Save) {
+  if (!s) return t('No progress')
   const phase = {
     opening: 'Opening',
     brief: 'Briefing',
@@ -77,26 +87,29 @@ export function storyPlace(s?: Save, other?: Save) {
     response: 'Response',
     end: 'Complete',
   }
-  const parts = ['Ch. ' + s.number, phase[s.phase]]
-  if (s.line) parts.push('Line ' + (s.line + 1))
+  const parts = [t('Ch. {0}', { 0: s.number }), t(phase[s.phase])]
+  if (s.line) parts.push(t('Line {0}', { 0: s.line + 1 }))
   if (other && !same(s.flags, other.flags)) {
     for (let i = 1; i <= s.number; i++) {
       const choice = getChapter(i, s.flags).choice
       if (!choice || other.flags[choice.key] === s.flags[choice.key]) continue
       const picked = choice.options.find((o) => o.value === s.flags[choice.key])
-      if (picked) parts.push(picked.label)
+      if (picked) parts.push(t(picked.label))
     }
   }
   return parts.join(' · ')
 }
-function deckInfo(d?: Deck, other?: Deck, before?: Deck) {
-  if (!d) return 'Deleted · ' + (before?.name || 'Untitled deck')
-  const parts = [d.name, cards[d.identity].title, formats[d.format]]
+type ProfileText = Pick<Language, 't' | 'card'>
+const english: ProfileText = { t: formatMessage, card: c => c }
+
+function deckInfo({ t, card }: ProfileText, d?: Deck, other?: Deck, before?: Deck) {
+  if (!d) return t('Deleted') + ' · ' + (before?.name || t('Untitled deck'))
+  const parts = [d.name, card(cards[d.identity]).title, t(formats[d.format])]
   if (other) {
     const ids = Object.keys({ ...d.cards, ...other.cards })
       .filter((k) => d.cards[k] !== other.cards[k])
       .sort()
-    for (const id of ids.slice(0, 3)) parts.push((d.cards[id] ?? 0) + '× ' + cards[id].title)
+    for (const id of ids.slice(0, 3)) parts.push((d.cards[id] ?? 0) + '× ' + card(cards[id]).title)
     if (ids.length > 3) parts.push('…')
   }
   return parts.join(' · ')
@@ -104,7 +117,8 @@ function deckInfo(d?: Deck, other?: Deck, before?: Deck) {
 
 // A story run is one indivisible save. Decks are independent. Keep changes
 // on either side unless both changed the same item since the last sync.
-export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = false) {
+export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = false, language = english) {
+  const { t, card } = language
   const conflicts: { local: string; remote: string }[] = []
   const merge = <T,>(before: T, here: T, there: T, describe: (t: T, other: T, before: T) => string): T => {
     if (same(here, before) || same(here, there)) return there
@@ -116,29 +130,31 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   // from both have already been deleted and need no decision.
   const custom: Library = {}
   for (const id of Object.keys({ ...remote.data.custom, ...data.custom })) {
-    const pick = merge(base.data.custom?.[id], data.custom?.[id], remote.data.custom?.[id], deckInfo)
+    const pick = merge(base.data.custom?.[id], data.custom?.[id], remote.data.custom?.[id],
+      (deck, other, before) => deckInfo(language, deck, other, before))
     if (pick) custom[id] = pick
   }
-  const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
+  const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign,
+    (save, other) => storyPlace(save, t, other))
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
-    back => 'Card back · ' + (back ?? defaultCardBack))
+    back => t('Card back') + ' · ' + t(back ?? defaultCardBack))
   const autoShareReplay = merge(base.data.autoShareReplay, data.autoShareReplay ?? base.data.autoShareReplay,
-    remote.data.autoShareReplay, enabled => 'Share replay view · ' + (enabled === false ? 'Off' : 'On'))
+    remote.data.autoShareReplay, enabled => t('Share replay view') + ' · ' + t(enabled === false ? 'Off' : 'On'))
   // Clearing a printing is an explicit edit. An older tab that omitted
   // the whole field did not change any selection.
   const before = base.data.cardStyles ?? emptyCardStyles
   const cardStyles = mergeStyles(before, data.cardStyles ?? before, remote.data.cardStyles ?? before)
   const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
-    c ? ['Heist ' + c.attempts, c.unlocked.map(id => cards[id].title).join(', '),
+    c ? [t('Heist {0}', { 0: c.attempts }), c.unlocked.map(id => card(cards[id]).title).join(', '),
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
-        .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan') +
-          (c.crews?.[id]?.length ? ' (' + c.crews[id]!.join(', ') + ')' : ''))].join(' · ') : 'No heists')
+        .map(id => t(network[id].name) + ' ' + (c.favors![id] || t('Loan')) +
+          (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(runnerKitFor(r).title)).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(autoShareReplay !== undefined && { autoShareReplay }),
     ...(cardStyles.unlocked.length && { cardStyles }) } }
 }
 
-export function useProfile({ session, check }: SessionControl, conn: Connection) {
+export function useProfile({ session, check }: SessionControl, conn: Connection, language: ProfileText) {
   const { user } = session
   const key = session.user !== null ? accountStorageKey(session) + '.pending' : ''
   const [initial] = useState(fresh)
@@ -158,8 +174,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   const [sending, send] = useState(false)
   const dirty = !!base && base.data !== data
   const conflicts = useMemo(
-    () => (base && remote ? reconcile({ base, data }, remote).conflicts : []),
-    [dataState],
+    () => (base && remote ? reconcile({ base, data }, remote, false, language).conflicts : []),
+    [dataState, language],
   )
   function resolve(local: boolean) {
     if (!base || !remote) return

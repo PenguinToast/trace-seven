@@ -1,3 +1,4 @@
+import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { creditText, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
@@ -237,7 +238,7 @@ export const firstFullBreak = (label: string, fx: Effect): Definition => {
   }
 }
 
-export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
+export const tokenPump = (type: PumpCounter, n: number): Definition => ({
   install: orderAs('fixed', function* (g, p) {
     counter(p, type, n)
   }),
@@ -247,7 +248,7 @@ export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
           {
             kind: 'ability',
             card: p.uid,
-            label: `Spend 1 ${type} counter for +2 strength`,
+            ...choiceLabel({ kind: 'counterPump', type }),
             dynamic: 'pump',
             exec: function* () {
               counter(p, type, -1)
@@ -364,7 +365,7 @@ export const alternatives =
 export const extraBreak = (g: Game, p: Piece, n: number, key: string) => g.money('runner', key, p) >= n
 
 export const stealthPump =
-  (type: string, n: number, drain = false): Definition['abilities'] =>
+  (type: string, change: StealthChange): Definition['abilities'] =>
   (g, p, side, phase) => {
     const t = g.run?.ice
     if (
@@ -373,17 +374,17 @@ export const stealthPump =
       !extraBreak(g, p, 1, 'stealth')
     )
       return []
-    if (drain && (phase !== 'encounter-ice' || !t || !g.subtype(t, type))) return []
+    if (change < 0 && (phase !== 'encounter-ice' || !t || !g.subtype(t, type))) return []
     return [
       {
         kind: 'ability',
-        label: 'Spend 1 stealth credit for ' + (drain ? '−' : '+') + n + ' strength',
+        ...choiceLabel({ kind: 'stealth', change }),
         dynamic: 'pump',
         creditCost: 1,
         [choiceValue]: 'stealth',
         exec: function* () {
           yield* g.fund('runner', 1, { purpose: 'stealth', target: p })
-          g.boost(drain ? t! : p, drain ? -n : n)
+          g.boost(change < 0 ? t! : p, change)
         },
       },
     ]

@@ -9,7 +9,6 @@ on:
       - '!game/monitoring/**'
       - '!game/**/*.md'
       - 'library/art/objects/**'
-      - 'library/rules/offline.html'
       - 'library/raw/netrunnerdb-cards.json'
       - 'library/raw/netrunnerdb-rulings.json'
       - 'reference/rulings-index.json'
@@ -47,7 +46,6 @@ jobs:
           sparse-checkout: |
             /game/
             /library/art/objects/
-            /library/rules/offline.html
             /library/raw/netrunnerdb-cards.json
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json

@@ -39,7 +39,7 @@ for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json
 }
 const gameShell = resolve(root, 'public/index.html')
 const assets = new Map(Object.entries({
-  '/privacy': 'public/privacy.html', '/rules': 'public/rules.html',
+  '/privacy': 'public/privacy.html',
   '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
   '/trace-seven.webmanifest': 'public/site.webmanifest',
   '/game.js': 'public/game.js', '/game.css': 'public/game.css',
@@ -130,8 +130,6 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       res.setHeader('Content-Security-Policy', locked +
         "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws +
         ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/')
-    } else if (url === '/rules') {
-      res.setHeader('Content-Security-Policy', locked + "; style-src 'unsafe-inline'; img-src 'self'")
     }
 
     const voice = logical.startsWith('/voice/')

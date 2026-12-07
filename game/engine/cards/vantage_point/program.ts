@@ -1,3 +1,4 @@
+import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
 import { creditText } from '../../pieces.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
@@ -31,7 +32,7 @@ export const programCards: Record<string, Definition> = {
     pumpBenefit: (g, p, ice) => !!ice && g.strength(ice) > 0,
     pumpTarget: () => false,
     ...breaker('barrier', 1, 1, 0, 0),
-    abilities: stealthPump('barrier', 3, true),
+    abilities: stealthPump('barrier', -3),
   },
   lampades: {
     install: place(3),
@@ -42,8 +43,8 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: cost,
-              label: 'Trash with Lampades · 1 power counter and ' + creditText(cost, 'stealth'),
-              pickVerb: 'Trash · 1 power + ' + cost + '₡ stealth',
+              ...choiceLabel({ kind: 'lampades', cost, compact: false }),
+              pickVerb: choiceText({ kind: 'lampades', cost, compact: true }),
               exec: function* () {
                 yield* g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' })
                 p.counters.power--

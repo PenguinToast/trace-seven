@@ -74,11 +74,12 @@ export function Modal({
 }
 type Rulings = Record<
   string,
-  { row: number; verified: boolean; value: string; tests?: string[]; exception?: string }[]
+  { row: number; verified: boolean; value: string; tested: boolean }[]
 >
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
-  const { t, names, locale } = useLanguage()
+  const language = useLanguage()
+  const { t, names, locale } = language
   const [rows, setRows] = useState<Rulings[string]>([])
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -98,22 +99,12 @@ function RulingList({ id }: { id: string }) {
             {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
             {t(r.value) !== r.value && ' · ' + t('Trace Seven translation')}
           </small>
-          <p className="rulesText">{displayKeywords(names(t(r.value)), undefined, locale === 'en' ? undefined : t)}</p>
+          <p className="rulesText">{displayKeywords(names(t(r.value)), undefined, language, r.value)}</p>
           {t(r.value) !== r.value && <details lang="en">
             <summary lang={locale}>{t('English')}</summary>
             <p className="rulesText">{richText(r.value)}</p>
           </details>}
-          {r.tests && (
-            <details>
-              <summary>
-                {r.tests.some((x) => /fixture/i.test(x)) ? t('Tested with a fixture') : t('Engine test passed')}
-              </summary>
-              {r.tests.map((x) => (
-                <p key={x}>{x}</p>
-              ))}
-            </details>
-          )}
-          {r.exception && <p>{r.exception}</p>}
+          {r.tested && <small>{t('Engine test passed')}</small>}
         </div>
       ))}
     </details>
@@ -272,9 +263,6 @@ export function Settings({ audio, animation, backs, report }: {
       <p>
         {t('Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and card data from Null Signal Games and NetrunnerDB.')}
       </p>
-      <a href="/rules" target="_blank">
-        {t('Comprehensive rules')} <Glyph name="launch" />
-      </a>
     </>
   )
 }

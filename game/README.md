@@ -4,9 +4,9 @@ Trace Seven is an unofficial, local-first Netrunner game for one or two players.
 
 **Settings → Language** follows your browser by default. You can also choose English, Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese or Traditional Chinese. The choice stays in this browser, including for guests. You and an opponent can use different languages in the same match. Switching languages keeps your place and your deck edits.
 
-Tap a translated card image in the inspector to enlarge it. The deck workshop accepts printed English names and the selected language’s names in searches and imported lists. Exported lists keep English names for compatibility. The match log also finds cards by either name. You can also search the workshop by translated card type, faction, set or rules text. When two cards share a translated name, use the English name to disambiguate an import.
+Tap a translated card image in the inspector to enlarge it. The deck workshop accepts printed English names and the selected language’s names in searches and imported lists. Exported lists keep English names for compatibility. The match log also finds cards by either name. You can also search the workshop by translated card type, faction, set or rules text. If two cards share a translated name, the workshop lists both printing codes. Add the one you want in parentheses, for example `1x Gesamtbild (35065)`.
 
-The language setting also covers campaign subtitles and choices, lessons, the field guide, deck advice, puzzles, Heist, play prompts and the match log. Voices stay in English. You can read the subtitles with the voice volume off. Player names, chat and your own deck notes stay as written.
+The language setting also covers campaign subtitles and choices, lessons, the field guide, deck advice, puzzles, Heist, play prompts, the match log, spectator controls and account messages. Voices stay in English. You can read the subtitles with the voice volume off. Player names, chat and your own deck notes stay as written.
 
 Every card has a name and rules in each supported language. When Null Signal Games publishes a translated card image, the displayed name follows that image, even when the name stays the same in English. The workshop also recognizes alternate names from the publisher’s text archive. If only an English image is available, hover or press and hold to read the translated name and rules alongside it. **Trace Seven translation** marks wording supplied by the game. Some printings predate rules changes. Expand **English** in the inspector to compare a card or ruling with its original text. Unrecognized messages from older games keep their original wording.
 
@@ -83,7 +83,7 @@ After you’ve started a game on a phone or tablet, Home offers a one-time guide
 
 On both public game domains, the browser loads these files from `/static/<sha256>.<ext>` on the same host. Cloudflare serves them from R2 through its CDN. Local play serves the same URLs from disk. PostgreSQL stores no browser bundles.
 
-The lockfile pins npm versions and integrity checksums. The build reads card art, text, rules and rulings from the sibling [library](../library/README.md) and [reference index](../reference/README.md). Gameplay needs no external services or model credentials.
+The lockfile pins npm versions and integrity checksums. The build reads card art, card text and rulings from the sibling [library](../library/README.md) and [reference index](../reference/README.md). Gameplay needs no external services or model credentials.
 
 ## What’s new
 
@@ -142,7 +142,7 @@ Open **⋯** beside a saved deck in **Decks** or next to the open deck’s name.
 
 **Import** opens a new draft. Paste a published [NetrunnerDB decklist](https://netrunnerdb.com/en/decklist/99237) or a shared deck link, then press Enter or **Import deck**. Numeric IDs and UUIDs work. A bare ID means a published decklist. Choose the format at the bottom to check against the rules here. A deck that needs edits can still be saved.
 
-For private decks or offline play, paste a list or choose **Open file**. The workshop reads plain text, Markdown, BBCode, Jinteki.net clipboard lists, NetrunnerDB v2 JSON and OCTGN (`.o8d`). Use English card titles for text lists. Earlier printings count toward the same card. Cards outside Trace Seven’s pool stop the import so the list stays intact.
+For private decks or offline play, paste a list or choose **Open file**. The workshop reads plain text, Markdown, BBCode, Jinteki.net clipboard lists, NetrunnerDB v2 JSON and OCTGN (`.o8d`). Text lists accept English and selected-language titles. Earlier printings count toward the same card. Cards outside Trace Seven’s pool stop the import so the list stays intact.
 
 **Export → Copy list** copies your current draft, including unsaved changes. Choose **Open NetrunnerDB**, sign in, paste into the [deck importer](https://netrunnerdb.com/en/deck/import) and enter the name separately. Download **Text** for a readable list or **OCTGN** for a file with exact printing IDs. Only the name, identity and cards are imported. Write-ups and notes stay with the original deck.
 
@@ -590,7 +590,7 @@ The [card interaction audit](CARD_AUDIT.md) links each tested effect or modifier
 
 The independent TypeScript [engine](engine.ts) runs a coroutine for each active match. [Card programs](engine/api.ts) implement costs, queries, effects, modifiers and triggers. The [registry](registry.ts) maps canonical card IDs to modules. Suspensions yield ordered legal actions. An HMAC-based stream produces reproducible random choices and opaque handles. On recovery the server replays the active path of inputs and compares the board to its stored frame. Undo forks the input history. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
 
-The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art, decklists and that each ruling has a passing named test or an explicit exclusion. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. No legacy-only card pool is required. Uprising booster entries are counted once. Open NSG is an unbanned house format.
+The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art and decklists. It requires a translation of each ruling in every language and either a passing named test or an explicit exclusion. The inspector shows the ruling and verification status. Test names and exclusion notes stay in the build manifest. The game includes the field guide and card rulings and does not package the standalone Comprehensive Rules document. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. No legacy-only card pool is required. Uprising booster entries are counted once. Open NSG is an unbanned house format.
 
 | Content | Count |
 | --- | ---: |
@@ -615,9 +615,15 @@ Add short interface messages in the [locale order](ui/i18n/messages.ts). Pass va
 
 Give `LessonText` the English source and any `values` directly. It translates the sentence before adding glossary links and board highlights. Use `LessonContent` for an already translated replay caption. Use `names` only on trusted game prose that still contains canonical card references. Give the board a chance to link visible cards before replacing those names. The language’s `text` helper expands game symbols for accessible labels without looking up the surrounding text again.
 
+For a choice with changing parts, use [choiceLabel](engine/gameplayMessages.ts) to supply a typed message and the canonical English label together. Include only information the choosing seat can see. Keep private values in the engine. Pass the message through to `caption`. [Recorded choices](ui/i18n/gameplay.ts) recover the same wording for older saves, imported replays and compact captions from the engine’s finite choices. For example, Pelangi and Lycian use the same subtype lists for their menus and log entries. The English log stays compatible with previous recordings.
+
+The [glossary](ui/table/lessonTerms.ts) uses the original sentence to distinguish concepts with the same translation. An ambiguous word without enough context stays unlinked. Searching the field guide shows the matching definitions. Preserve the original sentence when rendering translated text with `displayKeywords`.
+
 Edit longer text and gameplay messages in the JSON language files. Use the English source as the key. Store card rules once per line, preserving spaces and symbols such as `[credit]` and `[subroutine]`. A complete multiline translation takes precedence when a ruling needs the full context. The [prompt formatter](ui/i18n/prose.ts) matches numbered arguments such as `{0}` and `{1}` in messages assembled by the engine. Translations may reorder placeholders and must retain each one. Missing entries or mismatched placeholders fall back to the source.
 
 Keep card IDs, commands, recordings, user text and saved games independent of the display language. Only localize information the server has made visible to that player. The [match log](ui/i18n/log.ts) binds placeholders such as `{card}` and `{server}` to the original public links. Translate an entire event before splitting it into smaller parts. Rewind and replay use `recordedCaption` for saved decisions. [Change history](ui/table/feedbackText.ts) keeps original events so the same receipts can be displayed in a different language mid-match. [Artwork selection](ui/cards/artwork.ts) gives an explicitly equipped style precedence over a translated stock face.
+
+Run `npm run check` to [check language coverage](tests/checkLanguages.ts). It checks literal interface and error messages, lesson text, release notes and placeholders in all language packs. It also flags directly rendered English text and untranslated errors in the player UI. For dynamic messages, add cases to the [gameplay tests](tests/ui/gameplayMessages.test.ts) that compare live choices, logged costs, public links and replays in every language.
 
 Trace Seven’s own translations are unofficial. The game serves finished translations from its own files. It never sends prompts, chat or player names to a translation service. The first load of a language needs a connection to the game server. Voice recordings stay in English.
 
@@ -656,7 +662,7 @@ To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. Run `py
 
 ### Media storage
 
-[Cloud Connector](https://developers.cloudflare.com/rules/cloud-connector/) routes `/static/` on both game domains to the `trace7-public-assets` R2 bucket. Each zone has its own R2 custom hostname. A request for `/static/<sha256>.<ext>` reads that same key in the bucket through the CDN, without a Worker invocation. The HTML shell, rules page, web manifest, accounts and gameplay WebSockets go through Cloudflare Tunnel to DigitalOcean. Local play uses files in the checkout.
+[Cloud Connector](https://developers.cloudflare.com/rules/cloud-connector/) routes `/static/` on both game domains to the `trace7-public-assets` R2 bucket. Each zone has its own R2 custom hostname. A request for `/static/<sha256>.<ext>` reads that same key in the bucket through the CDN, without a Worker invocation. The HTML shell, web manifest, accounts and gameplay WebSockets go through Cloudflare Tunnel to DigitalOcean. Local play uses files in the checkout.
 
 To add artwork, register its logical path in [scene sources](ui/art/sources.ts) or the [public inventory](deploy/media-paths.mjs). Use the resolved URL for every layer, including SVG images and previews. Keep card identity, form and layout independent of that URL. A staged browser build fails if the inventory and export differ. The media stage needs only the source files listed in the [Dockerfile](deploy/Dockerfile).
 

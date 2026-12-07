@@ -5,7 +5,7 @@ import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { Icon } from '../icons.tsx'
-import { identityName } from '../cards/names.ts'
+import { identityName, title as printedTitle } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { identityReminder } from './identityReminders.ts'
 import { playerSeat, type SeatMatch } from './playerSeat.ts'
@@ -72,6 +72,13 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const { chapter } = match
   const printed = title(identity)
   const display = identityName(printed)
+  const original = identityName(printedTitle(identity))
+  const alias = aliases[original]
+  const translated = alias && t(alias)
+  // A translated nickname may appear inside the printed name itself.
+  // Never shorten a localized title to an unrelated command or English alias.
+  const short = alias && (display.match(/[「“„«"]([^」”»“"]+)[」”»“"]/u)?.[1] ??
+    (original === display || display.includes(translated) || (alias !== 'Restoring' && translated !== alias) ? translated : undefined))
   const cue = identityReminder(identity)
   const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
@@ -114,7 +121,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
           </small>
           <CardTokens stats={stats} />
           {limitNote && <AbilityNotches face={identity} />}
-          <h3><FittedLabel wide={display} short={aliases[display] && t(aliases[display])} /></h3>
+          <h3><FittedLabel wide={display} short={short} /></h3>
           {side === 'runner' && !!match.snap.view.runner.tags &&
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>

@@ -8,6 +8,7 @@ import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import translations from '../../data/translations.json' with { type: 'json' }
 import { fullArt, previewTranslation } from '../../ui/cards/cardArt.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
+import { identityName } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
 import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
@@ -112,6 +113,19 @@ test('Every face has exactly one title source and follows the localized printing
     }
     assert.deepEqual([...missing], [], locale)
   }
+})
+
+test('Compact labels keep corporate identity subtitles across the workshop and match views', () => {
+  for (const locale of translated) {
+    const { card } = cardLanguage(locale)
+    for (const c of Object.values(cards).filter(c => c.type === 'identity')) {
+      const printed = card(c).title
+      assert.equal(identityName(printed), identityName(printed, c.title), locale + ' ' + c.id)
+    }
+  }
+  const zh = cardLanguage('zh-Hant')
+  assert.equal(identityName(zh.card(cards.haas_bioroid_precision_design).title), '精密設計')
+  assert.equal(identityName(zh.card(cards.earth_station_sea_headquarters).title), '地球轉運站')
 })
 
 test('Printed titles, short references and alternate faces resolve without changing canonical card data', () => {

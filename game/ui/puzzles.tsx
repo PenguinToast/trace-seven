@@ -244,7 +244,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   press: (key: string) => void
 }) {
   const { position: p, library, next, review, daily, revealed, reveal } = puzzle
-  const { t, card, names } = useLanguage()
+  const language = useLanguage()
+  const { t, card, names } = language
   const { brief: b, view } = snap
   const [open, setOpen] = useState(false)
   const [loading, load] = useState(false)
@@ -283,9 +284,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const [info, inspect] = useState('')
   const mention = useMemo(() => {
     const { corp, runner } = puzzleDecks(p)
-    const render = cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect, card, t)
+    const render = cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect, language)
     return (text: string) => render(names(t(text)))
-  }, [p, card, names, t])
+  }, [p, language, names, t])
   const won = b.winner === b.side
   const steps = p.solution
   const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)

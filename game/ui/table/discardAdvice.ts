@@ -2,6 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { remainingCards } from './deckInventory.ts'
+import type { Language } from '../i18n/translator.ts'
 import { breakerPairs } from './breakerPairs.ts'
 
 // Only warn about a missing specialist. An AI or a way to recover
@@ -29,11 +30,21 @@ export function discardAdvice(
   })
   if (!roles.length) return
   const lost = roles.filter(r => r.lost)
-  if (!lost.length) return { warning: false, text: 'Check which ice your breakers can break.' }
+  return { warning: !!lost.length, lost }
+}
+
+export function breakerAdvice(lost: readonly { type: string; ice: string }[], { t, list }: Language) {
+  if (!lost.length) return t('Check which ice your breakers can break.')
   if (lost.length === 1) {
     const { type, ice } = lost[0]
-    return { warning: true, text: 'Keep a ' + type + ' for ' + ice + '. None left to draw.' }
+    return t('Keep a {0} for {1}. None left to draw.', { 0: t(type), 1: t(ice) })
   }
-  const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(lost.map(r => r.type + 's'))
-  return { warning: true, text: 'No more ' + names + ' to draw.' }
+  return t('No more {0} to draw.', { 0: list(lost.map(r => t(r.type + 's')), 'disjunction') })
+}
+
+export function lessonAdvice(required: string[], missing: string[], { locale, title, t, list }: Language) {
+  const names = (missing.length ? missing : required).map(id => title({ id }))
+  if (missing.length === 1) return t('Keep one {card}. Unmark a copy.', { card: names[0] })
+  if (locale === 'en') return 'Keep one ' + names.join(' and one ') + '.'
+  return t('Keep one copy of each of these cards: {cards}.', { cards: list(names) })
 }

@@ -60,15 +60,15 @@ function EarlierBuild({ build }: { build: Release }) {
 }
 
 function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean; refresh: boolean }) {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   const { live, earlier } = info
   return <article className="releaseNotes">
     <h2>{t('What’s new')}</h2>
     <div className="releaseStamp">
       <strong>{live.number ? t('Build') + ' #' + live.number : t('Local build')}</strong>
       {live.commit
-        ? <code title={live.commit}>Commit {live.commit.slice(0, 8)}</code>
-        : info.browser && <code title={info.browser}>UI {info.browser.slice(0, 8)}</code>}
+        ? <code title={live.commit}>{phrase('Commit', 'Revision')} {live.commit.slice(0, 8)}</code>
+        : info.browser && <code title={info.browser}>{t('UI')} {info.browser.slice(0, 8)}</code>}
     </div>
     <div className="releaseTime">
       {t(live.firstLive ? 'First live' : 'Server started')}{' '}

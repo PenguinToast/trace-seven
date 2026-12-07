@@ -136,7 +136,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             })
           }
         >
-          {result ? t('Retry match') : t('Play as {name}', { name: protagonist(chapter) })}
+          {result ? t('Retry match') : t('Play as {name}', { name: protagonist(chapter, t) })}
           <Icon name="arrow" />
         </button>
         {lesson && (

@@ -14,7 +14,7 @@ class CDN:
     def __init__(self):
         self.assets, self.objects = [], {}
         for name in ("game.js", "game.css", "art/objects/00/printed.jpg", "back-runner.webp", "cel-city.png",
-                     "rules-symbols/icon.svg", "heist-art/face.svg", "favicon.ico", "type.ttf", "OFL.txt", "voice/line.mp3"):
+                     "favicon.svg", "heist-art/face.svg", "favicon.ico", "type.ttf", "OFL.txt", "voice/line.mp3"):
             self.add(name)
         self.paths = list(self.objects)
         self.html = '<script src="{}" integrity="{}"></script><link rel="stylesheet" href="{}" integrity="{}">'.format(
@@ -45,8 +45,6 @@ class CDN:
         if path == "/":
             self.shell_reads += 1
             return res, self.html
-        if path == "/rules":
-            return res, ('<img src="%s">' % self.paths[5]).encode()
         if path == "/trace-seven.webmanifest":
             return res, json.dumps({"icons": [{"src": self.paths[7]}]}).encode()
         if path not in self.objects:

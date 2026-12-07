@@ -3,8 +3,8 @@ import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
 import type { LocalizeCard } from './workshop/search.ts'
 
-const titles = new Map(Object.values(cards).map(card => [normalize(card.title), card]))
-type Titles = ReadonlyMap<string, Card | undefined>
+const titles = new Map(Object.values(cards).map(card => [normalize(card.title), [card]]))
+type Titles = ReadonlyMap<string, Card[]>
 const languages = new WeakMap<LocalizeCard, Titles>()
 
 function cardTitles(localize?: LocalizeCard): Titles {
@@ -13,15 +13,16 @@ function cardTitles(localize?: LocalizeCard): Titles {
   if (cached) return cached
   // Always accept canonical exports. Don't guess when two localized
   // titles normalize to the same spelling.
-  const names = new Map<string, Card | undefined>(titles)
+  const names = new Map(titles)
   for (const card of Object.values(cards)) {
     const local = localize(card)
     for (const name of [local.title, local.alias]) {
       if (!name) continue
       const alias = normalize(name)
       if (!alias || titles.has(alias)) continue
-      if (!names.has(alias)) names.set(alias, card)
-      else if (names.get(alias) !== card) names.set(alias, undefined)
+      const matches = names.get(alias)
+      if (!matches) names.set(alias, [card])
+      else if (!matches.includes(card)) matches.push(card)
     }
   }
   languages.set(localize, names)
@@ -46,14 +47,31 @@ function plainLine(line: string) {
     .trim()
 }
 
-function findCard(value: string, names: Titles) {
+export class AmbiguousCard extends Error {
+  readonly choices: Card[]
+  constructor(choices: Card[]) {
+    super('Ambiguous card · ' + choices.map(card => card.code).join(', '))
+    this.choices = choices
+  }
+}
+
+function findCard(value: string, names: Titles, reportAmbiguity = false) {
   const title = value.replace(/^identity:\s*/i, '').replace(/[•●○★♘]/g, '').trim()
   // Parentheses can belong to the title itself, e.g. Masterwork (v37).
   // Only strip a final pack name or collector number after a full lookup.
-  const key = normalize(title)
-  if (names.has(key)) return names.get(key)
-  const bare = title.replace(/_?\([^()]*\)_?(?:\s+\d+ sets needed)?$/i, '')
-  return names.get(normalize(bare))
+  const exact = names.get(normalize(title))
+  const suffix = !exact && /_?\(([^()]*)\)_?(?:\s+\d+ sets needed)?$/i.exec(title)
+  const matches = exact ?? (suffix ? names.get(normalize(title.slice(0, suffix.index))) : undefined)
+  if (!matches) return
+  // Five-digit printing codes disambiguate names such as the two German
+  // Gesamtbild operations. Never let a code silently change the named card.
+  if (suffix && /^\d{5}$/.test(suffix[1].trim())) {
+    const printed = resolvePrinting(suffix[1].trim())
+    if (printed && matches.includes(printed)) return printed
+    if (matches.length === 1) return
+  }
+  if (matches.length === 1) return matches[0]
+  if (reportAmbiguity) throw new AmbiguousCard(matches)
 }
 
 function isMetadata(line: string) {
@@ -96,7 +114,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
     }
     if (isMetadata(line)) continue
     const count = line.match(quantity)
-    const card = findCard(line.slice(count?.[0].length ?? 0), names)
+    const card = findCard(line.slice(count?.[0].length ?? 0), names, true)
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
       if (!count && /\s\(\d+\)$/.test(line)) continue

@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import type { Translate } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { Fragment } from 'react'
 import { cards, type Card } from '../../catalog.ts'
 import { displayKeywords } from '../table/keywordText.tsx'
@@ -7,13 +7,13 @@ import type { Term } from '../table/lessonTerms.ts'
 import { nameKey, nameMatcher } from './names.ts'
 
 // The caller supplies display text. Match only cards in this guide or puzzle.
-export function cardMentions(ids: string[], pick: (id: string) => void, localize: (card: Card) => Card, t: Translate) {
-  const prose = (part: string, seen?: Set<Term>) => displayKeywords(part, seen, t)
+export function cardMentions(ids: string[], pick: (id: string) => void, language: Language) {
+  const prose = (part: string, seen?: Set<Term>) => displayKeywords(part, seen, language)
   if (!ids.length) return prose
   const byTitle = new Map(ids.map((id) => [nameKey(cards[id].title), cards[id]]))
   for (const id of ids) {
     const card = cards[id]
-    byTitle.set(nameKey(localize(card).title), card)
+    byTitle.set(nameKey(language.card(card).title), card)
   }
   const split = nameMatcher(byTitle)
   return (text: string) => {

@@ -3,7 +3,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, fixedList, formats, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
-import { exportList, parseList } from '../deckText.ts'
+import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
@@ -13,7 +13,7 @@ import './exchange.css'
 
 const maxLength = 256 * 1024
 const tooLarge = 'Choose a single deck under 256 KB.'
-const message = (e: unknown) => e instanceof Error ? e.message : 'Couldn’t read this deck.'
+const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? e.message : 'Couldn’t read this deck.'
 
 function Summary({ deck }: { deck: Deck }) {
   const cardArt = useCardArt()
@@ -54,7 +54,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | AmbiguousCard>('')
   const request = useRef<AbortController | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)

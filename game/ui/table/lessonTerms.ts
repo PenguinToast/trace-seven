@@ -1,4 +1,4 @@
-import type { Translate } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { symbolParts } from '../symbols.ts'
@@ -148,22 +148,31 @@ const subtypes = new Map([
   ['double', 'double subtype'], ['triple', 'triple subtype'], ['ai', 'ai icebreaker'],
 ])
 
+export const glossaryTerms = [...new Set(forms.values())]
+
+export function definitionText(term: Term, { t, names }: Pick<Language, 't' | 'names'>) {
+  return names(t(term.help))
+}
+
 export function glossaryEntry(label: string) {
   return forms.get(label.toLowerCase())
 }
 
-// Search the same names and inflections that open definitions on cards.
-// An exact alias (e.g. "breakers") should lead to its entry only once.
-export function findTerms(query: string, t?: Translate) {
+type GlossaryLanguage = Pick<Language, 't' | 'name' | 'locale'>
+type Dictionary = { aliases: Map<string, Term[]>; pattern: RegExp; titles: Set<string> }
+
+// Search every meaning, including those that share one translated spelling.
+export function findTerms(query: string, language?: GlossaryLanguage) {
   const name = normalize(query)
   if (!name) return []
   const hits = new Map<Term, number>()
-  for (const [form, term] of t ? glossary(t).aliases : forms) {
+  for (const [form, terms] of glossary(language).aliases) {
     const alias = normalize(form)
     const rank = alias === name ? 0 : alias.startsWith(name) ? 1 : alias.includes(' ' + name) ? 2 : 3
-    if (rank < (hits.get(term) ?? 3)) hits.set(term, rank)
+    for (const term of terms) if (rank < (hits.get(term) ?? 3)) hits.set(term, rank)
   }
-  return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || (t ? t(a.label).localeCompare(t(b.label)) : a.label.localeCompare(b.label)))
+  const label = ({ label }: Term) => language ? language.t(label) : label
+  return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || label(a).localeCompare(label(b), language?.locale))
 }
 
 export function subtypeEntry(subtype: string) {
@@ -176,36 +185,57 @@ function alternatives(words: string[]) {
   return words.sort((a, b) => b.length - a.length)
     .map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
 }
-const words = alternatives([...forms.keys()])
-const keyword = new RegExp('\\b(?:' + words + ')\\b', 'i')
-const names = Object.values(cards).map(c => c.title).filter(name => keyword.test(name))
-const pattern = new RegExp('\\b(?:' + alternatives(names) + '|' + words + ')\\b', 'gi')
+const allTitles = Object.values(cards).flatMap(card => [card.title, ...card.faces.map(face => face.title)])
+const dictionaries = new WeakMap<Language['t'], Dictionary>()
+let english: Dictionary | undefined
 
-const dictionaries = new WeakMap<Translate, { aliases: Map<string, Term>; pattern: RegExp }>()
-
-// Keep the original term object so links, subroutine explanations and
-// duplicate suppression agree even if the translated word is different.
-function glossary(t: Translate) {
-  const cached = dictionaries.get(t)
+function glossary(language?: GlossaryLanguage) {
+  if (language?.locale === 'en') language = undefined
+  const cached = language ? dictionaries.get(language.t) : english
   if (cached) return cached
-  const aliases = new Map(forms)
+  const aliases = new Map<string, Term[]>()
+  const add = (label: string, term: Term) => {
+    const key = label.toLowerCase()
+    const entries = aliases.get(key)
+    if (!entries) aliases.set(key, [term])
+    else if (!entries.includes(term)) entries.push(term)
+  }
   for (const [form, term] of forms) {
-    for (const label of [t(form), t(term.label)]) {
-      if (label) aliases.set(label.toLowerCase(), term)
+    add(form, term)
+    if (language) {
+      add(language.t(form), term)
+      add(language.t(term.label), term)
     }
   }
   // Han and kana need no spaces between a keyword and the surrounding text.
+  // Consume whole names first, including roles such as 潛襲者 (Runner) that
+  // begin with a shorter keyword such as 潛襲 (Run).
   const word = '[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}\\p{M}]'
-  const phrases = alternatives([...names, ...aliases.keys()])
-  const dictionary = { aliases, pattern: new RegExp('(?<!' + word + ')(?:' + phrases + ')(?!' + word + ')', 'giu') }
-  dictionaries.set(t, dictionary)
+  const patternFor = (phrases: string[], flags: string) =>
+    new RegExp('(?<!' + word + ')(?:' + alternatives(phrases) + ')(?!' + word + ')', flags)
+  const words = [...aliases.keys()]
+  const keyword = patternFor(words, 'iu')
+  const candidates = language
+    ? [...allTitles, ...allTitles.map(title => language.name(title) ?? title), language.t('Runner'), language.t('Corp')]
+    : allTitles
+  const titles = new Set<string>()
+  for (const title of candidates) if (keyword.test(title)) titles.add(title.toLowerCase())
+  const dictionary = { aliases, titles, pattern: patternFor([...titles, ...words], 'giu') }
+  if (language) dictionaries.set(language.t, dictionary)
+  else english = dictionary
   return dictionary
 }
 
-// Each paragraph keeps its original text and offers help once per concept.
-// Share the set across inline emphasis spans. Keep quantities with symbols.
-export function lessonTerms(text: string, seen = new Set<Term>(), t?: Translate): Part[] {
-  const matchers = t ? glossary(t) : { aliases: forms, pattern }
+// Keep the English concept IDs, independent of word order or inflection.
+// A translated word is a link only if the source used that concept. When
+// two readings are still possible, the guide search offers both instead.
+export function lessonTerms(text: string, seen = new Set<Term>(), language?: GlossaryLanguage, source?: string): Part[] {
+  const matchers = glossary(language)
+  let allowed: Set<Term> | undefined
+  if (language && language.locale !== 'en' && source !== undefined) {
+    allowed = new Set()
+    lessonTerms(source, allowed)
+  }
   const parts: Part[] = []
   for (const part of symbolParts(text) ?? [text]) {
     if (typeof part !== 'string') {
@@ -216,7 +246,12 @@ export function lessonTerms(text: string, seen = new Set<Term>(), t?: Translate)
     }
     let start = 0
     for (const match of part.matchAll(matchers.pattern)) {
-      const term = matchers.aliases.get(match[0].toLowerCase())
+      const word = match[0].toLowerCase()
+      if (matchers.titles.has(word) && !allowed) continue
+      const candidates = matchers.aliases.get(word)
+      if (!candidates) continue
+      const meanings = allowed ? candidates.filter(term => allowed.has(term)) : candidates
+      const term = meanings.length === 1 ? meanings[0] : undefined
       if (!term || seen.has(term)) continue
       if (match.index > start) parts.push({ text: part.slice(start, match.index) })
       parts.push({ text: match[0], term })

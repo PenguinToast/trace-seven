@@ -16,7 +16,7 @@ export function syncStatus(profile: PlayerProfile | undefined, online: boolean) 
 export function ProfilePanel({
   profile, options, sync, busy, choose, submit,
 }: FormProps & { profile: PlayerProfile; sync: string }) {
-  const { t: tr } = useLanguage()
+  const { t: tr, locale } = useLanguage()
   const { linkedEmail, hasPassword, passwordAction } = options
   const { dirty, conflicts } = profile
   const decks = Object.keys(profile.custom ?? {}).length
@@ -24,7 +24,7 @@ export function ProfilePanel({
     <>
       <h2>{tr('Player profile')}</h2>
       <p role="status">
-        {sync} · {decks} {tr('saved')} {decks === 1 ? tr('deck') : tr('decks')} · {storyPlace(profile.save)}
+        {sync} · {locale === 'en' ? decks + (decks === 1 ? ' saved deck' : ' saved decks') : tr('Saved decks') + ' · ' + decks} · {storyPlace(profile.save, tr)}
       </p>
       {!!conflicts.length && (
         <section className="accountConflict">
@@ -49,7 +49,7 @@ export function ProfilePanel({
       )}
       {profile.error && (
         <>
-          <p role="alert">{profile.error}</p>
+          <p role="alert">{tr(profile.error)}</p>
           <button onClick={profile.retry}>{tr('Retry sync')}</button>
         </>
       )}
@@ -64,7 +64,7 @@ export function ProfilePanel({
       </section>
       {linkedEmail && <p>{tr('Sign-in email ·')} {linkedEmail}</p>}
       <button onClick={() => choose('display-name')}>{tr('Change display name')}</button>
-      <button onClick={() => choose('password')}>{passwordAction}</button>
+      <button onClick={() => choose('password')}>{tr(passwordAction)}</button>
       {hasPassword && <button onClick={() => choose('code')}>{tr('Replace recovery key')}</button>}
       <button
         className="bare"
@@ -128,7 +128,7 @@ export function Recovery({
         >
           {tr('Copy key')}
         </button>
-        <span role="status">{status}</span>
+        <span role="status">{tr(status)}</span>
         <button className="primary" onClick={done}>
           {tr('I saved my key')}
         </button>

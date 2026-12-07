@@ -46,7 +46,7 @@ export function liveGoal(view: View, jeitinho: boolean, t: Translate) {
       }
       if (runs.length && runs.length < 3 && clicks && (installed || hand.some(c => c.id === 'deep_dive'))) {
         const need = view.servers.filter(s => centralIds.includes(s.id) && !runs.includes(s.id))
-        return t(installed ? 'Jeitinho' : 'Deep Dive') + ' · ' + t('Need {servers}', { servers: need.map(s => t(s.label)).join(' + ') })
+        return (installed ? 'Jeitinho' : 'Deep Dive') + ' · ' + t('Need {servers}', { servers: need.map(s => t(s.label)).join(' + ') })
       }
       return t('{points} or Jeitinho', { points: amount }) + ' ' + count + '/3'
     }

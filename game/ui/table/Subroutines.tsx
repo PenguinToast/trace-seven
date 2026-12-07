@@ -6,7 +6,7 @@ import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { keywordText } from './keywordText.tsx'
-import { glossaryEntry, type Term } from './lessonTerms.ts'
+import { definitionText, glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
@@ -68,7 +68,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   manual: Action[]
   disabled: boolean
 }) {
-  const { t: tr, card, caption, text } = useLanguage()
+  const language = useLanguage()
+  const { t: tr, card, caption, text } = language
   const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
@@ -124,7 +125,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
             <Readout className="subExplain bare" aria-label={tr('Explain subroutine ' + (i + 1))}
               label={'Subroutine ' + (i + 1)}
               help={<>{tr(subroutine.help)}{[...terms].filter(t => t !== subroutine).map(t => (
-                <span className="subDefinition" key={t.label}><b>{tr(t.label)}</b> {tr(t.help)}</span>
+                <span className="subDefinition" key={t.label}><b>{tr(t.label)}</b> {definitionText(t, language)}</span>
               ))}</>}>
               <Glyph name="info" />
             </Readout>

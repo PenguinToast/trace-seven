@@ -187,8 +187,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const raw = override ? { label: override, spoken: override } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
-    const label = caption(raw.label, a.id)
-    const spoken = caption(raw.spoken, a.id)
+    const label = caption(raw.label, a.id, a.message)
+    const spoken = caption(raw.spoken, a.id, a.message)
     const accessRoute = accessCommand(a, reveal, raw.label, v.actions.length === 1)
     const route = accessRoute && {
       title: caption(accessRoute.title, a.accessSource ?? a.id),
@@ -452,9 +452,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
-            aria-label={t('Review') + ' ' + title(source) + ' · ' + text(caption(windowAction.label, source.id))}>
+            aria-label={t('Review') + ' ' + title(source) + ' · ' + text(caption(windowAction.label, source.id, windowAction.message))}>
             <span>{title(source)} <Glyph name="launch" /></span>
-            <span>{richText(caption(windowAction.label, source.id))}</span>
+            <span>{richText(caption(windowAction.label, source.id, windowAction.message))}</span>
           </button>
         )}
         {windowTools && (

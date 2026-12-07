@@ -1,9 +1,13 @@
 import type { Language } from '../i18n/translator.ts'
-import { factionName, prettify } from '../cards/labels.ts'
+import { AmbiguousCard } from '../deckText.ts'
+import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 
-export function deckIssue(message: string, { t, name, locale }: Language) {
+export function deckIssue(message: string, { t, name, locale, known }: Language) {
   if (locale === 'en') return message
+  if (known(message)) return t(message)
   // These slots are known card titles, even when the name is also a verb.
+  const unavailable = /^(.+) is unavailable in this version\.$/.exec(message)
+  if (unavailable) return t('{0} is unavailable in this version.', { 0: name(unavailable[1]) ?? unavailable[1] })
   const remove = /^Remove (.+) from your (corp|runner) deck\.$/.exec(message)
   if (remove) return t('Remove {0} from your {1} deck.', { 0: name(remove[1]) ?? remove[1], 1: t(prettify(remove[2])) })
   const ban = /^(.+) is banned by (Standard Ban List|Startup Balance Update) (.+)\.$/.exec(message)
@@ -22,7 +26,12 @@ export function deckIssue(message: string, { t, name, locale }: Language) {
 
 // Network errors share a second sentence. Keep pasted input and unknown
 // printing codes literal, even if they contain a card or command name.
-export function importProblem(message: string, { t, name, locale }: Language) {
+export function importProblem(message: string | AmbiguousCard, { t, name, locale, card, list }: Language) {
+  if (message instanceof AmbiguousCard) {
+    const choices = message.choices.map(c =>
+      card(c).title + ' (' + c.code + ') — ' + typeLabel(c.type, t) + ' · ' + t(prettify(c.set)))
+    return t('Several cards share this name. Add a printing code in parentheses. {choices}', { choices: list(choices, 'disjunction') })
+  }
   if (locale === 'en') return message
   const unknown = /^(Unknown card|Unknown identity code) · (.*)$/.exec(message)
   if (unknown) return t(unknown[1]) + ' · ' + unknown[2]

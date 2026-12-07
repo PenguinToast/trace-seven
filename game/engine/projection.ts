@@ -205,6 +205,9 @@ export function runView(g: Game, r: Run): View['run'] {
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, variableIncome, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  if (action.message) action.message = action.message.kind === 'iceTypes'
+    ? { ...action.message, types: action.message.types.slice() }
+    : { ...action.message }
   if (variableIncome) delete action.triggerIncome
   const { breakQuote, serverInstall } = action
   if (action.runTargets) action.runTargets = action.runTargets.slice()

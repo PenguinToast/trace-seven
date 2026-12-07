@@ -6,7 +6,7 @@ import { course, courseProgress, pendingLesson, type Exercise } from '../../stor
 import { Glyph, ScorePips } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { ReadingButton } from '../table/ReadingButton.tsx'
-import { LessonText, useLessonNames } from '../table/LessonText.tsx'
+import { LessonContent, useLessonNames } from '../table/LessonText.tsx'
 
 // Two possible endings of one position. Trying either is independent
 // of starting a match, resuming a lesson or recording course progress.
@@ -14,13 +14,14 @@ function AgendaExample() {
   const { t } = useLanguage()
   const names = useLessonNames()
   const [winner, choose] = useState<Side>()
+  const goal = 'The {corp} earns points by completing secret projects called agendas. The {runner} earns those points by hacking in and stealing the projects first.'
   return <>
     <ReadingButton lesson={{ card: 'offworld_office', part: winner ? 'points' : 'agenda' }} preview />
     <div className="coursePrize">
       <h3>{t('First to 7 points wins')}</h3>
-      <p>{t('The {corp} earns points by completing secret projects called agendas. The {runner} earns those points by hacking in and stealing the projects first.')
+      <p>{t(goal)
         .split(/(\{corp\}|\{runner\})/).map((part, i) => part === '{corp}' ? <b key={i} className="corp">{t('Corporation (Corp)')}</b>
-          : part === '{runner}' ? <b key={i} className="runner">{t('Runner')}</b> : <LessonText key={i}>{part}</LessonText>)}</p>
+          : part === '{runner}' ? <b key={i} className="runner">{t('Runner')}</b> : <LessonContent key={i} source={goal}>{part}</LessonContent>)}</p>
     </div>
     <div className="agendaRace">
       <p>{names(t('Only one side gets Offworld Office’s {points}.')).split('{points}').map((part, i) => <Fragment key={i}>

@@ -1,14 +1,40 @@
+import type { Locale } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
-import { useCardArt } from '../cards/artwork.ts'
+import { translatedPrinting, useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
-import { LessonText } from './LessonText.tsx'
+import { LessonContent, LessonText } from './LessonText.tsx'
 import './cardReading.css'
 
 function region([x, y, width, height]: number[]) {
   return { x: x + '%', y: y + '%', width: width + '%', height: height + '%', rx: 4 }
+}
+
+// The second paragraph of Conduit moves when the first one wraps.
+// Percentages measured on the localized System Gateway images, in order
+// of the paragraph top, width of the run instruction and paragraph bottom.
+const conduitRun: Record<Exclude<Locale, 'en'>, [number, number, number]> = {
+  ca: [73.5, 49, 87], de: [70.5, 58, 81], es: [72.5, 55, 86], fr: [73.5, 54, 86],
+  it: [73.5, 62, 84], ja: [70.5, 21, 81], ko: [72.5, 69, 85], pl: [72.5, 49, 86],
+  pt: [74.5, 45, 89], ru: [73.5, 46, 87], 'zh-Hans': [71.5, 37, 83], 'zh-Hant': [72, 39, 84],
+}
+
+function readingBoxes(note: Note, art: string, locale: Locale): Note['boxes'] {
+  if (locale === 'en') return note.boxes
+  // Match the actual printing, since an equipped alternate art can win.
+  if (art !== translatedPrinting(locale, cards.sure_gamble.code) &&
+      art !== translatedPrinting(locale, cards.conduit.code)) return note.boxes
+  const { sure_gamble, conduit } = cardReadings
+  const gain: Note['boxes'][number] = [8, 66, 32, 6]
+  if (note === sure_gamble.effect) return [gain]
+  if (note === sure_gamble.cost) return [note.boxes[0], gain]
+  const [y, width, bottom] = conduitRun[locale]
+  if (note === conduit.counter) return [[8, 62, 84, y - 62]]
+  if (note === conduit.run) return [[8, y, width, 3.5]]
+  if (note === conduit.extra) return [[8, y, 84, bottom - y]]
+  return note.boxes
 }
 
 // Enlarge tricky printed symbols directly from the scan. Longer passages
@@ -20,12 +46,20 @@ export function PrintZoom({ art, box: [x, y, w, h], value }: { art: string; box:
   </svg>
 }
 
-function Excerpt({ note, art, rules }: { note: Note; art: string; rules: string }) {
+function Excerpt({ note, art, cardId }: { note: Note; art: string; cardId: Reading['card'] }) {
+  const { locale, card } = useLanguage()
   const { excerpt } = note
   if (!excerpt) return null
-  if (excerpt === 'zoom') return <PrintZoom art={art} box={note.boxes[0]} />
-  const quote = excerpt === 'all' ? rules : 'line' in excerpt ? rules.split('\n')[excerpt.line] : excerpt.quote
-  return <span className="readingExcerpt"><LessonText>{quote}</LessonText></span>
+  // The English scan has fixed zoom bounds. Other printings wrap and
+  // position the cost differently, so reflow the complete instruction.
+  if (excerpt === 'zoom' && locale === 'en') return <PrintZoom art={art} box={note.boxes[0]} />
+  const quote = excerpt === 'zoom' ? note.cue : typeof excerpt === 'object' && 'quote' in excerpt ? excerpt.quote : undefined
+  if (quote) return <span className="readingExcerpt"><LessonText>{quote}</LessonText></span>
+  const original = cards[cardId]
+  const section = (rules: string) => typeof excerpt === 'object' && 'line' in excerpt ? rules.split('\n')[excerpt.line] : rules
+  return <span className="readingExcerpt">
+    <LessonContent source={section(original.text)}>{section(card(original).text)}</LessonContent>
+  </span>
 }
 
 export function readingNote(lesson: Reading): Note {
@@ -41,17 +75,20 @@ export function MarkedArt({ cardId, note, targets, children }: {
   const mask = useId()
   const cardArt = useCardArt()
   const card = cards[cardId]
+  const { locale } = useLanguage()
+  const art = cardArt(card.art)
+  const boxes = readingBoxes(note, art, locale)
   return (
     <span className="readingArt" data-type={card.type}>
-      <img src={fullArt(cardArt(card.art))} alt="" />
+      <img src={fullArt(art)} alt="" />
       <svg aria-hidden="true">
         <mask id={mask}>
           <rect width="100%" height="100%" fill="white" />
-          {note.boxes.map((box, i) => <rect key={i} {...region(box)} fill="black" />)}
+          {boxes.map((box, i) => <rect key={i} {...region(box)} fill="black" />)}
         </mask>
         <rect width="100%" height="100%" mask={`url(#${mask})`} fill="#02132189" />
         <g key={cardId + '/' + note.label} className="readingRing">
-          {note.boxes.map((box, i) => <rect key={i} {...region(box)} pathLength={100} />)}
+          {boxes.map((box, i) => <rect key={i} {...region(box)} pathLength={100} />)}
         </g>
         {targets}
       </svg>
@@ -61,7 +98,7 @@ export function MarkedArt({ cardId, note, targets, children }: {
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {
-  const { card: localize, t } = useLanguage()
+  const { card: localize, locale, t } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[lesson.card]
   const art = fullArt(cardArt(card.art))
@@ -75,11 +112,13 @@ export function CardReading({ lesson }: { lesson: Reading }) {
         // Smaller regions such as Conduit's click cost sit above the paragraph.
         parts.toReversed().map(([key, part]) =>
           <g key={key} className="readingTarget" onClick={() => select(key)}>
-            {part.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
+            {/* Sure Gamble highlights both paying and gaining, but tapping the gain selects Effect. */}
+            {(part === cardReadings.sure_gamble.cost ? [part.boxes[0]] : readingBoxes(part, art, locale))
+              .map((box, i) => <rect key={i} {...region(box)} />)}
           </g>
         )
       }>
-        <Excerpt note={note} art={art} rules={localize(card).text} />
+        <Excerpt note={note} art={art} cardId={lesson.card} />
       </MarkedArt>
       <div className="readingCopy">
         <h2>{localize(card).title}</h2>
