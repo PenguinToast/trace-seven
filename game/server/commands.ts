@@ -1,6 +1,7 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
-import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
+import { compactTape } from '../engine/recordedMessages.ts'
+import { compactReplayVersion, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
@@ -198,10 +199,18 @@ async function decide(
 }
 
 type Reply = {
-  privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape
+  privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape
   lobbyChat?: boolean; roomChat?: string[]; spectatorRoom?: string
   roomEvent?: ChatEvent
 }
+
+// Negotiate after choosing the viewer's perspective. Older clients expect
+// expanded captions in both plain and compressed replies.
+function replayReply(tape: Tape, p: Fields): Reply {
+  const value = p.formatVersion === compactReplayVersion ? compactTape(tape) : tape
+  return p.compression === 'gzip' ? { gzipReplay: value } : { value }
+}
+
 export type PlayerConnection = {
   connectionId?: string
   owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
@@ -252,7 +261,7 @@ export async function handleCommand(
       return { value: await closeReport(context.db, p) }
     case 'adminReplay': {
       const tape = await adminReplay(context.db, p)
-      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+      return replayReply(tape, p)
     }
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
@@ -366,7 +375,7 @@ export async function handleCommand(
   if (op === 'linkedReplay') {
     const grant = linkedPerspective(m, p.key, user)
     const tape = await store.replay(m, grant.side, grant.perspective)
-    return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+    return replayReply(tape, p)
   }
   if (op === 'chat' || op === 'spectatorChat') {
     if (op === 'chat') check(side, 'Table unavailable')
@@ -440,12 +449,12 @@ export async function handleCommand(
     case 'puzzleSolution': {
       check(m.puzzle, 'This table isn’t a puzzle.')
       const tape = puzzleSolution(m.puzzle)
-      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+      return replayReply(tape, p)
     }
     case 'replay': {
       check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
       const tape = await store.replay(m, side, p.perspective)
-      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+      return replayReply(tape, p)
     }
     case 'share':
       checkResult(m, p)

@@ -619,7 +619,7 @@ Build live questions, hints and actions with [messages](engine/messages.ts). For
 
 Build [log entries](engine/logMessages.ts) with an event kind, acting side where applicable, and one or more message clauses. Use the amount and card helpers to keep quantities, emphasis and links attached when a translation changes the word order. Supply each audience’s own entry to the [transcript](engine/transcript.ts). A private receipt must never supply a slot to a public one.
 
-Use `language.translate(message)` or `language.label(action)` in the interface. This path looks up the exact key and inserts arguments once. Render the result directly or with `LessonContent`, including in replay and rewind. Keep canonical English alongside the structured fields for compatibility, search and recovery. Never derive a new prompt or event from that wording.
+Use `language.translate(message)` or `language.label(action)` in the interface. This path looks up the exact key and inserts arguments once. Render the result directly or with `LessonContent`, including in replay and rewind. The [recording codec](engine/recordedMessages.ts) stores each message once and generates English on read for compatibility, search and recovery. Register new caption pairs in `visitCaptions` so promotion, storage and playback handle the same fields. Never derive a new prompt or event from rendered wording.
 
 The [glossary](ui/table/lessonTerms.ts) uses the original sentence to distinguish concepts with the same translation. An ambiguous word without enough context stays unlinked. Searching the field guide shows the matching definitions. Preserve the original sentence when rendering translated text with `displayKeywords`.
 

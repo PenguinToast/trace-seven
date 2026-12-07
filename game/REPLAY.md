@@ -4,14 +4,14 @@
 
 A completed match is watchable from its recording without simulating the game. A playable save has a stricter requirement. The engine must be able to reconstruct the decision it was waiting on, including private information and automatic timing choices.
 
-New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log retains its original lines alongside structured events. The browser renders the events in the selected language.
+New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
 | `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu, the writing build and the engine state digest | Display and verification at the opening and after each accepted input |
-| `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
-| Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisions, decisionMessages, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
+| `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the structured decision in the move, turn, phase and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
+| Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisionMessages, cardBacks}`. Older clients also receive generated `decisions`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
 
@@ -104,13 +104,16 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 
 **Match history → Import replay** opens a file locally with the same board, sounds, controls and log. The recording stays in memory while open. It is never uploaded, added to account history or executed as engine inputs. Flip a Both recording to see the table from the opposite seat. A one-seat file cannot reveal the other seat’s private view. Files are editable and cannot prove a match result.
 
-- `formatVersion: 1` identifies the snapshot and caption layout independently of the game rules. Gzip and plain JSON use the same version.
+- `formatVersion: 2` stores structured prompts, choices, log events and decision messages once. Gzip and plain JSON use the same layout. Open these files with a version 2 reader. Importing and re-exporting a version 1 or unversioned file writes version 2.
+- Current clients request version 2. Clients that omit the version still receive the expanded version 1 layout. [Playback](engine/recordedMessages.ts) regenerates captions from message keys and arguments for English, log search, rewind and save verification. The original seat perspective, action IDs, card IDs, numeric values and player-supplied names remain unchanged.
 - `version` identifies the recovery schema and build at the match head. A different build does not prevent playback.
 - [The file reader](ui/table/importReplay.ts) accepts older exports without `formatVersion` when they match the original layout. It checks the uncompressed size and board structure before playback. Unsupported format versions, missing catalog cards and invalid board positions are rejected. Re-exporting an imported file produces validated JSON and omits unknown fields. For a future breaking change, increment the format version, add a reader that maps previous versions to the new display model, and keep a round-trip test for the previous layout.
 
 ## Promoting legacy recordings
 
-Views retain their original captions alongside structured prompts, hints, action labels and log entries. Each tape pairs its decision captions with `decisionMessages`. The [reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text when opening a recording. Older downloads upgrade locally when opened. Export again to keep a promoted copy. New metadata in an imported file must agree with its recorded text. Unknown wording survives as an explicit `@legacy` message and may still appear in English.
+New stored frames use version 2. The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
+
+**Deployment order** · An older browser can use the compatibility reply. An older game server cannot read compact database frames. For the first upgrade, retire earlier servers before enabling the new writer on a shared database. Use a rollback build with a version 2 reader or restore a pre-upgrade backup. The private recovery schema stays at 4.
 
 To persist the upgrade, use the current release with schema migration 10 or later and an explicit `DATABASE_URL`. After verifying a backup, run the [migration](server/promoteReplays.ts) from the game directory.
 
@@ -120,7 +123,11 @@ bun --no-env-file --no-install server/promoteReplays.ts --apply
 bun --no-env-file --no-install server/promoteReplays.ts --dry-run
 ```
 
-The command visits retained frames on every branch, including reported positions. Cleared payloads stay cleared. It preserves the original menu, build, digest, inputs, captions, AI checkpoints and revision links. The command adds a structured caption to supported move envelopes using the saved decision label. The original private input stays byte-for-byte intact. The server masks the opponent’s choices when assembling replay captions. Opaque older inputs stay untouched and count toward `retiredMoves`. The command commits short batches, checks each original payload before replacing it and skips busy matches. A rerun after interruption is safe. Exit 1 with `busy` or `invalid` means some frames need another pass or investigation. A clean final dry run shows zero `needsPromotion`, `busy` and `invalid`. `plannedByteChange` estimates the change in compressed frame and move payload sizes before database overhead. The separate `unknownMessages` count includes repetitions across projections and rolling logs. No private text appears in the report.
+The command visits retained frames on every branch, including reported positions. It upgrades both text-only frames and frames with redundant text. It verifies the regenerated board against the original before writing. The menu, build, digest, AI checkpoints, revision links and private input bytes stay intact. Each supported move keeps one structured caption. The same database statement clears its redundant `decisions.label` after checking the original frame, move and label. `decisionMessages` counts newly added messages and `redundantLabels` counts labels eligible for removal.
+
+Cleared payloads stay cleared. Retired move formats keep their sole indexed caption and count toward `retiredMoves`. When a rewind or the compactor discards an unreported move, its caption alone survives in the index. The server masks the opponent’s choices before building the requested replay.
+
+The command commits short batches and skips busy matches. A rerun after interruption is safe. Exit 1 with `busy` or `invalid` means some frames need another pass or investigation. A clean final dry run shows zero `needsPromotion`, `busy` and `invalid`. `plannedByteChange` estimates the change in compressed frames, moves and indexed labels before database overhead. Adding structured messages to older text-only frames can increase their size. The separate `unknownMessages` count includes repetitions across projections and rolling logs. No private text appears in the report.
 
 ## Compression
 

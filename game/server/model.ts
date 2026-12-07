@@ -1,5 +1,6 @@
 import { english, joinMessages, msg, serverName } from '../engine/messages.ts'
 import { legacyMessage } from '../engine/legacyMessages.ts'
+import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
@@ -15,8 +16,7 @@ import { divisionFor } from '../heist/plans.ts'
 import { check } from './validation.ts'
 import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 
-// Room and Match are serialized verbatim. Return only the requesting seat's
-// fields when preparing lobby, history and board views.
+// Publish only the requesting seat's fields in lobby, history and board views.
 export const id = () => randomBytes(18).toString('base64url')
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
@@ -76,6 +76,32 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   reopened?: true
 }
 export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
+
+// Pending actions and rewind votes live outside the recording. Keep only
+// one representation of each caption on disk, including across reconnects.
+export function storedMatch(m: Match) {
+  const { nextAction, rewind } = m
+  if (!nextAction && !rewind) return m
+  return {
+    ...m,
+    nextAction: nextAction?.action.labelMessage ? { ...nextAction, action: compactAction(nextAction.action) } : nextAction,
+    rewind: rewind && {
+      ...rewind,
+      context: rewind.contextMessages ? undefined : rewind.context,
+      point: rewind.point.labelMessage ? { ...rewind.point, label: undefined } : rewind.point,
+    },
+  }
+}
+
+export function restorePendingCaptions({ nextAction, rewind }: Match) {
+  if (nextAction && nextAction.action.label === undefined)
+    nextAction.action = restoreAction(nextAction.action)
+  if (rewind?.point.labelMessage) rewind.point.label = english(rewind.point.labelMessage)
+  if (rewind?.contextMessages) {
+    const { distance, board } = rewind.contextMessages
+    rewind.context = english(joinMessages([distance, board]))
+  }
+}
 
 // The caller checks ancestry. Revisions along a branch increase, but
 // proposals and previously abandoned moves can leave gaps between them.

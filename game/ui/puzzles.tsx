@@ -22,7 +22,7 @@ import {
 } from './puzzleLibrary.ts'
 import { Select } from './Select.tsx'
 import { Details, Modal, two } from './shared.tsx'
-import { openReplay, type ReplayFile } from './table/replayFile.ts'
+import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
 import './puzzles.css'
 
 export function usePuzzleDay(active = true) {
@@ -271,8 +271,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     load(true)
     report('')
     try {
-      const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
-      const file = await openReplay(await rpc<ReplayResponse>('puzzleSolution', { match: b.id, compression }))
+      const file = await openReplay(await rpc<ReplayResponse>('puzzleSolution', { match: b.id, ...replayOptions }))
       if (serial === request.current) puzzle.demonstrate(file)
     } catch (e) {
       if (serial === request.current) {

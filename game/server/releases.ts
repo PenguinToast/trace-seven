@@ -5,12 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-ai-planning'
+const notesId = 'compact-replays'
 const notes: ReleaseNotes = {
-  title: 'Sharper opponents',
+  title: 'New replay format',
   changes: [
-    'On Hard, both sides plan around Leech counters across multiple layers of ice.',
-    'The Corp takes more care with agendas in HQ. The Runner can revisit a remote for a card it missed.',
+    'Open an older replay and export it again to save it in the new format.',
   ],
 }
 

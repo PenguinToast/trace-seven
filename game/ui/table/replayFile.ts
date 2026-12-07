@@ -1,11 +1,16 @@
 import { promoteDecisions, promoteView } from '../../engine/promoteReplay.ts'
-import { maxReplayBytes, replayFormatVersion, type ReplayResponse, type Tape } from '../../protocol.ts'
+import { compactTape, restoreTape } from '../../engine/recordedMessages.ts'
+import { compactReplayVersion, maxReplayBytes, replayFormatVersion, type CompactTape, type ReplayResponse, type Tape } from '../../protocol.ts'
 
 export type ReplayFile = { tape: Tape; gzip?: Blob }
+export const replayOptions = {
+  formatVersion: compactReplayVersion,
+  compression: typeof DecompressionStream === 'function' ? 'gzip' : undefined,
+}
 
 export function checkReplayVersion(version: unknown) {
   // Unversioned exports already used the v1 snapshot layout.
-  if (version !== undefined && version !== replayFormatVersion)
+  if (version !== undefined && version !== replayFormatVersion && version !== compactReplayVersion)
     throw Error('This replay format version is unsupported. Try a newer version of Trace Seven.')
 }
 
@@ -30,7 +35,7 @@ export async function expandReplay(gzip: Blob): Promise<string> {
 
 export async function openReplay(response: ReplayResponse): Promise<ReplayFile> {
   let gzip: Blob | undefined
-  let tape: Tape
+  let tape: Tape | CompactTape
   if ('encoding' in response) {
     if (response.data.length > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
     const binary = atob(response.data)
@@ -40,12 +45,16 @@ export async function openReplay(response: ReplayResponse): Promise<ReplayFile> 
     tape = JSON.parse(await expandReplay(gzip))
   } else tape = response
   checkReplayVersion(tape.formatVersion)
-  // Keep exact bytes from current servers for instant export. Upgrade older
-  // replies before offering them for download.
-  let upgraded = promoteDecisions(tape)
-  for (const view of tape.views) if (promoteView(view)) upgraded = true
-  if (upgraded || !tape.formatVersion) return { tape: { ...tape, formatVersion: replayFormatVersion } }
-  return { tape, gzip }
+  // Only compact server responses are safe to reuse as downloads. A v1
+  // server may include both representations, even for a brand new game.
+  if (tape.formatVersion === compactReplayVersion) return { tape: restoreTape(tape), gzip }
+  promoteDecisions(tape)
+  for (const view of tape.views) promoteView(view)
+  return { tape: { ...tape, formatVersion: replayFormatVersion } }
+}
+
+export function replayJSON(tape: Tape) {
+  return new Blob([JSON.stringify(compactTape(tape))], { type: 'application/json' })
 }
 
 export function downloadReplay(tape: Tape, gzip?: Blob) {
@@ -53,7 +62,7 @@ export function downloadReplay(tape: Tape, gzip?: Blob) {
   const { corp, runner } = tape.views[0]
   const matchup = [corp.identity.id ?? 'corp', runner.identity.id ?? 'runner'].join('-vs-')
   link.download = 'trace-seven-' + matchup + '-' + tape.perspective + (gzip ? '.json.gz' : '.json')
-  link.href = URL.createObjectURL(gzip ?? new Blob([JSON.stringify(tape)], { type: 'application/json' }))
+  link.href = URL.createObjectURL(gzip ?? replayJSON(tape))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 2000)
 }

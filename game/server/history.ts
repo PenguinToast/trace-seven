@@ -9,7 +9,7 @@ import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newLogMessages } from '../logEvents.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
-import { canViewReplay, maxReplayBytes, replayFormatVersion, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
@@ -19,7 +19,7 @@ const compress = promisify(gzip)
 
 // Compress only the authorized projection. Start a fresh gzip stream per
 // request and account for base64 in the JSON envelope.
-export async function compressReplay(tape: Tape): Promise<ReplayResponse> {
+export async function compressReplay(tape: Tape | CompactTape): Promise<ReplayResponse> {
   const raw = JSON.stringify(tape)
   const zipped = await compress(raw, { level: 3 })
   if (Math.ceil(zipped.length / 3) * 4 + 32 >= Buffer.byteLength(raw)) return tape
@@ -101,20 +101,28 @@ export function actionMessage(v: View, key: string, { trashInstalled, breakPlan,
   if (parseStop(key)) return msg('Change window preference')
   return msg('Decision')
 }
-// Each history row describes the decision we would undo. The target is
-// its parent, never its own revision. Older saves have no decision index.
-export function historyPoint(d: Decision, before?: Frame): HistoryPoint {
-  const { parent: rev, side, turn, phase, label } = d
-  if (label === 'Decision' && moveFrom(d.key).key === 'concede') return { rev, side, turn, phase, ...labeled(msg('Concede')) }
-  if (label !== null) {
-    let saved: Message | undefined
-    try { saved = moveFrom(d.key).labelMessage } catch (error) {
-      if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
-    }
-    return { rev, side, turn, phase, label, labelMessage: saved ?? legacyMessage(label) }
+// Read the stored caption without inflating the previous board. Older
+// writers used decisions.label and some of their move formats are retired.
+function recordedMove(key: string) {
+  try { return moveFrom(key) } catch (error) {
+    if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
   }
-  const v = seatView(before!, side)
-  return { rev, side, turn: v.turn, phase: v.phase, ...labeled(actionMessage(v, moveFrom(d.key).key)) }
+}
+function indexedPoint({ parent: rev, side, key, turn, phase, label }: Decision): HistoryPoint | undefined {
+  const move = recordedMove(key)
+  const message = move?.labelMessage ?? (label !== null ? legacyMessage(label) : undefined)
+  if (!message) return
+  const caption = move?.key === 'concede' && message.key === 'Decision' ? msg('Concede') : message
+  return { rev, side, turn, phase, ...labeled(caption) }
+}
+// Only pre-index saves need the acting seat's original offer. The rewind
+// target is the parent of the decision, never its own revision.
+function unindexedPoint(d: Decision, before: Frame): HistoryPoint {
+  const v = seatView(before, d.side)
+  return { rev: d.parent, side: d.side, turn: v.turn, phase: v.phase, ...labeled(actionMessage(v, moveFrom(d.key).key)) }
+}
+export function historyPoint(d: Decision, before: Frame): HistoryPoint {
+  return indexedPoint(d) ?? unindexedPoint(d, before)
 }
 
 // Use the store's connection and transaction snapshot to follow one branch.
@@ -188,10 +196,10 @@ export function matchHistory(db: Client) {
     const history: HistoryPoint[] = []
     for (let i = 0; i < path.length; i += 128) {
       const batch = path.slice(i, i + 128)
-      const legacy = await frames(m, batch.filter((d) => d.label === null).map((d) => d.parent))
-      for (const d of batch) {
-        const prev = legacy.get(d.parent)
-        const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
+      const indexed = batch.map(indexedPoint)
+      const legacy = await frames(m, batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
+      for (const [i, d] of batch.entries()) {
+        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, decode(legacy.get(d.parent)!).frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
           point.eventMessage = firstEvent.get(d.rev)
@@ -227,20 +235,15 @@ export function matchHistory(db: Client) {
       if (side !== perspective && perspective !== 'omni') return hidden
       // A retired recovery format must not make the recorded board
       // unreadable. Use the saved caption and never echo an opaque key.
-      let move: ReturnType<typeof moveFrom>
-      try {
-        move = moveFrom(key)
-      } catch (error) {
-        if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
-        return label ? visible(legacyMessage(label)) : hidden
-      }
+      const move = recordedMove(key)
+      if (!move) return label ? visible(legacyMessage(label)) : hidden
       const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
-      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
+      const saved = move.labelMessage ?? (label && legacyMessage(label))
+      if (saved && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
           input?.passOnApproach || action?.subIndex !== undefined))
-        return visible(move.labelMessage ?? legacyMessage(label))
-      const caption = action ? decisionMessage(previous, action) : original === 'concede' ? msg('Concede')
-        : move.labelMessage ?? (label && legacyMessage(label))
+        return visible(saved)
+      const caption = action ? decisionMessage(previous, action) : original === 'concede' ? msg('Concede') : saved
       return caption ? visible(caption) : hidden
     }
     // Limit the requested perspective only. Private menu size must not

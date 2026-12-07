@@ -11,7 +11,7 @@ import { sideName } from './playerName.ts'
 import { Pagination } from './Pagination.tsx'
 import { inbox, routeUrl, type AdminTable } from './routeUrl.ts'
 import { Modal } from './shared.tsx'
-import { openReplay, type ReplayFile } from './table/replayFile.ts'
+import { openReplay, replayOptions, type ReplayFile } from './table/replayFile.ts'
 import './admin.css'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -60,8 +60,7 @@ function AdminViewer({ frame, table }: { frame: SessionFrame; table: AdminTable 
       else fail('The full-information board is unavailable.')
     }, e => fail(e.message))
     let active = true
-    const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
-    rpc<ReplayResponse>('adminReplay', { match, report, compression }).then(openReplay).then(
+    rpc<ReplayResponse>('adminReplay', { match, report, ...replayOptions }).then(openReplay).then(
       f => { if (active) setFile(f) },
       e => { if (active) fail(e.message) },
     )

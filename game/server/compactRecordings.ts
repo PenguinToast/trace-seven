@@ -1,4 +1,5 @@
 import type pg from 'pg'
+import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -142,6 +143,7 @@ async function applyMatch(db: pg.Client, id: string, version: string, plan: Retu
       await db.query('ROLLBACK')
       return false
     }
+    if (clearing.length) await preserveDecisionCaptions(db, id, clearing)
     for (let offset = 0; offset < frames.length; offset += 64) {
       const batch = frames.slice(offset, offset + 64)
       const updated = await db.query<{ rev: number; frame: Buffer }>(`
