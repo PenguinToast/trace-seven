@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { gzipSync } from 'node:zlib'
+import { deflateSync, gzipSync } from 'node:zlib'
 import pg from 'pg'
 import { choose } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
 import { adminReplay } from '../../server/adminPlayback.ts'
-import { readRecordings, readStored, storageVersion } from '../../server/boardStorage.ts'
+import {
+  expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
+} from '../../server/boardStorage.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView } from '../../server/model.ts'
-import { deal, type Step } from '../../server/recording.ts'
+import { restorePosition, type Step } from '../../server/recording.ts'
+import { Game } from '../../server/rules.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import type { Frame } from '../../types.ts'
 import { encode } from './legacyRecording.ts'
@@ -22,6 +26,21 @@ import { testDB } from './testServer.ts'
 
 const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
 const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepared|prompt|promptMessage|window|stops|log|menu|identityAbility|selected|pickHint|pickGroup|effectChoices)"\s*:/
+
+// A closure can keep a whole historical offer alive through a nested effect.
+// Count arrays of actions, while allowing an action count, rule parameters
+// and structured messages that the pending effect still needs.
+function checkSuspension(value: unknown) {
+  if (!value || typeof value !== 'object') return
+  for (const [key, item] of Object.entries(value)) {
+    if (/^(menu|nextActions|responses|promptMessage|pickHint|pickGroup|effectChoices|logMessages)$/.test(key))
+      assert.fail('Persisted a live control or duplicate log in the suspended rules: ' + key)
+    if (key === 'options' || key === 'actions')
+      assert.ok(!Array.isArray(item) && !item?.$array, 'Persisted a menu in the suspended rules')
+    if (key === 'prompt') assert.notEqual(typeof item, 'string', 'Persisted a rendered prompt')
+    checkSuspension(item)
+  }
+}
 
 async function fixture(t: TestContext) {
   const { db, url } = await testDB(t)
@@ -55,9 +74,13 @@ test('one opening plus one delta per move preserves every perspective across res
   await db.query('CREATE TEMP TABLE legacy_steps (LIKE steps)')
   const memory = { corp: {}, runner: {} }
   const positions: Frame[] = []
-  // Play a second engine in lockstep. Its full v2 snapshots include the
-  // menu and never pass through the v3 writer or decoder.
-  const oracle = deal(game)
+  // Execute the original generator implementation independently of the
+  // lowered server rules. Keep an actual v2 transcript for the size baseline.
+  const oracle = new Match(game.seed, game.seats.corp.deck!, game.seats.runner.deck!)
+  let input: string | null = null
+  let base: ArchiveBase | undefined
+  t.mock.method(Game.prototype, 'resume', () => assert.fail('v3 ran a historical input'))
+  t.mock.method(Game.prototype, 'record', () => assert.fail('v3 generated a recovery input'))
   for (let i = 0; ; i++) {
     const frame = oracle.frame(false)
     positions.push(frame)
@@ -67,19 +90,30 @@ test('one opening plus one delta per move preserves every perspective across res
     // finalization could replace a temporary full frame.
     const saved = readStored(row.frame)
     assert.equal(saved.formatVersion, storageVersion)
-    assert.ok('boards' in saved && !('frame' in saved) && !('depth' in saved))
-    assert.doesNotMatch(JSON.stringify(saved), liveFields)
-    for (const value of [row.data, row.key ?? ''])
-      assert.doesNotMatch(value, /"(?:frame|boards|menu|actions|prompt|promptMessage)"\s*:/)
-    for (const board of Object.values(saved.boards)) assert.ok(!('reason' in board))
+    assert.equal(row.key, null)
+    assert.ok(!('digest' in saved))
+    assert.ok(!('boards' in saved) && !('frame' in saved) && !('depth' in saved))
+    assert.doesNotMatch(row.data, /"(?:frame|boards|menu|actions|prompt|promptMessage|program|pieces)"\s*:/)
     assert.equal(saved.base, i === 0 ? undefined : row.parent)
-    for (const side of ['corp', 'runner'] as const)
-      assert.equal(saved.boards[side].side, i === 0 ? side : undefined, 'only the opening contains the whole board')
+    assert.equal(Array.isArray(saved.delta) && saved.delta.length === 1, i === 0)
+    if (!Array.isArray(saved.delta)) {
+      assert.ok(!Array.isArray(saved.delta.facts), 'replaced the historical board after opening')
+      assert.ok(!Array.isArray(saved.delta.engine), 'replaced the rules program after opening')
+    }
+    base = expandArchive(saved, i, base)
+    verifyPosition(base, saved)
+    assert.doesNotMatch(JSON.stringify(base.state.facts), liveFields)
+    assert.equal(!!base.state.engine, !frame.corp.winner)
+    if (!frame.corp.winner) {
+      const root = base.state.engine!.root
+      for (const key of ['current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
+      checkSuspension(base.state.engine)
+      assert.deepEqual(persisted(restorePosition(base, game).frame(false)), persisted(frame), 'resume at step ' + i)
+    }
     const digest = oracle.recoveryDigest()
-    assert.equal(saved.digest, digest)
     const legacy = encode(frame, oracle.menu(), digest)
     await db.query(`INSERT INTO legacy_steps(id,rev,parent,side,key,frame)
-      SELECT id,rev,parent,side,key,$3 FROM steps WHERE id=$1 AND rev=$2`, [game.id, game.head, legacy])
+      SELECT id,rev,parent,side,$3,$4 FROM steps WHERE id=$1 AND rev=$2`, [game.id, game.head, input, legacy])
     if (game.winner) break
     if (i === 31 || i === 65) {
       store = matchStore(db)
@@ -88,7 +122,7 @@ test('one opening plus one delta per move preserves every perspective across res
     }
     const actor = frame.corp.decision
     const key = i === 80 ? 'concede' : choose(frame[actor], 'hard', memory[actor])
-    oracle.record(actor, key)
+    input = JSON.stringify({ key, input: oracle.record(actor, key), parentDigest: digest })
     await store.write(() => store.move(game, actor, key))
   }
 
@@ -104,14 +138,14 @@ test('one opening plus one delta per move preserves every perspective across res
   })), 'ordinary play must insert one final payload per revision, without rewriting any step')
   const written = writes.reduce((sum, row) => sum + row.bytes, 0)
   const { rows: [bytes] } = await db.query(`SELECT count(*)::int AS positions,
-      bool_and(s.key IS NOT DISTINCT FROM l.key) AS unchanged,
+      bool_and(s.key IS NULL) AS keyless,
       sum(octet_length(l.frame) + coalesce(octet_length(l.key), 0))::int AS legacy_written,
       sum(pg_column_size(s.frame) + coalesce(pg_column_size(s.key), 0))::int AS archived,
       sum(pg_column_size(l.frame) + coalesce(pg_column_size(l.key), 0))::int AS legacy
     FROM steps s JOIN legacy_steps l USING(id,rev) WHERE s.id=$1`, [game.id])
   t.diagnostic(JSON.stringify({ ...bytes, written }))
   assert.equal(bytes.positions, positions.length)
-  assert.ok(bytes.unchanged)
+  assert.ok(bytes.keyless)
   assert.ok(written < bytes.legacy_written / 2, 'replay writes repeat too much data')
   assert.ok(bytes.archived < bytes.legacy / 2, 'stored history repeats too much data')
 
@@ -167,8 +201,8 @@ test('one opening plus one delta per move preserves every perspective across res
   assert.equal(fork.views.at(-1)!.winner, winner === 'corp' ? 'runner' : 'corp')
   assert.deepEqual(await adminReplay(db, { match, report }, true), pinned)
 
-  // Playback of the reported branch must outlive the private input format.
-  await db.query('UPDATE steps SET key=NULL WHERE id=$1', [match])
+  // Archived branches can be watched even without a live rules program.
+  t.mock.method(Game.prototype, 'project', () => assert.fail('playback ran a rule projection'))
   for (const seat of seats)
     assert.equal(JSON.stringify(await matchStore(db).playback(original, 'corp', seat)), expected.get(seat))
 
@@ -191,9 +225,25 @@ test('rewinding a reported live position preserves its original payload without 
   assert.equal((await db.query('SELECT * FROM step_writes')).rowCount, 0)
   const { rows: [row] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, step])
   const saved = readStored(row.frame)
-  assert.ok('boards' in saved)
-  assert.doesNotMatch(JSON.stringify(saved), liveFields)
+  assert.equal(row.key, null)
+  assert.equal(saved.base, 0)
   assert.deepEqual(await adminReplay(db, { match, report }, true), before)
+})
+
+test('a corrupt private position cannot be resumed or silently replaced from the deal', async t => {
+  const { db, store, game } = await fixture(t)
+  await store.write(() => store.move(game, 'corp', 'hold'))
+  const { rows: [row] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=0', [game.id])
+  const saved = readStored(row.frame)
+  const [opening] = saved.delta as [{ engine: { root: { randomIndex: number } } }]
+  opening.engine.root.randomIndex++
+  const bytes = Buffer.concat([row.frame.subarray(0, 3), deflateSync(JSON.stringify(saved))])
+  await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [bytes, game.id])
+  const cold = matchStore(db)
+  const match = await cold.get('matches', game.id)
+  await assert.rejects(readRecordings(db, match.id, [match.head]), /incomplete/)
+  await assert.rejects(cold.write(() => cold.move(match, 'corp', 'hold')), /reproduce|incomplete/)
+  assert.equal((await cold.get('matches', game.id)).head, game.head)
 })
 
 test('warm replicas advance from the head row alone and only fill gaps back to their cached board', async t => {
@@ -234,7 +284,7 @@ test('warm replicas advance from the head row alone and only fill gaps back to t
   const cold = matchStore(db)
   await move(cold)
   assert.deepEqual(reads().sort((a, b) => a - b), Array.from({ length: turns + 12 }, (_, rev) => rev),
-    'a cold writer must fetch each input and recorded delta together, once')
+    'a cold writer must fetch each position delta once')
   await move(cold)
   assert.deepEqual(reads(), [turns + 12])
 })

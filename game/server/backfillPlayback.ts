@@ -4,32 +4,37 @@ import type pg from 'pg'
 import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import type { Side } from '../types.ts'
+import { releaseNumber, version } from '../version.ts'
 import {
   archiveStep, decodeUnpacked, expandArchive,
-  isStored, offerFingerprint, readStored, unpack, type ArchiveBase,
+  isStored, offerFingerprint, readStored, unpack, verifyPosition, type ArchiveBase,
 } from './boardStorage.ts'
+import { extraCaption } from './decisionCaptions.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
 import { promoteDecision } from './promoteReplays.ts'
-import type { Recording } from './recording.ts'
+import type { Match } from './model.ts'
+import { deal, moveFrom, restorePosition, type Move, type Recording } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
 type Row = {
   rev: number; parent: number; side: Side | null; key: string | null; frame: Buffer
   label: string | null; version: string; decision: string | null
 }
-type Change = Pick<Row, 'rev' | 'frame' | 'key'> & { clearLabel: boolean }
-type Match = { id: string; version: string; head: number }
+type Change = Pick<Row, 'rev' | 'frame'> & { clearLabel: boolean }
+type Snapshot = { id: string; version: string; data: string }
+type Game = ReturnType<typeof deal>
+type Parent = { base: ArchiveBase; frame: Buffer; offer?: Recording; game?: Game }
 const totals = () => ({ scanned: 0, needsBackfill: 0, updated: 0, busy: 0, invalid: 0,
-  legacy: 0, masked: 0, plannedByteChange: 0 })
+  legacy: 0, masked: 0, playbackOnly: 0, plannedByteChange: 0 })
 
 // Release the read snapshot before doing any CPU-intensive work. A single
 // match is the unit of conversion, including all retained report branches.
 async function snapshot(db: pg.Client, id: string) {
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
-    const { rows: [match] } = await db.query<Match>(`
-      SELECT id,xmin::text AS version,(data::json->>'head')::int AS head FROM matches WHERE id=$1`, [id])
+    const { rows: [match] } = await db.query<Snapshot>(`
+      SELECT id,xmin::text AS version,data FROM matches WHERE id=$1`, [id])
     const { rows } = await db.query<Row>(`
       SELECT s.rev,s.parent,s.side,s.key,s.frame,d.label,s.xmin::text AS version,d.xmin::text AS decision
       FROM steps s LEFT JOIN decisions d USING (id,rev)
@@ -43,25 +48,63 @@ async function snapshot(db: pg.Client, id: string) {
 }
 
 function sameJSON(a: unknown, b: unknown) {
+  if (a === undefined || b === undefined) return a === b
   return isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }
 
-async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
-  if (!rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
+function currentOffer(game: Game, match: Match) {
+  return offerFingerprint(game.project(game.actingSeat, false, !!match.room), game.menu())
+}
+
+// Execute each retained legacy move at most once. When two branches share
+// a parent, fork its verified image and copy the old transient hash context.
+// A missing or retired rules program can still supply a viewable recording.
+function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['side'], move: Move | undefined, record: Recording) {
+  if (record.frame.corp.winner || !record.digest) return
+  let game: Game
+  if (!prior) {
+    try { game = deal(m) } catch { return }
+  } else {
+    if (!prior.game || !side || !move || move.parentDigest !== prior.offer?.digest) return
+    game = fork ? restorePosition(prior.base, m) : prior.game
+    if (fork) game.copyLegacyAnswers(prior.game)
+    try { game.resume(side, move.input) } catch { return }
+  }
+  if (game.recoveryDigest() === record.digest) return game
+}
+
+async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof totals>) {
+  const match: Match = JSON.parse(snapshot.data)
+  if (match.id !== snapshot.id || !rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
+  const converted = isStored(rows[0].frame)
+  if (!converted && (match.rulesRelease ?? 0) > releaseNumber) throw Error('A newer rules release is required')
+  // A live match stays on its old writer until the entire conversion commits.
+  // Never replace its only usable transcript with a playback-only position.
+  const active = new Set<number>()
+  if (!match.winner && !match.heistAbandoned) {
+    let next = match.head
+    for (let i = rows.length - 1; i >= 0; i--) if (rows[i].rev === next) {
+      active.add(next)
+      next = rows[i].parent
+    }
+  }
   const changes = new Map<number, Change>()
   // Rows are in revision order. Keep a parent only through its last retained
   // child. This expands the shared prefix of reported forks just once, while
   // a linear history needs only the preceding board and its original offer.
   const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
-  const parents = new Map<number, { base: ArchiveBase; frame: Buffer; offer?: Recording }>()
+  const parents = new Map<number, Parent>()
+  let playbackOnly = 0
 
   for (const row of rows) {
     const { rev, parent } = row
     const prior = parents.get(parent)
     if (rev < 0 || (rev ? !prior || parent >= rev : parent !== -1))
       throw Error('Invalid recording ancestry')
-    if (lastChild.get(parent) === rev) parents.delete(parent)
-    const stored = isStored(row.frame) ? readStored(row.frame) : undefined
+    const fork = lastChild.get(parent) !== rev
+    if (!fork) parents.delete(parent)
+    if (isStored(row.frame) !== converted) throw Error('Mixed recording formats')
+    const stored = converted ? readStored(row.frame) : undefined
     // Promote captions and private input metadata in memory. Both the
     // decision and the move must see the original parent, even on a fork.
     const { nextKey, clearLabel } = stored ? { nextKey: row.key, clearLabel: false }
@@ -74,7 +117,11 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
     if (playback.kind === 'legacy') stats.legacy++
     if (playback.kind === 'private') stats.masked++
     if (stored) {
+      if (row.key !== null || row.label !== null) throw Error('Redundant recorded decision')
       const base = expandArchive(stored, rev, prior?.base)
+      verifyPosition(base, stored)
+      if (!base.state.engine && active.has(rev)) throw Error('Missing playable state')
+      if (!base.state.engine && !base.boards.corp.winner) playbackOnly++
       if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame })
       continue
     }
@@ -86,18 +133,39 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
     // offers too, before discarding the only copy of their action labels.
     if (source.formatVersion === undefined && !isDeepStrictEqual(restoreFrame(compactFrame(record.frame)), record.frame))
       throw Error('Changed recorded captions')
-    const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base)
+    let move: Move | undefined
+    if (nextKey) {
+      try { move = moveFrom(nextKey) } catch { /* retired or pre-semantic input */ }
+    }
+    record.caption = extraCaption(playback, move)
+    const game = replay(match, prior, fork, row.side, move, record)
+    if (!game && active.has(rev)) throw Error('Cannot verify live save')
+    if (!game && !record.frame.corp.winner) playbackOnly++
+    const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base, game)
     const saved = readStored(bytes)
     const { frame, menu } = record
     const offerHash = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
-    if (!sameJSON(saved.playback, playback) || saved.build !== record.build || saved.offer !== offerHash ||
-        saved.digest !== record.digest || saved.reversible !== frame.reversible)
+    if (!sameJSON(saved.playback, playback) || !sameJSON(saved.caption, record.caption) ||
+        saved.build !== record.build || saved.offer !== offerHash ||
+        saved.reversible !== frame.reversible)
       throw Error('Changed recovery metadata')
     const base = expandArchive(saved, rev, prior?.base)
+    verifyPosition(base, saved)
     if (!sameJSON(base, expected)) throw Error('Changed archived board')
-    if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame, offer: record })
-    changes.set(rev, { rev, frame: bytes, key: nextKey, clearLabel })
+    if (game) {
+      // Compare live controls and hidden state against the verified legacy
+      // execution. Historical board facts may legitimately differ by build.
+      const restored = restorePosition(base, match)
+      restored.copyLegacyAnswers(game)
+      const current = currentOffer(game, match)
+      if (restored.recoveryDigest() !== record.digest || current !== currentOffer(restored, match) ||
+          (saved.build === version && current !== saved.offer))
+        throw Error('Changed playable position')
+    }
+    if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame, offer: record, game })
+    changes.set(rev, { rev, frame: bytes, clearLabel: row.label !== null })
   }
+  stats.playbackOnly += playbackOnly
   return changes
 }
 
@@ -105,7 +173,7 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
 // then compare the original row versions, including key, parent, report flag
 // and indexed label, before writing any dependent patch. An interrupted
 // batch rolls back the entire match. Other games can still be upgraded.
-async function applyMatch(db: pg.Client, match: Match, rows: Row[], changes: Map<number, Change>) {
+async function applyMatch(db: pg.Client, match: Snapshot, rows: Row[], changes: Map<number, Change>) {
   const { id } = match
   await db.query('BEGIN')
   try {
@@ -129,13 +197,13 @@ async function applyMatch(db: pg.Client, match: Match, rows: Row[], changes: Map
     for (let offset = 0; offset < planned.length; offset += 64) {
       const batch = planned.slice(offset, offset + 64)
       const updated = await db.query<Pick<Row, 'rev' | 'frame' | 'key'>>(`
-        UPDATE steps s SET frame=b.frame,key=b.key
-        FROM unnest($2::int[], $3::bytea[], $4::text[]) AS b(rev,frame,key)
+        UPDATE steps s SET frame=b.frame,key=NULL
+        FROM unnest($2::int[], $3::bytea[]) AS b(rev,frame)
         WHERE s.id=$1 AND s.rev=b.rev RETURNING s.rev,s.frame,s.key`,
-        [id, batch.map(c => c.rev), batch.map(c => c.frame), batch.map(c => c.key)])
+        [id, batch.map(c => c.rev), batch.map(c => c.frame)])
       if (updated.rowCount !== batch.length || updated.rows.some(row => {
         const expected = changes.get(row.rev)!
-        return row.key !== expected.key || !row.frame.equals(expected.frame)
+        return row.key !== null || !row.frame.equals(expected.frame)
       })) throw Error('Stored recording differs from its verified replacement')
       const clear = batch.filter(c => c.clearLabel).map(c => c.rev)
       if (clear.length) {
@@ -182,8 +250,7 @@ export async function backfillPlayback(db: pg.Client, { apply = false } = {}) {
         for (const row of rows) {
           const change = changes.get(row.rev)
           if (!change) continue
-          stats.plannedByteChange += change.frame.length - row.frame.length +
-            Buffer.byteLength(change.key ?? '') - Buffer.byteLength(row.key ?? '') -
+          stats.plannedByteChange += change.frame.length - row.frame.length - Buffer.byteLength(row.key ?? '') -
             (change.clearLabel ? Buffer.byteLength(row.label!) : 0)
         }
         if (apply) {

@@ -17,7 +17,7 @@ function checkoutId() {
   const files = readdirSync(root).filter(name => name.endsWith('.ts'))
   for (const dir of ['ai', 'data', 'engine', 'heist', 'puzzles', 'server', 'story']) {
     for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
-      if (file.endsWith('.ts') || (dir === 'data' && file.endsWith('.json')))
+      if (file.endsWith('.ts') || (dir === 'engine' && file === 'compile.mjs') || (dir === 'data' && file.endsWith('.json')))
         files.push(dir + '/' + file.replaceAll('\\', '/'))
     }
   }

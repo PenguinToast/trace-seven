@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## One history for recovery and playback · December 7, 2026
+
+- **Recovery** · [Restored after every decision](REPLAY.md#checking-an-update) in 30 randomized games and 20 Hard games with manual payments. Across 9,961 decisions, views, private digests and subsequent answers matched uninterrupted native generators. The [nested encounter test](tests/server/continuations.test.ts) also checks both outcomes of a secret Konjin bid.
+- **PostgreSQL** · The [82-position test](tests/server/playback.test.ts) recorded one opening and 81 deltas, zero rewrites and no private input keys. Logical writes for frames and keys totaled 87,055 bytes versus 243,412 for v2. Each replica read only the head in a one-move handoff. Cold recovery read each ancestor once.
+- **Migration** · Disposable PostgreSQL schemas covered pinned forks, stale replicas, hidden views, retired inputs, rollback across batches and repeat conversion. The [save check](tests/server/checkSaves.test.ts) rejected a mismatched seed and a corrupted ancestor. No production data was converted.
+- **Validation** · All 2,207 tests passed. The production Bun runtime also passed 48 targeted tests. Node and Bun generated identical code for 128 modules. TypeScript, the suspended program compatibility check, 473 campaign clips, all 12 language packs and the production build passed. Verified the local server on port 4310, its manifest, HTML, JS, CSS and WebSocket handshake. The local Docker daemon was unavailable. No UI changes.
+
 ## Dynamic Corp plans · December 7, 2026
 
 [Reproduce the matched comparisons](AI.md#checking-scoring-routes-and-the-income-pivot). Hard played the same shuffle and both open lists against the Hard Runner from `91373eb8`. Only the Corp policy changed. The [20 additional lists](bench/scoringLists.ts) pass deck validation and stay out of player deck selection. All samples use 15 Runner lists. Gains and losses count deals where the winner changed.

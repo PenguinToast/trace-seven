@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client } from 'pg'
 import { packBoard, boardFields } from '../engine/playback.ts'
-import { applyBoard, boardDelta, type Board } from '../engine/playbackDelta.ts'
+import type { Board } from '../engine/playbackDelta.ts'
+import type { Match as Game } from '../engine.ts'
+import { validMessageData, type Message } from '../engine/messages.ts'
+import { captureFacts, projectFacts, type Facts } from '../engine/observables.ts'
+import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { type compactFrame, restoreFrame, restoreView } from '../engine/recordedMessages.ts'
 import { promoteFrame } from '../engine/promoteReplay.ts'
@@ -10,7 +14,8 @@ import { winLabels } from '../outcomes.ts'
 import { compactReplayVersion } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
-import { check } from './validation.ts'
+import { captureEngine, type EngineImage } from './engineState.ts'
+import { check, isRecord } from './validation.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 // The prefix distinguishes v3 from independent legacy DEFLATE streams.
@@ -18,14 +23,16 @@ export const storageVersion = 3
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
-export type ArchiveBase = { rev: number; boards: Boards }
+type Position = { facts: Facts; engine?: EngineImage }
+export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
-  digest?: string
   build?: string
   playback: PlaybackMove
+  caption?: Message
   offer?: string
-  boards: Boards
+  delta: StateDelta
+  hash: string
   base?: number
   reversible: boolean
 }
@@ -45,12 +52,31 @@ export function readStored(bytes: Uint8Array): Archived {
   check(isStored(bytes), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
-  const { base } = value
+  const { base, delta } = value
   check((base === undefined) === (value.playback.kind === 'opening') &&
     (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
-    value.boards?.corp && value.boards.runner && typeof value.reversible === 'boolean' &&
+    (base === undefined
+      ? Array.isArray(delta) && delta.length === 1 && isRecord(delta[0]) && 'facts' in delta[0]
+      : isRecord(delta) || Array.isArray(delta) && delta.length === 0) &&
+    typeof value.hash === 'string' && /^[\w-]{43}$/.test(value.hash) && typeof value.reversible === 'boolean' &&
+    (value.caption === undefined || validMessageData(value.caption)) &&
     (value.offer === undefined || typeof value.offer === 'string' && /^[\w-]{22}$/.test(value.offer)), broken)
   return value
+}
+
+function ordered(value: unknown): unknown {
+  if (!isRecord(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
+}
+
+// Deltas can reinsert fields in a different order. Hash the materialized
+// position, including the pending continuation and historical visibility.
+function positionHash(state: Position) {
+  return createHash('sha256').update(JSON.stringify(state, (_key, value) => ordered(value))).digest('base64url')
+}
+
+export function verifyPosition(base: ArchiveBase, saved: Archived) {
+  check(positionHash(base.state) === saved.hash, broken)
 }
 
 // A build can change the price or order of an unchosen option without
@@ -59,45 +85,63 @@ export function readStored(bytes: Uint8Array): Archived {
 export function offerFingerprint(view: View, menu: string[]) {
   const offer = JSON.stringify([view.decision, menu, view.prompt, view.actions], (key, value) => {
     if (key === 'message' || key.endsWith('Message') || key === 'defaultDecline') return
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-    return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
+    return ordered(value)
   })
   return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')
 }
 
-function mapBoards<T extends { corp: unknown; runner: unknown; omni?: unknown; spectator?: unknown }>(
-  source: T, visit: (value: NonNullable<T[typeof seats[number]]>, seat: typeof seats[number]) => Board,
-): Boards {
-  const result = {} as Boards
-  for (const seat of seats) if (source[seat]) result[seat] = visit(source[seat]!, seat)
-  return result
-}
-
-// The same projection is used on both sides of a rolling upgrade. A new
-// move can reference its legacy parent before that parent is converted.
+// Legacy recordings and retired branches can still be watched when their
+// suspended program is unavailable. Only verified games are playable.
 export function archiveBase(frame: Frame, rev: number): ArchiveBase {
-  return { rev, boards: mapBoards(frame, view => packBoard(view)) }
+  const boards = {} as Boards
+  for (const seat of seats) if (frame[seat]) boards[seat] = packBoard(frame[seat]!)
+  return { rev, boards, state: { facts: captureFacts(boards) } }
 }
 
-export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase) {
-  const { frame, menu, digest, build } = record
+export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game) {
+  const { frame, menu, build, caption } = record
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
   const base = archiveBase(frame, rev)
+  if (game && !game.winner) {
+    // Legacy matches stay on their original writer through atomic conversion.
+    // A delta must never silently install a new engine snapshot mid-branch.
+    check(!rev || previous?.state.engine, broken)
+    base.state.engine = captureEngine(game, base.boards)
+  }
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
-  // A dropped perspective disappears. A newly available one starts with
-  // its own facts. Neither case resets any other view or borrows its data.
-  const bytes = compress({ formatVersion: storageVersion, digest, build, playback, offer, reversible: frame.reversible,
-    base: previous?.rev,
-    boards: mapBoards(base.boards, (board, seat) => boardDelta(previous?.boards[seat], board)) })
+  const bytes = compress({ formatVersion: storageVersion, build, playback, caption, offer, reversible: frame.reversible,
+    base: previous?.rev, hash: positionHash(base.state), delta: stateDelta(previous?.state, base.state) })
   return { bytes, base }
 }
 
 export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
   check(rev === 0 ? saved.base === undefined && !previous :
     previous && previous.rev === saved.base && previous.rev < rev, broken)
-  return { rev, boards: mapBoards(saved.boards, (patch, seat) =>
-    applyBoard(previous?.boards[seat], patch, boardFields)) }
+  const state = applyStateDelta<Position>(previous?.state, saved.delta)
+  check(state.facts && (!rev || !state.engine || previous?.state.engine), broken)
+  // A seek or cold restore can cross many positions. Only project the
+  // requested ones and never retain earlier bases in the lazy getter.
+  return materialize(rev, state, saved.hash)
+}
+
+function materialize(rev: number, state: Position, hash: string): ArchiveBase {
+  let boards: Boards | undefined
+  return {
+    rev, state,
+    get boards() {
+      if (!boards) {
+        // Playback authorizes a single perspective, so a corrupt visibility
+        // mask must fail before any projection leaves this reader.
+        check(positionHash(state) === hash, broken)
+        const projected = projectFacts(state.facts)
+        check(projected.corp && projected.runner &&
+          Object.keys(state.facts.board).every(key => boardFields.has(key)), broken)
+        boards = { ...projected, corp: projected.corp, runner: projected.runner }
+      }
+      return boards
+    },
+  }
 }
 
 // Legacy snapshots are self-contained, including the original pending offer.
@@ -130,11 +174,11 @@ function restored(board: Board): View {
 }
 
 function recording(saved: Archived, { boards }: ArchiveBase): Recording {
-  const { digest, build, playback, reversible } = saved
+  const { build, playback, caption, reversible } = saved
   const frame: Frame = { reversible, corp: restored(boards.corp), runner: restored(boards.runner) }
   if (boards.omni) frame.omni = restored(boards.omni)
   if (boards.spectator) frame.spectator = restored(boards.spectator)
-  return { frame, digest, build, playback }
+  return { frame, build, playback, caption }
 }
 
 // Follow actual parents, including pinned forks and gaps after rewind.

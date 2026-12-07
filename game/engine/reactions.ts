@@ -1,3 +1,4 @@
+import { ask } from './ask.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -362,12 +363,14 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         if (automatic === undefined) {
           ordered = true
           const offered = ready.length > 1 ? ready : list
-          const decision = explainOrder(g, reactionMenu(side, offered), offered, !!batch)
-          if (event === 'turnStart' && !batch && !window.extra) {
-            turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, decision.options)
-            decision.turnOrder = turnOrder
-          }
-          const selected = yield decision
+          const menu = () => explainOrder(g, reactionMenu(side, offered), offered, !!batch)
+          if (event === 'turnStart' && !batch && !window.extra)
+            turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, menu().options)
+          const selected = yield* ask(() => {
+            const decision = menu()
+            if (turnOrder) decision.turnOrder = turnOrder
+            return decision
+          })
           index = list.indexOf(offered[selected])
         } else index = automatic
       }

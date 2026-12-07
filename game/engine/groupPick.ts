@@ -1,7 +1,8 @@
+import { InvalidPick } from './errors.ts'
 import { choiceValue, type Decision, type Option, type PickDetails, type Piece } from './api.ts'
 import type { Match } from './match.ts'
 
-export class InvalidPick extends Error {}
+export { InvalidPick }
 const copy = (a: Option) => a.card ?? a[choiceValue]
 
 // Presentation only. An order or a batch that can take two copies needs

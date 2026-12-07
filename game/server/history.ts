@@ -7,6 +7,7 @@ import { legacyMessage } from '../engine/legacyMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { archiveBase, expandArchive, isStored, recordingReader, readStored, storageVersion, type ArchiveBase } from './boardStorage.ts'
+import { decisionCaption, prunedCaption } from './decisionCaptions.ts'
 import { historicalMove } from './historicalMove.ts'
 import { replayCaption } from '../engine/promoteReplay.ts'
 import { decisionMessage } from '../decisionLabels.ts'
@@ -17,7 +18,7 @@ import type { StructuredLog } from '../engine/logMessages.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
-import { decode, moveFrom, unpack, type FrameRow, type Step } from './recording.ts'
+import { decode, moveFrom, unpack, type FrameRow, type Recording, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
 // Old URLs counted every entry on the selected branch, including changes
@@ -53,6 +54,7 @@ type EventLog = {
   last?: Pick<View, 'log' | 'logCount'>
   entries: StructuredLog[]
   firstEvent: Map<number, StructuredLog>
+  moveCaptions: Map<number, Message>
 }
 
 export function actionMessage(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}): Message {
@@ -113,30 +115,41 @@ export function actionMessage(v: View, key: string, { trashInstalled, breakPlan,
 }
 // Read the stored caption without inflating the previous board. Older
 // writers used decisions.label and some of their move formats are retired.
-function recordedMove(key: string) {
+function recordedMove(key: string | null) {
+  if (key === null) return
   try { return moveFrom(key) } catch (error) {
     if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
   }
 }
 function recordedCaption(label: string | null, saved?: Message) {
-  if (label !== null) return replayCaption(label, saved)
+  if (label !== null) return prunedCaption(label) ?? replayCaption(label, saved)
   if (saved) return replayCaption(english(saved), saved)
 }
-function indexedPoint({ parent: rev, side, key, turn, phase, label }: Decision): HistoryPoint | undefined {
+function indexedPoint({ parent: rev, side, key, turn, phase, label }: Decision, caption?: Message): HistoryPoint | undefined {
+  if (turn == null || phase == null) return
+  if (caption) return { rev, side, turn, phase, ...labeled(caption) }
   const move = recordedMove(key)
   const message = recordedCaption(label, move?.labelMessage)
   if (!message) return
-  const caption = move?.key === 'concede' && message.key === 'Decision' ? msg('Concede') : message
-  return { rev, side, turn, phase, ...labeled(caption) }
+  const corrected = move?.key === 'concede' && message.key === 'Decision' ? msg('Concede') : message
+  return { rev, side, turn, phase, ...labeled(corrected) }
 }
 // Only pre-index saves need the acting seat's original offer. The rewind
 // target is the parent of the decision, never its own revision.
-function unindexedPoint(d: Decision, before: Frame): HistoryPoint {
+function unindexedPoint(d: Decision, before: Frame, caption?: Message): HistoryPoint {
   const v = seatView(before, d.side)
-  return { rev: d.parent, side: d.side, turn: v.turn, phase: v.phase, ...labeled(actionMessage(v, moveFrom(d.key).key)) }
+  const message = caption ?? actionMessage(v, moveFrom(d.key).key)
+  return { rev: d.parent, side: d.side, turn: v.turn, phase: v.phase, ...labeled(message) }
 }
-export function historyPoint(d: Decision, before: Frame): HistoryPoint {
-  return indexedPoint(d) ?? unindexedPoint(d, before)
+function recordedDecision(record: Recording, side: Side): Message | undefined {
+  const { playback } = record
+  if (!playback) return
+  check(playback.kind !== 'opening' && playback.actor === side, 'This recording is incomplete.')
+  return decisionCaption(playback, record.caption)
+}
+export function historyPoint(d: Decision, before: Frame, after: Recording): HistoryPoint {
+  const caption = recordedDecision(after, d.side)
+  return indexedPoint(d, caption) ?? unindexedPoint(d, before, caption)
 }
 
 // Use the store's connection and transaction snapshot to follow one branch.
@@ -165,14 +178,16 @@ export function matchHistory(db: Client) {
   async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
-    if (cached?.branch !== m.branch || cached.head > revision)
-      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map(), read: recordingReader(db, m.id) }
+    if (cached?.branch !== m.branch || cached.head > revision) {
+      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map(),
+        moveCaptions: new Map(), read: recordingReader(db, m.id) }
+    }
     logs.delete(key)
+    let immutable = true
     const through = Math.min(revision, m.head)
     if (cached.head < through) {
       const after = cached.head
-      // The log only needs branch links. Avoid rereading the full private
-      // input transcript every time an open log gains another entry.
+      // Fetch links for just the unseen suffix of an open log.
       const line = path ?? branchPath((await db.query<Pick<Decision, 'rev' | 'parent'>>(
         'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
         [m.id, after, m.head],
@@ -182,7 +197,13 @@ export function matchHistory(db: Client) {
         const batch = revisions.slice(i, i + 128)
         const rows = await cached.read(batch)
         for (const rev of batch) {
-          const { frame } = rows.get(rev)!
+          const record = rows.get(rev)!
+          const { frame, playback } = record
+          if (!playback) immutable = false
+          // Reuse the same read for the rewind index. Keep private choices
+          // only in the actor's cache, never in the other seat's log.
+          if (playback && playback.kind !== 'opening' && (side === 'corp' || side === 'runner'))
+            cached.moveCaptions.set(rev, playback.actor === side ? decisionCaption(playback, record.caption) : msg('Decision'))
           const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
           check(view, 'Public log unavailable')
           const { log, logCount } = view
@@ -196,7 +217,9 @@ export function matchHistory(db: Client) {
         }
       }
     }
-    logs.set(key, cached)
+    // The migration may replace every legacy row without changing the head
+    // or branch. Retain a reader across requests only for immutable rows.
+    if (immutable) logs.set(key, cached)
     if (logs.size > 64) logs.delete(logs.keys().next().value!)
     return cached
   }
@@ -207,16 +230,16 @@ export function matchHistory(db: Client) {
 
   async function history(m: Match, s: Side) {
     const fullPath = await timeline(m)
-    const { firstEvent } = await eventLog(m, s, m.head, fullPath)
+    const { firstEvent, moveCaptions } = await eventLog(m, s, m.head, fullPath)
     const path = fullPath.slice(1)
     const history: HistoryPoint[] = []
     const read = recordingReader(db, m.id)
     for (let i = 0; i < path.length; i += 128) {
       const batch = path.slice(i, i + 128)
-      const indexed = batch.map(indexedPoint)
+      const indexed = batch.map(d => indexedPoint(d, moveCaptions.get(d.rev)))
       const legacy = await read(batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
       for (const [i, d] of batch.entries()) {
-        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, legacy.get(d.parent)!.frame), s)
+        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, legacy.get(d.parent)!.frame, moveCaptions.get(d.rev)), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
           point.eventMessage = firstEvent.get(d.rev)
@@ -257,7 +280,7 @@ export function matchHistory(db: Client) {
         const step = rows.get(d.rev)
         check(step?.frame.length, 'This position was removed when the match was rewound.')
         const saved = isStored(step.frame) ? readStored(step.frame) : unpack(step)
-        if ('boards' in saved) {
+        if (saved.formatVersion === storageVersion) {
           check(d.rev === 0 ? d.parent === -1 : saved.base === d.parent, 'This recording is incomplete.')
           if (!base && parent) base = archiveBase(decode(parent).frame, parent.rev)
           base = expandArchive(saved, d.rev, base)
@@ -267,7 +290,7 @@ export function matchHistory(db: Client) {
           : move.kind !== 'opening' && move.actor === d.side), 'This recording is incomplete.')
         parent = base ? undefined : step
         writer.append(move, () => {
-          const raw = 'boards' in saved ? base!.boards[perspective] : saved.frame[perspective]
+          const raw = saved.formatVersion === storageVersion ? base!.boards[perspective] : saved.frame[perspective]
           check(raw, 'This recording lacks that perspective')
           if (saved.formatVersion === undefined) {
             const { frame } = decode(step)
@@ -293,7 +316,7 @@ export function matchHistory(db: Client) {
     const decisions: string[] = []
     const decisionMessages: Message[] = []
     const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions, decisionMessages }
-    function describe({ side, key, label }: Decision) {
+    function describe({ side, key, label }: Decision, record: Recording) {
       const previous = views.at(-1)
       if (!previous) return msg('Opening deal')
       const hidden = msg(side === 'corp' ? 'corp decision' : 'runner decision')
@@ -301,6 +324,8 @@ export function matchHistory(db: Client) {
       // Only the acting seat may see its private menu. Never reconstruct
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return hidden
+      const played = recordedDecision(record, side)
+      if (played) return visible(played)
       // A retired recovery format must not make the recorded board
       // unreadable. Use the saved caption and never echo an opaque key.
       const move = recordedMove(key)
@@ -325,12 +350,13 @@ export function matchHistory(db: Client) {
       const batch = path.slice(i, i + 64)
       const tape = await read(batch.map((d) => d.rev))
       for (const d of batch) {
-        const { frame } = tape.get(d.rev)!
+        const record = tape.get(d.rev)!
+        const { frame } = record
         const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
         check(board, 'This recording lacks that perspective')
         const v = withoutPreparation(board)
         if (perspective === 'omni') v.side = s
-        const message = describe(d)
+        const message = describe(d, record)
         const decision = english(message)
         bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + Buffer.byteLength(JSON.stringify(message)) + 3
         check(bytes <= maxReplayBytes, 'Replay exceeds 32 MiB. Open the final board or match log instead.')

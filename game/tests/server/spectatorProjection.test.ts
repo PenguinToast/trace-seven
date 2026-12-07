@@ -166,7 +166,7 @@ test('a Cultivate save resumes mid-order and still checks the selected copy', as
   const step = path.at(-1)!, previous = decode(path.at(-2)!)
   const other = previous.frame.corp.actions.findIndex(a => a.card === next.card)
   assert.ok(other >= 0)
-  const move = JSON.parse(step.key)
+  const move = JSON.parse(step.key!)
   move.key = previous.frame.corp.actions[other].key
   move.input.choice = previous.menu![other]
   step.key = JSON.stringify(move)

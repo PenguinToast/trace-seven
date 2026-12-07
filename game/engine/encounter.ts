@@ -1,3 +1,4 @@
+import { ask } from './ask.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
@@ -59,13 +60,15 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     }
     let i = 0
     if (!auto && (remaining.length > 1 || indices.length > 0)) {
-      const options: Option[] = remaining.map((s) => {
-        const subIndex = r.subs.indexOf(s)
-        const { labelMessage } = describeSub(replacement ?? s, r.flags.noEtr)
-        return { kind: 'choice', ...labeled(msg('↳ {0}', labelMessage)), subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+      i = yield* ask(() => {
+        const options: Option[] = remaining.map((s) => {
+          const subIndex = r.subs.indexOf(s)
+          const { labelMessage } = describeSub(replacement ?? s, r.flags.noEtr)
+          return { kind: 'choice', ...labeled(msg('↳ {0}', labelMessage)), subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+        })
+        if (indices.length) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
+        return { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(title(ice)))), focus: p, options }
       })
-      if (indices.length) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
-      i = yield { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(title(ice)))), focus: p, options }
       if (i === remaining.length) break
     }
     const s = remaining.splice(i, 1)[0]

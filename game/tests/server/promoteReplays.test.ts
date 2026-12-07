@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
@@ -9,31 +9,31 @@ import { matchStore } from '../../server/matchStore.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
 import { decode, type Step } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { storeV2Head } from './legacyRecording.ts'
+import { legacyWriter } from './legacyRecording.ts'
 import { testDB } from './testServer.ts'
 
 const displayFields = new Set(['promptMessage', 'pickHintMessage', 'labelMessage', 'logMessages'])
 const legacy = (recording: unknown) =>
   JSON.stringify(recording, (k, value) => displayFields.has(k) ? undefined : value)
 
-async function oldGame(db: pg.Client, seed: string) {
+async function oldGame(t: TestContext, seed: string) {
+  const { db, url } = await testDB(t)
   await db.query(gameSchema)
+  const drain = await legacyWriter(t, db, url)
   const store = matchStore(db)
   const game = await store.create({
     corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   }, 'Historical recording', { level: 1, seed })
-  await storeV2Head(db, game.id, game.head)
   store.release(game.id)
   await store.move(game, 'corp', 'hold')
-  await storeV2Head(db, game.id, game.head)
   store.release(game.id)
-  return { store, game }
+  await drain()
+  return { db, url, store, game }
 }
 
 test('only the acting seat’s exact ordered picks can recover a compact decision', async t => {
-  const { db } = await testDB(t)
-  const { store, game } = await oldGame(db, 'historical-picks')
+  const { db, store, game } = await oldGame(t, 'historical-picks')
   const step = async (rev: number) => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=$2', [game.id, rev])).rows[0]
   const previous = JSON.parse(inflateSync((await step(0)).frame).toString())
   const current = await step(1)
@@ -111,13 +111,11 @@ test('only the acting seat’s exact ordered picks can recover a compact decisio
 })
 
 test('promotion keeps recovery inputs, pinned branches and each seat’s own log across a rewind', async t => {
-  const { db, url } = await testDB(t)
-  const { store, game } = await oldGame(db, 'migrate-replay')
+  const { db, url, store, game } = await oldGame(t, 'migrate-replay')
   await db.query('UPDATE steps SET reported=true WHERE id=$1 AND rev=1', [game.id])
   await store.move(game, 'corp', 'hold')
   await store.requestRewind(game, 'corp', 0)
   await store.move(game, 'corp', 'funding')
-  await storeV2Head(db, game.id, game.head)
   store.release(game.id)
   game.version = 'earlier-engine'
   await store.save(game)
@@ -138,10 +136,10 @@ test('promotion keeps recovery inputs, pinned branches and each seat’s own log
     if (step.rev) record.frame.corp.log.push('Unpublished Corp choice from retired rules')
     record.futureField = { preserved: true }
     if (step.rev) {
-      const label = english(JSON.parse(step.key).labelMessage)
+      const label = english(JSON.parse(step.key!).labelMessage)
       await db.query('UPDATE decisions SET label=$3 WHERE id=$1 AND rev=$2', [game.id, step.rev, label])
     }
-    const key = step.rev === 0 ? step.key : step.rev === 1 ? 'retired-input' : legacy(JSON.parse(step.key))
+    const key = step.rev === 0 ? step.key : step.rev === 1 ? 'retired-input' : legacy(JSON.parse(step.key!))
     await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2',
       [game.id, step.rev, deflateSync(step.rev ? legacy(record) : JSON.stringify(record), { level: 1 }), key])
   }
@@ -185,7 +183,7 @@ test('promotion keeps recovery inputs, pinned branches and each seat’s own log
   assert.deepEqual(after[2], before[2])
   assert.equal(after[0].key, before[0].key)
   assert.equal(after[1].key, 'retired-input')
-  const move = JSON.parse(after[3].key)
+  const move = JSON.parse(after[3].key!)
   assert.equal(english(move.labelMessage), decisions.at(-1).label)
   assert.equal(legacy(move), before[3].key)
   for (const i of [0, 1, 3]) {
@@ -208,8 +206,7 @@ test('promotion keeps recovery inputs, pinned branches and each seat’s own log
 })
 
 test('promotion skips corrupt frames and conflicting metadata while processing later pages and label-only upgrades', async t => {
-  const { db } = await testDB(t)
-  const { game } = await oldGame(db, 'old-moves')
+  const { db, game } = await oldGame(t, 'old-moves')
   const original = (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=1', [game.id])).rows[0]
   const label = english(JSON.parse(original.key).labelMessage)
   const key = '  ' + legacy(JSON.parse(original.key)) + '\n'
@@ -239,8 +236,7 @@ test('promotion skips corrupt frames and conflicting metadata while processing l
 })
 
 test('promotion of an existing fallback changes only the public decision label within a stored move', async t => {
-  const { db } = await testDB(t)
-  const { store, game } = await oldGame(db, 'migrate-existing-label')
+  const { db, store, game } = await oldGame(t, 'migrate-existing-label')
   const step = async () => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=1', [game.id])).rows[0]
   const original = await step()
   const move = JSON.parse(original.key)

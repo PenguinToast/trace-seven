@@ -1,7 +1,7 @@
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
-/** The canonical match lives only on the server. A seeded input transcript is
- * its portable continuation, including suspended nested ability programs. */
+/** The server compiles these rule programs into resumable frames. Native
+ * generators also run in simulations and serve as a differential oracle. */
 import { createHash, createHmac } from 'node:crypto'
 import { winLabels, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
@@ -36,6 +36,7 @@ import type {
   Option,
   Subroutine,
 } from './api.ts'
+import { ask, offer as askOffer } from './ask.ts'
 import { actionKey, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
@@ -77,6 +78,19 @@ const responseControl = (key: string) => key === 'respond' || key.startsWith('re
 const control = (key: string) =>
   key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' ||
   responseControl(key) || !!parseStop(key)
+// A paid option shares the action menu but does not consume an action.
+// This partition is local to the freshly built menu, including after restore.
+const paidOptions = new WeakSet<Option>()
+type ActionPlay = { resolve: Flow; target?: Piece; action?: string; kind: Option['kind'] }
+type PriorityMenu = {
+  side: Side
+  window: Stop
+  displaced: boolean
+  allPumps: boolean
+  last: boolean
+  pause?: { reason: NonNullable<Decision['pause']>['reason']; choice?: string }
+}
+type PriorityPlay = { resolve: Flow; quick: boolean; hardware: boolean }
 const basicSource: Partial<Record<string, string>> = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance',
   'trash-resource': 'Trash resource', run: 'Run',
@@ -128,7 +142,11 @@ export class Match implements Game {
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
   // A generator can hold an earlier choice through arbitrarily nested
   // effects. Commit its inputs here, without storing another transcript.
-  private readonly answers = createHash('sha256')
+  private answers = createHash('sha256')
+
+  // Only the one-time backfill needs the old incremental commitment on
+  // both sides of a historical fork. New positions hash their state directly.
+  copyLegacyAnswers(from: Match) { this.answers = from.answers.copy() }
   private program: Flow
   private current!: Decision
   private route?: TimingRoute
@@ -527,16 +545,15 @@ export class Match implements Game {
     }
     this.mission?.check(this)
   }
-  *choose(
+  private choiceMenu(
     side: Side,
     question: Message,
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
     context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
-  ): Flow<number> {
-    if (!choices.length) throw Error('No options for ' + english(question))
-    const decision: Decision = {
+  ): Decision {
+    return {
       side,
       phase: 'choice',
       ...promptFields(question),
@@ -556,14 +573,25 @@ export class Match implements Game {
         return option
       }),
     }
+  }
+  *choose(
+    side: Side,
+    question: Message,
+    choices: RuleChoice[],
+    focus?: Piece,
+    publicPurpose?: Action['pickPurpose'],
+    context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
+  ): Flow<number> {
+    if (!choices.length) throw Error('No options for ' + english(question))
+    const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
     // Only skip a redundant destination after the Runner chose to run.
     // A lone bid, subroutine or failed toll still explains the stakes.
     // Run fees are offered separately after choosing the server.
     if (publicPurpose === 'run' && choices.length === 1) {
-      const forced = this.effectOrder(side, () => 0, () => decision)
+      const forced = this.effectOrder(side, () => 0, build)
       if (forced !== undefined) return forced
     }
-    return yield decision
+    return yield* ask(build)
   }
   private usedOptional(side: Side, focus?: Piece) {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
@@ -581,14 +609,14 @@ export class Match implements Game {
         ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
         : declined?.has(key)
     if (skip) return false
-    const accepted = (yield {
+    const accepted = (yield* ask(() => ({
       side, phase: 'choice', focus,
       ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
         { kind: 'choice', ...labeled(yes), answer: true, pickPurpose, [choiceValue]: 'yes' },
         { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
-    }) === 0
+    }))) === 0
     if (!accepted) declined?.add(key)
     if (accepted) this.usedOptional(side, focus)
     return accepted
@@ -611,13 +639,21 @@ export class Match implements Game {
     if (!pieces.length) return
     // An optional prompt can itself reveal that the opponent holds a
     // qualifying card, even while the actual menu stays private.
-    const actor = this.current?.side
+    const actor = this.current && this.current.side
     if (actor && actor !== side && pieces.some(p => !isVisible(actor, p))) this.disclose()
     // Search menus show a sorted list without revealing deck order.
     const deck = pieces.every((p) => p.zone === 'deck')
     const list = deck
       ? pieces.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       : pieces
+    const i = yield* ask(() => this.pickMenu(side, question, list, deck, optional, focus, details))
+    const selected = list[i]
+    if (selected && optional) this.usedOptional(side, focus)
+    return selected
+  }
+  private pickMenu(
+    side: Side, question: Message, list: Piece[], deck: boolean, optional: boolean, focus?: Piece, details?: PickDetails,
+  ): Decision {
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', ...labeled(this.hiddenMessage(p)), card: p.uid }
       const a = action('select', cardName(title(p)), p)
@@ -651,13 +687,10 @@ export class Match implements Game {
       purpose === 'replace' || purpose === 'forfeit' || purpose === 'trash' || purpose === 'discard' ||
       (!!options[0].installCost && !details?.installQuoted)
     )
-    const i = yield {
+    return {
       side, phase: 'choice', ...promptFields(question), focus, options, reviewTarget,
       pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
     }
-    const selected = list[i]
-    if (selected && optional) this.usedOptional(side, focus)
-    return selected
   }
   *triggers(window: ReactionWindow): Flow {
     window = this.payments.combine(window)
@@ -1460,144 +1493,192 @@ export class Match implements Game {
           continue
         }
       }
-      const mode = this.policy(side, window)
-      const plan = this.prepared?.side === side && this.prepared.window === window ? this.prepared : undefined
-      if (plan) this.prepared = undefined
-      const triggered = plan?.when !== 'rez' || (r?.ice?.rezzed && r.ice.uid === plan.ice)
-      const ready = mode === 'smart' && !displaced && triggered ? plan : undefined
-      // The responder acted and has now passed back. The active seat can
-      // take its last paid play or spend a click in the same menu. A
-      // separate pass here could also give away an unrezzed asset.
-      if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready &&
-          (requested || (this.route?.remember('response/combine') ?? true)))
-        return 'combine'
-      const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', !!displaced)
-      // A kept pass is never a second pass after anyone plays. A one-off
-      // preparation or an explicit timing override also gets first refusal.
-      const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
-      const same = () => untouched && mode === 'smart' && !plan &&
-        saved === turnPassQuote(this, side, options, this.stackInfo.changes)
-      const kept = saved && (this.route?.decide('pass/turn', same) ?? same())
-      if (saved && !kept) delete this.turnPasses![side]![this.active]
-      const afterOpponent = side === this.active && passes === 1
-      const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
-      const reason = () => this.holds[side] || request || ready ? { reason: 'held' as const }
-        // An automatic split is just as observable as an explicit request.
-        : window === 'response' && side === this.active && side === 'corp' && mode === 'smart' && hiddenRoot(this)
-          ? { reason: 'board' as const }
-        : runnerPassed && side === 'runner' && mode === 'smart' ? undefined
-        : window === 'start-window' && side === 'runner' && this.active === 'corp' && mode === 'smart' &&
-          typeof this.responsePass !== 'string' && passedInstallBeforeTurn(this, this.responsePass, options) ? undefined
-        : priorityStop(this, side, mode, window, options, !!displaced, afterOpponent, offer)
-      let stop: Decision['pause']
-      const pause = () => {
-        if (kept) return false
-        // On the combined menu both seats can act. If Respond arrives first,
-        // Smart counts the active seat's first pass here. A hold still wins.
-        // Replaying the recorded stop preserves any pending first decision.
-        if (requested && side === this.active && this.current.phase === 'action' && mode === 'smart') return false
-        return !!(stop = reason())
-      }
-      const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
-      if (kept) {
-        this.disclose()
-        this.rememberPass(side, phase, options)
-      }
-      const actor = this.current?.side
-      if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&
-          privateTiming(this, side, mode, window)) this.disclose()
-      if (paused) {
-        // The recorded route owns the stop. Restore its explanation when
-        // today's policy still calls for it, before consuming Pause next.
-        if (!stop) stop = reason()
-        // Undo must look the same for a manual bluff and an unseen rez.
-        // Keep it available if the public board already warrants the stop.
-        if (actor && actor !== side) {
-          const bluff = (mode === 'always' || !!ready) && !displaced && privateTiming(this, side, mode, window)
-          if (bluff || stop?.reason === 'ability' || stop?.reason === 'able') {
-            const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
-            if ((bluff || visible.length !== options.length) &&
-                !priorityStop(this, side, bluff ? 'smart' : mode, window, visible, !!displaced, afterOpponent, offer))
-              this.disclose()
-          }
+      let play = this.priorityStep(side, window, !!displaced, passes, runnerPassed, untouched, requested, offer)
+      if (play === 'combine') return 'combine'
+      if (play && !('resolve' in play)) play = yield* this.selectPriority(play, offer)
+      if (play) {
+        runnerPassed = false
+        if (offer) offer.declined = undefined
+        untouched = false
+        if (play.quick) this.declinedDuringBreak = new Set()
+        try {
+          yield* play.resolve
+        } finally {
+          if (play.quick) this.declinedDuringBreak = undefined
         }
-        this.holds[side] = false
-        options.push(
-          action(
-            'continue',
-            msg(displaced
-              ? 'Pass priority'
-              : side === 'runner' && phase === 'encounter-ice'
-              ? r?.subs.some((s) => !s.broken && !s.fired)
-                ? 'Resolve remaining subroutines'
-                : 'Continue past ice'
-              : side === 'corp' && phase === 'approach-ice' && !r?.ice?.rezzed
-              ? 'Leave unrezzed'
-              : 'Pass priority'),
-          ),
-        )
-        const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
-        const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
-          ? rezShortfallHint(this, ice) : undefined
-        const decision: Decision = { side, phase, options, window, priority: passes ? 'last' : 'first',
-          pause: r ? stop : undefined, ...hintFields(pickHint) }
-        // A direct response survives an uninterrupted pass by the active
-        // player. Never guess if the requested action changed or disappeared.
-        const selected = request?.choice
-          ? options.filter(a => this.responseChoice(side, a) === request.choice) : []
-        if (request) {
-          this.responseRequest = undefined
-          this.disclose()
-        }
-        let use = selected.length === 1 ? selected[0] : undefined
-        if (ready && ready.choice !== 'ask') {
-          const same = () => quoteWindow(this, decision) === ready.quote
-          if (this.route?.decide('prepare/match', same) ?? same()) {
-            const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
-              pricedChoice(decision, a) === ready.choice)
-            if (matches.length === 1) {
-              use = matches[0]
-              this.disclose()
-            }
-          }
-        }
-        if (use) this.answers.update(semanticId(decision, use))
-        const o = use ?? options[yield decision]
-        if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
-        if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
-          offer.ice = nextIce(this)
-          // Compare the same offer across phases without changing recorded choices.
-          if (offer.ice?.rezzed) offer.declined = new Set(semanticIds({ side, phase: 'approach-ice', options }))
-        }
-        if (o.kind === 'continue' && !r && (phase === 'end-window' || phase === 'start-window' || phase === 'response'))
-          this.rememberPass(side, phase, options.slice(0, -1))
-        else if (phase === 'response' && side !== this.active) this.responsePass = ''
-        if (o.exec) {
-          if (window === 'response') this.responsePlayed = true
-          // Preserve the chance to respond after the active player acts,
-          // but never play the queued card against a changed board.
-          if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
-          runnerPassed = false
-          if (offer) offer.declined = undefined
-          untouched = false
-          const exec = this.selectedBreak ?? o.exec
-          const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
-          this.selectedBreak = undefined
-          if (quick) this.declinedDuringBreak = new Set()
-          try {
-            yield* this.controlled(side, exec, o[sourcePiece] ?? this.rig.find(p => p.uid === o.card))
-          } finally {
-            if (quick) this.declinedDuringBreak = undefined
-          }
-          if (o.id && this.run && cards[o.id]?.type === 'hardware') yield* this.emit('usedHardware')
-          yield* this.resolveEndRun()
-          this.check()
-          passes = 0
-          continue
-        }
+        const hardware = play.hardware
+        play = undefined
+        if (hardware && this.run) yield* this.emit('usedHardware')
+        yield* this.resolveEndRun()
+        this.check()
+        passes = 0
+        continue
       }
       passes++
       side = other(side)
+    }
+  }
+  // Resolve Smart timing and automatic responses exactly once. A stopped
+  // window carries the reason for stopping, never the candidate abilities.
+  private priorityStep(
+    side: Side, window: Stop, displaced: boolean, passes: number, runnerPassed: boolean,
+    untouched: boolean, requested: boolean, offer?: IceOffer,
+  ): PriorityMenu | PriorityPlay | 'combine' | undefined {
+    const r = this.run
+    const phase = window === 'inward' ? 'movement' : window
+    const mode = this.policy(side, window)
+    const plan = this.prepared?.side === side && this.prepared.window === window ? this.prepared : undefined
+    if (plan) this.prepared = undefined
+    const triggered = plan?.when !== 'rez' || (r?.ice?.rezzed && r.ice.uid === plan.ice)
+    const ready = mode === 'smart' && !displaced && triggered ? plan : undefined
+    // The responder acted and has now passed back. The active seat can
+    // take its last paid play or spend a click in the same menu. A
+    // separate pass here could also give away an unrezzed asset.
+    if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready &&
+        (requested || (this.route?.remember('response/combine') ?? true)))
+      return 'combine'
+    const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', displaced)
+    // A kept pass is never a second pass after anyone plays. A one-off
+    // preparation or an explicit timing override also gets first refusal.
+    const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
+    const same = () => untouched && mode === 'smart' && !plan &&
+      saved === turnPassQuote(this, side, options, this.stackInfo.changes)
+    const kept = saved && (this.route?.decide('pass/turn', same) ?? same())
+    if (saved && !kept) delete this.turnPasses![side]![this.active]
+    const afterOpponent = side === this.active && passes === 1
+    const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
+    const reason = () => this.holds[side] || request || ready ? { reason: 'held' as const }
+      // An automatic split is just as observable as an explicit request.
+      : window === 'response' && side === this.active && side === 'corp' && mode === 'smart' && hiddenRoot(this)
+        ? { reason: 'board' as const }
+      : runnerPassed && side === 'runner' && mode === 'smart' ? undefined
+      : window === 'start-window' && side === 'runner' && this.active === 'corp' && mode === 'smart' &&
+        typeof this.responsePass !== 'string' && passedInstallBeforeTurn(this, this.responsePass, options) ? undefined
+      : priorityStop(this, side, mode, window, options, displaced, afterOpponent, offer)
+    let stop: Decision['pause']
+    const pause = () => {
+      if (kept) return false
+      // On the combined menu both seats can act. If Respond arrives first,
+      // Smart counts the active seat's first pass here. A hold still wins.
+      // Replaying the recorded stop preserves any pending first decision.
+      if (requested && side === this.active && this.current.phase === 'action' && mode === 'smart') return false
+      return !!(stop = reason())
+    }
+    const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
+    if (kept) {
+      this.disclose()
+      this.rememberPass(side, phase, options)
+    }
+    const actor = this.current?.side
+    if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&
+        privateTiming(this, side, mode, window)) this.disclose()
+    if (!paused) return
+    // The recorded route owns the stop. Restore its explanation when
+    // today's policy still calls for it, before consuming Pause next.
+    if (!stop) stop = reason()
+    // Undo must look the same for a manual bluff and an unseen rez.
+    // Keep it available if the public board already warrants the stop.
+    if (actor && actor !== side) {
+      const bluff = (mode === 'always' || !!ready) && !displaced && privateTiming(this, side, mode, window)
+      if (bluff || stop?.reason === 'ability' || stop?.reason === 'able') {
+        const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
+        if ((bluff || visible.length !== options.length) &&
+            !priorityStop(this, side, bluff ? 'smart' : mode, window, visible, displaced, afterOpponent, offer))
+          this.disclose()
+      }
+    }
+    this.holds[side] = false
+    const context: PriorityMenu = {
+      side, window, displaced, last: !!passes, allPumps: mode === 'always' || mode === 'able',
+      pause: r && stop ? {
+        reason: stop.reason,
+        choice: stop.option && semanticId({ side, phase, window, options }, stop.option),
+      } : undefined,
+    }
+    if (!request && (!ready || ready.choice === 'ask')) return context
+    const decision = this.priorityMenu(context, options)
+    // A direct response survives an uninterrupted pass by the active
+    // player. Never guess if the requested action changed or disappeared.
+    const selected = request?.choice
+      ? options.filter(a => this.responseChoice(side, a) === request.choice) : []
+    if (request) {
+      this.responseRequest = undefined
+      this.disclose()
+    }
+    let use = selected.length === 1 ? selected[0] : undefined
+    if (ready && ready.choice !== 'ask') {
+      const same = () => quoteWindow(this, decision) === ready.quote
+      if (this.route?.decide('prepare/match', same) ?? same()) {
+        const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
+          pricedChoice(decision, a) === ready.choice)
+        if (matches.length === 1) {
+          use = matches[0]
+          this.disclose()
+        }
+      }
+    }
+    if (!use) return context
+    this.answers.update(semanticId(decision, use))
+    return this.takePriority(context, decision, use, offer)
+  }
+  private priorityMenu(context: PriorityMenu, existing?: Option[]): Decision {
+    const { side, window, displaced, allPumps, last, pause } = context
+    const r = this.run
+    const phase = window === 'inward' ? 'movement' : window
+    const options = existing ?? windowAbilities(this, side, window, allPumps, displaced)
+    options.push(
+      action(
+        'continue',
+        msg(displaced
+          ? 'Pass priority'
+          : side === 'runner' && phase === 'encounter-ice'
+          ? r?.subs.some((s) => !s.broken && !s.fired)
+            ? 'Resolve remaining subroutines'
+            : 'Continue past ice'
+          : side === 'corp' && phase === 'approach-ice' && !r?.ice?.rezzed
+          ? 'Leave unrezzed'
+          : 'Pass priority'),
+      ),
+    )
+    const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
+    const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
+      ? rezShortfallHint(this, ice) : undefined
+    const decision: Decision = { side, phase, options, window, priority: last ? 'last' : 'first', ...hintFields(pickHint) }
+    if (pause) decision.pause = {
+      reason: pause.reason,
+      option: pause.choice ? options.find(a => semanticId(decision, a) === pause.choice) : undefined,
+    }
+    return decision
+  }
+  private *selectPriority(context: PriorityMenu, offer?: IceOffer): Flow<PriorityPlay | undefined> {
+    const { decision, index } = yield* askOffer(() => this.priorityMenu(context))
+    return this.takePriority(context, decision, decision.options[index], offer)
+  }
+  private takePriority(context: PriorityMenu, decision: Decision, o: Option, offer?: IceOffer): PriorityPlay | undefined {
+    const { side, window, displaced } = context
+    const { phase, options } = decision
+    const r = this.run
+    if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
+    if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
+      offer.ice = nextIce(this)
+      // Compare the same offer across phases without changing recorded choices.
+      if (offer.ice?.rezzed) offer.declined = new Set(semanticIds({ side, phase: 'approach-ice', options }))
+    }
+    if (o.kind === 'continue' && !r && (phase === 'end-window' || phase === 'start-window' || phase === 'response'))
+      this.rememberPass(side, phase, options.slice(0, -1))
+    else if (phase === 'response' && side !== this.active) this.responsePass = ''
+    if (!o.exec) return
+    if (window === 'response') this.responsePlayed = true
+    // Preserve the chance to respond after the active player acts,
+    // but never play the queued card against a changed board.
+    if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
+    const exec = this.selectedBreak ?? o.exec
+    const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
+    this.selectedBreak = undefined
+    return {
+      resolve: this.controlled(side, exec, o[sourcePiece] ?? this.rig.find(p => p.uid === o.card)),
+      quick,
+      hardware: !!o.id && cards[o.id]?.type === 'hardware',
     }
   }
   private *opening(setup?: MissionSetup): Flow {
@@ -1623,12 +1704,12 @@ export class Match implements Game {
     for (const side of deciding) {
       const held = side === 'runner' ? fixed : 0
       const count = 5 - held
-      const reset = yield {
+      const reset = yield* ask(() => ({
         side,
         phase: 'mulligan',
         ...promptFields(held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
         options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', count) : msg('Redraw hand'))],
-      }
+      }))
       if (reset) this.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
       else this.log(L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp keeps their hand' : 'Runner keeps their hand'))))
       if (reset) {
@@ -1690,6 +1771,36 @@ export class Match implements Game {
       this.active = other(side)
     }
   }
+  private actionMenu(side: Side, combine: boolean, explicit: boolean): Decision {
+    // Only combine windows while the other seat has preauthorized a pass.
+    // Taking a paid option retains priority and rechecks the other seat.
+    const paid = this.paid(side, 'response', combine, combine && side === 'corp')
+    const options = this.clickActions(side, paid)
+    if (combine && !this.distinctAction) {
+      for (const option of paid) paidOptions.add(option)
+      options.push(...paid)
+    }
+    return { side, phase: 'action', options, window: explicit ? undefined : 'response' }
+  }
+  private *selectAction(side: Side, combine: boolean, explicit: boolean): Flow<ActionPlay | 'retry' | 'end'> {
+    const { decision, index } = yield* askOffer(() => this.actionMenu(side, combine, explicit))
+    // A stop armed on the combined menu separates this still-open window.
+    if (index === -1) return 'retry'
+    const o = decision.options[index]
+    if (o.kind === 'end-turn') return 'end'
+    const pl = this[side]
+    const target = o.card
+      ? [...this.activeCards(), ...this.installed('corp'), ...pl.hand].find((t) => t.uid === o.card)
+      : undefined
+    const source = o[sourcePiece] ?? basicSource[o.kind] ?? target ??
+      pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
+    return {
+      resolve: this.controlled(side, o.exec!, source, o.kind === 'expend' ? 'Expend' : undefined),
+      action: paidOptions.has(o) ? undefined : actionKey(o),
+      kind: o.kind,
+      target,
+    }
+  }
   private *actionPhase(side: Side, pl: PlayerState): Flow {
     this.flags.actionPhase = 1
     // A pass on a draw or tag answer can become unsafe after the next
@@ -1715,12 +1826,7 @@ export class Match implements Game {
       const explicit = this.splitActionWindow(side, riskChanged) || !!this.responseRequest
       const lastPass = explicit && !this.distinctAction && (yield* this.window('response')) === 'combine'
       const combine = !explicit || lastPass
-      // Only combine windows while the other seat has preauthorized a pass.
-      // Taking a paid option retains priority and rechecks the other seat.
-      const paid = this.paid(side, 'response', combine, combine && side === 'corp')
-      const options = this.clickActions(side, paid)
-      if (combine && !this.distinctAction) options.push(...paid)
-      if (!options.length && this.distinctAction) {
+      if (this.distinctAction && !this.actionMenu(side, combine, explicit).options.length) {
         pl.clicks--
         this.gain(side, this.distinctAction.fallbackCredits, this.distinctAction.source)
         this.distinctAction = undefined
@@ -1736,26 +1842,20 @@ export class Match implements Game {
       stackSize = this.runner.deck.length
       // On a final pass the other seat has already acted and passed. Only
       // another play by the active player can give it priority again.
-      const choice = yield { side, phase: 'action', options, window: explicit ? undefined : 'response' }
-      // A stop armed on the combined menu separates this still-open window.
-      if (choice === -1) continue
-      const o = options[choice]
-      if (o.kind === 'end-turn') break
-      const target = o.card
-        ? [...this.activeCards(), ...this.installed('corp'), ...pl.hand].find((t) => t.uid === o.card)
-        : undefined
-      const source = o[sourcePiece] ?? basicSource[o.kind] ?? target ??
-        pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
-      yield* this.controlled(side, o.exec!, source, o.kind === 'expend' ? 'Expend' : undefined)
-      if (!paid.includes(o)) {
+      let selected: ActionPlay | 'retry' | 'end' | undefined = yield* this.selectAction(side, combine, explicit)
+      if (selected === 'retry') continue
+      if (selected === 'end') break
+      yield* selected.resolve
+      const { action: a, target, kind } = selected
+      selected = undefined
+      if (a) {
         this.flags.acted = 1
         this.distinctAction = undefined
-        const a = actionKey(o)
         this.flags.actionRepeat = this.flags[a] = (this.flags[a] || 0) + 1
         this.flags.actions = (this.flags.actions || 0) + 1
         if (this.flags.actionRepeat === 1) this.flags.distinct = (this.flags.distinct || 0) + 1
-        this.flags.expend = +(o.kind === 'expend')
-        this.flags.resourceAction = +(o.kind === 'ability' && target?.card.type === 'resource')
+        this.flags.expend = +(kind === 'expend')
+        this.flags.resourceAction = +(kind === 'ability' && target?.card.type === 'resource')
         yield* this.emit('action', target)
       }
       this.check()
@@ -1981,9 +2081,15 @@ export class Match implements Game {
     }
     this.heist?.observeBoard(this)
   }
-  /** At an input boundary all own fields, including TypeScript-private
-   * ones, are rule state by default. Keep new mutable state on the match
-   * or its components. A generator's local variables cannot be inspected. */
+  // Match metadata supplies the HMAC seed and original lists on restore.
+  // Bind them to the opening without copying either into the history.
+  dealFingerprint() {
+    const lists = [this.lists.corp, this.lists.runner].map(list =>
+      Object.keys(list).sort().map(id => [id, list[id]]))
+    return createHash('sha256').update(JSON.stringify([this.seed, lists])).digest('base64url')
+  }
+
+  /** Legacy v2 verification and differential tests only. */
   recoveryDigest() {
     const {
       // Playback, UI receipts and the prior turn's ordering suggestions.

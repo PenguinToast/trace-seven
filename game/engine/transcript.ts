@@ -89,6 +89,13 @@ export class Transcript {
     }
   }
 
+  // A saved position may predate the room closing to spectators.
+  closeSpectators() {
+    if (!this.publicHistory) return
+    this.histories = Object.values(this.seats)
+    delete this.publicHistory
+  }
+
   append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)

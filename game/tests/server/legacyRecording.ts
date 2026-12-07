@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict'
+import type { TestContext } from 'node:test'
 import { deflateSync } from 'node:zlib'
-import type { Client } from 'pg'
+import pg, { type Client } from 'pg'
 import { compactFrame } from '../../engine/recordedMessages.ts'
 import { matchHistory } from '../../server/history.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, moveFrom } from '../../server/recording.ts'
+import { registerRecordingReader } from '../../server/recordingRollout.ts'
 import type { Frame } from '../../types.ts'
 import { version } from '../../version.ts'
+
+// Exercise the actual overlap writer to get v2 inputs, menus and digests.
+// Relabelling a v3 frame cannot recover a historical private decision.
+export async function legacyWriter(t: TestContext, db: Client, url: string) {
+  const old = new pg.Client({ connectionString: url })
+  await old.connect()
+  t.after(() => old.end())
+  await old.query("SELECT pg_advisory_lock_shared(hashtext('netrunner'), hashtext(current_schema()))")
+  await registerRecordingReader(db)
+  return async () => { await old.query('SELECT pg_advisory_unlock_all()') }
+}
 
 export function encode(frame: Frame, menu: string[], digest?: string, build = version) {
   return deflateSync(JSON.stringify({ formatVersion: 2, frame: compactFrame(frame), menu, digest, build }), { level: 6 })

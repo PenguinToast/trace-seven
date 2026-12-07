@@ -1,3 +1,4 @@
+import { ask } from './ask.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -212,21 +213,23 @@ export function* choosePrints(
   alternative?: string,
   details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
 ): Flow<number> {
-  const options: Option[] = prints.map((print) => {
-    const { id, title } = 'uid' in print ? print.card : print
-    const option: Option = { kind: 'choice', ...labeled(cardName(title)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
-    if ('uid' in print) {
-      if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
-      else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))
-        option.pickByTitle = true
+  return yield* ask(() => {
+    const options: Option[] = prints.map((print) => {
+      const { id, title } = 'uid' in print ? print.card : print
+      const option: Option = { kind: 'choice', ...labeled(cardName(title)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+      if ('uid' in print) {
+        if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
+        else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))
+          option.pickByTitle = true
+      }
+      return option
+    })
+    if (alternative) options.push({ kind: 'choice', ...labeled(msg(alternative)), mode: 'decline', [choiceValue]: 'decline' })
+    return {
+      side, phase: 'choice', ...promptFields(prompt), focus, options,
+      pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
     }
-    return option
   })
-  if (alternative) options.push({ kind: 'choice', ...labeled(msg(alternative)), mode: 'decline', [choiceValue]: 'decline' })
-  return yield {
-    side, phase: 'choice', ...promptFields(prompt), focus, options,
-    pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
-  }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
