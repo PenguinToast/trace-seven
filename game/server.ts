@@ -207,7 +207,8 @@ async function lobbyChatChanged() {
 }
 // A waiting-room subscription ends at the deal. Only the real invitation
 // grants a private watch key. Live chat then follows the board subscription.
-async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
+async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string, seatedOwner?: string) {
+  const seated = new Set(seatedOwner ? [seatedOwner] : [])
   const room = await store.spectatorRoom(key)
   const match = room?.match && room.spectators ? await store.get('matches', room.match) : undefined
   for (const ws of recipients) {
@@ -215,7 +216,10 @@ async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
     if (!c?.spectatorRoom) continue
     const { id } = c.spectatorRoom
     const state: SpectatorRoom = { id, lines: [] }
-    if (!room || seat(room, c.owner) || !allowsSpectatorChat(room, id)) state.closed = true
+    // The join is authoritative even if the player has already left by
+    // the time this replica reads the room. Close all their watching tabs.
+    if (room && seat(room, c.owner)) seated.add(c.owner)
+    if (!room || seated.has(c.owner) || !allowsSpectatorChat(room, id)) state.closed = true
     else if (match) {
       if (match.room !== room.id || !match.spectators || replayExpired(match)) state.closed = true
       else {
@@ -230,12 +234,13 @@ async function sendSpectatorRoom(recipients: Iterable<WebSocket>, key: string) {
     if (state.closed || state.match) delete c.spectatorRoom
     send(ws, { spectatorRoom: state })
   }
+  if (room && seated.size) return { room: room.id, owners: seated }
 }
-async function spectatorRoomChanged(room: string) {
+async function spectatorRoomChanged(room: string, seatedOwner?: string) {
   const players = [...connections].filter(([, c]) => c.spectatorRoom?.room === room).map(([ws]) => ws)
   if (!players.length) return
-  await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room))
-  await cluster.audience.update(connections.values())
+  const seated = await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room, seatedOwner))
+  await cluster.audience.update(connections.values(), seated)
 }
 let tail = Promise.resolve()
 function enqueue(fn: () => Promise<void>) {
@@ -354,20 +359,21 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     kind = command.access
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
-      const reply = await store.read(async () => {
+      const read = await store.read(async () => {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
         if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
         const result = await handleCommand(commands, command.op, p, connection)
         if (result.lobbyChat) await sendLobbyChat([ws])
-        if (result.spectatorRoom !== undefined) await sendSpectatorRoom([ws], result.spectatorRoom)
-        return result
+        const seated = result.spectatorRoom === undefined ? undefined : await sendSpectatorRoom([ws], result.spectatorRoom)
+        return { reply: result, seated }
       })
-      if (!reply) {
+      if (!read) {
         outcome = 'rejected'
         return
       }
+      const { reply, seated } = read
       if (command.op === 'spectate' || command.op === 'unfollow' || command.op === 'followSpectators')
-        await cluster.audience.update(connections.values())
+        await cluster.audience.update(connections.values(), seated)
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
@@ -430,7 +436,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const { reply, response } = result
     if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
     if (reply?.lobbyChat) await lobbyChatChanged()
-    if (reply?.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom)
+    if (reply?.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom, reply.seatedOwner)
     if (reply?.match) await publish(reply.match.id, reply)
     send(ws, response)
     outcome = 'ok'
@@ -463,7 +469,7 @@ const cluster = await clusterEvents(db, change => {
     } else if (change.presenceOnly) await refreshPresence()
     else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
     if (change.lobbyChat) await lobbyChatChanged()
-    if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom)
+    if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom, change.seatedOwner)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
       change.seats?.includes(c.owner) || (!change.privateTo &&

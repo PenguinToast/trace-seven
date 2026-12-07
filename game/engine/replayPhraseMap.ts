@@ -1,6 +1,6 @@
 import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
 import { historicalLogPhrase, historicalLogTemplate } from './replayLogPhrases.ts'
-import { historicalAction } from './historicalActions.ts'
+import { historicalAction, legacyText } from './historicalActions.ts'
 
 // Public names used for Heist prizes, installed systems and their effects.
 const systemTitles = new Set(['Express', 'Index', 'Perimeter', 'Switchboard', 'Voltage', 'Workbench'])
@@ -9,6 +9,12 @@ const captions = new Set([
   'Mulligan', 'expires immediately', 'Pass if unchanged', 'Psi game', 'Matching bids',
   'Different bids', 'Choose cards to trash', 'Free memory', 'Choose the effect', 'Choose the next card to access',
 ])
+
+// Before the credit symbol was introduced, priced actions used " · 2 cr".
+function historicalPrice(text: string) {
+  const price = /^(0|[1-9]\d*|X) cr$/.exec(text)
+  if (price) return msg('{0} cr', price[1])
+}
 
 function reviewedPhrase(text: string, context: 'caption' | 'log', parent?: Message, slot?: string) {
   const standalone = !parent || parent.key === '@join'
@@ -22,31 +28,35 @@ function reviewedPhrase(text: string, context: 'caption' | 'log', parent?: Messa
   if (parent?.key === '@join' && text === 'Threat 3') return msg('Threat {0}', 3)
   if (standalone && text === 'Add a virus to Conduit?') return named('Add a virus to {card}?', { card: cardName('Conduit') })
   if (parent?.key === '@join' && text === 'earn 3 cr') return msg('earn {0} cr', 3)
-  // Before the credit symbol was introduced, priced actions used " · 2 cr".
-  if (standalone || (parent?.key === 'Break {0} · {1}' && slot === '1')) {
-    const price = /^(0|[1-9]\d*|X) cr$/.exec(text)
-    if (price) return msg('{0} cr', price[1])
-  }
+  if (standalone || (parent?.key === 'Break {0} · {1}' && slot === '1')) return historicalPrice(text)
 }
 
 function historicalCaptionTemplate(node: Message) {
-  const amount = node.args?.[0], cost = node.args?.[1]
-  if (node.key === '@join' && node.args?.separator === ' · ' && typeof amount === 'object' &&
-      amount?.key === '@legacy' && amount.args?.[0] === 'Threat 3' && typeof cost === 'object' &&
+  const first = legacyText(node.args?.[0]), cost = node.args?.[1]
+  if (node.key === '@join' && node.args?.separator === ' · ' && first === 'Threat 3' && typeof cost === 'object' &&
       cost?.key === 'Remove {0}') {
     const detail = cost.args?.[0], answer = node.args[2]
-    if (typeof detail === 'object' && detail?.key === '@legacy' && detail.args?.[0] === 'virus counters (none on the board)?' &&
+    if (legacyText(detail) === 'virus counters (none on the board)?' &&
         typeof answer === 'object' && answer?.key === 'No' && !answer.args && Object.keys(node.args).length === 4)
       return joinMessages([msg('Threat 3 · {0}?', msg('Remove virus counters (none on the board)')), answer])
   }
-  if (node.key === 'Run {0}' && typeof amount === 'object' && amount?.key === '@legacy' &&
-      amount.args?.[0] === 'a new central') return msg('Run a new central')
-  if (node.key === 'Trash {0}' && typeof amount === 'object' && amount?.key === '@legacy' &&
-      amount.args?.[0] === 'which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
-    return msg('Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
-  if (node.key === 'Break {0} · {1}₡' && typeof amount === 'object' && amount?.key === '@legacy'
-      && amount.args?.[0] === 'any number' && (typeof cost === 'string' || typeof cost === 'number'))
-    return joinMessages([msg('Break any number'), msg('{0}₡', cost)])
+  if (node.key === 'Run {0}' && first === 'a new central') return msg('Run a new central')
+  if (node.key === 'Trash {0}') {
+    if (first === 'which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
+      return msg('Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
+    if (first?.startsWith('· ')) {
+      const price = historicalPrice(first.slice(2))
+      if (price) return joinMessages([msg('Trash'), price])
+    }
+  }
+  if (first === 'any number') {
+    if (node.key === 'Break {0} · {1}₡' && (typeof cost === 'string' || typeof cost === 'number'))
+      return joinMessages([msg('Break any number'), msg('{0}₡', cost)])
+    if (node.key === 'Break {0} · {1}' && typeof cost === 'object') {
+      const price = cost?.key === '{0} cr' ? cost : historicalPrice(legacyText(cost) ?? '')
+      if (price) return joinMessages([msg('Break any number'), price])
+    }
+  }
 }
 
 // Inspect display messages only. A literal argument can contain a player's

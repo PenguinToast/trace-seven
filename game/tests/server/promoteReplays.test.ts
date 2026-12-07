@@ -42,7 +42,8 @@ test('only the acting seat’s exact ordered picks can recover a compact decisio
   const setMove = async (key: string, side = 'corp') =>
     db.query('UPDATE steps SET key=$2,side=$3 WHERE id=$1 AND rev=1', [game.id, key, side])
   const picks = ['semantic-b', 'semantic-a']
-  const suffix = ', "recovery": 1.00, "key":"7.1", "input":' + JSON.stringify({ route: [], choice: picks[0], picks }) + ' }'
+  const suffix = ', "recovery": 1.00, "key":"7.1", "parentDigest":' + JSON.stringify(previous.digest) +
+    ', "input":' + JSON.stringify({ route: [], choice: picks[0], picks }) + ' }'
   const prefix = '{ "labelMessage" : '
   for (const command of ['Trash', 'Advance']) {
     actor.pickGroup = { commitMessage: msg(command) }
@@ -59,13 +60,31 @@ test('only the acting seat’s exact ordered picks can recover a compact decisio
     const expected = joinMessages([msg(command), joinMessages(cards, ', ')])
     assert.equal(english(old), english(expected))
     assert.deepEqual(await step(1), { frame: current.frame, key: prefix + JSON.stringify(expected) + suffix })
+    // The wire key refers to the first card. An exported replay must use the
+    // whole recovered choice, and only for a viewer allowed to see it.
+    const finished = { ...game, winner: 'corp' as const }
+    const tape = await store.replay(finished, 'corp', 'corp')
+    assert.deepEqual(tape.decisionMessages!.at(-1), joinMessages([msg('corp'), expected]))
+    const both = await store.replay(finished, 'runner', 'omni')
+    assert.deepEqual(both.decisionMessages, tape.decisionMessages)
+    assert.equal((await store.replay(finished, 'runner', 'runner')).decisions.at(-1), 'corp decision')
     assert.deepEqual((await step(0)).frame, parentBytes)
     assert.equal((await promoteReplays(db, { apply: true })).needsPromotion, 0)
   }
   const old = msg('Advance {0}', msg('@legacy', '· Sure Gamble, Hedge Fund'))
   const key = prefix + JSON.stringify(old) + suffix
+  // Some earlier writers left the entire selection opaque.
+  await setMove(prefix + JSON.stringify(msg('@legacy', english(old))) + suffix)
+  assert.equal((await promoteReplays(db, { apply: true })).decisionMessages, 1)
+  assert.deepEqual(JSON.parse((await step(1)).key).labelMessage, joinMessages([msg('Advance'), joinMessages(cards, ', ')]))
   const ambiguous = structuredClone(previous)
   ambiguous.frame.corp.actions[1].key = '8.1'
+  const stale = structuredClone(previous)
+  stale.frame.corp.actions[1].key = '8.0'
+  const detached = structuredClone(previous)
+  detached.digest = 'another-parent'
+  const tooMany = structuredClone(previous)
+  tooMany.frame.corp.pickProgress = { picked: ['earlier'], limit: 2 }
   const unknown = structuredClone(previous)
   unknown.menu[1] = 'another-semantic-id'
   const mismatched = structuredClone(previous)
@@ -73,7 +92,7 @@ test('only the acting seat’s exact ordered picks can recover a compact decisio
   const unstructured = structuredClone(previous)
   unstructured.frame.corp.actions[0].labelMessage = msg('@legacy', 'Sure Gamble')
   for (const [board, side] of [[previous, 'runner'], [ambiguous, 'corp'], [unknown, 'corp'],
-    [mismatched, 'corp'], [unstructured, 'corp']] as const) {
+    [stale, 'corp'], [detached, 'corp'], [tooMany, 'corp'], [mismatched, 'corp'], [unstructured, 'corp']] as const) {
     await setParent(board)
     await setMove(key, side)
     await promoteReplays(db, { apply: true })

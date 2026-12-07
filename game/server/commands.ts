@@ -1,14 +1,14 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { compactTape } from '../engine/recordedMessages.ts'
-import { compactReplayVersion, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type ChatEvent, type Tape } from '../protocol.ts'
+import { compactReplayVersion, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { allowsSpectatorChat, brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
-import { changeRoom, openRoom, postRoomChat, voteRematch } from './rooms.ts'
+import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
@@ -198,10 +198,9 @@ async function decide(
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
-type Reply = {
-  privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape
-  lobbyChat?: boolean; roomChat?: string[]; spectatorRoom?: string
-  roomEvent?: ChatEvent
+type Reply = RoomUpdates & {
+  privateTo?: string; value?: unknown; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape
+  lobbyChat?: boolean
 }
 
 // Negotiate after choosing the viewer's perspective. Older clients expect

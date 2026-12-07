@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Room chat and replay choices · December 6, 2026
+
+- **Delayed room updates** · Held one replica at a PostgreSQL receipt lock until a spectator had taken and left the Runner seat on the other replica. Before the fix, one tab produced an extra departure and a second tab could stay subscribed. Both cases now close the old subscription, report each role change once and announce a later visit and departure normally. All five spectator tests passed ten consecutive runs with these assertions.
+- **Recordings** · Verified full multi-card captions on export, including both-seats playback from the opposite side. The opponent’s private view still hides the choice. Checked old breaker and trash prices, repeated promotion, ambiguous selections, stale menus, mismatched parent digests and pick limits. The full suite passed 2,130 tests on isolated PostgreSQL. The build and checks passed for all 12 language packs.
+- **Responsive checks** · Room rosters and chat notices, localized release notes, and JSON and gzip replay downloads, imports and re-exports each passed all 68 configurations above. Included older text-only imports, short landscape phones, all ten Duo sizes in Chromium and WebKit, fold and safe-area overrides and mixed input. Used browser emulation only. The forced replica delay and historical multi-card fixtures ran in integration tests.
+
 ## Hard AI scouting decisions · December 6, 2026
 
 Reproduced all 90 games that changed winners when scouting was switched on in the two original samples. Across 31 Corp losses and 26 gains, substituting only the first unscouted action recovered 12 losses and erased 10 gains. For the Runner the same intervention recovered 10 of 20 losses and erased 7 of 13 gains. The first disagreement is a useful place to examine a decision, even when a later move decides the game.

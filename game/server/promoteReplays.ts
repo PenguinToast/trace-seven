@@ -58,32 +58,37 @@ async function recoverSelection(db: pg.Client, row: Row, move: Move, original: M
   if ((side !== 'corp' && side !== 'runner') || parent < 0 || parent >= row.rev ||
       !('choice' in input) || !Array.isArray(input.picks) || !input.picks.length ||
       input.picks[0] !== input.choice || new Set(input.picks).size !== input.picks.length) return
+  const generation = /^\d+\./.exec(move.key)?.[0]
+  if (!generation) return
   const { rows: [source] } = await db.query<{ frame: Buffer }>(
     'SELECT frame FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0', [row.id, parent])
   if (!source) return
   const recording = JSON.parse(inflateSync(source.frame).toString())
   const compact = recording.formatVersion === compactReplayVersion
   if (recording.formatVersion !== undefined && !compact) return
+  if (move.parentDigest !== undefined && move.parentDigest !== recording.digest) return
   const menu: unknown = recording.menu
-  if (!Array.isArray(menu) || !menu.every(id => typeof id === 'string') || new Set(menu).size !== menu.length) return
+  if (!Array.isArray(menu) || !menu.every(id => typeof id === 'string')) return
   const own = recording.frame?.[side]
   if (!own || own.side !== side || own.decision !== side) return
   const view = privateBoard(compact ? restoreView(own) : own, side)
   promoteView(view, true)
-  const { actions, pickGroup } = view
-  if (!pickGroup || pickGroup.commit + ' {0}' !== original.key || view.pickProgress?.orderedPrints ||
+  const { actions, pickGroup, pickProgress } = view
+  if (!pickGroup || (pickGroup.commit !== 'Trash' && pickGroup.commit !== 'Advance') || pickProgress?.orderedPrints ||
+      (pickProgress && input.picks.length > pickProgress.limit - pickProgress.picked.length) ||
       actions.length !== menu.length) return
-  const byIndex = new Map<number, (typeof actions)[number]>()
-  for (const action of actions) {
-    const index = /^[0-9]+\.(0|[1-9]\d*)$/.exec(action.key)?.[1]
-    if (index === undefined || Number(index) >= menu.length || byIndex.has(Number(index))) return
-    byIndex.set(Number(index), action)
+  const byKey = new Map(actions.map(action => [action.key, action]))
+  const byId = new Map<string, (typeof actions)[number]>()
+  for (const [index, id] of menu.entries()) {
+    const action = byKey.get(generation + index)
+    if (!action || byId.has(id)) return
+    byId.set(id, action)
   }
   // The archived picks are semantic menu identities. Only emit the displayed
   // labels of their matching actions, in the recorded selection order.
   const keys: string[] = []
   for (const id of input.picks) {
-    const action = byIndex.get(menu.indexOf(id))
+    const action = byId.get(id)
     if (!action || action.triggerIncome || (action.kind !== 'select' && !action.cardPick)) return
     keys.push(action.key)
   }
@@ -169,7 +174,8 @@ export async function promoteReplays(db: pg.Client, { apply }: { apply: boolean 
               if (saved !== undefined && (!validMessageData(saved) || row.label !== null && !validMessage(saved, row.label)))
                 throw Error('Inconsistent recorded decision')
               const mapped = replayCaption(row.label ?? english(saved!), saved)
-              const selected = unresolvedSelection(mapped) ? await recoverSelection(db, row, move, mapped) : undefined
+              const selected = unresolvedSelection(mapped) || mapped.key === '@legacy'
+                ? await recoverSelection(db, row, move, mapped) : undefined
               const message = selected?.message ?? mapped
               parentFrame = selected?.frame
               const json = serialize(message)

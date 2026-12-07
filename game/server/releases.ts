@@ -5,11 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'older-replay-translations'
+const notesId = 'room-chat-replay-choices'
 const notes: ReleaseNotes = {
-  title: 'More translations in older replays',
+  title: 'Room chat and replays',
   changes: [
-    'More of the original game log and move descriptions now appear in your chosen language.',
+    'Taking a seat no longer posts an extra departure in room chat.',
+    'Older replays now show all the cards chosen in a single move.',
   ],
 }
 

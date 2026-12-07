@@ -57,7 +57,7 @@ export async function spectatorPresence(db: Client, channel: string, self: numbe
       const audience = tables.get(id)
       return audience && [...audience.values()].map(m => m.viewer.name).sort()
     },
-    async update(connections: Iterable<PlayerConnection>) {
+    async update(connections: Iterable<PlayerConnection>, seated?: { room: string; owners: Set<string> }) {
       const next = new Map<string, Viewer>()
       for (const { owner, user: name, following, spectatorRoom } of connections) {
         if (!name) continue
@@ -66,7 +66,12 @@ export async function spectatorPresence(db: Client, channel: string, self: numbe
       }
       const updates: Notice[] = []
       const at = Date.now()
-      for (const [key, v] of local) if (!next.has(key)) updates.push({ ...v, joined: false, at })
+      for (const [key, v] of local) if (!next.has(key)) {
+        // Taking a seat already has a chat event. Carry the reason with
+        // the removal so even a late listener only refreshes its roster.
+        const sync = seated && v.room === seated.room && seated.owners.has(v.owner)
+        updates.push({ ...v, joined: false, at, sync })
+      }
       for (const [key, v] of next) if (!local.has(key)) updates.push({ ...v, joined: true, at })
       local = next
       for (const update of updates) receive(self, update)
