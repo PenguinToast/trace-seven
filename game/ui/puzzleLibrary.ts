@@ -3,7 +3,9 @@ import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
 import { puzzles } from '../puzzles/index.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
 import type { Puzzle } from '../puzzles/types.ts'
+import { nameKey, nameMatcher } from './cards/names.ts'
 import { normalize } from '../searchText.ts'
+import type { LocalizeCard } from './workshop/search.ts'
 
 export const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
 export const goals = { steal: 'Steal', score: 'Score', points: 'Agenda points', flatline: 'Flatline', trash: 'Trash cards' }
@@ -53,33 +55,48 @@ export function puzzleProgress(games: Brief[], day: number) {
   return { done, today, status }
 }
 
-const titles = new Map<Puzzle, string>()
-function searchable(p: Puzzle) {
+type PuzzleLanguage = { t: (key: string) => string; card: LocalizeCard }
+const english: PuzzleLanguage = { t: s => s, card: c => c }
+// Puzzle goals also appear outside the table, where card names are plain text.
+export function puzzleGoal(p: Puzzle, { t, card }: PuzzleLanguage) {
+  const { corp, runner } = puzzleDecks(p)
+  const names = new Map(Object.keys({ ...corp.cards, ...runner.cards }).map(id => [nameKey(cards[id].title), cards[id]]))
+  return nameMatcher(names)(t(p.goal)).map(({ ref, text }) => ref ? card(ref).title : text).join('')
+}
+
+const indexes = new WeakMap<PuzzleLanguage, Map<Puzzle, string>>()
+function searchable(p: Puzzle, language: PuzzleLanguage) {
+  let titles = indexes.get(language)
+  if (!titles) indexes.set(language, titles = new Map())
   if (!titles.has(p)) {
     const { corp, runner } = puzzleDecks(p)
     const ids = [corp.identity, runner.identity, ...Object.keys(corp.cards), ...Object.keys(runner.cards)]
-    titles.set(p, normalize([p.title, p.goal, ...ids.map(id => cards[id].title)].join(' ')))
+    const names = ids.flatMap(id => {
+      const local = language.card(cards[id])
+      return [cards[id].title, local.title, local.alias]
+    })
+    titles.set(p, normalize([p.title, p.goal, language.t(p.title), language.t(p.goal), ...names].join(' ')))
   }
   return titles.get(p)!
 }
 
-export function matchingPuzzles(filters: Filters, progress: ReturnType<typeof puzzleProgress>) {
+export function matchingPuzzles(filters: Filters, progress: ReturnType<typeof puzzleProgress>, language = english) {
   const { side, level, goal, status, query } = filters
   const search = normalize(query)
   return puzzles.filter(p =>
     (!side || p.side === side) && (!level || p.difficulty === level) && (!goal || p.target.kind === goal) &&
     (!status || (status === 'unsolved' ? !progress.done.has(p.id) : progress.status(p) === status)) &&
-    (!search || searchable(p).includes(search)))
+    (!search || searchable(p, language).includes(search)))
 }
 
-export function nextPuzzle(current: string, games: Brief[], visit?: PuzzleVisit, day = utcDay()) {
+export function nextPuzzle(current: string, games: Brief[], visit?: PuzzleVisit, day = utcDay(), language = english) {
   const progress = puzzleProgress(games, day)
   if (visit?.daily === day) return dailyThree(day).find(p => p.id !== current && !progress.today.has(p.id))
   const i = puzzles.findIndex(p => p.id === current)
   if (i < 0) return
   const remaining = [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].filter(p => !progress.done.has(p.id))
   if (visit && visit.daily === undefined) {
-    const matches = matchingPuzzles(visit.filters, progress)
+    const matches = matchingPuzzles(visit.filters, progress, language)
     return remaining.find(p => matches.includes(p))
   }
   return remaining.find(p => p.difficulty === puzzles[i].difficulty) ?? remaining[0]

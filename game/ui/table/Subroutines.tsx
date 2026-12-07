@@ -66,7 +66,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   manual: Action[]
   disabled: boolean
 }) {
-  const { card } = useLanguage()
+  const { t: tr, card, caption } = useLanguage()
   const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
@@ -81,12 +81,12 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
     : max < live ? 'Select up to ' + max + ' to break'
     : markAll ? 'Select breaks' : 'Select subroutines to break'
   return (
-    <fieldset className="breakPicker" disabled={disabled} aria-label="Ice subroutines">
+    <fieldset className="breakPicker" disabled={disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
         <div className="breakHeading">
           <span>{keywordText(heading)}</span>
-          {n ? <button className="bare" onClick={clear}>Clear</button>
-            : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>Select all</button>}
+          {n ? <button className="bare" onClick={clear}>{tr('Clear')}</button>
+            : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>{tr('Select all')}</button>}
         </div>
       )}
       {ice.subs!.map((sub, i) => {
@@ -105,10 +105,10 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
               data-sub={i}
               data-number-key={(numbered && keyboard.keys[slots[i]] === String(i + 1)) || undefined}
               {...control(action)}
-              aria-label={(action ? 'Break' : 'Select') + ' subroutine ' + (i + 1) + ' · ' + text(sub.label)}
+              aria-label={tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(tr(sub.label))}
               aria-pressed={manual.length ? undefined : selected}
               disabled={!available}
-              title={available ? undefined : n ? 'No single ability can break these together' : 'Cannot break with this ability'}
+              title={available ? undefined : n ? tr('No single ability can break these together') : tr('Cannot break with this ability')}
               onClick={() => {
                 if (action) pressed(action.key)
                 else if (max === 1 && !selected) breaks.pick([i])
@@ -119,10 +119,10 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
               <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
               <span className="subText">{line}</span>
             </button>
-            <Readout className="subExplain bare" aria-label={'Explain subroutine ' + (i + 1)}
+            <Readout className="subExplain bare" aria-label={tr('Explain subroutine ' + (i + 1))}
               label={'Subroutine ' + (i + 1)}
-              help={<>{subroutine.help}{[...terms].filter(t => t !== subroutine).map(t => (
-                <span className="subDefinition" key={t.label}><b>{t.label}</b> {t.help}</span>
+              help={<>{tr(subroutine.help)}{[...terms].filter(t => t !== subroutine).map(t => (
+                <span className="subDefinition" key={t.label}><b>{tr(t.label)}</b> {tr(t.help)}</span>
               ))}</>}>
               <Glyph name="info" />
             </Readout>
@@ -137,20 +137,20 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
             const suffix = copies.length > 1 ? ' #' + (copies.findIndex(f => f.uid === a.card) + 1) : ''
             const name = card(cards[a.id!]).title + suffix
             const price = breakPrice(q, n)
-            const math = q.boost ? q.boost + '₡ boost + ' + (breakCost(q, n).credits - q.boost) + '₡ break' : undefined
+            const math = q.boost ? tr(q.boost + '₡ boost + ' + (breakCost(q, n).credits - q.boost) + '₡ break') : undefined
             return (
               <button
                 key={a.key}
                 className="breakConfirm"
                 {...keyboard.button(multi ? undefined : 'break')}
                 data-trash={price === 'Trash' || undefined}
-                aria-label={'Break ' + n + ' with ' + name + ' · ' + text(price)}
+                aria-label={tr('Break') + ' ' + n + ' · ' + name + ' · ' + text(caption(price))}
                 title={math && text(math)}
                 aria-description={math && text(math)}
                 {...preview.link(undefined, a.card)}
                 onClick={e => { if (e.detail < 2) controls.breakSelected(a) }}
               >
-                <span>{!multi && 'Break ' + n + ' · '}{name}</span><strong>{price}</strong>
+                <span>{!multi && tr('Break') + ' ' + n + ' · '}{name}</span><strong>{caption(price)}</strong>
                 {math && !multi && <span className="breakMath">{math}</span>}
               </button>
             )

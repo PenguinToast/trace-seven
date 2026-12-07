@@ -4,7 +4,7 @@ import { Modal } from './shared.tsx'
 import { beacon, contactIds, network, outpost, serverName, type Contact } from '../heist/contacts.ts'
 import { contacts, dealSites, featuredSignature, jobNames, recruited, signatures,
   type Collection, type Prep } from '../heist/model.ts'
-import { CardLink, title } from './heistCards.tsx'
+import { CardLink, useHeistText } from './heistCards.tsx'
 import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { CityScene } from './art/CityScene.tsx'
@@ -45,6 +45,7 @@ export function districtInfo(c: Collection, id: Contact) {
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
 export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
+  const { t, kitName } = useHeistText()
   const signature = featuredSignature(c)
   const sites = dealSites(c.attempts + 1, signature, 3, c.citySeed)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
@@ -66,12 +67,12 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     .find(attempt => dealSites(attempt, signature, 3, c.citySeed).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
   const job = pick === 'journalist' ? 'Audit trail' : jobNames[spec.job]
   const hit = pick === 'journalist' ? 'Steal the project, then finish both breaches.' :
-    'Trash the upgrade in ' + serverName(spec.target) + ' and finish the job.'
-  const goal = live ? 'Borrow ' + title(spec.card) + ' on any route. Only one lender supplies each heist.' :
-    loan ? 'Earn the bonus with ' + (crew.length ? 'a different Runner' : 'two Runners') + ' to open the ' + place.facility.toLowerCase() + '.' :
+    t('Trash the upgrade in {server} and finish the job.').replace('{server}', t(serverName(spec.target)))
+  const goal = live ? t('Borrow {card} on any route. Only one lender supplies each heist.').replace('{card}', kitName(spec.card)) :
+    loan ? t(crew.length ? 'Earn the bonus with a different Runner to open the {facility}.' : 'Earn the bonus with two Runners to open the {facility}.').replace('{facility}', t(place.facility)) :
     joined ? hit : pick === 'journalist' ? 'Publish a stolen project on the Audit trail to meet Vera.' :
-      missing.length === 1 ? 'Keep ' + title(missing[0]) + ' at debrief to meet ' + place.person + '.' :
-      'Keep both signatures to meet ' + place.person + '. You can keep one per heist.'
+      missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.').replace('{kit}', kitName(missing[0])).replace('{name}', place.person) :
+      t('Keep both signatures to meet {name}. You can keep one per heist.').replace('{name}', place.person)
   const count = contactIds.filter(id => outpost(c, id)).length
   const lit = contactIds.filter(id => beacon(c, id)).length
   // Light up the painted streets themselves. Each local mask expands as
@@ -88,36 +89,36 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const inspector = useRef<HTMLDivElement>(null)
   const story = (
     <div className="cityStory" aria-live="polite">
-      <small>{place.district} · {status}</small>
-      <h2>{place.person} <span>· {spec.name}</span></h2>
-      <p className="cityQuote">“{place.voice}”</p>
+      <small>{t(place.district)} · {t(status)}</small>
+      <h2>{place.person} <span>· {t(spec.name)}</span></h2>
+      <p className="cityQuote">“{t(place.voice)}”</p>
       {!joined && pair.length > 0 && <div className="cityPair">{pair.map(id =>
-        <span key={id} data-have={c.unlocked.includes(id)}><Glyph name={c.unlocked.includes(id) ? 'check' : 'lock'} /> {title(id)}</span>)}</div>}
+        <span key={id} data-have={c.unlocked.includes(id)}><Glyph name={c.unlocked.includes(id) ? 'check' : 'lock'} /> {kitName(id)}</span>)}</div>}
       {joined && <div className="cityCrew">
-        <strong>{place.facility} · {live ? full ? 'Full crew' : 'Open' : crew.length + '/2 Runners'}</strong>
+        <strong>{t(place.facility)} · {live ? t(full ? 'Full crew' : 'Open') : crew.length + '/2 ' + t('Runners')}</strong>
         <div>{crew.slice(0, 3).map(r => <span key={r} data-have>
           <Glyph name="check" />{runnerKitFor(r).title}</span>)}</div>
       </div>}
-      <p>{goal}</p>
-      {live && !full && <p className="cityOffer">Earn the bonus with a third Runner to light the district beacon.</p>}
+      <p>{t(goal)}</p>
+      {live && !full && <p className="cityOffer">{t('Earn the bonus with a third Runner to light the district beacon.')}</p>}
       <CardLink id={spec.stock} note={joined ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
       {joined && <CardLink id={spec.card} note={loan ? 'Loan available' : 'Bonus unlocks'} />}
       {!joined && plan && <p className="cityOffer">{site ?
-        (pick === 'journalist' ? missionName(site) : title(site.loot) + ' · ' + missionName(site)) +
-          (c.attempts === 0 && site.job !== 'warehouse' ? ' after Warehouse' : ' on the next route') :
-        later ? 'Next opportunity · Heist ' + later : 'Unavailable on the next route.'}</p>}
+        (pick === 'journalist' ? t(missionName(site)) : kitName(site.loot) + ' · ' + t(missionName(site))) +
+          (c.attempts === 0 && site.job !== 'warehouse' ? ' ' + t('after Warehouse') : ' ' + t('on the next route')) :
+        later ? t('Next opportunity · Heist {n}').replace('{n}', String(later)) : t('Unavailable on the next route.')}</p>}
       {plan && joined && <button className="cityPlan" onClick={() => plan(signature, pick, spec.job)}>
-        Invite {place.person} · {job} <Glyph name="arrow" /></button>}
+        {t('Invite')} {place.person} · {t(job)} <Glyph name="arrow" /></button>}
       {plan && joined && live && <button className="bare" onClick={() => plan(signature, undefined, undefined, pick)}>
-        Borrow on open route <Glyph name="arrow" /></button>}
+        {t('Borrow on open route')} <Glyph name="arrow" /></button>}
       {plan && !joined && site && <button className="cityPlan" onClick={() => plan(signature, undefined, next)}>
-        {c.attempts === 0 && site.job !== 'warehouse' ? 'Start at Warehouse' : 'Plan via ' + missionName(site)} <Glyph name="arrow" /></button>}
+        {c.attempts === 0 && site.job !== 'warehouse' ? t('Start at Warehouse') : t('Plan via {name}').replace('{name}', t(missionName(site)))} <Glyph name="arrow" /></button>}
     </div>
   )
-  return <section className="city" aria-label="City network">
-    <div className="cityMap" data-light={attempt % 2 ? 'dawn' : 'dusk'} role="group" aria-label="New Angeles districts">
+  return <section className="city" aria-label={t("City network")}>
+    <div className="cityMap" data-light={attempt % 2 ? 'dawn' : 'dusk'} role="group" aria-label={t("New Angeles districts")}>
       <CityScene district="safehouse" attempt={attempt} light={light.join(', ')} />
-      <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + lit + '/' + contactIds.length + ' beacons'}</span></div>
+      <div className="citySky"><small>{t('New Angeles')}</small><span>{count} / {contactIds.length} {t('outposts')}{count === contactIds.length && ' · ' + lit + '/' + contactIds.length + ' ' + t('beacons')}</span></div>
       <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">
         {contactIds.map(id => {
           const place = districts[id], info = districtInfo(c, id)
@@ -131,11 +132,11 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
           </g>
         })}
       </svg>
-      <span className="cityHub"><Glyph name="heist" /> Safehouse</span>
+      <span className="cityHub"><Glyph name="heist" /> {t('Safehouse')}</span>
       {contactIds.map(id => {
         const d = districts[id], info = districtInfo(c, id)
         return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
-          aria-label={d.district + ' · ' + network[id].name + ' · ' + info.status}
+          aria-label={t(d.district) + ' · ' + t(network[id].name) + ' · ' + t(info.status)}
           aria-pressed={pick === id} data-state={info.status}
           onClick={() => {
             select(id)
@@ -143,14 +144,14 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
             if (!inspector.current?.getClientRects().length) visit(true)
           }}>
           <span><Glyph name={d.glyph} /></span>
-          <b>{d.district}</b><small>{info.status}</small>
+          <b>{t(d.district)}</b><small>{t(info.status)}</small>
         </button>
       })}
     </div>
     <div ref={inspector} className="cityInspector">{story}</div>
     <button className="cityVisit" aria-haspopup="dialog" onClick={() => visit(true)}>
-      <span><strong>{place.person} · {spec.name}</strong><span>{goal}</span></span><Glyph name="arrow" />
+      <span><strong>{place.person} · {t(spec.name)}</strong><span>{t(goal)}</span></span><Glyph name="arrow" />
     </button>
-    {visiting && <Modal label={place.district} close={() => visit(false)}>{story}</Modal>}
+    {visiting && <Modal label={t(place.district)} close={() => visit(false)}>{story}</Modal>}
   </section>
 }

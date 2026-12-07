@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -16,6 +17,7 @@ type Props = {
 }
 
 export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
+  const { t, caption } = useLanguage()
   const { preparing: open, setPreparing: expand } = keyboard
   const button = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -32,8 +34,9 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
   const source = (a: Action) => a.card && (a.kind === 'rez' ? places.get(a.card)?.zone : fundingName(view, a.card, places))
   function label(a: Action) {
     const name = source(a)
-    if (!name) return a.label
-    return a.kind === 'rez' ? a.label + ' · ' + name : name + ' · ' + a.label
+    const action = caption(a.label, a.id)
+    if (!name) return action
+    return a.kind === 'rez' ? action + ' · ' + t(name) : t(name) + ' · ' + action
   }
   // Keep the menu steady while the private update is in flight. A new
   // public decision unmounts it instead of focusing an unrelated control.
@@ -54,24 +57,24 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
       {...keyboard.button('prepare')} disabled={disabled}
       data-prepare={askOnly ? 'ask' : undefined}
       aria-expanded={askOnly ? undefined : open} aria-controls={open ? id : undefined}
-      title={askOnly ? event + ', pause once at your next opportunity in this window.' : privateHint}
+      title={t(askOnly ? event + ', pause once at your next opportunity in this window.' : privateHint)}
       onClick={() => askOnly ? commit(actions[0].key) : expand(!open)}>
       <Glyph name={open ? 'close' : selected ? 'check' : askOnly ? 'pause' : 'branch'} />
-      {open ? 'Close' : askOnly ? direct : selected ? 'Change' : 'Prepare'}
+      {open ? t('Close') : askOnly ? t(direct) : selected ? t('Change') : t('Prepare')}
     </button>}
     {selected && !open && <div className="preparedChoice" role="status" aria-live="polite">
       <Glyph name="lock" />
-      <div><small>{event}</small><strong>{richText(selected.kind === 'ask' ? 'Pause for me' : label(selected))}</strong></div>
+      <div><small>{t(event)}</small><strong>{richText(selected.kind === 'ask' ? t('Pause for me') : label(selected))}</strong></div>
       <button ref={askOnly ? button : undefined} data-action="cancel-prepare" {...keyboard.button('cancelPrepare')}
-        disabled={disabled} aria-label="Cancel prepared response"
-        title="Cancel prepared response" onClick={() => commit('prepare/cancel')}><Glyph name="close" /></button>
+        disabled={disabled} aria-label={t('Cancel prepared response')}
+        title={t('Cancel prepared response')} onClick={() => commit('prepare/cancel')}><Glyph name="close" /></button>
     </div>}
-    {open && <div id={id} className="prepareChoices" role="group" aria-label={event}>
-      <div className="prepareHeading"><strong>{event}</strong><small><Glyph name="lock" /> Private</small></div>
+    {open && <div id={id} className="prepareChoices" role="group" aria-label={t(event)}>
+      <div className="prepareHeading"><strong>{t(event)}</strong><small><Glyph name="lock" /> {t('Private')}</small></div>
       <div className="prepareDefaults">
         {actions.filter(a => !a.card).map(a => <button key={a.key} data-prepare={a.kind}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
-          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{a.label}
+          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{caption(a.label, a.id)}
         </button>)}
       </div>
       {actions.filter(a => a.card).map(a => {
@@ -80,13 +83,13 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
         return <button key={a.key} data-prepare={a.kind} aria-label={text(label(a))}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
           {image && <img src={image} alt="" />}
-          <span><small>{source(a)}</small>{richText(a.label)}</span>
+          <span><small>{t(source(a) || '')}</small>{richText(caption(a.label, a.id))}</span>
           <Glyph name={a.key === selected?.key ? 'check' : 'chevron'} />
         </button>
       })}
       {selected ? <button className="bare clearPreparation" data-action="cancel-prepare" {...keyboard.button('cancelPrepare')}
-        disabled={disabled} onClick={() => commit('prepare/cancel')}>Cancel prepared response</button>
-        : <span className="prepareHelp">Plays once if nothing changes.</span>}
+        disabled={disabled} onClick={() => commit('prepare/cancel')}>{t('Cancel prepared response')}</button>
+        : <span className="prepareHelp">{t('Plays once if nothing changes.')}</span>}
     </div>}
   </>
 }

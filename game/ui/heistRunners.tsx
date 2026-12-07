@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useCardArt, type Artwork } from './cards/artwork.ts'
 import { useRef, useState } from 'react'
 import { handoff } from './heistMotion.ts'
@@ -8,30 +9,30 @@ import { corps, factionKeys } from '../heist/plans.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import { factions as names } from './deckPicker.tsx'
 import { Modal } from './shared.tsx'
-import { CardLink, HeistCard, title } from './heistCards.tsx'
+import { CardLink, HeistCard, useHeistText } from './heistCards.tsx'
 import { Glyph } from './icons.tsx'
 import './heistRunners.css'
 
 const difficulty = ['Starter', 'Intermediate', 'Advanced', 'Expert']
 export const runnerName = (id: RunnerKey) => runnerKitFor(id).title
 
-export function masteryRequirement(c: Collection, id: RunnerKey) {
+export function masteryRequirement(c: Collection, id: RunnerKey, t: (text: string) => string) {
   const beaten = factionKeys.find(key => c.records?.[id + '/' + key])
-  return beaten ? 'Win a finale as ' + runnerName(id) + ' against a faction other than ' + corps[beaten].name + '.' :
-    'Win finales against two different Corp factions as ' + runnerName(id) + '.'
+  return beaten ? t('Win a finale as {name} against a faction other than {faction}.').replace('{name}', runnerName(id)).replace('{faction}', t(corps[beaten].name)) :
+    t('Win finales against two different Corp factions as {name}.').replace('{name}', runnerName(id))
 }
 
 function portrait(art: Artwork, id: RunnerKey) {
   return { backgroundImage: 'url(' + art(cards[runnerKitFor(id).identity].art) + ')' }
 }
 
-function recruitment(c: Collection, id: RunnerKey) {
+function recruitment(c: Collection, id: RunnerKey, t: (text: string) => string) {
   const { attempts, raids, win, faction } = requirement(id)
   const count = raidWins(c, faction)
   const goals: string[] = []
-  if (!raids && attempts > c.attempts) goals.push('Finish heist ' + attempts + ', win or lose')
-  if (raids > count) goals.push(names[faction] + ' raids won · ' + count + '/' + raids)
-  if (win && !defeated(c, win)) goals.push('Win a finale as ' + runnerName(win))
+  if (!raids && attempts > c.attempts) goals.push(t('Finish heist {n}, win or lose').replace('{n}', String(attempts)))
+  if (raids > count) goals.push(t('{faction} raids won').replace('{faction}', t(names[faction])) + ' · ' + count + '/' + raids)
+  if (win && !defeated(c, win)) goals.push(t('Win a finale as {name}').replace('{name}', runnerName(win)))
   return goals
 }
 
@@ -39,6 +40,7 @@ function recruitment(c: Collection, id: RunnerKey) {
 export function RunnerRoster({ c, current, choose, close, planning }: {
   c: Collection; current: RunnerKey; choose?: (r: RunnerKey) => void; close: () => void; planning?: boolean
 }) {
+  const { t } = useLanguage()
   const selectedPortrait = useRef<HTMLButtonElement>(null)
   const art = useCardArt()
   const [f, showTeam] = useState(factionOf(current))
@@ -48,57 +50,57 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
   const kit = runnerKitFor(pick)
   const ready = available.includes(pick)
   const reward = mastery[pick], wins = defeated(c, pick), earned = wins >= masteryGoal
-  return <Modal wide label="Runners" close={close}>
+  return <Modal wide label={t('Runners')} close={close}>
     <section className="runnerRoster" data-team={f}>
-      <h2>Runners <small>{available.length}/{runnerIds.length} recruited</small></h2>
-      <div className="runnerTeams" role="group" aria-label="Factions">
+      <h2>{t('Runners')} <small>{available.length}/{runnerIds.length} {t('recruited')}</small></h2>
+      <div className="runnerTeams" role="group" aria-label={t('Factions')}>
         {factions.map(team => <button key={team} data-team={team} aria-pressed={team === f}
           onClick={() => showTeam(team)}>
-          {names[team]} <span>{teams[team].filter(id => available.includes(id)).length}/{teams[team].length}</span>
+          {t(names[team])} <span>{teams[team].filter(id => available.includes(id)).length}/{teams[team].length}</span>
         </button>)}
       </div>
-      <div className="runnerFiles" role="group" aria-label={names[f] + ' Runners'}>
+      <div className="runnerFiles" role="group" aria-label={t(names[f]) + ' ' + t('Runners')}>
         {teams[f].map((id, i) => {
           const locked = !available.includes(id)
           const selected = !planning && id === current
           return <button key={id} ref={id === pick ? selectedPortrait : undefined}
             aria-pressed={id === pick} aria-current={selected || undefined} data-locked={locked || undefined}
-            aria-label={runnerName(id) + (locked ? ' · Locked' : '')} aria-description={difficulty[i]}
+            aria-label={runnerName(id) + (locked ? ' · ' + t('Locked') : '')} aria-description={t(difficulty[i])}
             onClick={() => inspect({ ...picks, [f]: id })}>
             <span className="runnerPortrait" style={portrait(art, id)} />
             {locked ? <Glyph name="lock" /> : selected && <Glyph name="check" />}
             <strong>{runnerName(id)}</strong>
-            <span className="runnerLevel">{difficulty[i]}</span>
+            <span className="runnerLevel">{t(difficulty[i])}</span>
           </button>
         })}
       </div>
       <div className="runnerDossier" key={pick} aria-live="polite">
         <section>
-          <small>{kit.name}<span> · {difficulty[teams[f].findIndex(id => id === pick)]}</span></small>
+          <small>{t(kit.name)}<span> · {t(difficulty[teams[f].findIndex(id => id === pick)])}</span></small>
           <div className="runnerIdentity"><CardLink id={kit.identity} /><Glyph name="info" /></div>
-          <p>{kit.summary}</p>
+          <p>{t(kit.summary)}</p>
           <HeistCard id={kit.engine!} preview note={c.attempts ? '2× in deck · 1 optional support' : '2× in deck'} />
         </section>
         <section>
-          <small>{names[f]} mastery <span>{earned ? <><Glyph name="check" /> Unlocked</> : wins + '/' + masteryGoal + ' factions'}</span></small>
+          <small>{t(names[f])} {t('mastery')} <span>{earned ? <><Glyph name="check" /> {t('Unlocked')}</> : wins + '/' + masteryGoal + ' ' + t('factions')}</span></small>
           <HeistCard id={reward} unlock={reward} />
-          <p>{earned ? 'Any ' + names[f] + ' Runner can start with this signature.' : masteryRequirement(c, pick)}</p>
+          <p>{earned ? t('Any {faction} Runner can start with this signature.').replace('{faction}', t(names[f])) : masteryRequirement(c, pick, t)}</p>
         </section>
       </div>
       <footer>
         {!ready ? <div className="recruitGoals">
-          <strong><Glyph name="lock" /> Recruit {kit.title}</strong>
-          <div>{recruitment(c, pick).map(goal => <span key={goal}>{goal}</span>)}</div>
+          <strong><Glyph name="lock" /> {t('Recruit')} {kit.title}</strong>
+          <div>{recruitment(c, pick, t).map(goal => <span key={goal}>{goal}</span>)}</div>
         </div> : <>
-          {!planning && <span><Glyph name="check" /> {!c.attempts ? 'Zahya leads your first heist.' :
-            choose ? runnerName(current) + ' selected' : runnerName(current) + ' leads this heist through the finale.'}</span>}
+          {!planning && <span><Glyph name="check" /> {!c.attempts ? t('Zahya leads your first heist.') :
+            choose ? t('{name} selected').replace('{name}', runnerName(current)) : t('{name} leads this heist through the finale.').replace('{name}', runnerName(current))}</span>}
           {choose && (planning || pick !== current) &&
             <button className="primary" onClick={() => {
               handoff(selectedPortrait.current, art(cards[kit.identity].art), 'runner')
               choose(pick)
               close()
             }}>
-              {planning ? 'Plan as ' : 'Choose '}{kit.title} <Glyph name="arrow" /></button>}
+              {t(planning ? 'Plan as {name}' : 'Choose {name}').replace('{name}', kit.title)} <Glyph name="arrow" /></button>}
         </>}
       </footer>
     </section>
@@ -106,6 +108,7 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
 }
 
 export function Recruitment({ before, after, runner }: { before: Collection; after: Collection; runner: RunnerKey }) {
+  const { t, kitName } = useHeistText()
   const art = useCardArt()
   const roster = availableRunners(after)
   const recruits = roster.filter(id => !availableRunners(before).includes(id))
@@ -115,12 +118,12 @@ export function Recruitment({ before, after, runner }: { before: Collection; aft
   return <div className="heistRecruitment">
     {recruits.map(id => <div className="newRunner" key={id} data-team={factionOf(id)}>
       <div className="runnerPortrait" style={portrait(art, id)} />
-      <div><small>Recruited · {names[factionOf(id)]}</small>
-        <strong>{runnerName(id)}</strong><span>{runnerKitFor(id).summary}</span></div>
+      <div><small>{t('Recruited ·')} {t(names[factionOf(id)])}</small>
+        <strong>{runnerName(id)}</strong><span>{t(runnerKitFor(id).summary)}</span></div>
     </div>)}
     {gained && wins === masteryGoal && <HeistCard id={mastery[runner]} unlock={mastery[runner]}
-      note={name + ' mastery · New signature'} />}
-    {gained && wins < masteryGoal && <span>{runnerName(runner)} beat {wins}/{masteryGoal} Corp factions for {title(mastery[runner])}.</span>}
-    {next && <span>Recruit {runnerName(next)} · {recruitment(after, next).join(' · ')}</span>}
+      note={t('{faction} mastery · New signature').replace('{faction}', t(name))} />}
+    {gained && wins < masteryGoal && <span>{runnerName(runner)} {t('beat')} {wins}/{masteryGoal} {t('Corp factions for')} {kitName(mastery[runner])}.</span>}
+    {next && <span>{t('Recruit')} {runnerName(next)} · {recruitment(after, next, t).join(' · ')}</span>}
   </div>
 }

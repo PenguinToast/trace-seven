@@ -113,7 +113,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
           </section>
         })}
       </div>
-      <Pagination label="Deck library pages" {...pagination} />
+      <Pagination label={t('Deck library pages')} {...pagination} />
       {feedback && <div className="ws-library-status" role="status">
         <Glyph name="check" /><span>{feedback.message}</span>
         {feedback.id && all[feedback.id] && feedback.id !== selected &&

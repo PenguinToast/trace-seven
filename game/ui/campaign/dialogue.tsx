@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cast, chapterCount, storyVersion, type Chapter, type Line } from '../../story/index.ts'
 import { Glyph, Icon } from '../icons.tsx'
@@ -8,13 +9,15 @@ import type { Save } from './save.ts'
 const speakerName = (line: Line) =>
   line.anonymous ? 'Voice on the line' : line.speaker ? cast[line.speaker].name : 'Narration'
 const channel = (line: Line) => (line.recording ? 'Playback' : line.wire ? 'On comms' : '')
-const byline = (line: Line) => [speakerName(line), channel(line)].filter(Boolean).join(' · ')
+const byline = (line: Line, t: (s: string) => string) =>
+  [t(speakerName(line)), channel(line) && t(channel(line))].filter(Boolean).join(' · ')
 
 function Readout({ label, text }: NonNullable<Line['readout']>) {
+  const { t } = useLanguage()
   return (
     <div className="readout">
-      <strong>{label}</strong>
-      {text}
+      <strong>{t(label)}</strong>
+      {t(text)}
     </div>
   )
 }
@@ -30,6 +33,7 @@ export function Voice({
   index?: number
   next?: () => void
 }) {
+  const { t } = useLanguage()
   const speaker = line.speaker && cast[line.speaker]
   const text = useRef<HTMLDivElement>(null)
   // Long lines can scroll separately from the controls on a small screen.
@@ -54,35 +58,35 @@ export function Voice({
           <>
             <i className="portrait" aria-hidden="true" />
             <div>
-              <b>{speakerName(line)}</b>
-              {!line.anonymous && <span>{speaker.role}</span>}
+              <b>{t(speakerName(line))}</b>
+              {!line.anonymous && <span>{t(speaker.role)}</span>}
               {(line.recording || line.wire) && (
                 <span className="wire">
                   <i aria-hidden="true" />
-                  {channel(line)}
+                  {t(channel(line))}
                 </span>
               )}
             </div>
           </>
         ) : (
-          <div className="narrator">Narration</div>
+          <div className="narrator">{t('Narration')}</div>
         )}
         {level !== undefined ? (
           <Speech line={line} level={level} index={index} next={next} />
         ) : (
-          <Listen line={line} name={byline(line)} />
+          <Listen line={line} name={byline(line, t)} />
         )}
       </div>
       <div className="spokenLine">
         <div ref={text} aria-live={level === undefined ? undefined : 'polite'} aria-atomic="true">
-          {level !== undefined && <span className="spokenName">{byline(line)}</span>}
-          <p key={index}>{line.text}</p>
+          {level !== undefined && <span className="spokenName">{byline(line, t)}</span>}
+          <p key={index}>{t(line.text)}</p>
           {line.readout && <Readout {...line.readout} />}
         </div>
         {index !== undefined && (
           <button
             className="readMore"
-            aria-label="Show more of this line"
+            aria-label={t('Show more of this line')}
             onClick={() => {
               const el = text.current!
               const next = el.scrollTop + Math.max(24, el.clientHeight - 42)
@@ -99,11 +103,12 @@ export function Voice({
 
 // Keep the setup or last speaker in view without making a reader advance twice.
 function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: number }) {
+  const { t } = useLanguage()
   const { phase, number } = save
   if (phase === 'opening' && !line)
     return number > 1 ? (
       <aside className="scene-context">
-        <b>Story so far</b> {chapter.recap}
+        <b>{t('Story so far')}</b> {t(chapter.recap)}
       </aside>
     ) : null
   if (phase !== 'opening' && phase !== 'closing') return null
@@ -113,10 +118,10 @@ function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: 
   return (
     <aside
       className="scene-context"
-      aria-label={line ? 'Previous line' : 'After the match'}
+      aria-label={t(line ? 'Previous line' : 'After the match')}
       data-voice={last.speaker}
     >
-      <b>{byline(last)}</b> {last.text}
+      <b>{byline(last, t)}</b> {t(last.text)}
       {last.readout && <Readout {...last.readout} />}
     </aside>
   )
@@ -164,18 +169,19 @@ export function SceneReader({
   turnPage: (line: number) => void
   leave: () => void
 }) {
+  const { t } = useLanguage()
   const { reading, selected, cue, body, line, total } = scene
   const advance = reading && line < total - 1 ? () => turnPage(line + 1) : undefined
-  const destination = save.phase === 'opening' ? 'Briefing'
-    : save.phase === 'closing' && chapter.choice ? 'Choose'
-    : save.number < chapterCount ? 'Chapter ' + (save.number + 1)
-    : 'Finish'
+  const destination = save.phase === 'opening' ? t('Briefing')
+    : save.phase === 'closing' && chapter.choice ? t('Choose')
+    : save.number < chapterCount ? t('Chapter') + ' ' + (save.number + 1)
+    : t('Finish')
   return (
     <div className="scene-reader">
       <Context key={line} chapter={chapter} save={save} line={line} />
       {selected && (
         <aside className="scene-context">
-          <b>Your choice</b> {selected.label}
+          <b>{t('Your choice')}</b> {t(selected.label)}
         </aside>
       )}
       <article className="dialogue" data-voice={cue.speaker} data-body={body}>
@@ -190,11 +196,11 @@ export function SceneReader({
           {reading && (
             <>
               <button className="bare" onClick={leave}>
-                Skip scene
+                {t('Skip scene')}
               </button>
               <button
                 className="bare previousLine"
-                aria-label="Previous line"
+                aria-label={t('Previous line')}
                 disabled={!line}
                 onClick={() => turnPage(line - 1)}
               >
@@ -206,7 +212,7 @@ export function SceneReader({
             </>
           )}
           <button autoFocus className="primary" onClick={advance ?? leave}>
-            {advance ? 'Continue' : destination} <Icon name="arrow" />
+            {advance ? t('Continue') : destination} <Icon name="arrow" />
           </button>
         </div>
       </article>

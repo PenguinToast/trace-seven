@@ -1,4 +1,5 @@
 import { winCondition } from '../outcomes.ts'
+import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { movePrefix, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
@@ -23,6 +24,7 @@ import { Perspectives } from './table/Perspectives.tsx'
 import { RewindNotice, TableTalkControls, useTableChat } from './table/tableTalk.tsx'
 
 export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
+  const { t } = useLanguage()
   const { nav, conn } = frame
   const [near, flip] = useState<Side>('runner')
   const perspective = snap.perspective!
@@ -31,7 +33,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const shown = useMemo(() => ({ ...snap, view: { ...snap.view, side } }), [snap, side])
   const viewing = nav.route.page === 'table' ? nav.route.viewing : undefined
   const fullKey = viewing?.fullKey
-  const title = (snap.admin ? 'Admin · ' : 'Spectating · ') + snap.brief.title
+  const title = t(snap.admin ? 'Admin' : 'Spectating') + ' · ' + snap.brief.title
   const back = snap.admin ? nav.returnToAdmin : () => nav.go('lobby')
   const room = snap.admin ? undefined : snap
   const warning = connectionWarning(conn.online, false)
@@ -44,19 +46,19 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {...{ frame, title, side, back, warning, close, log, room }} destination={snap.admin ? 'Admin' : 'Multiplayer'}
       /> }}
       viewingControls={dock => <>
-        {snap.admin ? <div className="watchMode" title="Both sides visible. You do not appear in the spectator list.">
-          <Glyph name="lock" />Silent
+        {snap.admin ? <div className="watchMode" title={t('Both sides visible. You do not appear in the spectator list.')}>
+          <Glyph name="lock" />{t('Silent')}
         </div> : perspective !== 'public' ?
           <Perspectives value={perspective} disabled={!conn.online} choose={view => {
             if (view === 'omni') flip(side)
             nav.spectate({ match: snap.brief.id, fullKey, perspective: view })
           }} />
-          : <div className="watchMode"><Glyph name="watch" /> Public cards</div>}
-        {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title="Flip the board">
-          <Glyph name="swap" />Flip
+          : <div className="watchMode"><Glyph name="watch" /> {t('Public cards')}</div>}
+        {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title={t('Flip the board')}>
+          <Glyph name="swap" />{t('Flip')}
         </button>}
         {snap.allowSpectatorChat && <TableTalkControls snap={snap} chat={chat} dock={dock} offline={!conn.online} />}
-        <button className="bare" onClick={back}>Leave</button>
+        <button className="bare" onClick={back}>{t('Leave')}</button>
       </>}
     />
   </Frame>
@@ -76,7 +78,10 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   reviewed: boolean
   markReviewed: () => void
 }) {
+  const { t: tr } = useLanguage()
   const { nav, conn, profile, audio } = frame
+  const language = useLanguage()
+  const { t } = language
   const { save, update } = profile
   const { brief: b, view } = snap
   const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
@@ -105,7 +110,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     if (watchingSolution.current && !playback) hintsButton.current?.focus({ preventScroll: true })
     watchingSolution.current = !!playback?.solution
   }, [playback?.solution])
-  const following = puzzle && b.winner === b.side && nextPuzzle(puzzle.id, conn.lobby.games, visit, day)
+  const following = puzzle && b.winner === b.side && nextPuzzle(puzzle.id, conn.lobby.games, visit, day, language)
   const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
@@ -115,7 +120,9 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', safehouse: 'Safehouse' }[backPage]
-  const title = (playback?.solution ? 'Solution · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
+  const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
+  const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
+    (puzzle || chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
 
   function back() {
     if (review.active && !fromHistory) return review.closeReview()
@@ -128,7 +135,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   }
   if (start && !review.active && review.loading) {
     return <Frame {...frame} title={title} back={back}>
-      <main className="sheet" role="status">Loading replay…</main>
+      <main className="sheet" role="status">{tr('Loading replay…')}</main>
     </Frame>
   }
 

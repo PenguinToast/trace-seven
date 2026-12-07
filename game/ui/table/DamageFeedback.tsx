@@ -37,18 +37,23 @@ export function useDamageCue() {
   return { impact, show, reset: () => set(undefined) }
 }
 
+function damage(t: (s: string) => string, amount: number, type: string) {
+  return t('{n} ' + type + ' damage').replace('{n}', String(amount))
+}
+
 // Keep the actual hit separate from damage that is still being modified.
 export function IncomingDamage({ threat, grip, source }: {
   threat: NonNullable<View['incomingDamage']>
   grip: number
   source?: ReactNode
 }) {
+  const { t } = useLanguage()
   const { amount, type, prevented } = threat
   return <div className="incomingDamage" role="status" data-damage={type}>
     {source && <div>{source}</div>}
-    <b key={amount}>{amount} {type} damage incoming</b>
-    <div>{prevented > 0 && <span>{prevented} prevented · </span>}
-      {grip} in grip{amount > grip && <b> · Flatline risk</b>}
+    <b key={amount}>{t('{n} ' + type + ' damage incoming').replace('{n}', String(amount))}</b>
+    <div>{prevented > 0 && <span>{prevented} {t('prevented ·')} </span>}
+      {grip} {t('in grip')}{amount > grip && <b> {t('· Flatline risk')}</b>}
     </div>
     <i key={'bar' + amount} aria-hidden="true" style={{
       '--pending': amount / (amount + prevented || 1),
@@ -57,7 +62,7 @@ export function IncomingDamage({ threat, grip, source }: {
 }
 
 function Hit({ hits }: { hits: DamageHit[] }) {
-  const { card } = useLanguage()
+  const { t, card } = useLanguage()
   const last = hits.at(-1)!
   // Combine consecutive hits from the same named source. A lethal hit
   // stands alone so its amount agrees with the grip check at flatline.
@@ -71,18 +76,18 @@ function Hit({ hits }: { hits: DamageHit[] }) {
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitLabel" data-hit-source={last.source}>
-      <span>{last.source ? card(cards[last.source]).title : 'Runner hit'}</span>
-      <strong>{amount} {last.type} damage{burst.length > 1 && ' · ' + burst.length + ' hits'}</strong>
+      <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
+      <strong>{damage(t, amount, last.type)}{burst.length > 1 && ' · ' + t(burst.length + ' hits')}</strong>
     </div>
-    {burst.length === 1 && last.formula && <div className="hitFormula">{damageCalculation(last)}</div>}
+    {burst.length === 1 && last.formula && <div className="hitFormula">{t(damageCalculation(last)!)}</div>}
     {(penalty || lost.length > 0 || last.lethal) && <div className="hitFoot">
-      {last.lethal && <b>Flatline</b>}
-      {penalty && <b>Grip limit −{amount}{lost.length > 0 && ' · '}</b>}
-      {lost.length > 0 && <>Trashed {lost.join(', ')}</>}
+      {last.lethal && <b>{t('Flatline')}</b>}
+      {penalty && <b>{t('Grip limit −')}{amount}{lost.length > 0 && ' · '}</b>}
+      {lost.length > 0 && <>{t('Trashed')} {lost.join(', ')}</>}
     </div>}
     {start > 0 && <div className="hitEarlier">
-      Earlier · {hits.slice(0, start).map(h =>
-        h.amount + ' ' + h.type + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
+      {t('Earlier ·')} {hits.slice(0, start).map(h =>
+        damage(t, h.amount, h.type) + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
     </div>}
   </div>
 }

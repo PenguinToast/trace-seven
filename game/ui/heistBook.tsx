@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useState, type ReactNode } from 'react'
 import { Modal } from './shared.tsx'
 import './heistBook.css'
@@ -9,22 +10,23 @@ type Page = { name: string; count?: string; content: ReactNode }
 export function HeistBook({ title, pages, initial = pages[0].name, close }: {
   title: string; pages: Page[]; initial?: string; close: () => void
 }) {
+  const { t } = useLanguage()
   const [visited, setVisited] = useState([initial])
   const current = visited[0]
-  return <Modal wide label={title} close={close}>
+  return <Modal wide label={t(title)} close={close}>
     <div className="heistBook">
       <header>
-        <h2>{title}</h2>
-        <div role="group" aria-label={title} className="bookTabs">
+        <h2>{t(title)}</h2>
+        <div role="group" aria-label={t(title)} className="bookTabs">
           {pages.map(({ name, count }) =>
             <button key={name} aria-pressed={current === name}
               onClick={() => setVisited([name, ...visited.filter(n => n !== name)])}>
-              {name}{count && <span>{count}</span>}
+              {t(name)}{count && <span>{t(count)}</span>}
             </button>)}
         </div>
       </header>
       {pages.map(({ name, content }) => visited.includes(name) &&
-        <section className="bookPage" key={name} aria-label={name} hidden={name !== current}>{content}</section>)}
+        <section className="bookPage" key={name} aria-label={t(name)} hidden={name !== current}>{content}</section>)}
     </div>
   </Modal>
 }

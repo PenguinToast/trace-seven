@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
@@ -29,6 +30,7 @@ type BriefingProps = {
 }
 
 export function Briefing(props: BriefingProps) {
+  const { t } = useLanguage()
   const { chapter, save, attempt, watch, update, voiceLevel } = props
   const result = attempt?.winner
   return (
@@ -43,7 +45,7 @@ export function Briefing(props: BriefingProps) {
         <>
           {result && (
             <div className="resolution" data-voice={chapter.winLine.speaker}>
-              <h3>{milestone(chapter.mission, winCondition(attempt))}</h3>
+              <h3>{t(milestone(chapter.mission, winCondition(attempt)))}</h3>
               <Replays key={attempt.id} level={voiceLevel}>
                 <Voice line={chapter.winLine} />
               </Replays>
@@ -54,7 +56,7 @@ export function Briefing(props: BriefingProps) {
               className="primary"
               onClick={() => (result ? update(finishChapter(save, winCondition(attempt))) : watch(attempt.id))}
             >
-              {result ? 'Continue story' : 'Resume match'} <Icon name="arrow" />
+              {t(result ? 'Continue story' : 'Resume match')} <Icon name="arrow" />
             </button>
           </div>
         </>
@@ -66,6 +68,7 @@ export function Briefing(props: BriefingProps) {
 }
 
 function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProps) {
+  const { card, t } = useLanguage()
   const { number, flags } = save
   const result = attempt?.winner
   const [options, prefs] = useStored('chapter-loadout', { key: '', level: -1, deck: '' })
@@ -84,20 +87,22 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   return (
     <>
       {result && <p><LessonText>{chapter.debrief}</LessonText></p>}
-      {stale && <p>{all[deck].name} needs edits in the Deck workshop. The chapter deck is selected.</p>}
+      {stale && <p>{t('{name} needs edits in the Deck workshop. The chapter deck is selected.').replace('{name}', () => all[deck].name)}</p>}
       {!chapter.fullGame && key !== chapter.deck && (
         <p className="substitution">
-          This chapter is set up for {decks[chapter.deck].name}. Your deck only gets preset cards it
-          contains. Some objectives may be harder or impossible with a different deck.
+          {t('This chapter is set up for {name}. Your deck only gets preset cards it contains. Some objectives may be harder or impossible with a different deck.')
+            .replace('{name}', t(decks[chapter.deck].name))}
         </p>
       )}
       <details className="loadout" open={!!result}>
         <summary>
-          Deck, strategy &amp; difficulty
-          <span>{all[key].name} · {skillName(skill)}</span>
+          {t('Deck, strategy & difficulty')}
+          <span>{decks[key] ? t(all[key].name) : all[key].name} · {t(skillName(skill))}</span>
           {number === 1 && <span>
-            {identityName(cards[all[key].identity].title)} is Iara’s identity card.
-            {' '}{identityName(cards[decks[chapter.enemyDeck].identity].title)} is {chapter.opponent}’s.
+            {t('{player} is Iara’s identity card. {enemy} is {opponent}’s.')
+              .replace('{player}', identityName(card(cards[all[key].identity]).title))
+              .replace('{enemy}', identityName(card(cards[decks[chapter.enemyDeck].identity]).title))
+              .replace('{opponent}', t(chapter.opponent))}
           </span>}
         </summary>
         {plan && <p><LessonText>{plan}</LessonText></p>}
@@ -110,8 +115,8 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
           <div>
             <Level value={skill} change={setLevel} />
             <details className="enemy-plan">
-              <summary>Opponent strategy</summary>
-              <small>{decks[chapter.enemyDeck].name}</small>
+              <summary>{t('Opponent strategy')}</summary>
+              <small>{t(decks[chapter.enemyDeck].name)}</small>
               <p><LessonText>{decks[chapter.enemyDeck].plan ?? ''}</LessonText></p>
             </details>
           </div>
@@ -131,16 +136,16 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             })
           }
         >
-          {result ? 'Retry match' : 'Play as ' + protagonist(chapter)}
+          {result ? t('Retry match') : t('Play as {name}').replace('{name}', protagonist(chapter))}
           <Icon name="arrow" />
         </button>
         {lesson && (
-          <button className="lessonOffer" title="Learn to play · Your briefing is saved" onClick={lesson.play}>
-            <small>New to {chapter.side === 'runner' ? 'Runner' : 'Corp'}?</small>
-            {lesson.resume ? 'Resume lesson' : 'Try a lesson'}
+          <button className="lessonOffer" title={t('Learn to play · Your briefing is saved')} onClick={lesson.play}>
+            <small>{t(chapter.side === 'runner' ? 'New to Runner?' : 'New to Corp?')}</small>
+            {t(lesson.resume ? 'Resume lesson' : 'Try a lesson')}
           </button>
         )}
-        {!fixed && <button onClick={() => go('deck')}>Tune deck</button>}
+        {!fixed && <button onClick={() => go('deck')}>{t('Tune deck')}</button>}
       </div>
     </>
   )

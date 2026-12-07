@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Brief } from '../../protocol.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
+import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleGoal, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
 
 const day = utcDay(Date.UTC(2026, 11, 4))
 const midnight = day * dayMs
@@ -50,4 +51,20 @@ test('Search includes the cards in a position and Next respects the active pract
   assert.equal(nextPuzzle('controlled-burn', games, { filters, top: 0 }), undefined)
   assert.equal(nextPuzzle('leapfrog', games, { filters: { ...filters, goal: '' }, top: 0 })?.side, 'runner')
   assert.equal(matchingPuzzles({ ...allPuzzles, status: 'unsolved' }, progress).length, puzzles.length - 1)
+})
+
+test('Translated goals and card names stay searchable when advancing in a filtered practice set', () => {
+  const [first, second] = puzzles
+  const language = {
+    card: cardLanguage('es').card,
+    t: (key: string) => key === first.goal ? 'Roba Offworld Office del servidor 1.' :
+      key === second.goal ? 'Roba ambos planes.' : key,
+  }
+  assert.equal(puzzleGoal(first, language), 'Roba Oficina Extraterrestre del servidor 1.')
+  const progress = puzzleProgress([], day)
+  for (const query of ['Fondo de Cobertura', 'Fondos de Riesgo', 'Hedge Fund', 'Oficina Extraterrestre', 'Cover Charge'])
+    assert.equal(matchingPuzzles({ ...allPuzzles, query }, progress, language)[0], first)
+  const filters = { ...allPuzzles, query: 'roba' }
+  assert.equal(nextPuzzle(first.id, [], { filters, top: 0 }, day, language), second)
+  assert.equal(matchingPuzzles(filters, progress).includes(second), false)
 })

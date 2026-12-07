@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'play-in-your-language'
+const notesId = 'subtitles-and-play'
 const notes: ReleaseNotes = {
-  title: 'Choose your language',
+  title: 'Play in your language',
   changes: [
-    'Change your language in Settings to see translated cards from Null Signal Games where available.',
-    'Search for cards and import decklists using English or translated names.',
+    'Follow the campaign with translated subtitles and choices. Voice acting stays in English.',
+    'Read lessons, card rules, prompts and the match log in your language.',
   ],
 }
 

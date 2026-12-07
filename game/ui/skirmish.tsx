@@ -98,8 +98,8 @@ export function Practice({ all, solo, initial, online }: {
           {t(sparringLabels[set])}
         </button>)}
       </ChoiceGroup>
-      {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
-      {enemy && !all[enemy] && <p role="status">The opponent’s saved deck was deleted. {bots[against].name} is selected.</p>}
+      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {deck.name} {t('is selected.')}</p>}
+      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {bots[against].name} {t('is selected.')}</p>}
       <div className="duel matchSeats">
         {[key, against].map((id, i) => {
           const d = all[id]
@@ -121,14 +121,14 @@ export function Practice({ all, solo, initial, online }: {
           </section>
         })}
       </div>
-      {spar && <p>{locale === 'en' ? <>Play to 7 <LessonText>agenda points</LessonText>.</> : statText(t('Play to 7 agenda points.'), 'Agenda points')}
+      {spar && <p>{locale === 'en' ? <>{t('Play to 7')} <LessonText>agenda points</LessonText>.</> : statText(t('Play to 7 agenda points.'), 'Agenda points')}
         {' '}{t(spar === 'faction'
         ? 'Built from System Gateway and Elevation. Also legal in Startup.'
         : 'Practice timing and card combinations.')}</p>}
       {fixedList(deck.format) && (
-        <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>
+        <p>{t('Teaching decks come in pairs. Play to')} <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
-      {deck.format !== bots[against].format && <p>Skirmish checks each deck against its own format. Play to 7 agenda points.</p>}
+      {deck.format !== bots[against].format && <p>{t('Skirmish checks each deck against its own format. Play to 7 agenda points.')}</p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} />
         <button className="primary" disabled={!online || dealing} onClick={async () => {

@@ -17,12 +17,12 @@ export function matchSummary(game: Brief, t: (label: string) => string = label =
   const lesson = game.runId === 'lessons'
   const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
   const mode = game.room ? t('Multiplayer') + ' · ' + game.title
-    : game.heist ? game.title
-    : lesson ? t('Lesson') + ' · ' + matchTitle(game)
-    : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + (chapter?.title ?? matchTitle(game))
+    : game.heist ? t(game.title)
+    : lesson ? t('Lesson') + ' · ' + t(matchTitle(game))
+    : game.chapter ? t('Chapter') + ' ' + game.chapter + ' · ' + t(chapter?.title ?? matchTitle(game))
     : t('Skirmish')
   const opponent = game.opponent ? playerName(game.opponent)
-    : lesson ? t('Opponent') : chapter?.opponent ?? t(difficulty[game.level ?? 0])
+    : lesson ? t('Opponent') : t(chapter?.opponent ?? difficulty[game.level ?? 0])
   const status = game.heistAbandoned ? 'Abandoned' : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined
     : game.winner ? game.reason?.split(' · ')[0]

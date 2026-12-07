@@ -34,12 +34,13 @@ export type FormProps = {
 }
 
 function DisplayName({ initial }: { initial?: string }) {
+  const { t } = useLanguage()
   return <label>
-    Display name
+    {t('Display name')}
     <input name="username" autoComplete="nickname" defaultValue={initial} required
       autoCapitalize="none" spellCheck={false} minLength={3} maxLength={24}
-      pattern="[a-zA-Z0-9_]{3,24}" title="3–24 letters, digits or underscores" />
-    <span>Other players see this name. Use 3–24 letters, digits or underscores.</span>
+      pattern="[a-zA-Z0-9_]{3,24}" title={t('3–24 letters, digits or underscores')} />
+    <span>{t('Other players see this name. Use 3–24 letters, digits or underscores.')}</span>
   </label>
 }
 function EmailField({ email, login = false, readOnly = false }: { email?: string; login?: boolean; readOnly?: boolean }) {
@@ -123,23 +124,23 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
         if (!entry) tab.set('onlineDestination', location.pathname + location.search + location.hash)
       }}>{t('Continue with Google')}</a>}
     {login && !registration && !user && <p>{t('New account registration is closed.')}</p>}
-    {request && <p>We’ll email you a link. Open it in this browser to bring your guest progress to your new account.</p>}
-    {form === 'sent' && <p>Look for a Trace Seven verification link at <strong>{address}</strong>.
+    {request && <p>{t('We’ll email you a link. Open it in this browser to bring your guest progress to your new account.')}</p>}
+    {form === 'sent' && <p>{t('Look for a Trace Seven verification link at')} <strong>{address}</strong>.
       {needsGoogleEmailVerification && address === verifiedEmail ? ' Open it in this browser to finish Google sign-in.' :
         !user && ' If you already have an account, sign in with that address.'}</p>}
     {(register || email && !emailRegistered && !googleChallenge) &&
-      <p>Your remaining guest games, decks and campaign from this browser move to your new account.</p>}
-    {email && <p>{googleChallenge ? 'We’ll send a verification link to' : 'Continue as'} <strong>{verifiedEmail}</strong>.</p>}
-    {link === 'password' && <p>Enter your Trace Seven password once to link this Google account. Next time you can sign in with either.</p>}
-    {link === 'gateway' && <p>Sign in the way you used to and set a password in Player profile. If you no longer have access, contact the server operator.</p>}
-    {form === 'password' && <p>Other devices will be signed out. You’ll get a new recovery key.</p>}
+      <p>{t('Your remaining guest games, decks and campaign from this browser move to your new account.')}</p>}
+    {email && <p>{googleChallenge ? t('We’ll send a verification link to') : t('Continue as')} <strong>{verifiedEmail}</strong>.</p>}
+    {link === 'password' && <p>{t('Enter your Trace Seven password once to link this Google account. Next time you can sign in with either.')}</p>}
+    {link === 'gateway' && <p>{t('Sign in the way you used to and set a password in Player profile. If you no longer have access, contact the server operator.')}</p>}
+    {form === 'password' && <p>{t('Other devices will be signed out. You’ll get a new recovery key.')}</p>}
     {!hasPassword && (form === 'password' || form === 'code') &&
-      <p>For security, do this within five minutes of signing in. If it’s been longer, sign out and sign back in.</p>}
-    {form === 'code' && <p>Store the replacement key privately. It takes effect immediately.</p>}
-    {form === 'logout-all' && <p>This signs you out of Trace Seven everywhere, including this device. Your matches and synced saves stay in your account.</p>}
+      <p>{t('For security, do this within five minutes of signing in. If it’s been longer, sign out and sign back in.')}</p>}
+    {form === 'code' && <p>{t('Store the replacement key privately. It takes effect immediately.')}</p>}
+    {form === 'logout-all' && <p>{t('This signs you out of Trace Seven everywhere, including this device. Your matches and synced saves stay in your account.')}</p>}
     {dirty && (form === 'logout' || form === 'logout-all') &&
-      <p>Some changes haven’t synced. Sign back in on this tab to resume syncing.</p>}
-    {form === 'switch' && <p>You’re signed in as <strong>{user}</strong>. Sign out to continue with this link.</p>}
+      <p>{t('Some changes haven’t synced. Sign back in on this tab to resume syncing.')}</p>}
+    {form === 'switch' && <p>{t('You’re signed in as')} <strong>{user}</strong>{t('. Sign out to continue with this link.')}</p>}
     {recover && <p>{t('Enter your recovery key and a new password. This signs out other devices and unlinks Google. You can link it again with your new password.')}</p>}
     <form key={form} onSubmit={event => {
       event.preventDefault()
@@ -155,11 +156,11 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
       {(register || (email && !emailRegistered && !googleChallenge) || form === 'display-name') &&
         <DisplayName initial={form === 'display-name' ? user ?? undefined : undefined} />}
       {recover && <label>{t('Recovery key')}<input name="code" type="password" autoComplete="off" spellCheck={false} required /></label>}
-      {link === 'password' && <PasswordField name="password" label="Trace Seven password" />}
+      {link === 'password' && <PasswordField name="password" label={t('Trace Seven password')} />}
       {(login || (form === 'password' || form === 'code') && hasPassword) &&
-        <PasswordField name="password" label={login ? 'Password' : 'Current password'} />}
+        <PasswordField name="password" label={login ? t('Password') : t('Current password')} />}
       {(register || recover || form === 'password') &&
-        <PasswordField create name={register ? 'password' : 'newPassword'} label={register ? 'Password' : 'New password'} />}
+        <PasswordField create name={register ? 'password' : 'newPassword'} label={register ? t('Password') : t('New password')} />}
       {link !== 'gateway' && <button className="primary" disabled={busy || awaitingProof}>{t(busy ? 'Working…' : button)}</button>}
     </form>
     {login && canRegister && !(entry && 'token' in entry) && (emailSignupOrigin && !emailVerification && !verifiedEmail ?
@@ -168,12 +169,12 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     {login && verifiedEmail && (emailRegistered || registration) &&
       <button disabled={busy} onClick={() => choose('email')}>{t('Continue as {user}').replace('{user}', () => verifiedEmail)}</button>}
     {email && !emailRegistered && registration && gatewaySignup &&
-      <button disabled={busy} onClick={() => choose('register')}>Create account with a password</button>}
-    {email && !entry && <button className="bare" disabled={busy} onClick={() => choose('login')}>Sign in with a password</button>}
+      <button disabled={busy} onClick={() => choose('register')}>{t('Create account with a password')}</button>}
+    {email && !entry && <button className="bare" disabled={busy} onClick={() => choose('login')}>{t('Sign in with a password')}</button>}
     {(login || link) && <button className="bare" disabled={busy} onClick={() => choose('recover')}>{t('Use a recovery key')}</button>}
     {(form === 'sent' || entry?.kind === 'verify' && register) && emailVerification &&
       <button className="bare" disabled={busy} onClick={() => choose('request-verification')}>
-        {form === 'sent' ? 'Use another email' : 'Request a new verification link'}
+        {form === 'sent' ? t('Use another email') : t('Request a new verification link')}
       </button>}
     {((!login && !email) || !!entry) && <button className="bare" disabled={busy} onClick={startOver}>
       {t(entry && !user ? 'Continue as guest' : entry ? 'Cancel' : user ? 'Back to profile' : 'Back to sign in')}

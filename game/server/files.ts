@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { heistArtPaths } from '../heist/overdrive.ts'
+import { translated } from '../ui/i18n/messages.ts'
 import { parsePath } from '../routes.ts'
 import { checkoutMediaPath, mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 
@@ -43,6 +44,8 @@ const assets = new Map(Object.entries({
   '/trace-seven.webmanifest': 'public/site.webmanifest',
   '/game.js': 'public/game.js', '/game.css': 'public/game.css',
 }).map(([url, file]) => [url, resolve(root, file)]))
+for (const locale of translated)
+  assets.set('/languages/' + locale + '.json', resolve(root, 'data/languages/' + locale + '.json'))
 const staticBundle = /^\/static\/([a-f0-9]{64})\.(js|css)$/
 export function isAssetPath(path: string) {
   return assets.has(path) || media.has(path) || objects.has(path) || staticBundle.test(path) || !!parsePath(path)

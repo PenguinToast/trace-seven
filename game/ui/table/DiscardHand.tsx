@@ -14,7 +14,7 @@ import './turnDiscard.css'
 
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
-  const { title, t } = useLanguage()
+  const { title, t, caption } = useLanguage()
   const faceArt = useFaceArt()
   const { v, pressed, disabled } = controls
   const { end, count, choices, coachingDeck, required } = controls.discard!
@@ -50,18 +50,18 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   }, [])
 
   return (
-    <section ref={tray} className="discardHand" aria-label="End of turn discard" tabIndex={-1}
+    <section ref={tray} className="discardHand" aria-label={t('End of turn discard')} tabIndex={-1}
       {...here(guided && !ready)}>
       <div className="discardBar">
         <div>
-          <strong>Discard {count}{locked ? ' more' : ''} from {corp ? 'HQ' : 'grip'}</strong>
-          <small>Keep {keep} · {corp ? 'Facedown to Archives' : 'Faceup to heap'}</small>
+          <strong>{t('Discard')} {count}{locked ? ' ' + t('more') : ''} {t('from')} {corp ? t('HQ') : t('grip')}</strong>
+          <small>{t('Keep')} {keep} · {corp ? t('Facedown to Archives') : t('Faceup to heap')}</small>
         </div>
-        <button className="bare resetDiscards" aria-label="Clear discard selection" title="Clear selection (Esc)"
+        <button className="bare resetDiscards" aria-label={t('Clear discard selection')} title={t('Clear selection (Esc)')}
           disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
         <button className="commitDiscards" data-shortcut="end"
           {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
-          <span aria-live="polite">{label}</span>
+          <span aria-live="polite">{caption(label)}</span>
         </button>
       </div>
       {advice && <div className="discardAdvice" role="status" data-warning={advice.warning || undefined}>
@@ -82,7 +82,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
               <div key={uid} className="discardSlot" data-uid={uid} data-preview={faceArt(face)}
                 onContextMenu={e => inspectMenu(e, () => inspect(face))}>
                 <button className="markDiscard" aria-pressed={selected} aria-disabled={fixed || !keep || disabled}
-                  aria-label={t('Discard') + ' ' + name + ' · card ' + (i + 1)}
+                  aria-label={t('Discard') + ' ' + name + ' · ' + t('card') + ' ' + (i + 1)}
                   onClick={e => e.shiftKey || e.ctrlKey ? inspect(face) : toggle()}>
                   <img alt="" src={faceArt(face)} draggable={false} />
                   {selected && <span className="discardMark"><Glyph name="check" /> {t(fixed ? 'Chosen' : 'Discard')}</span>}

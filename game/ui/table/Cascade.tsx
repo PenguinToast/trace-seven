@@ -24,14 +24,14 @@ function outcome(effect: CascadeEffect) {
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
 function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
-  const { card: localize } = useLanguage()
+  const { card: localize, t } = useLanguage()
   const art = useCardArt()
   const card = localize(cards[c.ice.id])
   return <div data-cascade={c.seq}>
     {c.rows.map(({ status, label, effects, prevented }, i) => {
       const stop = prevented?.some(p => p.kind === 'endRun')
       const result = effects?.length ? keywordText(effects.map(outcome).join(' · '))
-        : prevented?.length && status === 'fired' ? 'Prevented' : statuses[status]
+        : t(prevented?.length && status === 'fired' ? 'Prevented' : statuses[status])
       return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}>
         <i aria-hidden="true" />
         <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
@@ -47,7 +47,7 @@ function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; na
             : effects?.length || status !== 'fired' ? 'Stop prevented' : undefined
           return <span className="preventionSource" key={j}>
             <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
-            {detail && <span>{detail}</span>}
+            {detail && <span>{t(detail)}</span>}
           </span>
         })}
       </div>
@@ -58,17 +58,17 @@ function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; na
 export function IceCascade({ cascade: c, inspect, alsoFired, runContinues }: {
   cascade: Cascade; inspect?: () => void; alsoFired?: Cascade[]; runContinues?: boolean
 }) {
-  const { card: localize } = useLanguage()
+  const { card: localize, t } = useLanguage()
   const card = localize(cards[c.ice.id])
   const preview = useCardArt()(card.art)
   const fired = c.rows.flatMap((r, i) => r.status === 'fired' ? ['#' + (i + 1)] : [])
-  const recap = c.complete && !c.standalone && fired.length ? 'Fired ' + fired.join(' → ') : ''
-  return <section className="cascade" aria-label={card.title + ' subroutines'}>
+  const recap = c.complete && !c.standalone && fired.length ? t('Fired') + ' ' + fired.join(' → ') : ''
+  return <section className="cascade" aria-label={card.title + ' · ' + t('Subroutines')}>
     <header>
       {inspect
         ? <button className="bare" data-preview={preview} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
         : <span data-preview={preview}>{card.title}</span>}
-      <small>{recap || (c.complete ? 'Resolved' : 'Resolving')}</small>
+      <small>{recap || t(c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>
     {alsoFired?.map(other => <CascadeRows key={other.seq} cascade={other} named />)}
     <CascadeRows cascade={c} runContinues={runContinues} />

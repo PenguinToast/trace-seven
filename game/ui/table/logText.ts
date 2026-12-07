@@ -72,9 +72,9 @@ function list(parts: LogPart[], text: string) {
 // Restrict links to known card slots. E.g. "End the run." is an instruction,
 // and a capitalized verb like "Shred" may also be a card name.
 const object =
-  /^((?:Corp|Runner) (?:plays|uses|scores|steals|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|saved|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Bypassed |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from |\d+ from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
+  /^((?:Corp|Runner) (?:plays|uses|scores|steals|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|saved|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Bypassed |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Runner declines to pay to steal |Prevented encounter ability on |Spent \d+ credits? from |\d+ from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
 const subject =
-  /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| ends the run|’s subroutines can’t end the run this encounter| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
+  /^(.+?)( breaks \d+ subroutines?| moves to .+| shuffles .+| shuffled .+| redirects the run to .+| requires .+| gains .+| derezzed| ends the run|’s subroutines can’t end the run this encounter| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
 const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])
 
 function segment(parts: LogPart[], text: string) {
@@ -83,6 +83,22 @@ function segment(parts: LogPart[], text: string) {
     prose(parts, 'Prevented ')
     nameOrText(parts, prevented[1])
     prose(parts, ' from ending the run')
+    return
+  }
+  const returned = /^(.+?) returned(?: (.+?))?( to (?:HQ|R&D|the grip|the stack))$/.exec(text)
+  if (returned) {
+    nameOrText(parts, returned[1])
+    prose(parts, returned[2] ? ' returned ' : ' returned')
+    if (returned[2]) nameOrText(parts, returned[2])
+    prose(parts, returned[3])
+    return
+  }
+  const move = /^(Runner spends \d+ power counters? to move )(.+) to (.+)$/.exec(text)
+  if (move && names.has(move[2]) && names.has(move[3])) {
+    prose(parts, move[1])
+    nameOrText(parts, move[2])
+    prose(parts, ' to ')
+    nameOrText(parts, move[3])
     return
   }
   const action = object.exec(text)

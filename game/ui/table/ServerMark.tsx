@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { followPlay } from './focus.ts'
@@ -8,8 +9,9 @@ import './serverMark.css'
 // The pennant shares the title's sticky edge, above even the Archives rim.
 // It stays readable while the reticle moves and leaves the Run tab free.
 export function ServerMark() {
+  const { t } = useLanguage()
   return <span className="markFlag" aria-hidden="true">
-    <span className="markTab" title="The Runner’s mark for this turn"><Glyph name="target" />Mark</span>
+    <span className="markTab" title={t('The Runner’s mark for this turn')}><Glyph name="target" />{t('Mark')}</span>
     <svg className="markReticle">
       <circle r="27" />
       <g>

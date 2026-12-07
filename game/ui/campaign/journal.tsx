@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { cast, chapterCount, getChapter, type Line } from '../../story/index.ts'
 import { Icon } from '../icons.tsx'
@@ -9,13 +10,14 @@ import { MissionStory, milestone } from './mission.tsx'
 import { Replays } from './speech.tsx'
 
 function Passage({ label, lines, body }: { label: string; lines: Line[]; body: boolean }) {
+  const { t } = useLanguage()
   if (!lines.length) return null
   return (
     <section className="passage" data-body={body}>
       <h3>{label}</h3>
       {lines.map((l, i) => (
         <div key={i} data-voice={l.speaker}>
-          {(l.time || l.location) && <h4>{[l.time, l.location].filter(Boolean).join(' · ')}</h4>}
+          {(l.time || l.location) && <h4>{[l.time, l.location].map(s => s && t(s)).filter(Boolean).join(' · ')}</h4>}
           <Voice line={l} />
         </div>
       ))}
@@ -34,6 +36,7 @@ export function Journal({
   solo: StartSolo
   restart: () => void
 }) {
+  const { t } = useLanguage()
   const { number, flags, phase } = save
   const chapter = getChapter(journal, flags, save.outcomes?.[journal])
   const { choice } = chapter
@@ -51,7 +54,7 @@ export function Journal({
     [...beforeMatch, ...afterMatch].some((l) => l.speaker === key && !l.anonymous)
   return (
     <Modal close={() => read(0)}>
-      <small>Chapter journal</small>
+      <small>{t('Chapter journal')}</small>
       <ChoiceGroup value={journal} className="journal-pages">
         {Array.from({ length: chapterCount }, (_, i) => (
           <button
@@ -59,7 +62,7 @@ export function Journal({
             disabled={i >= number}
             className={journal === i + 1 ? 'primary' : ''}
             aria-current={journal === i + 1 || undefined}
-            aria-label={'Chapter ' + (i + 1)}
+            aria-label={t('Chapter') + ' ' + (i + 1)}
             onClick={(e) => {
               e.currentTarget.closest('dialog')?.scrollTo(0, 0)
               read(i + 1)
@@ -69,16 +72,16 @@ export function Journal({
           </button>
         ))}
       </ChoiceGroup>
-      <h2 key={journal}>{chapter.title}</h2>
+      <h2 key={journal}>{t(chapter.title)}</h2>
       <small>
-        {chapter.time} · {chapter.location}
+        {t(chapter.time)} · {t(chapter.location)}
       </small>
       <div className="journal-recap" key={'recap-' + journal}>
-        <h3>{journal === 1 ? 'Where it starts' : 'Story so far'}</h3>
-        <p>{chapter.recap}</p>
+        <h3>{t(journal === 1 ? 'Where it starts' : 'Story so far')}</h3>
+        <p>{t(chapter.recap)}</p>
       </div>
       <details className="journal-cast" data-body={hasBody(journal, after)}>
-        <summary>Who’s who</summary>
+        <summary>{t('Who’s who')}</summary>
         {Object.entries(cast)
           .filter(([key]) => introduced(key))
           .map(([key, person]) => (
@@ -86,7 +89,7 @@ export function Journal({
               <i className="portrait" aria-hidden="true" />
               <div>
                 <h3>{person.name}</h3>
-                <p>{person.bio}</p>
+                <p>{t(person.bio)}</p>
               </div>
             </div>
           ))}
@@ -97,26 +100,26 @@ export function Journal({
             solo({ chapter: journal, side: chapter.side, flags, level: chapter.level, runId: 'practice' })
           }
         >
-          Replay mission in practice
+          {t('Replay mission in practice')}
         </button>
       )}
       <Replays key={journal} level={voiceLevel}>
-        <Passage label="Before the match" body={hasBody(journal, false)} lines={beforeMatch} />
+        <Passage label={t('Before the match')} body={hasBody(journal, false)} lines={beforeMatch} />
         {(after || phase === 'brief') && (
           <div className={'journal-match ' + chapter.side}>
             <MissionStory chapter={chapter} journal />
             {after && (
               <div className="resolution" data-voice={chapter.winLine.speaker}>
-                <h3>{milestone(chapter.mission, save.outcomes?.[journal])}</h3>
+                <h3>{t(milestone(chapter.mission, save.outcomes?.[journal]))}</h3>
                 <Voice line={chapter.winLine} />
               </div>
             )}
           </div>
         )}
-        <Passage label="After the match" body={hasBody(journal, true)} lines={afterMatch} />
+        <Passage label={t('After the match')} body={hasBody(journal, true)} lines={afterMatch} />
         {response && (
           <Passage
-            label={'Your choice · ' + response.label}
+            label={t('Your choice') + ' · ' + t(response.label)}
             body={hasBody(journal, true)}
             lines={[response.response]}
           />
@@ -124,7 +127,7 @@ export function Journal({
       </Replays>
       <div className="row wrap">
         <button className="bare" onClick={restart}>
-          Restart campaign
+          {t('Restart campaign')}
         </button>
         {journal < number && (
           <button
@@ -133,7 +136,7 @@ export function Journal({
               read(journal + 1)
             }}
           >
-            Next chapter <Icon name="arrow" />
+            {t('Next chapter')} <Icon name="arrow" />
           </button>
         )}
       </div>

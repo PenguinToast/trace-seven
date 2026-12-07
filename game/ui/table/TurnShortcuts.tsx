@@ -24,10 +24,10 @@ export function TurnShortcuts({ board, keyboard }: Props) {
   const pass = actions.find(a => a.kind === 'continue' && a.keepTurnPass)
   if (!pass || v.window !== 'start-window') return null
   return (
-    <Readout className="keepTurnPass" label="Keep my pass" aria-haspopup={false} preferAbove
+    <Readout className="keepTurnPass" label={t('Keep my pass')} aria-haspopup={false} preferAbove
       {...keyboard.button('approachPass')} disabled={disabled} open={() => pressed(pass.key, false, { keepTurnPass: true })}
       help={'Pass now and at future ' + capitalize(v.active) + ' turn starts while the opportunity stays the same. Cancel at the table anytime.'}>
-      Keep my pass
+      {t('Keep my pass')}
     </Readout>
   )
 }
@@ -36,30 +36,31 @@ export function PlanningHeader({ board, keyboard }: Props) {
   const { t } = useLanguage()
   return <div className="planningHeader">
     <Glyph name="lock" />
-    <div role="status"><strong>Pass &amp; play</strong>Choose an action to pass now. It plays only if they pass.</div>
-    <button className="bare" aria-label="Cancel planning" {...keyboard.button('prepare')} disabled={board.disabled}
+    <div role="status"><strong>{t('Pass & play')}</strong>{t('Choose an action to pass now. It plays only if they pass.')}</div>
+    <button className="bare" aria-label={t('Cancel planning')} {...keyboard.button('prepare')} disabled={board.disabled}
       onClick={board.togglePlan}>{t('Cancel')}</button>
   </div>
 }
 
 export function PendingAction({ board, keyboard }: Props) {
-  const { caption } = useLanguage()
+  const { t, caption } = useLanguage()
   const a = board.nextAction!
   const name = a.id && cards[a.id]?.title
   const label = name && !a.label.includes(name) ? name + ' · ' + a.label : a.label
   return <div className="preparedChoice" role="status">
     <Glyph name="lock" />
-    <div><small>If they pass</small><strong>{richText(caption(label, a.id))}</strong></div>
+    <div><small>{t('If they pass')}</small><strong>{richText(caption(label, a.id))}</strong></div>
     <button data-action="next/cancel" {...keyboard.button('cancelPrepare')} disabled={board.disabled}
-      aria-label="Cancel next action" title="Cancel next action" onClick={() => board.pressed('next/cancel')}>
+      aria-label={t('Cancel next action')} title={t('Cancel next action')} onClick={() => board.pressed('next/cancel')}>
       <Glyph name="close" />
     </button>
   </div>
 }
 
 export function KeptPasses({ board }: Pick<Props, 'board'>) {
-  return <div className="keptPasses" role="group" aria-label="Remembered turn-start passes">
-    <Glyph name="lock" /> Pass at start
+  const { t } = useLanguage()
+  return <div className="keptPasses" role="group" aria-label={t('Remembered turn-start passes')}>
+    <Glyph name="lock" /> {t('Pass at start')}
     {board.turnPasses!.map(side => {
       const label = 'Stop passing at the start of ' + capitalize(side) + ' turns'
       return <button key={side} disabled={board.disabled} aria-label={label} title={label}

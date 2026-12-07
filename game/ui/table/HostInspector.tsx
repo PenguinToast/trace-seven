@@ -17,7 +17,7 @@ function abilityCaption(label: string) {
 }
 
 export function HostInspector({ host, controls }: { host: Face; controls: BoardControls }) {
-  const { title } = useLanguage()
+  const { title, caption } = useLanguage()
   const { menu, control, pressed, disabled, breaks } = controls
   // Keep ambiguous plays and selected subroutines on normal card controls.
   // One distinct ability can sit in the footer. When two copies can act,
@@ -36,9 +36,9 @@ export function HostInspector({ host, controls }: { host: Face; controls: BoardC
     const copy = copies.get(face.uid)
     const name = title(face) + (copy ? ' #' + copy : '')
     return <button className="primary hostAction" {...control(ability)} disabled={disabled}
-      aria-label={name + ' · ' + text(ability.label)}
+      aria-label={name + ' · ' + text(caption(ability.label, face.id))}
       onClick={e => { if (e.detail < 2) pressed(ability.key) }}>
-      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{abilityCaption(ability.label)}
+      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{abilityCaption(caption(ability.label, face.id))}
     </button>
   }
   return (

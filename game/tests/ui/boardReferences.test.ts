@@ -45,3 +45,18 @@ test('a lesson links full names and server numbers only where the seat can see t
   assert.deepEqual(mentions('runner'), publicNames)
   assert.deepEqual(mentions('corp'), [...publicNames, ['Tomorrow’s Headline', agenda.uid]])
 })
+
+test('localized instructions can touch a board name without matching inside other words or server numbers', () => {
+  const g = fixture()
+  const ice = install(g, 'whitespace', 'new')
+  const text = '攻击HQ。Whitespaceを確認。Server 1을 선택。 éHQ HQé 先Server 10へ'
+  const hits = (side: 'corp' | 'runner') => {
+    const parts = boardReferences(g.project(side)).split(text)
+    assert.equal(parts.map(p => p.text).join(''), text)
+    return parts.filter(p => p.ref).map(p => p.text)
+  }
+  assert.deepEqual(hits('runner'), ['HQ', 'Server 1'])
+  assert.deepEqual(hits('corp'), ['HQ', 'Whitespace', 'Server 1'])
+  activate(g, ice)
+  assert.deepEqual(hits('runner'), hits('corp'))
+})

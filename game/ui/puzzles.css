@@ -371,3 +371,8 @@
 @keyframes puzzleReveal { from { opacity: .48; transform: translateY(5px); } }
 .puzzleWatch button:first-child { color: var(--c); }
 .puzzleWatch svg { vertical-align: -.1em; }
+
+/* A localized objective or action may contain a single long word. */
+.puzzleDaily button, .puzzleCopy, .puzzleActions button, .puzzleAfter button, .puzzleNotes {
+  overflow-wrap: anywhere;
+}

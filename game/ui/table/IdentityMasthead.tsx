@@ -68,10 +68,7 @@ type Props = {
 export function IdentityMasthead({ side, identity, choice, match, active, ready, prepared, hasActionRow, expanded, toggle, select }: Props) {
   const { title, t } = useLanguage()
   const faceArt = useFaceArt()
-  const seat = playerSeat(match, side)
-  const { self, presence } = seat
-  const role = t(seat.role)
-  const name = self && !match.chapter ? t('You') : seat.name
+  const { self, presence, name, role } = playerSeat(match, side, t)
   const { chapter } = match
   const printed = title(identity)
   const display = identityName(printed)
@@ -79,9 +76,9 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
   const limitNote = abilityLimitNote(identity)
-  const label = [role, name === role ? undefined : name, presence, printed].filter(Boolean).join(' · ')
-  const note = ready ? 'Review identity abilities' : t('Inspect identity')
-  const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
+  const label = [role, name === role ? undefined : name, presence && t(presence), printed].filter(Boolean).join(' · ')
+  const note = t(ready ? 'Review identity abilities' : 'Inspect identity')
+  const details = t(expanded ? 'Hide player details and piles' : 'Show player details and piles')
   const usePortrait = chapter && (self || chapter.opponentPortrait)
   const art = faceArt(identity)
   return (
@@ -99,7 +96,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[...stats.map(s => s.description), choice, cue?.wide, limitNote].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), choice, cue?.wide, limitNote].flatMap(s => s ? [t(s)] : []).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}
@@ -112,7 +109,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
           <small className="seatByline">
             {name !== role && name.length <= 16 && <span className="seatRole">{role} · </span>}
             {presence && <i className="seatPresence" data-status={presence} />}
-            {presence === 'Offline' && <span>Offline · </span>}
+            {presence === 'Offline' && <span>{t('Offline ·')} </span>}
             <bdi>{name}</bdi>
           </small>
           <CardTokens stats={stats} />
@@ -122,7 +119,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>
         {cue && <span className="identityReminder">
-          <FittedLabel wide={t(ownerReminder ?? cue.wide)} short={ownerReminder ? cue.ownerShort : t(cue.short)} />
+          <FittedLabel wide={t(ownerReminder ?? cue.wide)} short={ownerReminder ? cue.ownerShort && t(cue.ownerShort) : t(cue.short)} />
         </span>}
       </button>
       <button className="seatToggle bare" aria-expanded={expanded}
@@ -132,7 +129,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         </svg>
       </button>
       {expanded && <span className="expandedSeatName">
-        {name !== role && role + ' · '}<bdi>{name}</bdi>{presence && ' · ' + presence}
+        {name !== role && role + ' · '}<bdi>{name}</bdi>{presence && ' · ' + t(presence)}
       </span>}
     </div>
   )

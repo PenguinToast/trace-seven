@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { kitFor, trialKeeps } from '../heist/kits.ts'
 import { raid, type Heist } from '../heist/model.ts'
-import { CardLink, HeistCard, title } from './heistCards.tsx'
+import { CardLink, HeistCard, useHeistText } from './heistCards.tsx'
 import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal } from './shared.tsx'
@@ -11,22 +11,23 @@ import './heistDraft.css'
 export function LootDraft({ before, options, picked, choose, owned }: {
   before: Heist; options: string[]; picked: string; choose: (id: string) => void; owned: boolean
 }) {
+  const { t, kitName, locale } = useHeistText()
   const [open, show] = useState(true)
-  const kept = title(trialKeeps[before.loot.length])
-  const outgoing = before.loot.length === 2 ? 'Clean Getaway' : kept
+  const kept = kitName(trialKeeps[before.loot.length])
+  const outgoing = before.loot.length === 2 ? kitName('clean_getaway') : kept
   return <>
     <button className="bare changeLoot" data-heist-slot="loot" aria-haspopup="dialog"
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}
-      aria-label={'Change loot · ' + title(picked)}>
+      aria-label={t('Change loot') + ' · ' + kitName(picked)}>
       <Glyph name="swap" />
       <span className="lootNames">{options.map(id =>
-        <span key={id} aria-hidden={id !== picked}>Change loot · {title(id)}</span>)}</span>
+        <span key={id} aria-hidden={id !== picked}>{t('Change loot ·')} {kitName(id)}</span>)}</span>
     </button>
-    {open && <Modal wide label="Choose loot" close={() => show(false)}>
+    {open && <Modal wide label={t("Choose loot")} close={() => show(false)}>
       <section className="lootDraft">
         <header>
-          <small>Raid {before.stage} · {missionName(raid(before)!)}</small>
-          <h2>Choose one kit</h2>
+          <small>{t('Raid')} {before.stage} · {t(missionName(raid(before)!))}</small>
+          <h2>{t('Choose one kit')}</h2>
         </header>
         <div className="draftPair">
           {options.map((id, index) => {
@@ -37,15 +38,15 @@ export function LootDraft({ before, options, picked, choose, owned }: {
                 select={() => { choose(id); show(false) }}
                 note={trial ? 'Trial · This heist only' : owned ? 'Loot · Already unlocked' : 'Loot · Can keep at debrief'} />
               <div className="draftSupport">
-                <small>{trial ? '1×' : id === 'jeitinho' ? '3×' : '2×'} in deck · {cards[id].cost}₡ to install</small>
-                <span>Replaces {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : kept + ' and ' + outgoing}
-                  {id === 'jeitinho' && ' + 1 Daily Casts'}</span>
+                <small>{trial ? '1×' : id === 'jeitinho' ? '3×' : '2×'} {t('in deck ·')} {cards[id].cost}{t('₡ to install')}</small>
+                <span>{t('Replaces')} {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : new Intl.ListFormat(locale).format([kept, outgoing])}
+                  {id === 'jeitinho' && ' + 1 ' + kitName('daily_casts')}</span>
                 <div className="heistLinks">{support.map(card => <CardLink key={card} id={card} />)}</div>
               </div>
             </section>
           })}
         </div>
-        <p>Both support cards become sideboard options. You can switch kits until the next job starts.</p>
+        <p>{t('Both support cards become sideboard options. You can switch kits until the next job starts.')}</p>
       </section>
     </Modal>}
   </>

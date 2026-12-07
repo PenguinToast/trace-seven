@@ -40,7 +40,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const n = trash.length
   const toggle = (id: string) =>
     choose((chosen) => chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
-  const heading = (ice ? 'Protect ' : 'Install in ') + site.label
+  const heading = t((ice ? 'Protect ' : 'Install in ') + site.label)
   let hint = ice ? 'Choose any installed ice to trash.' : 'Choose any cards in the root to trash.'
   if (minimum) {
     hint = 'To afford this install, trash at least ' + minimum + (minimum === 1 ? ' piece of ice.' : ' pieces of ice.')
@@ -57,24 +57,24 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           className="newInstall"
           data-preview={art}
           onClick={() => inspect(incoming)}
-          aria-label={'Inspect new ' + type + ' · ' + title(incoming)}
+          aria-label={t('Inspect') + ' · ' + t(type) + ' · ' + title(incoming)}
         >
           {art && <img src={art} alt="" />}
           <span>
-            <small>New {type}{spot && ' · from ' + spot.zone}</small>
+            <small>{t('New')} {t(type)}{spot && ' · ' + t('from') + ' ' + t(spot.zone)}</small>
             <strong>{title(incoming)}</strong>
           </span>
           <b><Glyph name="info" /></b>
         </button>
         {anchor && (
           <p aria-live="polite">
-            {trash.includes(anchor.uid)
+            {t(trash.includes(anchor.uid)
               ? `The new ice takes the place of ${title(anchor)}.`
-              : `The new ice goes just inside ${title(anchor)}.`}
+              : `The new ice goes just inside ${title(anchor)}.`)}
           </p>
         )}
-        <p>{hint}</p>
-        <ol aria-label={ice ? 'Existing ice from outermost to innermost' : 'Existing cards in the root'}>
+        <p>{t(hint)}</p>
+        <ol aria-label={ice ? t('Existing ice from outermost to innermost') : t('Existing cards in the root')}>
           {installed.map((f, i) => {
             const mandatory = required.includes(f.uid)
             const selected = mandatory || optional.includes(f.uid)
@@ -87,13 +87,13 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
               : capitalize(kind ?? 'card')
             const state = kind === 'agenda' ? (f.facedown ? 'Facedown' : 'Faceup') : f.rezzed ? 'Rezzed' : 'Unrezzed'
             const hosted = selected && f.hosted?.length ? 'Hosted cards will also be trashed.' : ''
-            const name = title(f) + ' · ' + (ice ? position : 'root ' + (i + 1))
+            const name = title(f) + ' · ' + (ice ? t(position) : t('root ' + (i + 1)))
             return (
               <li className="installRow" key={f.uid} data-preview={art ?? (stats.length ? '' : undefined)}>
                 <button
                   aria-pressed={selected}
-                  aria-label={(mandatory ? 'Required trash · ' : 'Trash ') + name}
-                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).join(' · ')}
+                  aria-label={(mandatory ? t('Required trash') + ' · ' : t('Trash') + ' ') + name}
+                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).map(t).join(' · ')}
                   disabled={disabled || mandatory}
                   data-required={mandatory || undefined}
                   onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}
@@ -101,12 +101,12 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                 >
                   {art && <img src={art} alt="" />}
                   <span className="installName">
-                    <span>{position} · {state}</span>
+                    <span>{ice ? t(position) : t(kind ?? 'card')} · {t(state)}</span>
                     {title(f)}
                     <CardTokens stats={stats} />
-                    {hosted && <span className="installHosted">{hosted}</span>}
+                    {hosted && <span className="installHosted">{t(hosted)}</span>}
                   </span>
-                  <span className="installState">{selected ? 'Trash' : 'Keep'}{mandatory && <b>Required</b>}</span>
+                  <span className="installState">{selected ? t('Trash') : t('Keep')}{mandatory && <b>{t('Required')}</b>}</span>
                 </button>
                 <button className="installInfo" aria-label={t('Inspect') + ' ' + name}
                   onContextMenu={e => inspectMenu(e, () => inspect(f))}
@@ -117,15 +117,15 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
         </ol>
         <div className="installBill" aria-live="polite" aria-atomic="true">
           {cost === undefined ? (
-            <span>Cost depends on how the install and rez discount is split.</span>
+            <span>{t('Cost depends on how the install and rez discount is split.')}</span>
           ) : (
-            <>Install cost <strong>{richText((ice ? Math.max(0, cost - n) : cost) + '₡')}</strong></>
+            <>{t('Install cost')} <strong>{richText(t((ice ? Math.max(0, cost - n) : cost) + '₡'))}</strong></>
           )}
         </div>
         <div className="row">
-          <button onClick={close}>Cancel</button>
+          <button onClick={close}>{t('Cancel')}</button>
           <button className="primary" disabled={disabled || n < minimum} onClick={() => confirm(trash)}>
-            {n ? 'Trash ' + n + ' & install' : t('Install')}
+            {n ? t('Trash') + ' ' + n + ' & ' + t('Install') : t('Install')}
           </button>
         </div>
       </div>

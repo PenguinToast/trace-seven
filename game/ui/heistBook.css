@@ -16,9 +16,9 @@ dialog[open] > div:has(> .heistBook) { height: 100%; }
 }
 .heistBook > header { display: flex; align-items: center; gap: 24px; padding-right: 42px; }
 .heistBook > header h2 { margin: 0; font: 1.82rem/1 cond; white-space: nowrap; }
-.bookTabs { flex: 1; display: flex; gap: 4px; }
+.bookTabs { flex: 1; min-width: 0; display: flex; gap: 4px; }
 .bookTabs button {
-  flex: 1 0 auto; padding: 6px; gap: 8px; font: 1.12rem/1 cond;
+  flex: 1 1 auto; overflow-wrap: anywhere; padding: 6px; gap: 8px; font: 1.12rem/1 cond;
   border-color: transparent; border-bottom-color: #486273; background: #142d3c; color: #c8dce6;
 }
 .bookTabs span { font: .78rem credit, monospace; color: #a3bcc9; }

@@ -33,7 +33,7 @@ dialog[open] > div:has(> .runnerRoster) { height: 100%; }
 .runnerTeams, .runnerFiles { display: grid; gap: clamp(4px, 1.2cqw, 10px); }
 .runnerTeams { grid-area: teams; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .runnerTeams button {
-  justify-content: space-between; padding: 5px 12px;
+  justify-content: space-between; padding: 5px 12px; overflow-wrap: anywhere;
   font: 1.16rem cond; color: #dae7eb; border-color: #365363;
 }
 .runnerTeams button span { color: var(--team); font: .84rem credit, Menlo, monospace; }

@@ -8,17 +8,17 @@ export type SeatMatch = Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' |
 
 // The header and the inspector describe the same seat, including when the
 // viewer changes perspective or a local replay has no player names.
-export function playerSeat(match: SeatMatch, side: Side) {
+export function playerSeat(match: SeatMatch, side: Side, t: (value: string) => string = value => value) {
   const { snap, chapter, review, opponentOnline, waiting } = match
   const b = snap.brief
   const self = !snap.spectator && side === b.side
   const tier = !self && !review ? snap.botTier : undefined
-  const aiName = tier === undefined ? chapter?.opponent || difficulty[b.level || 0]
-    : chapter ? adaptiveSkill(tier) + ' · ' + chapter.opponent : 'Auto · ' + adaptiveSkill(tier)
-  const role = side === 'corp' ? 'Corp' : 'Runner'
+  const aiName = tier === undefined ? t(chapter?.opponent || difficulty[b.level || 0])
+    : chapter ? t(adaptiveSkill(tier)) + ' · ' + t(chapter.opponent) : t('Auto') + ' · ' + t(adaptiveSkill(tier))
+  const role = t(side === 'corp' ? 'Corp' : 'Runner')
   const name = snap.spectator ? snap.spectator[side] || role : self
-    ? chapter ? 'You · ' + cast[side === 'runner' ? 'Iara' : 'Celia'].name : 'You'
-    : b.opponent ? playerName(b.opponent) : b.room || snap.openHands ? 'Opponent' : aiName
+    ? chapter ? t('You') + ' · ' + cast[side === 'runner' ? 'Iara' : 'Celia'].name : t('You')
+    : b.opponent ? playerName(b.opponent) : b.room || snap.openHands ? t('Opponent') : aiName
   const presence = !self && !b.winner && !waiting && opponentOnline !== undefined
     ? opponentOnline ? 'Online' : 'Offline'
     : undefined

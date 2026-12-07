@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { Side } from '../../types.ts'
 import { ClickPips, Icon } from '../icons.tsx'
 import { centrals, discardName, drawOrder, here } from './presentation.ts'
@@ -25,6 +26,7 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
 }
 
 export function SeatResources({ side, controls }: { side: Side; controls: BoardControls }) {
+  const { t } = useLanguage()
   const { v, menu, zone, guidedPile, inspect, open } = controls
   const p = v[side]
   const runner = side === 'runner'
@@ -54,7 +56,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
   }
   return <>
     <div className="row">
-      <Readout className="money bare" icon="credits"
+      <Readout className="money bare" data-label={t('Credits')} icon="credits"
         label={count(p.credits, 'credit') + (runCredits ? ' + ' + count(runCredits, 'run credit') : '')}
         help={runCredits
           ? 'The mint ticket shows credits available during this run, including credits on the run event. Automatic payments spend these before the credit pool. Unused bad publicity credits expire at run end.'
@@ -65,7 +67,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
         </small>}
       </Readout>
       {handButton(true)}
-      <Readout className="clicks bare" icon="diamond" label={count(p.clicks, 'click') + ' remaining'}
+      <Readout className="clicks bare" data-label={t('Clicks')} icon="diamond" label={count(p.clicks, 'click') + ' remaining'}
         help={'Each filled diamond is a click to spend on an action. The ' + (runner ? 'Runner' : 'Corp') +
           ' normally gets ' + clicks + ' fresh clicks each turn. Unspent clicks expire.'}>
         <ClickPips remaining={p.clicks} total={clicks} />

@@ -11,10 +11,10 @@ import { useFaceArt } from '../table/presentation.ts'
 import { travelPick } from './pickMotion.ts'
 
 export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) {
-  const { card } = useLanguage()
+  const { t, card } = useLanguage()
   const cardArt = useCardArt()
   const current = steps.findIndex(s => !s.id)
-  return <div className="pickSteps" role="status" aria-label="Card destinations">
+  return <div className="pickSteps" role="status" aria-label={t('Card destinations')}>
     {steps.map(({ id, zone, task }, i) => {
       const c = id && cards[id]
       return <div key={i} data-zone={zone} aria-current={i === current ? 'step' : undefined}

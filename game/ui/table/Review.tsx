@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { canViewReplay, rival, type Brief, type Tape } from '../../protocol.ts'
@@ -114,6 +115,7 @@ export type Review = MatchReview | ReturnType<typeof useFileReview>
 export function ReviewControls({ b, online, review, log, prose }: {
   b: Brief; online: boolean; review: Review; log: () => void; prose: (label: string) => ReactNode
 }) {
+  const { t: tr } = useLanguage()
   const { playback, moves, closeReview, loading, seek, near, flip, speed, setSpeed } = review
   const solution = playback?.solution
   const replay = solution ? undefined : review.replay
@@ -167,17 +169,17 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared && !b.grantedView ? 'Full replay offered' : undefined
   const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>
-    {solution ? 'Back to puzzle' : replay ? 'Result' : review.source === 'admin' ? 'Admin' : review.source === 'shared' ? 'Home' : 'Close file'}
+    {solution ? tr('Back to puzzle') : replay ? tr('Result') : review.source === 'admin' ? tr('Admin') : review.source === 'shared' ? tr('Home') : tr('Close file')}
   </button>
-  const events = <button aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={() => {
+  const events = <button aria-label={tr("Match log")} title={tr("Match log")} aria-haspopup="dialog" onClick={() => {
     play(false)
     log()
   }}><Glyph name="log" /></button>
-  if (!playback) return <div className="scrub" role="group" aria-label="Final board">
+  if (!playback) return <div className="scrub" role="group" aria-label={tr("Final board")}>
     <div className="reviewTools">
       {result}
       <button autoFocus disabled={!online || loading} onClick={() => replay?.(b.side, true)}>
-        {loading ? 'Loading…' : 'Previous move'}
+        {loading ? tr('Loading…') : tr('Previous move')}
       </button>
       {events}
     </div>
@@ -188,17 +190,17 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const move = moves[index]
   const header = move.group + (move.actor ? ' · ' + sideName(move.actor) : '')
   const both = tape.perspective === 'omni'
-  return <div className="scrub" role="group" aria-label="Match review">
+  return <div className="scrub" role="group" aria-label={tr("Match review")}>
     <div className="replayCaption">
-      <small className={move.actor}>{solution ? 'Solution' : move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
+      <small className={move.actor}>{solution ? tr('Solution') : move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
       {replay && <ShareReplay game={b} move={index} view={tape.perspective}
         disabled={!online || loading} pause={() => play(false)} />}
-      {reported !== undefined && <button className="reportJump" aria-label="Jump to reported move"
+      {reported !== undefined && <button className="reportJump" aria-label={tr("Jump to reported move")}
         title={'Jump to reported move · ' + reported} onClick={() => step(reported)}><Glyph name="bug" /></button>}
-      <button className="bare" aria-haspopup="dialog" aria-label="Browse moves" onClick={() => {
+      <button className="bare" aria-haspopup="dialog" aria-label={tr("Browse moves")} onClick={() => {
         play(false)
         showMoves(true)
-      }}>Moves <Glyph name="chevron" /></button>
+      }}>{tr('Moves')} <Glyph name="chevron" /></button>
     </div>
     <div className="replayMove" key={index} aria-live="polite">{prose(move.label)}</div>
     <div className="replayTrack">
@@ -207,31 +209,31 @@ export function ReviewControls({ b, online, review, log, prose }: {
         {markers.map(m => <i key={m.index} className={m.score} style={{ left: 100 * m.index / last + '%' }} />)}
         {reported !== undefined && <i className="reportMarker" style={{ left: 100 * reported / (last || 1) + '%' }} />}
       </div>
-      <input autoFocus aria-label="Replay move" aria-valuetext={index + ' of ' + last + ', ' + header + ', ' + text(move.label)}
-        title="Seek · Marks show agenda point changes" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
+      <input autoFocus aria-label={tr("Replay move")} aria-valuetext={index + ' of ' + last + ', ' + header + ', ' + text(move.label)}
+        title={tr("Seek · Marks show agenda point changes")} type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
     </div>
     <div className="replayTransport">
-      <Select aria-label="Playback speed" title="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
+      <Select aria-label={tr("Playback speed")} title={tr("Playback speed")} value={speed} onChange={e => setSpeed(+e.target.value)}>
         {[0.5, 1, 2, 4].map(s => <option key={s} value={s}>{s}×</option>)}
       </Select>
-      <button className="bare" title="Previous move (←)" aria-label="Previous move" disabled={!index}
+      <button className="bare" title={tr("Previous move (←)")} aria-label={tr("Previous move")} disabled={!index}
         onClick={() => step(index - 1)}><Glyph name="back" /></button>
-      <button className="playMove" aria-label={playing ? 'Pause' : 'Play'}
-        title={playing ? 'Pause' : index === last ? 'Play from start' : 'Play'}
+      <button className="playMove" aria-label={playing ? tr('Pause') : tr('Play')}
+        title={playing ? tr('Pause') : index === last ? tr('Play from start') : tr('Play')}
         disabled={!last || loading} onClick={toggle}>
         <Glyph name={playing ? 'pause' : index === last ? 'replay' : 'play'} />
       </button>
-      <button className="bare" title="Next move (→)" aria-label="Next move" disabled={index === last}
+      <button className="bare" title={tr("Next move (→)")} aria-label={tr("Next move")} disabled={index === last}
         onClick={() => step(index + 1, true)}><Glyph name="arrow" /></button>
       <span>{index}/{last}</span>
     </div>
     <div className="reviewTools">
       {result}
-      {solution ? <span /> : !replay ? <span title={viewTitle}>{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
+      {solution ? <span /> : !replay ? <span title={viewTitle}>{both ? tr('Both sides') : sideName(b.side) + ' view'}</span>
         : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
-        : <span title={b.heist ? 'Prep replays keep the Corp’s defenses hidden.' : 'Your opponent hasn’t shared their view.'}><Glyph name="lock" /> {sideName(b.side)} view</span>}
-      {both && <button title="Flip board" aria-label="Flip board" onClick={() => { seek(index); flip(rival(near)) }}><Glyph name="swap" /></button>}
+        : <span title={b.heist ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}><Glyph name="lock" /> {sideName(b.side)} {tr('view')}</span>}
+      {both && <button title={tr("Flip board")} aria-label={tr("Flip board")} onClick={() => { seek(index); flip(rival(near)) }}><Glyph name="swap" /></button>}
       {events}
     </div>
     {browse && <ReplayMoves moves={moves} index={index} seek={step} file={playback} close={() => showMoves(false)} />}

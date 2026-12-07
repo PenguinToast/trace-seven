@@ -69,9 +69,9 @@ export function DeckSetup({ deck, room, apply, close }: {
               aria-haspopup="dialog" onClick={() => inspect(true)}>
               <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(printed)}</strong>
             </button>
-            {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> Replace to play.</span>}
+            {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> {t('Replace to play.')}</span>}
           </div>
-          <input aria-label={t('Name')} value={name} maxLength={120} placeholder={t('Deck name')} aria-description="Optional. Defaults to the identity name."
+          <input aria-label={t('Name')} value={name} maxLength={120} placeholder={t('Deck name')} aria-description={t('Optional. Defaults to the identity name.')}
             onChange={e => setName(e.target.value)} onKeyDown={e => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()

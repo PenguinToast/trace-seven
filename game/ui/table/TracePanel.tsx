@@ -32,7 +32,7 @@ function Strength({ side, base, spent = 0, preview, scale, target }: {
 export function TracePanel({ bid, actions, board, sub, log }: {
   bid: TraceBid; actions: Action[]; board: BoardControls; sub?: number; log: ReactNode
 }) {
-  const { card: localize } = useLanguage()
+  const { t, card: localize } = useLanguage()
   const { pressed, disabled, control } = board
   const { spends, match, zero, needed } = useMemo(() => traceOffers(bid, actions), [bid, actions])
   const [custom, showCustom] = useState(false)
@@ -60,37 +60,37 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       onFocus={() => preview(a.mode)} onBlur={() => preview(undefined)}
       onPointerEnter={e => { if (e.pointerType === 'mouse') preview(a.mode) }}
       onPointerLeave={() => preview(undefined)}>
-      {richText(label + ' · ' + a.mode + '₡')}
+      {richText(t(label + ' · ' + a.mode + '₡'))}
     </button>
   }
-  return <section className="traceBid" data-trace-uid={bid.uid} aria-label="Trace">
+  return <section className="traceBid" data-trace-uid={bid.uid} aria-label={t('Trace')}>
     <header>
       <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
         {localize(card).title}{sub !== undefined && ' · #' + sub} <Glyph name="launch" />
       </button>
-      <span>{offer ? corp ? 'Boost trace' : 'Boost link' : corp ? 'Corp bid' : 'Runner bid'}</span>
+      <span>{offer ? corp ? t('Boost trace') : t('Boost link') : corp ? t('Corp bid') : t('Runner bid')}</span>
       {log}
     </header>
-    <div className="traceRisk">If successful · {keywordText(bid.consequence)}</div>
+    <div className="traceRisk">{t('If successful ·')} {keywordText(bid.consequence)}</div>
     <Strength side="corp" base={bid.base} spent={bid.corp ?? amount} preview={corp && !!offer} scale={scale} />
     <Strength side="runner" base={bid.link} spent={corp ? 0 : amount} preview={!corp && !!offer} scale={scale} target={trace} />
     {offer && <fieldset disabled={disabled}>
       <div className="traceVerdict" aria-live="polite">
-        <strong>{richText(verdict)}</strong>
-        <span>{richText(!corp && needed > max ? max + '₡ available' : (max - amount) + '₡ left')}</span>
+        <strong>{richText(t(verdict))}</strong>
+        <span>{richText(t(!corp && needed > max ? max + '₡ available' : (max - amount) + '₡ left'))}</span>
       </div>
       {adjust ? <>
         {spends.length > 1 && <div className="traceStep">
-          <button aria-label="Spend one less" disabled={!index} onClick={() => select(spends[index - 1].mode)}>−</button>
-          <Select aria-label="Credits to spend" value={amount} onChange={e => select(+e.target.value)}>
+          <button aria-label={t('Spend one less')} disabled={!index} onClick={() => select(spends[index - 1].mode)}>−</button>
+          <Select aria-label={t('Credits to spend')} value={amount} onChange={e => select(+e.target.value)}>
             {spends.map(a => <option key={a.key} value={a.mode}>{a.mode}₡</option>)}
           </Select>
-          <button aria-label="Spend one more" disabled={amount === max} onClick={() => select(spends[index + 1].mode)}>+</button>
+          <button aria-label={t('Spend one more')} disabled={amount === max} onClick={() => select(spends[index + 1].mode)}>+</button>
         </div>}
         <div className="tracePair">
-          {!corp && <button className="bare" onClick={() => showCustom(false)}>Back</button>}
+          {!corp && <button className="bare" onClick={() => showCustom(false)}>{t('Back')}</button>}
           <button className="primary" {...control(offer)} onClick={() => pressed(offer.key)}>
-            {richText((corp ? 'Trace ' + trace : 'Link ' + link) + ' · Spend ' + amount + '₡')}
+            {richText(t((corp ? 'Trace ' + trace : 'Link ' + link) + ' · Spend ' + amount + '₡'))}
           </button>
         </div>
       </> : <>
@@ -99,7 +99,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
           {match && quick(match, link > trace && needed === 0 ? 'Evade' : 'Match')}
         </div>
         {spends.some(a => a !== zero && a !== match) &&
-          <button className="bare" onClick={() => { preview(undefined); showCustom(true) }}>Other amount…</button>}
+          <button className="bare" onClick={() => { preview(undefined); showCustom(true) }}>{t('Other amount…')}</button>}
       </>}
     </fieldset>}
     {detail && <Modal wide close={() => inspect(false)}><Details card={card} /></Modal>}

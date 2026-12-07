@@ -16,7 +16,7 @@ import { homeArt, type HomeScene } from './art/sources.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
-import { nextPuzzle } from './puzzleLibrary.ts'
+import { nextPuzzle, puzzleGoal } from './puzzleLibrary.ts'
 import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
@@ -54,8 +54,8 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
     case 'welcome': {
       if (lesson && (learning || completed)) return {
         title: 'Learn to play',
-        subtitle: t('Lesson') + ' ' + (course.indexOf(lesson) + 1) + ' · ' + lesson.name,
-        description: lesson.learns,
+        subtitle: t('Lesson') + ' ' + (course.indexOf(lesson) + 1) + ' · ' + t(lesson.name),
+        description: t(lesson.learns),
         action: { label: learning ? 'Resume lesson' : 'Start lesson', run: () => nav.startLesson(lesson), connected: true },
         more: { ...lessons, label: 'All lessons' },
       }
@@ -96,8 +96,8 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const journal = save.phase === 'end'
       const story = { label: journal ? 'Campaign journal' : started ? 'Continue story' : 'Begin campaign', run: () => nav.go('camp') }
       return {
-        title: <>Second <em>Shift</em></>,
-        subtitle: started && !journal ? t('Chapter') + ' ' + two(save.number) + ' · ' + getChapter(save.number, save.flags).title : undefined,
+        title: t('Second Shift') === 'Second Shift' ? <>Second <em>Shift</em></> : t('Second Shift'),
+        subtitle: started && !journal ? t('Chapter') + ' ' + two(save.number) + ' · ' + t(getChapter(save.number, save.flags).title) : undefined,
         description: campaign ? t(sideName(campaign.side)) + ' · ' + score(campaign, t) : journal ? t('Revisit the choices you made across São Paulo.')
           : started ? t('Follow the trail of a stolen voice through São Paulo.') : t('The voice that saved your partner sounds exactly like yours. You weren’t on the call.'),
         action: campaign ? resume(campaign, 'Resume game') : story,
@@ -109,11 +109,11 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const live = heist && !heist.winner ? heist : undefined
       const stage = h && (h.job === 'hq' ? t('Finale') : t('Raid {n} of {total}')
         .replace('{n}', String(h.stage)).replace('{total}', String(raidCount(h))))
-      const label = heist ? heistNext(heist, profile.heist) : 'Plan a heist'
+      const label = heist ? heistNext(heist, profile.heist, t) : 'Plan a heist'
       return {
         title: 'Heist',
-        subtitle: h && t('Heist') + ' ' + two(h.attempt) + ' · ' + stage + ' · ' + jobNames[h.job],
-        description: live ? score(live, t) : heist ? heist.reason ?? t('Your crew is ready for the next step.')
+        subtitle: h && t('Heist') + ' ' + two(h.attempt) + ' · ' + stage + ' · ' + t(jobNames[h.job]),
+        description: live ? score(live, t) : heist ? t(heist.reason ?? 'Your crew is ready for the next step.')
           : t('Raid three sites, build your rig with stolen gear, then take on the Corp at headquarters.'),
         action: live ? resume(live, 'Resume heist') : { label, run: () => nav.go('heist') },
         more: { label: 'Safehouse', run: () => nav.go('safehouse') }, resuming: live,
@@ -129,8 +129,8 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent.winner ? 'Try again' : 'Resume puzzle'
       return {
         title: 'Puzzles',
-        subtitle: next && next.title + ' · ' + t(sideName(next.side)) + ' · ' + t('One turn'),
-        description: next ? next.goal : t('Every puzzle solved. Try a different way to win.'),
+        subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + t('One turn'),
+        description: next ? puzzleGoal(next, { card, t }) : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,
       }

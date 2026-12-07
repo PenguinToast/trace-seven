@@ -22,6 +22,7 @@
 !game/ui/**/*.tsx
 !game/ui/**/*.css
 !game/data/*.json
+!game/data/languages/*.json
 !game/bench/guarded.ts
 !game/bench/previous.ts
 !game/index.html

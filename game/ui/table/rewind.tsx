@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
@@ -20,25 +21,26 @@ function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined,
 
 // Never infer a hidden action from the present board. Events come from this
 // seat's historical log and can be a consequence rather than the action itself.
-function decision(p: HistoryPoint, side: Side) {
-  if (p.side === side) return richText(p.label)
-  return p.event ? richText('Result · ' + p.event) : 'Decision hidden'
+function decision(p: HistoryPoint, side: Side, t: (s: string) => string) {
+  if (p.side === side) return richText(t(p.label))
+  return p.event ? richText(t('Result') + ' · ' + t(p.event)) : t('Decision hidden')
 }
 
 function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
+  const { t } = useLanguage()
   return (
     <span>
       <span className="decisionHead">
         <span>
-          {turnName(p.turn)} ·{' '}
+          {t(turnName(p.turn))} ·{' '}
           <strong className={p.side}>
-            {p.side === side ? 'You' : p.side === 'corp' ? 'Corp' : 'Runner'}
+            {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
-          · {p.phase.replaceAll('-', ' ')}
+          · {t(p.phase.replaceAll('-', ' '))}
         </span>
-        <b>{tag}</b>
+        <b>{t(tag)}</b>
       </span>
-      <span className="decisionTitle">{decision(p, side)}</span>
+      <span className="decisionTitle">{decision(p, side, t)}</span>
     </span>
   )
 }
@@ -55,6 +57,7 @@ type Props = {
 // Remounted on a new revision so a click cannot confirm a longer rewind than
 // the one shown. Counts use timeline indices, never differences between IDs.
 export function RewindControls({ brief: b, request: r, disabled, updated, rewind, answer }: Props) {
+  const { t } = useLanguage()
   const [history, load] = useState<HistoryPoint[]>()
   const [error, report] = useState('')
   const [selected, pick] = useState(-1)
@@ -89,15 +92,15 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   const summary =
     at < 0 ? null : (
       <strong>
-        Undo {amount(back)} · {keep ? 'Keep ' + keep : 'Back to setup'}
+        {t('Undo ' + amount(back))} · {keep ? t('Keep ' + keep) : t('Back to setup')}
       </strong>
     )
   const note = (
     <p className="rewindNote">
       {limit && <><Glyph name="lock" /> </>}
-      {b.winner && 'Rewinding clears this result and reopens the match. '}
-      {rewindNote(b, !!r, first, instant)}
-      {' '}Timing settings rewind too.
+      {b.winner && t('Rewinding clears this result and reopens the match.') + ' '}
+      {t(rewindNote(b, !!r, first, instant))}
+      {' '}{t('Timing settings rewind too.')}
     </p>
   )
 
@@ -109,7 +112,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     return (
       <section className="proposal">
         <div className="proposalReview">
-          <p>{!b.winner && 'Play paused · '}{own ? 'Waiting for your opponent' : 'Your approval is needed'}</p>
+          <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}</p>
           {at > 0 && (
             <div className="reviewPoint">
               <Step p={points[at - 1]} side={side} tag="Last kept" />
@@ -120,8 +123,8 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
           </div>
           {at >= 0 && back > 1 && (
             <details>
-              <summary>Show {amount(back - 1)} after this one</summary>
-              <ol className="rewindList" tabIndex={0} aria-label="Later decisions to undo">
+              <summary>{t('Show ' + amount(back - 1) + ' after this one')}</summary>
+              <ol className="rewindList" tabIndex={0} aria-label={t('Later decisions to undo')}>
                 {points.slice(at + 1).map((p) => (
                   <li key={p.rev} data-status="undo">
                     <Step p={p} side={side} tag="Undo" />
@@ -130,35 +133,35 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
               </ol>
             </details>
           )}
-          {error && <p role="status">Detailed history unavailable.</p>}
+          {error && <p role="status">{t('Detailed history unavailable.')}</p>}
         </div>
         <div className="rewindSummary">
-          {summary || <strong>Undo this decision and everything after it</strong>}
-          {context && <p>Board then · {context}</p>}
+          {summary || <strong>{t('Undo this decision and everything after it')}</strong>}
+          {context && <p>{t('Board then ·')} {t(context)}</p>}
         </div>
         {note}
         {own ? (
           <button disabled={disabled} onClick={() => answer(false)}>
-            Cancel request
+            {t('Cancel request')}
           </button>
         ) : (
           <div className="rewindButtons">
             <button disabled={disabled} onClick={() => answer(false)}>
-              Decline
+              {t('Decline')}
             </button>
             <button disabled={disabled} className="primary" onClick={() => answer(true)}>
-              Accept rewind
+              {t('Accept rewind')}
             </button>
           </div>
         )}
       </section>
     )
   }
-  if (error) return <p role="alert">{error}</p>
-  if (!history) return <p role="status">Loading decisions…</p>
-  if (!history.length) return <p>No earlier decisions.</p>
+  if (error) return <p role="alert">{t(error)}</p>
+  if (!history) return <p role="status">{t('Loading decisions…')}</p>
+  if (!history.length) return <p>{t('No earlier decisions.')}</p>
   if (!points.length) return <>
-    <p role="status">No decisions to rewind right now.</p>
+    <p role="status">{t('No decisions to rewind right now.')}</p>
     {limit && <div className="reviewPoint"><Step p={limit} side={side} tag="Locked" /></div>}
     {note}
   </>
@@ -179,31 +182,31 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   return (
     <>
       <p role="status">
-        {updated && !first && 'The board changed. '}
-        {points.length === 1 ? 'Select the decision to undo.' : 'Pick the first decision to undo. Newest at the bottom.'}
+        {updated && !first && t('The board changed.') + ' '}
+        {points.length === 1 ? t('Select the decision to undo.') : t('Pick the first decision to undo. Newest at the bottom.')}
       </p>
       {points.length > 1 && (
         <div className="historyNav">
           {turns.length > 1 ? (
             <Select
               value=""
-              aria-label="Jump to the first decision of a turn"
+              aria-label={t('Jump to the first decision of a turn')}
               onChange={(e) => jump(+e.target.value)}
             >
               <option value="" disabled>
-                Jump to turn
+                {t('Jump to turn')}
               </option>
               {turns.map((i) => (
                 <option key={i} value={i}>
-                  {turnName(points[i].turn)}
+                  {t(turnName(points[i].turn))}
                 </option>
               ))}
             </Select>
-          ) : mine !== 0 && <button onClick={() => jump(0)}>First decision</button>}
-          {mine >= 0 && <button onClick={() => jump(mine)}>My last decision</button>}
+          ) : mine !== 0 && <button onClick={() => jump(0)}>{t('First decision')}</button>}
+          {mine >= 0 && <button onClick={() => jump(mine)}>{t('My last decision')}</button>}
         </div>
       )}
-      <ol className="rewindList" ref={list} role="radiogroup" aria-label="First decision to undo">
+      <ol className="rewindList" ref={list} role="radiogroup" aria-label={t('First decision to undo')}>
         {points.map((p, i) => (
           <li role="presentation" key={p.rev} data-instant={!!b.room && !first && p.free || undefined}>
             <label className="rewindStep" data-status={first && i >= at ? 'undo' : 'keep'}>
@@ -220,18 +223,18 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         ))}
       </ol>
       <div className="rewindSummary" aria-live="polite" aria-atomic="true">
-        {summary || <strong>{amount(points.length)}{b.heist && ' available'}</strong>}
+        {summary || <strong>{t(amount(points.length) + (b.heist ? ' available' : ''))}</strong>}
         {first && (
           <p>
-            {turnName(first.turn)} · Resume before{' '}
-            {first.side === side ? richText('“' + first.label + '”') : 'your opponent’s decision'}
+            {t(turnName(first.turn))} {t('· Resume before')}{' '}
+            {first.side === side ? richText('“' + t(first.label) + '”') : t('your opponent’s decision')}
           </p>
         )}
       </div>
       {note}
       <div className="rewindButtons">
         <button className="primary" disabled={!first || disabled} onClick={() => rewind(first.rev)}>
-          {instant ? 'Rewind now' : 'Request rewind'}
+          {instant ? t('Rewind now') : t('Request rewind')}
         </button>
       </div>
     </>

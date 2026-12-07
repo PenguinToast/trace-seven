@@ -94,13 +94,18 @@ function RulingList({ id }: { id: string }) {
       {open && rows.map((r) => (
         <div key={r.row}>
           <small>
-            {r.verified ? 'NSG verified' : 'Unverified ruling'} · {r.row}
+            {r.verified ? t('NSG verified') : t('Unverified ruling')} · {r.row}
+            {t(r.value) !== r.value && ' · ' + t('Trace Seven translation')}
           </small>
           <p className="rulesText">{keywordText(r.value)}</p>
+          {t(r.value) !== r.value && <details lang="en">
+            <summary>English</summary>
+            <p className="rulesText">{richText(r.value)}</p>
+          </details>}
           {r.tests && (
             <details>
               <summary>
-                {r.tests.some((x) => /fixture/i.test(x)) ? 'Tested with a fixture' : 'Engine test passed'}
+                {r.tests.some((x) => /fixture/i.test(x)) ? t('Tested with a fixture') : t('Engine test passed')}
               </summary>
               {r.tests.map((x) => (
                 <p key={x}>{x}</p>
@@ -139,23 +144,33 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
   const cardArt = useCardArt()
   const { t, card: localize } = useLanguage()
   const [zoom, show] = useState<number>()
-  const faces = [localize(card), ...card.faces]
+  const front = localize(card)
+  const faces = [front, ...card.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
   const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
   return <>
     <div className="identityFaces">
       {order.map(i => {
         const side = faces[i]
+        const original = i ? side.text : card.text
+        const translated = i ? t(original) !== original : side.text !== original
         return <section key={i} data-active-face={i === current || undefined}>
           <button className="bare" data-preview={cardArt(side.art)} onClick={() => show(i)}
-            aria-label={'Enlarge ' + side.title} aria-haspopup="dialog">
+            aria-label={t('View full card') + ' · ' + side.title} aria-haspopup="dialog">
             <img src={fullArt(cardArt(side.art))} alt={side.title} />
           </button>
           <div>
             <small>{t(i === current ? face ? 'Active face' : 'Starting face' : 'Other face')}</small>
             <h3>{side.title}</h3>
             {!i && side.title !== card.title && <span lang="en">{card.title}</span>}
-            <div className="rulesText printedRules"><PrintedRules id={card.id} rules={side.text} face={i} /></div>
+            <div className="rulesText printedRules">
+              {translated && (i > 0 || front.gameTranslation) && <small>{t('Trace Seven translation')}</small>}
+              <PrintedRules id={card.id} rules={side.text} face={i} />
+              {translated && <details lang="en">
+                <summary>English</summary>
+                <PrintedRules id={card.id} rules={original} face={i} english />
+              </details>}
+            </div>
           </div>
         </section>
       })}
@@ -197,8 +212,9 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
         {face && <AbilityLimitDetails face={face} />}
         {!multiple && c?.text && (
           <div className="rulesText printedRules">
+            {!system && localized?.gameTranslation && <small>{t('Trace Seven translation')}</small>}
             <PrintedRules id={c.id} rules={c.text} />
-            {original && localized?.text !== original.text && <details lang="en">
+            {!system && original && localized?.text !== original.text && <details lang="en">
               <summary>English</summary>
               <PrintedRules id={c.id} rules={original.text} english />
             </details>}

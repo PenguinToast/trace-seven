@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
@@ -6,7 +8,7 @@ import { actionCaption, cardLanguage } from '../../ui/i18n/cards.ts'
 import { table } from '../../ui/i18n/table.ts'
 import { common } from '../../ui/i18n/common.ts'
 import { preferredLocale, translated, translator } from '../../ui/i18n/messages.ts'
-import { logCaption } from '../../ui/i18n/log.ts'
+import { localizedLog, logCaption } from '../../ui/i18n/log.ts'
 import { parseLog } from '../../ui/table/logText.ts'
 import { text } from '../../ui/symbols.ts'
 
@@ -70,4 +72,56 @@ test('Localized log captions require a public card or server slot and preserve t
   assert.equal(play.map(p => p.text).join(''), 'Corp plays Hedge Fund')
   const hidden = parseLog('Corp installs ice protecting HQ').parts
   assert.equal(hidden.map((_, i) => logCaption(hidden, i, language)).join(''), 'Corp installs ice protecting HQ')
+})
+
+test('A prompt can move amounts and targets but cannot drop, duplicate or invent a cost', () => {
+  const t = proseTranslator({
+    'Pay {0}': 'Payer {0}',
+    'Pay {0}₡ to rez {1}?': 'Activer {1} pour {0}₡ ?',
+    'Pay {0}₡ · Breach {1} instead': 'Accéder à {1} à la place · Payer {0}₡',
+    'Lose {0} to draw {1}': 'Piocher {1}',
+    'Spend {0} to bypass {1}': 'Dépenser {0} et {0}',
+    'Remove {0}': 'Retirer {1}',
+    'Run {0}': 'Pirater {0}',
+    'Install{0}': 'Installer{0}',
+  }, s => s === 'HQ' ? 'QG' : s)
+  assert.equal(t('Pay 12₡ to rez Brân 1.0?'), 'Activer Brân 1.0 pour 12₡ ?')
+  assert.equal(t('Pay 2₡ · Breach HQ instead'), 'Accéder à QG à la place · Payer 2₡')
+  assert.equal(t('Run HQ · Pay 1₡'), 'Pirater QG · Payer 1₡')
+  assert.equal(t('Install 2₡'), 'Installer 2₡')
+  assert.equal(t('Installed in HQ'), 'Installed in HQ')
+  for (const source of ['Lose 2 to draw 3', 'Spend 3 to bypass 1', 'Remove 5', 'Missing effect 10₡'])
+    assert.equal(t(source), source)
+})
+
+test('Each language keeps printed costs and public log links without revealing hidden cards', () => {
+  const played = parseLog('Corp rezzes Palisade for 3 credits').parts
+  const hidden = parseLog('Corp installs ice protecting HQ').parts
+  for (const locale of translated) {
+    const catalog: Catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
+    const t = proseTranslator(catalog, translator(locale, { ...common, ...table }))
+    const language = { locale, t, ...cardLanguage(locale, t) }
+    const visible = localizedLog(played, language)
+    assert.equal(visible.find(p => p.kind === 'card')?.id, 'palisade')
+    assert.match(visible.find(p => p.kind === 'credits')!.text, /3/)
+    const safe = localizedLog(hidden, language)
+    assert(!safe.some(p => p.kind === 'card' || p.id))
+    assert.notEqual(safe.map(p => p.text).join(''), 'Corp installs ice protecting HQ')
+    assert.equal(safe.find(p => p.kind === 'server')?.text, t('HQ'))
+    // Some published printings spell out numbers or express a condition
+    // differently. Check the game's current rules independently of the print.
+    const marks = (s: string) => s.match(/\[[\w-]+\]|\d+|[→•♦]/g)?.sort() ?? []
+    for (const card of Object.values(cards)) {
+      if (card.set === 'heist') continue
+      for (const face of [card, ...card.faces]) {
+        const label = locale + ' ' + face.title
+        const current = t(face.text)
+        assert.notEqual(current, face.text, label)
+        assert.deepEqual(marks(current), marks(face.text), label)
+        assert.equal(current.split('\n').length, face.text.split('\n').length, label)
+      }
+      assert.notEqual(language.card(card).text, card.text, locale + ' ' + card.id)
+    }
+  }
+  assert.equal(played.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 credits')
 })

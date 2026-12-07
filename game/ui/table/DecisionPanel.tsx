@@ -92,7 +92,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const dockChat = chat.layout === 'chat' && !review && (snap.spectator ? snap.allowSpectatorChat : command && b.room)
   const keepLog = chat.layout !== 'compact' && !review && !snap.spectator
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
-  const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{t(s)}</LessonText>
+  const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
   const availableList = guide
     ? guide.action
@@ -137,7 +137,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const identityFocus = signature && focus?.uid === signature.uid
   const focusSide = !chosen ? undefined : chosen.uid === v.corp.identity.uid ? 'corp'
     : chosen.uid === v.runner.identity.uid ? 'runner' : undefined
-  const inspectingSeat = focusSide && playerSeat(match, focusSide)
+  const inspectingSeat = focusSide && playerSeat(match, focusSide, t)
   const repeatTitle = (signature && v.prompt === identityName(printedTitle(signature))) ||
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
@@ -175,9 +175,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const rez = approach && approach.kind === 'rez' ? approach : undefined
   const approachLabel = rez ? ['Rez & pass', priceLabel(rez)].filter(Boolean).join(' · ') : 'Approach & pass'
-  const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
-  const respondHint = 'Take priority before the next click, or use a highlighted card directly. If your opponent held priority, they go first.'
-  const holdHint = (v.holding
+  const passDescription = priority && [t(passHelp), priority.detail && t(priority.detail)].filter(Boolean).join(' ')
+  const respondHint = t('Take priority before the next click, or use a highlighted card directly. If your opponent held priority, they go first.')
+  const holdHint = t(v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +
     (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
@@ -222,8 +222,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-kind={a.kind}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
-        title={hint}
-        aria-description={description ? text(description) : hint}
+        title={hint && t(hint)}
+        aria-description={description ? text(t(description)) : hint && t(hint)}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
@@ -238,10 +238,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         : a.playWarning && chosen?.id ? (
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
         ) : left != null ? (
-          <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
+          <span>{richText(t(label))}<small data-risk={left > v.runner.hand.length || undefined}>{hint && t(hint)}</small></span>
         ) : row ? <EffectLabel label={label} row={row} /> : route ? (
-          <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
-        ) : richText(label)}
+          <span className="accessRoute"><b>{richText(t(route.title))}</b>{richText(t(route.detail))}</span>
+        ) : richText(t(label))}
       </button>
     )
   }
@@ -275,7 +275,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         tabIndex={-1}
         role="region"
         hidden={discardOnly || (!!review && !showStage && !focus && !resolution && !trace)}
-        aria-label="Decision panel"
+        aria-label={t('Decision panel')}
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
         {planning && <PlanningHeader board={controls.board} keyboard={keyboard} />}
@@ -299,35 +299,35 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <TurnJump row={controls.board.siteRow} canRun={v.side === 'runner' && menu.targets.size > 0} hasHand={our.hand.length > 0} />
           ) : (
             <small>
-              {b.room && waiting ? 'Reconnecting…' : instruction
+              {b.room && waiting ? t('Reconnecting…') : instruction
                 ? <>
                   <span className="lessonStep">
-                    {!snap.openHands && !lessonSource && capitalize(v.side) + ' · '}Step{' '}
+                    {!snap.openHands && !lessonSource && t(capitalize(v.side)) + ' · '}{t('Step')}{' '}
                   </span>
                   {instruction.number} / {instruction.total}
                 </>
                 : chosen
-                ? reviewAtIce ? (v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + title(encountered)
+                ? reviewAtIce ? t(v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + title(encountered)
                   : choosingSite && !menu.primary.length ? t('Install') : t('Card')
                 : psi && onMove
-                ? 'Bid in secret'
+                ? t('Bid in secret')
                 : v.winner
-                ? 'Final board'
+                ? t('Final board')
                 : review
-                ? 'Replay'
+                ? t('Replay')
                 : access
-                ? accessLabel(reveal)
+                ? caption(accessLabel(reveal))
                 : priority
-                ? <Readout className="lessonTerm" aria-label={opportunity?.heading || 'Your chance to act'}
-                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={passDescription}>
-                    {opportunity?.heading || 'Your chance to act'}
+                ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
+                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : t('Priority')} help={passDescription}>
+                    {t(opportunity?.heading || 'Your chance to act')}
                   </Readout>
                 : ordering
-                ? orderHeading(list)
+                ? t(orderHeading(list))
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
-                ? t('Your choice') + (!v.mission ? ' · Play to ' + our.goal : '')
+                ? t('Your choice') + (!v.mission ? ' · ' + t('Play to ' + our.goal) : '')
                 : v.phase === 'action'
                 ? t('Your turn')
                 : t('Your decision')}
@@ -336,9 +336,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {access && !instruction && <AccessTicks access={reveal} />}
           {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
           {lessonSource && (
-            <button className="bare lessonSource" aria-label={t('View full card') + ' · ' + title(focus)}
+            <button className="bare lessonSource" data-read={t('Read')} aria-label={t('View full card') + ' · ' + title(focus)}
               data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
-              <span>{snap.openHands && !chosen ? 'Read' : identityName(title(focus))}</span><Glyph name="launch" />
+              <span>{snap.openHands && !chosen ? t('Read') : identityName(title(focus))}</span><Glyph name="launch" />
             </button>
           )}
           {inlineHeader && (
@@ -386,7 +386,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 <div>
                   {inspectingSeat && <span className="focusPlayer">
                     {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
-                    <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + inspectingSeat.presence}
+                    <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
                   </span>}
                   <h3>{title(focus)}</h3>
                   <small>{t('View full card')} <Glyph name="launch" /></small>
@@ -395,7 +395,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
-            {chosen && chosen.hostedState && <small>{hostedStatus(chosen)} · {cardLocations(v).get(chosen.uid)?.zone}</small>}
+            {chosen && chosen.hostedState && <small>{t(hostedStatus(chosen))} · {t(cardLocations(v).get(chosen.uid)?.zone ?? '')}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}
           </>
         )}
@@ -410,13 +410,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
-                ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
+                ? t(capitalize(v.winner) + ' wins') + ' · ' + t(v.reason || 'Finished')
                 : instruction
                 ? <span>{prose(instruction.title, true)}</span>
                 : ordering
-                ? queue ? <span className="triggerCount">Resolve next <small key={list.length}>{list.length} pending</small></span> : 'Choose what resolves next'
+                ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={list.length}>{list.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : v.prompt
-                ? prose(caption(v.prompt))
+                ? prose(v.prompt)
                 : encountered?.id
                 ? prose(printedTitle(encountered), true)
                 : finalApproach
@@ -427,7 +427,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? our.clicks
                   ? clicksLeft
                   : t('Finish your turn')
-                : stage}
+                : caption(stage)}
             </h3>
           )}
           {opening && <p className="boardCue">{prose(opening.opening)}</p>}
@@ -451,13 +451,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
-            aria-label={'Review ' + title(source) + ' · ' + text(windowAction.label)}>
+            aria-label={t('Review') + ' ' + title(source) + ' · ' + text(caption(windowAction.label, source.id))}>
             <span>{title(source)} <Glyph name="launch" /></span>
-            <span>{richText(windowAction.label)}</span>
+            <span>{richText(caption(windowAction.label, source.id))}</span>
           </button>
         )}
         {windowTools && (
-          <div className="windowTools" role="group" aria-label="Review available abilities">
+          <div className="windowTools" role="group" aria-label={t('Review available abilities')}>
             {windowTools.map(tool => (
               <button key={tool.uid} disabled={disabled} data-preview={faceArt(tool)} {...preview.link(undefined, tool.uid)}
                 data-card-name={printedTitle(tool)} onClick={() => select(tool)}>
@@ -473,7 +473,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {snap.botError && (
           <p>
-            {snap.botError} <button onClick={retry}>Retry</button>
+            {t(snap.botError)} <button onClick={retry}>{t('Retry')}</button>
           </p>
         )}
         {!picker && !access && coach}
@@ -521,12 +521,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
             <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
-              label={text(approachLabel)} aria-haspopup={false}
+              label={text(caption(approachLabel))} aria-haspopup={false}
               help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
                 finalApproach ? 'Pass priority once as you approach ' + finalApproach + '. A new play or reveal restores your usual pauses.' :
                 'Pass once at the next ice. If the Corp just passes between ice, your pass still counts. A rez or other play restores your usual pauses.'}
               open={() => pressed(approach.key, false, { passOnApproach: true })}>
-              {richText(approachLabel)}
+              {richText(caption(approachLabel))}
             </Readout>
           )}
           {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
@@ -543,7 +543,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>
         )}
         {!basicTurn && (trace && resolution
-          ? <details className="traceSubs"><summary>Subroutines</summary>{resolution}</details>
+          ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
@@ -574,15 +574,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             )}
             {!scripted && (
               <>
-                <div className="toolPair pauseTools" role="group" aria-label="Pauses">
+                <div className="toolPair pauseTools" role="group" aria-label={t('Pauses')}>
                   <Readout {...keyboard.button('hold')} disabled={disabled} aria-pressed={!!v.holding}
                     label={t('Pause next')} help={holdHint} open={() => pressed('hold')}>
                     <Glyph name={v.holding ? 'check' : 'pause'} />
-                    <span>{t('Pause')}{locale === 'en' && <span className="nextLabel"> next</span>}</span>
+                    <span>{t('Pause')}{locale === 'en' && <span className="nextLabel"> {t('next')}</span>}</span>
                   </Readout>
                   {v.stops && (
                     <Readout {...keyboard.button('timing')} className="toolArrow" disabled={disabled} label={t('Timing')}
-                      open={() => open('timing')} help={'Choose when play pauses for abilities.' +
+                      open={() => open('timing')} help={t('Choose when play pauses for abilities.') +
                         (keyboard.binding('timing') ? ' (' + keyboard.keys.timing + ')' : '')}>
                       <Glyph name="chevron" />
                     </Readout>
@@ -600,12 +600,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {keyboard.live && <ShortcutGuide keyboard={keyboard} breakers={breaks.sources.length} edit={() => open('shortcuts')} />}
         {match.navigation && (
-          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.navigation.warning}
-            aria-description={match.navigation.warning} onClick={() => open('menu')}>
+          <button className="playMenu" aria-label={t('Menu')} aria-haspopup="dialog" title={match.navigation.warning && t(match.navigation.warning)}
+            aria-description={match.navigation.warning && t(match.navigation.warning)} onClick={() => open('menu')}>
             <span>{t('Menu')}</span><ViewerCount snap={snap} offline={waiting} />
           </button>
         )}
-        {!snap.spectator && <button className="matchOptions" aria-label={t('Match')} title="Match controls and shortcuts"
+        {!snap.spectator && <button className="matchOptions" aria-label={t('Match')} title={t('Match controls and shortcuts')}
           aria-haspopup="dialog" onClick={() => open('match')}>
           <span>{t('Match')}</span><Glyph name="more" />
         </button>}
