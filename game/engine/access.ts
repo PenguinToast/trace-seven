@@ -1,7 +1,7 @@
-import { ask, offer } from './ask.ts'
+import { after, follow, question, request } from './effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
-import { promptFields, hintFields, choiceValue, sourcePiece, type Decision, type Flow, type Piece, type Option } from './api.ts'
+import { promptFields, hintFields, choiceValue, sourcePiece, type Decision, type Flow, type Run, type Site, type Piece, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
@@ -69,132 +69,174 @@ export function* breachCards(g: Match, server: string): Flow {
     r.extra += mainBonus
     delete g.flags.nextMainAccess
   }
-  yield* g.emit('breach')
-  yield* g.emit('accessCount')
-  let n = 1 + r.extra + g.mod('access', undefined, 'runner')
+  return yield* follow(g.emit('breach'), afterBreach, { g, r, site, server })
+}
+
+type Breaching = { g: Match; r: Run; site: Site; server: string }
+type Breach = Breaching & {
+  n: number; start: number; legacyOrder: boolean; visited: Set<string>; priorAccess?: View['priorAccess']
+}
+
+const afterBreach = after('breach', 'start', function* (data: Breaching): Flow {
+  return yield* follow(data.g.emit('accessCount'), afterCount, data)
+})
+
+const afterCount = after('breach', 'count', function* (data: Breaching): Flow {
+  const { g, r, server } = data
+  const n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
   // A migrated input can reopen the original Archives ordering for this
   // breach only, including when a player rewinds to the suspended question.
   const legacyOrder = server === 'archives' && g.replayRule === 'archives-order'
-  let priorAccess: View['priorAccess']
-  const visited = new Set<string>()
+  const breach: Breach = { ...data, n, start, legacyOrder, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) p.faceup = true
     if (g.flags.archivesFlipped) {
       g.disclose()
-      yield* g.emit('archivesFlipped')
+      return yield* follow(g.emit('archivesFlipped'), afterFlip, breach)
     }
   }
-  while (!r.ended) {
-    const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
-    const newCard = (p: Piece) =>
-      !visited.has(p.uid + ':' + p.zone) &&
-      !r.flags['skip:' + p.uid] &&
-      r.flags['excluded:' + p.uid] !== g.flags['breach:' + server] &&
-      (!r.flags.onlyAccess || !!r.flags['only:' + p.uid]) &&
-      (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
-    const visible = site.root.filter(newCard)
-    const automatic: Piece[] = []
-    let independent = false
-    if (server === 'archives') {
-      const smart = !legacyOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
-      const observers = smart ? archivesObservers(g) : []
-      for (const p of g.corp.discard) {
-        if (!newCard(p)) continue
-        if (smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
-        else visible.push(p)
-      }
-      independent = smart && !observers.length && visible.length > 1 && visible.every(p => dormantAccess(g, p))
+  return yield* nextAccess(breach)
+})
+
+const afterFlip = after('breach', 'archivesFlipped', nextAccess)
+function* nextAccess(breach: Breach): Flow {
+  const { g, r, site, server, n, start, legacyOrder, visited } = breach
+  if (r.ended) return
+  const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
+  const newCard = (p: Piece) =>
+    !visited.has(p.uid + ':' + p.zone) &&
+    !r.flags['skip:' + p.uid] &&
+    r.flags['excluded:' + p.uid] !== g.flags['breach:' + server] &&
+    (!r.flags.onlyAccess || !!r.flags['only:' + p.uid]) &&
+    (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
+  const visible = site.root.filter(newCard)
+  const automatic: Piece[] = []
+  let independent = false
+  if (server === 'archives') {
+    const smart = !legacyOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
+    const observers = smart ? archivesObservers(g) : []
+    for (const p of g.corp.discard) {
+      if (!newCard(p)) continue
+      if (smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
+      else visible.push(p)
     }
-    if (legacyOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
-        visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
-        !archivesObservers(g).length) {
-      automatic.push(...visible)
-      visible.length = 0
-    }
-    const hidden =
-      n <= 0
-        ? []
-        : server === 'hq'
-        ? g.corp.hand.filter(newCard)
-        : server === 'rd'
-        ? g.corp.deck.filter(newCard)
-        : []
-    // Keep the uninteresting cards available until all other accesses
-    // finish. An earlier choice can enable a tool or change a steal cost.
-    if (!hidden.length && !visible.length) {
-      for (const p of automatic) {
-        g.noteAccess(p, server)
-        if (p.card.type === 'agenda') yield* accessDecision(g, p)
-      }
-      if (automatic.length) g.report(
-        { kind: 'run', side: 'runner' },
-        L.run(L.text(automatic.length === 1 ? 'Access {n} remaining card in {server}' : 'Access {n} remaining cards in {server}',
-          { n: automatic.length, server: L.msg('Archives') })),
-      )
-      break
-    }
-    // Recompute each time. A triggered effect can change the available
-    // cards, and restrictions can make a final count unpredictable.
-    const before = r.accessed
-    const accessed = before - start
-    // Progress ticks count the individual accesses. The automatic batch is
-    // described separately, including when there's no order picker.
-    const total = limited || r.flags.accessLimit ? undefined
-      : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
-    // Only the count is public. A private R&D access (or an order
-    // choice before it) must never project a card to the other seat.
-    if (r.replacement?.target === server && r.replacement.total !== total)
-      r.replacement = Object.freeze({ ...r.replacement, total })
-    const automaticHint = automatic.length === 0 ? undefined
-      : automatic.length === 1 ? msg('{0} other card resolves automatically.', 1)
-      : msg('{0} other cards resolve automatically.', automatic.length)
-    let i = 0
-    if (visible.length + Number(!!hidden.length) > 1) {
-      // Root cards have public board slots even while unrezzed. Central
-      // contents have neither a known identity nor a selectable slot.
-      const menu = (): Decision => {
-        const options: Option[] = visible.map((p) => ({
-          kind: 'choice',
-          cardPick: true,
-          pickPurpose: 'access',
-          card: p.uid,
-          ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
-          ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
-            pickVerb: archivesStealHint(g, p),
-          }),
-          ...(isVisible('runner', p) ? { ...labeled(cardName(title(p))), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
-        }))
-        if (hidden.length)
-          options.push({
-            kind: 'choice',
-            pickPurpose: 'access',
-            ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
-            [choiceValue]: 'central/' + server,
-          })
-        return {
-          side: 'runner', phase: 'choice', options, priorAccess,
-          ...promptFields(joinMessages([serverName(site.label), total
-            ? msg('Choose access {0} of {1}', accessed + 1, total) : msg('Choose access {0}', accessed + 1)])),
-          ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(title(limited))) : automaticHint),
-        }
-      }
-      // Record each choice against the original menu. Older recordings
-      // that stopped to ask for an order still reopen that exact question.
-      const selected = independent ? g.effectOrder('runner', () => 0, menu) : undefined
-      i = selected ?? (yield* ask(menu))
-    }
-    let p = visible[i]
-    if (!p) {
-      p = hidden[server === 'hq' ? g.random(hidden.length) : 0]
-      n--
-    }
-    visited.add(p.uid + ':' + p.zone)
-    priorAccess = yield* g.accessNext(p, { server, index: accessed + 1, total, priorAccess, automaticHint })
-    if (r.accessed > before && limited?.uid !== p.uid) r.flags.othersAccessed = 1
+    independent = smart && !observers.length && visible.length > 1 && visible.every(p => dormantAccess(g, p))
+  }
+  if (legacyOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
+      visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
+      !archivesObservers(g).length) {
+    automatic.push(...visible)
+    visible.length = 0
+  }
+  const hidden =
+    n <= 0
+      ? []
+      : server === 'hq'
+      ? g.corp.hand.filter(newCard)
+      : server === 'rd'
+      ? g.corp.deck.filter(newCard)
+      : []
+  // Keep the uninteresting cards available until all other accesses
+  // finish. An earlier choice can enable a tool or change a steal cost.
+  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, automatic, index: 0 })
+  // Recompute each time. A triggered effect can change the available
+  // cards, and restrictions can make a final count unpredictable.
+  const before = r.accessed
+  const accessed = before - start
+  // Progress ticks count the individual accesses. The automatic batch is
+  // described separately, including when there's no order picker.
+  const total = limited || r.flags.accessLimit ? undefined
+    : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
+  // Only the count is public. A private R&D access (or an order
+  // choice before it) must never project a card to the other seat.
+  if (r.replacement?.target === server && r.replacement.total !== total)
+    r.replacement = Object.freeze({ ...r.replacement, total })
+  const automaticHint = automatic.length === 0 ? undefined
+    : automatic.length === 1 ? msg('{0} other card resolves automatically.', 1)
+    : msg('{0} other cards resolve automatically.', automatic.length)
+  const order = { breach, visible, hidden, limited, before, accessed, total, automaticHint }
+  if (visible.length + Number(!!hidden.length) > 1) {
+    // Older recordings that stopped for an order reopen that exact question.
+    const selected = independent ? g.effectOrder('runner', () => 0, () => orderMenu(order)) : undefined
+    if (selected === undefined) return yield* follow(request(chooseOrder, order), onOrder, order)
+    return yield* takeAccess(order, selected)
+  }
+  return yield* takeAccess(order, 0)
+}
+
+type ArchivesBatch = { g: Match; server: string; automatic: Piece[]; index: number }
+const afterAutomatic = after('breach', 'automaticAgenda', remainingArchives)
+function* remainingArchives(batch: ArchivesBatch): Flow {
+  const { g, server, automatic } = batch
+  while (batch.index < automatic.length) {
+    const p = automatic[batch.index++]
+    g.noteAccess(p, server)
+    if (p.card.type === 'agenda') return yield* follow(accessDecision(g, p), afterAutomatic, batch)
+  }
+  if (automatic.length) g.report(
+    { kind: 'run', side: 'runner' },
+    L.run(L.text(automatic.length === 1 ? 'Access {n} remaining card in {server}' : 'Access {n} remaining cards in {server}',
+      { n: automatic.length, server: L.msg('Archives') })),
+  )
+}
+
+type AccessOrder = {
+  breach: Breach; visible: Piece[]; hidden: Piece[]; limited?: Piece; before: number
+  accessed: number; total?: number; automaticHint?: Message
+}
+
+// Root cards have public board slots even while unrezzed. Central
+// contents have neither a known identity nor a selectable slot.
+const chooseOrder = question('breach', 'chooseAccess', orderMenu)
+function orderMenu({ breach, visible, hidden, limited, total, accessed, automaticHint }: AccessOrder): Decision {
+  const { g, server, site, priorAccess } = breach
+  const options: Option[] = visible.map((p) => ({
+    kind: 'choice',
+    cardPick: true,
+    pickPurpose: 'access',
+    card: p.uid,
+    ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
+    ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
+      pickVerb: archivesStealHint(g, p),
+    }),
+    ...(isVisible('runner', p) ? { ...labeled(cardName(title(p))), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
+  }))
+  if (hidden.length)
+    options.push({
+      kind: 'choice',
+      pickPurpose: 'access',
+      ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
+      [choiceValue]: 'central/' + server,
+    })
+  return {
+    side: 'runner', phase: 'choice', options, priorAccess,
+    ...promptFields(joinMessages([serverName(site.label), total
+      ? msg('Choose access {0} of {1}', accessed + 1, total) : msg('Choose access {0}', accessed + 1)])),
+    ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(title(limited))) : automaticHint),
   }
 }
+
+const onOrder = after('breach', 'accessOrder', takeAccess)
+function* takeAccess({ breach, visible, hidden, limited, before, accessed, total, automaticHint }: AccessOrder, i: number): Flow {
+  const { g, server, visited, priorAccess } = breach
+  let p = visible[i]
+  if (!p) {
+    p = hidden[server === 'hq' ? g.random(hidden.length) : 0]
+    breach.n--
+  }
+  visited.add(p.uid + ':' + p.zone)
+  const access = g.accessNext(p, { server, index: accessed + 1, total, priorAccess, automaticHint })
+  return yield* follow(access, afterAccess, { breach, before, countOther: limited?.uid !== p.uid })
+}
+
+type Accessed = { breach: Breach; before: number; countOther: boolean }
+const afterAccess = after('breach', 'access', function* ({ breach, before, countOther }: Accessed, prior: View['priorAccess']): Flow {
+  breach.priorAccess = prior
+  if (breach.r.accessed > before && countOther) breach.r.flags.othersAccessed = 1
+  return yield* nextAccess(breach)
+})
 
 function gripCost(g: Match, p: Piece, key: 'stealGrip' | 'trashGrip') {
   const sources: Piece[] = []
@@ -290,8 +332,7 @@ function stealOptions(g: Match, p: Piece, notes: Message[]): Option[] {
     ...labeled(joinMessages([msg('Steal {0}', cardName(title(p))), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)])),
     exec: function* () {
       payGrip(g, grip, sources)
-      yield* g.payFee(fee, fees, 'steal')
-      yield* g.agenda(p, 'runner')
+      return yield* follow(g.payFee(fee, fees, 'steal'), paidSteal, { g, p })
     },
   }
   return fee || grip || d.beforeSteal ? [steal, leave] : [steal]
@@ -326,9 +367,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
       exec: function* () {
         payGrip(g, grip, sources)
         if (bonus && r) r.flags.trashCredits -= bonus
-        yield* g.fund('runner', cost - bonus, { purpose: 'trash', target: p })
-        yield* g.trash(p, true)
-        if (p.faceup) g.resources.publish(p, 'Access')
+        return yield* follow(g.fund('runner', cost - bonus, { purpose: 'trash', target: p }), paidTrash, { g, p })
       },
     })
   }
@@ -400,7 +439,13 @@ function selectedAccess({ decision, index }: { decision: Decision; index: number
 export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<Message> {
   const automatic = automaticAccess(g, p)
   if (automatic) return automatic
-  const chosen = selectedAccess(yield* offer(() => accessMenu(g, p, step)))
+  return yield* follow(request(chooseAccess, { g, p, step }), onAccess, { g, p })
+}
+
+type Access = { g: Match; p: Piece }
+const chooseAccess = question('access', 'choose', ({ g, p, step }: Access & { step?: BreachStep }) => accessMenu(g, p, step), true)
+const onAccess = after('access', 'choice', function* ({ g, p }: Access, answer: { decision: Decision; index: number }): Flow<Message> {
+  const chosen = selectedAccess(answer)
   if (!chosen.exec) {
     if (p.card.type === 'agenda') {
       if (!chosen.canSteal) {
@@ -415,22 +460,44 @@ export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<Mes
       : p.zone === 'hand' ? msg('Left in HQ') : p.zone === 'deck' ? msg('Left in R&D')
       : p.zone === 'discard' ? msg('Left in Archives') : msg('Left in place')
   }
-  const receipt = (result: Message) => chosen.creditCost
-    ? joinMessages([result, msg('paid {0}₡', chosen.creditCost)]) : result
   // Keep the originating effect's attribution when paying an imposed fee.
   // Other access abilities and the ordinary trash are Runner instructions.
-  if (chosen.steal) {
-    yield* chosen.exec()
-    return receipt(msg('Stolen'))
-  }
-  const from = p.zone
-  yield* g.controlled('runner', chosen.exec, chosen.tool ?? p)
+  const { tool, creditCost } = chosen
+  if (chosen.steal) return yield* follow(chosen.exec(), afterSteal, { creditCost })
+  return yield* follow(g.controlled('runner', chosen.exec, tool ?? p), afterTool, { g, p, tool, creditCost, from: p.zone })
+})
+
+type Payment = { creditCost?: number | null; tool?: Piece }
+function receipt(result: Message, creditCost?: number | null) {
+  return creditCost ? joinMessages([result, msg('paid {0}₡', creditCost)]) : result
+}
+
+const paidSteal = after('access', 'stealFee', function* ({ g, p }: Access): Flow {
+  return yield* g.agenda(p, 'runner')
+})
+
+const paidTrash = after('access', 'trashFee', function* ({ g, p }: Access): Flow {
+  return yield* follow(g.trash(p, true), trashed, { g, p })
+})
+
+const trashed = after('access', 'trashed', function* ({ g, p }: Access): Flow {
+  if (p.faceup) g.resources.publish(p, 'Access')
+})
+
+const afterSteal = after('access', 'stolen', function* ({ creditCost }: Payment): Flow<Message> {
+  return receipt(msg('Stolen'), creditCost)
+})
+
+type AccessAction = Access & Payment & { from: Piece['zone'] }
+const afterTool = after('access', 'ability', function* ({ g, p, tool, creditCost, from }: AccessAction): Flow<Message> {
   if (from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
-    yield* g.emit('accessTrash', p)
-    const tool = chosen.tool
-    return receipt(tool ? msg('Trashed with {0}', cardName(title(tool))) : msg('Trashed to Archives'))
+    return yield* follow(g.emit('accessTrash', p), afterTrashEvent, { tool, creditCost })
   }
-  if (p.host?.owner === 'runner') return receipt(msg('Hosted on {0}', cardName(title(p.host))))
-  return receipt(msg('Accessed'))
-}
+  if (p.host?.owner === 'runner') return receipt(msg('Hosted on {0}', cardName(title(p.host))), creditCost)
+  return receipt(msg('Accessed'), creditCost)
+})
+
+const afterTrashEvent = after('access', 'trashEvent', function* ({ tool, creditCost }: Payment): Flow<Message> {
+  return receipt(tool ? msg('Trashed with {0}', cardName(title(tool))) : msg('Trashed to Archives'), creditCost)
+})

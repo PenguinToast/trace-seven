@@ -1,20 +1,21 @@
+import { after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
-import { orderAs, type Definition, type Effect } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
 import { eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
-  const q = yield* g.pick(
+  return yield* follow(g.pick(
     'corp',
     msg('Install ice inward from Brân 1.0 for free?'),
     [...g.corp.hand, ...g.corp.discard].filter((c) => c.card.type === 'ice'),
     true,
     p,
     { installDiscount: Infinity, server: p.server, inwardFrom: p.uid },
-  )
-  if (q) yield* g.install(q, p.server, Infinity, g.servers.find((s) => s.id === p.server)!.ice.indexOf(p))
+  ), branSelected, { g, p })
 }
 
 export const iceCards: Record<string, Definition> = {
@@ -23,15 +24,14 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       trash(),
       function* (g, p) {
-        const t = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Install from HQ or Archives?'),
           [...g.corp.hand, ...g.corp.discard].filter((c) => g.canInstall(c)),
           true,
           p,
           { installDiscount: 0 },
-        )
-        if (t) yield* g.install(t)
+        ), ansel10SubsAfterPick, { g })
       },
       lockAccess,
     ],
@@ -40,37 +40,32 @@ export const iceCards: Record<string, Definition> = {
   diviner: {
     subs: [
       risk({ damage: 1, end: 'conditional' }, function* (g, p) {
-        const [lost] = yield* g.damage(1, 'net', p)
-        if ((lost?.card.cost ?? 0) % 2) g.endRun()
+        return yield* follow(g.damage(1, 'net', p), divinerSubsAfterDamage, { g })
       }),
     ],
   },
   karuna: {
     subs: [
       risk({ damage: 2 }, function* (g, p) {
-        yield* g.damage(2, 'net', p)
-        if (g.run && (yield* g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut'))) yield* g.jackOut()
+        return yield* follow(g.damage(2, 'net', p), karunaSubsAfterDamage, { g, p })
       }),
       net(2),
     ],
   },
   funhouse: {
     encounter: function* (g, p) {
-      if (
-        !g.mod('preventTagCost') &&
-        (yield* g.choose(
-          'runner',
-          msg('Enter Funhouse?'),
-          [
-            { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
-            { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
-          ],
-          p,
-          'mode',
-        ))
-      ) {
-        yield* g.tag(1, true, p)
-      } else g.endRun()
+      if (g.mod('preventTagCost')) return g.endRun()
+      const choice = g.choose(
+        'runner',
+        msg('Enter Funhouse?'),
+        [
+          { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+          { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
+        ],
+        p,
+        'mode',
+      )
+      return yield* follow(choice, enterFunhouse, { g, p })
     },
     subs: [tagUnless(4)],
   },
@@ -84,22 +79,18 @@ export const iceCards: Record<string, Definition> = {
   ballista: {
     subs: [
       risk({ trash: true, end: 'run' }, function* (g, p) {
-        const programs = eligible(g, 'program')
-        if (
-          programs.length &&
-          (yield* g.choose(
-            'corp',
-            msg('Resolve Ballista'),
-            [
-              { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
-              { value: 'trash', ...labeled(msg('Trash 1 program')) },
-            ],
-            p,
-            'mode',
-          ))
+        if (!eligible(g, 'program').length) return g.endRun()
+        const choice = g.choose(
+          'corp',
+          msg('Resolve Ballista'),
+          [
+            { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+            { value: 'trash', ...labeled(msg('Trash 1 program')) },
+          ],
+          p,
+          'mode',
         )
-          yield* trashRunner(['program'])(g, p)
-        else g.endRun()
+        return yield* follow(choice, resolveBallista, { g, p })
       }),
     ],
   },
@@ -121,3 +112,42 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
 }
+
+const branSelected = after('bran_1_0', 'install-inward',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) yield* g.install(q, p.server, Infinity, g.servers.find((s) => s.id === p.server)!.ice.indexOf(p))
+  })
+
+const ansel10SubsAfterPick = after('ansel_1_0', 'subs-after-pick',
+  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+    if (t) yield* g.install(t)
+  })
+
+const divinerSubsAfterDamage = after('diviner', 'subs-after-damage',
+  function* ({ g }: { g: Game }, answer: Piece[]): Flow {
+    const [lost] = answer
+    if ((lost?.card.cost ?? 0) % 2) g.endRun()
+  })
+
+const karunaSubsAfterDamage = after('karuna', 'subs-after-damage',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    if (!g.run) return
+    const leave = g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut')
+    return yield* follow(leave, leaveKaruna, { g })
+  })
+
+const leaveKaruna = after('karuna', 'jack-out', function* ({ g }: { g: Game }, leave: boolean): Flow {
+  if (leave) return yield* g.jackOut()
+})
+
+const enterFunhouse = after('funhouse', 'enter',
+  function* ({ g, p }: { g: Game; p: Piece }, takeTag: number): Flow {
+    if (takeTag) return yield* g.tag(1, true, p)
+    g.endRun()
+  })
+
+const resolveBallista = after('ballista', 'resolve',
+  function* ({ g, p }: { g: Game; p: Piece }, trashProgram: number): Flow {
+    if (trashProgram) return yield* trashRunner(['program'])(g, p)
+    g.endRun()
+  })

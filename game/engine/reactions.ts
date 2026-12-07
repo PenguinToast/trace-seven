@@ -1,4 +1,4 @@
-import { ask } from './ask.ts'
+import { after, follow, question, request } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -317,87 +317,157 @@ function reactionMenu(side: Side, list: Pending[]): Decision {
   return { side, phase: 'choice', ...promptFields(msg('Resolve which ability first?')), options }
 }
 
+type Matched = {
+  g: Match
+  event: string
+  batch: boolean
+  learnOrder: boolean
+  queue: Pending[]
+  changed: boolean
+}
+
 export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Flow {
   const { event, batch, conflicts } = window
-  const queue = matchReactions(g, window, delayed)
+  const matched: Matched = {
+    g, event, batch: !!batch, learnOrder: event === 'turnStart' && !batch && !window.extra,
+    queue: matchReactions(g, window, delayed), changed: false,
+  }
   // CR 10.3.1a / 9.2.4e. Match before checking uniqueness or memory.
   // Nested removals may invalidate sources before either player gets priority.
-  let changed = false
-  if (
-    event === 'trash' &&
-    batch?.some((o) => o.target?.marks.fromInstalled && o.target.owner === 'runner') &&
-    g.memory() > g.maxMemory()
-  ) {
-    yield* enforceMemory(g)
-    changed = true
+  if (event === 'trash' && batch?.some(o => o.target?.marks.fromInstalled && o.target.owner === 'runner') &&
+      g.memory() > g.maxMemory()) {
+    matched.changed = true
+    return yield* follow(enforceMemory(g), afterMemory, { matched, conflicts })
   }
-  if (conflicts?.length) {
-    yield* g.trashMany(conflicts, 'game')
-    changed = true
-  }
-  if (!queue.length) return
+  return yield* removeConflicts(matched, conflicts)
+}
 
-  for (const side of [g.active, other(g.active)]) {
-    let list = queue.filter((e) => e.card.owner === side)
-    let ordered = false
-    let turnOrder: TurnOrder | undefined
-    while (list.length) {
-      if (windowClosed(g, event)) return
-      if (changed) {
-        const active = g.activeCards(side)
-        list = list.filter((e) => sourceValid(e, active))
-        if (!list.length) break
-      }
-      const ready = list.length > 1 ? readyReactions(g, side, list) : list
-      const scheduled = turnOrder?.next(ready)
-      let index = 0
-      if (scheduled !== undefined) index = list.indexOf(ready[scheduled])
-      else if (list.length > 1) {
-        // Always record and restore against the full set of matched effects.
-        // Only the player's order picker uses the shorter list.
-        const automatic = g.effectOrder(side, () => {
-          if (!ready.length) return 0
-          const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
-          return pick === undefined ? undefined : list.indexOf(ready[pick])
-        }, () => reactionMenu(side, list))
-        if (automatic === undefined) {
-          ordered = true
-          const offered = ready.length > 1 ? ready : list
-          const menu = () => explainOrder(g, reactionMenu(side, offered), offered, !!batch)
-          if (event === 'turnStart' && !batch && !window.extra)
-            turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, menu().options)
-          const selected = yield* ask(() => {
-            const decision = menu()
-            if (turnOrder) decision.turnOrder = turnOrder
-            return decision
-          })
-          index = list.indexOf(offered[selected])
-        } else index = automatic
-      }
-      const { card, target, effect } = list.splice(index, 1)[0]
-      turnOrder?.take(card.uid)
-      changed = true
-      if (event === 'encounter' && effect === window.extra && g.run) {
-        // Interrupt the actual instruction. An earlier bypass may have
-        // closed this reaction window before the ice ever triggers.
-        g.run.flags.preventEncounter = 0
-        yield* g.emit('beforeEncounter', card)
-        if (g.run.flags.preventEncounter) continue
-      }
-      const parent = g.resolving
-      g.resolving = {
-        // Capture visibility now. Later movement must not reveal an
-        // unrevealed R&D access or link a hidden card to an installed copy.
-        source: publicCard(card) ? card.id : undefined,
-        owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
-      }
-      try {
-        yield* g.controlled(card.owner, () => effect(g, card, target), card)
-      } finally {
-        g.resolving = parent
-      }
-      yield* g.resolveEndRun()
-      g.check()
+const afterMemory = after('reactions', 'memory', function* (
+  { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
+): Flow {
+  return yield* removeConflicts(matched, conflicts)
+})
+
+function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
+  if (conflicts?.length) {
+    matched.changed = true
+    return yield* follow(matched.g.trashMany(conflicts, 'game'), afterConflicts, matched)
+  }
+  return yield* startReactions(matched)
+}
+
+const afterConflicts = after('reactions', 'conflicts', startReactions)
+
+type Reactions = Omit<Matched, 'queue'> & {
+  side: Side
+  list: Pending[]
+  opposing: Pending[]
+  ordered: boolean
+  turnOrder?: TurnOrder
+}
+
+function* startReactions({ queue, ...window }: Matched): Flow {
+  if (!queue.length) return
+  const side = window.g.active
+  return yield* nextReaction({
+    ...window, side, ordered: false,
+    list: queue.filter(e => e.card.owner === side),
+    opposing: queue.filter(e => e.card.owner !== side),
+  })
+}
+
+type ReactionOrder = { reactions: Reactions; offered: Pending[] }
+function orderDecision({ reactions: { g, side, batch, turnOrder }, offered }: ReactionOrder): Decision {
+  const decision = explainOrder(g, reactionMenu(side, offered), offered, batch)
+  if (turnOrder) decision.turnOrder = turnOrder
+  return decision
+}
+
+const chooseOrder = question('reactions', 'chooseOrder', orderDecision)
+const onOrder = after('reactions', 'ordered', function* ({ reactions, offered }: ReactionOrder, index: number): Flow {
+  return yield* takeReaction(reactions, reactions.list.indexOf(offered[index]))
+})
+
+function* nextReaction(reactions: Reactions): Flow {
+  const { g, event, changed } = reactions
+  while (reactions.list.length || reactions.opposing.length) {
+    if (windowClosed(g, event)) return
+    if (!reactions.list.length) {
+      reactions.side = other(reactions.side)
+      reactions.list = reactions.opposing
+      reactions.opposing = []
+      reactions.ordered = false
+      reactions.turnOrder = undefined
     }
+    const { side } = reactions
+    if (changed) {
+      const active = g.activeCards(side)
+      reactions.list = reactions.list.filter(e => sourceValid(e, active))
+      if (!reactions.list.length) continue
+    }
+    const { list } = reactions
+    const ready = list.length > 1 ? readyReactions(g, side, list) : list
+    const scheduled = reactions.turnOrder?.next(ready)
+    if (scheduled !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[scheduled]))
+    if (list.length === 1) return yield* takeReaction(reactions, 0)
+
+    // Only the player's order picker uses the shorter list. Freeze the
+    // offered subset before pausing so a new Smart policy cannot replay it.
+    const automatic = g.effectOrder(side, () => {
+      if (!ready.length) return 0
+      const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
+      return pick === undefined ? undefined : list.indexOf(ready[pick])
+    }, () => reactionMenu(side, list))
+    if (automatic !== undefined) return yield* takeReaction(reactions, automatic)
+    reactions.ordered = true
+    const order = { reactions, offered: ready.length > 1 ? ready : list }
+    if (reactions.learnOrder)
+      reactions.turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
+    return yield* follow(request(chooseOrder, order), onOrder, order)
   }
 }
+
+function* takeReaction(reactions: Reactions, index: number): Flow {
+  const { g, event, list, turnOrder } = reactions
+  const pending = list.splice(index, 1)[0]
+  turnOrder?.take(pending.card.uid)
+  reactions.changed = true
+  if (event === 'encounter' && pending.rule === 'encounter' && g.run) {
+    // Interrupt the ice's own encounter instruction. An earlier bypass
+    // may have closed the window before this ability ever triggered.
+    g.run.flags.preventEncounter = 0
+    return yield* follow(g.emit('beforeEncounter', pending.card), afterInterrupt, { reactions, pending })
+  }
+  return yield* resolveAbility(reactions, pending)
+}
+
+const afterInterrupt = after('reactions', 'beforeEncounter', function* (
+  { reactions, pending }: { reactions: Reactions; pending: Pending },
+): Flow {
+  if (reactions.g.run!.flags.preventEncounter) return yield* nextReaction(reactions)
+  return yield* resolveAbility(reactions, pending)
+})
+
+function* resolveAbility(reactions: Reactions, { card, effect, target }: Pending): Flow {
+  const { g, side, event, list, ordered, turnOrder } = reactions
+  const parent = g.resolving
+  g.resolving = {
+    // Capture visibility now. Later movement must not reveal an
+    // unrevealed R&D access or link a hidden card to an installed copy.
+    source: publicCard(card) ? card.id : undefined,
+    owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
+  }
+  const ability = g.controlled(card.owner, () => effect(g, card, target), card)
+  return yield* follow(ability, afterAbility, { reactions, parent })
+}
+
+const afterAbility = after('reactions', 'ability', function* (
+  { reactions }: { reactions: Reactions; parent?: Resolving },
+): Flow {
+  return yield* follow(reactions.g.resolveEndRun(), afterRunCheck, reactions)
+}, ({ reactions, parent }) => { reactions.g.resolving = parent })
+
+const afterRunCheck = after('reactions', 'endRun', function* (reactions: Reactions): Flow {
+  reactions.g.check()
+  return yield* nextReaction(reactions)
+})

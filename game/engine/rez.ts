@@ -1,3 +1,6 @@
+import { after, follow } from './effects.ts'
+import { forfeit } from './cards/shared/extras.ts'
+import type { RezPayment } from './api.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { registry, type Flow, type Piece } from './api.ts'
@@ -34,25 +37,72 @@ export function canRez(g: Match, p: Piece, discount = 0) {
 }
 
 export function* rezFreeGroup(g: Match, group: Piece[]): Flow {
-  const outcomes: Occurrence[] = []
-  for (const t of group) yield* rez(g, t, Infinity, outcomes)
+  return yield* rezNext({ g, group, outcomes: [] })
+}
+
+type FreeRez = { g: Match; group: Piece[]; outcomes: Occurrence[] }
+function* rezNext({ g, group, outcomes }: FreeRez): Flow {
+  if (group.length) {
+    return yield* follow(rez(g, group[0], Infinity, outcomes), nextFreeRez, { g, group: group.slice(1), outcomes })
+  }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
+const nextFreeRez = after('rez', 'next-free-card', rezNext)
+
+type Rez = { g: Match; p: Piece; batch?: Occurrence[] }
+type Price = Rez & { cost: number }
 
 export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Flow {
   if (!canRez(g, p, discount)) return
   const d = g.abilitiesOf(p)
-  let cost = Math.max(0, rezFee(g, p) - discount)
-  if (d.payRez && discount !== Infinity) cost = yield* d.payRez(g, p, cost)
+  const cost = Math.max(0, rezFee(g, p) - discount)
+  const data = { g, p, batch, free: discount === Infinity }
+  if (d.payRez && !data.free) return yield* follow(d.payRez(g, p, cost), quotedRez, data)
+  return yield* quoteRez(data, cost)
+}
+
+function* quoteRez({ g, p, batch, free }: Rez & { free: boolean }, cost: number): Flow {
   if (cost < 0 || cost > g.money('corp', 'rez', p)) return
-  // CR 8.1.2e. Choose the additional cost first. Its reactions see the
-  // credits paid and the card still facedown.
-  const extra = d.additionalRezCost && discount !== Infinity ? yield* d.additionalRezCost(g, p) : undefined
-  yield* g.fund('corp', cost, { purpose: 'rez', target: p })
-  if (extra) {
-    yield* g.controlled('corp', extra, p, 'Rez')
-    if (p.zone !== 'installed' || p.rezzed) return
+  const extra = g.abilitiesOf(p).additionalRezCost
+  if (extra && !free) return yield* follow(extra(g, p), chosenCost, { g, p, batch, cost })
+  return yield* fundRez({ g, p, batch, cost })
+}
+const quotedRez = after('rez', 'price', quoteRez)
+
+// CR 8.1.2e. Choose the additional cost first. Its reactions see the
+// credits paid and the card still facedown.
+function* fundRez(price: Price, extra?: RezPayment): Flow {
+  const { g, p, cost } = price
+  return yield* follow(g.fund('corp', cost, { purpose: 'rez', target: p }), paidRez, { price, extra })
+}
+const chosenCost = after('rez', 'additional-cost', fundRez)
+
+function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
+  switch (cost.kind) {
+    case 'derez':
+      cost.card.rezzed = false
+      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card.card.title) })))
+      return yield* g.emit('derez', cost.card)
+    case 'forfeit': return yield* forfeit(g, cost.card)
+    case 'reveal-trash':
+      g.revealCards('corp', cost.cards)
+      return yield* g.trashMany(cost.cards, 'corp', 'faceup')
+    case 'remove-tag': return yield* g.removeTags(1, p, 'rez')
+    case 'bad-publicity': return yield* g.badPublicity(1)
   }
+}
+
+const paidRez = after('rez', 'paid', function* ({ price, extra }: { price: Price; extra?: RezPayment }): Flow {
+  const { g, p } = price
+  if (extra) return yield* follow(g.controlled('corp', () => payExtra(g, p, extra), p, 'Rez'), finishCost, price)
+  return yield* reveal(price)
+})
+const finishCost = after('rez', 'paid-extra', function* (price: Price): Flow {
+  if (price.p.zone === 'installed' && !price.p.rezzed) yield* reveal(price)
+})
+
+function* reveal({ g, p, batch, cost }: Price): Flow {
+  const d = g.abilitiesOf(p)
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
   // Clear a previous rez's declarations before the card becomes active.
   // Other triggers may resolve before this card makes its new choice.
@@ -66,10 +116,16 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()
   if (p.card.unique)
-    yield* g.trashMany(
+    return yield* follow(g.trashMany(
       g.installed('corp').filter((t) => t !== p && t.rezzed && t.id === p.id),
       'game',
-    )
+    ), conflictsCleared, { g, p, batch })
+  return yield* notifyRez({ g, p, batch })
+}
+
+function* notifyRez({ g, p, batch }: Rez): Flow {
+  const d = g.abilitiesOf(p)
   if (batch) batch.push({ event: 'rez', target: p, extra: d.rez })
   else yield* g.triggers({ event: 'rez', target: p, extra: d.rez })
 }
+const conflictsCleared = after('rez', 'conflicts-cleared', notifyRez)

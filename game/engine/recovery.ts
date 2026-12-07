@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { cards } from '../catalog.ts'
+import { Effects as HeistEffects } from '../heist/effects.ts'
 import type { Decision, Run, Site, Subroutine } from './api.ts'
 import { TurnOrder } from './turnOrder.ts'
 
@@ -73,7 +74,13 @@ export function stateDigest(state: object, answers: string) {
     const data = value as Record<string, unknown>
     const entries: unknown[] = ['record']
     for (const key of Object.keys(data).sort()) {
-      if (data[key] !== undefined) entries.push(key, encode(data[key]))
+      if (data[key] === undefined) continue
+      // The v2 verifier knew only that these predicates existed. Preserve
+      // its digest without visiting the board or adding a reference for a
+      // newly explicit duration. V3 carries the actual condition instead.
+      if (key === 'board' && value instanceof HeistEffects) entries.push('corpActive', ['code'])
+      else if (key === 'applies' && 'choice' in data) entries.push(key, ['code'])
+      else entries.push(key, encode(data[key]))
     }
     return entries
   }

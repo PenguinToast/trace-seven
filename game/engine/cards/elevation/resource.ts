@@ -1,7 +1,8 @@
+import { after, follow } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import type { Definition, Effect } from '../../api.ts'
 import { sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
 import { spendPower } from '../shared/rig.ts'
@@ -24,8 +25,7 @@ const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined,
   g.store(p, 1)
   if (credit(p) >= 6) {
     g.gain(R, credit(p))
-    yield* g.trash(p)
-    yield* g.draw(R, 1)
+    return yield* follow(g.trash(p), sideHustleDraw, { g })
   }
 })
 
@@ -41,10 +41,7 @@ export const resourceCards: Record<string, Definition> = {
       steal: addPowerOnce,
       trash: addPowerOnce,
       actionEnd: function* (g, p) {
-        if (yield* g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p)) {
-          spendPower(g, p, 2, { sabotage: 3 })
-          yield* sabotage(g, 3)
-        }
+        return yield* follow(g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p), cacophonySpendPower, { g, p })
       },
     },
   },
@@ -54,10 +51,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: (g) => g.corp.credits >= 15 },
     on: {
       encounter: function* (g, p) {
-        if (yield* g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p)) {
-          yield* g.trash(p)
-          bypass(g, p)
-        }
+        return yield* follow(g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p), fransofiaTrashResource, { g, p })
       },
     },
   },
@@ -77,21 +71,50 @@ export const resourceCards: Record<string, Definition> = {
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
       runStart: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           R,
           msg('Trash a card for its printed cost and draw 1?'),
           g.rig.filter((t) => t !== p),
           true,
           p,
           { purpose: 'trash' },
-        )
-        if (q) {
-          yield* g.trash(q)
-          g.gain(R, q.card.cost || 0)
-          yield* g.draw(R, 1)
-        }
+        ), knickknackTrashCard, { g })
       }),
     },
   },
   side_hustle: { install: loadSide, on: { runStart: loadSide } },
 }
+
+const sideHustleDraw = after('side_hustle', 'draw',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw(R, 1)
+  })
+
+const cacophonySpendPower = after('cacophony', 'spend-power',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      spendPower(g, p, 2, { sabotage: 3 })
+      yield* sabotage(g, 3)
+    }
+  })
+
+const fransofiaTrashResource = after('fransofia_ward', 'trash-resource',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) return yield* follow(g.trash(p), fransofiaBypass, { g, p })
+  })
+
+const knickknackTrashCard = after('knickknack_obrian', 'trash-card',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) return yield* follow(g.trash(q), knickknackGainAndDraw, { g, q })
+  })
+
+const fransofiaBypass = after('fransofia_ward', 'bypass',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    bypass(g, p)
+  })
+
+const knickknackGainAndDraw = after('knickknack_obrian', 'gain-and-draw',
+  function* ({ g, q }: { g: Game; q: Piece }): Flow {
+    g.gain(R, q.card.cost || 0)
+    yield* g.draw(R, 1)
+  })

@@ -1,9 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { breaker, stealthPump, swapIce } from '../shared/ice.ts'
 import { once, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
@@ -14,13 +15,9 @@ const turnHand: Effect = orderAs(
   (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
-    const q = yield* g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
+    return yield* follow(g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
       purpose: 'host', declineLabel: 'Skip draw',
-    })
-    if (q) {
-      g.host(p, q, false)
-      yield* g.draw('runner', 1)
-    }
+    }), vantagePointProgramTurnHandAfterPick, { g, p })
   },
 )
 
@@ -47,12 +44,7 @@ export const programCards: Record<string, Definition> = {
               ...choiceLabel({ kind: 'lampades', cost, compact: false }),
               pickVerb: choiceText({ kind: 'lampades', cost, compact: true }),
               exec: function* () {
-                yield* g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' })
-                p.counters.power--
-                const counter = L.counter(1, 'power')
-                g.log(L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
-                  : L.text('Runner spends {counter}', { counter }), L.card(p.card.title)))
-                yield* g.trash(t, true)
+                return yield* follow(g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }), lampadesAccessAbilitiesExecAfterFund, { g, p, cost, t })
               },
             },
           ]
@@ -71,7 +63,7 @@ export const programCards: Record<string, Definition> = {
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
     on: {
       beforeApproach: function* (g, p) {
-        const i = yield* g.choose(
+        return yield* follow(g.choose(
           'runner',
           msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
           [
@@ -81,12 +73,7 @@ export const programCards: Record<string, Definition> = {
           ],
           p,
           'targetServer',
-        )
-        if (i) {
-          yield* pay(g, p, 1, true)
-          redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', L.run(L.text('{card} redirects the run to {server}',
-            { card: L.card('Baker'), server: L.msg(i === 1 ? 'HQ' : 'R&D') })))
-        }
+        ), bakerOnBeforeApproachAfterChoose, { g, p })
       },
     },
   },
@@ -104,11 +91,7 @@ export const programCards: Record<string, Definition> = {
           q.host = undefined
           q.zone = 'aside'
         }
-        yield* g.trash(p)
-        g.log(L.runner(L.text(held.length === 1 ? '{card} shuffled {n} hosted card into the stack'
-          : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: held.length })))
-        for (const q of held) g.move(q, 'deck', q.owner, 'hostedShuffle')
-        g.shuffle('runner')
+        return yield* follow(g.trash(p), readWriteShareAbilitiesAfterTrash, { g, p, held })
       },
       (g, p) => g.hosted(p).length > 0,
     ),
@@ -123,17 +106,13 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       passIce: orderAs((g, _p, t) => ice(g).some(q => q !== t) ? undefined : 'unavailable', function* (g, p, t) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'runner',
           msg('Swap the outermost ice with another ice'),
           ice(g).filter((q) => q !== t),
           true,
           p,
-        )
-        if (t && q) {
-          swapIce(g, t, q, 'runner')
-          g.run!.flags.keepPosition = 1
-        }
+        ), sipaOnPassIceAfterPick, { g, t })
       }),
     },
   },
@@ -143,3 +122,49 @@ export const programCards: Record<string, Definition> = {
     on: { success: earn(2) },
   },
 }
+
+const vantagePointProgramTurnHandAfterPick = after('vantage_point-program', 'turn-hand-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) {
+      g.host(p, q, false)
+      yield* g.draw('runner', 1)
+    }
+  })
+
+const lampadesAccessAbilitiesExecAfterFund = after('lampades', 'access-abilities-exec-after-fund',
+  function* ({ g, p, cost, t }: { g: Game; p: Piece; cost: number | null; t: Piece }): Flow {
+    p.counters.power--
+    const counter = L.counter(1, 'power')
+    g.log(L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
+      : L.text('Runner spends {counter}', { counter }), L.card(p.card.title)))
+    yield* g.trash(t, true)
+  })
+
+const bakerOnBeforeApproachAfterChoose = after('baker', 'on-before-approach-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, i: number): Flow {
+    if (i) {
+      return yield* follow(pay(g, p, 1, true), bakerOnBeforeApproachAfterPay, { g, i })
+    }
+  })
+
+const readWriteShareAbilitiesAfterTrash = after('read_write_share', 'abilities-after-trash',
+  function* ({ g, p, held }: { g: Game; p: Piece; held: Piece[] }): Flow {
+    g.log(L.runner(L.text(held.length === 1 ? '{card} shuffled {n} hosted card into the stack'
+      : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: held.length })))
+    for (const q of held) g.move(q, 'deck', q.owner, 'hostedShuffle')
+    g.shuffle('runner')
+  })
+
+const sipaOnPassIceAfterPick = after('sipa', 'on-pass-ice-after-pick',
+  function* ({ g, t }: { g: Game; t: Piece | undefined }, q: Piece | undefined): Flow {
+    if (t && q) {
+      swapIce(g, t, q, 'runner')
+      g.run!.flags.keepPosition = 1
+    }
+  })
+
+const bakerOnBeforeApproachAfterPay = after('baker', 'on-before-approach-after-pay',
+  function* ({ g, i }: { g: Game; i: number }): Flow {
+    redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', L.run(L.text('{card} redirects the run to {server}',
+      { card: L.card('Baker'), server: L.msg(i === 1 ? 'HQ' : 'R&D') })))
+  })

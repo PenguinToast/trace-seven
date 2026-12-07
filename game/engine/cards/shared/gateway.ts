@@ -1,8 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
-import { duringRun, orderAs, type Definition, type Effect, type Game, type OrderHint, type Piece } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, OrderHint, Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
 import { click as clickAction } from './click.ts'
 
@@ -56,8 +58,7 @@ export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
     const amount = Math.min(n, p.counters.credit || 0)
     g.store(p, -amount)
-    yield* gain(amount)(g, p)
-    if (empty && !p.counters.credit) yield* g.trash(p)
+    return yield* follow(gain(amount)(g, p), sharedTakeResolveAfterGainamount, { g, p, empty })
   })
 
 export const load = (n: number): Effect =>
@@ -70,33 +71,44 @@ export const opMoney = (n: number): Definition => ({ play: gain(n) })
 export function trashRunner(types: string[], optional = false): Effect {
   const matches = (p: Piece) => types.includes(printed(p)?.type ?? '')
   return orderAs(g => g.rig.some(matches) ? undefined : optional ? 'unavailable' : 'noTargets', risk({ trash: true }, function* (g, p) {
-    const t = yield* g.pick(
+    return yield* follow(g.pick(
       'corp',
       msg('Trash an installed Runner card'),
       g.rig.filter(matches),
       optional,
       p,
       { purpose: 'trash' },
-    )
-    if (t) yield* g.trash(t)
+    ), sharedTrashRunnerResolveAfterPick, { g })
   }))
 }
 
 export const tagUnless = (cost: number): Effect =>
   risk({ tag: true }, function* (g, p) {
-    if (
-      g.money('runner') >= cost &&
-      (yield* g.choose(
-        'runner',
-        msg('Avoid {0} tag?', 1),
-        [
-          { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
-          { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(cost))), creditCost: cost },
-        ],
-        p,
-        'mode',
-      ))
+    if (g.money('runner') < cost) return yield* g.tag(1)
+    const choice = g.choose(
+      'runner',
+      msg('Avoid {0} tag?', 1),
+      [
+        { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
+        { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(cost))), creditCost: cost },
+      ],
+      p,
+      'mode',
     )
-      yield* g.fund('runner', cost, { reason: 'avoidTag' })
-    else yield* g.tag(1)
+    return yield* follow(choice, avoidTag, { g, cost })
+  })
+
+const avoidTag = after('tagUnless', 'payment', function* ({ g, cost }: { g: Game; cost: number }, pay: number): Flow {
+  if (pay) return yield* g.fund('runner', cost, { reason: 'avoidTag' })
+  return yield* g.tag(1)
+})
+
+const sharedTakeResolveAfterGainamount = after('shared-take', 'resolve-after-gainamount',
+  function* ({ g, p, empty }: { g: Game; p: Piece; empty: boolean }): Flow {
+    if (empty && !p.counters.credit) yield* g.trash(p)
+  })
+
+const sharedTrashRunnerResolveAfterPick = after('shared-trashRunner', 'resolve-after-pick',
+  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+    if (t) yield* g.trash(t)
   })

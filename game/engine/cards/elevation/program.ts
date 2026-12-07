@@ -1,5 +1,6 @@
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
+import { after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
-import type { Definition, Game, Piece } from '../../api.ts'
 import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
 import { extra, is, place } from '../shared/rig.ts'
 
@@ -16,9 +17,7 @@ export const programCards: Record<string, Definition> = {
               ...labeled(msg('Trash Gourmand to trash this card and draw 1')),
               pickVerb: 'Trash both · draw 1',
               exec: function* () {
-                yield* g.trash(p)
-                yield* g.trash(t, true)
-                yield* g.draw('runner', 1)
+                return yield* follow(g.trash(p), gourmandTrashAccessedCard, { g, t })
               },
             },
           ],
@@ -50,3 +49,13 @@ export const programCards: Record<string, Definition> = {
   },
   principia: { ...breaker('barrier', 1, 1, 2, 2), discountPerProgram: (q) => +iceIs(q, 'icebreaker') },
 }
+
+const gourmandTrashAccessedCard = after('gourmand', 'trash-accessed-card',
+  function* ({ g, t }: { g: Game; t: Piece }): Flow {
+    return yield* follow(g.trash(t, true), gourmandDraw, { g })
+  })
+
+const gourmandDraw = after('gourmand', 'draw',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw('runner', 1)
+  })

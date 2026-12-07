@@ -10,7 +10,7 @@ type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: stri
 // Keep a rolling window and every entry from the latest decision. Events
 // and their prose share a seat-local ordinal so a private entry leaves
 // no gap in the other player's sequence.
-class History {
+export class History {
   readonly viewer: Viewer
   constructor(viewer: Viewer) {
     this.viewer = viewer

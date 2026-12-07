@@ -202,7 +202,7 @@ test('single fixed-price interfaces break only their printed type and charge onc
       const r = run(g, ice)
       r.phase = 'encounter-ice'
       g.boost(p, Math.max(0, g.strength(ice) - g.strength(p)))
-      const abilities = () => breakers(g, n => g.fund('runner', n)).filter(o => o.card === p.uid)
+      const abilities = () => breakers(g).filter(o => o.card === p.uid)
       const stop = abilities().find(o => o.breakSelected)
       if (kind !== match[3]) {
         assert.equal(stop, undefined, c.title + ' vs ' + kind)

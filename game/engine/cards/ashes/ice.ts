@@ -1,9 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
-import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
-import { orderAs, choosePrints } from '../../api.ts'
+import { choosePrints, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { actionChange, psi, resolveTrace } from '../shared/events.ts'
 import {
   adv,
@@ -53,9 +54,7 @@ const runnerTypes = [
 ]
 
 const chooseType: Effect = function* (g, p) {
-  const i = yield* g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p)
-  g.run!.boosts['choice:' + p.uid] = i
-  g.log(L.corp(L.msg('Corp chooses {0}', runnerTypes[i].labelMessage), L.card(p.card.title)))
+  return yield* follow(g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p), ashesIceChooseTypeAfterChoose, { g, p })
 }
 
 const chosen = (g: Game, p: Piece) =>
@@ -70,20 +69,17 @@ const reveal: Effect = function* (g, p) {
   g.revealCards('runner', g.runner.hand)
   const options = g.runner.hand.filter((t) => is(t, chosen(g, p)))
   if (!options.length) return
-  const i = yield* choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline')
-  const q = options[i]
-  if (q) yield* g.trash(q)
+  return yield* follow(choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline'), ashesIceRevealAfterChoosePrints, { g, options })
 }
 
 const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
-  const hit = yield* g.damage(1, 'net', p)
-  if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
+  return yield* follow(g.damage(1, 'net', p), ashesIceChosenDamageAfterDamageHit, { g, p })
 })
 
 const trace = (base: number, consequence: Message, fx: Effect): Effect =>
-  risk(conditional(fx, 'conditional'), function* (g, p) {
-    if (yield* resolveTrace(g, p, base, consequence)) yield* fx(g, p)
-  })
+  Object.assign(risk(conditional(fx, 'conditional'), function* (g, p) {
+    return yield* follow(resolveTrace(g, p, base, consequence), ashesIceTraceAfterResolveTrace, { g, p, fx })
+  }), { consequence: fx })
 
 const winchester = [
   { ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')), effect: trace(4, msg('Trash 1 installed program'), trash('program')) },
@@ -106,8 +102,7 @@ export const iceCards: Record<string, Definition> = {
       trash: function* (g, p) {
         const b = g.run!.boosts
         b.addedSub = 0
-        yield* g.damage(1, 'net', p)
-        b.addedSub = 1
+        return yield* follow(g.damage(1, 'net', p), saisentanOnTrashAfterDamage, { b })
       },
     },
   },
@@ -129,13 +124,10 @@ export const iceCards: Record<string, Definition> = {
         const cards = g.runner.deck.slice(0, 3)
         if (cards.length) {
           g.revealCards('corp', cards)
-          const i = yield* choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p)
-          const q = cards[i]
-          g.gain('corp', q.card.cost ?? 0)
-          g.move(q, 'hand')
+          return yield* follow(choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p),
+            lootBoxChoice, { g, p, cards })
         }
-        g.shuffle('runner')
-        yield* g.trash(p)
+        return yield* emptyLootBox(g, p)
       }),
     ],
   },
@@ -165,15 +157,14 @@ export const iceCards: Record<string, Definition> = {
   drafter: {
     subs: [
       function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Return an Archives card to HQ'),
           g.corp.discard,
           true,
           p,
           { purpose: 'recover' },
-        )
-        if (q) g.move(q, 'hand')
+        ), drafterSubsAfterPick, { g })
       },
       installFrom(true, true),
     ],
@@ -194,17 +185,7 @@ export const iceCards: Record<string, Definition> = {
   },
   konjin: {
     encounter: function* (g, p) {
-      if (yield* psi(g, p, { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') })) {
-        const q = yield* g.pick(
-          'corp',
-          msg('Force an encounter with another rezzed ice'),
-          defenses(g).filter((t) => t.rezzed && t !== p),
-          true,
-          p,
-          { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
-        )
-        if (q) yield* g.encounterIce(q)
-      }
+      return yield* follow(psi(g, p, { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') }), konjinEncounterAfterPsi, { g, p })
     },
   },
   f2p: {
@@ -220,7 +201,7 @@ export const iceCards: Record<string, Definition> = {
         const n = g.run.subs.filter((s) => s.broken && s.native).length
         const paid = g.run.boosts['gold:' + p.uid] ?? 0
         g.run.boosts['gold:' + p.uid] = n
-        for (let i = paid; i < n; i++) yield* loss(1)(g, p)
+        return yield* chargeGoldFarmer({ g, p, remaining: n - paid })
       },
     },
     subs: [payEnd(3), payEnd(3)],
@@ -232,15 +213,14 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       risk({ credit: true }, function* (g, p) {
         g.gain('corp', 1)
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Place 1 advancement counter'),
           [...g.installed('corp'), ...g.installed('runner')],
           false,
           p,
           { purpose: 'advance' },
-        )
-        if (q) g.placeAdvancement(q, 1, p)
+        ), akhetSubsAfterPick, { g, p })
       }),
       end,
     ],
@@ -253,20 +233,7 @@ export const iceCards: Record<string, Definition> = {
         yield* g.tag(adv(p) >= 3 ? 2 : 1)
       }),
       risk({ trash: true }, function* (g, p) {
-        const types = adv(p) >= 3 ? ['program', 'resource'] : ['program']
-        const targets: Piece[] = []
-        for (const type of types) {
-          const q = yield* g.pick(
-            'corp',
-            msg('Trash an installed {0}', msg(type)),
-            eligible(g, type),
-            false,
-            p,
-            { purpose: 'trash' },
-          )
-          if (q) targets.push(q)
-        }
-        yield* g.trashMany(targets, 'corp')
+        return yield* colossusTarget(g, p, 'program', adv(p) >= 3, [])
       }),
     ],
   },
@@ -276,3 +243,89 @@ export const iceCards: Record<string, Definition> = {
     printedSubs: () => winchesterPrinted,
   },
 }
+
+const ashesIceChooseTypeAfterChoose = after('ashes-ice', 'choose-type-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, i: number): Flow {
+    g.run!.boosts['choice:' + p.uid] = i
+    g.log(L.corp(L.msg('Corp chooses {0}', runnerTypes[i].labelMessage), L.card(p.card.title)))
+  })
+
+const ashesIceRevealAfterChoosePrints = after('ashes-ice', 'reveal-after-choose-prints',
+  function* ({ g, options }: { g: Game; options: Piece[] }, i: number): Flow {
+    const q = options[i]
+    if (q) yield* g.trash(q)
+  })
+
+const ashesIceChosenDamageAfterDamageHit = after('ashes-ice', 'chosen-damage-after-damage-hit',
+  function* ({ g, p }: { g: Game; p: Piece }, hit: Piece[]): Flow {
+    if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
+  })
+
+const ashesIceTraceAfterResolveTrace = after('ashes-ice', 'trace-after-resolve-trace',
+  function* ({ g, p, fx }: { g: Game; p: Piece; fx: Effect }, answer: boolean): Flow {
+    if (answer) yield* fx(g, p)
+  })
+
+const saisentanOnTrashAfterDamage = after('saisentan', 'on-trash-after-damage',
+  function* ({ b }: { b: Record<string, number> }): Flow {
+    b.addedSub = 1
+  })
+
+const drafterSubsAfterPick = after('drafter', 'subs-after-pick',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) g.move(q, 'hand')
+  })
+
+const konjinEncounterAfterPsi = after('konjin', 'encounter-after-psi',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.pick(
+        'corp',
+        msg('Force an encounter with another rezzed ice'),
+        defenses(g).filter((t) => t.rezzed && t !== p),
+        true,
+        p,
+        { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
+      ), konjinEncounterAfterPick, { g })
+    }
+  })
+
+const akhetSubsAfterPick = after('akhet', 'subs-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  })
+
+const konjinEncounterAfterPick = after('konjin', 'encounter-after-pick',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.encounterIce(q)
+  })
+
+function* emptyLootBox(g: Game, p: Piece): Flow {
+  g.shuffle('runner')
+  yield* g.trash(p)
+}
+
+const lootBoxChoice = after('loot_box', 'give-card',
+  function* ({ g, p, cards }: { g: Game; p: Piece; cards: Piece[] }, i: number): Flow {
+    const q = cards[i]
+    g.gain('corp', q.card.cost ?? 0)
+    g.move(q, 'hand')
+    return yield* emptyLootBox(g, p)
+  })
+
+function* chargeGoldFarmer({ g, p, remaining }: { g: Game; p: Piece; remaining: number }): Flow {
+  if (remaining > 0) return yield* follow(loss(1)(g, p), goldFarmerLoss, { g, p, remaining: remaining - 1 })
+}
+const goldFarmerLoss = after('gold_farmer', 'remaining-loss', chargeGoldFarmer)
+
+function* colossusTarget(g: Game, p: Piece, type: 'program' | 'resource', trashResource: boolean, targets: Piece[]): Flow {
+  return yield* follow(g.pick('corp', msg('Trash an installed {0}', msg(type)), eligible(g, type), false, p,
+    { purpose: 'trash' }), colossusTrash, { g, p, trashResource, targets })
+}
+
+const colossusTrash = after('colossus', 'trash-targets',
+  function* ({ g, p, trashResource, targets }: { g: Game; p: Piece; trashResource: boolean; targets: Piece[] }, q?: Piece): Flow {
+    if (q) targets.push(q)
+    if (trashResource) return yield* colossusTarget(g, p, 'resource', false, targets)
+    yield* g.trashMany(targets, 'corp')
+  })

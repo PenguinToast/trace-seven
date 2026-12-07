@@ -16,6 +16,25 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 3. For a new set, add its ID to the cycle's `sets` array. For a new cycle, create its type files and `index.ts` and register it once in the [registry](../../registry.ts). Startup rejects duplicate IDs, overlapping sets and misplaced definitions. The build also checks for missing programs.
 4. Test the card in a real interaction. Run `npm run check`, `npm test` and `npm run build` from `game/`. Add ruling references to the cases that actually exercise them.
 
+## Pending effects
+
+A match can move to another server at any question. Leave the next obligation in [named effect data](../effects.ts). For example, if a card gives the Runner a tag and then draws a card, the draw must wait for any tag prevention to finish. When an effect ends with the draw, it can delegate that last action directly.
+
+```ts
+const drawAfterTag = after('example_card', 'draw-after-tag',
+  function* ({ g }: { g: Game }): Flow {
+    return yield* g.draw('runner', 1)
+  })
+
+function* acceptCost(g: Game, p: Piece): Flow {
+  return yield* follow(g.tag(1, false, p), drawAfterTag, { g })
+}
+```
+
+Choose a stable card ID and stage for each obligation. Save only what the handler needs. Keep mutable picks, remaining counts and prior scopes explicit. Use a module-level handler for a repeated choice. Never pass a new closure, a menu or a generator as data. Printed rules can be referenced through the registered card definition. Use `defineModes` for a set of effects that a player can resolve in different orders.
+
+[Konjin](ashes/ice.ts) and the [psi game](shared/events.ts) show nested effects. [Recovery](../../REPLAY.md#an-update-while-someone-is-choosing) explains compatibility and [the cold tests](../../tests/server/continuations.test.ts) exercise answers across a restart.
+
 ## Checking interactions
 
 Keep rules that distinguish one card from another on its definition. For example, Rime supplies `rezAsNonIce`, Bankhar supplies `replacementSub`, and Ganked supplies `revealFromRD`. For a persistent upgrade, name only the `mod` or `on` keys that survive an access trash. List any events that work from the discard pile in `discardTriggers`. The registry indexes these events at startup.

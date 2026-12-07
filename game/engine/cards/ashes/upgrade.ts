@@ -1,9 +1,11 @@
+import { after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
 import { amounts, psi } from '../shared/events.ts'
 import { click } from '../shared/click.ts'
-import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
   C,
@@ -38,38 +40,26 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },
     on: {
       approachServer: function* (g, p) {
-        if (!(yield* psi(g, p, { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside') }))) return
-        if (!(yield* g.yes(C, {
-          prompt: msg('Send the Runner back outside this server? They can jack out or approach again.'),
-          yes: msg('Trash Letheia Nisei'), no: msg('Keep upgrade'),
-        }, p))) return
-        const n = server(g, p)!.ice.length
-        yield* g.trash(p)
-        g.run!.position = n
-        if (yield* g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut')) yield* g.jackOut()
+        return yield* follow(psi(g, p, { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside') }), letheiaOfferRedirect, { g, p })
       },
     },
   },
   increased_drop_rates: {
     revealFromRD: true,
     access: function* (g, p) {
-      if (yield* g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p))
-        yield* g.tag(1, true)
-      else yield* g.badPublicity(-1)
+      return yield* follow(g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p), dropRatesResolveCost, { g })
     },
   },
   reduced_service: {
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C && game.corp.credits > 0,
     runCost: (g, p, id) => 2 * runTax(g, p, id),
     rez: function* (g, p) {
-      const n = yield* g.choose(
+      return yield* follow(g.choose(
         C,
         msg('Pay for power counters'),
         amounts(Math.min(4, g.money(C)), '₡'),
         p,
-      )
-      yield* g.fund(C, n)
-      increase(p, 'power', n)
+      ), reducedServicePay, { g, p })
     },
     when: { success: (g, p) => central(g.run!.server) && power(p) > 0 },
     on: {
@@ -87,8 +77,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: {
       install: function* (g, p) {
         used(g, p)
-        if (
-          yield* g.choose(
+        return yield* follow(g.choose(
             C,
             cardName(p.card.title),
             [
@@ -96,10 +85,7 @@ export const upgradeCards: Record<string, Definition> = {
               { value: 'draw', ...labeled(msg('Draw 1 card')) },
             ],
             p,
-          )
-        )
-          yield* g.draw(C, 1)
-        else g.gain(C, 2)
+          ), tranquilityResolveBonus, { g })
       },
     },
   },
@@ -108,7 +94,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { access: (_g, p) => p.zone !== 'discard' },
     access: function* (g, p) {
       const id = accessOrigin(p)
-      const q = yield* g.pick(
+      return yield* follow(g.pick(
         C,
         msg('Trash Ganked! to force an encounter?'),
         g.servers.find((s) => s.id === id)?.ice.filter((t) => t.rezzed) || [],
@@ -116,26 +102,21 @@ export const upgradeCards: Record<string, Definition> = {
         p,
         { verb: 'Encounter',
           hint: msg('Choose rezzed ice protecting this server. The Runner encounters it immediately.') },
-      )
-      if (q) {
-        yield* g.trash(p, true)
-        yield* g.encounterIce(q)
-      }
+      ), gankedTrashUpgrade, { g, p })
     },
   },
   la_costa_grid: {
     location: remote,
     changesTurnStartAdvancements: (_g, p, target) => p.server === target.server,
     ...onStart(orderAs('soloChoice', function* (g, p) {
-      const q = yield* g.pick(
+      return yield* follow(g.pick(
         C,
         msg('Advance a card in this root'),
         server(g, p)?.root || [],
         false,
         undefined,
         { purpose: 'advance' },
-      )
-      if (q) g.placeAdvancement(q, 1, p)
+      ), laCostaAdvance, { g, p })
     })),
   },
   cayambe_grid: {
@@ -143,24 +124,98 @@ export const upgradeCards: Record<string, Definition> = {
     when: { turnStart: own, approachServer: attacks },
     on: {
       turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           C,
           msg('Advance protecting ice'),
           server(g, p)?.ice || [],
           false,
           undefined,
           { purpose: 'advance' },
-        )
-        if (q) g.placeAdvancement(q, 1, p)
+        ), cayambeAdvance, { g, p })
       }),
       approachServer: function* (g, p) {
         const n = cayambeToll(g, p)
-        if (g.money(R) >= n && (yield* g.yes(R, {
+        if (g.money(R) < n) return g.endRun()
+        return yield* follow(g.yes(R, {
           prompt: n ? msg('Pay 2₡ per advanced ice to continue?') : msg('No ice is advanced. Continue for free?'),
           yes: n ? msg('Pay {0}₡', n) : msg('Continue run'), no: msg('End the run'),
-        }, p))) yield* g.fund(R, n)
-        else g.endRun()
+        }, p), payCayambe, { g, n })
       },
     },
   },
 }
+
+const letheiaOfferRedirect = after('letheia_nisei', 'offer-redirect',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (!answer) return
+    return yield* follow(g.yes(C, {
+      prompt: msg('Send the Runner back outside this server? They can jack out or approach again.'),
+      yes: msg('Trash Letheia Nisei'), no: msg('Keep upgrade'),
+    }, p), letheiaTrashUpgrade, { g, p })
+  })
+
+const dropRatesResolveCost = after('increased_drop_rates', 'resolve-cost',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) yield* g.tag(1, true)
+    else yield* g.badPublicity(-1)
+  })
+
+const reducedServicePay = after('reduced_service', 'pay',
+  function* ({ g, p }: { g: Game; p: Piece }, n: number): Flow {
+    return yield* follow(g.fund(C, n), reducedServiceAddPower, { p, n })
+  })
+
+const tranquilityResolveBonus = after('tranquility_home_grid', 'resolve-bonus',
+  function* ({ g }: { g: Game }, answer: number): Flow {
+    if (answer) yield* g.draw(C, 1)
+    else g.gain(C, 2)
+  })
+
+const gankedTrashUpgrade = after('ganked', 'trash-upgrade',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) return yield* follow(g.trash(p, true), gankedEncounter, { g, q })
+  })
+
+const laCostaAdvance = after('la_costa_grid', 'advance',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  })
+
+const cayambeAdvance = after('cayambe_grid', 'advance',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  })
+
+const letheiaTrashUpgrade = after('letheia_nisei', 'trash-upgrade',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (!answer) return
+    const n = server(g, p)!.ice.length
+    return yield* follow(g.trash(p), letheiaMoveOutside, { g, n })
+  })
+
+const reducedServiceAddPower = after('reduced_service', 'add-power',
+  function* ({ p, n }: { p: Piece; n: number }): Flow {
+    increase(p, 'power', n)
+  })
+
+const gankedEncounter = after('ganked', 'encounter',
+  function* ({ g, q }: { g: Game; q: Piece }): Flow {
+    yield* g.encounterIce(q)
+  })
+
+const letheiaMoveOutside = after('letheia_nisei', 'move-outside',
+  function* ({ g, n }: { g: Game; n: number }): Flow {
+    g.run!.position = n
+    return yield* follow(g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut'), letheiaJackOut, { g })
+  })
+
+const letheiaJackOut = after('letheia_nisei', 'jack-out',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) yield* g.jackOut()
+  })
+
+const payCayambe = after('cayambe_grid', 'pay-toll',
+  function* ({ g, n }: { g: Game; n: number }, pay: boolean): Flow {
+    if (pay) yield* g.fund(R, n)
+    else g.endRun()
+  })

@@ -1,10 +1,11 @@
+import { after, follow } from '../../effects.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { central as isCentral } from '../../state.ts'
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { sabotage as doSabotage } from '../shared/events.ts'
 
 export { is }
@@ -79,14 +80,12 @@ export function spendForAccess(g: Game, p: Piece, n: number) {
 export const extra = (max: number): Effect =>
   function* (g, p) {
     const n = Math.min(max, p.counters.power || 0)
-    const choice = yield* g.choose(
+    return yield* follow(g.choose(
       'runner',
       msg('Spend power counters for extra accesses?'),
       Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(i ? msg('Spend {0}', i) : msg('None')) })),
       p,
-    )
-    spendForAccess(g, p, choice)
-    if (choice && p.card.type === 'hardware') yield* g.emit('usedHardware', p)
+    ), sharedExtraResolveAfterChooseChoice, { g, p })
   }
 
 export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
@@ -145,3 +144,9 @@ export const faced = (g: Game, q: Piece) => {
   q.zone = 'aside'
   g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q.card.title) })))
 }
+
+const sharedExtraResolveAfterChooseChoice = after('shared-extra', 'resolve-after-choose-choice',
+  function* ({ g, p }: { g: Game; p: Piece }, choice: number): Flow {
+    spendForAccess(g, p, choice)
+    if (choice && p.card.type === 'hardware') yield* g.emit('usedHardware', p)
+  })

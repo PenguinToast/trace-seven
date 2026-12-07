@@ -17,7 +17,6 @@ import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
-import { Game } from '../../server/rules.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import type { Frame } from '../../types.ts'
 import { encode } from './legacyRecording.ts'
@@ -27,18 +26,18 @@ import { testDB } from './testServer.ts'
 const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
 const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepared|prompt|promptMessage|window|stops|log|menu|identityAbility|selected|pickHint|pickGroup|effectChoices)"\s*:/
 
-// A closure can keep a whole historical offer alive through a nested effect.
+// A nested payment or trigger must not retain the whole original offer.
 // Count arrays of actions, while allowing an action count, rule parameters
 // and structured messages that the pending effect still needs.
-function checkSuspension(value: unknown) {
+function checkRuleState(value: unknown) {
   if (!value || typeof value !== 'object') return
   for (const [key, item] of Object.entries(value)) {
     if (/^(menu|nextActions|responses|promptMessage|pickHint|pickGroup|effectChoices|logMessages)$/.test(key))
-      assert.fail('Persisted a live control or duplicate log in the suspended rules: ' + key)
+      assert.fail('Persisted a live control or duplicate log in the rule state: ' + key)
     if (key === 'options' || key === 'actions')
-      assert.ok(!Array.isArray(item) && !item?.$array, 'Persisted a menu in the suspended rules')
+      assert.ok(!Array.isArray(item) && !item?.$array, 'Persisted a menu in the rule state')
     if (key === 'prompt') assert.notEqual(typeof item, 'string', 'Persisted a rendered prompt')
-    checkSuspension(item)
+    checkRuleState(item)
   }
 }
 
@@ -69,18 +68,18 @@ function trackReads(t: TestContext, ...clients: pg.Client[]) {
   return (framesOnly = false) => reads.splice(0).filter(row => !framesOnly || row.frame).map(row => row.rev)
 }
 
-test('one opening plus one delta per move preserves every perspective across restarts and a reported fork', async t => {
+test('one opening plus one delta per move preserves every perspective across restarts and a reported fork', { timeout: 30000 }, async t => {
   let { db, store, game } = await fixture(t)
   await db.query('CREATE TEMP TABLE legacy_steps (LIKE steps)')
   const memory = { corp: {}, runner: {} }
   const positions: Frame[] = []
-  // Execute the original generator implementation independently of the
-  // lowered server rules. Keep an actual v2 transcript for the size baseline.
+  // Play an uninterrupted match and retain a v2 transcript for the size baseline.
   const oracle = new Match(game.seed, game.seats.corp.deck!, game.seats.runner.deck!)
+  const recordLegacy = oracle.record.bind(oracle)
   let input: string | null = null
   let base: ArchiveBase | undefined
-  t.mock.method(Game.prototype, 'resume', () => assert.fail('v3 ran a historical input'))
-  t.mock.method(Game.prototype, 'record', () => assert.fail('v3 generated a recovery input'))
+  t.mock.method(Match.prototype, 'resume', () => assert.fail('v3 ran a historical input'))
+  t.mock.method(Match.prototype, 'record', () => assert.fail('v3 generated a recovery input'))
   for (let i = 0; ; i++) {
     const frame = oracle.frame(false)
     positions.push(frame)
@@ -98,7 +97,7 @@ test('one opening plus one delta per move preserves every perspective across res
     assert.equal(Array.isArray(saved.delta) && saved.delta.length === 1, i === 0)
     if (!Array.isArray(saved.delta)) {
       assert.ok(!Array.isArray(saved.delta.facts), 'replaced the historical board after opening')
-      assert.ok(!Array.isArray(saved.delta.engine), 'replaced the rules program after opening')
+      assert.ok(!Array.isArray(saved.delta.engine), 'replaced private rule state after opening')
     }
     base = expandArchive(saved, i, base)
     verifyPosition(base, saved)
@@ -106,8 +105,11 @@ test('one opening plus one delta per move preserves every perspective across res
     assert.equal(!!base.state.engine, !frame.corp.winner)
     if (!frame.corp.winner) {
       const root = base.state.engine!.root
-      for (const key of ['current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
-      checkSuspension(base.state.engine)
+      for (const key of ['program', 'current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
+      assert.ok(base.state.engine!.pending.length)
+      for (const effect of base.state.engine!.pending)
+        assert.deepEqual(Object.keys(effect).sort(), ['data', 'effect', 'stage'])
+      checkRuleState(base.state.engine)
       assert.deepEqual(persisted(restorePosition(base, game).frame(false)), persisted(frame), 'resume at step ' + i)
     }
     const digest = oracle.recoveryDigest()
@@ -122,7 +124,7 @@ test('one opening plus one delta per move preserves every perspective across res
     }
     const actor = frame.corp.decision
     const key = i === 80 ? 'concede' : choose(frame[actor], 'hard', memory[actor])
-    input = JSON.stringify({ key, input: oracle.record(actor, key), parentDigest: digest })
+    input = JSON.stringify({ key, input: recordLegacy(actor, key), parentDigest: digest })
     await store.write(() => store.move(game, actor, key))
   }
 
@@ -201,8 +203,8 @@ test('one opening plus one delta per move preserves every perspective across res
   assert.equal(fork.views.at(-1)!.winner, winner === 'corp' ? 'runner' : 'corp')
   assert.deepEqual(await adminReplay(db, { match, report }, true), pinned)
 
-  // Archived branches can be watched even without a live rules program.
-  t.mock.method(Game.prototype, 'project', () => assert.fail('playback ran a rule projection'))
+  // Archived branches can be watched even without live rule handlers.
+  t.mock.method(Match.prototype, 'project', () => assert.fail('playback ran a rule projection'))
   for (const seat of seats)
     assert.equal(JSON.stringify(await matchStore(db).playback(original, 'corp', seat)), expected.get(seat))
 

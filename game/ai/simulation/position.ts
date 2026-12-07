@@ -278,7 +278,7 @@ export function branch(x: Context, w: World) {
       link(server.root, s.root)
     }
     for (const { f, host } of w.info.attached) ref.get(f.uid)!.host = ref.get(host.uid)!
-    g.heistEffects?.bind(systems, p => g.activeCorpInstall(p))
+    g.heistEffects?.bind(systems, g)
     // Only infer previously incurred core damage from the visible hand limit.
     g.runner.core = Math.max(0, g.handSize('runner') - v.runner.handSize)
     for (const f of v.rig) {

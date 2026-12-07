@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { packBoard } from '../../engine/playback.ts'
 import { basics } from '../../engine/actions.ts'
 import { add, fixture, next, options, play, put, rez } from '../rulings/rigCases.ts'
 
@@ -41,6 +42,29 @@ test('Only Hannah’s run ability offers the remote. Its click refund can pay a 
   assert.equal(hannah.zone, 'installed')
   assert.equal(g.runner.clicks, 0)
   assert.equal(g.flags['ran:' + cold.server], 1)
+})
+
+test('Front Company explains a prohibited event run and its pending notice can be archived', () => {
+  const g = fixture()
+  g.active = 'corp'
+  const front = rez(g, 'front_company', 'new')
+  g.active = 'runner'
+  const event = add(g, 'bahia_bands')
+  const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
+  assert.deepEqual(action.runTargets, ['hq', 'rd', 'archives'])
+  let stopped = false
+  play(action.exec!(), d => {
+    if (d.options[0].pickPurpose === 'run') return d.options.findIndex(o => o.mode === front.server)
+    assert.match(d.prompt!, /first run.*remote server/)
+    assert.equal(d.options[0].label, 'Continue without running')
+    const runner = g.project('runner')
+    assert.match(runner.log.at(-1)!, /Server 1.*first run.*remote server/)
+    assert.doesNotThrow(() => packBoard(runner))
+    stopped = true
+    return 0
+  })
+  assert.ok(stopped)
+  assert.ok(!g.flags.runs)
 })
 
 test('A sole destination cannot silently swallow a run when its toll is unaffordable', () => {

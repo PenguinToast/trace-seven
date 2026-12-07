@@ -1,5 +1,6 @@
+import { after, follow } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
-import { optionalWhen, type Definition, type Game, type Site } from '../../api.ts'
+import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
@@ -12,7 +13,9 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       // A virus may check its counters during its own install (Tranquilizer).
       install: optionalWhen((_g, _p, t) => t?.zone === 'installed', function* (g, p, t) {
-        if (t && (yield* g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p))) add(t, 'virus')
+        if (!t) return
+        const place = g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p)
+        return yield* follow(place, cookbookCounter, { t })
       }),
     },
   },
@@ -42,3 +45,7 @@ export const resourceCards: Record<string, Definition> = {
     mod: { basicDraw: (g) => (g.flags.basicDraw ? 0 : 1) },
   },
 }
+
+const cookbookCounter = after('cookbook', 'place-virus', function* ({ t }: { t: Piece }, place: boolean) {
+  if (place) add(t, 'virus')
+})

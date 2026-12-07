@@ -1,9 +1,30 @@
 import { InvalidPick } from './errors.ts'
 import { choiceValue, type Decision, type Option, type PickDetails, type Piece } from './api.ts'
 import type { Match } from './match.ts'
+import { english, joinMessages, msg } from './messages.ts'
+import { installFee } from './installPlan.ts'
+import { def } from './pieces.ts'
 
 export { InvalidPick }
 const copy = (a: Option) => a.card ?? a[choiceValue]
+
+// A pending pick describes how the target affects the cost or outcome.
+// Build its display text from the live card only for the authorized seat.
+export function decoratePick(g: Match, a: Option, p: Piece, details?: PickDetails) {
+  const cost = p.card.cost ?? 0
+  if (details?.gain !== undefined) a.pickGain = details.gain === 'printedCost' ? cost : details.gain
+  const verb = details?.visibleVerb
+  if (!verb) return
+  if (verb === 'returnCost') a.pickVerbMessage = msg('Return −{0}₡', cost)
+  else if (verb === 'limitCost') a.pickVerbMessage = msg('Limit {0}₡', cost)
+  else if (verb === 'trashOrReveal') a.pickVerbMessage = msg(p.zone === 'hand' ? 'Trash' : 'Turn faceup')
+  else {
+    const { hostFor, discount } = verb
+    const fee = installFee(g, hostFor, discount + def(p).hostDiscount!(g, p, hostFor))
+    a.pickVerbMessage = joinMessages([msg('Host here'), msg('{0}₡', fee)])
+  }
+  a.pickVerb = english(a.pickVerbMessage)
+}
 
 // Presentation only. An order or a batch that can take two copies needs
 // every slot. A fresh single pick can offer the remaining copies again.
@@ -22,7 +43,7 @@ export function pickByTitle(g: Match, p: Piece, focus?: Piece, details?: PickDet
   return true
 }
 
-// Validate the entire selection before advancing the generator. The client
+// Validate the entire selection before resolving any picks. The client
 // sends ordinary action keys, even for R&D choices with masked copy handles.
 export function planPicks(d: Decision, selected: Option[]) {
   // Collect only explicitly quoted, fixed payouts. Stop at any other

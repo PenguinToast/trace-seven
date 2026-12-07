@@ -1,3 +1,4 @@
+import { after, follow } from './effects.ts'
 import { msg } from './messages.ts'
 import { printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
@@ -26,20 +27,26 @@ function canCompleteSelection(remaining: Piece[], candidate: Piece, excess: numb
   return false
 }
 
+type Memory = { g: Game; excess: number; selected: Piece[] }
+
 export function* enforceMemory(g: Game): Flow {
-  let excess = g.memory() - g.maxMemory()
-  if (excess <= 0) return
-  const programs = g.rig.filter((p) => (printed(p)?.memory ?? 0) > 0)
-  const selected = new Set<Piece>()
-  let smallest = Infinity
-  while (excess > 0) {
-    const remaining = programs.filter((p) => !selected.has(p))
-    const valid = remaining.filter((p) => canCompleteSelection(remaining, p, excess, smallest))
-    const program = yield* g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
-    if (!program) throw Error('No legal selection to free memory')
-    selected.add(program)
-    excess -= program.card.memory!
-    smallest = Math.min(smallest, program.card.memory!)
-  }
-  yield* g.trashMany([...selected], 'game')
+  const excess = g.memory() - g.maxMemory()
+  if (excess > 0) return yield* selectProgram({ g, excess, selected: [] })
 }
+
+function* selectProgram(data: Memory): Flow {
+  const { g, excess, selected } = data
+  const smallest = Math.min(...selected.map(p => p.card.memory!))
+  const remaining = g.rig.filter(p => (printed(p)?.memory ?? 0) > 0 && !selected.includes(p))
+  const valid = remaining.filter(p => canCompleteSelection(remaining, p, excess, smallest))
+  const pick = g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
+  return yield* follow(pick, selectedProgram, data)
+}
+
+const selectedProgram = after('memory', 'selected-program', function* (data: Memory, program?: Piece): Flow {
+  if (!program) throw Error('No legal selection to free memory')
+  data.selected.push(program)
+  data.excess -= program.card.memory!
+  if (data.excess > 0) return yield* selectProgram(data)
+  return yield* data.g.trashMany(data.selected, 'game')
+})

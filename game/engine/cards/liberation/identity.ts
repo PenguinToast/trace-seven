@@ -1,10 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { preventScore } from '../shared/extras.ts'
-import type { Definition, Effect } from '../../api.ts'
 import {
   C,
   R,
@@ -22,12 +22,17 @@ import {
   unblank,
 } from '../shared/characters.ts'
 import { duringRun, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { grantSub, strengthen } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, function* (g, ice) {
+  return yield* follow(g.pick(R, msg('Trash to continue the run?'), g.rig, true, ice), liberationIdentityThunderboltSubAfterPick, { g })
+})
+
 const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable', function* (g, p) {
   const q = g.corp.deck[0]
-  if (q && (yield* g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q))) yield* g.trash(q)
+  if (q) return yield* follow(g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q), onNuvem, { g, q })
 })
 
 const epiphany: Effect = orderAs('fixed', function* (_g, p) {
@@ -41,10 +46,7 @@ export const identityCards: Record<string, Definition> = {
     ...trigger(
       'breach',
       function* (g, p) {
-        if (yield* g.yes(R, msg('Access 1 additional card this breach?'), p)) {
-          stamp(g, p)
-          g.run!.extra++
-        }
+        return yield* follow(g.yes(R, msg('Access 1 additional card this breach?'), p), mercuryChromeLibertadorAfterYes, { g, p })
       },
       (g, p) =>
         once(g, p) &&
@@ -67,29 +69,21 @@ export const identityCards: Record<string, Definition> = {
       { caption: 'Install a program', clickCost: 0, oncePerTurn: true },
       'Install a program during the run · Only trojans stay',
       function* (g, p) {
-        const q = (yield* g.pick(
+        return yield* follow(g.pick(
           R,
           msg('Install a program from your grip'),
           g.runner.hand.filter((t) => type(t, 'program') && g.canInstall(t)),
           false,
           p,
           { installDiscount: 0, hint: msg('When the run ends, trash it unless it’s a trojan.') },
-        ))!
-        const marks = q.marks
-        yield* g.install(q)
-        if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
-          marks.arissana = 1
-          // Another run can begin before this delayed trash resolves.
-          turnChoice(g, p, { card: q, effect: msg('Trash this program when the run ends.') })
-          ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
-        }
+        ), arissanaRochaNahuStreetArtistAfterPick, { g, p })
       },
       (g) => duringRun(g) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
     ),
     when: { runEnd: (g, p) => !!p.marks.trashProgram },
     on: {
       runEnd: orderAs(g => g.rig.some(q => !!q.marks.arissana) ? undefined : 'inert', function* (g) {
-        for (const q of g.rig.slice()) if (q.marks.arissana) yield* g.trash(q)
+        return yield* trashArissanaPrograms({ g, remaining: g.rig.slice() })
       }),
     },
   },
@@ -101,7 +95,7 @@ export const identityCards: Record<string, Definition> = {
         'install',
         function* (g, p, t) {
           const server = g.servers.find((s) => !central.includes(s.id) && s.id !== t!.server)?.id ?? 'new'
-          const q = yield* g.pick(
+          return yield* follow(g.pick(
             C,
             msg('Install in the other remote for free?'),
             g.corp.hand.filter(
@@ -110,10 +104,7 @@ export const identityCards: Record<string, Definition> = {
             true,
             p,
             { installDiscount: Infinity, server },
-          )
-          if (!q) return
-          yield* g.install(q, server, Infinity)
-          preventScore(g, p, q)
+          ), aTeiaIpRecoveryAfterPick, { g, p, server })
         },
         (g, p, t) => t?.owner === C && !central.includes(t.server ?? ''),
       ),
@@ -121,20 +112,7 @@ export const identityCards: Record<string, Definition> = {
     function* (g, p) {
       const remotes = g.servers.filter((s) => !central.includes(s.id))
       if (remotes.length <= 2) return
-      for (let i = 0; i < 2; i++) {
-        const keep = yield* g.choose(
-          C,
-          msg('Keep remote {0} of 2', i + 1),
-          remotes.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
-          p,
-          'targetServer',
-        )
-        remotes.splice(keep, 1)
-      }
-      yield* g.trashMany(
-        remotes.flatMap((s) => [...s.root, ...s.ice]),
-        'game',
-      )
+      return yield* chooseRemote({ g, p, remotes, kept: 0 })
     },
   ),
   epiphany_analytica_nations_undivided: {
@@ -169,11 +147,7 @@ export const identityCards: Record<string, Definition> = {
       strengthen(g, t!, 1)
       grantSub(g, t!, {
         ...labeled(msg('End the run unless the Runner trashes an installed card')),
-        effect: risk({ end: 'unless', trash: true }, function* (g, ice) {
-          const q = yield* g.pick(R, msg('Trash to continue the run?'), g.rig, true, ice)
-          if (q) yield* g.trashMany([q], R)
-          else g.endRun()
-        }),
+        effect: thunderboltSub,
       })
     },
     (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
@@ -196,3 +170,73 @@ export const identityCards: Record<string, Definition> = {
     },
   },
 }
+
+const liberationIdentityThunderboltSubAfterPick = after('liberation-identity', 'thunderbolt-sub-after-pick',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.trashMany([q], R)
+    else g.endRun()
+  })
+
+const mercuryChromeLibertadorAfterYes = after('mercury_chrome_libertador', 'after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      stamp(g, p)
+      g.run!.extra++
+    }
+  })
+
+const arissanaRochaNahuStreetArtistAfterPick = after('arissana_rocha_nahu_street_artist', 'after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: Piece | undefined): Flow {
+    const q = (answer)!
+    const marks = q.marks
+    return yield* follow(g.install(q), arissanaRochaNahuStreetArtistAfterInstall, { g, p, q, marks })
+  })
+
+const aTeiaIpRecoveryAfterPick = after('a_teia_ip_recovery', 'after-pick',
+  function* ({ g, p, server }: { g: Game; p: Piece; server: string }, q: Piece | undefined): Flow {
+    if (!q) return
+    return yield* follow(g.install(q, server, Infinity), aTeiaIpRecoveryAfterInstall, { g, p, q })
+  })
+
+const arissanaRochaNahuStreetArtistAfterInstall = after('arissana_rocha_nahu_street_artist', 'after-install',
+  function* ({ g, p, q, marks }: { g: Game; p: Piece; q: Piece; marks: Record<string, number> }): Flow {
+    if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
+      marks.arissana = 1
+      // Another run can begin before this delayed trash resolves.
+      turnChoice(g, p, { card: q, effect: msg('Trash this program when the run ends.') })
+      ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
+    }
+  })
+
+const aTeiaIpRecoveryAfterInstall = after('a_teia_ip_recovery', 'after-install',
+  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
+    preventScore(g, p, q)
+  })
+
+const onNuvem = after('nuvem', 'trashRD', function* ({ g, q }: { g: Game; q: Piece }, accepted: boolean): Flow {
+  if (accepted) return yield* g.trash(q)
+})
+
+type Arissana = { g: Game; remaining: Piece[] }
+const arissanaTrashed = after('arissana_rocha_nahu_street_artist', 'trashProgram', trashArissanaPrograms)
+function* trashArissanaPrograms(data: Arissana): Flow {
+  while (data.remaining.length) {
+    const q = data.remaining.shift()!
+    if (q.marks.arissana) return yield* follow(data.g.trash(q), arissanaTrashed, data)
+  }
+}
+
+type TeiaRemotes = { g: Game; p: Piece; remotes: Site[]; kept: number }
+function* chooseRemote(data: TeiaRemotes): Flow {
+  const { g, p, remotes, kept } = data
+  if (kept === 2) return yield* g.trashMany(remotes.flatMap(s => [...s.root, ...s.ice]), 'game')
+  const choice = g.choose(C, msg('Keep remote {0} of 2', kept + 1),
+    remotes.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'targetServer')
+  return yield* follow(choice, onRemoteKept, data)
+}
+
+const onRemoteKept = after('a_teia_ip_recovery', 'keepRemote', function* (data: TeiaRemotes, keep: number): Flow {
+  data.remotes.splice(keep, 1)
+  data.kept++
+  return yield* chooseRemote(data)
+})

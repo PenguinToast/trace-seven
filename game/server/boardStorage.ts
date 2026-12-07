@@ -70,7 +70,7 @@ function ordered(value: unknown): unknown {
 }
 
 // Deltas can reinsert fields in a different order. Hash the materialized
-// position, including the pending continuation and historical visibility.
+// position, including the pending effects and historical visibility.
 function positionHash(state: Position) {
   return createHash('sha256').update(JSON.stringify(state, (_key, value) => ordered(value))).digest('base64url')
 }
@@ -91,7 +91,7 @@ export function offerFingerprint(view: View, menu: string[]) {
 }
 
 // Legacy recordings and retired branches can still be watched when their
-// suspended program is unavailable. Only verified games are playable.
+// effect handlers are unavailable. Only verified games are playable.
 export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   const boards = {} as Boards
   for (const seat of seats) if (frame[seat]) boards[seat] = packBoard(frame[seat]!)

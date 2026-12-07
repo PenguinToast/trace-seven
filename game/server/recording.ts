@@ -1,5 +1,4 @@
-import type { Match as Game } from '../engine.ts'
-import { Game as LiveGame } from './rules.ts'
+import { Match as Game } from '../engine.ts'
 import { restoreEngine } from './engineState.ts'
 import { decode, expandArchive, isStored, offerFingerprint, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 export { decode, unpack } from './boardStorage.ts'
@@ -32,7 +31,7 @@ export function deal(m: Match) {
   // Rooms validate both decks against the announced format. A solo or
   // prepared opponent's deck label need not describe a public restriction.
   const format = m.room && corp.format === runner.format ? corp.format : undefined
-  return new LiveGame(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format)
+  return new Game(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format)
 }
 
 export class IncompatibleHeist extends Invalid {
