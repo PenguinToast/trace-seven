@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { publicChoice, semanticId } from '../../engine/choices.ts'
+import { choiceValue, type Decision, type Option } from '../../engine/api.ts'
+import { english, labeled, msg } from '../../engine/messages.ts'
+import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
+import { fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
+
+test('the same break has the same facts across menu wording, ordering, wire generations and shortcuts', () => {
+  const game = fixture()
+  const breaker = install(game, 'cleaver')
+  const ice = live(game, 'karuna', 'hq')
+  const view = game.project('runner')
+  const selected = { kind: 'ability', card: breaker.uid, id: breaker.id, key: '8.4', ...labeled(msg('Old button')),
+    breakQuote: { ice: ice.uid, eligible: [0, 1], max: 2, boost: 1, price: 1, per: 2 } }
+  view.prompt = 'Old question'
+  view.actions = [selected]
+  const plan = { breakPlan: { ice: ice.uid, subs: [0, 1] } }
+  const move = playedMove(view, selected.key, plan)
+  assert.equal(move.kind, 'break')
+  assert.equal(move.credits, 2)
+  assert.deepEqual(move.subroutines, [0, 1])
+  assert.ok(validPlaybackMove(JSON.parse(JSON.stringify(move))))
+  assert.equal(english(moveMessage(move)), 'Cleaver · Karunā · Break #1, #2 · 2₡')
+  view.actions = [
+    { key: '102.0', kind: 'ability', label: 'Unchosen button' },
+    { ...selected, key: '102.1', ...labeled(msg('New button')) },
+  ]
+  view.prompt = 'New question'
+  view.manualWindows = true
+  view.pause = { reason: 'always', key: '102.1' }
+  assert.deepEqual(playedMove(view, '102.1', plan), move)
+  view.run = { phase: 'encounter-ice', server: 'hq', position: 1, ice: ice.uid }
+  view.servers.find(s => s.id === 'hq')!.ice[0].subs = [
+    { label: 'First', broken: false, fired: false },
+    { label: 'Second', broken: false, fired: false },
+    { label: 'Already resolved', broken: false, fired: true },
+  ]
+  view.actions = [{ kind: 'dynamic-ability', key: '2.1', label: 'Different shortcut',
+    dynamic: 'auto-pump-and-break', card: breaker.uid, id: breaker.id, creditCost: 2 }]
+  assert.deepEqual(playedMove(view, '2.1'), move)
+  assert.doesNotMatch(JSON.stringify(move), /question|button|key|prompt|8\.4|manualWindows/)
+})
+
+test('selected cards retain their order, and a facedown target records a slot instead of its identity', () => {
+  const game = fixture()
+  const hidden = install(game, 'karuna', 'hq')
+  const view = game.project('runner')
+  view.actions = [
+    { kind: 'select', key: '7.9', id: 'sure_gamble', label: 'Unrelated text', pickPurpose: 'trash' },
+    { kind: 'select', key: '7.2', card: hidden.uid, label: 'Other text', pickPurpose: 'trash' },
+  ]
+  const selected = playedMove(view, '7.2', { pickKeys: ['7.2', '7.9'] })
+  assert.equal(selected.kind, 'select')
+  assert.deepEqual(selected.targets, [{ server: 'hq', zone: 'ice', position: 1 }, { id: 'sure_gamble' }])
+  assert.equal(english(moveMessage(selected)), 'Trash HQ · ice 1, Sure Gamble')
+  assert.ok(validPlaybackMove(selected))
+  assert.equal(validPlaybackMove({ ...selected, targets: [{ id: 'sure_gamble', menu: [] }] }), false)
+  assert.equal(validPlaybackMove({ ...selected, targets: [{ id: 'not_a_card' }] }), false)
+  assert.equal(validPlaybackMove({ ...selected, targets: Array(513).fill({ hidden: true }) }), false)
+  assert.equal(validPlaybackMove({ ...selected, route: [] }), false)
+})
+
+test('typed rule choices retain the selected subtypes and distinguish different ways to trash the same access', () => {
+  const view = fixture().project('runner')
+  view.actions = [
+    { kind: 'choice', key: '1.0', label: 'A', message: { kind: 'iceType', type: 'sentry', present: true } },
+    { kind: 'choice', key: '1.1', label: 'B', message: { kind: 'iceTypes', types: ['sentry', 'code gate'] } },
+    { kind: 'choice', key: '1.2', label: 'C', access: 'trash', accessSource: 'gourmand' },
+    { kind: 'choice', key: '1.3', label: 'D', access: 'trash', accessSource: 'eye_for_an_eye' },
+  ]
+  assert.deepEqual(playedMove(view, '1.0'), { kind: 'subtypes', actor: 'runner', types: ['sentry'], source: undefined })
+  assert.equal(english(moveMessage(playedMove(view, '1.1'))), 'sentry + code gate')
+  assert.notDeepEqual(playedMove(view, '1.2'), playedMove(view, '1.3'))
+  assert.equal(validPlaybackMove({ ...playedMove(view, '1.0'), types: ['sentry', 'invalid'] }), false)
+})
+
+test('only public choice codes reach playback, never recovery identities or an off-turn response key', () => {
+  const view = fixture().project('runner')
+  const option: Option = { kind: 'choice', ...labeled(msg('Presentation only')) }
+  const decision: Decision = { side: 'runner', phase: 'choice', options: [option] }
+  view.actions = [{ kind: 'choice', key: '1.0', label: option.label }]
+  const identity = (value: string) => semanticId(decision, { ...option, [choiceValue]: value })
+  const selected = publicChoice(identity('stack'), 'runner')
+  assert.equal(selected, 'stack')
+  assert.equal(publicChoice(identity('stack'), 'corp'), undefined)
+  assert.equal(publicChoice(identity('central/rd'), 'runner'), undefined)
+  assert.equal(publicChoice(identity('["fund","hidden-card","trash",null,1]'), 'runner'), undefined)
+  assert.equal(publicChoice(identity('karuna'), 'runner'), undefined)
+  assert.equal(publicChoice('retired', 'runner'), undefined)
+  const move = playedMove(view, '1.0', {}, 'runner', selected)
+  assert.equal(move.kind, 'choice')
+  assert.equal(move.mode, 'stack')
+  assert.equal(english(moveMessage(move)), 'Stack')
+  assert.deepEqual(playedMove(view, 'respond/hidden-ability', {}, 'corp'), { kind: 'respond', actor: 'corp' })
+  for (const key of ['hold', 'funding', 'windows', 'stop/response/smart'])
+    assert.deepEqual(playedMove(view, key), { kind: 'preference', actor: 'runner' })
+})

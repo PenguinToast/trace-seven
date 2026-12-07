@@ -1,8 +1,8 @@
 import type { Client } from 'pg'
 import type { AdminReport } from '../admin.ts'
-import { guestExpired, replayExpired, type Snapshot, type Tape } from '../protocol.ts'
+import { guestExpired, replayExpired, type Snapshot, type Tape, type PlaybackTape } from '../protocol.ts'
 import type { Side } from '../types.ts'
-import { matchHistory } from './history.ts'
+import { matchHistory, type LegacyBookmark } from './history.ts'
 import type { Head, Match } from './model.ts'
 import { observerSnapshot } from './spectator.ts'
 import { check, identifier, type Fields } from './validation.ts'
@@ -15,7 +15,9 @@ export function adminSnapshot(m: Match, head: Head): Snapshot {
   return { ...observerSnapshot(m, head, head.frame.omni), perspective: 'omni', admin: true }
 }
 
-export async function adminReplay(db: Client, { match, report }: Fields): Promise<Tape> {
+export function adminReplay(db: Client, fields: Fields): Promise<Tape>
+export function adminReplay(db: Client, fields: Fields, current: true, bookmark?: LegacyBookmark): Promise<PlaybackTape>
+export async function adminReplay(db: Client, { match, report }: Fields, current = false, bookmark?: LegacyBookmark) {
   check(identifier(match) && (report === undefined || identifier(report)))
   const { rows } = await db.query<{ data: string }>('SELECT data FROM matches WHERE id=$1', [match])
   check(rows.length, 'This recording is unavailable.')
@@ -48,6 +50,7 @@ export async function adminReplay(db: Client, { match, report }: Fields): Promis
   const path = await history.timeline(m)
   const reportedMove = revision === undefined ? undefined : path.findIndex(d => d.rev === revision)
   check(reportedMove !== -1, 'The reported position is no longer available.')
+  if (current) return history.playbackRecording(m, near, 'omni', path, revision, bookmark)
   const tape = await history.recording(m, near, 'omni', path)
   return reportedMove === undefined ? tape : { ...tape, reportedMove }
 }

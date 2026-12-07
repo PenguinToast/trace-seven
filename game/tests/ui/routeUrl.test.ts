@@ -8,8 +8,8 @@ const open = (path: string) => readRoute(new URL(path, origin))
 
 test('shared replay links keep keys out of HTTP requests and never take a perspective from the URL', () => {
   const path = sharedReplayPath('deal-A', 'private_key', 23)
-  assert.equal(path, '/replay/deal-A?move=23#key=private_key')
-  const link = open('/replay/deal-A?move=23&view=omni#key=private_key&watch=other&full=secret')
+  assert.equal(path, '/replay/deal-A?step=23#key=private_key')
+  const link = open('/replay/deal-A?step=23&view=omni#key=private_key&watch=other&full=secret')
   assert.deepEqual(link, { page: 'shared', match: 'deal-A', key: 'private_key', move: 23 })
   assert.equal(routeUrl(link), path)
   for (const move of ['-1', '2.5', '4e2', '10x', '11111111111111111111']) {
@@ -19,7 +19,7 @@ test('shared replay links keep keys out of HTTP requests and never take a perspe
 })
 
 test('seat bookmarks recover a replay position without carrying history filters or granting a view on a live board', () => {
-  const bookmark = '/match/deal-A/replay?move=21&view=runner'
+  const bookmark = '/match/deal-A/replay?step=21&view=runner'
   const archive = { query: 'Jinteki', page: 2, status: 1, top: 180 }
   const visit = readRoute(new URL(bookmark, origin), { archive, fromHistory: true })
   assert.equal(routeUrl(visit), bookmark)
@@ -29,6 +29,22 @@ test('seat bookmarks recover a replay position without carrying history filters 
   assert.deepEqual(next.replay, { move: 21, perspective: 'runner' })
   assert.equal(routeUrl(open('/match/deal-A?move=9&view=omni')), '/match/deal-A')
   assert.equal(routeUrl(open('/match/deal-A/replay?move=5&view=other')), '/match/deal-A/replay?move=5')
+})
+
+test('legacy bookmarks retain their original cursor until the server resolves it', () => {
+  const paths = ['/replay/deal-A?move=4#key=private_key', '/match/deal-A/replay?move=4&view=runner',
+    '/admin#replay=deal-A&report=issue&move=4']
+  for (const path of paths) {
+    const route = open(path)
+    const cursor = route.page === 'shared' ? route : route.page === 'admin' ? route.adminTable
+      : route.page === 'table' ? route.replay : undefined
+    assert.equal(cursor?.move, 4)
+    assert.equal(cursor?.legacy, true)
+    assert.equal(routeUrl(route), path)
+    const current = path.replace('move=4', 'step=3')
+    assert.equal(routeUrl(open(current)), current)
+  }
+  assert.equal(routeUrl(open('/replay/deal-A?move=4&step=3#key=private_key')), '/replay/deal-A?step=3#key=private_key')
 })
 
 test('public rooms, private invites and watch links still work when pasted or bookmarked', () => {

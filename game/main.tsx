@@ -84,7 +84,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
   if (route.page === 'admin') return <AdminScreen frame={frame} filter={route.admin} table={route.adminTable} />
-  if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + route.move}
+  if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + (route.legacy ? 'move' : 'step') + route.move}
     frame={frame} match={route.match} accessKey={route.key} />
   if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
   if (route.page === 'table') {

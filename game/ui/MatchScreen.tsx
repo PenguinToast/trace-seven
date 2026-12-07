@@ -1,7 +1,7 @@
 import { winCondition } from '../outcomes.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { movePrefix, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
+import { movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { findPuzzle, puzzles } from '../puzzles/index.ts'
 import type { Side } from '../types.ts'
@@ -149,6 +149,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       position={playback?.solution ? undefined : {
         match: b.id, branch: b.branch, step: snap.step ?? b.revision,
         perspective: playback?.tape.perspective ?? b.side, move: playback?.index,
+        formatVersion: playback?.tape.moves ? playbackVersion : undefined,
       }}
       guideChapter={shown.mission || b.fullGame ? chapter : undefined}
       opponentOffline={opponentOffline}

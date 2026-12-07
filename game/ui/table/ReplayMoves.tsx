@@ -1,6 +1,7 @@
 import { damage as damageMessage } from '../../engine/logMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardName, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
+import { moveMessage } from '../../engine/playbackMove.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { Select } from '../Select.tsx'
@@ -50,9 +51,11 @@ export function replayMoves(tape: Tape, puzzle: boolean) {
     const before = tape.views[index - 1]
     const recorded = tape.decisionMessages?.[index] ?? legacyMessage(tape.decisions[index])
     const seat = recorded.key === '@join' ? recorded.args?.[0] : recorded
-    const actor: Side | undefined = !before ? undefined : typeof seat === 'object' &&
+    const fact = tape.moves?.[index]
+    const actor: Side | undefined = !before ? undefined : fact && fact.kind !== 'opening' ? fact.actor : typeof seat === 'object' &&
       (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp' : 'runner'
-    const message = actor ? moveLabel(before, view, recorded) : msg(puzzle ? 'Starting position' : 'Opening deal')
+    const message = !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
+      : fact && fact.kind !== 'private' ? moveMessage(fact) : moveLabel(before, view, recorded)
     const turn = (before ?? view).turn
     const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
     const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)

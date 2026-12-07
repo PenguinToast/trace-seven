@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
-import { bugTextLimit, canViewReplay, guestExpired, replayExpired, reportPages, type BugReport } from '../protocol.ts'
+import { recordedPreference } from './historicalMove.ts'
+import { bugTextLimit, canViewReplay, guestExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
 import { branchPath } from './history.ts'
 import { brief, seat, type Match } from './model.ts'
@@ -10,13 +11,31 @@ function index(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
 }
 
+type Position = { rev: number; parent: number; retained: boolean; control: string | null }
+
+// The recovery input stores preference changes as controls. Consult only
+// these small records, never a translated caption or a decompressed board.
+function playbackPosition(path: Position[], move: number) {
+  for (const position of path) {
+    // A pruned prefix no longer reveals which revisions were controls.
+    if (!position.retained) return
+    if (position.control) {
+      try {
+        if (recordedPreference(JSON.parse(position.control))) continue
+      } catch { /* Retired inputs remain ordinary playback steps. */ }
+    }
+    if (move-- === 0) return position
+  }
+}
+
 async function boardReference(db: Client, owner: string, page: BugReport['page'], position: unknown) {
   if (position === undefined) return
   check((page === 'table' || page === 'replay') && isRecord(position))
-  const { match, branch, step, perspective, move } = position
+  const { match, branch, step, perspective, move, formatVersion } = position
   check(identifier(match) && index(branch) && index(step))
   check(perspective === 'corp' || perspective === 'runner' || perspective === 'omni')
   check(move === undefined || (page === 'replay' && index(move)))
+  check(formatVersion === undefined || (formatVersion === playbackVersion && move !== undefined))
   const unavailable = 'This position is unavailable. Remove the match reference and try again.'
   // Serialize pinning the recording with rewinds and the expiry sweep.
   const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 AND (c=$2 OR r=$2) FOR UPDATE', [match, owner])
@@ -28,12 +47,14 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
 
   // The player may have opened the form before a rewind. Follow the
   // captured head, including an abandoned branch, without loading frames.
-  const steps = await db.query<{ rev: number; parent: number; retained: boolean }>(
-    'SELECT rev,parent,octet_length(frame)>0 AS retained FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC',
-    [match, step],
+  const steps = await db.query<Position>(
+    `SELECT rev,parent,octet_length(frame)>0 AS retained,
+      CASE WHEN $3 AND key LIKE '%"control"%' THEN key END AS control
+      FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
+    [match, step, formatVersion === playbackVersion],
   )
   const path = branchPath(steps.rows, step)
-  const target = move === undefined ? path.at(-1) : path[move]
+  const target = move === undefined ? path.at(-1) : formatVersion === playbackVersion ? playbackPosition(path, move) : path[move]
   check(target, unavailable)
   const revision = target.rev
   // A later rewind normally drops the abandoned frames. Keep this
@@ -44,7 +65,7 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
     await db.query('UPDATE steps SET reported=true WHERE id=$1 AND rev=ANY($2::int[]) AND reported IS NOT TRUE',
       [match, path.filter(d => d.rev <= head).map(d => d.rev)])
   }
-  return { match, branch, step, move, perspective, side, revision }
+  return { match, branch, step, move, formatVersion, perspective, side, revision }
 }
 
 // Runs inside the command's receipt transaction. Only allowlisted context

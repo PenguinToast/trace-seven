@@ -145,7 +145,7 @@ export const resourceCards: Record<string, Definition> = {
             R,
             msg('Spend how many power counters? Trash Baklan and take 1 tag either way.'),
             Array.from({ length: total + 1 }, (_, i) => ({
-              value: String(total - i),
+              value: String(total - i), mode: total - i,
               ...labeled(joinMessages([msg('{0}', total - i), msg(total - i >= strength ? 'Derez' : 'No derez')])),
             })),
             p,

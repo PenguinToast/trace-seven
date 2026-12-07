@@ -4,23 +4,30 @@ import { gzip } from 'node:zlib'
 import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, named, serverName, type Message } from '../engine/messages.ts'
 import { legacyMessage } from '../engine/legacyMessages.ts'
+import { validPlaybackMove } from '../engine/playbackMove.ts'
+import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { historicalMove } from './historicalMove.ts'
 import { replayCaption } from '../engine/promoteReplay.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newLogMessages } from '../logEvents.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
-import { canViewReplay, maxReplayBytes, replayFormatVersion, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
-import { brief, canRewindFree, matchBacks, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
-import { decode, moveFrom, type Step } from './recording.ts'
+import { brief, canRewindFree, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
+import { decode, moveFrom, unpack, type FrameRow, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
+
+// Old URLs counted every entry on the selected branch, including changes
+// to timing settings. Resolve only the requested position while projecting.
+export type LegacyBookmark = { move: number; step?: number }
 
 const compress = promisify(gzip)
 
 // Compress only the authorized projection. Start a fresh gzip stream per
 // request and account for base64 in the JSON envelope.
-export async function compressReplay(tape: Tape | CompactTape): Promise<ReplayResponse> {
+export async function compressReplay(tape: Tape | CompactTape | PlaybackTape): Promise<ReplayResponse> {
   const raw = JSON.stringify(tape)
   const zipped = await compress(raw, { level: 3 })
   if (Math.ceil(zipped.length / 3) * 4 + 32 >= Buffer.byteLength(raw)) return tape
@@ -135,8 +142,8 @@ export function historyPoint(d: Decision, before: Frame): HistoryPoint {
 // history and replay before returning them to the requesting seat.
 export function matchHistory(db: Client) {
   async function frames(m: Match, revisions: number[]) {
-    if (!revisions.length) return new Map<number, Step>()
-    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
+    if (!revisions.length) return new Map<number, FrameRow>()
+    const { rows } = await db.query<FrameRow>('SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
       m.id,
       revisions,
     ])
@@ -216,14 +223,60 @@ export function matchHistory(db: Client) {
     }
     return { history }
   }
-  async function replay(m: Match, s: Side, perspective: Side | 'omni') {
+  function authorizeReplay(m: Match, s: Side, perspective: Side | 'omni') {
     check(m.winner, 'Complete the match first')
     check(canViewReplay(brief(m, s), perspective), perspective === 'omni'
       ? 'Both seats must share first' : 'Your opponent hasn’t shared that view.')
+  }
+  async function replay(m: Match, s: Side, perspective: Side | 'omni') {
+    authorizeReplay(m, s, perspective)
     return recording(m, s, perspective, await timeline(m))
   }
+  async function playback(m: Match, s: Side, perspective: Side | 'omni', bookmark?: LegacyBookmark) {
+    authorizeReplay(m, s, perspective)
+    return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark)
+  }
+
+  // Read one projection only. Once historical rows have been backfilled,
+  // neither private recovery inputs nor live menus participate in playback.
+  async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number, bookmark?: LegacyBookmark) {
+    check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
+    const writer = playbackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
+      () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
+    const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
+    let parent: FrameRow | undefined
+    for (let i = 0; i < path.length; i += 64) {
+      const batch = path.slice(i, i + 64)
+      const rows = await frames(m, batch.map(d => d.rev))
+      for (const d of batch) {
+        const step = rows.get(d.rev)
+        check(step?.frame.length, 'This position was removed when the match was rewound.')
+        const saved = unpack(step)
+        const move = saved.playback === undefined ? historicalMove(parent && decode(parent), d) : saved.playback
+        check(validPlaybackMove(move) && (d.rev === 0 ? move.kind === 'opening'
+          : move.kind !== 'opening' && move.actor === d.side), 'This recording is incomplete.')
+        parent = step
+        writer.append(move, () => {
+          const raw = saved.frame[perspective]
+          check(raw, 'This recording lacks that perspective')
+          if (saved.formatVersion === undefined) {
+            const { frame } = decode(step)
+            return packBoard(perspective === 'omni' ? { ...frame.omni!, side: s } : seatView(frame, perspective))
+          }
+          // The compact frame already stores the board's structured
+          // messages. Only the authorized seat's public fields are needed.
+          const projected = playbackBoard(raw as View)
+          if (perspective === 'omni') return { ...projected, side: s }
+          const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
+          return board
+        }, reported === d.rev)
+        if (bookmark && d === target) bookmark.step = writer.tape.steps.length - 1
+      }
+    }
+    return writer.tape
+  }
   // Callers authorize the perspective and choose a single branch before
-  // reading frames. The player-facing store exposes only replay() above.
+  // reading frames. This expanded reader serves pre-v3 clients only.
   async function recording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[]) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const views: View[] = []
@@ -280,5 +333,5 @@ export function matchHistory(db: Client) {
     return result
   }
 
-  return { frames, timeline, matchLog, history, replay, recording }
+  return { frames, timeline, matchLog, history, replay, recording, playback, playbackRecording }
 }

@@ -67,7 +67,7 @@ import {
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
-import { offerKey, pricedChoice, semanticId, semanticIds } from './choices.ts'
+import { offerKey, pricedChoice, publicMode, semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
 import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
@@ -2004,6 +2004,14 @@ export class Match implements Game {
   menu(): string[] {
     const ids = semanticIds(this.current)
     return this.order ? this.order.map((i) => ids[i]) : ids
+  }
+  // Read a visible rule mode directly before applying the move. Recovery
+  // identities and the rest of the menu stay private to the engine.
+  playbackMode(side: Side, key: string) {
+    if (control(key)) return
+    const index = this.wireIndex(side, key)
+    const option = this.current.options[this.order?.[index] ?? index]
+    if (option.kind === 'choice') return publicMode(option[choiceValue])
   }
   restoreMenu(saved: string[]) {
     this.order = wireOrder(saved, semanticIds(this.current))

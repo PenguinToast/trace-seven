@@ -1,11 +1,13 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
+import { playbackTape } from '../engine/playback.ts'
 import { compactTape } from '../engine/recordedMessages.ts'
-import { compactReplayVersion, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
+import { compactReplayVersion, playbackVersion, type PlaybackTape, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
+import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
 import { allowsSpectatorChat, brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
@@ -199,15 +201,24 @@ async function decide(
 }
 
 type Reply = RoomUpdates & {
-  privateTo?: string; value?: unknown; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape
-  lobbyChat?: boolean
+  privateTo?: string; value?: unknown; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape | PlaybackTape
+  lobbyChat?: boolean; bookmark?: number
+}
+
+function legacyBookmark(p: Fields): LegacyBookmark | undefined {
+  if (p.formatVersion !== playbackVersion || p.legacyMove === undefined) return
+  check(typeof p.legacyMove === 'number' && Number.isSafeInteger(p.legacyMove) && p.legacyMove >= 0)
+  return { move: p.legacyMove }
 }
 
 // Negotiate after choosing the viewer's perspective. Older clients expect
 // expanded captions in both plain and compressed replies.
-function replayReply(tape: Tape, p: Fields): Reply {
-  const value = p.formatVersion === compactReplayVersion ? compactTape(tape) : tape
-  return p.compression === 'gzip' ? { gzipReplay: value } : { value }
+function replayReply(tape: Tape | PlaybackTape, p: Fields, bookmark?: LegacyBookmark): Reply {
+  const value = tape.formatVersion === playbackVersion ? tape :
+    p.formatVersion === compactReplayVersion ? compactTape(tape) : tape
+  const reply: Reply = p.compression === 'gzip' ? { gzipReplay: value } : { value }
+  if (bookmark) reply.bookmark = bookmark.step
+  return reply
 }
 
 export type PlayerConnection = {
@@ -259,8 +270,9 @@ export async function handleCommand(
     case 'adminCloseReport':
       return { value: await closeReport(context.db, p) }
     case 'adminReplay': {
-      const tape = await adminReplay(context.db, p)
-      return replayReply(tape, p)
+      const bookmark = legacyBookmark(p)
+      const tape = p.formatVersion === playbackVersion ? await adminReplay(context.db, p, true, bookmark) : await adminReplay(context.db, p)
+      return replayReply(tape, p, bookmark)
     }
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
@@ -373,8 +385,9 @@ export async function handleCommand(
   }
   if (op === 'linkedReplay') {
     const grant = linkedPerspective(m, p.key, user)
-    const tape = await store.replay(m, grant.side, grant.perspective)
-    return replayReply(tape, p)
+    const bookmark = legacyBookmark(p)
+    const tape = await (p.formatVersion === playbackVersion ? store.playback : store.replay)(m, grant.side, grant.perspective, bookmark)
+    return replayReply(tape, p, bookmark)
   }
   if (op === 'chat' || op === 'spectatorChat') {
     if (op === 'chat') check(side, 'Table unavailable')
@@ -447,13 +460,14 @@ export async function handleCommand(
       return decide(context, m, side, op, p)
     case 'puzzleSolution': {
       check(m.puzzle, 'This table isn’t a puzzle.')
-      const tape = puzzleSolution(m.puzzle)
-      return replayReply(tape, p)
+      const { moves, ...tape } = puzzleSolution(m.puzzle)
+      return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'replay': {
       check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
-      const tape = await store.replay(m, side, p.perspective)
-      return replayReply(tape, p)
+      const bookmark = legacyBookmark(p)
+      const tape = await (p.formatVersion === playbackVersion ? store.playback : store.replay)(m, side, p.perspective, bookmark)
+      return replayReply(tape, p, bookmark)
     }
     case 'share':
       checkResult(m, p)

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
+import type { PlaybackMove } from '../../engine/playbackMove.ts'
+import { compactTape } from '../../engine/recordedMessages.ts'
 import { gzipSync } from 'node:zlib'
-import { compactReplayVersion, maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
+import { compactReplayVersion, maxReplayBytes, playbackVersion, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { seatSummary, statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
-import { openReplay, replayJSON } from '../../ui/table/replayFile.ts'
+import { openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
@@ -531,20 +533,27 @@ test('A replay preserves an identity return from Archives without linking the fa
 })
 
 test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
+  assert.equal(replayOptions.formatVersion, playbackVersion)
   for (const p of ['corp', 'runner', 'omni'] as const) {
     const raw = JSON.stringify({
       ...recording(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
     })
     const previous = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
     assert.equal(previous.gzip, undefined)
-    const compact = await replayJSON(previous.tape).text()
-    const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(compact).toString('base64') })
+    const v2 = JSON.stringify(compactTape(previous.tape))
+    const older = await openReplay({ encoding: 'gzip', data: gzipSync(v2).toString('base64') })
+    assert.equal(older.gzip, undefined)
+    assert.deepEqual(older.tape, previous.tape)
+    const current = await replayJSON(older.tape).text()
+    const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(current).toString('base64') })
     assert.ok(gzip)
-    assert.deepEqual(tape, previous.tape)
-    assert.deepEqual((await openReplay(JSON.parse(compact))).tape, previous.tape)
+    assert.deepEqual((await openReplay(JSON.parse(current))).tape, tape)
     for (const file of [replayJSON(tape), gzip]) {
       const { tape: restored } = await importReplay(file)
-      assert.deepEqual(restored, JSON.parse(raw))
+      assert.deepEqual(restored, tape)
+      assert.deepEqual(restored.cardBacks, previous.tape.cardBacks)
+      assert.equal(restored.perspective, p)
+      assert.deepEqual(restored.views[1].flatline, previous.tape.views[1].flatline)
       assert.equal(restored.views[1].flatline?.kind, 'damage')
       assert.equal(!!restored.views[0].corp.deckOrder, p === 'omni')
     }
@@ -590,7 +599,7 @@ test('An install preview preserves the printed name of the card being replaced',
 
 test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
   const tape = recording('corp')
-  await assert.rejects(importReplay(json({ ...tape, formatVersion: compactReplayVersion + 1 })), /version/)
+  await assert.rejects(importReplay(json({ ...tape, formatVersion: playbackVersion + 1 })), /version/)
   await assert.rejects(importReplay(json({ ...tape, decisions: [] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })), /perspective/)
   tape.views[1].runner.deckOrder = []
@@ -608,6 +617,19 @@ test('Bound both file size and expanded gzip size before parsing boards', async 
   await assert.rejects(importReplay(new Blob([large])), /32 MiB/)
   await assert.rejects(importReplay(new Blob([new Uint8Array(gzipSync(large, { level: 1 }))])), /32 MiB/)
   await assert.rejects(importReplay(new Blob([new Uint8Array([0x1f, 0x8b])])), /incomplete/)
+})
+
+test('A small replay cannot expand into an unbounded series of large positions', async () => {
+  const { tape } = await importReplay(json(recording('runner')))
+  const file = JSON.parse(await replayJSON(tape).text())
+  const opening = file.steps[0]
+  // Each position is just over one MiB in UTF-8, but would count as
+  // less than half that if the budget charged JavaScript string length.
+  opening.board.logMessages = Array(43).fill({ kind: 'other', message: msg('牌'.repeat(8192)) })
+  file.steps = [opening, ...Array(32).fill({ board: {}, move: { kind: 'private', actor: 'corp' } })]
+  const download = json(file)
+  assert.ok(download.size < maxReplayBytes / 16)
+  await assert.rejects(importReplay(download), /32 MiB/)
 })
 
 test('old replies and files promote only visible text and cannot re-export stale bytes or forged captions', async () => {
@@ -637,15 +659,16 @@ test('old replies and files promote only visible text and cannot re-export stale
   assert.deepEqual(view.logMessages!.map(m => m.raw), v.log)
   const download = replayJSON(promoted)
   const compact = JSON.parse(await download.text())
-  assert.equal(compact.formatVersion, compactReplayVersion)
-  assert.ok(!('decisions' in compact))
-  const saved = compact.views[0]
-  assert.ok(!('prompt' in saved || 'pickHint' in saved || 'log' in saved))
-  assert.ok(!('label' in saved.actions[0] || 'label' in saved.effectChoices.rows[0]))
+  assert.equal(compact.formatVersion, playbackVersion)
+  assert.ok(!('decisions' in compact || 'decisionMessages' in compact || 'views' in compact))
+  const saved = compact.steps[0].board
+  assert.ok(!('prompt' in saved || 'promptMessage' in saved || 'pickHint' in saved || 'log' in saved))
+  assert.ok(!('actions' in saved || 'effectChoices' in saved))
   assert.ok(saved.logMessages.every((line: object) => !('raw' in line)))
   assert.equal(saved.logMessages[1].message.key, '@legacy')
   const restored = await importReplay(download)
-  assert.deepEqual(restored.tape, promoted)
+  assert.deepEqual(restored.tape.views[0].logMessages, promoted.views[0].logMessages)
+  assert.deepEqual(restored.tape.views[0].actions, [])
   assert.deepEqual(JSON.parse(await replayJSON(restored.tape).text()), compact)
 
   const invalid = async (change: (copy: Tape) => void) => {
@@ -663,7 +686,8 @@ test('old replies and files promote only visible text and cannot re-export stale
 
 test('Compact imports bound the board before regeneration and validate each restored caption', async () => {
   const { tape } = await importReplay(json(recording('corp')))
-  const compact = JSON.parse(await replayJSON(tape).text())
+  const compact = JSON.parse(JSON.stringify(compactTape(tape)))
+  assert.equal(compact.formatVersion, compactReplayVersion)
   const [first] = compact.views
   const bad = (change: object) => assert.rejects(importReplay(json({
     ...compact, views: [{ ...first, ...change }, compact.views[1]],
@@ -679,6 +703,114 @@ test('Compact imports bound the board before regeneration and validate each rest
   await assert.rejects(importReplay(json({ ...compact, decisionMessages: [] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...compact, decisionMessages: [msg('Missing {0}'), msg('Turn')] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...compact, decisions: tape.decisions })), /header/)
+})
+
+test('Playback files validate semantic moves, private perspectives and bounded boards before re-export', async () => {
+  const { tape } = await importReplay(json(recording('runner')))
+  tape.moves = [{ kind: 'opening' }, { kind: 'private', actor: 'corp' }]
+  const file = JSON.parse(await replayJSON(tape).text())
+  assert.deepEqual(file.steps.map((s: { move: unknown }) => s.move), tape.moves)
+  assert.equal((await openReplay({ ...structuredClone(file), reportedMove: 1 })).tape.reportedMove, 1)
+  const imported = structuredClone(file)
+  imported.reportedMove = 1
+  imported.steps[0].board.runner.unknown = 'private data'
+  const fromDisk = await importReplay(new Blob([new Uint8Array(gzipSync(JSON.stringify(imported)))]))
+  assert.equal(fromDisk.gzip, undefined)
+  assert.equal(fromDisk.tape.reportedMove, undefined)
+  assert.deepEqual(JSON.parse(await replayJSON(fromDisk.tape).text()), file)
+
+  const invalid = (move: object, board = file.steps[1].board) =>
+    assert.rejects(importReplay(json({ ...file, steps: [file.steps[0], { move, board }] })))
+  const { move, board } = file.steps[1]
+  await invalid({ ...move, menu: ['1.1'] })
+  await invalid({ kind: 'opening' })
+  await invalid({ kind: 'legacy', actor: 'corp', message: msg('Hidden card') })
+  await invalid(move, { ...board, actions: [] })
+  await invalid(move, { ...board, stops: {} })
+  await invalid(move, { ...board, rig: [{ uid: 'selected', selected: true }] })
+  await invalid(move, { ...board, runner: { ...board.runner, identityAbility: { caption: 'Live', clickCost: 1, used: false } } })
+  await invalid(move, { ...board, corp: { ...board.corp, deckOrder: [] } })
+  await invalid(move, { ...board, logMessages: [{ kind: 'other', message: msg('x'.repeat(8193)) }] })
+  let deep: object = { uid: 'card' }
+  for (let i = 0; i < 40; i++) deep = { uid: 'card', hosted: [deep] }
+  await invalid(move, { ...board, rig: [deep] })
+})
+
+test('A semantic selection survives changed display wording and menu order in a downloaded replay', async () => {
+  const { tape } = await importReplay(json(recording('corp')))
+  const selection: PlaybackMove = {
+    kind: 'select', actor: 'corp', purpose: 'trash',
+    targets: [{ id: 'hedge_fund' }, { id: 'sure_gamble' }],
+  }
+  tape.moves = [{ kind: 'opening' }, selection]
+  const first = JSON.parse(await replayJSON(tape).text())
+  tape.decisions[1] = 'Obsolete description'
+  tape.views[0].prompt = 'Obsolete prompt'
+  tape.views[0].actions = [
+    { kind: 'select', key: '9.0', label: 'Another card' },
+    { kind: 'select', key: '9.1', label: 'The first card' },
+  ]
+  const downloaded = await replayJSON(tape)
+  assert.deepEqual(JSON.parse(await downloaded.text()), first)
+  const reopened = await importReplay(downloaded)
+  assert.deepEqual(reopened.tape.moves?.[1], selection)
+  assert.match(reopened.tape.decisions[1], /Hedge Fund.*Sure Gamble/)
+  assert.deepEqual(JSON.parse(await replayJSON(reopened.tape).text()), first)
+})
+
+test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
+  const { tape } = await importReplay(json(recording('corp')))
+  const first = tape.views[0]
+  first.focus = first.corp.identity
+  const log = (raw: string) => ({ kind: 'other' as const, message: msg(raw), raw })
+  first.log = ['Opening deal', 'Keep']
+  first.logMessages = first.log.map(log)
+  first.logCount = 2
+  first.events = [
+    { at: 1, kind: 'reveal', side: 'runner', ids: ['sure_gamble'] },
+    { at: 2, kind: 'reveal', side: 'corp', ids: ['hedge_fund'] },
+  ]
+  const second = structuredClone(first)
+  delete second.focus
+  second.corp.credits++
+  second.log = ['Keep', 'Gain 1 credit']
+  second.logMessages = second.log.map(log)
+  second.logCount = 3
+  second.events = [first.events[1], { ...first.events[0], at: 3 }]
+  second.servers[0].marked = true
+  const third = structuredClone(second)
+  third.runner.credits++
+  tape.views = [first, second, third]
+  tape.moves = [{ kind: 'opening' }, { kind: 'credit', actor: 'corp' }, { kind: 'private', actor: 'runner' }]
+  const file = JSON.parse(await replayJSON(tape).text())
+  const patch = file.steps[1].board
+  assert.deepEqual(patch.corp, { credits: second.corp.credits })
+  assert.equal(patch.runner, undefined)
+  assert.equal(patch.focus, null)
+  assert.equal(patch.logDrop, 1)
+  assert.equal(patch.eventDrop, 1)
+  assert.deepEqual(patch.events, second.events.slice(1))
+  assert.deepEqual(patch.serverChanges, { 0: { marked: true } })
+  assert.equal(patch.servers, undefined)
+  assert.equal(patch.logMessages.length, 1)
+  assert.equal(file.steps[2].board.logMessages, undefined)
+  const { tape: restored } = await importReplay(json(file))
+  assert.deepEqual(restored.views.map(v => v.log), [first.log, second.log, third.log])
+  assert.deepEqual(restored.views.map(v => v.corp.credits), [first.corp.credits, second.corp.credits, third.corp.credits])
+  assert.equal(restored.views[0].focus?.id, first.focus.id)
+  assert.deepEqual(restored.views.map(v => v.events), [first.events, second.events, third.events])
+  assert.deepEqual(restored.views.map(v => v.servers), [first.servers, second.servers, third.servers])
+  assert.equal(restored.views[1].focus, undefined)
+  assert.deepEqual(JSON.parse(await replayJSON(restored).text()), file)
+  for (const change of [{ eventDrop: 3 }, { serverChanges: { 0: { id: 'rd' } } }, { serverChanges: { 500: {} } }]) {
+    const malformed = structuredClone(file)
+    Object.assign(malformed.steps[1].board, change)
+    await assert.rejects(importReplay(json(malformed)))
+  }
+  for (const invalid of [-1, 1.5, 3]) {
+    patch.logDrop = invalid
+    await assert.rejects(importReplay(json(file)))
+  }
 })
 
 test('reopening a promoted replay upgrades reviewed historical captions and logs while keeping literal arguments', async () => {
@@ -703,14 +835,14 @@ test('reopening a promoted replay upgrades reviewed historical captions and logs
   assert.deepEqual(upgraded.logMessages![0], { ...v.logMessages[0], message: msg('Mission complete') })
   assert.deepEqual(upgraded.logMessages![1], v.logMessages[1])
   assert.deepEqual(upgraded.promptMessage, v.promptMessage)
-  const oldCompact = JSON.parse(await replayJSON(tape).text())
+  const oldCompact = JSON.parse(JSON.stringify(compactTape(tape)))
   const compactReply = await openReplay(compressed(oldCompact))
   assert.equal(compactReply.gzip, undefined)
   assert.deepEqual(compactReply.tape, imported)
   assert.deepEqual((await importReplay(json(oldCompact))).tape, imported)
   const current = JSON.parse(await replayJSON(imported).text())
-  assert.equal(current.formatVersion, compactReplayVersion)
-  assert.ok(!('decisions' in current || 'log' in current.views[0] || 'label' in current.views[0].actions[0]))
+  assert.equal(current.formatVersion, playbackVersion)
+  assert.ok(!('decisions' in current || 'log' in current.steps[0].board || 'actions' in current.steps[0].board))
   assert.ok((await openReplay(compressed(current))).gzip)
 
   const inconsistent = structuredClone(tape)

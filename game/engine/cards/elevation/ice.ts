@@ -74,8 +74,8 @@ const resolveOther = (kind: string): Effect =>
     const i = yield* g.choose(
       'corp',
       msg('Choose a subroutine'),
-      subs.map((s, i) => ({ value: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
-      q,
+      subs.map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+      q, 'fireSub',
     )
     yield* g.fireSub(q, subs[i])
   }

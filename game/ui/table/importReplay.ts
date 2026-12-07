@@ -1,3 +1,4 @@
+import { restorePlayback } from '../../engine/playback.ts'
 import { promoteDecisions, promoteView } from '../../engine/promoteReplay.ts'
 import { restoreDecisions, restoreView } from '../../engine/recordedMessages.ts'
 import { winLabels } from '../../outcomes.ts'
@@ -9,7 +10,8 @@ import { systemIds } from '../../heist/systems.ts'
 import { corpPlans } from '../../heist/plans.ts'
 import { cards } from '../../catalog.ts'
 import {
-  compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, replayFormatVersion, type CompactTape, type Tape,
+  compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion,
+  type CompactTape, type PlaybackTape, type Tape,
 } from '../../protocol.ts'
 import type { Action, BoardEvent, Face, Player, View } from '../../types.ts'
 import { checkReplayVersion, expandReplay, type ReplayFile } from './replayFile.ts'
@@ -17,15 +19,16 @@ import { checkReplayVersion, expandReplay, type ReplayFile } from './replayFile.
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
 // Keep additive fields out of both the player and subsequent exports.
-type Budget = { depth: number; remaining: number; compact: boolean }
-const positionBudget = (compact = false): Budget => ({ depth: 0, remaining: 8192, compact })
+type Budget = { depth: number; remaining: number; format: number }
+const positionBudget = (format: number = replayFormatVersion): Budget => ({ depth: 0, remaining: 8192, format })
 type Rule = (v: unknown, budget: Budget) => boolean
 type Fields<T> = Record<keyof T, Rule>
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown) => typeof v === 'string' && v.length <= 8192
 // Bound hosted trees and lists before restoring compact messages. Then
 // validate all regenerated captions using the same limits as v1 imports.
-const expanded = (rule: Rule): Rule => (v, budget) => budget.compact ? v === undefined : rule(v, budget)
+const expanded = (rule: Rule): Rule => (v, budget) => budget.format === replayFormatVersion ? rule(v, budget) : v === undefined
+const legacyControl = (rule: Rule): Rule => (v, budget) => v === undefined || (budget.format !== playbackVersion && rule(v, budget))
 const caption = expanded(text)
 const token = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(v) && !(v in Object.prototype)
 const card = (v: unknown) => typeof v === 'string' && Object.hasOwn(cards, v)
@@ -70,11 +73,11 @@ const face: Rule = shape({
   turnLimits: abilityLimits, runLimits: abilityLimits,
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
   subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, subEffect: opt(subEffect) }))),
-  selected: opt(bool), face: opt(count), title: opt(text),
+  selected: legacyControl(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
 const player = shape({
   identity: (v, budget) => face(v, budget) && object(v) && card(v.id),
-  identityAbility: opt(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),
+  identityAbility: legacyControl(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),
   hand: faces, discard: faces, scored: faces, other: faces, deck: count, deckOrder: opt(list(card)),
   credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
   handSizeSources: opt(list(shape({ id: card, uid: token, amount: integer }))),
@@ -247,24 +250,17 @@ const view = shape({
   })),
 } satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction'>>)
 
-const envelope = shape({
+const legacyEnvelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,
   views: Array.isArray, decisions: expanded(list(text, 30_000)), decisionMessages: opt(list(object, 30_000)), cardBacks: opt(shape({ corp: text, runner: text })),
-} satisfies Fields<Omit<Tape, 'reportedMove'>>)
+} satisfies Fields<Omit<Tape, 'reportedMove' | 'moves'>>)
 
-export async function importReplay(file: Blob): Promise<ReplayFile> {
-  if (file.size > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
-  const [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer())
-  const raw = a === 0x1f && b === 0x8b ? await expandReplay(file) : await file.text()
-  let data: unknown
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    throw Error('Could not read this replay. Choose a Trace Seven JSON or gzip file.')
-  }
-  if (object(data)) checkReplayVersion(data.formatVersion)
+// The old formats store the live menu with the position. Validate it
+// before using any of its labels to recover a historical selection.
+function readLegacy(data: unknown): Tape {
   const compact = object(data) && data.formatVersion === compactReplayVersion
-  if (!envelope(data, positionBudget(compact))) throw Error('This file is missing a valid replay header.')
+  if (!legacyEnvelope(data, positionBudget(compact ? compactReplayVersion : replayFormatVersion)))
+    throw Error('This file is missing a valid replay header.')
   const tape = data as Tape
   if (!tape.views.length || tape.views.length !== (compact ? tape.decisionMessages : tape.decisions)?.length)
     throw Error('This replay is missing positions or decisions.')
@@ -279,7 +275,7 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
   for (const [i, v] of tape.views.entries()) {
     try {
       if (compact) {
-        if (!view(v, positionBudget(true))) throw Error()
+        if (!view(v, positionBudget(compactReplayVersion))) throw Error()
         restoreView(v)
       }
       if (!view(v, positionBudget())) throw Error()
@@ -298,7 +294,34 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
       if (!isCardBack(tape.cardBacks[side])) tape.cardBacks[side] = defaultCardBack
     }
   }
+  return tape
+}
+
+function readPlayback(data: PlaybackTape) {
+  const tape = restorePlayback(data, (board, i) => {
+    if (!view(board, positionBudget(playbackVersion))) throw Error('Invalid position or unavailable card at move ' + i + '.')
+  })
+  // The optional admin cursor belongs to a particular server report.
+  delete tape.reportedMove
+  if (!tape.decisions.every(text)) throw Error('This replay is missing positions or decisions.')
+  for (const [i, v] of tape.views.entries()) {
+    if (!view(v, positionBudget())) throw Error('Invalid position or unavailable card at move ' + i + '.')
+  }
+  return tape
+}
+
+export async function importReplay(file: Blob): Promise<ReplayFile> {
+  if (file.size > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
+  const [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+  const raw = a === 0x1f && b === 0x8b ? await expandReplay(file) : await file.text()
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    throw Error('Could not read this replay. Choose a Trace Seven JSON or gzip file.')
+  }
+  if (object(data)) checkReplayVersion(data.formatVersion)
   // Never pass through unknown fields, duplicate JSON keys or original bytes
   // from disk when someone re-exports an imported file.
-  return { tape }
+  return { tape: object(data) && data.formatVersion === playbackVersion ? readPlayback(data as PlaybackTape) : readLegacy(data) }
 }

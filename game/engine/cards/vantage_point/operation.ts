@@ -98,10 +98,10 @@ export const operationCards: Record<string, Definition> = {
           C,
           msg('Resolve one subroutine?'),
           [
-            ...subs.map((s, i) => ({ value: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+            ...subs.map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
             { value: 'decline', ...labeled(msg('Decline')), mode: 'decline' },
           ],
-          q,
+          q, 'fireSub',
         )
         if (subs[i]) yield* g.fireSub(q, subs[i])
       }
