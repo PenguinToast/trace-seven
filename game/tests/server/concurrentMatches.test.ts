@@ -6,7 +6,7 @@ import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
-import { archiveStep, readStored } from '../../server/boardStorage.ts'
+import { archiveStep, readArchiveBase, readStored } from '../../server/boardStorage.ts'
 import { deal, restoreGame } from '../../server/recording.ts'
 import { encode, legacyOffer } from './legacyRecording.ts'
 import { gameSchema } from '../../server/schema.ts'
@@ -120,7 +120,8 @@ test('alternating replicas replay the missing inputs and recover safely from for
   const { rows: [step] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [id, current.head])
   const offer = await legacyOffer(db, id, current.head)
   const digest = deal(current).recoveryDigest()
-  const corrupt = archiveStep({ ...offer, digest }, readStored(step.frame).playback, current.head).bytes
+  const parent = await readArchiveBase(db, id, step.parent)
+  const corrupt = archiveStep({ ...offer, digest }, readStored(step.frame).playback, current.head, parent).bytes
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, corrupt])
   await assert.rejects(move(a), /Could not reproduce this save/)
   assert.equal((await a.get('matches', id)).head, current.head)
@@ -331,8 +332,9 @@ test('an updated access price requires a fresh answer even when Trash has the sa
   old.creditCost = price - 1
   m.version = 'older-price'
   await store.save(m)
+  const parent = await readArchiveBase(db, m.id, head.parent)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2',
-    [m.id, m.head, archiveStep({ ...saved, build: m.version }, readStored(head.frame).playback, m.head).bytes])
+    [m.id, m.head, archiveStep({ ...saved, build: m.version }, readStored(head.frame).playback, m.head, parent).bytes])
 
   const fresh = (await store.displayHead(m)).frame.runner
   const trash = fresh.actions.find(a => a.access === 'trash')!

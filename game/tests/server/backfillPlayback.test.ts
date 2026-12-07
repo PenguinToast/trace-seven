@@ -5,7 +5,7 @@ import pg from 'pg'
 import { decks } from '../../catalog.ts'
 import { cardName, english, labeled, msg } from '../../engine/messages.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
-import { checkpointInterval, isStored, offerFingerprint, readStored } from '../../server/boardStorage.ts'
+import { isStored, offerFingerprint, readRecordings, readStored } from '../../server/boardStorage.ts'
 import { historicalMove } from '../../server/historicalMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
@@ -54,8 +54,11 @@ test('a rolling upgrade keeps writing v2 until every older replica has drained',
   await assert.rejects(backfillPlayback(peer, { apply: true }), /Drain older/)
   await old.query('SELECT pg_advisory_unlock_all()')
   await store.move(game, 'corp', 'hold')
-  assert.deepEqual((await frames()).map(row => isStored(row.frame)), [false, false, true])
+  const mixed = await frames()
+  assert.deepEqual(mixed.map(row => isStored(row.frame)), [false, false, true])
+  assert.equal(readStored(mixed[2].frame).base, 1)
   assert.equal((await backfillPlayback(peer, { apply: true })).updated, 2)
+  assert.deepEqual((await frames())[2], mixed[2])
   await store.move(game, 'corp', 'concede')
   for (const row of await frames()) assert.ok('boards' in readStored(row.frame))
   assert.equal((await backfillPlayback(peer)).needsBackfill, 0)
@@ -298,12 +301,29 @@ test('a live game can advance across deployment before its old decisions are bac
   await store.move(game, 'corp', keep.key)
   await storeV2Head(db, game.id, game.head)
   store.release(game.id)
-  await store.move(game, 'runner', 'hold')
-  await store.move(game, 'runner', 'hold')
+  const runner = (await store.head(game)).frame.runner.actions.find(a => a.kind === 'keep')!
+  await store.move(game, 'runner', runner.key)
+  await store.move(game, 'corp', 'hold')
   const before = await steps()
   assert.deepEqual(before.map(s => isStored(s.frame)), [false, false, true, true])
-  const checkpoint = readStored(before[2].frame)
-  assert.ok('boards' in checkpoint && checkpoint.base === undefined)
+  const firstDelta = readStored(before[2].frame)
+  assert.equal(firstDelta.base, 1)
+  assert.ok(!('side' in firstDelta.boards.corp))
+  const playback = async () => {
+    const reader = matchStore(db)
+    const views = []
+    for (const seat of ['corp', 'runner', 'omni'] as const)
+      views.push(await reader.playback({ ...game, winner: 'corp' }, 'corp', seat))
+    return views
+  }
+  const original = await playback()
+  assert.equal(original[2].steps.at(-1)!.move.kind, 'keep')
+  // A valid fork point with the wrong parent must not silently change the
+  // meaning of the first v3 delta when the two older rows are converted.
+  await db.query('UPDATE steps SET parent=0 WHERE id=$1 AND rev=2', [game.id])
+  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  await db.query('UPDATE steps SET parent=1 WHERE id=$1 AND rev=2', [game.id])
+  assert.deepEqual(await steps(), before)
   assert.equal((await promoteReplays(db, { apply: true })).updated, 0)
   await trackStepWrites(db)
   const result = await backfillPlayback(db, { apply: true })
@@ -312,12 +332,49 @@ test('a live game can advance across deployment before its old decisions are bac
   const after = await steps()
   assert.equal(readStored(after[1].frame).playback.kind, 'keep')
   assert.deepEqual(after.slice(2), before.slice(2))
+  assert.deepEqual(await playback(), original)
   const again = await backfillPlayback(db)
   assert.equal(again.invalid + again.needsBackfill, 0)
   const fresh = matchStore(db)
   const resumed = await fresh.get('matches', game.id)
-  const runner = (await fresh.head(resumed)).frame.runner.actions.find(a => a.kind === 'keep')!
-  await fresh.move(resumed, 'runner', runner.key)
+  await fresh.move(resumed, 'corp', 'hold')
+  assert.equal(readStored((await steps()).at(-1)!.frame).base, game.head)
+})
+
+test('revoking spectators drops that view without duplicating the other boards during play or conversion', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const game = await store.create({
+    corp: { owner: 'alice', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'bob', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Spectators', { room: 'room', spectators: true })
+  await storeV2Head(db, game.id, 0)
+  game.spectators = false
+  await store.save(game)
+  const fresh = matchStore(db)
+  const m = await fresh.get('matches', game.id)
+  const keep = (await fresh.head(m)).frame.corp.actions.find(a => a.kind === 'keep')!
+  await fresh.move(m, 'corp', keep.key)
+  const checkDelta = async () => {
+    const { rows: [row] } = await db.query('SELECT frame FROM steps WHERE id=$1 AND rev=1', [m.id])
+    const { base, boards } = readStored(row.frame)
+    assert.equal(base, 0)
+    assert.ok(!('spectator' in boards))
+    for (const side of ['corp', 'runner', 'omni'] as const) assert.ok(!('turn' in boards[side]!) && !('servers' in boards[side]!))
+  }
+  await checkDelta()
+  await storeV2Head(db, m.id, m.head)
+  await fresh.move(m, 'runner', 'concede')
+  const playback = (side: 'corp' | 'runner') => matchStore(db).playback(m, side, side)
+  const corp = await playback('corp'), runner = await playback('runner')
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, 2)
+  await checkDelta()
+  const positions = await readRecordings(db, m.id, [0, 1, 2])
+  assert.ok(positions.get(0)!.frame.spectator)
+  for (const rev of [1, 2]) assert.equal(positions.get(rev)!.frame.spectator, undefined)
+  assert.deepEqual(await playback('corp'), corp)
+  assert.deepEqual(await playback('runner'), runner)
 })
 
 test('backfill verifies every branch and commits a whole match or none, even across write batches', async t => {
@@ -368,7 +425,8 @@ test('backfill verifies every branch and commits a whole match or none, even acr
     assert.ok(isStored(row.frame))
     const saved = readStored(row.frame)
     assert.ok('boards' in saved)
-    assert.equal(saved.base, row.rev % checkpointInterval ? row.parent : undefined)
+    assert.equal(saved.base, row.rev ? row.parent : undefined)
+    for (const board of Object.values(saved.boards)) assert.equal('side' in board, row.rev === 0)
     assert.ok(!('menu' in saved))
   }
   assert.deepEqual(readStored(after[65].frame).playback, {
