@@ -176,8 +176,8 @@ for (const c of corp)
             tail.push(v.phase + ' ' + a.label)
             if (tail.length > 10) tail.shift()
             if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
-            review?.action(v, a)
             g.apply(v.side, key)
+            review?.action(v, a, g)
             if (v.active === 'corp' && g.active === 'runner') {
               review?.endTurn(g)
               turns++

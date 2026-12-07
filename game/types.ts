@@ -178,6 +178,7 @@ export type Action = {
   // (possibly several activations) has its own breakQuote.
   creditCost?: number | null // null means X, chosen when paid
   poolAfter?: number // guaranteed pool balance immediately after this payment
+  trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
   abilityMode?: string
   clickCost?: number

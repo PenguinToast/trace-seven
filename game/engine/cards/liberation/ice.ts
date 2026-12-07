@@ -153,6 +153,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [tag(), tag()],
   },
   virtual_service_agent: {
+    ai: { runTag: 'passWithoutDecoder' },
     when: {
       passIce: (g, p, t) => p === t && g.run?.ice === p && !!g.run.subs.length &&
         !is(g.run.subs.find(s => s.native)?.by, 'decoder'),

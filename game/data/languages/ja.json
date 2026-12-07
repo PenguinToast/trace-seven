@@ -6302,7 +6302,7 @@
   "Sluice": "水門",
   "Open decklists on Hard": "上級でのデッキリスト公開",
   "In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.": "上級のスカーミッシュでは、AIはあなたの初期デッキリストを確認できます。手札、山札の順番、裏向きのカードは見えません。",
-  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp plans when to score, where to install ice and when to rez it.": "ランナーはあなたのデッキに応じてアイスブレイカーを選び、ドローやタグ除去のタイミングを変えます。コーポは得点するタイミングやアイスの設置先、レゾするタイミングを考えます。",
+  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp uses tags to stop runs and saves clicks to score.": "ランナーはあなたのデッキに応じてアイスブレイカーを選び、ドローやタグ除去のタイミングを変えます。コーポはタグを使ってランを終了させ、得点に必要なクリックを残します。",
   "Smaller replays": "リプレイの軽量化",
   "Smart": "スマート",
   "Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.": "「スマート」では、同時に誘発した能力の解決順がプレイに影響しない場合、順番を自動で決めます。対象や任意の効果は自分で選べます。毎回自分で順番を決めるには「すべてのウィンドウで一時停止」をオンにしてください。",

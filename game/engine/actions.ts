@@ -148,18 +148,20 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
             }), 1),
           )
     if (g.runner.tags > 0 && pl.credits >= 2)
-      for (const p of g.rig.filter((t) => printed(t)?.type === 'resource'))
-        if (pl.hand.length >= g.mod('trashResource', p))
-          add(
-            priced(action('trash-resource', msg('Trash {0}', cardName(title(p))), p, function* () {
-              yield* g.fund(side, 2, { receipt: 'included' })
-              g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
-                { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
-              for (let i = g.mod('trashResource', p); i > 0; i--)
-                yield* g.trash((yield* g.pick(side, msg('Trash from HQ'), pl.hand, false, p, { purpose: 'trash' }))!)
-              yield* g.trash(p)
-            }), 2),
-          )
+      for (const p of g.rig.filter((t) => printed(t)?.type === 'resource')) {
+        const trashFromHQ = g.mod('trashResource', p)
+        if (pl.hand.length < trashFromHQ) continue
+        const trash = action('trash-resource', msg('Trash {0}', cardName(title(p))), p, function* () {
+          yield* g.fund(side, 2, { receipt: 'included' })
+          g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
+            { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
+          for (let i = g.mod('trashResource', p); i > 0; i--)
+            yield* g.trash((yield* g.pick(side, msg('Trash from HQ'), pl.hand, false, p, { purpose: 'trash' }))!)
+          yield* g.trash(p)
+        })
+        if (trashFromHQ) trash.trashFromHQ = trashFromHQ
+        add(priced(trash, 2))
+      }
     add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
   }
   return options

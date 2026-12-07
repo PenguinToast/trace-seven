@@ -13,11 +13,26 @@ export function rezPrice(a: Action, f?: Face) {
 
 export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
+function tagOnPass(x: Context, ice: Face) {
+  return x.opponent?.list && x.m.corpStyle?.punish && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
+}
+
+// A basic clear costs two credits and a click. A non-decoder break
+// still concedes the tag. Preserve paid tools when taking the tag is cheaper.
+function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity) {
+  if (!tagOnPass(x, ice)) return planBreak(x, ice, s, '', pool, { rezBudget })
+  const breakers = x.breakers.filter(f => spec(f).subtypes.includes('decoder'))
+  const tools = pool.tools.filter(t => t.rule.kind === 'weaken')
+  const clean = planBreak({ ...x, breakers }, ice, s, '', { ...pool, tools }, { rezBudget })
+  return clean.cost <= 3 ? clean : { cost: 3, used: {}, grip: 0 }
+}
+
 // Judge the *passage*, not the printed rez cost. In particular, a tax
 // that can be taken as damage is not a wall against a full grip.
-export function iceThreat(x: Context, f: Face, s: Server, cost = planBreak(x, f, s).cost) {
+export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s).cost) {
   const r = x.v.runner
   const threat = Math.min(9, cost)
+  if (tagOnPass(x, f)) return threat
   switch (f.id) {
     case 'tithe':
       return 0.6
@@ -62,17 +77,22 @@ export function serverDefense(x: Context, s: Server, budget: number) {
   const pool = breakPool(x)
   let tax = 0,
     paid = 0,
-    stop = false
+    stop = false,
+    tagged = false
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const ice = s.ice[i]
     const fee = ice.rezzed ? 0 : (spec(ice).cost ?? 0)
     if (budget - paid < fee) continue
-    const { cost, used, grip } = planBreak(x, ice, s, '', pool, { rezBudget: budget - paid - fee })
+    const { cost, used, grip } = passage(x, ice, s, pool, budget - paid - fee)
     const value = iceThreat(x, ice, s, cost)
     spend(pool, used, grip)
     // Even a free passage can consume a tool needed farther in.
     if (!value && !Object.keys(used).length) continue
     paid += fee
+    const tag = cardHints[ice.id!]?.runTag
+    if ((!ice.rezzed && tag === 'rez') ||
+        (tag === 'passWithoutDecoder' && !x.breakers.some(f => spec(f).subtypes.includes('decoder'))) ||
+        (!Number.isFinite(cost) && iceEffects(ice, s).some(fx => fx?.tag))) tagged = true
     tax += value
     if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(cost)) stop = true
   }
@@ -102,6 +122,16 @@ export function serverDefense(x: Context, s: Server, budget: number) {
     if (t.id === 'border_control' || t.id === 'daniela_jorge_inacio') {
       paid += fee
       tax += 2
+    }
+  }
+  // A tag can buy a second run through the ice. Reserve the asset's
+  // rez cost, and count the option only once, outside its own server.
+  if (x.opponent?.list && tagged && !stop) {
+    const source = x.roots.find(f => cardHints[f.id!]?.spendTagToStopOtherServer && !s.root.includes(f) &&
+      (f.rezzed || budget - paid >= (spec(f).cost ?? 0)))
+    if (source) {
+      if (!source.rezzed) paid += spec(source).cost ?? 0
+      tax += 2.5
     }
   }
   return { tax, paid, stop }

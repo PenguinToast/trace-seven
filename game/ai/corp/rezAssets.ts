@@ -1,3 +1,4 @@
+import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
@@ -177,10 +178,11 @@ export function prepareAsset(x: Context, best: Pick): Pick {
   const collect = ice || (a.kind === 'rez' && v.active === 'corp' && c.clicks > 0)
   const layer = a.kind === 'play' && a.server && spec(target).type === 'ice' && !!a.serverInstall?.cost
   const operation = a.kind === 'play' && !a.server
-  const third = v.phase === 'action' && x.m.wageActions?.[wageKey(a) ?? ''] === 2
+  const repeat = v.phase === 'action' && x.m.wageActions && wageKey(a)
+  const times = repeat ? (x.m.wageActions![repeat] ?? 0) + 1 : 0
   const hit = target && (score || operation) && netDamage(target) &&
     (target.id !== 'mindscaping' || best.score >= 79)
-  if (!score && !collect && !layer && !operation && !third && a.kind !== 'trash-resource') return best
+  if (!score && !collect && !layer && !operation && !times && a.kind !== 'trash-resource') return best
   const cost = a.kind === 'rez' ? rezPrice(a, target)
     : a.kind === 'advance' ? 1 : a.kind === 'trash-resource' ? 2
     : a.creditCost ?? a.serverInstall?.cost ?? 0
@@ -196,7 +198,7 @@ export function prepareAsset(x: Context, best: Pick): Pick {
     if (score && beforeScore(x, id)) reason = 'Rez before scoring to collect this asset’s benefit.'
     else if ((ice && id === 'cybersand_harvester') || (collect && id === 'working_prototype'))
       reason = 'Collect counters from the next rez.'
-    else if (third && id === 'wage_workers') reason = 'Gain a click when you take this action for the third time.'
+    else if (times && cardHints[id]?.repeatClick === times) reason = 'Gain a click for repeating this action.'
     else if (layer && id === 'vaporframe_fabricator' && !active(x, id))
       reason = 'Waive the install cost of the next layer of ice.'
     else if (operation && id === 'synchrocyclotron' && !c.playedDouble &&

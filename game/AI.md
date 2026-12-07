@@ -42,6 +42,31 @@ During a multi-card breach the Runner reserves public steal fees before spending
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
+### Asset income and tag pressure
+
+Hard Skirmish considers the ways a Runner can avoid a tag. For a Corp with tag payoffs, passing Virtual Service Agent costs at most the two credits and one click for a basic clear. Price a cheaper decoder break when one is available. Breaking with another tool still leaves the pass trigger, so the planner preserves that tool for the next layer. The Corp adds pressure for a tag that could pay to stop the run once on a different server, provided the asset is already active or the rez budget covers it. This is an estimate. It does not promise a hard stop or assume a Runner will clear every tag.
+
+The resource trash action quotes its additional HQ payment from the engine. Hard declines if the price would force an agenda into Archives. For a scoring attempt, it can reserve the cost of rezzing a click-refund asset and all remaining basic advances when the repeat trigger can be reached in time. It rechecks optional single-card draws individually so there is room for the mandatory draw. An effect that offers a separate reorder can still put a useful card on top. The [card hints](engine/cards/README.md) describe those effects independently of deck name or identity.
+
+To reproduce [the asset tests](CHECKS.md#zomzraft-and-asset-heavy-corps--december-7-2026) from `game/`, freeze the earlier Hard pilot and keep it on the Runner side. The extra asset lists change one playset each and pass the normal deck validator. They are available only in the benchmark.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive c0ce536f game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" SEATS=corp CORP_REVIEW=1
+assets=nrdb92415,nrdb92328,nrdb99046,blackout,adv-nbn
+CORP=nrdb92415 ./with-bun bun league.ts evaluate corp-review 8 baseline,baseline new,baseline
+CORP=nrdb92415 ./with-bun bun bench/paired.ts 6 corp-transfer
+CORP=nrdb92415 ./with-bun bun bench/paired.ts 24 corp-asset-recheck
+CORP="$assets" ./with-bun bun bench/paired.ts 16 asset-holdout
+CORP="$assets" PERTURB=1 ./with-bun bun league.ts evaluate asset-mix 8 baseline,baseline new,baseline
+EXTRA_ASSETS=1 CORP=bench-palisade,bench-b_1001,bench-virtual_service_agent,bench-federal_fundraising \
+  ./with-bun bun bench/paired.ts 12 asset-transfer
+./with-bun bun league.ts evaluate asset-stock 4 baseline,baseline new,baseline
+```
+
+League reviews count tags given, tags attributed to ice, basic tag clears, credits entering the Corp pool from assets, basic credit actions and accepted optional draw prompts. A positive asset payout is gross income. Basic clears exclude tags removed by other effects. Treat these counters as diagnostics because game lengths and opportunities vary.
+
 ### Reviewing Corp losses
 
 Run these comparisons from `game/`. The Corp receives the Runner list used for that deal, including substitutions. The opposing Hard Runner stays fixed. Both seats use their own projections throughout.

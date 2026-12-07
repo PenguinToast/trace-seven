@@ -1,6 +1,7 @@
 import { corpTraits } from '../traits.ts'
 import { expendable, fireClearinghouse } from './turnAssets.ts'
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
@@ -360,7 +361,13 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     !['hansei_review', 'moon_pool'].includes(source ?? '')
   )
     return plan(16 - keep(x, f), protect)
-  if (c.deck <= 2 && a.answer && a.pickPurpose === 'draw') return skip
+  if (a.answer && a.pickPurpose === 'draw') {
+    if (c.deck <= 2) return skip
+    // Recheck after each payout. The mandatory draw can fill the last
+    // slot in HQ, and ordering R&D is useful even if we decline to draw.
+    if (x.opponent?.list && cardHints[source ?? '']?.optionalStartDraw && c.hand.length + 2 > c.handSize)
+      return skip
+  }
   if (source === 'descent' && a.answer === false && x.hard &&
       x.strategy.shared && v.decklist?.cayambe_grid)
     return plan(12, 'Keep Descent in play to protect this server.')

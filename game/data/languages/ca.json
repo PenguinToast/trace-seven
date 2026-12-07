@@ -6215,7 +6215,7 @@
   "Sluice": "Resclosa",
   "Open decklists on Hard": "Llistes obertes en mode Difícil",
   "In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.": "En escaramusses en mode Difícil, la IA coneix la llista inicial de la teva baralla. La mà, l’ordre de les cartes i les cartes de cara avall continuen ocults.",
-  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp plans when to score, where to install ice and when to rez it.": "El Runner adapta els trencagels, el robatori de cartes i l’eliminació de marques a la teva baralla. La Corp decideix quan puntuar, on instal·lar gel i quan activar-lo.",
+  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp uses tags to stop runs and saves clicks to score.": "El Runner adapta els trencagels, el robatori de cartes i l’eliminació de marques a la teva baralla. La Corp utilitza marques per aturar incursions i reserva clics per puntuar.",
   "Smaller replays": "Repeticions més petites",
   "Smart": "Intel·ligent",
   "Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.": "El mode Intel·ligent ordena les capacitats simultànies quan l’ordre no afecta la partida. Tu continues triant els objectius i els efectes opcionals. Activa «Atura’t a totes les finestres» per triar sempre l’ordre.",

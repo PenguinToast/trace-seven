@@ -75,6 +75,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [tagUnless(4)],
   },
   ping: {
+    ai: { runTag: 'rez' },
     rez: orderAs((g, p) => attacked(g, p) ? undefined : 'noTargets', function* (g, p) {
       if (attacked(g, p)) yield* g.tag(1, false, p)
     }),

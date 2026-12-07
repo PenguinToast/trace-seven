@@ -6314,7 +6314,7 @@
   "Sluice": "수문",
   "Open decklists on Hard": "어려움에서 덱 목록 공개",
   "In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.": "어려움 대전에서 AI는 내 시작 덱 목록을 확인합니다. 손에 든 카드, 덱 순서와 뒷면 카드는 볼 수 없습니다.",
-  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp plans when to score, where to install ice and when to rez it.": "러너는 상대 덱에 따라 아이스브레이커를 고르고 카드를 뽑거나 태그를 제거할 시점을 조절합니다. 기업은 득점 시점, 아이스 설치 위치와 레즈 시점을 계획합니다.",
+  "The Runner adapts its breakers, draws and tag removal to your deck. The Corp uses tags to stop runs and saves clicks to score.": "러너는 상대 덱에 따라 아이스브레이커를 고르고 카드를 뽑거나 태그를 제거할 시점을 조절합니다. 기업은 태그로 런을 종료하고 득점에 필요한 클릭을 남겨 둡니다.",
   "Smaller replays": "더 작아진 리플레이 파일",
   "Smart": "스마트",
   "Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.": "‘스마트’는 동시에 발동한 능력의 해결 순서가 게임에 영향을 주지 않을 때 순서를 자동으로 정합니다. 대상과 선택 효과는 여전히 직접 고릅니다. 매번 직접 순서를 정하려면 ‘모든 타이밍 창에서 멈춤’을 켜세요.",

@@ -11,6 +11,7 @@ import { advanceable } from '../shared/resources.ts'
 import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
+const repeatClick = 3
 const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
 
 function advancementSources(g: Game, targets: Piece[]) {
@@ -26,7 +27,8 @@ function heartsReady(g: Game, p: Piece) {
 
 export const assetCards: Record<string, Definition> = {
   wage_workers: {
-    when: { action: (g) => own(g) && g.flags.actionRepeat === 3 },
+    ai: { repeatClick },
+    when: { action: (g) => own(g) && g.flags.actionRepeat === repeatClick },
     on: {
       action: orderAs('fixed', function* (g, p) {
         g.changeClicks('corp', 1, p)
@@ -84,17 +86,20 @@ export const assetCards: Record<string, Definition> = {
       yield* g.tag(2)
     }),
   },
-  federal_fundraising: atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
-    let known: string | undefined
-    if (g.corp.deck.length && (yield* g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p))) {
-      const list = g.corp.deck.slice(0, 3)
-      g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
-      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: msg('Next, you may draw the top card.') } : undefined)
-      known = g.corp.deck[0].card.title
-    }
-    if (bare(g, p) && (yield* g.yes(C, msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card')), p, 'draw')))
-      yield* g.draw(C, 1)
-  })),
+  federal_fundraising: {
+    ai: { optionalStartDraw: true },
+    ...atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
+      let known: string | undefined
+      if (g.corp.deck.length && (yield* g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p))) {
+        const list = g.corp.deck.slice(0, 3)
+        g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
+        yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: msg('Next, you may draw the top card.') } : undefined)
+        known = g.corp.deck[0].card.title
+      }
+      if (bare(g, p) && (yield* g.yes(C, msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card')), p, 'draw')))
+        yield* g.draw(C, 1)
+    })),
+  },
   cybersand_harvester: {
     smartStop: ctx => !!ctx.source.counters.credit &&
       (corpTiming.threatened(ctx) || corpTiming.approachShortfall(ctx, 'credits')),
@@ -113,6 +118,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   b_1001: {
+    ai: { spendTagToStopOtherServer: true },
     smartRez: (ctx) => ctx.game.runner.tags > 0 && corpTiming.endRunWindow(ctx) &&
       ctx.game.run?.server !== ctx.source.server,
     smartStop: ({ game, window }) =>

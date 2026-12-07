@@ -1,4 +1,5 @@
 import { cards } from '../catalog.ts'
+import { cardHints } from '../registry.ts'
 import type { Action, View } from '../types.ts'
 import type { Observations, OpponentList } from './opponent.ts'
 import { context, type Context } from './context.ts'
@@ -50,7 +51,8 @@ function beginTurn(view: View, m: Memory) {
     m.cannotScore = false
     m.installedHQ = false
     if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
-    if (view.decklist?.wage_workers || view.servers.some(s => s.root.some(t => t.id === 'wage_workers')))
+    if (Object.keys(view.decklist ?? {}).some(id => cardHints[id]?.repeatClick) ||
+        view.servers.some(s => s.root.some(t => cardHints[t.id!]?.repeatClick)))
       m.wageActions = {}
     if (m.disguised && !view.servers.some((s) => s.root.some(isAgenda))) m.bluffFailed = true
     m.disguised = false
