@@ -44,13 +44,35 @@ export function isStored(bytes: Uint8Array) {
   return signature.every((b, i) => bytes[i] === b)
 }
 
+// A bid can remain committed across another question. Use the amount in
+// this row's private delta when present. A settled bid or playback-only
+// row must still stand alone, without looking up a parent or running rules.
+function committedBid(delta: StateDelta, { actor, contest }: Extract<PlaybackMove, { kind: 'bid' }>) {
+  if (!isRecord(delta) || !isRecord(delta.engine)) return
+  const { root, resolution } = delta.engine
+  const change = contest === 'psi' ? isRecord(root) && root.sealedBids
+    : isRecord(resolution) && resolution.waiting
+  // The delta either installs the entire record or patches one amount.
+  if (Array.isArray(change) && change.length === 1 && isRecord(change[0])) return change[0][actor]
+  const amount = isRecord(change) && change[actor]
+  if (Array.isArray(amount) && amount.length === 1) return amount[0]
+}
+
 function compress(value: Archived) {
-  return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
+  const { playback } = value
+  const stored = playback.kind === 'bid' && committedBid(value.delta, playback) === playback.credits
+    ? { ...value, playback: { ...playback, credits: undefined } } : value
+  return Buffer.concat([signature, deflateSync(JSON.stringify(stored), { level: 6 })])
 }
 
 export function readStored(bytes: Uint8Array): Archived {
   check(isStored(bytes), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
+  if (value?.playback?.kind === 'bid' && !Object.hasOwn(value.playback, 'credits')) {
+    const amount = committedBid(value.delta, value.playback)
+    check(typeof amount === 'number', broken)
+    value.playback.credits = amount
+  }
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
   const { base, delta } = value
   check((base === undefined) === (value.playback.kind === 'opening') &&

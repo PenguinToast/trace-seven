@@ -1,4 +1,4 @@
-import { after, domainQuestion, follow } from './effects.ts'
+import { type Ability, type PendingEffect, after, domainQuestion, follow } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -444,7 +444,7 @@ function* takeReaction(reactions: Reactions, index: number): Flow {
   return yield* resolveAbility(reactions, pending)
 }
 
-const afterInterrupt = after('reactions', 'beforeEncounter', function* (
+const afterInterrupt = after('event', 'beforeEncounter', function* (
   { reactions, pending }: { reactions: Reactions; pending: Pending },
 ): Flow {
   if (reactions.g.run!.flags.preventEncounter) return yield* nextReaction(reactions)
@@ -474,3 +474,44 @@ const afterRunCheck = after('reactions', 'endRun', function* ({ g, remaining }: 
   g.check()
   if (remaining) return yield* nextReaction(remaining)
 })
+
+// A triggered ability owns the other abilities still due for this occurrence.
+// The source's visibility is fixed when it triggers. Neither its controller
+// nor the card's public name should be inferred from a later board view.
+type Trigger = Pick<Resolving, 'event' | 'pending' | 'turnOrder'> & {
+  from: Exclude<Ability['source'], string | undefined>
+  owner?: Side
+  concealed?: true
+  remaining?: Reactions
+}
+
+export function isTrigger(entry: Pick<PendingEffect, 'effect' | 'stage'>) {
+  return entry.effect === afterAbility.effect && entry.stage === afterAbility.stage
+}
+
+export function activeTrigger(current: Resolving, { data, ability }: PendingEffect): Trigger {
+  const from = ability?.source
+  if (!from || typeof from === 'string' || ability.side !== from.card.owner || ability.subroutine)
+    throw Error('Invalid trigger source')
+  const { event, pending, turnOrder, owner, source } = current
+  return {
+    event, from, pending, turnOrder, remaining: (data as AfterAbility).remaining,
+    owner: owner !== from.card.owner ? owner : undefined,
+    concealed: source === undefined || undefined,
+  }
+}
+
+// Both the live reaction and the restored one finish through the same
+// event rules. The save contains no return address for either operation.
+export function resumeTrigger(g: Match, active: Trigger): PendingEffect {
+  const { event, pending, turnOrder, remaining, from, concealed } = active
+  if (!event || !from?.card) throw Error('Invalid active trigger')
+  g.resolving = {
+    event, pending, turnOrder, owner: active.owner ?? from.card.owner,
+    source: concealed ? undefined : from.card.id, parent: g.resolving,
+  }
+  return {
+    effect: afterAbility.effect, stage: afterAbility.stage,
+    data: { g, remaining }, ability: { g, side: from.card.owner, source: from },
+  }
+}

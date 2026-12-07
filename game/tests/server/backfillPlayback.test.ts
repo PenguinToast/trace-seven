@@ -131,6 +131,9 @@ test('conversion resumes a historical Sprint between its two individual moves in
     verifyPosition(base, saved)
     const image = base.state.engine!
     assert.ok(!('pending' in image))
+    assert.ok(!('turn' in image.resolution))
+    assert.ok(!('resolving' in image.root))
+    assert.equal(image.root.currentAction?.kind, rev < 3 ? undefined : 'operation')
     assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler)":/)
   }
   const { waiting } = base!.state.engine!.resolution

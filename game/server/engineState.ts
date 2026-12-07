@@ -10,7 +10,7 @@ import { restoreView } from '../engine/recordedMessages.ts'
 import { restoreQuestion } from '../engine/effects.ts'
 import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
 import { Cascades, Resolution, LiveCascadeRow } from '../engine/cascades.ts'
-import { Resources } from '../engine/resources.ts'
+import { installedSource, Resources } from '../engine/resources.ts'
 import { Payments } from '../engine/payments.ts'
 import { Transcript, History } from '../engine/transcript.ts'
 import { TurnOrder } from '../engine/turnOrder.ts'
@@ -30,6 +30,13 @@ import { loadResolution, saveResolution, type ResolutionState } from './obligati
 type Boards = Partial<Record<Viewer, Board>>
 type Row = Record<string, any>
 export type EngineImage = { schema: 1; deal: string; root: Row; pieces: Record<string, Row>; resolution: ResolutionState }
+
+// These facts were formerly local to an executing rule. Include them in
+// cold round-trip checks even when the legacy digest cannot see them.
+export function outstandingRules({ root, resolution }: EngineImage) {
+  return { resolution, currentAction: root.currentAction, responseBaseline: root.responseBaseline }
+}
+
 // Stable names in the on-disk schema, independent of file paths and class names.
 const components = {
   encounterRow: EncounterRow, cascadeRow: LiveCascadeRow,
@@ -40,7 +47,7 @@ const components = {
 const types = new Map(Object.entries(components))
 const names = new Map<Function, string>(Object.entries(components).map(([name, ctor]) => [ctor, name]))
 
-const transient = new Set(['effectSide','effectSource','firingIce','windowDepth','program','current','answers','seed','lists','route','order','reissued','transitions','responsePlayed','selectedBreak'])
+const transient = new Set(['resolving','effectSide','effectSource','firingIce','windowDepth','program','current','answers','seed','lists','route','order','reissued','transitions','responsePlayed','selectedBreak'])
 const balances = { corp: ['credits','clicks','points','badPub'], runner: ['credits','clicks','points','tags'] } as const
 const hidden = new Set(['logMessages', 'events', 'count', 'previous', 'fatal'])
 // Rule state references physical cards and rules. All text and interactive
@@ -153,6 +160,13 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
     if (Object.getOwnPropertySymbols(value).length) throw Error('Unregistered rule symbol')
     if (typeof value.key === 'string' && Object.keys(value).every(k => k === 'key' || k === 'args'))
       throw Error('Localized message in saved rules: ' + value.key)
+    // The public installation and its current copy share a handle until
+    // the card moves. A rotated handle still needs the original public slot.
+    if (row.slot && row.slot === row.card?.$piece) {
+      row.$source = row.slot
+      delete row.slot
+      delete row.card
+    }
     return piece ? { $piece: value.uid } : row
   }
   const root = encode(game)
@@ -196,7 +210,8 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
       return read(image.pieces[row.$piece])
     }
     let value: any
-    if (row.$array || row.$pile) value = []
+    if (row.$source) value = installedSource(read({ $piece: row.$source }), row.$source)
+    else if (row.$array || row.$pile) value = []
     else if (row.$set) value = new Set()
     else if (row.$map) value = new Map()
     else if (row.$type) {
@@ -242,7 +257,7 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
     piece.card = cards[row.id]
     if (!piece.card) throw Error('Unknown card in saved match')
   }
-  const pending = loadResolution(game, image.resolution, read)
+  const resume = loadResolution(game, image.resolution, read)
   for (const load of work) load()
   for (const side of ['corp','runner'] as const) {
     const player = boards[side]?.[side] as Row
@@ -260,7 +275,8 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   live.responsePlayed = false
   live.spectators = !!match.room && !!match.spectators
   if (!live.spectators) game.transcript.closeSpectators()
-  game.restoreWindows(pending)
+  const pending = resume()
+  game.restoreActivities(pending)
   live.current = restoreQuestion(pending)
   if (!live.current.options.length) throw Error('No pending rule question')
   return game

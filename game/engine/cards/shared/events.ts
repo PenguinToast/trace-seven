@@ -128,19 +128,32 @@ export { amounts }
 type Source = { g: Game; p: Piece; id?: string }
 type PsiRule = { match: Message; differ: Message; resolve: (source: Source, different: boolean) => Flow }
 const psiRules = new Map<string, PsiRule>()
-type Psi = Source & { waitingFor: Side; previous?: Game['sealedBids'] }
+type Psi = { g: Game; p?: Piece; id?: string; previous?: Game['sealedBids'] }
 type Settlement = Source & { bids: NonNullable<Game['sealedBids']>; previous?: Game['sealedBids'] }
 
 export function psi(id: string, stakes: Omit<PsiRule, 'resolve'>, resolve: PsiRule['resolve']): Effect {
   if (psiRules.has(id)) throw Error('Duplicate psi game for ' + id)
   psiRules.set(id, { ...stakes, resolve })
   return function* (g, p) {
-    return yield* askPsi({ g, p, ...(p.id !== id && { id }), waitingFor: C })
+    return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, id: p.id !== id ? id : undefined, previous: g.sealedBids })
   }
 }
 
+// An off-source effect must identify its card. The active ability
+// already owns the source for an ordinary contest.
+function psiSource({ g, p }: Psi) {
+  const card = p ?? g.effectSource
+  if (!card) throw Error('Missing psi source')
+  return card
+}
+
+// An outer contest retains its own bids until the new Corp commits.
+// Compare the records themselves so that a bid of zero counts too.
+function bidder({ g, previous }: Psi) { return g.sealedBids === previous ? C : R }
+
 const onPsiBid = after('psi', 'commit', commitPsi)
-const psiBid = domainQuestion('psi', 'bid', ({ g, p, id, waitingFor: side }: Psi) => {
+const psiBid = domainQuestion('psi', 'bid', (data: Psi) => {
+  const { g, id } = data, p = psiSource(data), side = bidder(data)
   const stakes = psiRules.get(id ?? p.id)!
   const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
     matchMessage: stakes.match, differMessage: stakes.differ }
@@ -154,18 +167,18 @@ const psiBid = domainQuestion('psi', 'bid', ({ g, p, id, waitingFor: side }: Psi
 }, onPsiBid)
 
 function* askPsi(data: Psi): Flow {
-  if (data.p.card.type === 'operation' && !data.g.money(data.waitingFor)) return yield* commitPsi(data, 0)
+  if (psiSource(data).card.type === 'operation' && !data.g.money(bidder(data))) return yield* commitPsi(data, 0)
   return yield* psiBid(data)
 }
 
 // The private state digest owns the bid. No public credit total changes until
 // both players have committed. Restore an outer contest even on a payment halt.
-function* commitPsi({ g, p, id, waitingFor, previous }: Psi, bid: number): Flow {
+function* commitPsi(data: Psi, bid: number): Flow {
+  const { g, id, previous } = data, p = psiSource(data)
   const source = { g, p, ...(id && { id }) }
-  if (waitingFor === C) {
-    const outer = g.sealedBids
+  if (bidder(data) === C) {
     g.sealedBids = { corp: bid }
-    return yield* askPsi({ ...source, waitingFor: R, ...(outer && { previous: outer }) })
+    return yield* askPsi(data)
   }
   const bids = g.sealedBids!
   bids.runner = bid
@@ -594,7 +607,7 @@ export function resolveTrace(id: string, printed: number, consequenceMessage: Me
   }
 }
 
-const beforeTrace = after('trace', 'beforeTrace', function* (source: Source): Flow {
+const beforeTrace = after('event', 'beforeTrace', function* (source: Source): Flow {
   return yield* spendTrace({ ...source, base: source.g.flags.trace })
 })
 

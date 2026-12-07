@@ -264,7 +264,8 @@ for (let i = first; i < first + count; i++) {
         const resumed = cold.restorePosition(base, match)
         // A valid menu can mask a lost enclosing reaction or payment.
         const encoded = cold.captureEngine(resumed, base.boards)
-        assert.deepEqual(encoded.resolution, base.state.engine!.resolution, 'Changed pending obligations on restore')
+        assert.deepEqual(cold.outstandingRules(encoded), cold.outstandingRules(base.state.engine!),
+          'Changed pending obligations on restore')
         // Only the legacy oracle digest uses the running answer hash.
         resumed.copyLegacyAnswers(recovered)
         recovered = resumed

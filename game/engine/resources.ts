@@ -27,6 +27,12 @@ type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
 type ClickEntry = ClickChange & { pending?: Piece }
 
+// A public installation remains the source even if the card subsequently
+// moves into a hidden zone and receives a new private handle.
+export function installedSource(card: Piece, slot = card.uid): CardName {
+  return { card, slot }
+}
+
 function disclosed(name: CardName, viewer: Viewer) {
   return viewer === 'omni' || !name.audience || name.audience === viewer
 }
@@ -135,10 +141,8 @@ export class Resources {
 
   card(p: Piece, cost?: HiddenCost): CardName {
     const audience = this.board.sourceAudience(p)
-    // Moving into a hidden zone rotates the card's UID. Attribute later
-    // payments to the public copy that began the effect, never its new handle.
-    const slot = !audience && p.zone === 'installed' && publicCard(p) ? p.uid : undefined
-    return { card: p, audience, cost: audience ? cost : undefined, slot }
+    if (!audience && p.zone === 'installed' && publicCard(p)) return installedSource(p)
+    return { card: p, audience, cost: audience ? cost : undefined }
   }
 
   // A nested operation temporarily becomes the source of its own draws

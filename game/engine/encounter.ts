@@ -213,7 +213,7 @@ export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?
   return yield* follow(triggers, openEncounterWindow, { g, first, outer, offRun: standalone, passing, previousRun })
 }
 
-const openEncounterWindow = after('encounter', 'priority', function* (encounter: Encounter): Flow {
+const openEncounterWindow = after('event', 'encounter', function* (encounter: Encounter): Flow {
   return yield* follow(encounter.g.window('encounter-ice'), afterWindow, encounter)
 })
 
@@ -225,7 +225,7 @@ const afterWindow = after('encounter', 'window', function* (encounter: Encounter
   return yield* nextSub(encounter)
 })
 
-const onFired = after('encounter', 'subroutine', nextSub, ({ g, cascade }, aborted) => {
+const onFired = after('event', 'fire', nextSub, ({ g, cascade }, aborted) => {
   if (aborted) g.cascades.finish(cascade)
 })
 function* nextSub(encounter: Encounter): Flow {
@@ -243,7 +243,7 @@ function* nextSub(encounter: Encounter): Flow {
   return yield* fireSub(g, ice, s, encounter, replacement ?? s)
 }
 
-const afterBypass = after('encounter', 'bypass', finishEncounter)
+const afterBypass = after('event', 'bypass', finishEncounter)
 function* finishEncounter({ first, cascade, ...encounter }: Encounter): Flow {
   const { g, outer } = encounter
   const r = g.run!, ice = r.ice!
@@ -253,7 +253,7 @@ function* finishEncounter({ first, cascade, ...encounter }: Encounter): Flow {
   return yield* follow(g.emit('encounterEnd', ice), afterEncounterEnd, encounter)
 }
 
-const afterEncounterEnd = after('encounter', 'end', function* ({ g, outer, offRun, passing, previousRun }: Encounter): Flow {
+const afterEncounterEnd = after('event', 'encounterEnd', function* ({ g, outer, offRun, passing, previousRun }: Encounter): Flow {
   const r = g.run!
   r.flags.noEtr = 0
   r.boosts = bag()
