@@ -3,7 +3,7 @@ import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
-import { has, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
+import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 import { protectedRemotes, recoverable } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
@@ -19,24 +19,40 @@ function tagDamage(id: string, count: number) {
   return effect.perTag ? Math.min(effect.max, count) : effect.max
 }
 
-// Check both orders of a two-operation finish as each play is offered.
-// Mindscaping can use the last tag before a second operation spends it.
+// Search a normal turn of hits in either order. A paid mode prompt has
+// already consumed its click and credits. Never spend the same copy twice.
 export function lethalTagDamage(x: Context, first: Face, timing: 'now' | 'paid' | 'fund') {
   const { corp: c, runner: r } = x.v
-  const id = first.id!
-  const count = tags(x)
-  const hit = tagDamage(id, count)
-  if (!hit) return false
-  const credits = c.credits - (timing === 'paid' ? 0 : (spec(first).cost ?? 0))
-  const clicks = c.clicks - (timing === 'paid' ? 0 : 1)
-  // In the funding check each unused click can buy one credit.
-  const affordable = (cost: number, spare: number) => spare >= 0 && (timing === 'fund'
-    ? credits < cost && credits + spare >= cost
-    : credits >= cost)
-  if (hit > r.hand.length) return affordable(0, clicks)
-  const left = count - (cardHints[id]?.tagDamage?.spendsTag ? 1 : 0)
-  return left > 0 && clicks > 0 && c.hand.some(f =>
-    f.uid !== first.uid && hit + tagDamage(f.id!, left) > r.hand.length && affordable(spec(f).cost ?? 0, clicks - 1))
+  const depth = x.hard && x.strategy.shared ? 3 : 2
+  function finish(f: Face, count: number, grip: number, bank: number, clicks: number, used: string[]): boolean {
+    const hit = tagDamage(f.id!, count)
+    if (!hit) return false
+    if (used.length || timing !== 'paid') {
+      clicks--
+      bank -= spec(f).cost ?? 0
+    }
+    // Only spare clicks can fund the line. Ask for a credit only when needed.
+    if (clicks < 0 || bank + (timing === 'fund' ? clicks : 0) < 0) return false
+    if (hit > grip) return timing !== 'fund' || bank < 0
+    if (!clicks || used.length + 1 >= depth) return false
+    if (cardHints[f.id!]?.tagDamage?.spendsTag) count--
+    return count > 0 && c.hand.some(t => t.uid !== f.uid && !used.includes(t.uid) &&
+      finish(t, count, grip - hit, bank, clicks, [...used, f.uid]))
+  }
+  return finish(first, tags(x), r.hand.length, c.credits, c.clicks, [])
+}
+
+// A terminal play has to come last. Use an otherwise low-value click
+// when that puts the optional extra tags within reach this turn.
+export function fundTags(x: Context) {
+  const { corp: c, actions } = x.v
+  if (!x.hard || !x.strategy.shared || c.clicks < 2 || threat(x.v) < 3) return false
+  return actions.some(a => {
+    const extra = a.kind === 'play' && a.id && cardHints[a.id]?.extraTagCost
+    if (!extra) return false
+    const gap = extra - (a.poolAfter ?? c.credits - (a.creditCost ?? cards[a.id!].cost ?? 0))
+    return gap > 0 && gap <= c.clicks - (a.clickCost ?? 1)
+  })
 }
 
 // A basic draw must leave a click to play the hit. Spare clicks can
@@ -64,6 +80,10 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   if (cardHints[id]?.scoreAsAgenda) return plan(26, 'Score the operation for extra agenda points.')
   if (cardHints[id]?.tagDamage && lethalTagDamage(x, f, 'now'))
     return plan(tagDamage(id, tags(x)) > grip ? 80 : 79, damage)
+  // Spending the last tag on a surviving Runner costs both the payoff
+  // and the pressure to clear it. Keep it for a later damage window.
+  if (hard && x.strategy.shared && tags(x) === 1 && cardHints[id]?.tagDamage?.spendsTag &&
+      tagDamage(id, 1) <= grip) return skip
   switch (id) {
     case 'end_of_the_line':
       return plan(10, damage)

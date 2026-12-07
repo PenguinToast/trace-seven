@@ -191,10 +191,10 @@ export function assetAbility(x: Context, position: ScoringPosition, a: Action, f
 
 function beforeScore(x: Context, id: string) {
   const { corp: c, runner: r } = x.v
+  if (cardHints[id]?.firstAgendaDamage) return !x.m.success
   switch (id) {
     case 'magistrate_revontulet': return r.credits > 0
     case 'vera_ivanovna_shuyskaya': return r.hand.length > 0
-    case 'phat_gioan_baotixita': return !x.m.success
     case 'the_powers_that_be': return c.hand.some(installable) || c.discard.some(installable)
     default: return false
   }

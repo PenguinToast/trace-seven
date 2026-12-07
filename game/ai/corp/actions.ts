@@ -23,7 +23,7 @@ import {
   scoringPosition,
   type ScoringPosition,
 } from './scoring.ts'
-import { acceleration, damage, economy, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
+import { acceleration, damage, economy, fundTags, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 // Score one menu at a time. Mission objectives can override ordinary
@@ -63,6 +63,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
           ((money === 4 && has(v.corp.hand, 'hedge_fund')) ||
            (money === 9 && has(v.corp.hand, 'government_subsidy'))))
         return plan(8.2, 'Take one credit to play the income operation before the turn ends.')
+      if (fundTags(x)) return plan(8.1, 'Fund the extra tags before the last click.')
       let score = 0.8
       if (money < fullBudget) score = 7.2
       else if (money < 3) score = 6.8

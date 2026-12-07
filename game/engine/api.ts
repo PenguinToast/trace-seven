@@ -339,6 +339,11 @@ export type CardHints = {
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
   tagDamage?: { max: number; perTag?: true; spendsTag?: true; onScore?: true }
+  /** Damage on scoring, or from an asset on the first score or steal each turn. */
+  scoreDamage?: { base: number; perRunnerCopy?: true }
+  firstAgendaDamage?: { base: number; maxPower: number }
+  /** Optional payment for additional tags from a terminal operation at threat 3. */
+  extraTagCost?: number
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }

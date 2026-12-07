@@ -4,7 +4,7 @@ import type { Context } from '../context.ts'
 import { isAgenda, left, type Plan, remote, spec, stealValue } from '../shared.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { scoringDefense } from './defense.ts'
-import { bonusAdvance, defaultServer, findScoringLine, incomeOnAdvance, scoringPoints } from './scoring.ts'
+import { bonusAdvance, defaultServer, findScoringLine, incomeOnAdvance, lethalScore, scoringPoints } from './scoring.ts'
 
 type Pick = Plan & { action: Action }
 
@@ -35,6 +35,7 @@ export function protectCentral(x: Context, best: Pick, evaluate: (a: Action, f: 
   const steps = immediate ? Math.max(0, needed - (line?.amount ?? 0)) : Math.max(0, needed - 3 - bonusAdvance(x))
   const budget = reclaim ? c.credits - reclaim.cost : (action.poolAfter ?? c.credits - (action.creditCost ?? 0)) + (reward?.credits ?? 0) -
     (line?.cost ?? 0) - steps + (steps && !line?.amount && !route?.counters ? incomeOnAdvance(x) : 0)
+  if (immediate && !direct && !reclaim && lethalScore(x, agenda, budget)) return best
   const hand = c.hand.filter(t => t !== card && t !== agenda && t !== install?.cover && t.uid !== (reclaim?.tool ?? line?.uid))
   const discard = c.discard.filter(t => t !== agenda)
   // Reclaiming a stolen agenda raises the points needed to win on a breach.

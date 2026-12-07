@@ -58,7 +58,7 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   sting: {
-    ai: { stealDamage: sting },
+    ai: { stealDamage: sting, scoreDamage: { base: sting.base, perRunnerCopy: true } },
     ...both(function* (g, p) {
       const copies = g[isCorp(g, p) ? 'runner' : 'corp'].scored.filter(t => t.id === p.id).length
       yield* g.damage(sting.base + copies, 'net', p)

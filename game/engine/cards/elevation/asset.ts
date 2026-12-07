@@ -25,6 +25,7 @@ import {
 
 const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('transaction') && g.canPlay(t)
 
+const firstAgendaDamage = { base: 1, maxPower: 2 }
 const phat: Effect = function* (g, p) {
   if (p.counters.power) return yield* phatChoice({ g, p })
   return yield* increaseDamage({ g, p }, 0)
@@ -33,7 +34,7 @@ const phat: Effect = function* (g, p) {
 const phatDamage = reply(increaseDamage)
 function* increaseDamage({ g, p }: CardContext, n: number): Flow {
   if (n) plus(p, 'power', -n)
-  yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
+  yield* g.damage({ base: firstAgendaDamage.base, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
 const byte = { base: 3, cost: 4 } as const
@@ -65,6 +66,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
+    ai: { firstAgendaDamage },
     turnLimits: [turnLimit('Agenda damage', g => g.flags.steal || g.flags.score)],
     rezBluff: { beforeSteal: true },
     smartRez: ctx => (own(ctx.game) && ctx.window === 'end-window') || firstSteal(ctx),
@@ -194,7 +196,7 @@ const humanoidOperationTarget = ask({ card: 'humanoid_resources', choose: 'opera
   })
 
 const phatChoice = ask({ card: 'phat_gioan_baotixita', choose: 'power-for-damage' },
-  ({ g, p }: CardContext) => g.choose(C, msg('Remove power to increase damage'), amounts(Math.min(2, p.counters.power)), p), phatDamage)
+  ({ g, p }: CardContext) => g.choose(C, msg('Remove power to increase damage'), amounts(Math.min(firstAgendaDamage.maxPower, p.counters.power)), p), phatDamage)
 
 const plutusConfirm = ask({ card: 'plutus', choose: 'additional-rez-cost' },
   ({ g, p }: CardContext) => g.yes(C, {

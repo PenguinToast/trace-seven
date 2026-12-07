@@ -2,7 +2,7 @@ import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
+import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
 import { scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
@@ -304,11 +304,38 @@ export function scoringPoints(x: Context, f: Face) {
   return (spec(f).points ?? 0) + Number(bonus)
 }
 
+// Count damage before prevention. A score can finish the game below the
+// point goal. Leave the accelerator and basic advances fully funded first.
+export function lethalScore(x: Context, f: Face, budget: number) {
+  if (!x.hard || !x.strategy.shared) return false
+  const r = x.v.runner
+  const hints = cardHints[f.id!]
+  const hit = hints?.scoreDamage
+  let damage = hit?.base ?? 0
+  if (hit?.perRunnerCopy) damage += r.scored.filter(t => t.id === f.id).length
+  if (r.tags && hints?.tagDamage?.onScore) damage += hints.tagDamage.max
+  if (!x.m.success) {
+    for (const asset of x.roots) {
+      const amount = firstAgendaDamage(asset)
+      if (!amount) continue
+      const cost = asset.rezzed ? 0 : spec(asset).cost ?? 0
+      if (cost > budget) continue
+      budget -= cost
+      damage += amount
+    }
+  }
+  return damage > r.hand.length
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
-  if (findScoringLine(x, s, f, true)) {
+  const line = findScoringLine(x, s, f, true)
+  if (line) {
     const points = scoringPoints(x, f)
+    const budget = c.credits - line.cost - Math.max(0, needed - line.amount)
+    if (c.points + points < c.goal && lethalScore(x, f, budget))
+      return plan(36, 'Score for enough damage to exhaust the Runner’s grip.')
     return plan(27 + points + (points + c.points >= c.goal ? 12 : 0), 'Install, advance and score in one turn.')
   }
   if (!s.ice.length && !s.root.length) {

@@ -54,6 +54,35 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Kikai’s flatline plan · December 7, 2026
+
+### Scoring enables damage
+
+On 1,440 paired deals with the `bd579466` Hard pilots, stock Kikai and the Mitosis variant won 626 games, including 498 flatlines. Restricting ordinary agenda installs through `agendaRoom` to same-turn scores left 418 wins and 412 flatlines. This still allowed replacement installs and other routes. Across 120 separate stock deals (`score-kill/<runner>/<0..7>`), suppressing just the False Lead forfeit and choosing again lost 13 wins and gained two. Flatlines fell from 38 to 28. In `score-kill/adv-anarch/1`, scoring False Lead before playing Oppo Research let the Corp take the Runner’s last two clicks and follow up with End of the Line.
+
+The old pilot won all 236 games that offered End of the Line against fewer than four cards. The Runner survived 187 of 422 resolved hits. Saving the final tag can preserve both an operation and a reason for the Runner to spend clicks clearing tags. Two alternatives failed on the same 1,440 deals. Drawing for a missing payoff before Oppo Research cost 13 net wins, as did broadly prioritizing False Lead when holding either combo piece. Prioritizing an early Phật install in a separate 90-deal sample raised installs from 91 to 114 but cost four wins. The Runner trashed 78 of the original 91 before the following Corp turn.
+
+### Fresh paired deals
+
+[Run the league](AI.md#reproduce) with `BASELINE` pointing to `bd579466/game/ai.ts` in a separate source copy, `EXTRA_SCORING=1 CORP_REVIEW=1`, and policies `baseline,baseline new,baseline`. Use `finish-damage` with 18 repetitions against all 15 constructed Runners for the seven Corps below. Repeat with `PERTURB=both` and prefix `finish-damage-mix`. Add `damage-confirm` and `damage-confirm-mix` with 30 repetitions for the first four Corps. In each mixed deal, three playsets change on each side. The Hard Runner stays fixed.
+
+| Corp | Deals | Wins before → after | Gained / lost | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Kikai (`nrdb92328`) | 1,440 | 640 → 650 | 21 / 11 | 485 → 496 |
+| Mitosis Kikai (`bench-mitosis-nrdb92328`) | 1,440 | 649 → 651 | 24 / 22 | 513 → 512 |
+| Blackout (`blackout`) | 1,440 | 1,105 → 1,137 | 62 / 30 | 565 → 583 |
+| Weyland (`adv-weyland`) | 1,440 | 873 → 890 | 48 / 31 | 275 → 279 |
+| `adv-jinteki` | 540 | 257 → 257 | 0 / 0 | 77 → 77 |
+| `doubleblind` | 540 | 247 → 247 | 0 / 0 | 71 → 71 |
+| `undertow` | 540 | 318 → 318 | 0 / 0 | 95 → 95 |
+| Total | 7,380 | 4,089 → 4,150 | 155 / 94 | 2,081 → 2,113 |
+
+Original lists gained 48 wins and changed lists gained 13. The two Kikai lists gained 10 and two respectively. Their combined change was +0.42 percentage points (approximate paired 95% interval −0.18 to +1.02, treating deals as independent). Across all decks it was +0.83 points (+0.41 to +1.25). These are results against one policy. The three decks without a regular tag payoff saw no winner changes. [Targeted tests](tests/ai/damagePlan.test.ts) cover the rare score tie and payment boundary. A six-credit Moon Pool line can afford both See How They Run and Phật against a one-card grip. At five it cannot count the extra damage.
+
+In `finish-damage-mix/nrdb92328/spar-anarch/5`, holding End on turn four let Kikai play Petty Cash, guard HQ and trash Eru Ayase-Pessoa. A later Archives run gave the Runner a tag and Kikai finished on turn ten. In `finish-damage/bench-mitosis-nrdb92328/sidechannel/10`, the old pilot hit on turn five, the Runner drew three cards and took another tag to keep Trickster Taka, and a second End won on turn six. The new pilot trashed Taka and lost through Archives. Predicting whether the Runner will voluntarily take another tag remains an open problem.
+
+The 7,380 pairs used the engine from `bd579466`. After the history changes in `1029c7d4`, repeating the first four deals per matchup in both `finish-damage` runs reproduced all 840 pairs exactly on winner, steps, turns, swaps and Corp review fields. The combined build passed `npm run check`, the staged-media build, 2,259 tests and 70 release-dialog checks. Chromium and WebKit covered desktop, tablet, phone and short landscape. Chromium also covered every iPhone Duo layout, safe areas and mixed touch and mouse inputs. The checks opened and closed What’s new, verified translated text, scrolling and fit, rotated phones and checked keyboard focus return on desktop. Mobile screens were emulated. No physical device checks.
+
 ## Kikai and Mitosis Weyland · December 7, 2026
 
 ### Is Mitosis causing the losses?

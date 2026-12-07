@@ -20,6 +20,7 @@ import {
 } from '../shared/events.ts'
 
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
+const extraTagCost = 5
 const mindscapingCap = 3
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
@@ -55,6 +56,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   oppo_research: {
+    ai: { extraTagCost },
     canPlay: interfered,
     play: function* (g, p) {
       return yield* follow(g.tag(2), oppoResearchPlayAfterTag, { g, p })
@@ -124,7 +126,7 @@ const mindscapingAfterDraw = after({ card: 'mindscaping', do: 'trigger-agenda-op
 
 const oppoResearchPlayAfterTag = after({ card: 'oppo_research', do: 'offer-additional-tags' },
   function* ({ g, p }: CardContext): Flow {
-    return yield* payAtThreat(g, p, 5, 'giveTags')
+    return yield* payAtThreat(g, p, extraTagCost, 'giveTags')
   })
 
 const pivotPlayAfterSearch = after({ card: 'pivot', do: 'offer-hq-play-or-install-at-threat' },

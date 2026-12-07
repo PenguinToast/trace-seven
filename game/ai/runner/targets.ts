@@ -5,7 +5,7 @@ import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, systemReady } from './systems.ts'
-import { bank, counters, has, isAgenda, left, plan, remote, spec, stealValue, threat } from '../shared.ts'
+import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, remote, spec, stealValue, threat } from '../shared.ts'
 
 const fixed: Record<string, string> = {
   illumination: 'rd',
@@ -273,8 +273,7 @@ export function tagDamage(x: Context, tags: number) {
 export function scoreDamage(x: Context) {
   let damage = 0
   for (const card of x.roots)
-    if (card.id === 'phat_gioan_baotixita' && card.rezzed)
-      damage += 1 + Math.min(2, counters(card, 'power'))
+    if (card.rezzed) damage += firstAgendaDamage(card)
   return damage
 }
 

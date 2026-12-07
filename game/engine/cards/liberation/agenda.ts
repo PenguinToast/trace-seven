@@ -35,6 +35,7 @@ const handAbility: Definition['handAbilities'] =
         ]
       : []
 
+const bruiseDamage = 1
 const bruise: Effect = function* (g, p) {
   return yield* follow(g.tag(1), liberationAgendaBruiseAfterTag, { g, p })
 }
@@ -64,7 +65,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   fujii_asset_retrieval: {
-    ai: { stealDamage: { base: fujiiDamage } },
+    ai: { stealDamage: { base: fujiiDamage }, scoreDamage: { base: fujiiDamage } },
     ...both(function* (g, p) {
       yield* g.damage(fujiiDamage, 'net', p)
     }),
@@ -110,7 +111,7 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
   },
-  see_how_they_run: { score: bruise },
+  see_how_they_run: { ai: { scoreDamage: { base: bruiseDamage } }, score: bruise },
   sisyphus_protocol: {
     turnLimits: [turnLimit('Repeat encounter')],
     scoreEffect: 'corp',
@@ -327,7 +328,7 @@ const installFromHQ = after({ card: 'eminent_domain', do: 'install-and-rez-from-
   eminentDomainHandAbilitiesTarget)
 
 function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, different: boolean): Flow {
-  yield* g.damage(1, different ? 'core' : 'net', p)
+  yield* g.damage(bruiseDamage, different ? 'core' : 'net', p)
 }
 
 const stegodonMkIvOnRunStartAfterDerez = result({ card: 'stegodon_mk_iv', do: 'gain-credits-from-card', amount: 1 })
