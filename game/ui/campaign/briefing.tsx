@@ -87,11 +87,10 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   return (
     <>
       {result && <p><LessonText>{chapter.debrief}</LessonText></p>}
-      {stale && <p>{t('{name} needs edits in the Deck workshop. The chapter deck is selected.').replace('{name}', () => all[deck].name)}</p>}
+      {stale && <p>{t('{name} needs edits in the Deck workshop. The chapter deck is selected.', { name: all[deck].name })}</p>}
       {!chapter.fullGame && key !== chapter.deck && (
         <p className="substitution">
-          {t('This chapter is set up for {name}. Your deck only gets preset cards it contains. Some objectives may be harder or impossible with a different deck.')
-            .replace('{name}', t(decks[chapter.deck].name))}
+          {t('This chapter is set up for {name}. Your deck only gets preset cards it contains. Some objectives may be harder or impossible with a different deck.', { name: t(decks[chapter.deck].name) })}
         </p>
       )}
       <details className="loadout" open={!!result}>
@@ -99,10 +98,11 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
           {t('Deck, strategy & difficulty')}
           <span>{decks[key] ? t(all[key].name) : all[key].name} · {t(skillName(skill))}</span>
           {number === 1 && <span>
-            {t('{player} is Iara’s identity card. {enemy} is {opponent}’s.')
-              .replace('{player}', identityName(card(cards[all[key].identity]).title))
-              .replace('{enemy}', identityName(card(cards[decks[chapter.enemyDeck].identity]).title))
-              .replace('{opponent}', t(chapter.opponent))}
+            {t('{player} is Iara’s identity card. {enemy} is {opponent}’s.', {
+              player: identityName(card(cards[all[key].identity]).title),
+              enemy: identityName(card(cards[decks[chapter.enemyDeck].identity]).title),
+              opponent: t(chapter.opponent),
+            })}
           </span>}
         </summary>
         {plan && <p><LessonText>{plan}</LessonText></p>}
@@ -136,7 +136,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             })
           }
         >
-          {result ? t('Retry match') : t('Play as {name}').replace('{name}', protagonist(chapter))}
+          {result ? t('Retry match') : t('Play as {name}', { name: protagonist(chapter) })}
           <Icon name="arrow" />
         </button>
         {lesson && (

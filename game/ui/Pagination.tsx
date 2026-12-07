@@ -28,12 +28,14 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
   const [draft, edit] = useState<string>()
   const start = page * size + 1
   const last = Math.ceil(total / size)
-  const heading = t('Page {page} of {total}')
-    .replace('{page}', (page + 1).toLocaleString(locale))
-    .replace('{total}', last.toLocaleString(locale))
-  const range = t('{range} of {total}')
-    .replace('{range}', start.toLocaleString(locale) + '–' + Math.min(total, start + size - 1).toLocaleString(locale))
-    .replace('{total}', total.toLocaleString(locale))
+  const heading = t('Page {page} of {total}', {
+    page: (page + 1).toLocaleString(locale),
+    total: last.toLocaleString(locale),
+  })
+  const range = t('{range} of {total}', {
+    range: start.toLocaleString(locale) + '–' + Math.min(total, start + size - 1).toLocaleString(locale),
+    total: total.toLocaleString(locale),
+  })
   const target = Number(draft)
   const valid = Number.isInteger(target) && target >= 1 && target <= last
   const summary = useRef<HTMLButtonElement>(null)
@@ -57,7 +59,7 @@ function PageControls({ label, page, total, size, select, disabled }: Props) {
       <span>{range}</span>
     </button> : <div className="pageJump">
       <input autoFocus inputMode="numeric" aria-label={t('Page number')}
-        aria-description={t('1 to {max}').replace('{max}', last.toLocaleString(locale))}
+        aria-description={t('1 to {max}', { max: last.toLocaleString(locale) })}
         aria-invalid={!valid} value={draft} disabled={disabled} maxLength={9}
         onFocus={e => e.currentTarget.select()} onChange={e => edit(e.target.value.replace(/\D/g, ''))}
         onKeyDown={e => {

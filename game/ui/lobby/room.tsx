@@ -64,7 +64,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
         <Glyph name="edit" />
       </button>
     ) : (
-      <div className="seatBack" role="img" aria-label={t('{name} card back').replace('{name}', back)} title={t('{name} card back').replace('{name}', back)}>
+      <div className="seatBack" role="img" aria-label={t('{name} card back', { name: back })} title={t('{name} card back', { name: back })}>
         <Sleeve side={side} back={back} />
       </div>
     )}
@@ -123,7 +123,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   const consent = r.publicFullInfo ? 'Ready · Public full info' : r.fullInfo ? 'Allow full info & ready'
     : r.spectators ? 'Allow viewers & ready' : 'Ready'
   const status = !conn.online ? t('Reconnecting…')
-    : ready ? !opponent ? t('Waiting for a player to join.') : t('Waiting for {side} to ready up.').replace('{side}', t(sideName(other)))
+    : ready ? !opponent ? t('Waiting for a player to join.') : t('Waiting for {side} to ready up.', { side: t(sideName(other)) })
     : opponent?.ready ? opponent.online ? t('Your opponent is ready. Ready up to start.')
       : t('Your opponent is offline. Ready will start the match.')
     : t('Play starts when both players are ready.')
@@ -147,7 +147,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         <button className="bare" onClick={back}><Glyph name="back" />{t('All rooms')}</button>
         {r.side && !opponent && <button className="bare" disabled={disabled}
           title={t('Change sides and choose a deck for the new side')}
-          onClick={() => send('switch')}><Glyph name="swap" />{t('Switch to {side}').replace('{side}', t(sideName(other)))}</button>}
+          onClick={() => send('switch')}><Glyph name="swap" />{t('Switch to {side}', { side: t(sideName(other)) })}</button>}
         {r.side && <button className="bare mpLeave" disabled={disabled}
           onClick={() => opponent ? send('leave') : confirmClose(true)}>
           {t(opponent ? 'Leave seat' : 'Close room')}
@@ -161,7 +161,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         <RoomSettings room={r} />
         {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo, t)}</span>}
         {r.spectators && r.side && <div className="mpAudience">
-          <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching').replace('{count}', String(r.spectatorCount ?? 0)) : t('Reconnecting…')}</span>
+          <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching', { count: r.spectatorCount ?? 0 }) : t('Reconnecting…')}</span>
           {conn.online && r.spectatorNames?.map(name => <bdi key={name}>@{name}</bdi>)}
         </div>}
         {r.spectators && !r.side && <button aria-haspopup="dialog" disabled={disabled} onClick={() => watch(true)}>
@@ -187,7 +187,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
       ) : (
         <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
           {field}
-          <button className="primary" disabled={disabled}>{t('Join as {side}').replace('{side}', t(sideName(first)))} <Glyph name="arrow" /></button>
+          <button className="primary" disabled={disabled}>{t('Join as {side}', { side: t(sideName(first)) })} <Glyph name="arrow" /></button>
           <span>{t(formatNote(r.format))}</span>
         </form>
       )}

@@ -1,5 +1,3 @@
-import { useLanguage } from './i18n/language.tsx'
-import { cards } from '../catalog.ts'
 import { useEffect, useRef } from 'react'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { firstTrial } from '../heist/drafts.ts'
@@ -18,15 +16,15 @@ import { identityName } from './shared.tsx'
 import { Readout } from './table/Readout.tsx'
 
 function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: Collection }) {
-  const { t, card: localize, locale } = useLanguage()
+  const { t, cardName, list } = useHeistText()
   const h = m.heist!, { heistReveal, score } = m
   const plan = heistReveal && planFor({ ...h, dossier: heistReveal })
   const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
     g.heist.security === h.security && g.heist.runner === h.runner && divisionFor(g.heist) === divisionFor(h))
     .sort((a, b) => b.heist!.attempt - a.heist!.attempt)[0]
-  const missed = new Intl.ListFormat(locale).format([!h.dossier?.plan && t('HQ'), !h.dossier?.ice && t('R&D')].filter((v): v is string => !!v))
+  const missed = list([!h.dossier?.plan && t('HQ'), !h.dossier?.ice && t('R&D')].filter((v): v is string => !!v))
   return <>
-    <small>{h.division && before.opposition?.[h.division] === undefined ? t('New Corp file') + ' · ' + identityName(localize(cards[opponent(h).identity]).title) : t('Heist record')}</small>
+    <small>{h.division && before.opposition?.[h.division] === undefined ? t('New Corp file') + ' · ' + identityName(cardName(opponent(h).identity)) : t('Heist record')}</small>
     <h3>{m.winner === 'runner' ? t('Cleared security') + ' ' + levels[h.security - 1] : m.reason && t(m.reason)}</h3>
     {score && h.job === 'hq'
       ? <p>{t('Runner')} {score.runner} {t('· Corp')} {score.corp} {t('· Turn')} {score.turn}</p>
@@ -39,7 +37,7 @@ function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: C
         </Readout>
         <span>{t('Main ice ·')} {t(heistReveal.ice)}</span>
       </div>
-      {missed && <p>{t('Unscouted ·')} {t(missed)}</p>}
+      {missed && <p>{t('Unscouted ·')} {missed}</p>}
       <small>{t('Your starting equipment')}</small>
       <div className="heistLinks">{h.gear?.map(id => <CardLink key={id} id={id} />)}</div>
     </section>}
@@ -97,8 +95,8 @@ export function Debrief({ match, games, before, after, options, picked, choose }
           {options.map(id => {
             const other = pairedKit(id)
             const old = !h.edition && h.loot.find(card => currentSignature(h, card) === id)
-            const note = old && old !== id ? t('Replaces {card}').replace('{card}', kitName(old))
-              : other && before.unlocked.includes(other) ? t('Recruit {name}').replace('{name}', t(contacts[id])) : t(contacts[id]) + ' · ' + t('1/2 kits')
+            const note = old && old !== id ? t('Replaces {card}', { card: kitName(old) })
+              : other && before.unlocked.includes(other) ? t('Recruit {name}', { name: t(contacts[id]) }) : t(contacts[id]) + ' · ' + t('1/2 kits')
             return <HeistCard key={id} h={h} id={id} note={note} unlock={id}
               selected={id === picked} select={options.length > 1 ? () => choose(id) : undefined} />
           })}

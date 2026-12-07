@@ -1,3 +1,4 @@
+import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -72,7 +73,7 @@ type Choices = {
   disabled?: boolean
 }
 
-function indexDecks(lists: Library, t: (key: string) => string) {
+function indexDecks(lists: Library, t: Translate) {
   return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
     .map(([id, deck]) => {
       const group = deckGroup(id)

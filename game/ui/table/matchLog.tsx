@@ -1,3 +1,4 @@
+import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
@@ -37,7 +38,7 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(language: ReturnType<typeof useLanguage>, lines: string[], partial: boolean, heist?: Heist): Group[] {
+function groupsOf(language: Language, lines: string[], partial: boolean, heist?: Heist): Group[] {
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
@@ -252,7 +253,6 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
 }
 
 export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
-  const { t: tr } = useLanguage()
   const language = useLanguage()
   const { t, title, card } = language
   const { lines, partial, failed, retry } = useEvents(snap, replay)
@@ -339,7 +339,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? tr('Puzzle') : tr('Setup')}
+                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
                 </option>
               ))}
             </Select>
@@ -347,7 +347,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
           <button
             aria-pressed={only}
             onClick={() => highlight(!only)}
-            title={tr("Show scores, damage, tags and results")}
+            title={t("Show scores, damage, tags and results")}
           >
             <Glyph name="diamond" /> {t('Highlights')}
           </button>
@@ -356,7 +356,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
           <div className="eventStatus" role="status">
             {failed ? (
               <>
-                {tr('Recent events only.')} <button onClick={retry}>{tr('Retry')}</button>
+                {t('Recent events only.')} <button onClick={retry}>{t('Retry')}</button>
               </>
             ) : (
               t('Loading earlier turns…')
@@ -370,7 +370,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               ref={stream}
               tabIndex={0}
               role="region"
-              aria-label={tr("Match events in play order")}
+              aria-label={t("Match events in play order")}
               onScroll={({ currentTarget: el }) =>
                 setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 48)
               }

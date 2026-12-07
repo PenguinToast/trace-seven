@@ -87,7 +87,7 @@ export function Learn({
   const rows = course.map(row)
   return (
     <Modal label={t('Learn to play')} close={close} wide={!!intro}>
-      <small>{t('{done} of {total} lessons complete').replace('{done}', String(complete.size)).replace('{total}', String(course.length))}</small>
+      <small>{t('{done} of {total} lessons complete', { done: complete.size, total: course.length })}</small>
       <h2>{t('Learn to play')}</h2>
       {intro ? <>
         <div className="courseIntro">
@@ -96,7 +96,7 @@ export function Learn({
             <p>{names(t(resume ? intro.learns : intro.side === 'runner' ? 'Start at 0. Steal one agenda, then switch sides to defend it.' :
               'Now play as the Corp. Stop the theft and score Offworld Office yourself.'))}</p>
             <button className={'primary ' + intro.side} onClick={() => play(intro)}>
-              {t(resume ? 'Resume lesson {n}' : revisit ? 'Replay lesson {n}' : 'Start lesson {n}').replace('{n}', String(course.indexOf(intro) + 1))}
+              {t(resume ? 'Resume lesson {n}' : revisit ? 'Replay lesson {n}' : 'Start lesson {n}', { n: course.indexOf(intro) + 1 })}
               {' · '}{t(intro.side === 'corp' ? 'Corp' : 'Runner')}
               <Glyph name="chevron" />
             </button>
@@ -104,7 +104,7 @@ export function Learn({
           </div>
         </div>
         {revisit ? <button onClick={() => setRevisit(false)}>{t('Back to lessons')}</button> : <details className="laterLessons">
-          <summary>{t('All {n} lessons').replace('{n}', String(course.length))}</summary>
+          <summary>{t('All {n} lessons', { n: course.length })}</summary>
           <ol className="courses">{rows}</ol>
         </details>}
       </> : <>

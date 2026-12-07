@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import type { RoomInfo } from '../../protocol.ts'
@@ -30,9 +31,8 @@ export function RoomSettings({ room }: { room: Policy }) {
   </dl>
 }
 
-export function fullInfoWarning(lobby: boolean, t: (message: string) => string) {
-  return t('{audience} can see both hands, facedown cards and draw order. Both players must agree and either can revoke access.')
-    .replace('{audience}', t(lobby ? 'Anyone in the lobby' : 'Anyone with the full-info link'))
+export function fullInfoWarning(lobby: boolean, t: Translate) {
+  return t('{audience} can see both hands, facedown cards and draw order. Both players must agree and either can revoke access.', { audience: t(lobby ? 'Anyone in the lobby' : 'Anyone with the full-info link') })
 }
 
 // The row remains a single join/watch target. A separate button lets touch
@@ -87,7 +87,7 @@ export function RoomListing({ room, children }: { room: RoomInfo; children: Reac
     onFocus={e => { if (e.target.matches(':focus-visible')) show() }}
     onBlur={hide}>
     {children}
-    <button className="bare mpInfo" popoverTarget={id} aria-label={t('Room settings for {name}').replace('{name}', () => room.title)}
+    <button className="bare mpInfo" popoverTarget={id} aria-label={t('Room settings for {name}', { name: room.title })}
       aria-describedby={id} onPointerDown={() => clearTimeout(timer.current)}
       onClick={e => {
         e.preventDefault()

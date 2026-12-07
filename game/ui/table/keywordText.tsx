@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { Fragment, memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
@@ -21,10 +22,10 @@ function words(parts: Parts, passive?: boolean, strike?: Term) {
   })
 }
 
-// The English rules toggle uses canonical offsets, even when the UI and
-// definitions are in a different language.
-export function canonicalKeywords(s: string, seen: Set<Term>) {
-  return words(lessonTerms(s, seen))
+// Already localized text needs glossary links without a second translation.
+// Omit the translator for English printings with canonical emphasis offsets.
+export function displayKeywords(text: string, seen?: Set<Term>, t?: Translate) {
+  return words(lessonTerms(text, seen, t))
 }
 
 function Keywords({ source, original, prior, passive, strike }: {

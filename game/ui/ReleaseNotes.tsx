@@ -101,7 +101,7 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
     setViewed(latest)
   }, [open, unread, number])
   const status = t(refresh ? 'Refresh' : unread ? 'New' : 'Notes')
-  const label = number ? t('What’s new in build {number}').replace('{number}', String(number)) : t('What’s new in the local build')
+  const label = number ? t('What’s new in build {number}', { number }) : t('What’s new in the local build')
   return <>
     <button className="releaseLink" aria-haspopup="dialog"
       aria-label={label + ' · ' + status}

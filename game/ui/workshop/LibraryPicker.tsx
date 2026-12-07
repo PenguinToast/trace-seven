@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -18,7 +19,7 @@ const headings = {
   ...deckGroups, saved: 'Saved decks', teaching: 'Teaching decks', other: 'Other decks',
 }
 
-function indexDecks(all: Library, localize: LocalizeCard, t: (key: string) => string) {
+function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
   return Object.entries(all).map(([id, deck]) => {
     const group = deckGroup(id)
     const identity = cards[deck.identity]

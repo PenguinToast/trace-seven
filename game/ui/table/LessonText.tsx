@@ -1,3 +1,4 @@
+import type { MessageValues } from '../i18n/messages.ts'
 import { Fragment, memo } from 'react'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -5,25 +6,25 @@ import { identityName, nameKey, title as printedTitle } from '../cards/names.ts'
 import { Glyph, type IconName } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import type { References } from './boardReferences.ts'
-import { keywordText } from './keywordText.tsx'
+import { displayKeywords } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
 import { Readout } from './Readout.tsx'
 
-type Props = { children: string; references?: References; namesOnly?: boolean }
+type Props = { children: string; values?: MessageValues; references?: References; namesOnly?: boolean }
 const printings = new Map(Object.values(cards).map(c => [nameKey(c.title), c]))
 const icons = /(\{(?:launch|info|click|diamond|replay|chevrons|check|pause)\})/
 
 // Translated instructions retain canonical card names. Split the sentence
 // after translation so languages can put the links in a different order.
 // Only the current view can provide a target for a board highlight.
-export const LessonText = memo(function LessonText({ children, references, namesOnly }: Props) {
-  const { title, t } = useLanguage()
+export const LessonText = memo(function LessonText({ children, values, references, namesOnly }: Props) {
+  const { title, t, locale } = useLanguage()
   const localizeNames = useLessonNames()
   const seen = new Set<Term>()
-  const text = t(children)
+  const text = t(children, values)
   const render = (part: string) => part.split(icons).map((chunk, i) =>
     <Fragment key={i}>{i % 2 ? <Glyph name={chunk.slice(1, -1) as IconName} />
-      : namesOnly ? richText(chunk) : keywordText(chunk, seen)}</Fragment>)
+      : namesOnly ? richText(chunk) : displayKeywords(chunk, seen, locale === 'en' ? undefined : t)}</Fragment>)
   const parts = references?.split(text) ?? [{ text }]
   return parts.map(({ text: part, ref }, i) => {
     if (!ref) return <Fragment key={i}>{render(localizeNames(part))}</Fragment>
@@ -37,7 +38,7 @@ export const LessonText = memo(function LessonText({ children, references, names
       ? (part === identityName(printedTitle(ref.face)) ? identityName(local) : local) : part
     const where = [...new Set(ref.copies.map(c => t(c.location)))].join(' · ')
     return <button key={i} className="boardRef" type="button" data-card-name={part}
-      aria-label={t('Locate {name}').replace('{name}', label)} aria-description={where}>{label}</button>
+      aria-label={t('Locate {name}', { name: label })} aria-description={where}>{label}</button>
   })
 })
 

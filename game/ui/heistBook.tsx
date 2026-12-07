@@ -13,15 +13,15 @@ export function HeistBook({ title, pages, initial = pages[0].name, close }: {
   const { t } = useLanguage()
   const [visited, setVisited] = useState([initial])
   const current = visited[0]
-  return <Modal wide label={t(title)} close={close}>
+  return <Modal wide label={title} close={close}>
     <div className="heistBook">
       <header>
-        <h2>{t(title)}</h2>
-        <div role="group" aria-label={t(title)} className="bookTabs">
+        <h2>{title}</h2>
+        <div role="group" aria-label={title} className="bookTabs">
           {pages.map(({ name, count }) =>
             <button key={name} aria-pressed={current === name}
               onClick={() => setVisited([name, ...visited.filter(n => n !== name)])}>
-              {t(name)}{count && <span>{t(count)}</span>}
+              {t(name)}{count && <span>{count}</span>}
             </button>)}
         </div>
       </header>

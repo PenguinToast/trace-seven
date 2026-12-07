@@ -1,3 +1,4 @@
+import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
@@ -30,8 +31,6 @@ type Spotlight = {
   more?: Action
   resuming?: Brief
 }
-
-type Language = ReturnType<typeof useLanguage>
 
 function opponents(game: Brief, card: Language['card']) {
   const own = cards[game.identities?.[game.side] ?? '']
@@ -86,7 +85,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const opponent = online?.opponent && playerName(online.opponent)
       const lobby = { label: conn.user ? 'Open lobby' : 'Sign in to play', run: () => nav.go('lobby') }
       return {
-        title: 'Multiplayer', subtitle: opponent && t('Playing against {player}').replace('{player}', () => opponent),
+        title: 'Multiplayer', subtitle: opponent && t('Playing against {player}', { player: opponent }),
         description: online ? t(sideName(online.side)) + ' · ' + score(online, t) : t('Host a table, join a friend or watch a live game.'),
         action: online ? resume(online, 'Rejoin game') : lobby, more: online ? lobby : undefined, resuming: online,
       }
@@ -107,8 +106,10 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
     case 'heist': {
       const h = heist?.heist
       const live = heist && !heist.winner ? heist : undefined
-      const stage = h && (h.job === 'hq' ? t('Finale') : t('Raid {n} of {total}')
-        .replace('{n}', String(h.stage)).replace('{total}', String(raidCount(h))))
+      const stage = h && (h.job === 'hq' ? t('Finale') : t('Raid {n} of {total}', {
+        n: h.stage,
+        total: raidCount(h),
+      }))
       const label = heist ? heistNext(heist, profile.heist, t) : 'Plan a heist'
       return {
         title: 'Heist',

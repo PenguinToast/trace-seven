@@ -40,7 +40,7 @@ function RoomRow({ table, side, detail, action, open }: {
       <span>{detail}</span>
       {room?.publicFullInfo && <span className="mpFullBadge">{t('Full info')}</span>}
       {room?.viewing && room.viewing !== 'off' && <span className="mpCount" data-count={count} key={count}>
-        {t('{count} watching').replace('{count}', String(count))}
+        {t('{count} watching', { count })}
       </span>}
     </span>
     {identities && <span className="mpMatchup">
@@ -103,12 +103,12 @@ function MyTable({ table, rooms, nav }: { table: Brief | RoomInfo; rooms: RoomIn
     const unread = roomUnread(table)
     return <RoomRow side={side} table={table}
       detail={t(sideName(side)) + ' · ' + t(formats[table.format]) + ' · ' + t(status)}
-      action={unread ? t('{count} new').replace('{count}', String(unread)) : t('Return')} open={() => nav.room(table.id)} />
+      action={unread ? t('{count} new', { count: unread }) : t('Return')} open={() => nav.room(table.id)} />
   }
   if (table.winner) {
     const side = table.swapSides ? rival(table.side) : table.side
     return <RoomRow table={table} side={side}
-      detail={t(table.rematch ? 'Rematch requested' : 'Rematch offered') + ' · ' + t('Play {side}').replace('{side}', t(sideName(side)))}
+      detail={t(table.rematch ? 'Rematch requested' : 'Rematch offered') + ' · ' + t('Play {side}', { side: t(sideName(side)) })}
       action={t('Review')} open={() => nav.watch(table.id)} />
   }
   return <RoomRow table={rooms.find(r => r.match === table.id) ?? table} side={table.side}
@@ -136,7 +136,7 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
   if (!corp || !runner) {
     const side = corp ? 'runner' : 'corp'
     const opponent = (corp ?? runner)!
-    return <RoomRow side={side} table={r} action={t('Join as {side}').replace('{side}', t(sideName(side)))}
+    return <RoomRow side={side} table={r} action={t('Join as {side}', { side: t(sideName(side)) })}
       detail={format + ' · ' + playerName(opponent) + (opponent.online ? '' : ' · ' + t('Offline'))}
       open={() => nav.room(r.id)} />
   }

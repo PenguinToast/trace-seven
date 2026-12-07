@@ -1,3 +1,4 @@
+import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -26,13 +27,13 @@ const summaries: Record<string, string> = {
 const boxes = ['system_gateway', 'core']
 const teaching = Object.keys(summaries).filter(fixedList)
 
-function rules(format: string, t: (s: string) => string) {
+function rules(format: string, t: Translate) {
   const pool = format === 'standard'
     ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
     : format === 'startup'
     ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
-  return [pool, ...(banLists[format]?.restrictions ?? [])].map(t).join(' ')
+  return [pool, ...(banLists[format]?.restrictions ?? [])].map(value => t(value)).join(' ')
 }
 
 type FormatChoice = {
@@ -73,7 +74,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
     </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
       label={label + ' · ' + t(points(format))}
       aria-label={onChange ? t('Change format') + ' · ' + label : label + ' · ' + t('Compare formats')}
-      help={<>{rules(format, t)} {list && t('{n} cards banned.').replace('{n}', String(list.banned.length))}
+      help={<>{rules(format, t)} {list && t('{n} cards banned.', { n: list.banned.length })}
         <span className="formatHint">{t('Select to compare formats.')}</span></>}
       open={() => show(true)}>
       {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
@@ -112,7 +113,7 @@ export function LegalityBadge({ card, format }: { card: Card; format: string }) 
   if (status === 'legal') return null
   return (
     <small className={'legality ' + status}>
-      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}').replace('{format}', formats[format])}
+      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}', { format: formats[format] })}
     </small>
   )
 }
@@ -123,7 +124,7 @@ export function FormatRules({ format }: { format: string }) {
   const [open, setOpen] = useState(false)
   const [detail, pick] = useState('')
   if (!list) return null
-  const view = t('View {n} banned cards').replace('{n}', String(list.banned.length))
+  const view = t('View {n} banned cards', { n: list.banned.length })
   const name = list.name.replace(/^(Standard Ban List|Startup Balance Update)/, t)
   const effective = locale === 'en' ? list.effective
     : new Date(list.effective).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -136,13 +137,13 @@ export function FormatRules({ format }: { format: string }) {
       {open && (
         <Modal label={name} close={() => setOpen(false)} wide>
           <div className="ban-list">
-            <small>{t('Effective {date}').replace('{date}', effective)}</small>
+            <small>{t('Effective {date}', { date: effective })}</small>
             <h2>{name}</h2>
             {list.restrictions.map((rule) => (
               <p key={rule}>{t(rule)}</p>
             ))}
             <p>
-              {t('These cards and identities are banned in {format}.').replace('{format}', formats[format])}{' '}
+              {t('These cards and identities are banned in {format}.', { format: formats[format] })}{' '}
               <a href={list.source} target="_blank" rel="noreferrer">
                 {t('Read the NSG update')} <Glyph name="launch" />
               </a>

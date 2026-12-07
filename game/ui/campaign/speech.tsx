@@ -36,7 +36,7 @@ export function Listen({ line, name }: { line: Line; name: string }) {
     <div className="speech">
       <button
         className="speechPlay"
-        aria-label={t('Listen to {name}').replace('{name}', name) + ' · ' + t(line.text)}
+        aria-label={t('Listen to {name}', { name }) + ' · ' + t(line.text)}
         title={t('Listen to this line')}
         onClick={() => selected.choose(id)}
       >

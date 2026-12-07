@@ -71,7 +71,7 @@ function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) 
   const art = useCardArt()
   const { result, system, job } = site
   const owned = result === 'stolen', closed = result === 'off'
-  const detail = !result ? 'Skipped' : result === 'lost' ? 'Job lost' :
+  const detail = !result ? t('Skipped') : result === 'lost' ? t('Job lost') :
     (result === 'scored' ? t('Corp scored') + ' · ' : '') + kitName(site.loot)
   return <div className="raidEffect"
     data-preview={closed || (site.audit && owned) ? undefined : art(cards[systemId(system, owned ? 'hardware' : 'upgrade')].art)}
@@ -81,7 +81,7 @@ function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) 
     </span>
     <span><strong>{site.audit && owned ? payloadText(payload, t) : t(systems[system].name)}</strong>
       <small>{t(owned ? 'Stolen' : closed ? 'Offline' : 'Corp')}</small>
-      <span>{t(missionName(site))} · {t(detail)}</span>
+      <span>{t(missionName(site))} · {detail}</span>
     </span>
   </div>
 }
@@ -97,8 +97,8 @@ export function Network({ h, summary, compact }: { h: Heist; summary?: boolean; 
       const id = systemId(system, owned ? 'hardware' : 'upgrade')
       const index = active.filter(s => s.result !== 'stolen').findIndex(s => s.system === system)
       return <div className="raidSystem" key={system} data-side={owned ? 'runner' : 'corp'}>
-        <HeistCard id={id} note={owned ? 'Installed · Hardware' : t(serverName(corpLanes[index])) + ' · ' + t('Upgrade')}
-          tip={compact ? (owned ? shortPower[system] : shortThreat[system]) : (owned ? systems[system].boon : systems[system].threat)} />
+        <HeistCard id={id} note={owned ? t('Installed · Hardware') : t(serverName(corpLanes[index])) + ' · ' + t('Upgrade')}
+          tipKey={compact ? (owned ? shortPower[system] : shortThreat[system]) : (owned ? systems[system].boon : systems[system].threat)} />
       </div>
     })}
   </div>
@@ -142,7 +142,7 @@ function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactN
       <div className="raidRewards">
         <HeistCard h={h} id={site.loot} unlock={site.loot} note={t('Loot on win')} />
       </div>
-      <p className="warehouseLoss">{t('At {n} Corp points, the raid ends without loot. A flatline ends the heist.').replace('{n}', String(raidCorpGoal))}</p>
+      <p className="warehouseLoss">{t('At {n} Corp points, the raid ends without loot. A flatline ends the heist.', { n: raidCorpGoal })}</p>
       <button className="raidMore" aria-label={t("Warehouse details · Optional bonus & starting hand")} aria-haspopup="dialog" onClick={() => show(true)}>
         <Glyph name="info" /> {t('Optional bonus & starting hand')} <Glyph name="chevron" />
       </button>
@@ -153,7 +153,7 @@ function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactN
         <h2>{t('Cash or hardware?')}</h2>
         <p>{t('A win without')} {t(system.name)} {t('gives you')} <b>+{safeExitCredits}{t('₡ in the finale')}</b>.</p>
         <div className="raidSystem">
-          <HeistCard id={prizeId(site)} note="Server 1 · Agenda" tip={system.boon} />
+          <HeistCard id={prizeId(site)} note={t('Server 1 · Agenda')} tipKey={system.boon} />
         </div>
         <p>{t('If stolen before the raid ends,')} {t(system.name)} {t('starts installed in later games instead.')}</p>
         <p>{lootSwap(h, site.loot, language)}</p>
@@ -203,14 +203,14 @@ function RaidTerms({ h, active, collection, borrow }: {
     {site.contract === 'dockworker' && <span className="raidWatch">{t('HQ and Archives start with the same guard.')}</span>}
     {patch && <span className="raidWatch">{t('Ghost Probe · Active while')} {kitName(patch)} {t('is installed.')}</span>}
     <div className="raidRewards">
-      <HeistCard h={h} id={site.loot} unlock={site.loot} note={fresh ? 'Loot · New' : 'Loot · Owned'} />
+      <HeistCard h={h} id={site.loot} unlock={site.loot} note={t(fresh ? 'Loot · New' : 'Loot · Owned')} />
       {site.audit ? <div className="raidEffect" data-side="runner">
         <Glyph name="archives" />
         <span><strong>{t('Optional · Audit project')}</strong>
           <span>{bonusText(site, t)} {payloadText(undefined, t)}.</span></span>
       </div> : <div className="raidSystem" data-side="runner">
         <HeistCard id={prizeId(site)} note={t('Optional') + ' · ' + t(serverName(lane)) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')}
-          tip={boon} />
+          tipKey={boon} />
       </div>}
     </div>
     {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={t('Rezzed') + ' ' + t(wall.type)} /> : t('Guard') + ' · ' + t('Rezzed') + ' ' + t(wall.type)}</span>}

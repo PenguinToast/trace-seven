@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
@@ -8,7 +9,7 @@ import { systemPreview } from './SystemRules.tsx'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
-function updateSummary(preview: HTMLElement, source: HTMLElement, t: (s: string) => string) {
+function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate) {
   preview.querySelector('.tokenSummary')?.remove()
   const summary = document.createElement('div')
   summary.className = 'tokenSummary'
@@ -143,7 +144,7 @@ function place(preview: HTMLElement, source: HTMLElement) {
 
 // A modal keeps a held card above a pile dialog and consumes the tap
 // that closes it. Leave it up on release so the finger is out of the way.
-function pin(preview: HTMLElement, x: number, close: () => void, t: (key: string) => string) {
+function pin(preview: HTMLElement, x: number, close: () => void, t: Translate) {
   const dialog = document.createElement('dialog')
   dialog.className = 'touchPreview'
   dialog.setAttribute('aria-label', t('Card preview'))

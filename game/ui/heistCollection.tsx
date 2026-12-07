@@ -68,9 +68,9 @@ function MasteryGallery({ c, runner, signature, choose }: {
   return <KitGallery id={id} mastery
     header={<small>{t('Runner signatures ·')} {earned.length}/{runnerIds.length}</small>}
     status={runnerName(pick) + ' · ' + t(factionNames[faction])}
-    plan={unlocked && choose && { label: runner === as ? 'Use this kit' : t('Plan as {name}').replace('{name}', runnerName(as)), choose: () => choose(id, as) }}
+    plan={unlocked && choose && { label: runner === as ? t('Use this kit') : t('Plan as {name}', { name: runnerName(as) }), choose: () => choose(id, as) }}
     footer={<span>{!unlocked ? masteryRequirement(c, pick, t) : !choose && signature === id ? t('Your current signature') :
-      t('Available to all {faction} Runners.').replace('{faction}', t(factionNames[faction]))}</span>}>
+      t('Available to all {faction} Runners.', { faction: t(factionNames[faction]) })}</span>}>
     {runnerIds.map(r => {
       const owned = earned.includes(r)
       const count = defeated(c, r) + '/' + masteryGoal
