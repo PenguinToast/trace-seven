@@ -1,9 +1,11 @@
+import { after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { drawWarning, modes } from '../shared/events.ts'
+import { drawWarning, defineModes } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
-import { orderAs, type Definition, type Game } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -38,14 +40,14 @@ export const assetCards: Record<string, Definition> = {
       once,
     ),
     trash: runnerTrash(function* (g, p) {
-      if (yield* g.yes(C, msg('Draw {0} cards?', 2), p, 'draw')) yield* g.draw(C, 2)
+      return yield* follow(g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'), calvinDraw, { g })
     }),
   },
   nanoetching_matrix: {
     turnLimits: [turnLimit('Gain 2 credits')],
     abilities: click('Gain 2 credits', msg('Gain {0}₡', 2), gain(2), once),
     trash: runnerTrash(function* (g, p) {
-      if (yield* g.yes(C, msg('Gain 2 credits?'), p)) g.gain(C, 2)
+      return yield* follow(g.yes(C, msg('Gain 2 credits?'), p), nanoetchingGainCredits, { g })
     }),
   },
   public_health_portal: {
@@ -99,7 +101,7 @@ export const assetCards: Record<string, Definition> = {
   roughneck_repair_squad: {
     abilities: ability('Gain 6 and remove bad publicity', msg('Gain {0}', 6), 3, function* (g, p) {
       g.gain(C, 6)
-      if (g.corp.badPub && (yield* g.yes(C, msg('Remove 1 bad publicity?'), p))) yield* g.badPublicity(-1)
+      if (g.corp.badPub) return yield* follow(g.yes(C, msg('Remove 1 bad publicity?'), p), removeBadPublicity, { g })
     }),
   },
   csr_campaign: {
@@ -109,8 +111,7 @@ export const assetCards: Record<string, Definition> = {
   },
   bass_ch1r180g4: {
     abilities: ability('Trash · gain 2 clicks', msg('Trash'), 1, function* (g, p) {
-      yield* g.trash(p)
-      g.changeClicks('corp', 2, p)
+      return yield* follow(g.trash(p), bassGainClicks, { g, p })
     }),
   },
   cerebral_overwriter: {
@@ -132,18 +133,14 @@ export const assetCards: Record<string, Definition> = {
       (g, p) => once(g, p) && g.corp.hand.some((t) => g.canInstall(t, Infinity)),
     ),
     trash: runnerTrash(function* (g, p) {
-      const t = yield* g.pick(
+      return yield* follow(g.pick(
         C,
         msg('Install from HQ ignoring costs?'),
         g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
         true,
         p,
         { installDiscount: Infinity },
-      )
-      if (!t) return
-      const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
-      if (locations.length)
-        yield* g.install(t, yield* g.installDestination(t, msg('Choose a server'), locations, Infinity), Infinity)
+      ), vaporframeChooseServer, { g, p })
     }),
   },
   prana_condenser: {
@@ -152,43 +149,88 @@ export const assetCards: Record<string, Definition> = {
     when: { beforeDamage: (g) => g.flags['damage:net'] > 0 },
     on: {
       beforeDamage: function* (g, p) {
-        if (
-          g.flags['damage:net'] > 0 &&
-          (yield* g.yes(C, {
-            prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
-            yes: msg('Prevent {0}', 1), no: msg('Decline'),
-          }, p))
-        ) {
-          g.flags['damage:net']--
-          plus(p)
-          g.gain(C, 3)
-        }
+        if ((g.flags['damage:net'] ?? 0) <= 0) return
+        return yield* follow(g.yes(C, {
+          prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
+          yes: msg('Prevent {0}', 1), no: msg('Decline'),
+        }, p), pranaPrevent, { g, p })
       },
     },
     abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
       const n = p.counters.power || 0
-      yield* g.trash(p)
-      yield* g.damage(n, 'net', p)
+      return yield* follow(g.trash(p), pranaDealDamage, { g, p, n })
     }),
   },
   wall_to_wall: atStart(function* (g, p) {
     const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
-    yield* modes(g, p, count, {
-      draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
-      gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
-      ...(ice(g).length && {
-        advance: {
-          ...labeled(msg('Place 1 advancement on ice')),
-          effect: function* () {
-            const q = yield* g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' })
-            if (q) g.placeAdvancement(q, 1, p)
-          },
-        },
-      }),
-      return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
-    }, {
+    yield* wallToWallModes(g, p, count, {
       first: count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
       optional: count > 1,
     })
   }),
 }
+
+const calvinDraw = after('calvin_b4l3y', 'draw',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) yield* g.draw(C, 2)
+  })
+
+const nanoetchingGainCredits = after('nanoetching_matrix', 'gain-credits',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) g.gain(C, 2)
+  })
+
+const bassGainClicks = after('bass_ch1r180g4', 'gain-clicks',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.changeClicks('corp', 2, p)
+  })
+
+const vaporframeChooseServer = after('vaporframe_fabricator', 'choose-server',
+  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+    if (!t) return
+    const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
+    if (locations.length)
+      return yield* follow(g.installDestination(t, msg('Choose a server'), locations, Infinity), vaporframeInstall, { g, t })
+  })
+
+const pranaDealDamage = after('prana_condenser', 'deal-damage',
+  function* ({ g, p, n }: { g: Game; p: Piece; n: number }): Flow {
+    yield* g.damage(n, 'net', p)
+  })
+
+const wallToWallAdvance = after('wall_to_wall', 'advance',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  })
+
+const removeBadPublicity = after('roughneck_repair_squad', 'remove-publicity',
+  function* ({ g }: { g: Game }, accepted: boolean): Flow {
+    if (accepted) return yield* g.badPublicity(-1)
+  })
+
+const pranaPrevent = after('prana_condenser', 'prevent-damage',
+  function* ({ g, p }: { g: Game; p: Piece }, accepted: boolean): Flow {
+    if (!accepted) return
+    g.flags['damage:net']--
+    plus(p)
+    g.gain(C, 3)
+  })
+
+const vaporframeInstall = after('vaporframe_fabricator', 'install',
+  function* ({ g, t }: { g: Game; t: Piece }, destination: string): Flow {
+    yield* g.install(t, destination, Infinity)
+  })
+
+const wallToWallModes = defineModes('wall_to_wall', (g, p) => ({
+  draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
+  gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
+  ...(ice(g).length && {
+    advance: {
+      ...labeled(msg('Place 1 advancement on ice')),
+      effect: function* () {
+        return yield* follow(g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }), wallToWallAdvance, { g, p })
+      },
+    },
+  }),
+  return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
+}))

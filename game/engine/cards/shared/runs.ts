@@ -1,3 +1,4 @@
+import { after, follow, resolved } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
@@ -57,7 +58,7 @@ function routes(filter: Filter, refund = 0, budget?: number): Effect['runTargets
 
 type RunChoice = {
   prompt?: Message
-  before?: Effect
+  before?: (g: Game, p: Piece) => undefined
   after?: Effect
   refund?: number
   budget?: number
@@ -69,18 +70,15 @@ type RunChoice = {
 
 export function* run(g: Game, p: Piece, filter: Filter = any, choice: RunChoice = {}): Flow {
   const sites = g.servers.filter(s => filter(s, g))
-  yield* runFromSites(g, p, sites, choice)
+  return yield* runFromSites(g, p, sites, choice)
 }
 
 function* runFromSites(g: Game, p: Piece, sites: Site[], choice: RunChoice = {}): Flow {
   if (!sites.length) return
-  const i = yield* g.choose(
+  return yield* follow(g.choose(
     'runner', choice.prompt ?? msg('Choose a server'),
     sites.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run',
-  )
-  if (choice.hosted) g.store(p, choice.hosted)
-  const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
-  yield* g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
+  ), sharedRunFromSitesResolveAfterChoose, { g, p, sites, hosted: choice.hosted, eligible: choice.eligible })
 }
 
 // At run end bad publicity credits have expired. Aircheck can still pay
@@ -92,13 +90,11 @@ export const secondRemoteRun = orderAs(
     const sites = remoteTargets(g)
     if (!sites.length) return
     const question = msg('Run a remote server? {0} has {1}₡ left.', cardName(p.card.title), p.counters.credit ?? 0)
-    if (!(yield* g.yes('runner', {
+    return yield* follow(g.yes('runner', {
       prompt: g.flags.freezePool ? joinMessages([question, msg('Your credit pool stays locked.')], ' ') : question,
       yes: sites.length === 1 ? msg('Run {0}', serverName(sites[0].label)) : msg('Choose remote'),
       no: msg('Skip second run'),
-    }, p))) return
-    p.marks.again = 1
-    yield* runFromSites(g, p, sites)
+    }, p), sharedSecondRemoteRunResolveAfterYes, { g, p, sites })
   },
 )
 
@@ -106,20 +102,20 @@ export const secondRemoteRun = orderAs(
 // If playing a card reveals information first, use run() in its effect.
 export function runOn(filter: Filter = any, choice: RunChoice = {}): Effect {
   const effect: Effect = function* (g, p) {
-    if (choice.before) yield* choice.before(g, p)
-    yield* run(g, p, filter, choice)
-    if (choice.after) yield* choice.after(g, p)
+    choice.before?.(g, p)
+    const attempt = run(g, p, filter, choice)
+    if (!choice.after) return yield* attempt
+    return yield* follow(attempt, afterRun, { g, p, consequence: choice.after })
   }
   effect.runTargets = routes(filter, choice.refund, choice.budget)
-  return effect
+  return Object.assign(effect, { afterRun: choice.after })
 }
 
 export const freeRun = runOn()
 
 export function runAt(id: string, before?: Effect, flags?: Record<string, number>): Effect {
   const effect: Effect = function* (g, p) {
-    if (before) yield* before(g, p)
-    yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
+    return yield* follow(before ? before(g, p) : resolved(), runAtEffectAfterBefore, { g, p, id, flags })
   }
   effect.runTargets = routes(s => s.id === id)
   return effect
@@ -127,3 +123,27 @@ export function runAt(id: string, before?: Effect, flags?: Record<string, number
 
 export const runEvent = (filter?: Filter, hosted = 0) =>
   runOn(filter, { prompt: msg('Choose a server to run'), eligible: true, hosted })
+
+const sharedRunFromSitesResolveAfterChoose = after('shared-runFromSites', 'resolve-after-choose',
+  function* ({ g, p, hosted, eligible, sites }: { g: Game; p: Piece; hosted?: number; eligible?: boolean; sites: Site[] }, i: number): Flow {
+    if (hosted) g.store(p, hosted)
+    const flags = eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
+    yield* g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
+  })
+
+const sharedSecondRemoteRunResolveAfterYes = after('shared-secondRemoteRun', 'resolve-after-yes',
+  function* ({ g, p, sites }: { g: Game; p: Piece; sites: Site[] }, answer: boolean): Flow {
+    if (!answer) return
+    p.marks.again = 1
+    yield* runFromSites(g, p, sites)
+  })
+
+const runAtEffectAfterBefore = after('runAt', 'effect-after-before',
+  function* ({ g, p, id, flags }: { g: Game; p: Piece; id: string; flags: Record<string, number> | undefined }): Flow {
+    yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
+  })
+
+const afterRun = after('runOn', 'afterRun',
+  function* ({ g, p, consequence }: { g: Game; p: Piece; consequence: Effect }): Flow {
+    return yield* consequence(g, p)
+  })

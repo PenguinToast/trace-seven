@@ -1,3 +1,4 @@
+import { after, follow } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
@@ -133,6 +134,8 @@ export type HeistView = {
   scouts?: Heist['scouts']
 }
 
+type RaidChoice = { g: Game; raid: HeistRules }
+
 export class HeistRules {
   readonly job: Job
   readonly effects?: Effects
@@ -198,7 +201,7 @@ export class HeistRules {
       }
       pieces.set(id, p)
     }
-    this.effects?.bind(pieces, p => g.activeCorpInstall(p))
+    this.effects?.bind(pieces, g)
     if (this.site && !this.site.audit) {
       this.target = pieces.get(prizeId(this.site))
       if (!this.target || this.target.server !== prizeLane(this.site)) throw Error('Missing raid system')
@@ -359,12 +362,7 @@ export class HeistRules {
     if (this.boardCards) {
       if (this.project && this.projectStatus === 'stolen') {
         this.bonus = true
-        const publish = yield* g.choose('runner', msg('Choose the Audit project payout.'), [
-          { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
-          { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
-        ])
-        this.payload = publish ? 'publish' : 'sell'
-        g.log(L.event(L.msg(publish ? 'Audit published' : 'Audit sold')))
+        return yield* this.choosePayout(g, msg('Choose the Audit project payout.'))
       }
       g.finish('runner', this.bonus ? 'bonusSecured' : 'jobComplete')
       return
@@ -374,23 +372,14 @@ export class HeistRules {
     // second piece of evidence. A stolen system can now cost a guard.
     if ((this.edition ?? 0) >= 9 && !this.pushing && this.evidenceBonus() && !this.project && this.site) {
       const name = systems[this.site.system].name
-      const take = yield* g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
+      const payout = g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
         { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
         { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(name))) },
       ])
-      this.bonus = !!take
-      g.finish('runner', take ? 'bonusSecured' : 'jobComplete')
-      return
+      return yield* follow(payout, HeistRules.onTheft, { g, raid: this })
     }
     if (this.evidenceBonus()) this.bonus = true
-    if (this.bonus && this.project) {
-      const publish = yield* g.choose('runner', msg('Audit secured. Choose your reward for Headquarters.'), [
-        { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
-        { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
-      ])
-      this.payload = publish ? 'publish' : 'sell'
-      g.log(L.event(L.msg(publish ? 'Audit published' : 'Audit sold')))
-    }
+    if (this.bonus && this.project) return yield* this.choosePayout(g, msg('Audit secured. Choose your reward for Headquarters.'))
     if (this.bonus) g.finish('runner', 'bonusSecured')
     if (this.pushing) return
     const due = pushBy({ job: this.job, edition: this.edition }, g.turn)
@@ -421,26 +410,54 @@ export class HeistRules {
             cardName(first), cardName(second), cardName(prize), destinationMessage, due)
         label = msg('Risk it for {0}', cardName(prize))
       }
-      const push = yield* g.choose('runner', prompt, [
+      const choice = g.choose('runner', prompt, [
         { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
         { value: 'push', mode: 'push', ...labeled(label) },
       ])
-      if (push) {
-        this.pushing = true
-        if (raceRaid({ job: this.job, edition: this.edition })) this.pushDeadline = due
-        g.log(L.runner(L.msg('Runner commits to {0}', destinationMessage),
-          !!this.pushDeadline && L.msg('Lockdown after turn {0}', due)))
-        return
-      }
+      return yield* follow(choice, HeistRules.onExit, { g, raid: this, due, destinationMessage })
     }
     g.finish('runner', 'jobComplete')
   }
+  private *choosePayout(g: Game, prompt: Message): Flow {
+    const payout = g.choose('runner', prompt, [
+      { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
+      { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
+    ])
+    return yield* follow(payout, HeistRules.onPayout, { g, raid: this })
+  }
+  private static readonly onPayout = after('heist', 'payout', function* ({ g, raid }: RaidChoice, publish: number): Flow {
+    raid.payload = publish ? 'publish' : 'sell'
+    g.log(L.event(L.msg(publish ? 'Audit published' : 'Audit sold')))
+    g.finish('runner', 'bonusSecured')
+  })
+  private static readonly onTheft = after('heist', 'theft', function* ({ g, raid }: RaidChoice, take: number): Flow {
+    raid.bonus = !!take
+    g.finish('runner', take ? 'bonusSecured' : 'jobComplete')
+  })
+  private static readonly onExit = after('heist', 'exit', function* (
+    { g, raid, due, destinationMessage }: RaidChoice & { due: number; destinationMessage: Message }, push: number,
+  ): Flow {
+    if (push) {
+      raid.pushing = true
+      if (raceRaid({ job: raid.job, edition: raid.edition })) raid.pushDeadline = due
+      g.log(L.runner(L.msg('Runner commits to {0}', destinationMessage),
+        !!raid.pushDeadline && L.msg('Lockdown after turn {0}', due)))
+      return
+    }
+    g.finish('runner', 'jobComplete')
+  })
   rezDiscount(g: Game, target?: Piece) {
     return this.rule === 'subsidy' && target?.card.type === 'ice' && !g.flags.iceRezzed ? 2 : 0
   }
   *endTurn(g: Game): Flow {
     this.effects?.endTurn(g)
-    if (this.job === 'evidence') yield* this.offerExit(g)
+    if (this.job === 'evidence') return yield* follow(this.offerExit(g), HeistRules.afterExit, { g, raid: this })
+    this.finishTurn(g)
+  }
+  private static readonly afterExit = after('heist', 'turnExit', function* ({ g, raid }: RaidChoice): Flow {
+    raid.finishTurn(g)
+  })
+  private finishTurn(g: Game) {
     if (this.job === 'relay' && this.progress === 1) {
       this.progress = 0
       this.firstBreach = undefined

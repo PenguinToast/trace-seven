@@ -1,9 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Site } from '../../api.ts'
+import type { Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import {
   C,
   R,
@@ -29,12 +30,9 @@ export const eventCards: Record<string, Definition> = {
     ai: { allCentrals: 'trash' },
     canPlay: allCentrals,
     play: function* (g) {
-      const targets = yield* selectCards(g, R, msg('Trash 2 installed Corp cards'), g.installed(C), 2, {
+      return yield* follow(selectCards(g, R, msg('Trash 2 installed Corp cards'), g.installed(C), 2, {
         verb: 'Trash', purpose: 'trash', hint: msg('Then the Corp chooses 1 of your installed cards to trash.'),
-      })
-      yield* g.trashMany(targets, R)
-      const q = yield* g.pick(C, msg('Trash an installed Runner card'), g.rig, false, undefined, { purpose: 'trash' })
-      if (q) yield* g.trashMany([q], C)
+      }), chainReactionPlayAfterSelectCardsTargets, { g })
     },
   },
   take_a_dive: {
@@ -52,18 +50,13 @@ export const eventCards: Record<string, Definition> = {
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
         if (!g.run?.successful) return
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           C,
           msg('Derez ice to avoid 1 bad publicity?'),
           site(g)?.ice.filter((c) => c.rezzed) ?? [],
           true,
           p,
-        )
-        if (q) {
-          q.rezzed = false
-          g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
-          yield* g.emit('derez', q)
-        } else yield* g.badPublicity(1)
+        ), kompromatOnRunEndAfterPick, { g, p })
       }),
     },
   },
@@ -84,7 +77,7 @@ export const eventCards: Record<string, Definition> = {
     creditFor: () => true,
     play: runOn(main, {
       budget: 4,
-      before: function* (g, p) {
+      before: function (g, p) {
         g.flags.freezePool = 1
         g.store(p, 4)
       },
@@ -101,15 +94,13 @@ export const eventCards: Record<string, Definition> = {
       if (card) return { card, effect: msg('This program returns to the top of the stack when the run ends.') }
     },
     play: function* (g, p) {
-      const q = yield* searchAndInstall(
+      return yield* follow(searchAndInstall(
         g,
         g.runner.deck.filter((c) => prog(c) && !c.card.subtypes.includes('virus')),
         Infinity,
         p,
         msg('Install a non-virus program for free. It returns to the top of your stack after the run.'),
-      )
-      if (q) q.marks['beta:' + p.uid] = 1
-      yield* run(g, p)
+      ), betaBuildPlayAfterSearchAndInstall, { g, p })
     },
     when: { runEnd: (g, p) => g.run?.source === p },
     on: {
@@ -120,3 +111,33 @@ export const eventCards: Record<string, Definition> = {
     },
   },
 }
+
+const chainReactionPlayAfterSelectCardsTargets = after('chain_reaction', 'play-after-select-cards-targets',
+  function* ({ g }: { g: Game }, targets: Piece[]): Flow {
+    return yield* follow(g.trashMany(targets, R), chainReactionPlayAfterTrashMany, { g })
+  })
+
+const kompromatOnRunEndAfterPick = after('kompromat', 'on-run-end-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) {
+      q.rezzed = false
+      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
+      yield* g.emit('derez', q)
+    } else yield* g.badPublicity(1)
+  })
+
+const betaBuildPlayAfterSearchAndInstall = after('beta_build', 'play-after-search-and-install',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) q.marks['beta:' + p.uid] = 1
+    yield* run(g, p)
+  })
+
+const chainReactionPlayAfterTrashMany = after('chain_reaction', 'play-after-trash-many',
+  function* ({ g }: { g: Game }): Flow {
+    return yield* follow(g.pick(C, msg('Trash an installed Runner card'), g.rig, false, undefined, { purpose: 'trash' }), chainReactionPlayAfterPick, { g })
+  })
+
+const chainReactionPlayAfterPick = after('chain_reaction', 'play-after-pick',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.trashMany([q], C)
+  })

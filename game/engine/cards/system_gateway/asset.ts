@@ -1,6 +1,8 @@
+import { after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
-import { orderAs, type Definition } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
@@ -15,8 +17,7 @@ export const assetCards: Record<string, Definition> = {
     when: { turnStart: ownerTurn },
     on: {
       turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
-        yield* take(3, true)(g, p)
-        if (p.zone === 'discard') yield* g.draw('corp', 1)
+        return yield* follow(take(3, true)(g, p), nicoCampaignOnTurnStartAfterTake3true, { g, p })
       }),
     },
   },
@@ -70,10 +71,7 @@ export const assetCards: Record<string, Definition> = {
     on: {
       turnStart: function* (g, p) {
         const n = p.counters.advancement || 0
-        if (yield* g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', n), p)) {
-          yield* g.trash(p)
-          yield* g.damage(n, 'meat', p)
-        }
+        return yield* follow(g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', n), p), clearinghouseOnTurnStartAfterYes, { g, p, n })
       },
     },
   },
@@ -83,3 +81,20 @@ export const assetCards: Record<string, Definition> = {
     abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)),
   },
 }
+
+const nicoCampaignOnTurnStartAfterTake3true = after('nico_campaign', 'on-turn-start-after-take3true',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    if (p.zone === 'discard') yield* g.draw('corp', 1)
+  })
+
+const clearinghouseOnTurnStartAfterYes = after('clearinghouse', 'on-turn-start-after-yes',
+  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.trash(p), clearinghouseOnTurnStartAfterTrash, { g, p, n })
+    }
+  })
+
+const clearinghouseOnTurnStartAfterTrash = after('clearinghouse', 'on-turn-start-after-trash',
+  function* ({ g, p, n }: { g: Game; p: Piece; n: number }): Flow {
+    yield* g.damage(n, 'meat', p)
+  })

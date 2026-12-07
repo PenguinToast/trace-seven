@@ -89,9 +89,8 @@ export class TimingRoute {
   }
 }
 
-/** Map pending wire keys back to the generator's original option indices.
- * Never reorder a Decision in place: the suspended generator may retain a
- * parallel array of effects, targets, payments or subroutines. */
+/** Map historical wire keys to the question's original option indices.
+ * Keep the decision in the same order as its targets, costs and effects. */
 export function wireOrder(saved: string[], current: string[]): number[] | undefined {
   if (!Array.isArray(saved) || saved.length !== current.length) throw Error('Incompatible saved menu')
   if (current.every((id, i) => id === saved[i])) return

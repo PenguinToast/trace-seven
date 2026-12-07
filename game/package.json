@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node engine/compile.mjs && node --experimental-strip-types build.mjs",
+    "build": "node --experimental-strip-types build.mjs",
     "start": "../play",
     "check:saves": "./postgres run node --experimental-strip-types server/checkSaves.ts",
-    "check": "node node_modules/typescript/bin/tsc --noEmit && node tests/checkContinuations.mjs && node --experimental-strip-types story/voiceScript.ts --check && node --experimental-strip-types tests/checkLanguages.ts",
-    "test": "node engine/compile.mjs && ./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts 'tests/**/*.test.ts'"
+    "check": "node node_modules/typescript/bin/tsc --noEmit && node tests/checkEffects.mjs && node --experimental-strip-types story/voiceScript.ts --check && node --experimental-strip-types tests/checkLanguages.ts",
+    "test": "./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts 'tests/**/*.test.ts'"
   },
   "version": "0.1.0",
   "dependencies": {

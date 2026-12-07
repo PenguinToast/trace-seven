@@ -1,9 +1,11 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { choiceLabel, lycianKinds, lycianSets } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
-import { orderAs, type Definition, type Effect } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece, RezPayment, Run, Site } from '../../api.ts'
 import {
   adv,
   attacked,
@@ -34,9 +36,8 @@ import {
 } from '../shared/ice.ts'
 
 const liability: Definition['additionalRezCost'] = function* (g, p) {
-  if (
-    g.runner.tags &&
-    (yield* g.choose(
+  if (!g.runner.tags) return { kind: 'bad-publicity' }
+  return yield* follow(g.choose(
       'corp',
       cardName(p.card.title),
       [
@@ -44,11 +45,12 @@ const liability: Definition['additionalRezCost'] = function* (g, p) {
         { value: 'tag', ...labeled(msg('Remove 1 tag')) },
       ],
       p,
-    )) === 1
-  )
-    return () => g.removeTags(1, p, 'rez')
-  return () => g.badPublicity(1)
+    ), onLiability, {})
 }
+
+const onLiability = after('liability', 'rezCost', function* (_: object, answer: number): Flow<RezPayment> {
+  return { kind: answer === 1 ? 'remove-tag' : 'bad-publicity' }
+})
 
 const trashForEnd = trashHandFor(msg('Trash a card from HQ to end the run'), end)
 
@@ -57,11 +59,7 @@ const attini = payOr(2, 'Suffer 1 net damage', net(1))
 const sorocaban = (type: string): Effect =>
   risk({ trash: true }, function* (g, p) {
     if (g.run?.boosts['spent:' + p.uid]) return
-    const q = yield* g.pick('corp', msg('Trash one installed {0}', msg(type)), eligible(g, type), false, p, { purpose: 'trash' })
-    if (q) {
-      if (g.run) g.run.boosts['spent:' + p.uid] = 1
-      yield* g.trash(q)
-    }
+    return yield* follow(g.pick('corp', msg('Trash one installed {0}', msg(type)), eligible(g, type), false, p, { purpose: 'trash' }), liberationIceSorocabanAfterPick, { g, p })
   })
 
 const multi = (t: string, fx: Effect) => when((g, p) => g.subtype(p, t), fx)
@@ -71,17 +69,14 @@ export const iceCards: Record<string, Definition> = {
     rez: when(
       (g, p) => attacked(g, p) && threat(g) >= 3,
       function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Install a non-agenda card'),
           [...g.corp.hand, ...g.corp.discard].filter((t) => !is(t, 'agenda') && g.canInstall(t)),
           true,
           p,
           { installDiscount: 0 },
-        )
-        if (!q) return
-        const sites = g.destinations(q).filter((s) => s.id !== p.server)
-        if (sites.length) yield* g.install(q, yield* g.installDestination(q, msg('Choose another server'), sites))
+        ), ablativeBarrierRezAfterPick, { g, p })
       },
     ),
     subs: [end],
@@ -109,8 +104,7 @@ export const iceCards: Record<string, Definition> = {
               card: p.uid,
               ...labeled(msg('Trash M.I.C. to demand a click')),
               exec: function* () {
-                yield* g.trash(p)
-                yield* spendOr('End the run', end)(g, p)
+                return yield* follow(g.trash(p), mICAbilitiesExecAfterTrash, { g, p })
               },
             },
           ]
@@ -129,7 +123,7 @@ export const iceCards: Record<string, Definition> = {
 
     on: {
       passIce: oncePass(function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Swap Tatu-Bola with ice from HQ to gain 4₡?'),
           g.corp.hand.filter((t) => is(t, 'ice')),
@@ -137,10 +131,7 @@ export const iceCards: Record<string, Definition> = {
           p,
           { verb: 'Swap in', declineLabel: 'Keep Tatu-Bola',
             hint: msg('Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.') },
-        )
-        if (!q) return
-        yield* g.swapCorpCard(p, q, 'hq')
-        g.gain('corp', 4)
+        ), tatuBolaOnPassIceAfterPick, { g, p })
       }),
     },
     subs: [end],
@@ -163,8 +154,7 @@ export const iceCards: Record<string, Definition> = {
   },
   tree_line: {
     ...expend(function* (g, p) {
-      const q = yield* g.pick('corp', msg('Place 3 advancements on ice'), defenses(g), false, p, { purpose: 'advance' })
-      if (q) g.placeAdvancement(q, 3, p)
+      return yield* follow(g.pick('corp', msg('Place 3 advancements on ice'), defenses(g), false, p, { purpose: 'advance' }), treeLineAfterPick, { g, p })
     }),
     advanceable: true,
     strength: (g, p) => adv(p),
@@ -182,19 +172,14 @@ export const iceCards: Record<string, Definition> = {
       if (types.length) return { value: joinMessages(types.map(t => msg(t)), ' + '), effect: msg('Gains these subtypes until derezzed.') }
     },
     rez: function* (g, p) {
-      const types =
-        lycianSets[
-          yield* g.choose(
+      return yield* follow(g.choose(
             'corp',
             msg('Choose ice subtypes'),
             lycianSets.map(types => ({
               value: types.toSorted().join('/'), ...choiceLabel({ kind: 'iceTypes', types }),
             })),
             p,
-          )
-        ]
-      g.log(L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
-      for (const name of lycianKinds) p.marks['gained:' + name] = Number(types.includes(name))
+          ), lycianMultiMunitionRezAfterChoose, { g, p })
     },
     on: {
       turnEnd: function* (g, p) {
@@ -219,7 +204,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       encounterEnd: oncePass(function* (g, p) {
         if (p.marks.rez !== g.serial) return
-        const n = yield* g.choose(
+        return yield* follow(g.choose(
           'runner',
           cardName(p.card.title),
           [
@@ -229,10 +214,7 @@ export const iceCards: Record<string, Definition> = {
           ],
           p,
           'mode',
-        )
-        if (n === 0) yield* trash()(g, p)
-        else if (n === 1) yield* g.tag(2, true, p)
-        else yield* g.damage(3, 'net', p, true)
+        ), cloudEaterOnEncounterEndAfterChoose, { g, p })
       }),
     },
     subs: [trash(), tag(2), net(3)],
@@ -245,34 +227,22 @@ export const iceCards: Record<string, Definition> = {
         const r = g.run!
         const a = g.servers.find((s) => s.id === p.server)!,
           b = g.servers.find((s) => s.id === r.server)!
-        if (!(yield* g.yes('corp', {
+        return yield* follow(g.yes('corp', {
           prompt: msg('Make Tributary the first ice the Runner approaches on {0}?', serverName(b.label)),
           yes: a === b ? msg('Move outermost') : msg('Move to {0}', serverName(b.label)), no: msg('Leave in place'),
-        }, p))) return
-        a.ice.splice(a.ice.indexOf(p), 1)
-        b.ice.push(p)
-        p.server = b.id
-        r.position = b.ice.length
+        }, p), tributaryOnRunStartAfterYes, { p, a, b, r })
       },
     },
     subs: [
       chain(mayDraw(), function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Install ice protecting another server'),
           g.corp.hand.filter((t) => is(t, 'ice')),
           true,
           p,
           { installDiscount: Infinity },
-        )
-        if (!q) return
-        const sites = g.destinations(q).filter((s) => s.id !== p.server)
-        if (sites.length)
-          yield* g.install(
-            q,
-            yield* g.installDestination(q, msg('Choose another server'), sites, Infinity),
-            Infinity,
-          )
+        ), tributarySubsAfterPick, { g, p })
       }),
       upAll(2),
     ],
@@ -292,7 +262,7 @@ export const iceCards: Record<string, Definition> = {
   },
   seraph: {
     encounter: function* (g, p) {
-      const n = yield* g.choose(
+      return yield* follow(g.choose(
         'runner',
         cardName(p.card.title),
         [
@@ -302,37 +272,17 @@ export const iceCards: Record<string, Definition> = {
         ],
         p,
         'mode',
-      )
-      if (n === 0) yield* loss(3)(g, p)
-      else if (n === 1) yield* g.damage(2, 'net', p, true)
-      else yield* g.tag(1, true, p)
+      ), seraphEncounterAfterChoose, { g, p })
     },
     subs: [loss(3), net(2), tag()],
   },
   descent: {
     ...expend(function* (g, p) {
-      yield* g.draw('corp', 1)
-      let moved = false
-      for (let i = 0; i < 2; i++) {
-        const q = yield* g.pick(
-          'corp',
-          msg('Reveal an agenda to shuffle into R&D'),
-          [...g.corp.hand, ...g.corp.discard].filter((t) => is(t, 'agenda')),
-          true,
-          p,
-          { purpose: 'recycle' },
-        )
-        if (!q) break
-        g.revealCards('corp', [q], { hideOrigin: true })
-        g.move(q, 'deck', 'corp', 'shuffle')
-        moved = true
-      }
-      if (moved) g.shuffle('corp')
+      return yield* follow(g.draw('corp', 1), descentAfterDraw, { g, p })
     }),
     on: {
       turnStart: orderAs(g => g.active === 'corp' ? undefined : 'inert', function* (g, p) {
-        if (g.active === 'corp' && (yield* g.yes('corp', msg('Add Descent to HQ?'), p)))
-          yield* g.uninstall(p, 'hand')
+        if (g.active === 'corp') return yield* follow(g.yes('corp', msg('Add Descent to HQ?'), p), descentReturn, { g, p })
       }),
     },
     subs: [end],
@@ -354,3 +304,114 @@ export const iceCards: Record<string, Definition> = {
     subs: [chain(gain(2), end), end, end],
   },
 }
+
+const liberationIceSorocabanAfterPick = after('liberation-ice', 'sorocaban-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) {
+      if (g.run) g.run.boosts['spent:' + p.uid] = 1
+      yield* g.trash(q)
+    }
+  })
+
+const ablativeBarrierRezAfterPick = after('ablative_barrier', 'rez-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (!q) return
+    const sites = g.destinations(q).filter((s) => s.id !== p.server)
+    if (sites.length) return yield* follow(g.installDestination(q, msg('Choose another server'), sites), installElsewhere, { g, q })
+  })
+
+const mICAbilitiesExecAfterTrash = after('m_i_c', 'abilities-exec-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* spendOr('End the run', end)(g, p)
+  })
+
+const tatuBolaOnPassIceAfterPick = after('tatu_bola', 'on-pass-ice-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (!q) return
+    return yield* follow(g.swapCorpCard(p, q, 'hq'), tatuBolaOnPassIceAfterSwapCorpCard, { g })
+  })
+
+const treeLineAfterPick = after('tree_line', 'after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 3, p)
+  })
+
+const lycianMultiMunitionRezAfterChoose = after('lycian_multi_munition', 'rez-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+    const types =
+      lycianSets[
+        answer
+      ]
+    g.log(L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
+    for (const name of lycianKinds) p.marks['gained:' + name] = Number(types.includes(name))
+  })
+
+const cloudEaterOnEncounterEndAfterChoose = after('cloud_eater', 'on-encounter-end-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, n: number): Flow {
+    if (n === 0) yield* trash()(g, p)
+    else if (n === 1) yield* g.tag(2, true, p)
+    else yield* g.damage(3, 'net', p, true)
+  })
+
+const tributaryOnRunStartAfterYes = after('tributary', 'on-run-start-after-yes',
+  function* ({ p, a, b, r }: { p: Piece; a: Site; b: Site; r: Run }, answer: boolean): Flow {
+    if (!answer) return
+    a.ice.splice(a.ice.indexOf(p), 1)
+    b.ice.push(p)
+    p.server = b.id
+    r.position = b.ice.length
+  })
+
+const tributarySubsAfterPick = after('tributary', 'subs-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (!q) return
+    const sites = g.destinations(q).filter((s) => s.id !== p.server)
+    if (sites.length) return yield* follow(g.installDestination(q, msg('Choose another server'), sites, Infinity), installElsewhere, { g, q, discount: Infinity })
+  })
+
+const seraphEncounterAfterChoose = after('seraph', 'encounter-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, n: number): Flow {
+    if (n === 0) yield* loss(3)(g, p)
+    else if (n === 1) yield* g.damage(2, 'net', p, true)
+    else yield* g.tag(1, true, p)
+  })
+
+const descentAfterDraw = after('descent', 'after-draw',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    return yield* descentAgenda({ g, p, moved: 0 })
+  })
+
+const installElsewhere = after('liberation-ice', 'installElsewhere', function* (
+  { g, q, discount }: { g: Game; q: Piece; discount?: number }, server: string,
+): Flow {
+  return yield* g.install(q, server, discount)
+})
+
+const descentReturn = after('descent', 'returnToHQ', function* ({ g, p }: { g: Game; p: Piece }, accepted: boolean): Flow {
+  if (accepted) return yield* g.uninstall(p, 'hand')
+})
+
+type Descent = { g: Game; p: Piece; moved: number }
+function* descentAgenda(data: Descent): Flow {
+  const { g, p } = data
+  const choice = g.pick(
+    'corp', msg('Reveal an agenda to shuffle into R&D'),
+    [...g.corp.hand, ...g.corp.discard].filter((t) => is(t, 'agenda')), true, p, { purpose: 'recycle' },
+  )
+  return yield* follow(choice, descentReveal, data)
+}
+
+const descentReveal = after('descent', 'recycle', function* (data: Descent, q?: Piece): Flow {
+  const { g } = data
+  if (q) {
+    g.revealCards('corp', [q], { hideOrigin: true })
+    g.move(q, 'deck', 'corp', 'shuffle')
+    if (++data.moved < 2) return yield* descentAgenda(data)
+  }
+  if (data.moved) g.shuffle('corp')
+})
+
+const tatuBolaOnPassIceAfterSwapCorpCard = after('tatu_bola', 'on-pass-ice-after-swap-corp-card',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain('corp', 4)
+  })

@@ -7,7 +7,7 @@ import type { Piece } from '../../engine/api.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 const menu = (g: Match, p: Piece) =>
-  breakers(g, n => g.fund('runner', n)).filter(a => a.card === p.uid)
+  breakers(g).filter(a => a.card === p.uid)
 
 function pump(g: Match, p: Piece, fee: number, strength: number) {
   const before = g.strength(p), credits = g.runner.credits

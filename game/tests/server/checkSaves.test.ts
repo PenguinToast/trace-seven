@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { checkSaves } from '../../server/checkSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { deal } from '../../server/recording.ts'
@@ -37,6 +38,15 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   // boards and pending offer are identical.
   await store.save({ ...await create(), seed: 'unrelated-deal' })
 
+  // A known question and valid hash are insufficient if answering it
+  // would require a pending effect that this build cannot resolve.
+  const incompatible = await create()
+  const live = deal(incompatible)
+  const offer = await legacyOffer(db, incompatible.id, 0)
+  live.pendingEffects()[1].stage = 'retired-stage'
+  const unknown = archiveStep(offer, { kind: 'opening' }, 0, undefined, live)
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [incompatible.id, unknown.bytes])
+
   // A changed offer can be reissued after an upgrade. The same discrepancy
   // in a current build is a malformed save.
   for (const state of ['current', 'rewound', 'timing', 'previous', 'compatible']) {
@@ -59,6 +69,11 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const saved = async () => (await db.query(`SELECT m.data, s.*, d.* FROM matches m
     JOIN steps s USING(id) LEFT JOIN decisions d USING(id,rev) ORDER BY m.id,s.rev`)).rows
   const before = await saved()
-  assert.deepEqual(await checkSaves(db), { unchanged: 2, refreshed: 1, blocked: 5 })
+  assert.deepEqual(await checkSaves(db), { unchanged: 2, refreshed: 1, blocked: 6 })
+  // A second migration pass must catch the same unusable heads, even
+  // when every position is already v3 and no writes are planned.
+  const repeated = await backfillPlayback(db, { apply: true })
+  assert.equal(repeated.invalid, 6)
+  assert.equal(repeated.updated + repeated.needsBackfill, 0)
   assert.deepEqual(await saved(), before)
 })

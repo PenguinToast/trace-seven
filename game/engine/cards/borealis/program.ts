@@ -1,6 +1,7 @@
+import { after, follow } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
-import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { charge, identifyMark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
 import {
@@ -84,8 +85,7 @@ export const programCards: Record<string, Definition> = {
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
-                yield* g.fund(side, 2, { purpose: 'ability', target: p })
-                g.boost(p, () => counter(p, 'power', 1))
+                return yield* follow(g.fund(side, 2, { purpose: 'ability', target: p }), hyperbaricBoost, { g, p })
               },
             },
           ]
@@ -95,11 +95,7 @@ export const programCards: Record<string, Definition> = {
   abaasy: {
     ...breaker('code gate', 1, 1, 2, 2),
     ...firstFullBreak('Grip exchange', orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
-      const q = yield* g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' })
-      if (q) {
-        yield* g.trash(q)
-        yield* g.draw('runner', 1)
-      }
+      return yield* follow(g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' }), abaasyTrashCard, { g })
     })),
   },
   hush: {
@@ -111,14 +107,13 @@ export const programCards: Record<string, Definition> = {
       'Move Hush to different ice',
       msg('Move'),
       function* (g, p) {
-        const t = yield* g.pick(
+        return yield* follow(g.pick(
           'runner',
           msg('Choose a new host'),
           ice(g).filter((q) => q !== p.host),
           false,
           p,
-        )
-        if (t) rehostTrojan(p, t)
+        ), hushRehost, { p })
       },
       (g) => ice(g).length > 1,
     ),
@@ -129,10 +124,7 @@ export const programCards: Record<string, Definition> = {
     when: { success: first },
     on: {
       success: function* (g, p) {
-        if (yield* g.yes('runner', msg('Spend 1 power counter to sabotage 1?'), p)) {
-          yield* expend(g, p, { sabotage: 1 })
-          yield* sabotage(1)(g, p)
-        }
+        return yield* follow(g.yes('runner', msg('Spend 1 power counter to sabotage 1?'), p), ngaExpend, { g, p })
       },
     },
   },
@@ -167,7 +159,7 @@ export const programCards: Record<string, Definition> = {
     when: { success: first },
     on: {
       success: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
-        const old = yield* g.pick(
+        return yield* follow(g.pick(
           'runner',
           msg('Trash a card to search your stack?'),
           g.rig.filter((t) => p !== t),
@@ -180,26 +172,7 @@ export const programCards: Record<string, Definition> = {
               ...(g.rig.some(t => !t.faceup) ? [msg('Facedown cards have no type.')] : []),
             ], ' '),
           },
-        )
-        if (!old) return
-        const type = old.faceup ? old.card.type : undefined
-        yield* g.trash(old)
-        while (g.memory() > g.maxMemory()) {
-          const over = yield* g.pick(
-            'runner',
-            msg('Free memory · Trash a program'),
-            g.rig.filter(program),
-            false,
-            p,
-            { purpose: 'trash' },
-          )
-          if (!over) break
-          yield* g.trash(over)
-        }
-        yield* searchAndInstall(
-          g, g.runner.deck.filter(t => type === t.card.type), 3, p,
-          msg('Replace {0} for 3₡ less', cardName(old.card.title)),
-        )
+        ), worldTreeTrashCard, { g, p })
       }),
     },
   },
@@ -240,11 +213,69 @@ export const programCards: Record<string, Definition> = {
         999,
         (g, p) => g.hosted(p).some((t) => t.id === p.id && t.faceup),
         'flip one copy',
-        function* (g, p) {
-          g.hosted(p).find((t) => t.id === p.id && t.faceup)!.faceup = false
-        },
-        true,
+        'flip-copy',
       ),
     ),
   },
+}
+
+const hyperbaricBoost = after('hyperbaric', 'boost',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.boost(p, () => counter(p, 'power', 1))
+  })
+
+const abaasyTrashCard = after('abaasy', 'trash-card',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) return yield* follow(g.trash(q), abaasyDraw, { g })
+  })
+
+const hushRehost = after('hush', 'rehost',
+  function* ({ p }: { p: Piece }, t: Piece | undefined): Flow {
+    if (t) rehostTrojan(p, t)
+  })
+
+const ngaExpend = after('nga', 'expend',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) return yield* follow(expend(g, p, { sabotage: 1 }), ngaSabotage, { g, p })
+  })
+
+const worldTreeTrashCard = after('world_tree', 'trash-card',
+  function* ({ g, p }: { g: Game; p: Piece }, old: Piece | undefined): Flow {
+    if (!old) return
+    const type = old.faceup ? old.card.type : undefined
+    return yield* follow(g.trash(old), worldTreeCheckMemory, { g, p, type, old })
+  })
+
+const abaasyDraw = after('abaasy', 'draw',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw('runner', 1)
+  })
+
+const ngaSabotage = after('nga', 'sabotage',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* sabotage(1)(g, p)
+  })
+
+type WorldTree = { g: Game; p: Piece; type?: string; old: Piece }
+
+const worldTreeCheckMemory = after('world_tree', 'check-memory',
+  function* (state: WorldTree): Flow {
+    const { g, p } = state
+    if (g.memory() > g.maxMemory())
+      return yield* follow(g.pick('runner', msg('Free memory · Trash a program'),
+        g.rig.filter(program), false, p, { purpose: 'trash' }), worldTreeProgram, state)
+    return yield* replaceWorldTreeCard(state)
+  })
+
+const worldTreeProgram = after('world_tree', 'free-memory',
+  function* (state: WorldTree, over?: Piece): Flow {
+    if (over) return yield* follow(state.g.trash(over), worldTreeCheckMemory, state)
+    return yield* replaceWorldTreeCard(state)
+  })
+
+function* replaceWorldTreeCard({ g, p, type, old }: WorldTree): Flow {
+  yield* searchAndInstall(
+    g, g.runner.deck.filter(t => type === t.card.type), 3, p,
+    msg('Replace {0} for 3₡ less', cardName(old.card.title)),
+  )
 }

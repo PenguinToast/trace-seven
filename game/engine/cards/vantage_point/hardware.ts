@@ -1,7 +1,8 @@
+import { after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
 
 const credit: Effect = function* (g, p) {
@@ -31,10 +32,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { breach: (g) => !!(g.run?.flags['breaching:hq'] || g.run?.flags['breaching:rd']) },
     on: {
       breach: function* (g, p) {
-        if (yield* g.yes('runner', msg('Take 1 tag for an additional access?'), p)) {
-          yield* g.tag(1)
-          g.run!.extra++
-        }
+        return yield* follow(g.yes('runner', msg('Take 1 tag for an additional access?'), p), rotaryOnBreachAfterYes, { g })
       },
     },
     abilities: (g, p, s, phase) =>
@@ -44,8 +42,7 @@ export const hardwareCards: Record<string, Definition> = {
               kind: 'ability',
               ...labeled(msg('Trash Rotary · 1 click and 2 credits')),
               exec: function* () {
-                yield* g.fund(s, 2, { clicks: 1, reason: 'trash' })
-                yield* g.trash(p)
+                return yield* follow(g.fund(s, 2, { clicks: 1, reason: 'trash' }), rotaryAbilitiesExecAfterFund, { g, p })
               },
             },
           ]
@@ -56,18 +53,14 @@ export const hardwareCards: Record<string, Definition> = {
     creditFor: runCredit,
     on: {
       runStart: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
-        const t = yield* g.pick(
+        return yield* follow(g.pick(
           'runner',
           msg('Trash a hardware from your grip for 2 hosted credits'),
           g.runner.hand.filter((q) => is(q, 'hardware')),
           true,
           p,
           { purpose: 'trash' },
-        )
-        if (t) {
-          yield* g.trash(t)
-          g.store(p, 2)
-        }
+        ), methuselahOnRunStartAfterPick, { g, p })
       }),
     },
   },
@@ -83,3 +76,32 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
 }
+
+const rotaryOnBreachAfterYes = after('rotary', 'on-breach-after-yes',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.tag(1), rotaryOnBreachAfterTag, { g })
+    }
+  })
+
+const rotaryAbilitiesExecAfterFund = after('rotary', 'abilities-exec-after-fund',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* g.trash(p)
+  })
+
+const methuselahOnRunStartAfterPick = after('methuselah', 'on-run-start-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+    if (t) {
+      return yield* follow(g.trash(t), methuselahOnRunStartAfterTrash, { g, p })
+    }
+  })
+
+const rotaryOnBreachAfterTag = after('rotary', 'on-breach-after-tag',
+  function* ({ g }: { g: Game }): Flow {
+    g.run!.extra++
+  })
+
+const methuselahOnRunStartAfterTrash = after('methuselah', 'on-run-start-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.store(p, 2)
+  })

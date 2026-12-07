@@ -1,6 +1,8 @@
+import { after, follow, resolved } from './effects.ts'
 import * as L from './logMessages.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
+import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
 import { title } from './pieces.ts'
 
@@ -53,17 +55,17 @@ function publicIdentity(source?: CardName) {
 }
 
 // One input can pay a cost, yield to nested reactions, then resume the
-// original ability. The source follows the suspended program. Only the
+// original ability. The source stays in scope through nested effects. Only the
 // changes since the last input are retained, independently of the log.
 export class Resources {
   private entries: Entry[] = []
   private placements: (Advancement & { audience?: Seat })[] = []
   private clicks: ClickEntry[] = []
   private current?: Name
-  private audience: (p: Piece) => Seat | undefined
+  private board: Pick<Match, 'sourceAudience'>
 
-  constructor(audience: (p: Piece) => Seat | undefined) {
-    this.audience = audience
+  constructor(board: Pick<Match, 'sourceAudience'>) {
+    this.board = board
   }
 
   reset() {
@@ -98,7 +100,7 @@ export class Resources {
       this.placements.push({ uid, amount, source })
       return
     }
-    const audience = this.audience(source)
+    const audience = this.board.sourceAudience(source)
     if (source.zone === 'installed' || (!audience && source.zone !== 'deck' && source.zone !== 'hand'))
       this.placements.push({ uid, amount, audience, source: { uid: source.uid, id: source.id } })
     else this.placements.push({ uid, amount })
@@ -115,7 +117,7 @@ export class Resources {
   }
 
   card(p: Piece, fallback = 'Card ability'): Name {
-    const audience = this.audience(p)
+    const audience = this.board.sourceAudience(p)
     const slot = !audience && p.zone === 'installed' && publicCard(p) ? p.uid : undefined
     return { card: p, title: title(p), audience, fallback, slot }
   }
@@ -156,12 +158,13 @@ export class Resources {
   *from(source: Piece | string | undefined, resolve: () => Flow, fallback?: string): Flow {
     const previous = this.current
     this.current = typeof source === 'object' ? this.card(source, fallback) : source
-    try {
-      yield* resolve()
-    } finally {
-      this.current = previous
-    }
+    // Enter the scope before invoking the ability, even if it throws synchronously.
+    function* ability(): Flow { return yield* resolve() }
+    return yield* follow(ability(), Resources.restoreSource, { resources: this, previous })
   }
+
+  private static readonly restoreSource = after('resources', 'restore-source', () => resolved(),
+    ({ resources, previous }: { resources: Resources; previous?: Name }) => { resources.current = previous })
 
   record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
     { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {

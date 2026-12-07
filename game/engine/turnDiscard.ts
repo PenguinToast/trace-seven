@@ -3,8 +3,8 @@ import type { Decision, Option, Piece } from './api.ts'
 
 export { InvalidDiscard }
 
-// Validate the whole choice before the generator leaves the action window or
-// picks a single card. A saved midway discard can offer only the unpicked IDs.
+// Validate the whole choice before leaving the action window or
+// picking a single card. A saved midway discard can offer only the unpicked IDs.
 export function validateDiscards(d: Decision, first: Option, hand: Piece[], ids: string[]) {
   const end = first.kind === 'end-turn'
   if (

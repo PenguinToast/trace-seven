@@ -1,9 +1,10 @@
+import { after, follow, resolved } from '../../effects.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
-import type { Definition, Game, Piece } from '../../api.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
+import type { Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
 import { spendForAccess, spendPower } from '../shared/rig.ts'
@@ -41,20 +42,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       'Trash and suffer 1 core damage to run a remote',
       function* (g, p) {
-        yield* g.trash(p)
-        yield* g.damage(1, 'core', p, true)
-        const sites = g.servers.filter((s) => remote(s.id))
-        const s =
-          sites[
-            yield* g.choose(
-              R,
-              msg('Run a remote'),
-              sites.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
-              undefined,
-              'run',
-            )
-          ]
-        yield* g.makeRun(s.id, p, { flags: { blankRoot: 1, useSource: 1 } })
+        return yield* follow(g.trash(p), lightTheFirePayDamage, { g, p })
       },
       1,
       (g) => thereIsRemote(g),
@@ -78,7 +66,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       spendInstalled: addPowerOnce,
       breach: optionalWhen((_g, p) => power(p) > 0, function* (g, p) {
-        const n = yield* g.choose(
+        return yield* follow(g.choose(
           R,
           msg('Spend power counters for extra accesses from {0}? You have {1}.', g.run!.flags['breaching:hq'] ? msg('HQ') : msg('R&D'), power(p)),
           amounts(Math.min(twinningAccess, power(p))).map(o => ({
@@ -86,8 +74,7 @@ export const resourceCards: Record<string, Definition> = {
             ...labeled(msg(['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode])),
           })),
           p,
-        )
-        spendForAccess(g, p, n)
+        ), twinningSpendForAccess, { g, p })
       }),
     },
   },
@@ -96,10 +83,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       turnStart: identifyMark,
       encounter: function* (g, p) {
-        if (yield* g.yes(R, msg('Trash Backstitching to bypass?'), p)) {
-          yield* g.trash(p)
-          bypass(g, p)
-        }
+        return yield* follow(g.yes(R, msg('Trash Backstitching to bypass?'), p), backstitchingTrashResource, { g, p })
       },
     },
   },
@@ -118,8 +102,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'gain',
         ability(msg('Trash to gain {0} credits', lunchCredits), function* (g, p) {
-          yield* g.trash(p)
-          g.gain(R, lunchCredits)
+          return yield* follow(g.trash(p), lunchGainCredits, { g })
         }),
       ),
       abilityMode(
@@ -127,8 +110,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Trash to remove 1 tag',
           function* (g, p) {
-            yield* g.trash(p)
-            yield* g.removeTags(1, p)
+            return yield* follow(g.trash(p), lunchRemoveTag, { g, p })
           },
           0,
           (g) => g.runner.tags > 0,
@@ -172,8 +154,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'draw',
         ability('Trash to draw 2 cards', function* (g, p) {
-          yield* g.trash(p)
-          yield* g.draw(R, 2)
+          return yield* follow(g.trash(p), chartRoomDraw, { g })
         }),
       ),
       abilityMode(
@@ -181,8 +162,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Trash to charge an installed card',
           function* (g, p) {
-            yield* g.trash(p)
-            yield* chargeOne(g, p)
+            return yield* follow(g.trash(p), chartRoomCharge, { g, p })
           },
           0,
           (g) => g.rig.some((q) => power(q) > 0),
@@ -209,9 +189,7 @@ export const resourceCards: Record<string, Definition> = {
     },
     on: {
       turnStart: orderAs('assignment', function* (g, p) {
-        const s =
-          g.servers[
-            yield* g.choose(
+        return yield* follow(g.choose(
               R,
               msg('Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.'),
               [
@@ -220,41 +198,19 @@ export const resourceCards: Record<string, Definition> = {
               ],
               p,
               'targetServer',
-            )
-          ]
-        if (s) {
-          p.marks['bankhar:' + s.id] = g.serial
-          g.log(L.source('Bankhar', L.text('{server}', { server: L.server(s) })))
-        }
+            ), bankharMarkServer, { g, p })
       }),
     },
   },
   asmund_pudlat: {
     install: function* (g, p) {
-      const found: Piece[] = []
-      for (let i = 0; i < 2; i++) {
-        const options = g.runner.deck.filter(
-          (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id),
-        )
-        const q = yield* g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p.card.title)), options, true, undefined, {
-          purpose: 'host',
-          declineLabel: i ? 'Keep 1' : 'Host none',
-          hint: i ? msg('Already chosen · {0}', cardName(found[0].card.title)) : msg('Choose up to 2 different titles. You can take 1 into your grip each turn.'),
-        })
-        if (!q) break
-        found.push(q)
-      }
-      for (const q of found) g.move(q, 'other')
-      g.shuffle(R)
-      for (const q of found) g.host(p, q)
+      return yield* findPudlatCard(g, p, [])
     },
     ...onStart(function* (g, p) {
-      const q = yield* g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
+      return yield* follow(g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
         verb: 'To grip', declineLabel: 'Leave hosted',
         hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p.card.title)) : undefined,
-      })
-      if (q) g.move(q, 'hand')
-      if (!g.hosted(p).length) yield* g.trash(p)
+      }), pudlatTakeHosted, { g, p })
     }),
   },
   info_bounty: {
@@ -273,11 +229,110 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and 1 power to draw 3 cards',
       function* (g, p) {
         spendPower(g, p, 1, { draw: 3 })
-        if (!power(p)) yield* g.trash(p)
-        yield* g.draw(R, 3)
+        return yield* follow(!power(p) ? g.trash(p) : resolved(), nukaDraw, { g })
       },
       1,
       (_g, p) => power(p) > 0,
     ),
   },
 }
+
+const lightTheFirePayDamage = after('light_the_fire', 'pay-damage',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    return yield* follow(g.damage(1, 'core', p, true), lightTheFireChooseRemote, { g, p })
+  })
+
+const twinningSpendForAccess = after('the_twinning', 'spend-for-access',
+  function* ({ g, p }: { g: Game; p: Piece }, n: number): Flow {
+    spendForAccess(g, p, n)
+  })
+
+const backstitchingTrashResource = after('backstitching', 'trash-resource',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) return yield* follow(g.trash(p), backstitchingBypass, { g, p })
+  })
+
+const lunchGainCredits = after('no_free_lunch', 'gain-credits',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain(R, lunchCredits)
+  })
+
+const lunchRemoveTag = after('no_free_lunch', 'remove-tag',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* g.removeTags(1, p)
+  })
+
+const chartRoomDraw = after('stoneship_chart_room', 'draw',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw(R, 2)
+  })
+
+const chartRoomCharge = after('stoneship_chart_room', 'charge',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* chargeOne(g, p)
+  })
+
+const bankharMarkServer = after('tsakhia_bankhar_gantulga', 'mark-server',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+    const s = g.servers[answer]
+    if (s) {
+      p.marks['bankhar:' + s.id] = g.serial
+      g.log(L.source('Bankhar', L.text('{server}', { server: L.server(s) })))
+    }
+  })
+
+const pudlatTakeHosted = after('asmund_pudlat', 'take-hosted',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.move(q, 'hand')
+    if (!g.hosted(p).length) yield* g.trash(p)
+  })
+
+const nukaDraw = after('dr_nuka_vrolyck', 'draw',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw(R, 3)
+  })
+
+const lightTheFireChooseRemote = after('light_the_fire', 'choose-remote',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    const sites = g.servers.filter((s) => remote(s.id))
+    return yield* follow(g.choose(
+          R,
+          msg('Run a remote'),
+          sites.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
+          undefined,
+          'run',
+        ), lightTheFireRun, { g, p, sites })
+  })
+
+const backstitchingBypass = after('backstitching', 'bypass',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    bypass(g, p)
+  })
+
+const lightTheFireRun = after('light_the_fire', 'run',
+  function* ({ g, p, sites }: { g: Game; p: Piece; sites: Site[] }, answer: number): Flow {
+    const s = sites[answer]
+    yield* g.makeRun(s.id, p, { flags: { blankRoot: 1, useSource: 1 } })
+  })
+
+function* findPudlatCard(g: Game, p: Piece, found: Piece[]): Flow {
+  const options = g.runner.deck.filter(
+    (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id),
+  )
+  return yield* follow(g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p.card.title)), options, true, undefined, {
+    purpose: 'host',
+    declineLabel: found.length ? 'Keep 1' : 'Host none',
+    hint: found.length ? msg('Already chosen · {0}', cardName(found[0].card.title)) : msg('Choose up to 2 different titles. You can take 1 into your grip each turn.'),
+  }), hostPudlatCards, { g, p, found })
+}
+
+const hostPudlatCards = after('asmund_pudlat', 'host-cards',
+  function* ({ g, p, found }: { g: Game; p: Piece; found: Piece[] }, selected?: Piece): Flow {
+    if (selected) {
+      found.push(selected)
+      if (found.length < 2) return yield* findPudlatCard(g, p, found)
+    }
+    for (const q of found) g.move(q, 'other')
+    g.shuffle(R)
+    for (const q of found) g.host(p, q)
+  })

@@ -52,13 +52,17 @@ function sameJSON(a: unknown, b: unknown) {
   return isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }
 
+function stages(game: Game) {
+  return game.pendingEffects().map(({ effect, stage }) => [effect, stage])
+}
+
 function currentOffer(game: Game, match: Match) {
   return offerFingerprint(game.project(game.actingSeat, false, !!match.room), game.menu())
 }
 
-// Execute each retained legacy move at most once. When two branches share
-// a parent, fork its verified image and copy the old transient hash context.
-// A missing or retired rules program can still supply a viewable recording.
+// Execute each legacy move once, starting from the restored parent. Every
+// child then tests that its parent's saved effects can actually continue.
+// Keep a separate copy when a later branch still needs the same parent.
 function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['side'], move: Move | undefined, record: Recording) {
   if (record.frame.corp.winner || !record.digest) return
   let game: Game
@@ -77,7 +81,8 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
   const match: Match = JSON.parse(snapshot.data)
   if (match.id !== snapshot.id || !rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
   const converted = isStored(rows[0].frame)
-  if (!converted && (match.rulesRelease ?? 0) > releaseNumber) throw Error('A newer rules release is required')
+  if ((!converted || match.version !== version) && (match.rulesRelease ?? 0) > releaseNumber)
+    throw Error('A newer rules release is required')
   // A live match stays on its old writer until the entire conversion commits.
   // Never replace its only usable transcript with a playback-only position.
   const active = new Set<number>()
@@ -121,6 +126,14 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
       const base = expandArchive(stored, rev, prior?.base)
       verifyPosition(base, stored)
       if (!base.state.engine && active.has(rev)) throw Error('Missing playable state')
+      if (rev === match.head && active.has(rev)) {
+        // A valid position hash proves integrity, not compatibility with
+        // this release's effects. Reopen the current question on repeat
+        // runs too. An earlier build can legitimately need a fresh offer.
+        const game = restorePosition(base, match)
+        if (currentOffer(game, match) !== stored.offer && stored.build === version)
+          throw Error('Changed playable position')
+      }
       if (!base.state.engine && !base.boards.corp.winner) playbackOnly++
       if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame })
       continue
@@ -152,17 +165,19 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     const base = expandArchive(saved, rev, prior?.base)
     verifyPosition(base, saved)
     if (!sameJSON(base, expected)) throw Error('Changed archived board')
+    let restored: Game | undefined
     if (game) {
       // Compare live controls and hidden state against the verified legacy
       // execution. Historical board facts may legitimately differ by build.
-      const restored = restorePosition(base, match)
+      restored = restorePosition(base, match)
       restored.copyLegacyAnswers(game)
       const current = currentOffer(game, match)
       if (restored.recoveryDigest() !== record.digest || current !== currentOffer(restored, match) ||
+          !isDeepStrictEqual(stages(game), stages(restored)) ||
           (saved.build === version && current !== saved.offer))
         throw Error('Changed playable position')
     }
-    if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame, offer: record, game })
+    if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame, offer: record, game: restored })
     changes.set(rev, { rev, frame: bytes, clearLabel: row.label !== null })
   }
   stats.playbackOnly += playbackOnly

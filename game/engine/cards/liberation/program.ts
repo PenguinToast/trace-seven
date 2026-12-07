@@ -1,3 +1,5 @@
+import type { Side } from '../../../types.ts'
+import { after, follow } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -5,7 +7,8 @@ import { runLimit, usedThisRun } from '../../runLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { publicCard } from '../../projection.ts'
 import { bypass } from '../shared/runs.ts'
-import { abilityMode, optionalWhen, orderAs, type Definition, type Game, type Piece } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
@@ -56,11 +59,7 @@ export const programCards: Record<string, Definition> = {
                 ...labeled(joinMessages([msg('Trash 1 grip card for +3 strength'), ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
                 dynamic: 'pump',
                 exec: function* () {
-                  const q = yield* g.pick('runner', msg('Trash a card from the grip'), g.runner.hand, false, p, { purpose: 'trash' })
-                  if (q) {
-                    yield* g.trash(q)
-                    g.boost(p, audrey.gripPump)
-                  }
+                  return yield* follow(g.pick('runner', msg('Trash a card from the grip'), g.runner.hand, false, p, { purpose: 'trash' }), audreyV2AbilitiesExecAfterPick, { g, p })
                 },
               },
             ]
@@ -84,15 +83,7 @@ export const programCards: Record<string, Definition> = {
               card: p.uid,
               ...labeled(msg('Pay 2 credits to prevent this barrier ending the run')),
               exec: function* () {
-                yield* g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' })
-                g.run!.flags.noEtr = 1
-                const ice = g.run!.ice
-                g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
-                  publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
-                    : L.msg('This ice’s subroutines can’t end the run this encounter')))
-                const encounter = g.run!.boosts
-                runChoice(g, p, { card: g.run!.ice!, effect: msg('This ice’s subroutines can’t end the run this encounter.') },
-                  r => r.boosts === encounter && !!r.flags.noEtr)
+                return yield* follow(g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' }), bannerAbilitiesExecAfterFund, { g, p })
               },
             },
           ]
@@ -116,10 +107,7 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       encounter: optionalWhen((_g, p) => p.counters.power >= 3, function* (g, p) {
-        if (yield* g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p)) {
-          counter(p, 'power', -3)
-          bypass(g, p, L.amount('counter', L.counter(3, 'power')))
-        }
+        return yield* follow(g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p), curupiraOnEncounterAfterYes, { g, p })
       }),
       fullBreak: orderAs('fixed', function* (g, p) {
         counter(p, 'power', 1)
@@ -130,10 +118,7 @@ export const programCards: Record<string, Definition> = {
     when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
     on: {
       encounter: function* (g, p) {
-        if (yield* g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p)) {
-          yield* g.trash(p)
-          bypass(g, p)
-        }
+        return yield* follow(g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p), laserPointerOnEncounterAfterYes, { g, p })
       },
     },
   },
@@ -159,10 +144,7 @@ export const programCards: Record<string, Definition> = {
     when: { passIce: hostedIce },
     on: {
       passIce: function* (g, p) {
-        if (yield* g.yes('runner', msg('Gain 1 click from Pichação?'), p)) {
-          g.changeClicks('runner', 1, p)
-          if (g.flags.gainedRunClick > 1) yield* g.uninstall(p, 'hand')
-        }
+        return yield* follow(g.yes('runner', msg('Gain 1 click from Pichação?'), p), pichacaoOnPassIceAfterYes, { g, p })
       },
     },
   },
@@ -190,10 +172,7 @@ export const programCards: Record<string, Definition> = {
       onBreak: function* (g, p) {
         const first = g.active,
           second = first === 'runner' ? 'corp' : 'runner'
-        const a = yield* g.yes(first, msg('Draw {0} card?', 1), p, 'draw')
-        const b = yield* g.yes(second, msg('Draw {0} card?', 1), p, 'draw')
-        if (a && b) yield* g.drawTogether()
-        else if (a || b) yield* g.draw(a ? first : second, 1)
+        return yield* follow(g.yes(first, msg('Draw {0} card?', 1), p, 'draw'), umbrellaSecondChoice, { g, p, second, first })
       },
     },
   },
@@ -211,24 +190,15 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       beforeArchivesAccess: function* (g, p, t) {
-        if (
-          t?.zone === 'discard' &&
-          (yield* g.yes(
-            'runner',
-            msg('Host {0} instead of accessing it?', t.faceup ? cardName(t.card.title) : msg('a facedown card')),
-            p,
-          ))
-        ) {
-          p.marks.breach = g.serial * 10000 + g.flags['breach:archives']
-          g.host(p, t)
-        }
+        if (t?.zone !== 'discard') return
+        const choice = g.yes('runner', msg('Host {0} instead of accessing it?', t.faceup ? cardName(t.card.title) : msg('a facedown card')), p)
+        return yield* follow(choice, heliamphoraHost, { g, p, t })
       },
       purge: function* (g, p) {
         const hand = g.corp.hand.slice(),
           chosen: Piece[] = []
         while (chosen.length < 2 && hand.length) chosen.push(hand.splice(g.random(hand.length), 1)[0])
-        yield* g.trashMany(chosen, 'corp')
-        yield* g.trash(p)
+        return yield* follow(g.trashMany(chosen, 'corp'), heliamphoraOnPurgeAfterTrashMany, { g, p })
       },
     },
   },
@@ -247,9 +217,7 @@ export const programCards: Record<string, Definition> = {
               ...labeled(msg('Host on Cupellation · 1₡')),
               pickVerb: 'Host · 1₡',
               exec: function* () {
-                yield* pay(g, p, 1)
-                for (const h of g.hosted(t)) yield* g.trash(h)
-                g.host(p, t)
+                return yield* follow(pay(g, p, 1), cupellationAccessAbilitiesExecAfterPay, { g, p, t })
               },
             },
           ]
@@ -257,13 +225,7 @@ export const programCards: Record<string, Definition> = {
     when: { breach: g => !!g.run?.flags['breaching:hq'] },
     on: {
       breach: optionalWhen((g, p) => !!g.hosted(p).length && money(g, p) > 0, function* (g, p) {
-        if (yield* g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p)) {
-          const { cards, cost } = cupellationAccess
-          yield* g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' })
-          g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
-          yield* g.trash(p)
-          g.run!.extra += cards
-        }
+        return yield* follow(g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p), cupellationOnBreachAfterYes, { g, p })
       }),
     },
   },
@@ -290,14 +252,7 @@ export const programCards: Record<string, Definition> = {
         const question = msg('Bypass {0}?', cardName(t.card.title))
         const prompt = spend && p.counters.power === 1
           ? joinMessages([question, msg('Spending the last counter removes Malandragem from the game.')], ' ') : question
-        const i = yield* g.choose('runner', prompt, opts, p, 'mode')
-        if (!i) return
-        const spentPower = i === 1 && spend
-        if (spentPower) {
-          p.marks.used = g.serial
-          if (--p.counters.power === 0) remove(g, p)
-        } else remove(g, p)
-        bypass(g, p, spentPower ? L.amount('counter', L.counter(1, 'power')) : undefined)
+        return yield* follow(g.choose('runner', prompt, opts, p, 'mode'), malandragemOnEncounterAfterChoose, { g, p, spend })
       }),
     },
   },
@@ -310,10 +265,7 @@ export const programCards: Record<string, Definition> = {
       encounter: optionalWhen((g, p, t) =>
         !!t && !g.subtype(t, 'barrier') && money(g, p) >= g.run!.subs.length, function* (g, p, t) {
         const n = g.run!.subs.length
-        if (yield* g.yes('runner', msg('Pay {0}₡ to bypass {1}?', n, cardName(t!.card.title)), p)) {
-          yield* g.fund('runner', n, { purpose: 'ability', target: p, receipt: 'included' })
-          bypass(g, p, n ? L.amount('credits', L.credits(n)) : undefined)
-        }
+        return yield* follow(g.yes('runner', msg('Pay {0}₡ to bypass {1}?', n, cardName(t!.card.title)), p), physarumEntanglerOnEncounterAfterYes, { g, p, n })
       }),
       purge: function* (g, p) {
         yield* g.trash(p)
@@ -347,15 +299,12 @@ export const programCards: Record<string, Definition> = {
       999,
       (g, p) => p.counters.power > 0,
       named('{n} power counter', { n: 1 }),
-      function* (g, p) {
-        counter(p, 'power', -1)
-      },
-      true,
+      'power',
     ),
   },
   muse: {
     install: function* (g, p) {
-      const i = yield* g.choose(
+      return yield* follow(g.choose(
         'runner',
         msg('Where should Muse search?'),
         [
@@ -364,24 +313,7 @@ export const programCards: Record<string, Definition> = {
           { value: 'hand', ...labeled(msg('Grip')) },
         ],
         p,
-      )
-      const source = [g.runner.deck, g.runner.discard, g.runner.hand][i]
-      const q = yield* g.pick(
-        'runner',
-        msg('Choose a non-daemon program'),
-        source.filter(
-          (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : { ...t, host: p }),
-        ),
-        i === 0,
-        p,
-        { installDiscount: 0 },
-      )
-      if (i === 0) g.shuffle('runner')
-      if (q) {
-        if (!is(q, 'trojan')) q.host = p
-        yield* g.install(q)
-        if (q.zone !== 'installed') q.host = undefined
-      }
+      ), museInstallAfterChoose, { g, p })
     },
   },
   pressure_spike: {
@@ -402,13 +334,178 @@ export const programCards: Record<string, Definition> = {
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
-                yield* g.fund(side, 2, { purpose: 'ability', target: p })
-                g.run!.flags[p.uid] = 1
-                g.boost(p, 9)
+                return yield* follow(g.fund(side, 2, { purpose: 'ability', target: p }), pressureSpikeAbilitiesExecAfterFund, { g, p })
               },
             },
           ]
         : [],
     ),
   },
+}
+
+const audreyV2AbilitiesExecAfterPick = after('audrey_v2', 'abilities-exec-after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) {
+      return yield* follow(g.trash(q), audreyV2AbilitiesExecAfterTrash, { g, p })
+    }
+  })
+
+const bannerAbilitiesExecAfterFund = after('banner', 'abilities-exec-after-fund',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.run!.flags.noEtr = 1
+    const ice = g.run!.ice
+    g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
+      publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
+        : L.msg('This ice’s subroutines can’t end the run this encounter')))
+    const encounter = g.run!.boosts
+    runChoice(g, p, { card: g.run!.ice!, effect: msg('This ice’s subroutines can’t end the run this encounter.') },
+      { encounter, noEtr: true })
+  })
+
+const curupiraOnEncounterAfterYes = after('curupira', 'on-encounter-after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      counter(p, 'power', -3)
+      bypass(g, p, L.amount('counter', L.counter(3, 'power')))
+    }
+  })
+
+const laserPointerOnEncounterAfterYes = after('laser_pointer', 'on-encounter-after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.trash(p), laserPointerOnEncounterAfterTrash, { g, p })
+    }
+  })
+
+const pichacaoOnPassIceAfterYes = after('pichacao', 'on-pass-ice-after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      g.changeClicks('runner', 1, p)
+      if (g.flags.gainedRunClick > 1) yield* g.uninstall(p, 'hand')
+    }
+  })
+
+const umbrellaSecondChoice = after('umbrella', 'second-choice',
+  function* ({ g, p, second, first }: { g: Game; p: Piece; second: 'corp' | 'runner'; first: Side }, a: boolean): Flow {
+    return yield* follow(g.yes(second, msg('Draw {0} card?', 1), p, 'draw'), umbrellaDraw, { g, a, first, second })
+  })
+
+const heliamphoraOnPurgeAfterTrashMany = after('heliamphora', 'on-purge-after-trash-many',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* g.trash(p)
+  })
+
+const cupellationAccessAbilitiesExecAfterPay = after('cupellation', 'access-abilities-exec-after-pay',
+  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+    return yield* clearCupellationHost({ g, p, t, hosted: g.hosted(t) })
+  })
+
+const cupellationOnBreachAfterYes = after('cupellation', 'on-breach-after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      const { cards, cost } = cupellationAccess
+      return yield* follow(g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }), cupellationOnBreachAfterFund, { g, p, cards, cost })
+    }
+  })
+
+const malandragemOnEncounterAfterChoose = after('malandragem', 'on-encounter-after-choose',
+  function* ({ g, p, spend }: { g: Game; p: Piece; spend: boolean }, i: number): Flow {
+    if (!i) return
+    const spentPower = i === 1 && spend
+    if (spentPower) {
+      p.marks.used = g.serial
+      if (--p.counters.power === 0) remove(g, p)
+    } else remove(g, p)
+    bypass(g, p, spentPower ? L.amount('counter', L.counter(1, 'power')) : undefined)
+  })
+
+const physarumEntanglerOnEncounterAfterYes = after('physarum_entangler', 'on-encounter-after-yes',
+  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.fund('runner', n, { purpose: 'ability', target: p, receipt: 'included' }), physarumEntanglerOnEncounterAfterFund, { g, p, n })
+    }
+  })
+
+const museInstallAfterChoose = after('muse', 'install-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, i: number): Flow {
+    const source = [g.runner.deck, g.runner.discard, g.runner.hand][i]
+    return yield* follow(g.pick(
+      'runner',
+      msg('Choose a non-daemon program'),
+      source.filter(
+        (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : { ...t, host: p }),
+      ),
+      i === 0,
+      p,
+      { installDiscount: 0 },
+    ), museInstallAfterPick, { g, p, i })
+  })
+
+const pressureSpikeAbilitiesExecAfterFund = after('pressure_spike', 'abilities-exec-after-fund',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.run!.flags[p.uid] = 1
+    g.boost(p, 9)
+  })
+
+const audreyV2AbilitiesExecAfterTrash = after('audrey_v2', 'abilities-exec-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.boost(p, audrey.gripPump)
+  })
+
+const laserPointerOnEncounterAfterTrash = after('laser_pointer', 'on-encounter-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    bypass(g, p)
+  })
+
+const umbrellaDraw = after('umbrella', 'resolve-draws',
+  function* ({ g, a, first, second }: { g: Game; a: boolean; first: Side; second: 'corp' | 'runner' }, b: boolean): Flow {
+    if (a && b) yield* g.drawTogether()
+    else if (a || b) yield* g.draw(a ? first : second, 1)
+  })
+
+const cupellationOnBreachAfterFund = after('cupellation', 'on-breach-after-fund',
+  function* ({ g, p, cards, cost }: { g: Game; p: Piece; cards: number; cost: number }): Flow {
+    g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+    return yield* follow(g.trash(p), cupellationOnBreachAfterTrash, { g, cards })
+  })
+
+const physarumEntanglerOnEncounterAfterFund = after('physarum_entangler', 'on-encounter-after-fund',
+  function* ({ g, p, n }: { g: Game; p: Piece; n: number }): Flow {
+    bypass(g, p, n ? L.amount('credits', L.credits(n)) : undefined)
+  })
+
+const museInstallAfterPick = after('muse', 'install-after-pick',
+  function* ({ g, p, i }: { g: Game; p: Piece; i: number }, q: Piece | undefined): Flow {
+    if (i === 0) g.shuffle('runner')
+    if (q) {
+      if (!is(q, 'trojan')) q.host = p
+      return yield* follow(g.install(q), museInstallAfterInstall, { q })
+    }
+  })
+
+const cupellationOnBreachAfterTrash = after('cupellation', 'on-breach-after-trash',
+  function* ({ g, cards }: { g: Game; cards: number }): Flow {
+    g.run!.extra += cards
+  })
+
+const museInstallAfterInstall = after('muse', 'install-after-install',
+  function* ({ q }: { q: Piece }): Flow {
+    if (q.zone !== 'installed') q.host = undefined
+  })
+
+const heliamphoraHost = after('heliamphora', 'host', function* (
+  { g, p, t }: { g: Game; p: Piece; t: Piece }, accepted: boolean,
+): Flow {
+  if (!accepted) return
+  p.marks.breach = g.serial * 10000 + g.flags['breach:archives']
+  g.host(p, t)
+})
+
+type Cupellation = { g: Game; p: Piece; t: Piece; hosted: Piece[] }
+const cupellationTrashed = after('cupellation', 'trashHosted', clearCupellationHost)
+function* clearCupellationHost(data: Cupellation): Flow {
+  const { g, p, t, hosted } = data
+  const card = hosted.shift()
+  if (card) return yield* follow(g.trash(card), cupellationTrashed, data)
+  g.host(p, t)
 }

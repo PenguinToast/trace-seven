@@ -1,6 +1,7 @@
+import { after, follow } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Game } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece, Run } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { identifyMark, sabotage as doSabotage } from '../shared/events.ts'
@@ -74,8 +75,7 @@ export const hardwareCards: Record<string, Definition> = {
       runEnd: function* (g) {
         const r = g.run
         g.run = undefined
-        yield* g.breach('hq')
-        g.run = r
+        return yield* follow(g.breach('hq'), virtuosoRestoreRun, { g, r })
       },
     },
   },
@@ -131,10 +131,19 @@ export const hardwareCards: Record<string, Definition> = {
   },
   hippocampic_mechanocytes: {
     install: function* (g, p) {
-      yield* place(2)(g, p)
-      yield* g.damage(1, 'meat', p)
+      return yield* follow(place(2)(g, p), mechanocytesDealDamage, { g, p })
     },
     mod: { handSize: (g, p) => p.counters.power || 0 },
   },
   basilar_synthgland_2kvj: { mod: { clicks: () => 1 }, install: hurt('core', 2) },
 }
+
+const virtuosoRestoreRun = after('virtuoso', 'restore-run',
+  function* ({ g, r }: { g: Game; r: Run | undefined }): Flow {
+    g.run = r
+  })
+
+const mechanocytesDealDamage = after('hippocampic_mechanocytes', 'deal-damage',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* g.damage(1, 'meat', p)
+  })

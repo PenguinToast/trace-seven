@@ -1,4 +1,4 @@
-import { ask } from './ask.ts'
+import { question, request } from './effects.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -103,6 +103,10 @@ export type Run = {
   replacement?: BreachReplacement
 }
 export type Flow<T = void> = Generator<Decision, T, number>
+export type RezPayment =
+  | { kind: 'bad-publicity' | 'remove-tag' }
+  | { kind: 'derez' | 'forfeit'; card: Piece }
+  | { kind: 'reveal-trash'; cards: Piece[] }
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 // An absent question is meaningful during priority windows. If an
 // instruction is present its structured form must travel with it.
@@ -189,8 +193,8 @@ export type PickDetails = {
   group?: View['pickGroup']
   steps?: View['pickSteps']
   verb?: string
-  gain?: (p: Piece) => number
-  visibleVerb?: (p: Piece) => Message
+  gain?: number | 'printedCost'
+  visibleVerb?: 'returnCost' | 'limitCost' | 'trashOrReveal' | { hostFor: Piece; discount: number }
   hint?: Message
   declineLabel?: string | Message
   purpose?: Action['pickPurpose']
@@ -213,7 +217,14 @@ export function* choosePrints(
   alternative?: string,
   details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
 ): Flow<number> {
-  return yield* ask(() => {
+  return yield* request(choosePrint, { side, prompt, prints, focus, alternative, details })
+}
+
+export const choosePrint = question('print', 'select',
+  ({ side, prompt, prints, focus, alternative, details }: {
+    side: Side; prompt: Message; prints: (Card | Piece)[]; focus?: Piece; alternative?: string
+    details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>
+  }): Decision => {
     const options: Option[] = prints.map((print) => {
       const { id, title } = 'uid' in print ? print.card : print
       const option: Option = { kind: 'choice', ...labeled(cardName(title)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
@@ -230,7 +241,6 @@ export function* choosePrints(
       pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
     }
   })
-}
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
 export type OrderClass =
@@ -437,6 +447,7 @@ export type Definition = {
   discardTriggers?: string[]
   location?: (server: string) => boolean
   hostDiscount?: (g: Game, p: Piece, target: Piece) => number
+  runRestriction?: (g: Game, p: Piece, server: string) => Message | undefined
   runCost?: (g: Game, p: Piece, server: string) => number
   runClicks?: (g: Game, p: Piece, server: string) => number
   variableCost?: (g: Game, p: Piece, modifier: number) => Flow<number>
@@ -493,7 +504,7 @@ export type Definition = {
   }
   rezDiscount?: Value
   payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
-  additionalRezCost?: (g: Game, p: Piece) => Flow<() => Flow>
+  additionalRezCost?: (g: Game, p: Piece) => Flow<RezPayment>
   canRez?: (g: Game, p: Piece, discount?: number) => boolean
   when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   // Smart-order prediction only. False guarantees no nested reaction to a

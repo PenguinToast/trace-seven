@@ -3,11 +3,15 @@ import test, { type TestContext } from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
+import { Match as Engine } from '../../engine.ts'
 import { cardName, english, labeled, msg } from '../../engine/messages.ts'
+import type { ReplayInput } from '../../engine/replay.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { expandArchive, isStored, offerFingerprint, readRecordings, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { checkSaves } from '../../server/checkSaves.ts'
 import { historicalMove } from '../../server/historicalMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import type { Match } from '../../server/model.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
 import { decode, type Step } from '../../server/recording.ts'
 import { registerRecordingReader } from '../../server/recordingRollout.ts'
@@ -64,6 +68,80 @@ test('a v2 match stays on the old writer until backfill commits, even after olde
   for (const row of after) assert.ok('delta' in readStored(row.frame))
   assert.equal(readStored(after.at(-1)!.frame).base, 2)
   assert.equal((await backfillPlayback(peer)).needsBackfill, 0)
+})
+
+test('conversion resumes a historical Sprint between its two individual moves into R&D', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  // Pinned schema 4 inputs and digests from the native generator engine.
+  // The original rule moved cards one at a time. Today's grouped selection
+  // cannot reconstruct the second prompt from just the visible board.
+  const m: Match = {
+    id: 'sprint', seed: 'sprint-upgrade', title: 'Sprint', at: 0, version: 'before-domain-effects',
+    revision: 4, head: 4, branch: 0, shares: [], votes: [], memory: {},
+    seats: {
+      corp: { name: 'C', owner: 'C', ready: true, deck: {
+        name: 'Pinned', side: 'corp', identity: 'haas_bioroid_precision_design', format: 'open',
+        cards: { hedge_fund: 6, sprint: 6, palisade: 4 },
+      } },
+      runner: { name: 'R', owner: 'AI', ready: true, deck: {
+        name: 'Pinned', side: 'runner', identity: 'barry_baz_wong_tri_maf_veteran', format: 'open',
+        cards: { cleaver: 6, sure_gamble: 6 },
+      } },
+    },
+  }
+  const inputs: ReplayInput[] = [
+    { choice: '["corp","mulligan",null,null,"keep",null,null,null,null,null,null]', route: [] },
+    { choice: '["runner","mulligan",null,null,"keep",null,null,null,null,null,null]',
+      route: [['corp/start-window', false], ['runner/start-window', false], ['reset/corp', false], ['split/corp', false]] },
+    { choice: '["corp","action","response",null,"play","EDk_dctpqo2QCS","sprint",null,null,null,null]',
+      route: [], legacyRule: 'sequential-recycle' },
+    { choice: '["corp","choice",null,"EDk_dctpqo2QCS","select","-SiFfIIY8SJ70_","palisade",null,null,null,null]', route: [] },
+  ]
+  const digests = [
+    '2:e0259f2f24cb44be705f94df995960fc08e52953a983704bcb3c679f11a62d19',
+    '2:a6ace6cd0aadfd4bc9ee12d3def611c06c333b9ddbe215ad155a08df4841b3b8',
+    '2:1b132232b602f52429558d9bf379f4d5bd60da647726a93f3f3b34feb8bc6275',
+    '2:c83e5e3c3a270d489bd9b9cdc7f1bc23b6949a1ab3761c3cbe0724bb3b8b88fc',
+    '2:516fc3b4d08cacd2b8a66ba304e2401ed6e32c60e13d7db35891fe6ae27f6191',
+  ]
+  const old = new Engine(m.seed, m.seats.corp.deck!, m.seats.runner.deck!)
+  await db.query('INSERT INTO matches VALUES ($1,$2,$3,$4)', [m.id, 'C', 'AI', JSON.stringify(m)])
+  for (const [rev, digest] of digests.entries()) {
+    const side = old.actingSeat
+    const input = inputs[rev - 1]
+    let key: string | null = null
+    if (input && 'choice' in input) {
+      key = JSON.stringify({ key: old.wireKey(old.menu().indexOf(input.choice)), input, parentDigest: digests[rev - 1] })
+      old.resume(side, input)
+    }
+    assert.equal(old.recoveryDigest(), digest)
+    await db.query('INSERT INTO steps(id,rev,parent,side,key,frame) VALUES ($1,$2,$3,$4,$5,$6)',
+      [m.id, rev, rev - 1, rev ? side : null, key, encode(old.frame(false), old.menu(), digest, m.version)])
+  }
+  const replay = t.mock.method(Engine.prototype, 'resume')
+  const stats = await backfillPlayback(db, { apply: true })
+  assert.equal(stats.invalid + stats.playbackOnly, 0)
+  assert.equal(stats.updated, 5)
+  assert.equal(replay.mock.callCount(), inputs.length)
+  const store = matchStore(db)
+  const match = await store.get('matches', m.id)
+  const pending = (await store.displayHead(match)).frame.corp
+  assert.equal(pending.corp.hand.length, 7)
+  assert.equal(pending.corp.deck, 8)
+  assert.equal(pending.pickGroup, undefined)
+  const second = pending.actions.find(a => a.card === 'A1B2GdeIl9OiQG')!
+  await store.move(match, 'corp', second.key)
+  const after = (await store.head(match)).frame
+  assert.equal(after.corp.phase, 'action')
+  assert.equal(after.corp.corp.hand.length, 6)
+  assert.equal(after.corp.corp.deck, 9)
+  assert.equal(after.corp.corp.clicks, 2)
+  assert.equal(after.corp.log.filter(line => line.includes('Sprint shuffles')).length, 1)
+  assert.ok(!JSON.stringify(after.runner).includes(second.card!))
+  assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 0, blocked: 0 })
+  assert.equal((await backfillPlayback(db)).invalid, 0)
+  assert.equal(replay.mock.callCount(), inputs.length, 'converted saves must never replay the legacy inputs')
 })
 
 test('historical multi-picks use semantic order and only the recorded actor’s proven menu', async t => {

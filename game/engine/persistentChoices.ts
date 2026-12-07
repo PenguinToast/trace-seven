@@ -11,8 +11,18 @@ type Declaration = { effect: Message } & (
 )
 export type ChoiceTarget = Declaration & { secret?: boolean }
 type Linked = { choice: PersistentChoice; installation?: Piece['marks'] }
-export type TurnChoice = Linked & { through: number; applies?: (g: Game) => boolean; mutes?: true }
-export type RunChoice = Linked & { applies?: (r: Run) => boolean }
+export type TurnChoice = Linked & { through: number; applies?: 'nextMainAccess'; mutes?: true }
+export type RunChoice = Linked & {
+  applies?: { freeSteal: string } | { encounter: Run['boosts']; noEtr?: true }
+}
+
+// Nested encounters replace the active boosts object and restore it on
+// return. Keep that identity so the declaration follows its own encounter.
+function activeDuring(run: Run, applies: RunChoice['applies']) {
+  if (!applies) return run.phase !== 'run-end'
+  if ('freeSteal' in applies) return run.phase !== 'run-end' && run.freeStealTitles?.has(applies.freeSteal)
+  return run.boosts === applies.encounter && (!applies.noEtr || !!run.flags.noEtr)
+}
 
 // Capture a public source at resolution. An effect can outlive its source,
 // but a card target must still be the very same installation. Never copy
@@ -59,8 +69,8 @@ export function choiceView(g: Game, viewer: Viewer, active: readonly Piece[]) {
     result.push({ ...choice })
   }
   if (g.turnChoices) for (const held of g.turnChoices)
-    if (held.through >= g.serial && (!held.applies || held.applies(g))) add(held)
+    if (held.through >= g.serial && (!held.applies || g.flags[held.applies])) add(held)
   if (g.run?.choices) for (const held of g.run.choices)
-    if (held.applies ? held.applies(g.run) : g.run.phase !== 'run-end') add(held)
+    if (activeDuring(g.run, held.applies)) add(held)
   return result.length ? result : undefined
 }

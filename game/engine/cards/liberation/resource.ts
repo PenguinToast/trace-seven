@@ -1,6 +1,8 @@
+import { after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
-import type { Definition, Effect, Game } from '../../api.ts'
+import type { Message } from '../../messages.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import {
   C,
@@ -48,8 +50,7 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and take a tag to run Archives',
       function* (g, p) {
         used(g, p)
-        yield* g.tag(1, true)
-        yield* g.makeRun('archives', p)
+        return yield* follow(g.tag(1, true), eruAyasePessoaAbilitiesAfterTag, { g, p })
       },
       1,
       once,
@@ -75,7 +76,7 @@ export const resourceCards: Record<string, Definition> = {
           runOn(s => remote(s.id), {
             prompt: msg('Run a remote'),
             refund: 1,
-            before: function* (g, p) {
+            before: function (g, p) {
               used(g, p)
               g.changeClicks('runner', 1, p)
             },
@@ -89,9 +90,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 2 clicks and remove 1 tag',
           function* (g, p) {
-            yield* g.trash(p)
-            g.changeClicks('runner', 2, p)
-            yield* g.removeTags(1, p)
+            return yield* follow(g.trash(p), hannahWheelsPilintraAbilitiesAfterTrash, { g, p })
           },
           1,
         ),
@@ -109,10 +108,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { install: (g, p, t) => t?.owner === C && !!t.server && !ice(t) && g.flags.installedRoot === 1 },
     on: {
       install: function* (g, p) {
-        if (g.runner.deck.length && (yield* g.yes(R, msg('Trash the top of your stack to draw a card?'), p))) {
-          yield* g.trash(g.runner.deck[0])
-          yield* g.draw(R, 1)
-        }
+        if (g.runner.deck.length) return yield* follow(g.yes(R, msg('Trash the top of your stack to draw a card?'), p), shelterDiscard, { g })
       },
     },
   },
@@ -145,18 +141,14 @@ export const resourceCards: Record<string, Definition> = {
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',
     ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'unavailable', function* (g, p) {
-      const q = yield* g.pick(
+      return yield* follow(g.pick(
         R,
         msg('Return a non-virus trojan to the grip?'),
         muralTargets(g),
         true,
         p,
         { purpose: 'recover' },
-      )
-      if (q) {
-        yield* g.uninstall(q, 'hand')
-        g.store(p, 2)
-      }
+      ), urbanArtVernissageAfterPick, { g, p })
     })),
   },
   arruaceiras_crew: {
@@ -173,10 +165,7 @@ export const resourceCards: Record<string, Definition> = {
           'Take 1 tag to give the ice −2 strength',
           function* (g, p) {
             used(g, p)
-            yield* g.tag(1, true)
-            const r = g.run!,
-              id = r.ice!.uid
-            r.boosts[id] = (r.boosts[id] || 0) - 2
+            return yield* follow(g.tag(1, true), arruaceirasCrewAbilitiesAfterTag, { g })
           },
           0,
           (g, p) => g.run?.phase === 'encounter-ice' && once(g, p),
@@ -188,9 +177,7 @@ export const resourceCards: Record<string, Definition> = {
           'Pay 2₡ · Trash Arruaceiras Crew and the encountered ice',
           function* (g, p) {
             const t = g.run!.ice!
-            yield* g.fund(R, 2)
-            yield* g.trash(p)
-            yield* g.trash(t, true)
+            return yield* follow(g.fund(R, 2), arruaceirasCrewAbilitiesAfterFund, { g, p, t })
           },
           0,
           (g) => g.run?.phase === 'encounter-ice' && g.strength(g.run.ice!) <= 0 && g.money(R) >= 2,
@@ -205,9 +192,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 5 credits and remove 1 tag',
           function* (g, p) {
-            yield* g.trash(p)
-            g.gain(R, 5)
-            yield* g.removeTags(1, p)
+            return yield* follow(g.trash(p), friendOfAFriendAbilitiesAfterTrash, { g, p })
           },
           1,
         ),
@@ -217,8 +202,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 9 credits and take 1 tag',
           function* (g, p) {
-            yield* gainNine(g, p)
-            yield* g.tag(1)
+            return yield* follow(gainNine(g, p), friendOfAFriendAbilitiesAfterGainNine, { g })
           },
           1,
           (g) => !g.runner.tags,
@@ -248,10 +232,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       runEnd: earned,
       turnStart: function* (g, p) {
-        if (yield* g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p)) {
-          yield* g.trash(p)
-          g.gain(C, -10)
-        }
+        return yield* follow(g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p), ameliaEarhartOnTurnStartAfterYes, { g, p })
       },
     },
   },
@@ -275,7 +256,7 @@ export const resourceCards: Record<string, Definition> = {
     },
     on: {
       accessCount: function* (g, p) {
-        if (yield* g.yes(R, msg('Access an additional R&D card?'), p)) g.run!.extra++
+        return yield* follow(g.yes(R, msg('Access an additional R&D card?'), p), prettyMaryDaSilvaOnAccessCountAfterYes, { g })
       },
     },
   },
@@ -292,9 +273,90 @@ export const resourceCards: Record<string, Definition> = {
         ...(g.runner.tags ? [{ value: 'remove-tag', ...labeled(msg('Remove 1 tag')) }] : []),
         { value: 'decline', ...labeled(msg('Decline')) },
       ]
-      const mode = choices[yield* g.choose(R, cardName(p.card.title), choices, p)].value
-      if (mode === 'gain') g.gain(R, 2)
-      if (mode === 'remove-tag') yield* g.removeTags(1, p)
+      return yield* follow(g.choose(R, cardName(p.card.title), choices, p), valentinaFerreiraCarvalhoInstallAfterChoose, { g, p, choices })
     }),
   },
 }
+
+const eruAyasePessoaAbilitiesAfterTag = after('eru_ayase_pessoa', 'abilities-after-tag',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    yield* g.makeRun('archives', p)
+  })
+
+const hannahWheelsPilintraAbilitiesAfterTrash = after('hannah_wheels_pilintra', 'abilities-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.changeClicks('runner', 2, p)
+    yield* g.removeTags(1, p)
+  })
+
+const urbanArtVernissageAfterPick = after('urban_art_vernissage', 'after-pick',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) {
+      return yield* follow(g.uninstall(q, 'hand'), urbanArtVernissageAfterUninstall, { g, p })
+    }
+  })
+
+const arruaceirasCrewAbilitiesAfterTag = after('arruaceiras_crew', 'abilities-after-tag',
+  function* ({ g }: { g: Game }): Flow {
+    const r = g.run!,
+      id = r.ice!.uid
+    r.boosts[id] = (r.boosts[id] || 0) - 2
+  })
+
+const arruaceirasCrewAbilitiesAfterFund = after('arruaceiras_crew', 'abilities-after-fund',
+  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+    return yield* follow(g.trash(p), arruaceirasCrewAbilitiesAfterTrash, { g, t })
+  })
+
+const friendOfAFriendAbilitiesAfterTrash = after('friend_of_a_friend', 'abilities-after-trash',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.gain(R, 5)
+    yield* g.removeTags(1, p)
+  })
+
+const friendOfAFriendAbilitiesAfterGainNine = after('friend_of_a_friend', 'abilities-after-gain-nine',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.tag(1)
+  })
+
+const ameliaEarhartOnTurnStartAfterYes = after('amelia_earhart', 'on-turn-start-after-yes',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      return yield* follow(g.trash(p), ameliaEarhartOnTurnStartAfterTrash, { g })
+    }
+  })
+
+const prettyMaryDaSilvaOnAccessCountAfterYes = after('pretty_mary_da_silva', 'on-access-count-after-yes',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) g.run!.extra++
+  })
+
+const valentinaFerreiraCarvalhoInstallAfterChoose = after('valentina_ferreira_carvalho', 'install-after-choose',
+  function* ({ g, p, choices }: { g: Game; p: Piece; choices: { label: string; labelMessage: Message; value: string; }[] }, answer: number): Flow {
+    const mode = choices[answer].value
+    if (mode === 'gain') g.gain(R, 2)
+    if (mode === 'remove-tag') yield* g.removeTags(1, p)
+  })
+
+const urbanArtVernissageAfterUninstall = after('urban_art_vernissage', 'after-uninstall',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    g.store(p, 2)
+  })
+
+const arruaceirasCrewAbilitiesAfterTrash = after('arruaceiras_crew', 'abilities-after-trash',
+  function* ({ g, t }: { g: Game; t: Piece }): Flow {
+    yield* g.trash(t, true)
+  })
+
+const ameliaEarhartOnTurnStartAfterTrash = after('amelia_earhart', 'on-turn-start-after-trash',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain(C, -10)
+  })
+
+const shelterDiscard = after('lago_paranoa_shelter', 'trashTop', function* ({ g }: { g: Game }, accepted: boolean): Flow {
+  if (accepted) return yield* follow(g.trash(g.runner.deck[0]), shelterDraw, { g })
+})
+
+const shelterDraw = after('lago_paranoa_shelter', 'draw', function* ({ g }: { g: Game }): Flow {
+  return yield* g.draw(R, 1)
+})

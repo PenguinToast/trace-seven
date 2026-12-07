@@ -31,7 +31,7 @@ export function* purge(g: Game, source?: Piece) {
   }
   const effect = total ? L.text('Corp purges {counter}', { counter: L.counter(total, 'virus') }) : L.msg('Corp purges virus counters')
   g.report({ kind: 'purge', side: 'corp', removed }, L.corp(effect, source && L.card(source.card.title)))
-  yield* g.emit('purge')
+  return yield* g.emit('purge')
 }
 
 // Preview the purge itself. Paying its cost and recording it still happen.

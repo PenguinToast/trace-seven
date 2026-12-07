@@ -1,9 +1,10 @@
+import { after, follow } from '../../effects.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
-import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Option, Piece, Site } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
 export const R = 'runner'
@@ -113,25 +114,29 @@ export const startCredit: Effect = orderAs('fixed', function* (g, p) {
 })
 
 export const gainNine: Effect = function* (g, p) {
-  yield* g.trash(p)
-  g.gain(R, 9)
+  return yield* follow(g.trash(p), sharedGainNineResolveAfterTrash, { g })
 }
 
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
   const old = server(g, p)
   if (!old || !old.root.includes(p)) return
   const options = g.servers.filter((s) => s !== old)
-  const next = id
-    ? options.find((t) => t.id === id)
-    : options[
-        yield* g.choose(
-          C,
-          msg('Move {0}?', cardName(p.card.title)),
-          [...options.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
-          p,
-          'moveUpgrade',
-        )
-      ]
+  const move = { g, p, old, options }
+  if (id) return yield* moveTo(move, options.findIndex(t => t.id === id))
+  const choice = g.choose(
+    C,
+    msg('Move {0}?', cardName(p.card.title)),
+    [...options.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
+    p,
+    'moveUpgrade',
+  )
+  return yield* follow(choice, gridDestination, move)
+}
+
+type GridMove = { g: Game; p: Piece; old: Site; options: Site[] }
+const gridDestination = after('moveGrid', 'destination', moveTo)
+function* moveTo({ g, p, old, options }: GridMove, index: number): Flow {
+  const next = options[index]
   if (next) {
     old.root.splice(old.root.indexOf(p), 1)
     next.root.push(p)
@@ -154,3 +159,8 @@ export const thereIsRemote = (g: Game) => g.servers.some((s) => remote(s.id))
 export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?.flags['breaching:rd'])
 
 export const ownRun = (g: Game, p: Piece) => g.run?.source === p
+
+const sharedGainNineResolveAfterTrash = after('shared-gainNine', 'resolve-after-trash',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain(R, 9)
+  })

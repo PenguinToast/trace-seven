@@ -1,7 +1,8 @@
+import type { Definition, Effect, Flow, Game, Piece, Subroutine } from '../../api.ts'
+import { after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
 import {
   adv,
@@ -26,15 +27,14 @@ import {
 } from '../shared/ice.ts'
 
 const advance: Effect = function* (g, p) {
-  const q = yield* g.pick(
+  return yield* follow(g.pick(
     'corp',
     msg('Place 1 advancement counter'),
     g.installed('corp').filter(advanceable),
     true,
     p,
     { purpose: 'advance' },
-  )
-  if (q) g.placeAdvancement(q, 1, p)
+  ), syailendraAdvance, { g, p })
 }
 
 const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
@@ -42,25 +42,19 @@ const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:
 const trashOrEnd = (type: TrashType): Effect =>
   risk({ trash: true, end: 'run' }, function* (g, p) {
     if (!eligible(g, type).length) {
-      if (
-        (yield* g.choose(
-          'corp',
-          cardName(p.card.title),
-          [
-            { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
-            { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },
-          ],
-          p,
-          'mode',
-        )) === 0
-      )
-        g.endRun()
-      return
+      return yield* follow(g.choose(
+        'corp',
+        cardName(p.card.title),
+        [
+          { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+          { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },
+        ],
+        p,
+        'mode',
+      ), trashOrEndNoTarget, { g })
     }
-    const q = yield* g.pick('corp', msg('Trash a {0} or end the run', msg(type)), eligible(g, type), true, p,
-      { purpose: 'trash', declineLabel: 'End the run' })
-    if (q) yield* g.trash(q)
-    else g.endRun()
+    return yield* follow(g.pick('corp', msg('Trash a {0} or end the run', msg(type)), eligible(g, type), true, p,
+      { purpose: 'trash', declineLabel: 'End the run' }), trashOrEndResolve, { g })
   })
 
 const resolveOther = (kind: string): Effect =>
@@ -68,16 +62,7 @@ const resolveOther = (kind: string): Effect =>
     const opts = defenses(g).filter(
       (t) => t.rezzed && g.subtype(t, kind) && g.subs(t).length && (kind !== 'code gate' || t !== p),
     )
-    const q = yield* g.pick('corp', msg('Resolve a subroutine on a {0}', msg(kind)), opts, false, p)
-    if (!q) return
-    const subs = g.subs(q)
-    const i = yield* g.choose(
-      'corp',
-      msg('Choose a subroutine'),
-      subs.map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
-      q, 'fireSub',
-    )
-    yield* g.fireSub(q, subs[i])
+    return yield* follow(g.pick('corp', msg('Resolve a subroutine on a {0}', msg(kind)), opts, false, p), mycowebChooseSubroutine, { g })
   }
 
 export const iceCards: Record<string, Definition> = {
@@ -93,16 +78,7 @@ export const iceCards: Record<string, Definition> = {
   empiricist: {
     subs: [
       function* (g, p) {
-        yield* g.draw('corp', 1)
-        const q = yield* g.pick(
-          'corp',
-          msg('Return an HQ card to the top of R&D'),
-          g.corp.hand,
-          true,
-          p,
-          { purpose: 'returnToDeck' },
-        )
-        if (q) g.move(q, 'deck')
+        return yield* follow(g.draw('corp', 1), empiricistChooseCard, { g, p })
       },
       chain(net(1), tag()),
       net(2),
@@ -111,25 +87,23 @@ export const iceCards: Record<string, Definition> = {
   mycoweb: {
     subs: [
       function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Install ice from Archives at no cost'),
           g.corp.discard.filter((t) => is(t, 'ice')),
           true,
           p,
           { installDiscount: Infinity },
-        )
-        if (q) yield* g.install(q, undefined, Infinity)
+        ), mycowebInstall, { g })
       },
       function* (g, p) {
-        const q = yield* g.pick(
+        return yield* follow(g.pick(
           'corp',
           msg('Rez ice for 2 credits less'),
           defenses(g).filter((t) => !t.rezzed),
           true,
           p,
-        )
-        if (q) yield* g.rez(q, 2)
+        ), mycowebRez, { g })
       },
       resolveOther('sentry'),
       resolveOther('code gate'),
@@ -140,8 +114,7 @@ export const iceCards: Record<string, Definition> = {
     maxPrintedBreak: (g, p, t) => (is(t, 'fracter') ? Infinity : 0),
     subs: [
       risk({ end: 'unless', damage: 3 }, function* (g, p) {
-        if (
-          (yield* g.choose(
+        return yield* follow(g.choose(
             'runner',
             cardName(p.card.title),
             [
@@ -150,10 +123,7 @@ export const iceCards: Record<string, Definition> = {
             ],
             p,
             'mode',
-          )) === 0
-        )
-          g.endRun()
-        else yield* g.damage(3, 'net', p, true)
+          ), semakResolveSubroutine, { g, p })
       }),
     ],
   },
@@ -162,17 +132,14 @@ export const iceCards: Record<string, Definition> = {
   biawak: {
     rezDiscount: (g) => (g.corp.scored.some((t) => !t.marks.noForfeit) ? 10 : 0),
     payRez: function* (g, p, cost) {
-      const q = yield* g.pick(
+      return yield* follow(g.pick(
         'corp',
         msg('Forfeit an agenda to reduce the rez cost by 10'),
         g.corp.scored.filter((t) => !t.marks.noForfeit),
         g.money('corp', 'rez', p) >= cost,
         p,
         { purpose: 'forfeit', verb: 'Forfeit' },
-      )
-      if (!q) return cost
-      yield* forfeit(g, q)
-      return Math.max(0, cost - 10)
+      ), biawakForfeit, { g, cost })
     },
     subs: [trashOrEnd('program'), trashOrEnd('resource'), end],
   },
@@ -189,3 +156,81 @@ export const iceCards: Record<string, Definition> = {
     subs: [payOr(3, 'Take 1 tag', tag()), when((g) => g.runner.tags > 0, end)],
   },
 }
+
+const syailendraAdvance = after('syailendra', 'advance',
+  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  })
+
+const trashOrEndResolve = after('trash-or-end', 'resolve',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.trash(q)
+    else g.endRun()
+  })
+
+const mycowebChooseSubroutine = after('mycoweb', 'choose-subroutine',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (!q) return
+    const subs = g.subs(q)
+    return yield* follow(g.choose(
+      'corp',
+      msg('Choose a subroutine'),
+      subs.map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+      q, 'fireSub',
+    ), mycowebFireSubroutine, { g, q, subs })
+  })
+
+const empiricistChooseCard = after('empiricist', 'choose-card',
+  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+    return yield* follow(g.pick(
+      'corp',
+      msg('Return an HQ card to the top of R&D'),
+      g.corp.hand,
+      true,
+      p,
+      { purpose: 'returnToDeck' },
+    ), empiricistReturnCard, { g })
+  })
+
+const mycowebInstall = after('mycoweb', 'install',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.install(q, undefined, Infinity)
+  })
+
+const mycowebRez = after('mycoweb', 'rez',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.rez(q, 2)
+  })
+
+const semakResolveSubroutine = after('semak_samun', 'resolve-subroutine',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+    if (answer === 0)
+      g.endRun()
+    else yield* g.damage(3, 'net', p, true)
+  })
+
+const biawakForfeit = after('biawak', 'forfeit',
+  function* ({ g, cost }: { g: Game; cost: number }, q: Piece | undefined): Flow<number> {
+    if (!q) return cost
+    return yield* follow(forfeit(g, q), biawakDiscount, { cost })
+  })
+
+const mycowebFireSubroutine = after('mycoweb', 'fire-subroutine',
+  function* ({ g, q, subs }: { g: Game; q: Piece; subs: Subroutine[] }, i: number): Flow {
+    yield* g.fireSub(q, subs[i])
+  })
+
+const empiricistReturnCard = after('empiricist', 'return-card',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) g.move(q, 'deck')
+  })
+
+const biawakDiscount = after('biawak', 'discount',
+  function* ({ cost }: { cost: number }): Flow<number> {
+    return Math.max(0, cost - 10)
+  })
+
+const trashOrEndNoTarget = after('trash-or-end', 'no-target',
+  function* ({ g }: { g: Game }, choice: number): Flow {
+    if (choice === 0) g.endRun()
+  })

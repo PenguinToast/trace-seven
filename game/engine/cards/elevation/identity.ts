@@ -1,7 +1,9 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { duringRun, optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
+import { duringRun, optionalWhen, orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -43,8 +45,7 @@ export const identityCards: Record<string, Definition> = {
     'success',
     function* (g, p) {
       g.gain(R, 1)
-      const t = yield* g.pick(C, msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' })
-      if (t) yield* g.trashMany([t], C)
+      return yield* follow(g.pick(C, msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), ryoTrashCard, { g })
     },
     (g) => !!g.run!.flags.resolved,
   ),
@@ -59,17 +60,14 @@ export const identityCards: Record<string, Definition> = {
       { caption: 'Install · suffer 1 meat', clickCost: 1, oncePerTurn: true },
       'Install · save 2 credits, suffer 1 meat damage',
       function* (g, p) {
-        const c = (yield* g.pick(
+        return yield* follow(g.pick(
           R,
           msg('Install with a discount of 2'),
           g.runner.hand.filter((t) => g.canInstall(t, 2)),
           false,
           p,
           { installDiscount: 2 },
-        ))!
-        c.marks.topan = 1
-        yield* g.install(c, undefined, 2)
-        delete c.marks.topan
+        ), topanInstall, { g })
       },
       (g) => g.runner.hand.some((t) => g.canInstall(t, 2)),
     ),
@@ -85,27 +83,18 @@ export const identityCards: Record<string, Definition> = {
       const q = g.runner.deck[0]
       if (!q) return
       look(g, p, [q])
-      if (
-        (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event'))) &&
-        (yield* g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q))
-      ) {
-        g.revealCards(R, [q], { capitalized: true })
-        g.move(q, 'hand')
-      }
+      if (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event')))
+        return yield* follow(g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q),
+          muslihatReveal, { g, q })
     })),
   },
   dewi_subrotoputri_pedagogical_dhalang: trigger('success', orderAs(
     (g, p) => canFlipDewi(g, p.marks.face) ? undefined : 'noTargets',
     function* (g, p) {
       const back = p.marks.face
-      if (
-        canFlipDewi(g, back) &&
-        (yield* g.yes(R, back ? msg('Flip Dewi and draw a card?') : msg('Flip Dewi and gain a credit?'), p))
-      ) {
-        flip(g, p)
-        if (back) yield* g.draw(R, 1)
-        else g.gain(R, 1)
-      }
+      if (canFlipDewi(g, back))
+        return yield* follow(g.yes(R, back ? msg('Flip Dewi and draw a card?') : msg('Flip Dewi and gain a credit?'), p),
+          dewiFlip, { g, p, draw: !!back })
     },
   )),
   magdalene_keino_chemutai_cryptarchitect: trigger('discard', function* (g, p) {
@@ -113,8 +102,7 @@ export const identityCards: Record<string, Definition> = {
       (c) =>
         c.marks.discarded === g.serial && ['hardware', 'program'].includes(c.card.type) && g.canInstall(c),
     )
-    const q = yield* g.pick(R, msg('Install a discarded card?'), list, true, p, { installDiscount: 0 })
-    if (q) yield* g.install(q)
+    return yield* follow(g.pick(R, msg('Install a discarded card?'), list, true, p, { installDiscount: 0 }), magdaleneInstall, { g })
   }),
   leo_construction_labor_solutions: {
     smartStop: corpTiming.endRunWindow,
@@ -123,11 +111,7 @@ export const identityCards: Record<string, Definition> = {
       { caption: 'Trash bioroid · end run', clickCost: 0, oncePerTurn: true },
       'Trash a bioroid · end the run',
       function* (g, p) {
-        const t = yield* g.pick(C, msg('Choose a bioroid to trash'), bioroids(g), false, p, { purpose: 'trash' })
-        if (t) {
-          yield* g.trash(t)
-          g.endRun()
-        }
+        return yield* follow(g.pick(C, msg('Choose a bioroid to trash'), bioroids(g), false, p, { purpose: 'trash' }), leoTrashBioroid, { g })
       },
       (g) => duringRun(g) && !!bioroids(g).length,
     ),
@@ -150,35 +134,20 @@ export const identityCards: Record<string, Definition> = {
       damage: gainPower,
       trash: gainPower,
       turnStart: optionalWhen((_g, p) => p.counters.power >= 2, function* (g, p) {
-        if (yield* g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw')) {
-          increase(p, 'power', -2)
-          g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
-          const top = g.corp.deck.slice(0, cloneFilter.look)
-          look(g, p, top)
-          const t = yield* g.pick(C, msg('Trash 1 and add the rest to HQ'), top, false, p, { purpose: 'trash', fromTop: top })
-          if (t) {
-            g.log(L.corp(L.text('Corp trashes card {n} from the top of {server}', { n: top.indexOf(t) + 1, server: L.msg('R&D') })))
-            yield* g.trash(t)
-          }
-          for (const c of top) if (c !== t) g.move(c, 'hand')
-        }
+        return yield* follow(g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw'), auCoSpendPower, { g, p })
       }),
     },
   },
   pt_untaian_lifes_building_blocks: trigger('turnEnd', orderAs(untaianOrder, function* (g, p) {
     if (g.corp.hand.length > 3 || !g.corp.credits) return
-    const t = yield* g.pick(
+    return yield* follow(g.pick(
       C,
       msg('Pay 1 to place an advancement?'),
       g.installed(C).filter((c) => !c.rezzed && canAdvance(c)),
       true,
       p,
       { purpose: 'advance' },
-    )
-    if (t) {
-      yield* g.fund(C, 1)
-      g.placeAdvancement(t, 1, p)
-    }
+    ), untaianPay, { g, p })
   })),
   nebula_talent_management_making_stars: {
     turnLimits: [turnLimit('Operation click', g => g.flags['played:operation'], (_g, p) => p.marks.face)],
@@ -205,18 +174,14 @@ export const identityCards: Record<string, Definition> = {
     ...trigger(
       'removeTag',
       optionalWhen(g => !!g.corp.hand.length, function* (g, p) {
-        const c = yield* g.pick(
+        return yield* follow(g.pick(
           C,
           msg('Reveal and install from HQ for free?'),
           g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
           true,
           p,
           { installDiscount: Infinity },
-        )
-        if (c) {
-          g.revealCards('corp', [c])
-          yield* g.install(c, undefined, Infinity)
-        }
+        ), synapseInstall, { g })
       }),
       (g) => g.flags.removedTags === 1,
     ),
@@ -224,8 +189,7 @@ export const identityCards: Record<string, Definition> = {
       { caption: 'Remove 1 tag · +2₡', clickCost: 1 },
       'Remove a tag · gain 2 credits',
       function* (g, p) {
-        yield* g.removeTags(1, p)
-        g.gain(C, 2)
+        return yield* follow(g.removeTags(1, p), synapseGainCredits, { g })
       },
       (g) => !!g.runner.tags,
     ),
@@ -237,15 +201,11 @@ export const identityCards: Record<string, Definition> = {
     },
     on: {
       install: function* (g, p, t) {
-        if (t && (yield* g.yes(C, msg('Install {0} faceup?', cardName(t.card.title)), t))) {
-          t.faceup = true
-          g.disclose()
-          g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
-        }
+        if (t) return yield* follow(g.yes(C, msg('Install {0} faceup?', cardName(t.card.title)), t),
+          bangunFaceup, { g, t })
       },
       access: function* (g, p) {
-        yield* g.damage(2, 'meat', p)
-        yield* g.tag(1)
+        return yield* follow(g.damage(2, 'meat', p), bangunGiveTag, { g })
       },
     },
   },
@@ -255,10 +215,123 @@ export const identityCards: Record<string, Definition> = {
       'agendaOpCredit',
       function* (g, p) {
         stamp(g, p)
-        if (yield* g.yes(C, msg('Draw {0} card?', 1), p, 'draw')) yield* g.draw(C, 1)
+        return yield* follow(g.yes(C, msg('Draw {0} card?', 1), p, 'draw'), zwickyDraw, { g })
       },
       g => g.flags.agendaOpCredit === 1,
       turnLimit('Bonus draw', g => g.flags.agendaOpCredit),
     ),
   },
 }
+
+const ryoTrashCard = after('ryo_phoenix_ono_out_of_the_ashes', 'trash-card',
+  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+    if (t) yield* g.trashMany([t], C)
+  })
+
+const topanInstall = after('topan_ormas_leader', 'install',
+  function* ({ g }: { g: Game }, answer: Piece | undefined): Flow {
+    const c = answer!
+    c.marks.topan = 1
+    return yield* follow(g.install(c, undefined, 2), topanClearDiscount, { c })
+  })
+
+const magdaleneInstall = after('magdalene_keino_chemutai_cryptarchitect', 'install',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.install(q)
+  })
+
+const leoTrashBioroid = after('leo_construction_labor_solutions', 'trash-bioroid',
+  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+    if (t) return yield* follow(g.trash(t), leoEndRun, { g })
+  })
+
+const auCoSpendPower = after('au_co_the_gold_standard_in_clones', 'spend-power',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+    if (answer) {
+      increase(p, 'power', -2)
+      g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
+      const top = g.corp.deck.slice(0, cloneFilter.look)
+      look(g, p, top)
+      return yield* follow(g.pick(C, msg('Trash 1 and add the rest to HQ'), top, false, p, { purpose: 'trash', fromTop: top }), auCoTrashCard, { g, top })
+    }
+  })
+
+const untaianPay = after('pt_untaian_lifes_building_blocks', 'pay',
+  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+    if (t) return yield* follow(g.fund(C, 1), untaianAdvance, { g, p, t })
+  })
+
+const synapseInstall = after('synapse_global_faster_than_thought', 'install',
+  function* ({ g }: { g: Game }, c: Piece | undefined): Flow {
+    if (c) {
+      g.revealCards('corp', [c])
+      yield* g.install(c, undefined, Infinity)
+    }
+  })
+
+const synapseGainCredits = after('synapse_global_faster_than_thought', 'gain-credits',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain(C, 2)
+  })
+
+const bangunGiveTag = after('bangun_when_disaster_strikes', 'give-tag',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.tag(1)
+  })
+
+const zwickyDraw = after('the_zwicky_group_invisible_hands', 'draw',
+  function* ({ g }: { g: Game }, answer: boolean): Flow {
+    if (answer) yield* g.draw(C, 1)
+  })
+
+const topanClearDiscount = after('topan_ormas_leader', 'clear-discount',
+  function* ({ c }: { c: Piece }): Flow {
+    delete c.marks.topan
+  })
+
+const leoEndRun = after('leo_construction_labor_solutions', 'end-run',
+  function* ({ g }: { g: Game }): Flow {
+    g.endRun()
+  })
+
+const auCoTrashCard = after('au_co_the_gold_standard_in_clones', 'trash-card',
+  function* ({ g, top }: { g: Game; top: Piece[] }, t: Piece | undefined): Flow {
+    if (t) {
+      g.log(L.corp(L.text('Corp trashes card {n} from the top of {server}', { n: top.indexOf(t) + 1, server: L.msg('R&D') })))
+      return yield* follow(g.trash(t), auCoDraw, { g, cards: top.filter(c => c !== t) })
+    }
+    for (const c of top) g.move(c, 'hand')
+  })
+
+const untaianAdvance = after('pt_untaian_lifes_building_blocks', 'advance',
+  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+    g.placeAdvancement(t, 1, p)
+  })
+
+const muslihatReveal = after('muslihat_multifarious_marketeer', 'reveal-card',
+  function* ({ g, q }: { g: Game; q: Piece }, reveal: boolean): Flow {
+    if (!reveal) return
+    g.revealCards(R, [q], { capitalized: true })
+    g.move(q, 'hand')
+  })
+
+const dewiFlip = after('dewi_subrotoputri_pedagogical_dhalang', 'flip-identity',
+  function* ({ g, p, draw }: { g: Game; p: Piece; draw: boolean }, accepted: boolean): Flow {
+    if (!accepted) return
+    flip(g, p)
+    if (draw) yield* g.draw(R, 1)
+    else g.gain(R, 1)
+  })
+
+const bangunFaceup = after('bangun_when_disaster_strikes', 'install-faceup',
+  function* ({ g, t }: { g: Game; t: Piece }, faceup: boolean): Flow {
+    if (!faceup) return
+    t.faceup = true
+    g.disclose()
+    g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
+  })
+
+const auCoDraw = after('au_co_the_gold_standard_in_clones', 'take-remaining-cards',
+  function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {
+    for (const c of cards) g.move(c, 'hand')
+  })

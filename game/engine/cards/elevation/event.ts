@@ -1,10 +1,11 @@
+import { after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
+import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import { preventRunEnd } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
 import { runLimit, isRunSource } from '../../runLimits.ts'
-import type { Definition, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -36,23 +37,13 @@ export const eventCards: Record<string, Definition> = {
     on: {
       access: orderAs('fixed', function* (_g, p, q) { p.marks[q!.id] = 1 }),
       runEnd: orderAs((g, p) => charmTargets(g, p).length ? undefined : 'unavailable', function* (g, p) {
-        const q = yield* g.pick(R, msg('Trash a rezzed copy?'), charmTargets(g, p), true, p)
-        if (q) yield* g.trashMany([q], R)
+        return yield* follow(g.pick(R, msg('Trash a rezzed copy?'), charmTargets(g, p), true, p), charmOffensiveTrashCard, { g })
       }),
     },
   },
   scrounge: {
     play: function* (g) {
-      yield* install(g, R, g.runner.discard.filter(prog), 0, false)
-      const q = yield* g.pick(
-        R,
-        msg('Put a program on the bottom of the stack?'),
-        g.runner.discard.filter(prog),
-        true,
-        undefined,
-        { purpose: 'discard' },
-      )
-      if (q) bottom(g, q)
+      return yield* follow(install(g, R, g.runner.discard.filter(prog), 0, false), scroungeChooseProgram, { g })
     },
   },
   shred: {
@@ -71,30 +62,21 @@ export const eventCards: Record<string, Definition> = {
       wouldEndRun: function* (g, p, t) {
         const n = site(g)?.root.length ?? 0
         const count = n === 1 ? msg('{0} random HQ card', n) : msg('{0} random HQ cards', n)
-        if (
-          n <= g.corp.hand.length &&
-          (yield* g.yes(C, {
-            prompt: n
-              ? msg('Reveal and trash {0} to get past Shred? That’s one card for each in the root.', count)
-              : msg('The root is empty. Shred costs you no HQ cards. Let the run end?'),
-            yes: n ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
-            no: msg('Let the run continue'),
-          }, p))
-        ) {
-          const set = sample(g, g.corp.hand, n)
-          g.revealCards(C, set)
-          yield* g.trashMany(set, C, 'faceup')
-        } else {
-          preventRunEnd(g, p, t)
-        }
+        if (n > g.corp.hand.length) return preventRunEnd(g, p, t)
+        return yield* follow(g.yes(C, {
+          prompt: n
+            ? msg('Reveal and trash {0} to get past Shred? That’s one card for each in the root.', count)
+            : msg('The root is empty. Shred costs you no HQ cards. Let the run end?'),
+          yes: n ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
+          no: msg('Let the run continue'),
+        }, p), shredPayment, { g, p, t, n })
       },
     },
   },
   clean_getaway: { play: freeRun, on: { success: orderAs('fixed', gain(R, 6)) } },
   lie_low: {
     play: function* (g, p) {
-      if (
-        (yield* g.choose(
+      return yield* follow(g.choose(
           R,
           msg('Choose one effect'),
           [
@@ -102,10 +84,7 @@ export const eventCards: Record<string, Definition> = {
             { value: 'remove-tags', ...labeled(msg(g.runner.tags ? 'Remove up to 2 tags' : 'Remove tags · no tags')) },
           ],
           p, 'mode',
-        )) === 0
-      )
-        yield* g.draw(R, 4)
-      else yield* g.removeTags(yield* number(g, R, msg('How many tags will you remove?'), Math.min(g.runner.tags, 2)), p)
+        ), lieLowResolveMode, { g, p })
     },
   },
   maintenance_access: {
@@ -124,8 +103,7 @@ export const eventCards: Record<string, Definition> = {
       success: function* (g) {
         const loss = Math.min(3, g.corp.credits)
         g.gain(C, -loss)
-        yield* g.tag(1)
-        g.gain(R, 2 * loss)
+        return yield* follow(g.tag(1), transferGainCredits, { g, loss })
       },
     },
   },
@@ -134,7 +112,7 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('rd'),
     on: {
       success: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g) {
-        for (let i = 0; i < 3; i++) if (!(yield* install(g, R, g.runner.hand, 1))) break
+        return yield* illuminationInstall(g, 3)
       }),
     },
   },
@@ -144,3 +122,57 @@ export const eventCards: Record<string, Definition> = {
     },
   },
 }
+
+const charmOffensiveTrashCard = after('charm_offensive', 'trash-card',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) yield* g.trashMany([q], R)
+  })
+
+const scroungeChooseProgram = after('scrounge', 'choose-program',
+  function* ({ g }: { g: Game }): Flow {
+    return yield* follow(g.pick(
+      R,
+      msg('Put a program on the bottom of the stack?'),
+      g.runner.discard.filter(prog),
+      true,
+      undefined,
+      { purpose: 'discard' },
+    ), scroungeBottomCard, { g })
+  })
+
+const lieLowResolveMode = after('lie_low', 'resolve-mode',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+    if (answer === 0) return yield* g.draw(R, 4)
+    return yield* follow(number(g, R, msg('How many tags will you remove?'), Math.min(g.runner.tags, 2)),
+      lieLowRemoveTags, { g, p })
+  })
+
+const transferGainCredits = after('transfer_of_wealth', 'gain-credits',
+  function* ({ g, loss }: { g: Game; loss: number }): Flow {
+    g.gain(R, 2 * loss)
+  })
+
+const scroungeBottomCard = after('scrounge', 'bottom-card',
+  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+    if (q) bottom(g, q)
+  })
+
+const shredPayment = after('shred', 'end-run-cost',
+  function* ({ g, p, t, n }: { g: Game; p: Piece; t?: Piece; n: number }, pay: boolean): Flow {
+    if (!pay) return preventRunEnd(g, p, t)
+    const set = sample(g, g.corp.hand, n)
+    g.revealCards(C, set)
+    yield* g.trashMany(set, C, 'faceup')
+  })
+
+function* illuminationInstall(g: Game, remaining: number): Flow {
+  return yield* follow(install(g, R, g.runner.hand, 1), illuminationInstalled, { g, remaining })
+}
+
+const illuminationInstalled = after('illumination', 'install-another',
+  function* ({ g, remaining }: { g: Game; remaining: number }, installed?: Piece): Flow {
+    if (installed && remaining > 1) return yield* illuminationInstall(g, remaining - 1)
+  })
+
+const lieLowRemoveTags = after('lie_low', 'remove-tags',
+  ({ g, p }: { g: Game; p: Piece }, count: number) => g.removeTags(count, p))

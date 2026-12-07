@@ -3,4 +3,3 @@
 *.dump
 .env*
 node_modules/
-.rules/

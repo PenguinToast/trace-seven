@@ -1,3 +1,4 @@
+import { after, follow } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { central } from '../engine/state.ts'
 import type { Side } from '../types.ts'
@@ -36,10 +37,10 @@ function payout(g: Game, key: System) {
 export class Effects {
   private readonly acquired: Control
   private pieces?: Map<string, Piece>
-  private corpActive?: (p: Piece) => boolean
-  bind(pieces: Map<string, Piece>, corpActive: (p: Piece) => boolean) {
+  private board?: Pick<Match, 'activeCorpInstall'>
+  bind(pieces: Map<string, Piece>, board: Pick<Match, 'activeCorpInstall'>) {
     this.pieces = pieces
-    this.corpActive = corpActive
+    this.board = board
   }
   // The scenario starts these cards in play. Their text follows the
   // physical piece, so a trash, bounce, derez or reinstall works normally.
@@ -53,7 +54,7 @@ export class Effects {
       }),
       corp: this.acquired.corp.filter(id => {
         const p = pieces.get(systemId(id, 'upgrade'))
-        return p && this.corpActive!(p)
+        return p && this.board!.activeCorpInstall(p)
       }),
     }
   }
@@ -128,7 +129,7 @@ export class Effects {
     if (p.card.type === 'program' &&
         this.trigger(g, 'workbench', 'ordinal', L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(workbenchCredits), n: 1 }))) {
       g.gain('runner', workbenchCredits, systems.workbench.name)
-      yield* g.draw('runner', 1)
+      return yield* g.draw('runner', 1)
     } else if (this.claim(g, 'corp', 'workbench', 'ordinal')) {
       g.gain('corp', workbenchCredits, systems.workbench.name)
       g.log(L.source('Workbench', L.gain('corp', workbenchCredits)))
@@ -153,7 +154,7 @@ export class Effects {
     if (!this.probing(g) ||
         !this.patched(g) || !this.trigger(g, 'probe', 'once', L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(probeCredits), n: 1 }))) return
     g.gain('runner', probeCredits, systems.probe.name)
-    yield* g.draw('runner', 1)
+    return yield* g.draw('runner', 1)
   }
   // Estimate before the breach ordinal increments, without consuming a system.
   extraAccess(g: Game, server: string) {
@@ -187,9 +188,16 @@ export class Effects {
   *collected(g: Match, steal = false): Flow {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
       g.log(L.source('Backup', L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
-      yield* g.controlled('corp', function* () { yield* g.damage(1, 'net') }, systems.backup.name)
+      const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, systems.backup.name)
+      return yield* follow(damage, Effects.afterBackup, { g, effects: this })
     }
-    if (this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))) yield* g.draw('runner', backupCards)
+    return yield* this.collectBackup(g)
+  }
+  private static readonly afterBackup = after('heist', 'backupDamage', function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
+    return yield* effects.collectBackup(g)
+  })
+  private *collectBackup(g: Match): Flow {
+    if (this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))) return yield* g.draw('runner', backupCards)
   }
   endTurn(g: Game) {
     if (g.runner.hand.length >= havenCards && this.trigger(g, 'haven', 'once', L.gain('runner', havenCredits)))

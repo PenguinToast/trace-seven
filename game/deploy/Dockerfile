@@ -79,8 +79,7 @@ COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link --exclude=bench.ts game/heist/ ./heist/
-COPY --link --exclude=compile.mjs game/engine/ ./engine/
-COPY --link --from=build /srv/netrunner/game/.rules/ ./.rules/
+COPY --link game/engine/ ./engine/
 COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 # The checkout builds Heist faces from source paintings. Neither its

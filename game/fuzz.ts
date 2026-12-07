@@ -12,10 +12,9 @@ import { pathToFileURL } from 'node:url'
 import type { ArchiveBase } from './server/boardStorage.ts'
 import type { Match as SavedMatch } from './server/model.ts'
 
-// Exercise the same compiler, compressed deltas and cold restore as the
-// server, with the uninterrupted native generators as an independent oracle.
+// Compare production deltas and cold recovery with uninterrupted play.
+// REFERENCE_GAME can also compare both paths with a prior checkout.
 const cold = process.env.CHECK_CONTINUATIONS ? {
-  ...await import('./server/rules.ts'),
   ...await import('./server/boardStorage.ts'),
   ...await import('./server/recording.ts'),
 } : undefined
@@ -198,7 +197,7 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
-    let recovered = cold && restore(cold.Game)
+    let recovered = cold && restore()
     let base: ArchiveBase | undefined
     const match: SavedMatch = {
       id: seed, title: seed, seed, version: 'fuzz', at: 0, head: 0, revision: 0, branch: 0,
@@ -258,7 +257,9 @@ for (let i = first; i < first + count; i++) {
         const rev = history.length
         const move = rev ? { kind: 'private' as const, actor: history[rev - 1].side } : { kind: 'opening' as const }
         const { bytes } = cold.archiveStep({ frame: recovered.frame(), menu: recovered.menu() }, move, rev, base, recovered)
-        base = cold.expandArchive(cold.readStored(bytes), rev, base)
+        const stored = cold.readStored(bytes)
+        base = cold.expandArchive(stored, rev, base)
+        cold.verifyPosition(base, stored)
         const resumed = cold.restorePosition(base, match)
         // Only the legacy oracle digest uses the running answer hash.
         resumed.copyLegacyAnswers(recovered)
@@ -268,7 +269,7 @@ for (let i = first; i < first + count; i++) {
       }
       const input = m.record(v.side, a.key)
       if (recovered) {
-        assert.deepEqual(recovered.record(v.side, a.key), input)
+        recovered.apply(v.side, a.key)
         assert.equal(m.recoveryDigest(), recovered.recoveryDigest(), 'Private state diverged after the next answer')
       }
       history.push({ side: v.side, action: a, input })

@@ -1,8 +1,13 @@
+import type { Definition, Effect, Flow, Game, Piece, Subroutine } from '../../api.ts'
+import { after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import type { Definition, Game, Piece, Subroutine } from '../../api.ts'
 import { C, R, own } from '../shared/resources.ts'
+
+export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
+  return yield* follow(g.damage(1, 'net', p), vantagePointResourceStickAndPokeSubAfterDamage, { g })
+})
 
 const compatible = (g: Game, p: Piece, t: Piece) =>
   t.card.type === 'resource' && t.card.unique && ['companion', 'connection'].some((x) => g.subtype(t, x))
@@ -34,10 +39,7 @@ export const resourceCards: Record<string, Definition> = {
           ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
           native: false,
           origin: 'before',
-          effect: risk({ damage: 1 }, function* (g, p) {
-            yield* g.damage(1, 'net', p)
-            yield* g.draw(R, 1)
-          }),
+          effect: stickAndPokeSub,
         }
         const list = (g.run!.beforeSubs ??= [])
         list.unshift(sub)
@@ -49,12 +51,8 @@ export const resourceCards: Record<string, Definition> = {
     when: { actionEnd: own },
     on: {
       actionEnd: function* (g, p) {
-        if (!g.flags.iceRezzed) {
-          yield* g.trash(p)
-          return
-        }
-        if (
-          yield* g.choose(
+        if (!g.flags.iceRezzed) return yield* g.trash(p)
+        return yield* follow(g.choose(
             R,
             cardName(p.card.title),
             [
@@ -62,10 +60,7 @@ export const resourceCards: Record<string, Definition> = {
               { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },
             ],
             p,
-          )
-        )
-          yield* g.removeTags(1, p)
-        else yield* g.draw(R, 2)
+          ), underdomeIrregularsOnActionEndAfterChoose, { g, p })
       },
     },
   },
@@ -81,11 +76,27 @@ export const resourceCards: Record<string, Definition> = {
         p.marks.noForfeit = 1
       },
       score: function* (g, p) {
-        yield* g.trash(p)
-        g.gain(R, 4)
-        yield* g.draw(R, 1)
+        return yield* follow(g.trash(p), wordOnTheStreetOnScoreAfterTrash, { g })
       },
     },
     mod: { points: (_g, p, t) => (p === t ? -1 : 0) },
   },
 }
+
+const vantagePointResourceStickAndPokeSubAfterDamage = after('vantage_point-resource', 'stick-and-poke-sub-after-damage',
+  function* ({ g }: { g: Game }): Flow {
+    yield* g.draw(R, 1)
+  })
+
+const underdomeIrregularsOnActionEndAfterChoose = after('underdome_irregulars', 'on-action-end-after-choose',
+  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+    if (answer)
+      yield* g.removeTags(1, p)
+    else yield* g.draw(R, 2)
+  })
+
+const wordOnTheStreetOnScoreAfterTrash = after('word_on_the_street', 'on-score-after-trash',
+  function* ({ g }: { g: Game }): Flow {
+    g.gain(R, 4)
+    yield* g.draw(R, 1)
+  })
