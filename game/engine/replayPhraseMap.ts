@@ -1,0 +1,77 @@
+import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
+import { historicalLogPhrase, historicalLogTemplate } from './replayLogPhrases.ts'
+import { historicalAction } from './historicalActions.ts'
+
+// Public names used for Heist prizes, installed systems and their effects.
+const systemTitles = new Set(['Express', 'Index', 'Perimeter', 'Switchboard', 'Voltage', 'Workbench'])
+const systemActions = new Set(['Access · {0}', 'Access {0}', 'Advance {0}', 'Score {0}', 'Steal {0}', 'Trashed {0}'])
+const captions = new Set([
+  'Mulligan', 'expires immediately', 'Pass if unchanged', 'Psi game', 'Matching bids',
+  'Different bids', 'Choose cards to trash', 'Free memory', 'Choose the effect', 'Choose the next card to access',
+])
+
+function reviewedPhrase(text: string, context: 'caption' | 'log', parent?: Message, slot?: string) {
+  const standalone = !parent || parent.key === '@join'
+  if (systemTitles.has(text) && (standalone || (slot === '0' && systemActions.has(parent.key))
+    || (slot === 'card' && (parent.key === 'Corp scores {card}' || parent.key === 'Runner steals {card}'))))
+    return cardName(text)
+  if (context === 'log') return historicalLogPhrase(text, parent, slot)
+  if (standalone && captions.has(text)) return msg(text)
+  if (standalone && /^\d+$/.test(text)) return msg('{0}', text)
+  if (standalone && /^#\d+$/.test(text)) return msg('#{0}', text.slice(1))
+  if (parent?.key === '@join' && text === 'Threat 3') return msg('Threat {0}', 3)
+  if (standalone && text === 'Add a virus to Conduit?') return named('Add a virus to {card}?', { card: cardName('Conduit') })
+  if (parent?.key === '@join' && text === 'earn 3 cr') return msg('earn {0} cr', 3)
+  // Before the credit symbol was introduced, priced actions used " · 2 cr".
+  if (standalone || (parent?.key === 'Break {0} · {1}' && slot === '1')) {
+    const price = /^(0|[1-9]\d*|X) cr$/.exec(text)
+    if (price) return msg('{0} cr', price[1])
+  }
+}
+
+function historicalCaptionTemplate(node: Message) {
+  const amount = node.args?.[0], cost = node.args?.[1]
+  if (node.key === '@join' && node.args?.separator === ' · ' && typeof amount === 'object' &&
+      amount?.key === '@legacy' && amount.args?.[0] === 'Threat 3' && typeof cost === 'object' &&
+      cost?.key === 'Remove {0}') {
+    const detail = cost.args?.[0], answer = node.args[2]
+    if (typeof detail === 'object' && detail?.key === '@legacy' && detail.args?.[0] === 'virus counters (none on the board)?' &&
+        typeof answer === 'object' && answer?.key === 'No' && !answer.args && Object.keys(node.args).length === 4)
+      return joinMessages([msg('Threat 3 · {0}?', msg('Remove virus counters (none on the board)')), answer])
+  }
+  if (node.key === 'Run {0}' && typeof amount === 'object' && amount?.key === '@legacy' &&
+      amount.args?.[0] === 'a new central') return msg('Run a new central')
+  if (node.key === 'Trash {0}' && typeof amount === 'object' && amount?.key === '@legacy' &&
+      amount.args?.[0] === 'which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
+    return msg('Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.')
+  if (node.key === 'Break {0} · {1}₡' && typeof amount === 'object' && amount?.key === '@legacy'
+      && amount.args?.[0] === 'any number' && (typeof cost === 'string' || typeof cost === 'number'))
+    return joinMessages([msg('Break any number'), msg('{0}₡', cost)])
+}
+
+// Inspect display messages only. A literal argument can contain a player's
+// name even if it happens to spell a card title or a word used by the game.
+export function mappedReplayMessage(message: Message, context: 'caption' | 'log'): Message {
+  function visit(node: Message, depth: number, parent?: Message, slot?: string): Message {
+    if (!node?.args || depth > 24) return node
+    if (node.key === '@legacy') {
+      const text = node.args[0]
+      return typeof text === 'string' ? reviewedPhrase(text, context, parent, slot) ?? node : node
+    }
+    if (node.key === '@card') return node
+    const template = context === 'log' ? historicalLogTemplate(node, parent, slot) :
+      historicalCaptionTemplate(node) ?? historicalAction(node)
+    // A rewritten clause can still share an earlier, independent menu choice.
+    if (template) return visit(template, depth, parent, slot)
+    let args = node.args
+    for (const [name, value] of Object.entries(node.args)) {
+      if (!value || typeof value !== 'object') continue
+      const mapped = visit(value, depth + 1, node, name)
+      if (mapped === value) continue
+      if (args === node.args) args = { ...args }
+      args[name] = mapped
+    }
+    return args === node.args ? node : { ...node, args }
+  }
+  return visit(message, 0)
+}

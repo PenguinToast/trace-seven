@@ -24,11 +24,11 @@ export function encode(frame: Frame, menu: string[], digest?: string, build = ve
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())
   check(value?.frame, 'Missing recorded board')
-  if (value.formatVersion === undefined) promoteFrame(value.frame)
-  else {
+  if (value.formatVersion !== undefined) {
     check(value.formatVersion === compactReplayVersion, 'This replay format version is unsupported. Try a newer version of Trace Seven.')
     restoreFrame(value.frame)
   }
+  promoteFrame(value.frame)
   return value
 }
 export function moveFrom(key: string): Move {

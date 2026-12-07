@@ -680,3 +680,86 @@ test('Compact imports bound the board before regeneration and validate each rest
   await assert.rejects(importReplay(json({ ...compact, decisionMessages: [msg('Missing {0}'), msg('Turn')] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...compact, decisions: tape.decisions })), /header/)
 })
+
+test('reopening a promoted replay upgrades reviewed historical captions and logs while keeping literal arguments', async () => {
+  const { tape } = await importReplay(json(recording('corp')))
+  const v = tape.views[0]
+  v.decision = 'corp'
+  v.actions = [{ key: '1', kind: 'keep', label: 'Mulligan', labelMessage: msg('@legacy', 'Mulligan') }]
+  v.prompt = 'Player: Mulligan'
+  v.promptMessage = msg('Player: {0}', 'Mulligan')
+  v.log = ['Mission complete', 'Unknown private label from a previous game']
+  v.logMessages = v.log.map(raw => ({ raw, kind: 'other', side: 'corp', message: msg('@legacy', raw) }))
+  tape.decisions[1] = 'Mulligan'
+  tape.decisionMessages![1] = msg('@legacy', tape.decisions[1])
+  const compressed = (value: unknown) => ({ encoding: 'gzip' as const, data: gzipSync(JSON.stringify(value)).toString('base64') })
+  const reopened = await openReplay(compressed(tape))
+  assert.equal(reopened.gzip, undefined)
+  const imported = (await importReplay(json(tape))).tape
+  assert.deepEqual(imported, reopened.tape)
+  const upgraded = imported.views[0]
+  assert.deepEqual(upgraded.actions[0].labelMessage, msg('Mulligan'))
+  assert.deepEqual(imported.decisionMessages![1], msg('Mulligan'))
+  assert.deepEqual(upgraded.logMessages![0], { ...v.logMessages[0], message: msg('Mission complete') })
+  assert.deepEqual(upgraded.logMessages![1], v.logMessages[1])
+  assert.deepEqual(upgraded.promptMessage, v.promptMessage)
+  const oldCompact = JSON.parse(await replayJSON(tape).text())
+  const compactReply = await openReplay(compressed(oldCompact))
+  assert.equal(compactReply.gzip, undefined)
+  assert.deepEqual(compactReply.tape, imported)
+  assert.deepEqual((await importReplay(json(oldCompact))).tape, imported)
+  const current = JSON.parse(await replayJSON(imported).text())
+  assert.equal(current.formatVersion, compactReplayVersion)
+  assert.ok(!('decisions' in current || 'log' in current.views[0] || 'label' in current.views[0].actions[0]))
+  assert.ok((await openReplay(compressed(current))).gzip)
+
+  const inconsistent = structuredClone(tape)
+  inconsistent.decisions[1] = 'Keep'
+  await assert.rejects(importReplay(json(inconsistent)), /positions or decisions/)
+})
+
+test('old multi-pick captions use only uniquely named options shown to the acting seat', async () => {
+  const file = recording('corp')
+  const own = file.views[0]
+  own.decision = own.side = 'corp'
+  own.pickGroup = { commit: 'Trash' }
+  const names = ['Cleaver', 'Daeg, First Net-Cat']
+  own.actions = names.map((label, i) => ({ key: '7.' + i, kind: 'select', label }))
+  const original = 'corp · Trash · ' + names.join(', ')
+  file.decisions[1] = original
+  const expected = joinMessages([msg('corp'), joinMessages([
+    msg('Trash'), joinMessages(names.map(name => msg('@card', name)), ', '),
+  ])])
+  const migrated = (await importReplay(json(file))).tape
+  assert.deepEqual(migrated.decisionMessages![1], expected)
+  const downloaded = (await openReplay(structuredClone(file))).tape
+  assert.deepEqual(downloaded.decisionMessages![1], expected)
+  assert.equal(downloaded.decisions[1], original)
+  const compact = JSON.parse(await replayJSON(migrated).text())
+  assert.deepEqual((await importReplay(json(compact))).tape.decisionMessages![1], expected)
+
+  for (const change of [
+    (t: Tape) => { t.views[0].actions.push({ ...own.actions[0], key: '7.2' }) },
+    (t: Tape) => { t.views[0].actions.push({ key: '7.2', kind: 'select', label: 'Daeg' }) },
+    (t: Tape) => { t.views[0].actions.pop() },
+    (t: Tape) => { t.views[0].pickGroup = undefined },
+    (t: Tape) => { t.views[0].pickGroup!.commit = 'Advance' },
+    (t: Tape) => { t.decisions[1] = 'runner · Trash · ' + names.join(', ') },
+    (t: Tape) => { t.decisions[1] = 'corp · Trash · Cleaver, Cleaver' },
+    (t: Tape) => { t.decisions[1] = 'corp · Trash' },
+    (t: Tape) => { t.decisions[1] = 'runner decision' },
+    (t: Tape) => { t.perspective = 'omni'; t.views[0].side = 'runner' },
+    (t: Tape) => { t.views[0].actions[0].labelMessage = msg('Unrelated {0}', msg('@legacy', 'literal')) },
+  ]) {
+    const ambiguous = structuredClone(file)
+    change(ambiguous)
+    if (ambiguous.views[0].actions[0]?.labelMessage)
+      await assert.rejects(importReplay(json(ambiguous)), /Invalid position/)
+    else {
+      const noMenu = structuredClone(ambiguous)
+      noMenu.views[0].actions = []
+      const wouldRead = async (t: Tape) => (await importReplay(json(t))).tape.decisionMessages![1]
+      assert.deepEqual(await wouldRead(ambiguous), await wouldRead(noMenu))
+    }
+  }
+})

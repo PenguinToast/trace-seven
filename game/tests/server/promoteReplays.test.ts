@@ -3,7 +3,7 @@ import test from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
-import { english } from '../../engine/messages.ts'
+import { cardName, english, joinMessages, msg } from '../../engine/messages.ts'
 import { compactReplayVersion } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
@@ -14,6 +14,72 @@ import { testDB } from './testServer.ts'
 const displayFields = new Set(['promptMessage', 'pickHintMessage', 'labelMessage', 'logMessages'])
 const legacy = (recording: unknown) =>
   JSON.stringify(recording, (k, value) => displayFields.has(k) ? undefined : value)
+
+test('only the acting seat’s exact ordered picks can recover a compact decision', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const game = await store.create({
+    corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Historical picks', { level: 1, seed: 'historical-picks' })
+  await store.move(game, 'corp', 'hold')
+  const step = async (rev: number) => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=$2', [game.id, rev])).rows[0]
+  const previous = JSON.parse(inflateSync((await step(0)).frame).toString())
+  const current = await step(1)
+  assert.equal(previous.formatVersion, compactReplayVersion)
+  previous.menu = ['semantic-a', 'semantic-b']
+  const actor = previous.frame.corp
+  actor.decision = 'corp'
+  // Saved semantic menu order differs from the displayed action array order.
+  const cards = [cardName('Sure Gamble'), cardName('Hedge Fund')]
+  actor.actions = cards.map((labelMessage, i) => ({ key: '7.' + (1-i), kind: 'select', labelMessage }))
+  const setParent = async (value: typeof previous) => {
+    const frame = deflateSync(JSON.stringify(value))
+    await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [game.id, frame])
+    return frame
+  }
+  const setMove = async (key: string, side = 'corp') =>
+    db.query('UPDATE steps SET key=$2,side=$3 WHERE id=$1 AND rev=1', [game.id, key, side])
+  const picks = ['semantic-b', 'semantic-a']
+  const suffix = ', "recovery": 1.00, "key":"7.1", "input":' + JSON.stringify({ route: [], choice: picks[0], picks }) + ' }'
+  const prefix = '{ "labelMessage" : '
+  for (const command of ['Trash', 'Advance']) {
+    actor.pickGroup = { commitMessage: msg(command) }
+    const parentBytes = await setParent(previous)
+    const old = msg(command + ' {0}', msg('@legacy', '· Sure Gamble, Hedge Fund'))
+    const key = prefix + JSON.stringify(old) + suffix
+    await setMove(key)
+    const preview = await promoteReplays(db, { apply: false })
+    assert.equal(preview.invalid, 0)
+    assert.equal(preview.needsPromotion, 1)
+    assert.equal((await step(1)).key, key)
+    const applied = await promoteReplays(db, { apply: true })
+    assert.equal(applied.updated, 1)
+    const expected = joinMessages([msg(command), joinMessages(cards, ', ')])
+    assert.equal(english(old), english(expected))
+    assert.deepEqual(await step(1), { frame: current.frame, key: prefix + JSON.stringify(expected) + suffix })
+    assert.deepEqual((await step(0)).frame, parentBytes)
+    assert.equal((await promoteReplays(db, { apply: true })).needsPromotion, 0)
+  }
+  const old = msg('Advance {0}', msg('@legacy', '· Sure Gamble, Hedge Fund'))
+  const key = prefix + JSON.stringify(old) + suffix
+  const ambiguous = structuredClone(previous)
+  ambiguous.frame.corp.actions[1].key = '8.1'
+  const unknown = structuredClone(previous)
+  unknown.menu[1] = 'another-semantic-id'
+  const mismatched = structuredClone(previous)
+  mismatched.frame.corp.actions.reverse().forEach((action: { key: string }, i: number) => { action.key = '7.' + (1-i) })
+  const unstructured = structuredClone(previous)
+  unstructured.frame.corp.actions[0].labelMessage = msg('@legacy', 'Sure Gamble')
+  for (const [board, side] of [[previous, 'runner'], [ambiguous, 'corp'], [unknown, 'corp'],
+    [mismatched, 'corp'], [unstructured, 'corp']] as const) {
+    await setParent(board)
+    await setMove(key, side)
+    await promoteReplays(db, { apply: true })
+    assert.deepEqual(await step(1), { frame: current.frame, key })
+  }
+})
 
 test('promotion keeps recovery inputs, pinned branches and each seat’s own log across a rewind', async t => {
   const { db, url } = await testDB(t)
@@ -151,4 +217,70 @@ test('promotion skips corrupt frames and conflicting metadata while processing l
   assert.deepEqual(rows[2].frame, original.frame)
   assert.ok(rows[2].key.startsWith(key.trimEnd().slice(0, -1) + ',"labelMessage":'))
   assert.equal((await promoteReplays(db, { apply: false })).needsPromotion, 0)
+})
+
+test('promotion of an existing fallback changes only the public decision label within a stored move', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const game = await store.create({
+    corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Earlier captions', { level: 1, seed: 'migrate-existing-label' })
+  await store.move(game, 'corp', 'hold')
+  const step = async () => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=1', [game.id])).rows[0]
+  const original = await step()
+  const move = JSON.parse(original.key)
+  delete move.labelMessage
+  const fallback = msg('@legacy', 'Mulligan')
+  const privateField = [{ labelMessage: fallback, note: 'braces } and "labelMessage" in private input' }]
+  const prefix = '{ "future" : ' + JSON.stringify(privateField) + ', "number": 1.00, "label\\u004dessage" : '
+  const suffix = ', ' + JSON.stringify(move).slice(1) + '\n'
+  const previous = JSON.stringify(fallback)
+  const key = prefix + previous + suffix
+  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [game.id, key])
+  assert.equal((await db.query('SELECT label FROM decisions WHERE id=$1 AND rev=1', [game.id])).rows[0].label, null)
+
+  assert.deepEqual((await store.history(game, 'corp')).history.at(-1)!.labelMessage, msg('Mulligan'))
+  assert.equal((await store.history(game, 'runner')).history.at(-1)!.label, 'Corp decision')
+  const preview = await promoteReplays(db, { apply: false })
+  assert.equal(preview.decisionMessages, 1)
+  assert.equal(preview.redundantLabels, 0)
+  assert.equal(preview.needsPromotion, 1)
+  assert.equal((await step()).key, key)
+  const result = await promoteReplays(db, { apply: true })
+  assert.equal(result.updated, 1)
+  assert.equal(result.invalid, 0)
+  assert.equal(result.plannedByteChange, preview.plannedByteChange)
+  const updated = await step()
+  assert.equal(updated.key, prefix + JSON.stringify(msg('Mulligan')) + suffix)
+  assert.deepEqual(updated.frame, original.frame)
+  assert.equal((await promoteReplays(db, { apply: true })).needsPromotion, 0)
+
+  // Already compact boards can also carry a reviewed fallback. Preserve
+  // the distinct English spelling, projected metadata and recovery envelope.
+  const recording = JSON.parse(inflateSync(original.frame).toString())
+  recording.extra = { buildData: true }
+  const board = recording.frame.corp
+  board.promptMessage = fallback
+  board.logMessages.push({ side: 'corp', kind: 'other', message: msg('@legacy', 'Mission complete'), variant: 'lower' })
+  const compact = deflateSync(JSON.stringify(recording), { level: 1 })
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=1', [game.id, compact])
+  const read = decode({ ...original, frame: compact }).frame
+  assert.equal(read.corp.log.at(-1), 'mission complete')
+  assert.deepEqual(read.corp.logMessages!.at(-1)!.message, msg('Mission complete'))
+  assert.deepEqual(read.corp.promptMessage, msg('Mulligan'))
+  assert.ok(!read.runner.log.includes('mission complete'))
+  assert.equal((await promoteReplays(db, { apply: false })).needsPromotion, 1)
+  assert.deepEqual((await step()).frame, compact)
+  assert.equal((await promoteReplays(db, { apply: true })).updated, 1)
+  board.promptMessage = msg('Mulligan')
+  board.logMessages.at(-1).message = msg('Mission complete')
+  assert.deepEqual(JSON.parse(inflateSync((await step()).frame).toString()), recording)
+  assert.equal((await promoteReplays(db, { apply: true })).needsPromotion, 0)
+
+  const duplicate = prefix + previous + ', "labelMessage": ' + previous + suffix
+  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [game.id, duplicate])
+  assert.equal((await promoteReplays(db, { apply: true })).invalid, 1)
+  assert.equal((await step()).key, duplicate)
 })

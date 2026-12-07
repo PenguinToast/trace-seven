@@ -275,7 +275,7 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
     } catch {
       throw Error('This replay is missing positions or decisions.')
     }
-  } else promoteDecisions(tape, true)
+  }
   for (const [i, v] of tape.views.entries()) {
     try {
       if (compact) {
@@ -283,7 +283,7 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
         restoreView(v)
       }
       if (!view(v, positionBudget())) throw Error()
-      if (!compact) promoteView(v, true)
+      promoteView(v, true)
     } catch {
       throw Error('Invalid position or unavailable card at move ' + i + '.')
     }
@@ -291,6 +291,7 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
         (v.decision !== v.side && v.actions.length)))
       throw Error('The positions do not match the replay perspective.')
   }
+  promoteDecisions(tape, true)
   tape.formatVersion = replayFormatVersion
   if (tape.cardBacks) {
     for (const side of ['corp', 'runner'] as const) {

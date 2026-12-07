@@ -45,12 +45,14 @@ export async function openReplay(response: ReplayResponse): Promise<ReplayFile> 
     tape = JSON.parse(await expandReplay(gzip))
   } else tape = response
   checkReplayVersion(tape.formatVersion)
-  // Only compact server responses are safe to reuse as downloads. A v1
-  // server may include both representations, even for a brand new game.
-  if (tape.formatVersion === compactReplayVersion) return { tape: restoreTape(tape), gzip }
-  promoteDecisions(tape)
-  for (const view of tape.views) promoteView(view)
-  return { tape: { ...tape, formatVersion: replayFormatVersion } }
+  // Reuse a compact download only when it already contains the current
+  // messages. Old responses may also carry both forms of each caption.
+  const restored: Tape = tape.formatVersion === compactReplayVersion
+    ? restoreTape(tape) : { ...tape, formatVersion: replayFormatVersion }
+  let changed = false
+  for (const view of restored.views) if (promoteView(view, true)) changed = true
+  if (promoteDecisions(restored, true)) changed = true
+  return { tape: restored, gzip: tape.formatVersion === compactReplayVersion && !changed ? gzip : undefined }
 }
 
 export function replayJSON(tape: Tape) {
