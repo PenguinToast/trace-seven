@@ -19,6 +19,18 @@ function iceTypes(ice: Face) {
   // Chromatophores still opens this route to all three breaker classes.
   return ice.iceTypes ?? (ice.hosted?.some(f => f.id === 'chromatophores') ? coreIce : spec(ice)?.subtypes ?? [])
 }
+// The exact quote is available only when the ice can actually rez.
+export function iceFee(x: Context, f: Face, s?: Server) {
+  const modifier = (id?: string) => {
+    const rule = id && cardHints[id]?.iceRezModifier
+    return rule && (!rule.subtype || iceTypes(f).includes(rule.subtype)) ? rule.amount : 0
+  }
+  let cost = (spec(f).cost ?? 0) + modifier(x.v.runSource?.id)
+  for (const t of x.v.rig) if (!t.suppressed) cost += modifier(t.id)
+  if (s) for (const t of s.root) if (t.rezzed && !t.suppressed) cost += modifier(t.id)
+  return Math.max(0, cost)
+}
+
 export function supports(id: string, ice: Face) {
   if (cardHints[ice.id!]?.fracterOnly && classes[id] !== 'barrier') return false
   const sub = iceTypes(ice)
@@ -37,7 +49,7 @@ export function activeBreakers(v: View) {
 
 export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
 
-function iceStrength(v: View, ice: Face, s?: Server) {
+export function iceStrength(v: View, ice: Face, s?: Server) {
   if (!ice.rezzed && ice.id === 'palisade' && s && remote(s)) return 4
   if (!ice.rezzed && ice.id === 'pharos' && counters(ice) >= 3) return 10
   if (ice.id === 'sandstone' && !v.run) return strength(ice) - 1
@@ -252,7 +264,7 @@ export function planBreak(
   for (let i = s.ice.indexOf(ice) - 1; i >= 0; i--) {
     const layer = s.ice[i]
     if (!layer.rezzed) {
-      const fee = spec(layer)?.cost ?? 0
+      const fee = x.opponent?.list ? iceFee(x, layer, s) : spec(layer)?.cost ?? 0
       if (x.v.side !== 'corp' || fee > rezBudget) continue
       rezBudget -= fee
     }

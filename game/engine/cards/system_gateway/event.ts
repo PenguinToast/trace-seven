@@ -36,6 +36,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   tread_lightly: {
+    ai: { iceRezModifier: { amount: 3 } },
     play: runEvent(),
     mod: { rezCost: (g, p, t) => (source(g, p) && t?.card.type === 'ice' ? 3 : 0) },
   },

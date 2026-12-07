@@ -3,8 +3,8 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, encounterInstallCost, heapSwapCost, iceEffects, planBreak, removeIce } from '../encounters.ts'
-import { counters, isAgenda, spec } from '../shared.ts'
+import { classes, encounterInstallCost, heapSwapCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
+import { counters, isAgenda, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
 export function rezPrice(a: Action, f?: Face) {
@@ -71,9 +71,21 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s
     }
   }
 }
+// One bypass or removal answers a single encounter. A counter spent
+// earlier this turn refreshes for the Runner's next turn, not mid-run.
+function canBypass(x: Context, ice: Face, s: Server) {
+  return x.v.rig.some(f => {
+    const rule = cardHints[f.id!]?.bypassIce
+    if (!rule || f.suppressed) return false
+    return threat(x.v) >= rule.removeAtThreat ||
+      (counters(f, 'power') > 0 && iceStrength(x.v, ice, s) <= rule.powerLimit &&
+       (x.v.active === 'corp' || !f.turnLimits?.[0]?.used))
+  })
+}
+
 // Pay for the defenses in the order the Runner encounters them. A
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
-export function serverDefense(x: Context, s: Server, budget: number) {
+export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face) {
   const pool = breakPool(x)
   let tax = 0,
     paid = 0,
@@ -81,8 +93,22 @@ export function serverDefense(x: Context, s: Server, budget: number) {
     tagged = false
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const ice = s.ice[i]
-    const fee = ice.rezzed ? 0 : (spec(ice).cost ?? 0)
+    const fee = ice.rezzed ? 0 : x.opponent?.list ? iceFee(x, ice, s) : (spec(ice).cost ?? 0)
     if (budget - paid < fee) continue
+    if (x.opponent?.list && !ice.rezzed && cardHints[ice.id!]?.purgeOnRez)
+      for (const tool of pool.tools) if (tool.rule.counter === 'virus') tool.uses = 0
+    // A removal still costs the Corp the rez. Spend its counters only
+    // once and leave the remaining layers and root defenses in place.
+    if (ice === bypass) {
+      const answer = canBypass(x, ice, s) ? { cost: 0, used: {} }
+        : removeIce(x, ice, s, x.v.runner.credits + 3, pool)
+      if (answer) {
+        spend(pool, answer.used)
+        tax += answer.cost
+        paid += fee
+        continue
+      }
+    }
     const { cost, used, grip } = passage(x, ice, s, pool, budget - paid - fee)
     const value = iceThreat(x, ice, s, cost)
     spend(pool, used, grip)
@@ -156,13 +182,11 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
   let guard = serverDefense(x, s, budget)
   const { rig, runner } = x.v
   if (!x.hard || !x.strategy.shared || !guard.tax) return guard
-  // One visible answer can invalidate a lone stop. Do not reuse the same
-  // removal across layers or assume it can bypass root upgrades.
   const lone = x.opponent?.list && s.ice.length === 1 && !s.root.some(t => spec(t).type === 'upgrade')
-  if (lone) {
-    const removal = removeIce(x, s.ice[0], s, runner.credits + 3)
-    if (removal && (guard.stop || removal.cost < guard.tax))
-      guard = { ...guard, stop: false, tax: removal.cost }
+  if (x.opponent?.list) for (const ice of s.ice) {
+    if (!canBypass(x, ice, s) && !removeIce(x, ice, s, runner.credits + 3)) continue
+    const alt = serverDefense(x, s, budget, ice)
+    if (!alt.stop && (guard.stop || alt.tax < guard.tax)) guard = alt
   }
   const free = (runner.maxMemory ?? 4) - (runner.memory ?? 0)
   function consider(id: string, setup: number, source: Face, sacrifice: Face) {
@@ -182,11 +206,12 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     const alt = serverDefense(next, s, budget)
     if (!alt.stop && (guard.stop || alt.tax + setup < guard.tax)) guard = { ...alt, tax: alt.tax + setup }
   }
+  const usable = (id: string) => classes[id] || (lone && cardHints[id]?.discount?.target === 'host')
   const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
   if (chip) {
     const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
     if (spare) for (const f of runner.discard) {
-      if (!f.id || (!classes[f.id] && !(lone && cardHints[f.id]?.discount?.target === 'host'))) continue
+      if (!f.id || !usable(f.id)) continue
       consider(f.id, heapSwapCost(chip.id!, f), chip, spare)
     }
   }
@@ -196,10 +221,25 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     // install it before running. Cost the search without peeking at either pile.
     const fee = cardHints[search.id!]!.stackSearchCost!
     for (const id in x.opponent.list) {
-      if (!classes[id] || !x.opponent.possible(id)) continue
+      if (!usable(id) || !x.opponent.possible(id)) continue
       const setup = fee + (cards[id].cost ?? 0)
       if (setup <= runner.credits + 3) consider(id, setup, search, search)
     }
   }
   return guard
+}
+
+// Estimate the chance of a matching install from an unknown grip.
+// One click to install and one to run leave at most two basic credits.
+export function gripAnswerRisk(x: Context, ice: Face, s: Server) {
+  const { runner } = x.v
+  if (!runner.hand.length || !x.opponent?.list) return 0
+  let copies = 0
+  for (const id in x.opponent.list) {
+    if (!classes[id] && cardHints[id]?.discount?.target !== 'host') continue
+    if (encounterInstallCost(x, id, ice, s) <= runner.credits + 2) copies += x.opponent.possible(id)
+  }
+  let miss = 1
+  for (let i = 1; i <= runner.hand.length; i++) miss *= Math.max(0, 1 - copies / (runner.deck + i))
+  return 1 - miss
 }

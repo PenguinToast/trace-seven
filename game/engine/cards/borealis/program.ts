@@ -38,6 +38,7 @@ const hush: Effect = function* (g, p) {
 export const programCards: Record<string, Definition> = {
   begemot: { ...breaker('barrier', 1, 999, 0, 0), install: core(), strength: (g) => g.runner.core },
   cats_cradle: {
+    ai: { iceRezModifier: { amount: 1, subtype: 'code gate' } },
     ...breaker('code gate', 1, 1, 1, 1),
     mod: { rezCost: (g, p, t) => (t && g.subtype(t, 'code gate') ? 1 : 0) },
   },

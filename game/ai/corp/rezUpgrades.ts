@@ -1,7 +1,7 @@
 import { advanceable } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, price } from '../encounters.ts'
+import { iceEffects, iceFee, price } from '../encounters.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
 import { rezPrice, serverDefense } from './defense.ts'
 import { missionAction } from './mission.ts'
@@ -17,14 +17,6 @@ const quote = (x: Context, f: Face) => x.v.actions.find(a => a.kind === 'rez' &&
 
 const replacesUnique = (x: Context, f: Face) =>
   spec(f).unique && x.roots.some(t => t.rezzed && t.id === f.id)
-
-// If an ice is currently unaffordable it has no quote. Include visible
-// Runner surcharges before paying for Ozetti to unlock that rez.
-export function iceFee(x: Context, f: Face) {
-  const gate = (f.iceTypes ?? spec(f).subtypes).includes('code gate')
-  return (spec(f).cost ?? 0) + (has(x.v.runner.other, 'tread_lightly') ? 3 : 0) +
-    x.v.rig.filter(t => t.id === 'fransofia_ward' || (gate && t.id === 'cats_cradle')).length
-}
 
 export function stealRisk(x: Context, s = x.server(x.v.run?.server)) {
   if (!s) return false

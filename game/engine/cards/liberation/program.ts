@@ -23,8 +23,9 @@ import { poolAfter } from '../../payments.ts'
 
 // Strength is checked when the instruction resolves. Chisel or Devil Charm
 // can put ice in range after the encounter has begun (CR 9.6.5d).
+const bypassIce = { powerLimit: 3, removeAtThreat: 4 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
-  !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
+  !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
 const cupellationAccess = { cards: 2, cost: 1 }
 
@@ -230,19 +231,20 @@ export const programCards: Record<string, Definition> = {
     },
   },
   malandragem: {
+    ai: { bypassIce },
     turnLimits: [turnLimit('Power counter bypass')],
     install: place(2),
     orderText: { encounter: (g, p) => {
       if (!canSpendOnMalandragem(g, p, g.run?.ice)) return msg('Remove Malandragem from the game to bypass this ice.')
       if (p.counters.power === 1) return msg('Spend the last power counter to bypass this ice. Remove Malandragem from the game.')
-      return threat(g) >= 4 ? msg('Spend 1 power counter or remove Malandragem from the game to bypass this ice.')
+      return threat(g) >= bypassIce.removeAtThreat ? msg('Spend 1 power counter or remove Malandragem from the game to bypass this ice.')
         : msg('Spend 1 power counter to bypass this ice.')
     } },
     on: {
-      encounter: optionalWhen((g, p, t) => canSpendOnMalandragem(g, p, t) || threat(g) >= 4, function* (g, p, t) {
+      encounter: optionalWhen((g, p, t) => canSpendOnMalandragem(g, p, t) || threat(g) >= bypassIce.removeAtThreat, function* (g, p, t) {
         if (!t) return
         const spend = canSpendOnMalandragem(g, p, t)
-        const banish = threat(g) >= 4
+        const banish = threat(g) >= bypassIce.removeAtThreat
         const opts = [
           { value: 'decline', ...labeled(msg('Don’t bypass')) },
           ...(spend ? [{ value: 'spend', ...labeled(msg(p.counters.power === 1

@@ -181,6 +181,10 @@ Use `advancedInstall` for an operation that installs a card with counters. Share
 
 For operations added directly to the Corp score area, use `scoreAsAgenda` for the points gained on play.
 
+Use `recycleArchives` for an asset that removes itself to shuffle cards from Archives into R&D. Share the capacity with the effect. An asset that advances with facedown agendas uses `recycleAdvance` instead.
+
+Use `iceRezModifier` for a signed change from a visible rig card, run source or active upgrade on this server. Set `subtype` when the modifier applies to only one ice type. Mark a purge on the attacked ice's first rez with `purgeOnRez`. `bypassIce` gives the maximum strength for a power counter and the threat threshold for removal.
+
 Mark unconditional ice trash immunity with `untrashable` alongside the rules modifier. Both pilots use it when pricing visible ice removal.
 
 Use `discount.gripPump` for strength gained per card trashed from the grip, as on Audrey v2. The planner budgets those cards alongside the tool’s counters. Use `heapSwapDiscount` for the install discount on a program trade from the heap, as on Simulchip. An event that rewards successful runs on all three centrals can declare `allCentrals` as `'access'` (Deep Dive) or `'trash'` (Chain Reaction). The policy decides whether the remaining runs and the event fit this turn.

@@ -3,6 +3,7 @@
 import { resolve } from 'node:path'
 import { observePlayer, startAdaptive, startOpponentTurn } from './ai/adaptive.ts'
 import { rival } from './protocol.ts'
+import { remoteReview } from './bench/remoteReview.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
@@ -157,6 +158,7 @@ for (const c of corp)
           runner: isAdaptive(right) ? startAdaptive(undefined, 'corp') : undefined,
         }
         const g = new Match(seed, leftDeck, rightDeck)
+        const remotes = !collect && process.env.REMOTE_REVIEW === '1' ? remoteReview(rightDeck.cards) : undefined
         const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
         let seen: Observed = {},
@@ -205,6 +207,7 @@ for (const c of corp)
             g.apply(v.side, key)
             const next = adaptive[g.active]
             if (next && g.active !== v.active) startOpponentTurn(next, rival(g.active))
+            remotes?.action(v, a, g, mem.corp)
             review?.action(v, a, g)
             if (v.active === 'corp' && g.active === 'runner') {
               review?.endTurn(g)
@@ -245,6 +248,7 @@ for (const c of corp)
                     swaps: swaps.length ? swaps : undefined,
                     winner: g.winner,
                     corpTier: adaptive.corp?.tier, runnerTier: adaptive.runner?.tier,
+                    remotes: remotes?.finish(),
                     review: review?.finish(g),
                     steps,
                     turns,

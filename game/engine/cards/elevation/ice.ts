@@ -149,7 +149,7 @@ export const iceCards: Record<string, Definition> = {
     encounter: when((g, p) => adv(p) >= 3, advance),
     subs: [advance, loss(2), net(1)],
   },
-  flyswatter: { rez: when(attacked, purge), subs: [end] },
+  flyswatter: { ai: { purgeOnRez: true }, rez: when(attacked, purge), subs: [end] },
   lamplighter: {
     when: { score: fromProtectedServer, steal: fromProtectedServer },
     on: { score: selfTrash, steal: selfTrash },
