@@ -31,6 +31,28 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hard AI replay review · December 6, 2026
+
+Nine completed Hard practice games included eight Corp games and one Runner game. An unfinished Runner game was excluded from the outcomes. The six Corp losses gave up 35 of 49 Runner points through HQ, with five final steals there. Those five games all used Precision Design. Some recordings included rewinds. This is a small, matchup-heavy sample.
+
+- **Checks** · TypeScript, language checks, campaign audio and the production build passed. All 2,078 tests passed with three workers after two parallel server tests exhausted the database connection pool. The build was repeated after the final translation edits.
+- **Release dialog** · Verified the English guest and translated signed-in views across 68 emulated browser configurations. Checked opening, dismissal, text fit and scrolling in Chromium and WebKit, including every Duo size, short landscape phones, display overrides and both mixed-input modes. No physical-device coverage.
+- **Seat checks** · On the recorded menus, the new Corp drew for cover with a hand of four agendas, reconsidered three unaffordable ice installs on a vacant remote and kept enough credits for a defensive upgrade. The Runner could retry the unknown advanced card after Adrian Seis. Native regressions exercise the actual choices, including Malandragem’s bypass. A changed choice on a recorded line does not establish a different winner.
+- **Agenda estimates** · Compared the probability of a hit and of winning on the breach with exhaustive enumeration for 22,176 combinations of hand composition, access count and points needed. All matched. Reversing the hidden deck order left the R&D estimate unchanged.
+- **Offline coverage** · [Reproduction commands](AI.md#comparing-hard-policies-across-decks) use six deals per pairing for the full library and 20 per pairing for the Leech comparison. The extra Medium check used `SEATS=corp` and prefix `final-reserve`. Each row changes one Hard seat against a fixed opponent. A control with identical policies changed zero decisions on 91 Leech pairings in each seat.
+
+| Hard seat | Opponent | Comparison | Deals | Changed play | Wins gained | Wins lost | Net wins |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Hard | All lists | 1,632 | 658 | 98 | 79 | +19 |
+| Runner | Hard | All lists | 1,632 | 82 | 4 | 11 | −7 |
+| Corp | Medium | All lists | 1,632 | 551 | 66 | 76 | −10 |
+| Runner | Medium | All lists | 1,632 | 76 | 7 | 6 | +1 |
+| Corp | Medium | Fresh deals | 1,632 | 552 | 74 | 68 | +6 |
+| Corp | Hard | Leech only | 1,820 | 127 | 9 | 16 | −7 |
+| Runner | Hard | Leech only | 1,820 | 258 | 28 | 17 | +11 |
+
+Across six Leech decks, the Runner was offered Leech during an encounter in 513 of 1,820 baseline games. Its choice in those windows changed in 137 games. Across both seats, Leech changed 1,127 decisions and flipped 70 outcomes. The same deals appear in both seats. The observed gains and losses are too small to infer a consistent win-rate improvement.
+
 ## Compact replay storage · December 6, 2026
 
 - **Records and recovery** · `npm run check` passed for all 12 language packs and 473 clips. `npm run build` covered 669 cards and 864 rulings with five documented exceptions and zero missing. All 2,078 tests passed on an isolated PostgreSQL cluster. Coverage included pending choices, historical spellings, reconnect, rewind, private decisions, reported branches, corruption, competing writes and reruns.

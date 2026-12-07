@@ -23,6 +23,7 @@
     "engine",
     "ui",
     "ai",
+    "bench/paired.ts",
     "story",
     "heist",
     "puzzles",

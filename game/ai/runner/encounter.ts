@@ -1,6 +1,6 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
@@ -69,11 +69,11 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
         )
       : skip
   }
-  if (
-    id === 'leech' &&
-    x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker))
-  ) {
-    return plan(21, 'Lower the ice’s strength first to save credits on the break.')
+  if (id === 'leech') {
+    const s = x.server(v.run.server)
+    const useful = hard && s ? planBreak(x, blocker, s, x.m.runCard).spent
+      : x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker))
+    if (useful) return plan(21, 'Lower the ice’s strength first to save credits on the break.')
   }
   return encounterValue(x, a, f, blocker) ?? skip
 }

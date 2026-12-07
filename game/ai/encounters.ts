@@ -91,13 +91,13 @@ export function breakCost(x: Context, b: Face, ice: Face, s?: Server, via = '') 
   return activationCost(x, b, ice, breaksNeeded(ice, s), s, via)
 }
 
-function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, via = '') {
+function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, via = '', reduction = 0) {
   const { v } = x, id = b.id || ''
   if (!ice.id || !classes[id] || !supports(id, ice)) return Infinity
   if (!n) return 0
   const fresh = b.strength === undefined
   const base = fresh ? installBonus(x, id) : 0
-  const diff = Math.max(0, iceStrength(v, ice, s) - strength(b) - base)
+  const diff = Math.max(0, iceStrength(v, ice, s) - reduction - strength(b) - base)
   const emblems = counters(b, 'power')
   const virus = counters(b, 'virus')
   const barrier = iceTypes(ice).includes('barrier')
@@ -203,7 +203,7 @@ function marked(x: Context, ice: Face) {
   return x.v.rig.some(f => f.id === 'boomerang' && x.m.marks?.[f.uid] === ice.uid)
 }
 
-export function price(x: Context, ice: Face, s?: Server, via = '') {
+export function price(x: Context, ice: Face, s?: Server, via = '', reduction = 0) {
   if (!ice.id) return Infinity
   const pot = ice.id === 'n_pot'
   const n = pot ? livePotSubs(x.v, ice) : breaksNeeded(ice, s)
@@ -218,8 +218,58 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
   ))
     return 0
   let cheapest = pot ? 3 * n : Infinity
-  for (const b of x.breakers) cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via))
+  for (const b of x.breakers) cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via, reduction))
   return cheapest
+}
+
+export function leechCounters(x: Context) {
+  return x.v.rig.reduce((n, f) => n + (f.id === 'leech' ? counters(f, 'virus') : 0), 0)
+}
+
+// A counter only helps if it avoids a pump or opens a cheaper breaker.
+function breakOptions(x: Context, ice: Face, s: Server, via: string, available: number) {
+  const options = [{ cost: price(x, ice, s, via), spent: 0 }]
+  const limit = Math.min(available, iceStrength(x.v, ice, s))
+  for (let spent = 1; spent <= limit && options.at(-1)!.cost; spent++) {
+    const cost = price(x, ice, s, via, spent)
+    if (cost < options.at(-1)!.cost) options.push({ cost, spent })
+  }
+  return options
+}
+
+// Reserve counters for inner ice when they save more there. For each
+// possible balance keep the cheapest way through the known inner layers.
+export function planBreak(x: Context, ice: Face, s: Server, via = '', available = leechCounters(x), rezBudget = Infinity) {
+  if (!x.hard || !available || !x.breakers.length) return { cost: price(x, ice, s, via), spent: 0 }
+  const options = breakOptions(x, ice, s, via, available)
+  let best = options.at(-1)!
+  const index = s.ice.indexOf(ice)
+  if (index < 1 || !best.spent) return best
+  const inner = Array<number>(available + 1).fill(0)
+  for (let i = index - 1; i >= 0; i--) {
+    const layer = s.ice[i]
+    if (!layer.rezzed) {
+      const fee = spec(layer)?.cost ?? 0
+      if (x.v.side !== 'corp' || fee > rezBudget) continue
+      rezBudget -= fee
+    }
+    const choices = breakOptions(x, layer, s, via, available)
+    if (choices.length === 1) continue
+    for (let n = available; n >= 0; n--) {
+      let cost = Infinity
+      for (const c of choices) if (c.spent <= n) cost = Math.min(cost, c.cost + inner[n - c.spent])
+      inner[n] = cost
+    }
+  }
+  let total = Infinity
+  for (const choice of options) {
+    const cost = choice.cost + inner[available - choice.spent]
+    if (cost < total) {
+      total = cost
+      best = choice
+    }
+  }
+  return best
 }
 
 export function subDanger(fx?: SubEffect): number {
@@ -276,22 +326,15 @@ export function arissanaCost(x: Context, ice: Face, s?: Server) {
   return best
 }
 
-export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number) {
+export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, leech = leechCounters(x)) {
   const { v } = x
   if (ice.hosted?.some((f) => f.id === 'chisel') && (strength(ice) <= 0 || has(v.rig, 'devil_charm')))
     return { cost: 0, clicks: 0, risk: 0.25, damage: 0 }
-  if (
-    has(v.rig, 'arruaceiras_crew') &&
-    budget >= 2 &&
-    strength(ice) <=
-      2 +
-        counters(
-          v.rig.find((f) => f.id === 'leech'),
-          'virus',
-        ) +
-        (has(v.rig, 'devil_charm') ? 6 : 0)
-  )
-    return { cost: 2, clicks: 0, risk: 0.3, damage: 0 }
+  if (has(v.rig, 'arruaceiras_crew') && budget >= 2) {
+    const spent = Math.max(0, strength(ice) - 2 - (has(v.rig, 'devil_charm') ? 6 : 0))
+    const available = x.hard ? leech : counters(v.rig.find(f => f.id === 'leech'), 'virus')
+    if (spent <= available) return { cost: 2, clicks: 0, risk: 0.3, damage: 0, spent }
+  }
   let install = arissanaCost(x, ice, s)
   if (has(v.rig, 'self_modifying_code'))
     install = Math.min(install, encounterInstallCost(x, 'self_modifying_code', ice, s, 0))
