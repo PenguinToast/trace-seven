@@ -1,6 +1,7 @@
+import { breakPool, spend } from '../breakDiscounts.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, leechCounters, planBreak } from '../encounters.ts'
+import { iceEffects, planBreak } from '../encounters.ts'
 import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -56,7 +57,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = planBreak(x, f,
 // Pay for the defenses in the order the Runner encounters them. A
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
 export function serverDefense(x: Context, s: Server, budget: number) {
-  let leech = leechCounters(x)
+  const pool = breakPool(x)
   let tax = 0,
     paid = 0,
     stop = false
@@ -64,10 +65,11 @@ export function serverDefense(x: Context, s: Server, budget: number) {
     const ice = s.ice[i]
     const fee = ice.rezzed ? 0 : (spec(ice).cost ?? 0)
     if (budget - paid < fee) continue
-    const { cost, spent } = planBreak(x, ice, s, '', leech, budget - paid - fee)
+    const { cost, used } = planBreak(x, ice, s, '', pool, { rezBudget: budget - paid - fee })
     const value = iceThreat(x, ice, s, cost)
-    leech -= spent
-    if (!value) continue
+    spend(pool, used)
+    // Even a free passage can consume a tool needed farther in.
+    if (!value && !Object.keys(used).length) continue
     paid += fee
     tax += value
     if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(cost)) stop = true

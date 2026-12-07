@@ -1,3 +1,5 @@
+import { cardHints } from '../../registry.ts'
+import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
@@ -26,6 +28,28 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')
   }
   const blocker = x.face(v.run.ice)
+  if (hard && blocker && f) {
+    const site = x.server(v.run.server)
+    const rule = cardHints[id]?.discount
+    // Spend only tools reserved for this layer. If a discount requires
+    // a prior break, make a single paid break before the automatic full one.
+    if (site && (rule || v.rig.some(t => cardHints[t.id!]?.discount?.afterBreak))) {
+      const pool = breakPool(x)
+      const credits = optionsBudget(v)
+      const quote = planBreak(x, blocker, site, x.m.runCard, pool, { credits })
+      if (rule && quote.cost <= credits) {
+        if (quote.used[f.uid]) return rule.kind === 'weaken'
+          ? plan(21, 'Lower the ice’s strength first to save credits on the break.')
+          : plan(20, 'Stop the dangerous subroutines using the available counters or credits.')
+        if (rule.kind === 'break' || !has(v.rig, 'arruaceiras_crew')) return skip
+      }
+      if (!blocker.subs?.some(t => t.broken) && pool.some(t => t.rule.afterBreak && quote.used[t.uid])) {
+        if (a.dynamic === 'auto-pump-and-break') return skip
+        if (partialBreak(a, f, blocker) && (classes[id] || a.kind === 'runner-ability'))
+          return plan(18 - (a.creditCost ?? 0) * 0.1, 'Stop the dangerous subroutines using the available counters or credits.')
+      }
+    }
+  }
   if (blocker?.id === 'n_pot' && v.phase === 'encounter-ice') {
     const live = livePotSubs(v, blocker)
     if (!live) return a.kind === 'continue'
@@ -69,12 +93,9 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
         )
       : skip
   }
-  if (id === 'leech') {
-    const s = x.server(v.run.server)
-    const useful = hard && s ? planBreak(x, blocker, s, x.m.runCard).spent
-      : x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker))
-    if (useful) return plan(21, 'Lower the ice’s strength first to save credits on the break.')
-  }
+  if (!hard && cardHints[id]?.discount?.kind === 'weaken' &&
+      x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker)))
+    return plan(21, 'Lower the ice’s strength first to save credits on the break.')
   return encounterValue(x, a, f, blocker) ?? skip
 }
 
@@ -98,18 +119,13 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   const protection = 'Stop the dangerous subroutines using the available counters or credits.'
   const lower = 'Lower the ice’s strength to remove it or activate a breaker.'
   if (id === 'arruaceiras_crew' && a.abilityMode === 'trash') return plan(24, lower)
-  if (
-    id === 'arruaceiras_crew' &&
-    (strength(ice) <=
-      2 +
-        counters(
-          v.rig.find((t) => t.id === 'leech'),
-          'virus',
-        ) ||
-      x.runnerStyle().tags)
-  )
-    return plan(19, lower)
-  if (id === 'leech' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0) return plan(20, lower)
+  if (id === 'arruaceiras_crew') {
+    const reduction = breakPool(x).reduce((n, t) =>
+      n + (t.rule.kind === 'weaken' && !t.rule.onEncounter ? t.uses * t.rule.amount : 0), 0)
+    if (strength(ice) <= 2 + reduction || x.runnerStyle().tags) return plan(19, lower)
+  }
+  if (cardHints[id]?.discount?.kind === 'weaken' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0)
+    return plan(20, lower)
   if (id === 'banner') return plan(8, protection)
   if (id === 'self_modifying_code' || id === 'simulchip' || id === 'arissana_rocha_nahu_street_artist') {
     const budget = optionsBudget(v)
@@ -125,7 +141,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
       return plan(5, protection)
     }
     const costly = id === 'revolver' && a.abilityMode === 'trash'
-    const free = a.creditCost === 0 || id === 'botulus'
+    const free = a.creditCost === 0 || cardHints[id]?.discount?.kind === 'break'
     const count = Math.min(a.breakCount, unbroken.length, 5)
     return plan((free ? 17 : costly ? 1 : 8) + count * 0.21 - 0.08 * (a.creditCost ?? 0), protection)
   }

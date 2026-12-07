@@ -1,10 +1,11 @@
+import { cardHints } from '../../registry.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { backupCards, expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { cashEvents } from '../traits.ts'
-import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
+import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
@@ -153,17 +154,21 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
   }
   if (source === 'solidarity_badge' && r.tags)
     return plan(a.mode === 'untag' ? 10 : 0, 'Clear a tag without spending a click.')
-  if (source === 'devil_charm' && a.answer) {
+  if (source && cardHints[source]?.discount?.onEncounter && a.answer) {
     const t = x.face(v.run?.ice)
     if (!t || strength(t) <= 0) return skip
+    const site = x.server(v.run?.server)
+    const credits = r.credits + (v.run?.credits ?? 0)
+    const use = x.hard && site && v.focus
+      ? !!planBreak(x, t, site, x.m.runCard, undefined, { credits }).used[v.focus.uid] : undefined
     const helps =
       t.hosted?.some((f) => f.id === 'chisel') ||
       has(v.rig, 'arruaceiras_crew') ||
-      (x.breakers.some((b) => supports(b.id!, t) && strength(b) < strength(t)) &&
-        price(x, t, x.server(v.run?.server)) !== 0)
+      (use ?? (x.breakers.some((b) => supports(b.id!, t) && strength(b) < strength(t)) &&
+        price(x, t, site) !== 0))
     return helps ? plan(6, 'Expose ice to Chisel or reduce the cost of breaking it.') : skip
   }
-  if (a.pickPurpose === 'order' && id === 'devil_charm')
+  if (a.pickPurpose === 'order' && id && cardHints[id]?.discount?.onEncounter)
     return plan(12, 'Reduce strength before resolving other encounter abilities.')
 }
 
@@ -199,8 +204,8 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     if (!s || !f) return
     const cost = f.id ? price(x, f, s) : 3
     const score = Number.isFinite(cost) ? Math.min(cost, 6) : 9
-    if (x.hard && v.focus?.id === 'boomerang') {
-      if (f.id === 'semak_samun') return skip
+    if (x.hard && cardHints[v.focus?.id ?? '']?.discount?.target === 'marked') {
+      if (cardHints[f.id!]?.fracterOnly) return skip
       // A second copy is much more useful opening a different route
       // than duplicating coverage. Prefer ice we can actually reach.
       const others = s.ice.filter(t => t !== f && t.rezzed && !Number.isFinite(price(x, t, s))).length

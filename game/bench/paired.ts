@@ -1,18 +1,21 @@
 // From game/: BASELINE=/path/to/old/game/ai.ts OPPONENTS='medium hard' ./with-bun bun bench/paired.ts 4 holdout
 // Optional CORP, RUNNER and SEATS filters take comma- or space-separated keys.
 // CARD restricts play to pairings containing that card or identity.
+// EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
 // Each JSON line compares Hard against the same baseline opponent on the same deals.
 import { resolve } from 'node:path'
 import { choose, type Context, type Difficulty, type Memory } from '../ai.ts'
 import { exposedIncome } from '../ai/corp/install.ts'
 import { defaultServer } from '../ai/corp/scoring.ts'
-import { leechCounters, planBreak } from '../ai/encounters.ts'
+import { breakPool } from '../ai/breakDiscounts.ts'
+import { cardHints } from '../registry.ts'
+import { planBreak } from '../ai/encounters.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { isAgenda, remote } from '../ai/shared.ts'
 import { rank } from '../ai/policy.ts'
-import { cards } from '../catalog.ts'
+import { cards, validate } from '../catalog.ts'
 import { Match } from '../engine.ts'
-import { constructedPairs, library } from '../lists.ts'
+import { constructedPairs, library as presets } from '../lists.ts'
 import { levels, sides } from '../protocol.ts'
 import type { Action, Side } from '../types.ts'
 
@@ -31,6 +34,22 @@ function select<T extends string>(name: string, choices: readonly T[], fallback 
 }
 const opponents = select<Difficulty>('OPPONENTS', levels, ['hard'])
 const seats = select('SEATS', sides)
+// Include scarce effects without changing the historical sample or any playable preset.
+const library = { ...presets }
+if (process.env.EXTRA_DISCOUNTS === '1') {
+  for (const [base, replace, add, format] of [
+    ['adv-shaper', 'pantograph', 'endurance', 'open'],
+    ['nrdb99237', 'pinhole_threading', 'poison_vial', 'standard'],
+  ]) {
+    const deck = structuredClone(presets[base])
+    deck.format = format
+    deck.cards[add] = deck.cards[replace]
+    delete deck.cards[replace]
+    const errors = validate(deck)
+    if (errors.length) throw Error(add + ': ' + errors.join(', '))
+    library['bench-' + add] = deck
+  }
+}
 const decks = (s: Side) => select(s.toUpperCase(), Object.keys(library).filter(k => library[k].side === s))
 const corps = decks('corp'), runners = decks('runner')
 const card = process.env.CARD
@@ -44,6 +63,7 @@ const tally = () => ({ deals: 0, decisions: 0, changedDeals: 0, changedDecisions
 const counters = () => ({
   all: tally(), agendaHeavyHQ: tally(), uncheckedRemote: tally(),
   charged: tally(), discount: tally(), leechEncounter: tally(),
+  discountAvailable: tally(), discountPlanned: tally(), discountEncounter: tally(),
   exposedAsset: tally(), exposedIncome: tally(),
   recovery: tally(), fundedRecovery: tally(),
 })
@@ -58,8 +78,14 @@ function opportunities(x: Context, played: Action) {
     groups.push('recovery')
     if (v.corp.credits >= 10) groups.push('fundedRecovery')
   }
-  if (v.side === 'runner' && v.phase === 'encounter-ice' && v.actions.some(a => a.id === 'leech'))
-    groups.push('leechEncounter')
+  if (v.side === 'runner' && v.phase === 'encounter-ice') {
+    if (v.actions.some(a => a.id === 'leech')) groups.push('leechEncounter')
+    if (v.actions.some(a => cardHints[a.id ?? '']?.discount)) groups.push('discountEncounter')
+  }
+  // Optional encounter triggers arrive as yes/no choices before paid abilities.
+  if (v.side === 'runner' && v.phase === 'choice' && v.run?.ice &&
+      cardHints[v.focus?.id ?? '']?.discount?.onEncounter && v.actions.some(a => a.answer))
+    groups.push('discountEncounter')
   if (v.phase !== 'action' || !v[v.side].clicks || v.active !== v.side) return groups
   if (v.side === 'corp' && v.corp.hand.length && v.corp.hand.filter(isAgenda).length * 2 >= v.corp.hand.length)
     groups.push('agendaHeavyHQ')
@@ -71,11 +97,18 @@ function opportunities(x: Context, played: Action) {
     const card = x.face(played.card)
     if (card && exposedIncome(x, x.server(played.server) ?? defaultServer, card)) groups.push('exposedIncome')
   }
-  const charges = leechCounters(x)
-  if (charges) {
-    groups.push('charged')
-    if (v.servers.some(s => s.ice.some(f => f.id && planBreak(x, f, s, '', charges).spent > 0)))
-      groups.push('discount')
+  const pool = breakPool(x)
+  if (pool.length) {
+    groups.push('discountAvailable')
+    const charged = v.rig.filter(f => f.id === 'leech' && f.counters?.virus)
+    if (charged.length) groups.push('charged')
+    const used = new Set<string>()
+    for (const s of v.servers) for (const f of s.ice) {
+      if (!f.id) continue
+      for (const uid of Object.keys(planBreak(x, f, s, '', pool).used)) used.add(uid)
+    }
+    if (used.size) groups.push('discountPlanned')
+    if (charged.some(t => used.has(t.uid))) groups.push('discount')
   }
   return groups
 }
@@ -83,10 +116,12 @@ function opportunities(x: Context, played: Action) {
 function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
   const coverage = counters()
   const changes = []
+  const offers: Record<string, ReturnType<typeof tally>> = {}
   let improved = 0, worsened = 0, bothWon = 0, bothLost = 0
   for (let i = 0; i < samples; i++) {
     const seed = [prefix, c, r, i].join('-')
     const seen = new Set<Category>(), changed = new Set<Category>()
+    const offered = new Set<string>(), reconsidered = new Set<string>()
     let first: { seed: string; step: number; turn: number; groups: Category[]; before: string; after: string } | undefined
     // Measure the candidate on every baseline menu. Update its separate
     // memory with the action actually played, even after a disagreement.
@@ -103,6 +138,20 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
           const actual = v.actions.find(a => a.key === key)!
           const proposed = rank(x)!.action
           const groups = opportunities(x, actual)
+          if (groups.includes('discountEncounter')) {
+            const ids = new Set(v.actions.map(a => a.id))
+            if (v.focus?.id && cardHints[v.focus.id]?.discount?.onEncounter) ids.add(v.focus.id)
+            for (const id of ids) if (id && cardHints[id]?.discount) {
+              const t = offers[id] ??= tally()
+              offered.add(id)
+              t.decisions++
+              if (key !== proposed.key) {
+                reconsidered.add(id)
+                t.changedDecisions++
+                if (!first) t.firstChanges++
+              }
+            }
+          }
           for (const k of groups) {
             const t = coverage[k]
             seen.add(k)
@@ -125,6 +174,8 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     // If every action matched, deterministic play follows the same line.
     const after = first ? play(true) === seat : before
     if (first) changes.push({ ...first, beforeWin: before, afterWin: after })
+    for (const id of offered) offers[id].deals++
+    for (const id of reconsidered) offers[id].changedDeals++
     for (const k of seen) coverage[k].deals++
     for (const k of changed) coverage[k].changedDeals++
     if (before && after) bothWon++
@@ -133,7 +184,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     else bothLost++
   }
   return { c, r, seat, opponent, prefix, samples, bothWon, bothLost, improved, worsened,
-    net: improved - worsened, coverage, changes }
+    net: improved - worsened, coverage, offers, changes }
 }
 
 // Keep detailed JSONL on stdout and a compact per-seat report on stderr.

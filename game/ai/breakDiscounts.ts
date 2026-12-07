@@ -1,0 +1,107 @@
+import type { BreakDiscount } from '../engine/api.ts'
+import { cardHints } from '../registry.ts'
+import type { Face } from '../types.ts'
+import type { Context } from './context.ts'
+import { counters } from './shared.ts'
+
+type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string }
+export type BreakPool = Tool[]
+export type Spend = Record<string, number>
+
+// One inventory per route. Keep copies separate so a host, mark or
+// one-shot applies only to the instance that can actually pay for it.
+export function breakPool(x: Context): BreakPool {
+  const tools: BreakPool = []
+  function add(f: Face, host?: Face) {
+    const rule = cardHints[f.id!]?.discount
+    if (!rule || f.suppressed) return
+    const target = rule.target === 'marked'
+      ? x.v.choices?.find(c => c.source === f.uid)?.card ?? x.m.marks?.[f.uid]
+      : host?.uid
+    if (rule.target && !target) return
+    const uses = rule.counter ? Math.floor(counters(f, rule.counter) / (rule.cost ?? 1)) : 1
+    if (uses) tools.push({ uid: f.uid, rule, uses, target })
+  }
+  for (const f of x.v.rig) add(f)
+  for (const s of x.v.servers) for (const ice of s.ice) for (const f of ice.hosted ?? []) add(f, ice)
+  return tools
+}
+
+export function spend(pool: BreakPool, used?: Spend) {
+  if (used) for (const tool of pool) tool.uses -= used[tool.uid] ?? 0
+}
+
+export type Layer = {
+  ice: Face
+  strength: number
+  subs: number
+  canWeakenOnEncounter: boolean
+  price: (subs: number, reduction: number) => number
+}
+export type Quote = { cost: number; used: Spend }
+
+function options(pool: BreakPool, layer: Layer): Quote[] {
+  const { ice, strength, subs, price } = layer
+  const used: Spend = {}, choices: Quote[] = []
+  const eligible = pool.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
+    (!t.rule.onEncounter || layer.canWeakenOnEncounter) &&
+    (t.rule.kind !== 'break' || !cardHints[ice.id!]?.fracterOnly))
+  // Count unconditional breaks first so a hosted break can unlock
+  // a conditional one regardless of the rig's display order.
+  eligible.sort((a, b) => Number(!!a.rule.afterBreak) - Number(!!b.rule.afterBreak))
+  const broken = ice.subs?.some(s => s.broken)
+  function visit(i: number, reduction: number, free: number, conditional: number) {
+    if (i === eligible.length) {
+      // Poison Vial can follow a paid or free break, never open an encounter.
+      const left = Math.max(conditional && !broken && !free ? 1 : 0, subs - free - conditional)
+      const cost = left ? price(left, reduction) : 0
+      // Enumeration tries zero first. Discard allocations that spend
+      // a superset of the same resources for no additional saving.
+      if (!choices.some(c => c.cost <= cost && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
+        choices.push({ cost, used: { ...used } })
+      return
+    }
+    const { uid, rule, uses } = eligible[i]
+    const weaken = rule.kind === 'weaken'
+    const limit = Math.min(uses, Math.ceil(Math.max(0, weaken ? strength - reduction : subs - free - conditional) / rule.amount))
+    for (let n = 0; n <= limit; n++) {
+      if (n) used[uid] = n
+      const amount = n * rule.amount
+      visit(i + 1, reduction + (weaken ? amount : 0), free + (!weaken && !rule.afterBreak ? amount : 0),
+        conditional + (rule.afterBreak ? amount : 0))
+    }
+    delete used[uid]
+  }
+  visit(0, 0, 0, 0)
+  return choices
+}
+
+// Select the cheapest sequence across known layers. Equal prices favor
+// conserving activations. Only the current layer's allocation is committed.
+export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quote {
+  const menus = layers.map(layer => options(pool, layer))
+  // Once committed to a run, saving the tool for later only helps if
+  // we can get through this encounter on the credits we have left.
+  const affordable = menus[0].filter(c => c.cost <= credits)
+  if (affordable.length) menus[0] = affordable
+  const memo = new Map<string, { cost: number; actions: number; choice: Quote }>()
+  function solve(i: number, balances: number[]) {
+    const key = i + ':' + balances.join(',')
+    const cached = memo.get(key)
+    if (cached) return cached
+    let best: { cost: number; actions: number; choice: Quote } | undefined
+    for (const choice of menus[i]) {
+      const next = balances.map((n, k) => n - (choice.used[pool[k].uid] ?? 0))
+      if (next.some(n => n < 0)) continue
+      const inner = i + 1 < menus.length ? solve(i + 1, next) : undefined
+      const cost = choice.cost + (inner?.cost ?? 0)
+      const actions = Object.values(choice.used).reduce((a, b) => a + b, inner?.actions ?? 0)
+      if (!best || cost < best.cost || (cost === best.cost &&
+          (Number.isFinite(cost) ? actions < best.actions : choice.cost < best.choice.cost)))
+        best = { cost, actions, choice }
+    }
+    memo.set(key, best!)
+    return best!
+  }
+  return solve(0, pool.map(t => t.uses)).choice
+}

@@ -12,24 +12,29 @@ HQ uses the actual hand after removing a proposed ice install. R&D uses the star
 
 The Runner tracks which installed cards it actually accessed. If a successful run left a single unknown card unchecked, it can try that server once more this turn. The usual estimates for damage, ice and credits still apply. Malandragem exposes its bypass choices to the pilot so it can spend a counter before paying to break ice.
 
-Both Hard pilots [price Leech across the known ice](ai/encounters.ts) using the actual breaker’s pump size and cost. Each counter can be spent once. Reducing strength by one sometimes saves nothing, and a later layer can offer a larger saving. An unknown layer gets no assumed discount. Other limited resources and the Runner’s willingness to take subroutines remain estimates.
+Both Hard pilots [budget break discounts](ai/breakDiscounts.ts) over the known ice. [Card definitions](engine/cards/README.md#public-estimates-for-bots-and-hints) supply the amount, payment, timing and target. The policy compares each breaker’s pump and break costs after applying combinations of tools. It can save Leech or Devil Charm for a more expensive pump, or reserve an Endurance activation for the next layer. Botulus only helps on its host and Boomerang on its marked ice. A paid break or a free Botulus break can unlock Poison Vial.
+
+The Runner checks affordability again on reaching the ice and can change plans if credits ran short. Each instance has its own budget. A tie favors fewer activations. Unknown ice gets no assumed discount. This estimates the cost of fully breaking known threats. Taking a subroutine, installing a program mid-run and accepting a tag to remove ice remain separate tactical choices.
 
 ### Comparing Hard policies across decks
 
-Run from `game/`. The first comparison uses the pre-review policy. The second holds the other improvements fixed to isolate Leech. The selected seat always plays Hard. Its opponent uses the baseline policy at the requested difficulty. Both sides receive ordinary seat projections from the same current engine, so engine changes such as Malandragem’s public choice labels apply to both arms.
+Run from `game/`. The selected seat always plays Hard against the baseline at the requested difficulty. Both sides receive ordinary seat projections from the same current engine. For example, Malandragem’s public choice labels apply to both policies. The first command compares all changes against the pre-review policy. The other two isolate the expansion beyond the initial Leech planner.
 
 ```sh
 old=$(mktemp -d)
 control=$(mktemp -d)
-git archive 49176e6 game ':!game/public' | tar -x -C "$old"
-git archive 872447e game ':!game/public' | tar -x -C "$control"
-BASELINE="$old/game/ai.ts" OPPONENTS='medium hard' ./with-bun bun bench/paired.ts 6 architect-wide > /tmp/wide.jsonl
-BASELINE="$control/game/ai.ts" CARD=leech ./with-bun bun bench/paired.ts 20 architect-leech > /tmp/leech.jsonl
+git -C .. archive 49176e6 game ':!game/public' | tar -x -C "$old"
+git -C .. archive 18e9056 game ':!game/public' | tar -x -C "$control"
+BASELINE="$old/game/ai.ts" ./with-bun bun bench/paired.ts 6 architect-wide > /tmp/wide.jsonl
+BASELINE="$control/game/ai.ts" ./with-bun bun bench/paired.ts 6 expanded-discounts > /tmp/discounts.jsonl
+BASELINE="$control/game/ai.ts" EXTRA_DISCOUNTS=1 RUNNER='bench-endurance bench-poison_vial' ./with-bun bun bench/paired.ts 20 extra-discounts > /tmp/extra.jsonl
 ```
 
-[The paired evaluator](bench/paired.ts) covers all 270 constructed combinations and the two compatible introductory pairs. Use `CORP`, `RUNNER` and `SEATS` to restrict a run, or `CARD` to select every list with a particular card or identity. Keep the same prefix to reproduce a deal. Change it for a fresh sample.
+[The paired evaluator](bench/paired.ts) covers all 270 constructed combinations and the two compatible introductory pairs. Set `EXTRA_DISCOUNTS=1` to add two validated variants for cards missing from those lists. Arissana swaps Pantograph for Endurance in Open. MuslihaT swaps Pinhole Threading for Poison Vial in Standard. These variants only exist in the benchmark. Use `CORP`, `RUNNER` and `SEATS` to restrict a run, `CARD` to filter by card or identity and `OPPONENTS='medium hard'` to vary the baseline. Keep the same prefix to reproduce a deal. Change it for a fresh sample.
 
-Each JSON line includes wins gained and lost, the seed and first differing move for each changed deal, and opportunity counts on the baseline path. The candidate sees each menu with its own memory updated from the actual move. On any disagreement a separate game determines the candidate outcome. Identical play needs no second run. Counts overlap. A charged Leech or a possible discount indicates an opportunity, while a policy comparison that changes only Leech measures its effect. Compare each seat separately because they can use the same deal.
+Each JSON line includes wins gained and lost, the seed and first differing move for each changed deal, and opportunity counts on the baseline path. The candidate sees each menu with its own memory updated from the actual move. On any disagreement a separate game determines the candidate outcome. Identical play needs no second run. Counts overlap. `discountAvailable` counts action menus with a charged or one-shot tool and `discountPlanned` requires a known layer where the planner would use one. `offers` breaks down live encounter menus by card. A changed decision on a menu containing a card can have another cause. Compare each seat separately because they can use the same deal.
+
+For the [original Leech comparison](CHECKS.md#hard-ai-replay-review--december-6-2026), use the evaluator and candidate from `18e9056` against `872447e`, with `CARD=leech`, 20 samples and prefix `architect-leech`. The original full-library comparison used that same candidate against `49176e6`.
 
 ## Offline engine search
 
