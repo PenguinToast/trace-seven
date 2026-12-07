@@ -12,6 +12,25 @@ HQ uses the actual hand after removing a proposed ice install. R&D uses the star
 
 The Runner tracks which installed cards it actually accessed. If a successful run left a single unknown card unchecked, it can try that server once more this turn. The usual estimates for damage, ice and credits still apply. Malandragem exposes its bypass choices to the pilot so it can spend a counter before paying to break ice.
 
+Both Hard pilots [price Leech across the known ice](ai/encounters.ts) using the actual breaker’s pump size and cost. Each counter can be spent once. Reducing strength by one sometimes saves nothing, and a later layer can offer a larger saving. An unknown layer gets no assumed discount. Other limited resources and the Runner’s willingness to take subroutines remain estimates.
+
+### Comparing Hard policies across decks
+
+Run from `game/`. The first comparison uses the pre-review policy. The second holds the other improvements fixed to isolate Leech. The selected seat always plays Hard. Its opponent uses the baseline policy at the requested difficulty. Both sides receive ordinary seat projections from the same current engine, so engine changes such as Malandragem’s public choice labels apply to both arms.
+
+```sh
+old=$(mktemp -d)
+control=$(mktemp -d)
+git archive 49176e6 game ':!game/public' | tar -x -C "$old"
+git archive 872447e game ':!game/public' | tar -x -C "$control"
+BASELINE="$old/game/ai.ts" OPPONENTS='medium hard' ./with-bun bun bench/paired.ts 6 architect-wide > /tmp/wide.jsonl
+BASELINE="$control/game/ai.ts" CARD=leech ./with-bun bun bench/paired.ts 20 architect-leech > /tmp/leech.jsonl
+```
+
+[The paired evaluator](bench/paired.ts) covers all 270 constructed combinations and the two compatible introductory pairs. Use `CORP`, `RUNNER` and `SEATS` to restrict a run, or `CARD` to select every list with a particular card or identity. Keep the same prefix to reproduce a deal. Change it for a fresh sample.
+
+Each JSON line includes wins gained and lost, the seed and first differing move for each changed deal, and opportunity counts on the baseline path. The candidate sees each menu with its own memory updated from the actual move. On any disagreement a separate game determines the candidate outcome. Identical play needs no second run. Counts overlap. A charged Leech or a possible discount indicates an opportunity, while a policy comparison that changes only Leech measures its effect. Compare each seat separately because they can use the same deal.
+
 ## Offline engine search
 
 Use the [expert benchmark](bench/heist-expert.md) to compare the regular Architect pilots with a searching Runner, Corp, or both. Each searching seat compares up to five legal first actions across six plausible hidden deals. The ordinary pilots play through the opponent’s reply and a small model scores the next turn. If no alternative can still reach the support threshold, search stops early. All arms share the ordinary Heist route, loadout and prep jobs. The same pilot can play faction and advanced sparring. It runs offline only. Hints, live matches and difficulty settings are unchanged.

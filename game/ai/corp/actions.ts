@@ -1,6 +1,6 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { price } from '../encounters.ts'
+import { planBreak } from '../encounters.ts'
 import { serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { corpInstall } from './install.ts'
@@ -216,7 +216,7 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
     const reserve = v.actions.find(a => a.kind === 'rez' && a.card === gate.uid)?.creditCost ?? 0
     if (fee > (spec(f).cost ?? 0) && v.corp.credits - fee < reserve &&
         !site.ice.slice(0, v.run.position - 1).some(t => t.rezzed)) {
-      const cost = price(x, f, site, v.runSource?.id)
+      const { cost } = planBreak(x, f, site, v.runSource?.id)
       if (cost < fee && cost + (spec(gate).trash ?? Infinity) <= v.runner.credits + (v.run.credits ?? 0)) return skip
     }
   }

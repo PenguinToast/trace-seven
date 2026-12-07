@@ -1,6 +1,6 @@
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, price } from '../encounters.ts'
+import { iceEffects, leechCounters, planBreak } from '../encounters.ts'
 import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -12,7 +12,7 @@ export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
 // Judge the *passage*, not the printed rez cost. In particular, a tax
 // that can be taken as damage is not a wall against a full grip.
-export function iceThreat(x: Context, f: Face, s: Server, cost = price(x, f, s)) {
+export function iceThreat(x: Context, f: Face, s: Server, cost = planBreak(x, f, s).cost) {
   const r = x.v.runner
   const threat = Math.min(9, cost)
   switch (f.id) {
@@ -56,6 +56,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = price(x, f, s))
 // Pay for the defenses in the order the Runner encounters them. A
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
 export function serverDefense(x: Context, s: Server, budget: number) {
+  let leech = leechCounters(x)
   let tax = 0,
     paid = 0,
     stop = false
@@ -63,8 +64,9 @@ export function serverDefense(x: Context, s: Server, budget: number) {
     const ice = s.ice[i]
     const fee = ice.rezzed ? 0 : (spec(ice).cost ?? 0)
     if (budget - paid < fee) continue
-    const cost = price(x, ice, s)
+    const { cost, spent } = planBreak(x, ice, s, '', leech, budget - paid - fee)
     const value = iceThreat(x, ice, s, cost)
+    leech -= spent
     if (!value) continue
     paid += fee
     tax += value

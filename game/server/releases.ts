@@ -5,10 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'compact-replays'
+const notesId = 'hard-breach-odds-and-replays'
 const notes: ReleaseNotes = {
-  title: 'New replay format',
+  title: 'Hard AI and replays',
   changes: [
+    'On Hard, the Corp weighs the odds of a winning steal when defending HQ and R&D.',
+    'On Hard, both sides plan around Leech counters across multiple layers of ice.',
     'Open an older replay and export it again to save it in the new format.',
   ],
 }
