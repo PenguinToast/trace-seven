@@ -63,3 +63,18 @@ test('Two layers cannot spend the same card or virus counter on separate Audrey 
   audrey.counters.virus = 1
   assert.equal(blocked(), true)
 })
+
+test('an open deck list does not reveal the cost of an unrezzed inner layer to the Runner', () => {
+  const g = fixture()
+  put(g, 'palisade', 'rd')
+  rez(g, 'pharos', 'rd')
+  put(g, 'leech').counters.virus = 2
+  put(g, 'cleaver')
+  const x = context(g.project('runner'), 'hard', {}, { palisade: 1, pharos: 1 })
+  const server = x.server('rd')!
+  const [hidden, outer] = server.ice
+  assert.equal(hidden.id, undefined)
+  assert.equal(outer.id, 'pharos')
+  const visible = { ...server, ice: [outer] }
+  assert.deepEqual(planBreak(x, outer, server), planBreak(x, outer, visible))
+})

@@ -264,8 +264,11 @@ export function planBreak(
   for (let i = s.ice.indexOf(ice) - 1; i >= 0; i--) {
     const layer = s.ice[i]
     if (!layer.rezzed) {
+      // Even with an open deck list, the Runner cannot identify a
+      // particular facedown copy. Only the Corp can quote its rez cost.
+      if (x.v.side !== 'corp') continue
       const fee = x.opponent?.list ? iceFee(x, layer, s) : spec(layer)?.cost ?? 0
-      if (x.v.side !== 'corp' || fee > rezBudget) continue
+      if (fee > rezBudget) continue
       rezBudget -= fee
     }
     add(layer)
