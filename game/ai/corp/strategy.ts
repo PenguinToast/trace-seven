@@ -1,15 +1,27 @@
+import type { CorpStyle } from '../decks.ts'
 import type { Opponent } from '../opponent.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { cardHints } from '../../registry.ts'
-import { has, spec } from '../shared.ts'
+import { has, remote, spec } from '../shared.ts'
 
 const remoteIncome = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'economy')
+const remoteAdvance = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'advancement')
+
+// Recheck each decision. Returning an operation from Archives or losing a
+// productive remote can make it worthwhile to spread out again.
+function expandRemotes(v: View) {
+  // Three occupied, iced remotes already give an income operation four
+  // payouts. Keep expanding beyond that only for a possible score.
+  if (v.servers.filter(s => remote(s) && s.ice.length && s.root.length).length < 3) return true
+  return remoteAdvance.some(id => (v.decklist?.[id] ?? 0) >
+    v.corp.discard.filter(f => f.id === id).length + v.corp.other.filter(f => f.id === id).length)
+}
 
 // Select the rules once per decision. New tactics belong to ordinary play
 // (Skirmish and open heist jobs). Story objectives, introductory bots, the
 // timed Relay keep their own policies. All heist editions use the same AI.
-export function corpStrategy(v: View, depth: number, opponent?: Opponent) {
+export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?: CorpStyle) {
   const h = v.heist
   const shared = depth > 0 && !v.mission && h?.job !== 'relay'
   const finale = shared && h?.job === 'hq'
@@ -34,6 +46,7 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent) {
   // and enough credits for the operation. The first ice installs free.
   return {
     shared, breach,
+    expandRemotes: style?.horizontal && (!hard || !opponent?.list || expandRemotes(v)),
     reserveRoom: shared && !remoteIncome.some(id => v.decklist?.[id]),
     prepareIncome: !!opponent?.list && hard && v.corp.clicks >= 2 &&
       v.corp.hand.some(f => remoteIncome.includes(f.id!) && (spec(f).cost ?? 0) <= v.corp.credits),

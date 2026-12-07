@@ -14,6 +14,7 @@ import {
   stolen,
 } from '../shared/events.ts'
 
+const splitInstall = { from: 'hq', counters: 2, newRemotes: 2, delayed: true } as const
 const hypoxiaDamage = 1
 const endOfLineDamage = 4
 
@@ -36,11 +37,12 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mitosis: {
+    ai: { advancedInstall: splitInstall },
     playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))
       ? undefined : msg('Nothing to install'),
     play: function* (g, p) {
       const targets: Piece[] = []
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < splitInstall.newRemotes; i++) {
         const q = yield* install(g, C, g.corp.hand, 0, true, 'new', undefined, {
           prompt: i ? msg('Install a second card from HQ?') : msg('Install up to {0} cards from HQ', 2),
           hint: joinMessages([
@@ -54,7 +56,7 @@ export const operationCards: Record<string, Definition> = {
       }
       for (const q of targets) {
         if (q.zone !== 'installed') continue
-        g.placeAdvancement(q, 2, p)
+        g.placeAdvancement(q, splitInstall.counters, p)
         q.marks.noScoreRez = g.serial
         turnChoice(g, p, { card: q, effect: msg('The Corp can’t score or rez this card this turn.') })
       }

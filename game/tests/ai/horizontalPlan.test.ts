@@ -30,3 +30,35 @@ test('Complete either half of a remote before cashing out, reserving the last cl
     assert.equal(next(1).card, income.uid)
   }
 })
+
+test('A funded remote network switches from growth to income until an advancement payoff returns', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 2
+  g.corp.credits = 1
+  const mines = Array.from({ length: 3 }, () => put(g, 'regolith_mining_license', 'new'))
+  for (const mine of mines) put(g, 'palisade', mine.server!)
+  const lane = put(g, 'drafter', 'new').server!
+  const asset = add(g, 'tiered_subscription')
+  const income = add(g, 'fully_operational')
+  const flood = add(g, 'flood_the_market', 'discard')
+  const memory = {}
+  function choose() {
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    const v = g.project('corp')
+    v.decklist = {
+      fully_operational: 2, flood_the_market: 1, regolith_mining_license: 3,
+      tiered_subscription: 1, palisade: 3, drafter: 1,
+    }
+    return rank(observeDecision(v, 'hard', memory, { red_team: 3 }))!.action
+  }
+  assert.equal(choose().card, income.uid)
+  g.move(flood, 'hand')
+  const next = choose()
+  assert.equal(next.card, asset.uid)
+  assert.equal(next.server, lane)
+  g.move(flood, 'discard')
+  assert.equal(choose().card, income.uid)
+  g.move(mines[0], 'discard')
+  assert.equal(choose().card, asset.uid)
+})

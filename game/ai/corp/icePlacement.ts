@@ -150,7 +150,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   // remote for their operations, even before they can rez its ice.
   const defense = protection(x, s, budget)
   let gain = 0
-  if (x.opponent?.list && v.phase === 'action' && !(x.m.corpStyle?.horizontal && remote(s))) {
+  if (x.opponent?.list && v.phase === 'action' && !(x.strategy.expandRemotes && remote(s))) {
     const remaining = budget - s.ice.length
     if (cost > remaining) return skip
     if (s.ice.length) {
@@ -200,7 +200,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
       )
     }
   }
-  if (x.m.corpStyle?.horizontal && remote(s)) {
+  if (x.strategy.expandRemotes && remote(s)) {
     // Flood the Market counts occupied, protected remotes. Reuse the
     // existing vacant lane before spending another click on an empty one.
     const vacant = v.servers.some(room => remote(room) && !room.root.length && room.ice.length)

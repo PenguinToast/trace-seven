@@ -21,9 +21,16 @@ type Tool = { uid: string; clicks: number; cost: number; amount: number }
 export const protectedRemotes = (x: Context) =>
   x.v.servers.filter((s) => remote(s) && s.root.length && s.ice.length).length
 const onBoard = (x: Context) => x.v.servers.reduce((sum, s) => sum + s.root.length + s.ice.length, 0)
+// A delayed install is marked on the specific card until the end of the turn.
+export function deferredScore(x: Context, f: Face) {
+  return x.v.choices?.some(t => {
+    const effect = cardHints[t.id]?.advancedInstall
+    return t.card === f.uid && effect?.from === 'hq' && effect.delayed
+  })
+}
 function scoringBlocked(x: Context, f: Face, install: boolean) {
   return (
-    x.m.cannotScore ||
+    x.m.cannotScore || deferredScore(x, f) ||
     (f.id === 'vulnerability_audit' && (install || f.installedThisTurn)) ||
     (f.id === 'azef_protocol' && onBoard(x) < (install ? 1 : 2))
   )
@@ -33,9 +40,9 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   const { v, m } = x,
     c = v.corp
   const fromHQ = install && c.hand.some((t) => t.uid === f.uid)
-  const reward = install && !fromHQ && f.id === 'stoke_the_embers' ? 1 : 0
-  const bank = c.credits + reward * 2
-  const needed = Math.max(0, left(f) - reward)
+  const reward = install && !fromHQ ? cardHints[f.id!]?.outsideHQBonus : undefined
+  const bank = c.credits + (reward?.credits ?? 0)
+  const needed = Math.max(0, left(f) - (reward?.counters ?? 0))
   const clicks = c.clicks - Number(install && v.phase !== 'choice')
   if (clicks < 0 || scoringBlocked(x, f, install)) return
   const refund = counters(f) === 0 ? incomeOnAdvance(x) : 0
@@ -109,7 +116,7 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     const inHand = corp.hand.includes(p)
     if (inHand && !x.opponent?.list) return
     const spare = corp.hand.filter(q => q.uid !== agenda.uid && isAgenda(q)).length +
-      corp.discard.filter(q => q.facedown && isAgenda(q)).length
+      corp.discard.filter(q => q.uid !== agenda.uid && q.facedown && isAgenda(q)).length
     return tool(Number(inHand), Math.min(capacity, spare))
   }
   switch (p.id) {

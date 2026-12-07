@@ -3,6 +3,7 @@ import type { Context } from '../context.ts'
 import { iceEffects, planBreak } from '../encounters.ts'
 import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
+import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
@@ -104,8 +105,10 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       return plan(hard && money > 5 ? 5.2 : 0, 'Remove the Runner’s income while they are tagged.')
     case 'play': {
       if (!f?.id) return skip
-      if (!a.server) return playOperation(x, f, installed)
+      if (!a.server) return advancedInstallPlay(x, a, f) ?? playOperation(x, f, installed)
       const site = x.server(a.server) ?? defaultServer
+      const cover = coverDeferredScore(x, site, f)
+      if (cover) return cover
       const install = corpInstall(x, site, f)
       return x.intro ? introductoryInstall(x, site, f, install) : install
     }
@@ -141,10 +144,10 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
   }
   // Once three protected remotes can power Flood, the next bottleneck
   // is an agenda. Leave the last few R&D cards and a slot in HQ intact.
-  if (x.strategy.shared && x.m.corpStyle?.horizontal && !installed && !c.hand.some(isAgenda) &&
+  if (x.strategy.shared && x.strategy.expandRemotes && !installed && !c.hand.some(isAgenda) &&
       money >= 10 && c.deck > 5 && c.hand.length < c.handSize && protectedRemotes(x) >= 3)
     return plan(9.4, 'Draw for a score while the defended remotes are still paying.')
-  if (x.m.corpStyle?.horizontal && c.deck >= 4 && c.hand.length <= c.handSize && money >= 4)
+  if (x.strategy.expandRemotes && c.deck >= 4 && c.hand.length <= c.handSize && money >= 4)
     return plan(6, 'Look for the tools to turn established remotes into a score.')
   let score = 0
   if (!c.deck) score = -100

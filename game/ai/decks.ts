@@ -110,7 +110,7 @@ export function corpStyle(v: View): CorpStyle {
     }
     if (c.type === 'asset') assets += n
     if (cardHints[id]?.protectedRemotePayoff) horizontal += n
-    if (corpTraits.fastAdvance.has(id)) fast += n
+    if (cardHints[id]?.advancedInstall || corpTraits.fastAdvance.has(id)) fast += n
     if (corpTraits.tagPayoff.has(id)) punish += n
     if ((c.type === 'operation' || c.type === 'asset') && corpTraits.damage.has(id)) lethal += n
     if (corpTraits.sustainedAssets.has(id)) engines += n

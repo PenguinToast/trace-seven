@@ -2,9 +2,9 @@
  * its seat view. Only the label collector and evaluator see hidden cards. */
 import { resolve } from 'node:path'
 import { corpReview } from './bench/corpReview.ts'
-import { incomePivot } from './bench/incomePivot.ts'
 import { Match } from './engine.ts'
-import { library } from './lists.ts'
+import { library as presets } from './lists.ts'
+import { scoringLists } from './bench/scoringLists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
 import { choose, type Memory } from './ai.ts'
@@ -13,6 +13,7 @@ import { choose as old } from './bench/previous.ts'
 import { features, observe, type Observed } from './ai/remoteBelief.ts'
 import type { Side, View } from './types.ts'
 
+const library = { ...presets, ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}) }
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'
 const repetitions = Number(n)
@@ -114,7 +115,6 @@ function unfamiliar(deck: Deck, seed: string, swaps: Swap[]): Deck {
 }
 function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck) {
   if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
-  if (name === 'income-pivot') return incomePivot(v, memory, opposingDeck)
   if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
   // Retain public scouting while withholding the list on just this seat.
   if (name === 'closed') return choose(v, 'hard', memory)

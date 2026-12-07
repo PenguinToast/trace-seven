@@ -31,6 +31,28 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Dynamic Corp plans · December 7, 2026
+
+[Reproduce the matched comparisons](AI.md#checking-scoring-routes-and-the-income-pivot). Hard played the same shuffle and both open lists against the Hard Runner from `91373eb8`. Only the Corp policy changed. The [20 additional lists](bench/scoringLists.ts) pass deck validation and stay out of player deck selection. All samples use 15 Runner lists. Gains and losses count deals where the winner changed.
+
+| Sample | Deals | Previous Corp wins | New Corp wins | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 18 stock Corps | 1,620 | 859 | 858 | 0 | 1 |
+| 20 additional Corps | 4,500 | 1,874 | 1,903 | 114 | 85 |
+| Additional Corps with both lists altered | 2,400 | 1,128 | 1,150 | 53 | 31 |
+| Eight Mitosis lists on fresh seeds | 3,360 | 1,455 | 1,458 | 15 | 12 |
+| Earlier two-sided Crunchums sample | 2,160 | 1,168 | 1,212 | 82 | 38 |
+
+**Income and scoring.** The two Crunchums variants account for 26 of the 29 extra wins on the additional lists. Neither played Kakurenbo. In the earlier sample, the 298 altered Crunchums deals retaining Fully Operational without Flood the Market moved from 87 wins to 129 (63 gains, 21 losses). Mean final credits fell from 19.1 to 9.0, agenda scores rose from 413 to 506 and exhaustion losses fell from 42 to 22. Returning to defense and scoring after three occupied, iced remotes helped most here. The three other income variants combined moved from 217 wins to 219.
+
+**Alternative routes.** On the additional lists, the six Mitosis-only variants moved from 618 wins to 614. Seven Kakurenbo variants excluding Crunchums moved from 790 to 796. Both operations together moved from 156 to 155. The fresh Mitosis check also had few changed outcomes. These samples show that the Corp can execute the plays. They leave the win-rate effect of either operation uncertain.
+
+**Where the points came from.** Replayed all 161 games in the extra-list sample in which the new Corp played either operation. Winners and step counts matched. Tracked each installed agenda until it left play. Of 57 Mitosis agendas, 48 scored and nine were stolen. The Corp scored 46 on its next turn. Of 112 Kakurenbo agendas, 89 scored, 21 were stolen, one returned to HQ and one was still installed at game end. Only nine started the play in Archives. The other 103 came through HQ for the outside-HQ reward. Counting only eventual scores would miss the cost of passing up an ordinary install.
+
+The first Mitosis policy spent its ice on A Teia’s bonus install and sometimes built another server with a safe scoring window already open. Reserving the ice and checking existing remotes first preserved the option to defend centrals. On the fresh 3,360 deals, adding the existing-remote check to the candidate changed eight losses to wins and one win to a loss. This is a separate comparison from the previous-policy column above.
+
+**Checks.** Ran the suite in an isolated copy of the AI change while unrelated replay work was in progress. Type, campaign voice and all 12 language checks passed. The build covered 859 of 864 rulings, with five documented exceptions. Of 2,198 tests, 2,197 passed together. A local socket reset interrupted one public guest test, which passed on rerun. All 70 release-note checks passed in Chromium and WebKit including short landscape phones, all iPhone Duo layouts, safe areas, rotation and mixed input. Used simulated devices and disposable signed-in and guest sessions. No physical devices tested.
+
 ## Changing one deck at a time · December 7, 2026
 
 [Reproduction commands and controls](AI.md#separating-corp-and-runner-changes). Compare `da38428f` and `69076675` with the earlier Hard Runner fixed. The original comparison used different seeds for stock and altered decks. We replayed all four list combinations with the original `tandem-mix` seeds, then repeated the comparison on `cross-check`. All 960 original two-sided game outcomes matched. Both policies receive the correct open lists for each matchup.
@@ -48,14 +70,14 @@ The fresh two-sided gain minus the stock gain was −2.36 percentage points for 
 
 - In the fresh two-sided sample, exhaustion losses fell from 58 to 24 while HQ losses rose from 116 to 131. Flatline wins rose from 223 to 241 and points wins from 57 to 67. The gain was similar with all five of Phật, End of the Line, Mindscaping, Oppo Research and See How They Run present (115 → 127 in 286) or one or more removed (165 → 181 in 434).
 - In `tandem-mix/nrdb92328/adv-criminal/3` the Corp lost Phật, Spin Doctor and See How They Run from its list. Down 4–5 on turn 17, it used Moon Pool to score False Lead, recycling a Fujii that could have won next turn. The Runner won on Jailbreak. Replacing only that first install with Fujii and resuming the new policy won. On 720 fresh pairs, disabling just the search for Moon Pool installs from HQ cost seven stock wins and gained two on altered lists. A blanket ban would miss real scoring lines.
-- In the 720 fresh two-sided deals, the Corp had ordinary legal plays for Kakurenbo in 34 games and Mitosis in 30. It chose neither. [Deck classification](ai/traits.ts) counts both as acceleration, but [operation selection](ai/corp/tactics.ts) has no plan for them. A legal offer can lack a useful target. This identifies a coverage gap without assigning the policy difference to those cards.
+- In the 720 fresh two-sided deals, the Corp had ordinary legal plays for Kakurenbo in 34 games and Mitosis in 30. It chose neither. At that revision deck classification counted both as acceleration and operation selection had no plan for them. A legal offer can lack a useful target. This identifies a coverage gap without assigning the policy difference to those cards.
 
 ### Crunchums needs a way to convert income into points
 
 - With both Fully Operational and Flood the Market retained, the new Corp won 338 of 509 fresh two-sided deals. With only the income payoff it won 26 of 94, finished with 19.1 credits on average and scored no agendas on the install turn. Both policies struggled here (25 → 26). Restoring only Flood where that edit passed deck validation changed 21 wins to 47 across the same 73 seeds, with 121 same-turn scores. Card replacements can also shift the shuffled positions of unchanged cards.
 - On `tandem-mix/nrdb99046/adv-shaper/4` the Corp filled its last iced lane with Spin Doctor before Fully Operational, continued spreading ice with 19 credits, and lost on R&D with 43 credits. It ended 13 turns holding an agenda with none installed.
 - The offline `income-pivot` experiment lets a Corp without a protected-remote advancement payoff return to conventional scoring and defense once three occupied remotes have ice. Against the same Hard Runner on 2,160 fresh altered Crunchums deals (`outside-income`), wins rose from 1,168 to 1,211. All flips occurred on the 298 deals retaining Fully Operational without Flood. Wins rose from 87 to 130 (64 gained and 21 lost), mean final credits fell from 19.1 to 9.0 and exhaustion losses fell from 42 to 21. This comparison starts from `69076675`.
-- In a separate control, replacing Hedge Fund with Fully Operational in Advanced HB, Advanced NBN and Undertow moved wins from 176 to 180 in 540 deals. With a majority of five-advancement agendas the same comparison moved from 195 to 201 in 540. The agenda mix changed other effects too, and the NBN build needed four filler cards. The evidence for applying one threshold across archetypes remains weak. The experiment is available only through the league.
+- In a separate control, replacing Hedge Fund with Fully Operational in Advanced HB, Advanced NBN and Undertow moved wins from 176 to 180 in 540 deals. With a majority of five-advancement agendas the same comparison moved from 195 to 201 in 540. The agenda mix changed other effects too, and the NBN build needed four filler cards. The evidence for applying one threshold across archetypes remains weak. The historical experiment ran only in the league.
 
 Validation covered all 269 AI tests, TypeScript, 473 campaign clips, 12 language packs and the production build. The report rejected duplicate games, missing comparisons and mismatched substitutions. The original `PERTURB=1` and `PERTURB=both` produced identical output in a compatibility check.
 
