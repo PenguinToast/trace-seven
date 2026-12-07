@@ -9,6 +9,7 @@ import { compactReplayVersion } from '../protocol.ts'
 import { promoteFrame, promoteView, replayCaption } from '../engine/promoteReplay.ts'
 import { fullyStructured, unresolvedSelection } from '../engine/replaySelection.ts'
 import type { Side } from '../types.ts'
+import { isStored } from './boardStorage.ts'
 import { actionMessage } from './history.ts'
 import { privateBoard } from './model.ts'
 import type { Move } from './recording.ts'
@@ -62,7 +63,7 @@ async function recoverSelection(db: pg.Client, row: Row, move: Move, original: M
   if (!generation) return
   const { rows: [source] } = await db.query<{ frame: Buffer }>(
     'SELECT frame FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0', [row.id, parent])
-  if (!source) return
+  if (!source || isStored(source.frame)) return
   const recording = JSON.parse(inflateSync(source.frame).toString())
   const compact = recording.formatVersion === compactReplayVersion
   if (recording.formatVersion !== undefined && !compact) return
@@ -145,6 +146,7 @@ export async function promoteReplays(db: pg.Client, { apply }: { apply: boolean 
       for (const row of rows) {
         id = row.id
         rev = row.rev
+        if (isStored(row.frame)) continue
         stats.scanned++
         try {
           // Keep the full envelope, including unknown recovery fields and the

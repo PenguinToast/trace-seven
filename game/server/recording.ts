@@ -1,9 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
-import { deflateSync, inflateSync } from 'node:zlib'
 import { Match as Game } from '../engine.ts'
-import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
-import { compactReplayVersion } from '../protocol.ts'
-import { promoteFrame } from '../engine/promoteReplay.ts'
+import { decode, decodeUnpacked, isStored, readStored } from './boardStorage.ts'
+export { decode, unpack } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
@@ -18,31 +16,6 @@ export type FrameRow = Pick<Step, 'rev' | 'frame'>
 export type Move = { labelMessage?: import('../engine/messages.ts').Message; key: string; input: ReplayInput; parentDigest?: string }
 export type Recording = { playback?: PlaybackMove; frame: Frame; menu?: string[]; digest?: string; build?: string }
 
-// Keep engine metadata outside the views. The small move, stored
-// in steps.key, lets a restart under the same rules skip inflating older frames.
-export function encode(frame: Frame, menu: string[], digest?: string, build = version, playback?: PlaybackMove) {
-  return deflateSync(JSON.stringify({ formatVersion: compactReplayVersion, frame: compactFrame(frame), menu, digest, build, playback }), { level: 6 })
-}
-// Only read shared board fields until decode() has restored the private
-// captions. An untrusted download uses the separate file schema.
-type StoredRecording = Omit<Recording, 'frame'> & (
-  | { formatVersion?: undefined; frame: Frame }
-  | { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> }
-)
-export function unpack(s: Pick<Step, 'frame'>): StoredRecording {
-  const value = JSON.parse(inflateSync(s.frame).toString())
-  check(value?.frame, 'Missing recorded board')
-  if (value.formatVersion !== undefined) {
-    check(value.formatVersion === compactReplayVersion, 'This replay format version is unsupported. Try a newer version of Trace Seven.')
-  }
-  return value
-}
-export function decode(s: Pick<Step, 'frame'>): Recording {
-  const value = unpack(s)
-  const frame = value.formatVersion === compactReplayVersion ? restoreFrame(value.frame) : value.frame
-  promoteFrame(frame)
-  return { ...value, frame }
-}
 export function moveFrom(key: string): Move {
   check(typeof key === 'string', 'Missing saved decision')
   const move = JSON.parse(key)
@@ -147,9 +120,17 @@ export async function restoreGame(
   const head = (await load([m.head])).get(m.head)
   try {
     check(head)
-    const saved = decode(head)
-    check(saved.digest === game.recoveryDigest())
-    restoreOffer(game, saved)
+    const stored = isStored(head.frame) && readStored(head.frame)
+    if (stored && 'boards' in stored) {
+      // A rewind has no outstanding offer. Verify its private state and
+      // reissue keys on a build change before showing the regenerated menu.
+      check(stored.digest === game.recoveryDigest())
+      if (stored.build !== version) game.reissueMenu(version)
+    } else {
+      const saved = stored ? decodeUnpacked(stored) : decode(head)
+      check(saved.digest === game.recoveryDigest())
+      restoreOffer(game, saved)
+    }
   } catch {
     throw mismatch(m.head)
   }

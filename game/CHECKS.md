@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## PostgreSQL replay storage · December 6, 2026
+
+- **Storage** · The [CI game](tests/server/playback.test.ts) used six checkpoints over 82 positions. PostgreSQL reported 95,233 bytes for frames and private inputs together, down from 252,561. The test requires more than 50% savings and checks each archived payload for live menus and prompts. All three perspectives and their logs matched the original live boards across a restart, rewind and reported fork.
+- **Upgrade** · A [289-position conversion](REPLAY.md#postgresql-storage) saved about 66% across both columns. Compared every perspective before and after conversion. Repeated both Bun maintenance commands with dry runs around each apply on a disposable database. The final previews had no outstanding work. Tested mixed replicas, locked or changed matches, missing ancestors, a failure after the first batch, old offers, pinned branches and retention.
+- **Validation** · All 2,146 tests passed with just the replay changes. TypeScript, 473 campaign clips, all 12 language packs and the production build passed. Verified the local release and served files on port 4310. This storage change adds no new interface interactions.
+
 ## Smaller replays · December 6, 2026
 
 - **Round trips and size** · Compared all 289 positions of a seeded starter game in Corp, Runner and Both views. All boards and logs matched after import and re-export. [Measured downloads](REPLAY.md#portable-file-sizes) were 89–90% smaller as JSON and 67–72% smaller after gzip, rounded to whole percentages. These measurements cover one game and exclude database storage. CI compares both sizes and removes the saved menus and input keys before checking playback again.

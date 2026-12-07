@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { registerRecordingReader } from './recordingRollout.ts'
 
 // A compacted frame and its promoted counterpart must never overwrite one
 // another. Keep the existing advisory key for compatibility with older tools.
@@ -25,6 +26,7 @@ export async function runRecordingMaintenance(name: string, run: (db: pg.Client,
   await db.connect()
   try {
     await db.query('SET search_path = public')
+    await registerRecordingReader(db)
     const { rows } = await db.query(`SELECT
       pg_try_advisory_lock_shared(hashtext('netrunner'), hashtext(current_schema())) AS compatible,
       EXISTS(SELECT 1 FROM netrunner_migrations WHERE version=10) AS upgraded`)

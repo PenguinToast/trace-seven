@@ -1,7 +1,7 @@
 import type { Client } from 'pg'
 import { guestExpired, replayExpired } from '../protocol.ts'
 import { brief, isSolo, seat, type Match, type Seat } from './model.ts'
-import { decode, type Step } from './recording.ts'
+import { readRecordings } from './boardStorage.ts'
 
 export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
@@ -90,17 +90,14 @@ export async function sweepReplays(db: Client, after = '', now = Date.now()) {
       m.replayExpiresAt = now + replayLifetime
     } else if (replayExpired(m, now)) {
       if (!m.score) {
-        const last = await db.query<Step>('SELECT frame FROM steps WHERE id=$1 AND rev=$2', [id, m.head])
-        if (last.rows.length) {
-          try {
-            const v = decode(last.rows[0]).frame.corp
-            m.score = { turn: v.turn, corp: v.corp.points, runner: v.runner.points }
-            m.reason ??= v.reason
-          } catch {
-            // An unreadable legacy frame must not block cleanup of later
-            // matches. Keep the metadata that was saved on the match.
-            console.warn('Could not recover the score of an expired recording.')
-          }
+        try {
+          const v = (await readRecordings(db, id, [m.head])).get(m.head)!.frame.corp
+          m.score = { turn: v.turn, corp: v.corp.points, runner: v.runner.points }
+          m.reason ??= v.reason
+        } catch {
+          // An unreadable legacy frame must not block cleanup of later
+          // matches. Keep the metadata that was saved on the match.
+          console.warn('Could not recover the score of an expired recording.')
         }
       }
       // Delete abandoned branches too. A room reused for a rematch belongs

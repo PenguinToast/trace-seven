@@ -9,21 +9,29 @@ import { matchStore } from '../../server/matchStore.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
 import { decode, type Step } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
+import { storeV2Head } from './legacyRecording.ts'
 import { testDB } from './testServer.ts'
 
 const displayFields = new Set(['promptMessage', 'pickHintMessage', 'labelMessage', 'logMessages'])
 const legacy = (recording: unknown) =>
   JSON.stringify(recording, (k, value) => displayFields.has(k) ? undefined : value)
 
-test('only the acting seat’s exact ordered picks can recover a compact decision', async t => {
-  const { db } = await testDB(t)
+async function oldGame(db: pg.Client, seed: string) {
   await db.query(gameSchema)
   const store = matchStore(db)
   const game = await store.create({
     corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
-  }, 'Historical picks', { level: 1, seed: 'historical-picks' })
+  }, 'Historical recording', { level: 1, seed })
+  await storeV2Head(db, game.id, game.head)
   await store.move(game, 'corp', 'hold')
+  await storeV2Head(db, game.id, game.head)
+  return { store, game }
+}
+
+test('only the acting seat’s exact ordered picks can recover a compact decision', async t => {
+  const { db } = await testDB(t)
+  const { store, game } = await oldGame(db, 'historical-picks')
   const step = async (rev: number) => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=$2', [game.id, rev])).rows[0]
   const previous = JSON.parse(inflateSync((await step(0)).frame).toString())
   const current = await step(1)
@@ -102,17 +110,12 @@ test('only the acting seat’s exact ordered picks can recover a compact decisio
 
 test('promotion keeps recovery inputs, pinned branches and each seat’s own log across a rewind', async t => {
   const { db, url } = await testDB(t)
-  await db.query(gameSchema)
-  const store = matchStore(db)
-  const game = await store.create({
-    corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
-  }, 'Old game', { level: 1, seed: 'migrate-replay' })
-  await store.move(game, 'corp', 'hold')
+  const { store, game } = await oldGame(db, 'migrate-replay')
   await db.query('UPDATE steps SET reported=true WHERE id=$1 AND rev=1', [game.id])
   await store.move(game, 'corp', 'hold')
   await store.requestRewind(game, 'corp', 0)
   await store.move(game, 'corp', 'funding')
+  await storeV2Head(db, game.id, game.head)
   game.version = 'earlier-engine'
   await store.save(game)
 
@@ -203,13 +206,7 @@ test('promotion keeps recovery inputs, pinned branches and each seat’s own log
 
 test('promotion skips corrupt frames and conflicting metadata while processing later pages and label-only upgrades', async t => {
   const { db } = await testDB(t)
-  await db.query(gameSchema)
-  const store = matchStore(db)
-  const game = await store.create({
-    corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
-  }, 'Archived moves', { level: 1, seed: 'old-moves' })
-  await store.move(game, 'corp', 'hold')
+  const { game } = await oldGame(db, 'old-moves')
   const original = (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=1', [game.id])).rows[0]
   const label = english(JSON.parse(original.key).labelMessage)
   const key = '  ' + legacy(JSON.parse(original.key)) + '\n'
@@ -240,13 +237,7 @@ test('promotion skips corrupt frames and conflicting metadata while processing l
 
 test('promotion of an existing fallback changes only the public decision label within a stored move', async t => {
   const { db } = await testDB(t)
-  await db.query(gameSchema)
-  const store = matchStore(db)
-  const game = await store.create({
-    corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
-  }, 'Earlier captions', { level: 1, seed: 'migrate-existing-label' })
-  await store.move(game, 'corp', 'hold')
+  const { store, game } = await oldGame(db, 'migrate-existing-label')
   const step = async () => (await db.query('SELECT key,frame FROM steps WHERE id=$1 AND rev=1', [game.id])).rows[0]
   const original = await step()
   const move = JSON.parse(original.key)

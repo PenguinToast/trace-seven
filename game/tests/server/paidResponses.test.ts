@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { decks } from '../../catalog.ts'
+import { playbackBoard } from '../../engine/playback.ts'
 import type { Tape } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, nextRevision, session, type Peer } from './testServer.ts'
@@ -178,7 +179,7 @@ for (const side of ['corp', 'runner'] as const) test(side + ' takes priority or 
   assert.equal((await watch(other)).view.stops?.['encounter-ice'], 'always')
   await move(current, 'concede')
   const tape: Tape = await current.send('replay', { match: match.id, perspective: turn })
-  assert.deepEqual(tape.views.at(-2), resolved.view)
-  assert.deepEqual(tape.views.at(-3), open.view)
+  assert.deepEqual(tape.views.at(-2), { ...playbackBoard(resolved.view), log: resolved.view.log, actions: [] })
+  assert.deepEqual(tape.views.at(-3), { ...playbackBoard(open.view), log: open.view.log, actions: [] })
   assert.doesNotMatch(JSON.stringify(tape.decisions), /respond\//)
 })
