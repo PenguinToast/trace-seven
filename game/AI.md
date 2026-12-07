@@ -167,6 +167,34 @@ Each JSON line includes wins gained and lost, the seed and first differing move 
 
 For the [original Leech comparison](CHECKS.md#hard-ai-replay-review--december-6-2026), use the evaluator and candidate from `18e9056` against `872447e`, with `CARD=leech`, 20 samples and prefix `architect-leech`. The original full-library comparison used that same candidate against `49176e6`.
 
+### Separating Corp and Runner changes
+
+[The transfer comparison](CHECKS.md#changing-one-deck-at-a-time--december-7-2026) keeps the opponent pilot fixed and varies which list changes. Use one seed prefix for all four runs. Changing the prefix between runs changes the deals and substitutions. To repeat the original small sample, substitute `tandem-mix 16` for `cross-check 48`.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive da38428f game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1
+results=$(mktemp -d)
+for side in '' runner corp both; do
+  CORP=nrdb92328,nrdb99046 PERTURB="$side" ./with-bun bun league.ts evaluate cross-check 48 \
+    baseline,baseline new,baseline > "$results/${side:-stock}.jsonl"
+done
+python3 bench/transfer.py "$results"/*.jsonl
+```
+
+`PERTURB=1` remains an alias for `both`. A side's three replacements depend on the seed and side alone. Each replacement keeps the copy count, card type, agenda points and icebreaker flag and must pass Open validation. It can change advancement requirements, breaker subtype, economy and the deck's path to victory. The engine sorts card IDs before shuffling, so even unchanged cards can move when a list changes. The old and new policies see identical starting conditions within each comparison.
+
+Evaluation rows include the exact `swaps` for altered lists. With `CORP_REVIEW=1`, `offeredOperations` and `playedOperations` count each title once per game in ordinary Corp action menus. An offer says the play was legal. It may have had no useful target. The [report](bench/transfer.py) rejects incomplete pairs, duplicates and mismatched swaps. Its last line for each Corp compares the two policy gains on the same seeds. The approximate 95% intervals describe variation over those deals against a fixed Runner pilot.
+
+To try [the experimental income policy](bench/incomePivot.ts) with both lists altered, use the same frozen Runner. The policy returns to normal scoring and defense at three occupied, iced remotes when only income rewards expansion. It can expand again if a remote is lost. It runs only when selected in the league.
+
+```sh
+CORP=nrdb99046 PERTURB=both ./with-bun bun league.ts evaluate outside-income 144 \
+  new,baseline income-pivot,baseline > "$results/pivot.jsonl"
+python3 bench/summarize.py "$results/pivot.jsonl" new,baseline
+```
+
 ### Testing deck and opponent adaptation
 
 Run from `game/`. [The archetype benchmark](bench/archetypes.ts) pairs eight decks per side, including four validated variations that keep the base identity. By default it disables one side’s deck-style flags at a time. `CONTROL=scouting` instead disables the new opponent estimates on one side. Both controls retain ordinary tactical play. The report tracks whether signature cards reached hand, were playable and were played, plus basic Archives attempts and steals from set-aside cards. Each of those counts except run attempts is per game.

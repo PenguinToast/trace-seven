@@ -31,6 +31,34 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Changing one deck at a time · December 7, 2026
+
+[Reproduction commands and controls](AI.md#separating-corp-and-runner-changes). Compare `da38428f` and `69076675` with the earlier Hard Runner fixed. The original comparison used different seeds for stock and altered decks. We replayed all four list combinations with the original `tandem-mix` seeds, then repeated the comparison on `cross-check`. All 960 original two-sided game outcomes matched. Both policies receive the correct open lists for each matchup.
+
+| Lists changed | Kikai, 240 original | Kikai, 720 fresh | Crunchums, 240 original | Crunchums, 720 fresh |
+| --- | ---: | ---: | ---: | ---: |
+| Neither | 89 → 105 | 240 → 285 | 158 → 159 | 449 → 446 |
+| Runner only | 97 → 111 | 270 → 302 | 167 → 171 | 510 → 516 |
+| Corp only | 84 → 89 | 249 → 307 | 98 → 100 | 338 → 340 |
+| Both | 94 → 99 | 280 → 308 | 131 → 132 | 395 → 403 |
+
+The fresh two-sided gain minus the stock gain was −2.36 percentage points for Kikai (approximate 95% interval −7.34 to +2.62) and +1.53 for Crunchums (−0.89 to +3.95). The original Kikai drop on changing just the Corp did not repeat. Both intervals include zero. The experiment estimates transfer across substitutions and deals against one pilot. It cannot establish how a tournament player would exploit these lines.
+
+### Kikai still converts some scoring windows poorly
+
+- In the fresh two-sided sample, exhaustion losses fell from 58 to 24 while HQ losses rose from 116 to 131. Flatline wins rose from 223 to 241 and points wins from 57 to 67. The gain was similar with all five of Phật, End of the Line, Mindscaping, Oppo Research and See How They Run present (115 → 127 in 286) or one or more removed (165 → 181 in 434).
+- In `tandem-mix/nrdb92328/adv-criminal/3` the Corp lost Phật, Spin Doctor and See How They Run from its list. Down 4–5 on turn 17, it used Moon Pool to score False Lead, recycling a Fujii that could have won next turn. The Runner won on Jailbreak. Replacing only that first install with Fujii and resuming the new policy won. On 720 fresh pairs, disabling just the search for Moon Pool installs from HQ cost seven stock wins and gained two on altered lists. A blanket ban would miss real scoring lines.
+- In the 720 fresh two-sided deals, the Corp had ordinary legal plays for Kakurenbo in 34 games and Mitosis in 30. It chose neither. [Deck classification](ai/traits.ts) counts both as acceleration, but [operation selection](ai/corp/tactics.ts) has no plan for them. A legal offer can lack a useful target. This identifies a coverage gap without assigning the policy difference to those cards.
+
+### Crunchums needs a way to convert income into points
+
+- With both Fully Operational and Flood the Market retained, the new Corp won 338 of 509 fresh two-sided deals. With only the income payoff it won 26 of 94, finished with 19.1 credits on average and scored no agendas on the install turn. Both policies struggled here (25 → 26). Restoring only Flood where that edit passed deck validation changed 21 wins to 47 across the same 73 seeds, with 121 same-turn scores. Card replacements can also shift the shuffled positions of unchanged cards.
+- On `tandem-mix/nrdb99046/adv-shaper/4` the Corp filled its last iced lane with Spin Doctor before Fully Operational, continued spreading ice with 19 credits, and lost on R&D with 43 credits. It ended 13 turns holding an agenda with none installed.
+- The offline `income-pivot` experiment lets a Corp without a protected-remote advancement payoff return to conventional scoring and defense once three occupied remotes have ice. Against the same Hard Runner on 2,160 fresh altered Crunchums deals (`outside-income`), wins rose from 1,168 to 1,211. All flips occurred on the 298 deals retaining Fully Operational without Flood. Wins rose from 87 to 130 (64 gained and 21 lost), mean final credits fell from 19.1 to 9.0 and exhaustion losses fell from 42 to 21. This comparison starts from `69076675`.
+- In a separate control, replacing Hedge Fund with Fully Operational in Advanced HB, Advanced NBN and Undertow moved wins from 176 to 180 in 540 deals. With a majority of five-advancement agendas the same comparison moved from 195 to 201 in 540. The agenda mix changed other effects too, and the NBN build needed four filler cards. The evidence for applying one threshold across archetypes remains weak. The experiment is available only through the league.
+
+Validation covered all 269 AI tests, TypeScript, 473 campaign clips, 12 language packs and the production build. The report rejected duplicate games, missing comparisons and mismatched substitutions. The original `PERTURB=1` and `PERTURB=both` produced identical output in a compatibility check.
+
 ## Kikai and Crunchums · December 7, 2026
 
 [Reproduce these simulations](AI.md#damage-recycling-and-protected-remotes). Both Corp policies played the same deals against the Hard Runner from `da38428f`, using starting decklists and seat-visible observations. Each targeted sample covers 15 Runner lists. The original deals informed the changes. Fresh pairs and the separate league used different seeds. Gained and lost count flips in opposite directions.
