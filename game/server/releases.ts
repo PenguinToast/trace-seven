@@ -5,13 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-scouting-and-steal-costs'
+const notesId = 'older-replay-translations'
 const notes: ReleaseNotes = {
-  title: 'Reading the game on Hard',
+  title: 'More translations in older replays',
   changes: [
-    'The AI uses cards it has seen and their influence costs to anticipate threats.',
-    'The Corp weighs the odds of another multiaccess run before adding ice.',
-    'The Runner reacts to the damage your cards can deal and saves credits to steal agendas.',
+    'More of the original game log and move descriptions now appear in your chosen language.',
   ],
 }
 

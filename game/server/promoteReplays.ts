@@ -2,16 +2,20 @@ import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type pg from 'pg'
-import { legacyMessage, validMessage } from '../engine/legacyMessages.ts'
-import { validMessageData } from '../engine/messages.ts'
-import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
+import { validMessage } from '../engine/legacyMessages.ts'
+import { english, validMessageData, type Message } from '../engine/messages.ts'
+import { compactFrame, restoreFrame, restoreView } from '../engine/recordedMessages.ts'
 import { compactReplayVersion } from '../protocol.ts'
-import { promoteFrame } from '../engine/promoteReplay.ts'
+import { promoteFrame, promoteView, replayCaption } from '../engine/promoteReplay.ts'
+import { fullyStructured, unresolvedSelection } from '../engine/replaySelection.ts'
+import type { Side } from '../types.ts'
+import { actionMessage } from './history.ts'
+import { privateBoard } from './model.ts'
 import type { Move } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
-type Row = { id: string; rev: number; frame: Buffer; key: string | null; label: string | null }
-type Change = Row & { updated: Buffer; nextKey: string | null; clearLabel: boolean }
+type Row = { id: string; rev: number; parent: number; side: Side | null; frame: Buffer; key: string | null; label: string | null }
+type Change = Row & { updated: Buffer; nextKey: string | null; clearLabel: boolean; parentFrame?: Buffer }
 
 // Older recovery inputs can still be watched. Only extend a supported
 // semantic move. Keep the original JSON bytes of its private payload.
@@ -23,6 +27,72 @@ function readMove(key: string): Move | undefined {
   if ('choice' in input ? typeof input.choice === 'string' : typeof input.control === 'string') return move
 }
 
+// Only the top-level display field can change. Scanning JSON delimiters outside
+// string tokens preserves every byte of any private input and unknown fields.
+function replaceLabelMessage(key: string, replacement: string) {
+  let depth = 0, start = -1, end = -1
+  for (const match of key.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)) {
+    const [token] = match
+    if (token[0] === '"') {
+      if (depth !== 1 || JSON.parse(token) !== 'labelMessage') continue
+      const after = match.index! + token.length
+      const colon = /^\s*:\s*/.exec(key.slice(after))
+      if (!colon) continue
+      if (start !== -1) throw Error('Duplicate recorded decision message')
+      start = after + colon[0].length
+      if (key[start] !== '{') throw Error('Invalid recorded decision message')
+    } else if (token === '{' || token === '[') {
+      depth++
+    } else {
+      depth--
+      if (depth === 1 && start !== -1 && end === -1) end = match.index! + 1
+    }
+  }
+  if (end === -1) throw Error('Missing recorded decision message')
+  return key.slice(0, start) + replacement + key.slice(end)
+}
+
+async function recoverSelection(db: pg.Client, row: Row, move: Move, original: Message) {
+  const { side, parent } = row
+  const input = move.input
+  if ((side !== 'corp' && side !== 'runner') || parent < 0 || parent >= row.rev ||
+      !('choice' in input) || !Array.isArray(input.picks) || !input.picks.length ||
+      input.picks[0] !== input.choice || new Set(input.picks).size !== input.picks.length) return
+  const { rows: [source] } = await db.query<{ frame: Buffer }>(
+    'SELECT frame FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0', [row.id, parent])
+  if (!source) return
+  const recording = JSON.parse(inflateSync(source.frame).toString())
+  const compact = recording.formatVersion === compactReplayVersion
+  if (recording.formatVersion !== undefined && !compact) return
+  const menu: unknown = recording.menu
+  if (!Array.isArray(menu) || !menu.every(id => typeof id === 'string') || new Set(menu).size !== menu.length) return
+  const own = recording.frame?.[side]
+  if (!own || own.side !== side || own.decision !== side) return
+  const view = privateBoard(compact ? restoreView(own) : own, side)
+  promoteView(view, true)
+  const { actions, pickGroup } = view
+  if (!pickGroup || pickGroup.commit + ' {0}' !== original.key || view.pickProgress?.orderedPrints ||
+      actions.length !== menu.length) return
+  const byIndex = new Map<number, (typeof actions)[number]>()
+  for (const action of actions) {
+    const index = /^[0-9]+\.(0|[1-9]\d*)$/.exec(action.key)?.[1]
+    if (index === undefined || Number(index) >= menu.length || byIndex.has(Number(index))) return
+    byIndex.set(Number(index), action)
+  }
+  // The archived picks are semantic menu identities. Only emit the displayed
+  // labels of their matching actions, in the recorded selection order.
+  const keys: string[] = []
+  for (const id of input.picks) {
+    const action = byIndex.get(menu.indexOf(id))
+    if (!action || action.triggerIncome || (action.kind !== 'select' && !action.cardPick)) return
+    keys.push(action.key)
+  }
+  if (keys[0] !== move.key) return
+  const message = actionMessage(view, move.key, { pickKeys: keys })
+  if (message.key === '@join' && validMessage(message, english(original)) && fullyStructured(message))
+    return { message, frame: source.frame }
+}
+
 // Use the same lock order as rewind and retention. A frame cleared after
 // planning must stay cleared, even if the match lock is available again.
 async function writeBatch(db: pg.Client, changes: Change[]) {
@@ -31,12 +101,14 @@ async function writeBatch(db: pg.Client, changes: Change[]) {
       SELECT id FROM matches WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE SKIP LOCKED
     ), written AS (
       UPDATE steps s SET frame=b.updated,key=b.next_key
-      FROM unnest($1::text[], $2::int[], $3::bytea[], $4::bytea[], $5::text[], $6::text[], $7::text[], $8::boolean[])
-        AS b(id,rev,original,updated,old_key,next_key,label,clear_label)
+      FROM unnest($1::text[], $2::int[], $3::bytea[], $4::bytea[], $5::text[], $6::text[], $7::text[], $8::boolean[],
+        $9::bytea[], $10::int[], $11::text[]) AS b(id,rev,original,updated,old_key,next_key,label,clear_label,parent_frame,parent_rev,actor)
       JOIN locked USING (id)
       LEFT JOIN decisions d USING (id,rev)
       WHERE s.id=b.id AND s.rev=b.rev AND s.frame=b.original
         AND s.key IS NOT DISTINCT FROM b.old_key AND d.label IS NOT DISTINCT FROM b.label
+        AND (b.parent_frame IS NULL OR (s.side=b.actor AND s.parent=b.parent_rev AND EXISTS (
+          SELECT 1 FROM steps p WHERE p.id=s.id AND p.rev=s.parent AND p.frame=b.parent_frame)))
       RETURNING s.id,s.rev,b.clear_label
     ), stripped AS (
       UPDATE decisions d SET label=NULL FROM written w
@@ -44,7 +116,8 @@ async function writeBatch(db: pg.Client, changes: Change[]) {
     )
     SELECT id,rev FROM written`,
   [changes.map(c => c.id), changes.map(c => c.rev), changes.map(c => c.frame), changes.map(c => c.updated),
-    changes.map(c => c.key), changes.map(c => c.nextKey), changes.map(c => c.label), changes.map(c => c.clearLabel)])
+    changes.map(c => c.key), changes.map(c => c.nextKey), changes.map(c => c.label), changes.map(c => c.clearLabel),
+    changes.map(c => c.parentFrame ?? null), changes.map(c => c.parent), changes.map(c => c.side)])
   return result.rowCount!
 }
 
@@ -59,7 +132,7 @@ export async function promoteReplays(db: pg.Client, { apply }: { apply: boolean 
     let id = '', rev = -1
     for (;;) {
       const { rows } = await db.query<Row>(`
-        SELECT id,rev,frame,key,label FROM steps LEFT JOIN decisions USING (id,rev)
+        SELECT id,rev,steps.parent,steps.side,frame,key,label FROM steps LEFT JOIN decisions USING (id,rev)
         WHERE (id,rev)>($1,$2) AND octet_length(frame)>0
         ORDER BY id,rev LIMIT 64`, [id, rev])
       if (!rows.length) return stats
@@ -73,43 +146,51 @@ export async function promoteReplays(db: pg.Client, { apply }: { apply: boolean 
           // writer stamp. Never rewrite a version we don't understand.
           const value = JSON.parse(inflateSync(row.frame).toString())
           let updated = row.frame
-          if (value.formatVersion === undefined) {
-            promoteFrame(value.frame, true)
-            const json = serialize({ ...value, formatVersion: compactReplayVersion, frame: compactFrame(value.frame) })
+          const compact = value.formatVersion === compactReplayVersion
+          if (value.formatVersion !== undefined && !compact) throw Error('Unsupported recording version')
+          // restoreFrame expands its input in place. Count only messages in the
+          // stored result, and keep the original compressed bytes on a no-op.
+          const frame = compact ? restoreFrame(value.frame) : value.frame
+          const changed = promoteFrame(frame, true)
+          if (!compact || changed) {
+            const json = serialize({ ...value, formatVersion: compactReplayVersion, frame: compactFrame(frame) })
             updated = deflateSync(json, { level: 6 })
-            // Preview and apply both verify the persisted representation,
-            // including each seat's original wording and private fields.
             const check = JSON.parse(inflateSync(updated).toString())
-            if (!isDeepStrictEqual(restoreFrame(check.frame), value.frame)) throw Error('Changed recorded board')
-          } else {
-            if (value.formatVersion !== compactReplayVersion) throw Error('Unsupported recording version')
-            serialize(value)
-            restoreFrame(value.frame)
-          }
+            if (!isDeepStrictEqual(restoreFrame(check.frame), frame)) throw Error('Changed recorded board')
+          } else serialize(value)
           let nextKey = row.key
           let clearLabel = false
+          let parentFrame: Buffer | undefined
           if (row.key) {
             const move = readMove(row.key)
             if (!move) stats.retiredMoves++
-            else if (move.labelMessage !== undefined) {
-              if (!validMessageData(move.labelMessage) || row.label !== null && !validMessage(move.labelMessage, row.label))
+            else if (move.labelMessage !== undefined || row.label !== null) {
+              const saved = move.labelMessage
+              if (saved !== undefined && (!validMessageData(saved) || row.label !== null && !validMessage(saved, row.label)))
                 throw Error('Inconsistent recorded decision')
-              serialize(move.labelMessage)
+              const mapped = replayCaption(row.label ?? english(saved!), saved)
+              const selected = unresolvedSelection(mapped) ? await recoverSelection(db, row, move, mapped) : undefined
+              const message = selected?.message ?? mapped
+              parentFrame = selected?.frame
+              const json = serialize(message)
+              if (saved === undefined) {
+                const at = row.key.lastIndexOf('}')
+                nextKey = row.key.slice(0, at) + ',"labelMessage":' + json + row.key.slice(at)
+                stats.decisionMessages++
+              } else if (message !== saved) {
+                nextKey = replaceLabelMessage(row.key, json)
+                stats.decisionMessages++
+              }
               clearLabel = row.label !== null
-            } else if (row.label !== null) {
-              const at = row.key.lastIndexOf('}')
-              nextKey = row.key.slice(0, at) + ',"labelMessage":' + serialize(legacyMessage(row.label)) + row.key.slice(at)
-              stats.decisionMessages++
-              clearLabel = true
             }
           }
-          if (updated === row.frame && !clearLabel) continue
+          if (updated === row.frame && nextKey === row.key && !clearLabel) continue
           if (clearLabel) stats.redundantLabels++
           stats.needsPromotion++
           stats.plannedByteChange += updated.length - row.frame.length +
             Buffer.byteLength(nextKey ?? '') - Buffer.byteLength(row.key ?? '') -
             (clearLabel ? Buffer.byteLength(row.label!) : 0)
-          if (apply) changes.push({ ...row, updated, nextKey, clearLabel })
+          if (apply) changes.push({ ...row, updated, nextKey, clearLabel, parentFrame })
         } catch {
           // Don't print private board data or permit one bad archive to
           // prevent independent recordings from being migrated.

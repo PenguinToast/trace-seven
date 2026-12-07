@@ -9,6 +9,7 @@ import { cardName, english, labeled, msg } from '../../engine/messages.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
+import { mappedReplayMessage } from '../../engine/replayPhraseMap.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { breakerPairs } from '../../ui/table/breakerPairs.ts'
@@ -19,6 +20,91 @@ const corp = Object.values(cards).filter(c => c.side === 'corp')
 const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
 
 for (const locale of translated) {
+  test(locale + ' renders recovered historical replay wording from translated keys', () => {
+    const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
+    const lang = language(locale, pack)
+    const move = mappedReplayMessage(msg('@legacy', 'Mulligan'), 'caption')
+    assert.ok(lang.hasKey('Mulligan'))
+    assert.deepEqual(move, msg('Mulligan'))
+    assert.equal(lang.translate(move), lang.t('Mulligan'))
+    for (const raw of ['Mission complete', 'Puzzle solved']) {
+      const message = mappedReplayMessage(msg('@legacy', raw), 'log')
+      assert.ok(lang.hasKey(raw))
+      assert.deepEqual(message, msg(raw))
+      assert.equal(english(message), raw)
+      const display = displayLog({ raw, kind: 'other', message }, lang)
+      assert.equal(display.map(part => part.text).join(''), lang.t(raw))
+    }
+    const t = (key: string, values?: Record<string, string>) => {
+      assert.ok(lang.hasKey(key), locale + ' missing ' + key)
+      return lang.t(key, values)
+    }
+    const wins = t('{0} wins', { 0: t('Corp') })
+    const scout = (server: string) => t('Scouted {server}', { server: t(server) })
+    const price = mappedReplayMessage(msg('@legacy', '2 cr'), 'caption')
+    assert.equal(english(price), '2 cr')
+    assert.equal(lang.translate(price), '2₡')
+    assert.equal(english(msg('gain 1 credits')), 'gain 1 credits')
+    assert.equal(t('gain 1 credits'), t('gain {credits}', { credits: t('{n} credit', { n: '1' }) }))
+    const earned = msg('earn {0} cr', '2')
+    assert.equal(english(earned), 'earn 2 cr')
+    assert.equal(lang.translate(earned), t('gain {credits}', { credits: '2₡' }))
+    const virus = { key: 'Add a virus to {card}?', args: { card: cardName('Conduit') } }
+    assert.equal(english(virus), 'Add a virus to Conduit?')
+    const modern = t('Add a virus counter to {0}? Each counter adds {1} access when you use {2} to run R&D.',
+      { 0: lang.name('Conduit')!, 1: '1', 2: lang.name('Conduit')! })
+    assert.equal(lang.translate(virus), modern.match(/^.*?[?？]/u)?.[0])
+    assert.equal(t('Threat {0}', { 0: '3' }), t('Threat 3 · {0}?', { 0: 'X' }).split(' · ')[0])
+    for (const raw of ['Choose the effect', 'Choose the next card to access']) {
+      const prompt = mappedReplayMessage(msg('@legacy', raw), 'caption')
+      assert.equal(english(prompt), raw)
+      assert.deepEqual(prompt, msg(raw))
+      assert.equal(lang.translate(prompt), t(raw))
+      assert.notEqual(lang.translate(prompt), raw)
+    }
+    const declined = 'Threat 3 · Remove virus counters (none on the board)? · No'
+    const choice = mappedReplayMessage(legacyMessage(declined), 'caption')
+    assert.equal(english(choice), declined)
+    assert.equal(lang.translate(choice),
+      t('Threat 3 · {0}?', { 0: t('Remove virus counters (none on the board)') }) + ' · ' + t('No'))
+    const position = t('#{0}', { 0: '27' })
+    assert.match(position, /27/)
+    assert.notEqual(position, '#27')
+    const operation = 'Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.'
+    assert.equal(t(operation), t('Game Over · ' + operation).split(' · ')[1])
+    const cost = 'trash 2 cards from grip to trash this card'
+    assert.equal(t(cost), t('Carnivore · ' + cost).split(' · ')[1])
+    const amounts = { 0: '3', 1: '3' }
+    assert.equal(t('Both · gain then draw'), t('Gain {0}₡, then draw {1} cards', amounts))
+    assert.equal(t('Both · draw then gain'), t('Draw {0} cards, then gain {1}₡', amounts))
+    assert.notEqual(t('Both · gain then draw'), t('Both · draw then gain'))
+    const prana = 'Prevent 1 net damage for 3 credits and a power counter?'
+    assert.match(t(prana), /3₡/)
+    assert.notEqual(t(prana), prana)
+    const breakers = mappedReplayMessage(msg('Break {0} · {1}₡', msg('@legacy', 'any number'), '3'), 'caption')
+    assert.equal(english(breakers), 'Break any number · 3₡')
+    assert.equal(lang.translate(breakers), t('Break any number') + ' · 3₡')
+    for (const name of ['Express', 'Index', 'Perimeter', 'Switchboard', 'Voltage', 'Workbench']) {
+      const card = mappedReplayMessage(msg('Steal {0}', msg('@legacy', name)), 'caption')
+      assert.deepEqual(card, msg('Steal {0}', cardName(name)))
+      assert.equal(lang.translate(card), t('Steal {0}', { 0: lang.name(name)! }))
+    }
+    for (const [raw, ...parts] of [
+      ['Puzzle · Open Pit', t('Puzzle'), t('Open Pit')],
+      ['corp wins · Mission complete', wins, t('Mission complete')],
+      ['corp wins · Agenda points', wins, t('Agenda points')],
+      ['Scouted HQ · Skunkworks', scout('HQ'), t('Skunkworks')],
+      ['Scouted R&D · Main ice · barrier', scout('R&D'), t('Main ice'), t('barrier')],
+      ['Mark · HQ', t('Mark'), t('HQ')],
+    ]) {
+      const recorded = legacyLog(raw)
+      const message = mappedReplayMessage(recorded.message, 'log')
+      assert.ok(!JSON.stringify(message).includes('"@legacy"'), raw)
+      const display = displayLog({ ...recorded, message }, lang)
+      assert.equal(display.map(part => part.text).join(''), parts.join(' · '))
+    }
+  })
+
   test(locale + ' keeps generated choices, public log links and recorded decisions consistent', () => {
     const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
     const lang = language(locale, pack)

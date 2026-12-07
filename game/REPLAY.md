@@ -113,6 +113,8 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 
 New stored frames use version 2. The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
+The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
+
 **Deployment order** · An older browser can use the compatibility reply. An older game server cannot read compact database frames. For the first upgrade, retire earlier servers before enabling the new writer on a shared database. Use a rollback build with a version 2 reader or restore a pre-upgrade backup. The private recovery schema stays at 4.
 
 To persist the upgrade, use the current release with schema migration 10 or later and an explicit `DATABASE_URL`. After verifying a backup, run the [migration](server/promoteReplays.ts) from the game directory.
@@ -123,7 +125,9 @@ bun --no-env-file --no-install server/promoteReplays.ts --apply
 bun --no-env-file --no-install server/promoteReplays.ts --dry-run
 ```
 
-The command visits retained frames on every branch, including reported positions. It upgrades both text-only frames and frames with redundant text. It verifies the regenerated board against the original before writing. The menu, build, digest, AI checkpoints, revision links and private input bytes stay intact. Each supported move keeps one structured caption. The same database statement clears its redundant `decisions.label` after checking the original frame, move and label. `decisionMessages` counts newly added messages and `redundantLabels` counts labels eligible for removal.
+The command visits retained frames on every branch, including reported positions. It upgrades text-only frames, removes redundant captions, and checks previously compacted frames and moves for recognized historical wording. It verifies the regenerated board before writing. The menu, build, digest, AI checkpoints, revision links and private input bytes stay intact. Each supported move keeps one structured caption. The same database statement clears its redundant `decisions.label` after checking the original frame, move and label. `decisionMessages` counts added or upgraded move messages and `redundantLabels` counts labels eligible for removal.
+
+For older grouped Trash and Advance decisions, the migration looks up the acting seat’s menu at the parent revision. It translates the selection only when the saved picks identify each option uniquely and their labels reproduce the entire original caption in order. A change to that parent frame before the write causes the migration to skip the decision for a later pass.
 
 Cleared payloads stay cleared. Retired move formats keep their sole indexed caption and count toward `retiredMoves`. When a rewind or the compactor discards an unreported move, its caption alone survives in the index. The server masks the opponent’s choices before building the requested replay.
 

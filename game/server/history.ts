@@ -4,6 +4,7 @@ import { gzip } from 'node:zlib'
 import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, named, serverName, type Message } from '../engine/messages.ts'
 import { legacyMessage } from '../engine/legacyMessages.ts'
+import { replayCaption } from '../engine/promoteReplay.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
@@ -108,9 +109,13 @@ function recordedMove(key: string) {
     if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
   }
 }
+function recordedCaption(label: string | null, saved?: Message) {
+  if (label !== null) return replayCaption(label, saved)
+  if (saved) return replayCaption(english(saved), saved)
+}
 function indexedPoint({ parent: rev, side, key, turn, phase, label }: Decision): HistoryPoint | undefined {
   const move = recordedMove(key)
-  const message = move?.labelMessage ?? (label !== null ? legacyMessage(label) : undefined)
+  const message = recordedCaption(label, move?.labelMessage)
   if (!message) return
   const caption = move?.key === 'concede' && message.key === 'Decision' ? msg('Concede') : message
   return { rev, side, turn, phase, ...labeled(caption) }
@@ -236,10 +241,10 @@ export function matchHistory(db: Client) {
       // A retired recovery format must not make the recorded board
       // unreadable. Use the saved caption and never echo an opaque key.
       const move = recordedMove(key)
-      if (!move) return label ? visible(legacyMessage(label)) : hidden
+      if (!move) return label ? visible(replayCaption(label)) : hidden
       const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
-      const saved = move.labelMessage ?? (label && legacyMessage(label))
+      const saved = recordedCaption(label, move.labelMessage)
       if (saved && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
           input?.passOnApproach || action?.subIndex !== undefined))
         return visible(saved)
