@@ -1,35 +1,102 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { deflateSync, gzipSync, inflateSync } from 'node:zlib'
+import test, { type TestContext } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { choose } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
+import { collectLog } from '../../logEvents.ts'
+import { adminReplay } from '../../server/adminPlayback.ts'
+import { checkpointInterval, readRecordings, readStored, storageVersion } from '../../server/boardStorage.ts'
+import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import { seatView } from '../../server/model.ts'
 import type { Step } from '../../server/recording.ts'
-import { gameSchema } from '../../server/schema.ts'
+import { encode } from './legacyRecording.ts'
+import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
+import type { Frame } from '../../types.ts'
 import { testDB } from './testServer.ts'
 
-test('playback preserves each seat’s boards and logs without recovery inputs, menus or repeated snapshots', async t => {
+const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
+const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepared|prompt|promptMessage|window|stops|log|menu|identityAbility|selected|pickHint|pickGroup|effectChoices)"\s*:/
+
+async function fixture(t: TestContext) {
   const { db } = await testDB(t)
-  await db.query(gameSchema)
+  await db.query(gameSchema + accountSchema + bugReportSchema + adminSchema)
   const store = matchStore(db)
   const game = await store.create({
     corp: { owner: 'P', name: 'North', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'AI', name: 'South', ready: true, deck: decks['starter-runner'] },
   }, 'Playback', { level: 1, seed: 'playback-size' })
+  return { db, store, game }
+}
+
+test('archived boards preserve every perspective across checkpoints, restarts and a reported fork', async t => {
+  let { db, store, game } = await fixture(t)
+  await db.query('CREATE TEMP TABLE legacy_steps (LIKE steps)')
   const memory = { corp: {}, runner: {} }
-  for (let i = 0; !game.winner; i++) {
+  const positions: Frame[] = []
+  // Keep an independent oracle from the live engine. A replay read through
+  // the same delta decoder would also reproduce any bugs in that decoder.
+  for (let i = 0; ; i++) {
     const { frame } = await store.head(game)
+    positions.push(frame)
+    const { rows: [row, parent] } = await db.query<Step>(
+      'SELECT * FROM steps WHERE id=$1 ORDER BY rev DESC LIMIT 2', [game.id])
+    assert.equal(row.rev, game.head)
+    if (i) assert.ok('boards' in readStored(parent.frame), 'a move must archive the previous offer immediately')
+    const saved = readStored(row.frame)
+    if (!game.winner) assert.ok('frame' in saved && saved.menu?.length, 'the unfinished head has its recovery menu')
+    const legacy = encode(frame, 'frame' in saved ? saved.menu! : [], saved.digest, saved.build)
+    await db.query(`INSERT INTO legacy_steps(id,rev,parent,side,key,frame)
+      SELECT id,rev,parent,side,key,$3 FROM steps WHERE id=$1 AND rev=$2`, [game.id, game.head, legacy])
+    if (game.winner) break
+    if (i === 37) {
+      store = matchStore(db)
+      game = await store.get('matches', game.id)
+      assert.deepEqual(persisted((await store.displayHead(game)).frame), persisted(frame))
+    }
     const actor = frame.corp.decision
-    await store.move(game, actor, i === 48 ? 'concede' : choose(frame[actor], 'hard', memory[actor]))
+    const key = i === 80 ? 'concede' : choose(frame[actor], 'hard', memory[actor])
+    await store.write(() => store.move(game, actor, key))
   }
+
+  const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [game.id])
+  assert.equal(rows.length, positions.length)
+  let checkpoints = 0
+  for (const row of rows) {
+    const saved = readStored(row.frame)
+    assert.equal(saved.formatVersion, storageVersion)
+    assert.ok('boards' in saved && !('frame' in saved))
+    assert.doesNotMatch(JSON.stringify(saved), liveFields)
+    for (const board of Object.values(saved.boards)) assert.ok(!('reason' in board))
+    assert.ok(saved.depth >= 0 && saved.depth < checkpointInterval)
+    if (!saved.depth) checkpoints++
+    else assert.equal(saved.base, row.parent)
+  }
+  assert.ok(checkpoints > 2 && checkpoints < rows.length / 4)
+
+  // Include the private recovery inputs in both totals. Measure PostgreSQL's
+  // stored columns after compression and TOAST, not the JSON or HTTP payload.
+  const { rows: [bytes] } = await db.query(`SELECT count(*)::int AS positions,
+      bool_and(s.key IS NOT DISTINCT FROM l.key) AS unchanged,
+      sum(pg_column_size(s.frame) + coalesce(pg_column_size(s.key), 0))::int AS archived,
+      sum(pg_column_size(l.frame) + coalesce(pg_column_size(l.key), 0))::int AS legacy
+    FROM steps s JOIN legacy_steps l USING(id,rev) WHERE s.id=$1`, [game.id])
+  t.diagnostic(JSON.stringify({ ...bytes, checkpoints }))
+  assert.equal(bytes.positions, positions.length)
+  assert.ok(bytes.unchanged)
+  assert.ok(bytes.archived < bytes.legacy / 2, 'stored history repeats too much data')
+
+  store = matchStore(db)
+  game = await store.get('matches', game.id)
   const seats = ['corp', 'runner', 'omni'] as const
   const expected = new Map<string, string>()
   for (const seat of seats) {
-    const legacy = await store.replay(game, 'corp', seat)
-    const old = JSON.stringify(compactTape(legacy))
+    const views = positions.map(frame => seat === 'omni' ? { ...frame.omni!, side: 'corp' as const } : seatView(frame, seat))
     const json = JSON.stringify(await store.playback(game, 'corp', seat))
+    const decoded = restorePlayback(JSON.parse(json))
+    const old = JSON.stringify(compactTape({ ...decoded, views }))
     expected.set(seat, json)
     assert.ok(Buffer.byteLength(json) < Buffer.byteLength(old) / 2, seat + ' repeats too much board data')
     assert.ok(gzipSync(json).length < gzipSync(old).length, seat + ' gzip grew')
@@ -37,32 +104,62 @@ test('playback preserves each seat’s boards and logs without recovery inputs, 
     for (const { move, board } of steps) {
       assert.notEqual(move.kind, 'legacy')
       if (seat !== 'omni' && move.actor && move.actor !== seat) assert.deepEqual(move, { kind: 'private', actor: move.actor })
-      for (const key of ['actions', 'nextActions', 'responses', 'prepare', 'promptMessage', 'window', 'stops', 'log'])
-        assert.ok(!(key in board), key)
+      assert.ok(!('reason' in board))
+      assert.doesNotMatch(JSON.stringify(board), liveFields)
     }
-    const decoded = restorePlayback(JSON.parse(json))
-    assert.equal(decoded.views.length, legacy.views.length)
-    for (const [i, view] of legacy.views.entries())
-      assert.deepEqual(JSON.parse(JSON.stringify(packBoard(decoded.views[i]))), JSON.parse(JSON.stringify(packBoard(view))), seat + ' position ' + i)
-    assert.deepEqual(JSON.parse(JSON.stringify(playbackTape(decoded))), JSON.parse(json))
+    assert.equal(decoded.views.length, views.length)
+    assert.equal(decoded.views.at(-1)!.reason, views.at(-1)!.reason)
+    for (const [i, view] of views.entries())
+      assert.deepEqual(persisted(packBoard(decoded.views[i])), persisted(packBoard(view)), seat + ' position ' + i)
+    assert.deepEqual(collectLog(decoded.views), collectLog(views))
+    assert.deepEqual(await store.matchLog(game, seat, game.head), collectLog(views))
+    assert.deepEqual(persisted(playbackTape(decoded)), JSON.parse(json))
   }
 
-  // Simulate a retired client and recovery format. Any attempt to hydrate
-  // these live menus or interpret the selected option would now fail.
-  const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1', [game.id])
-  for (const row of rows) {
-    const saved = JSON.parse(inflateSync(row.frame).toString())
-    delete saved.menu
-    for (const seat of seats) {
-      const board = saved.frame[seat]
-      board.actions = null
-      board.nextActions = 'retired'
-      board.promptMessage = { key: 'other wording' }
-      board.stops = { changed: true }
-    }
-    await db.query("UPDATE steps SET frame=$1, key=CASE WHEN rev=0 THEN key ELSE 'retired' END WHERE id=$2 AND rev=$3",
-      [deflateSync(JSON.stringify(saved)), game.id, row.rev])
-  }
+  // Rebuild an earlier decision from a delta and resume on a different branch.
+  const match = game.id
+  const report = await store.write(() => submitBugReport(db, 'P', {
+    description: 'Unexpected board', width: 390, height: 844, page: 'table',
+    position: { match, branch: game.branch, step: game.head, perspective: 'corp' },
+  }))
+  const pinned = await adminReplay(db, { match, report }, true)
+  assert.equal(pinned.reportedMove, positions.length - 1)
+  const target = checkpointInterval + 3
+  const original = structuredClone(game)
+  const winner = game.winner!
+  await store.write(() => store.requestRewind(game, 'corp', target))
+  store = matchStore(db)
+  game = await store.get('matches', match)
+  assert.deepEqual(persisted((await store.displayHead(game)).frame), persisted(positions[target]))
+  await store.write(() => store.move(game, winner, 'concede'))
+  const fork = restorePlayback(await store.playback(game, 'corp', 'omni'))
+  assert.equal(fork.views.length, target + 2)
+  assert.equal(fork.views.at(-1)!.winner, winner === 'corp' ? 'runner' : 'corp')
+  assert.deepEqual(await adminReplay(db, { match, report }, true), pinned)
+
+  // Playback of the reported branch must outlive the private input format.
+  await db.query('UPDATE steps SET key=NULL WHERE id=$1', [match])
   for (const seat of seats)
-    assert.equal(JSON.stringify(await store.playback(game, 'corp', seat)), expected.get(seat))
+    assert.equal(JSON.stringify(await matchStore(db).playback(original, 'corp', seat)), expected.get(seat))
+
+  await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=1', [rows[2].frame, match])
+  await assert.rejects(readRecordings(db, match, [1]), /incomplete/)
+})
+
+test('rewinding a reported live position retires the abandoned offer without losing its board', async t => {
+  const { db, store, game } = await fixture(t)
+  const keep = (await store.head(game)).frame.corp.actions.find(a => a.kind === 'keep')!
+  await store.write(() => store.move(game, 'corp', keep.key))
+  const { id: match, branch, head: step } = game
+  const report = await store.write(() => submitBugReport(db, 'P', {
+    description: 'Unexpected board', width: 390, height: 844, page: 'table',
+    position: { match, branch, step, perspective: 'corp' },
+  }))
+  const before = await adminReplay(db, { match, report }, true)
+  await store.write(() => store.requestRewind(game, 'corp', 0))
+  const { rows: [row] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, step])
+  const saved = readStored(row.frame)
+  assert.ok('boards' in saved)
+  assert.doesNotMatch(JSON.stringify(saved), liveFields)
+  assert.deepEqual(await adminReplay(db, { match, report }, true), before)
 })

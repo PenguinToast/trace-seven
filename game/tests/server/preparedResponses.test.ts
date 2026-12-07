@@ -115,8 +115,8 @@ test('preparing a rez is private across devices, restarts and opposing decisions
   assert.equal(paid.undo, false)
   await assert.rejects(move(runner, 'undo'), /locked/)
 
-  // This exact frame contains the Corp's previous plan. Restoring the
-  // board must not authorize another rez on a different branch.
+  // This position previously had a plan. Restoring the board must not
+  // authorize another rez on a different branch.
   await runner.send('rewind', { ...stamp(paid), to: approach.step })
   const vote = await watch(corp)
   noPlan(vote.view)
@@ -131,9 +131,13 @@ test('preparing a rez is private across devices, restarts and opposing decisions
   await move(corp, 'concede')
   for (const perspective of ['corp', 'runner', 'omni']) {
     const tape: Tape = await corp.send('replay', { match, perspective })
-    tape.views.forEach(noPlan)
+    for (const view of tape.views) {
+      noPlan(view)
+      assert.deepEqual(view.actions, [])
+      assert.ok(!('responses' in view))
+    }
     assert.doesNotMatch(JSON.stringify(tape.decisions), /prepare\//)
-    if (perspective === 'corp') assert.ok(tape.views.some(v => v.responses))
+    assert.equal(tape.views.at(-2)!.corp.credits, manual.view.corp.credits)
   }
 })
 

@@ -6,7 +6,8 @@ import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
-import { deal, decode, encode, restoreGame } from '../../server/recording.ts'
+import { deal, decode, restoreGame } from '../../server/recording.ts'
+import { encode } from './legacyRecording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -223,8 +224,8 @@ test('a new build verifies every parent digest, loads only the head frame and ca
   await writer.save(m)
   const read = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
   const path = await read()
-  const opening = decode(path[0]), last = path.at(-1)!
-  assert.equal(JSON.parse(path[1].key).parentDigest, opening.digest)
+  const openingDigest = deal(m).recoveryDigest(), last = path.at(-1)!
+  assert.equal(JSON.parse(path[1].key).parentDigest, openingDigest)
   const loaded: number[] = []
   const restore = () => restoreGame(m, path, async revisions => {
     loaded.push(...revisions)
@@ -238,7 +239,7 @@ test('a new build verifies every parent digest, loads only the head frame and ca
   const reopened = await cold.get('matches', m.id)
   await cold.requestRewind(reopened, 'corp', 0)
   await cold.move(reopened, 'corp', 'hold')
-  assert.equal(JSON.parse((await read()).at(-1)!.key).parentDigest, opening.digest)
+  assert.equal(JSON.parse((await read()).at(-1)!.key).parentDigest, openingDigest)
 })
 
 test('a changed offer with verified state gets fresh keys across replicas, off-turn settings and rewinds', async t => {

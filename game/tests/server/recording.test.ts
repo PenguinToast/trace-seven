@@ -6,7 +6,8 @@ import { Match as Game } from '../../engine.ts'
 import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
-import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
+import { deal, decode, restoreGame, type Step } from '../../server/recording.ts'
+import { encode, storeV2Head } from './legacyRecording.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
@@ -436,6 +437,7 @@ test('Semantic saves survive menu edits, including buttons still open on the old
   let corp = await peer('a'), runner = await peer('b')
   const match = await starterTable(corp, runner)
   const { watch, move, stamp } = session(match)
+  await storeV2Head(db, match, 0)
   await move(corp, 'keep')
   const original = (await watch(runner)).view.runner.hand
   const record = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)

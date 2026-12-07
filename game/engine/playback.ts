@@ -15,7 +15,7 @@ const fields = [
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
   'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',
 ] as const satisfies readonly (keyof View)[]
-const boardFields = new Set<string>(fields)
+export const boardFields = new Set<string>(fields)
 const utf8 = new TextEncoder()
 
 function visibleCard({ selected, hosted, ...face }: Face): Face {

@@ -18,7 +18,9 @@ import {
   canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
-import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
+import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
+import { decodeUnpacked, encodeArchive, encodeLive, isStored, readRecordings, readStored, sealHead, type ArchiveBase } from './boardStorage.ts'
+import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
 import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { actionMessage, historyPoint, matchHistory } from './history.ts'
@@ -117,6 +119,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
+  // Bind the last sealed board to the verified engine instance. Rollback
+  // and branch changes evict that instance along with its cached base.
+  const bases = new WeakMap<Game, ArchiveBase>()
   const heads = new WeakMap<Match, Head & { digest?: string; build?: string }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
@@ -154,12 +159,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    await append(m, f, game.menu(), game.recoveryDigest(), fact, side, move)
+    const base = await append(m, f, game.menu(), game.recoveryDigest(), fact, side, move, bases.get(game))
+    if (base) bases.set(game, base)
     cache(m, game)
     return f
   }
-  async function append(m: Match, f: Frame, menu: string[], digest: string | undefined, fact: PlaybackMove, side?: Side, move?: Move) {
+  async function append(m: Match, f: Frame, menu: string[], digest: string | undefined, fact: PlaybackMove, side?: Side, move?: Move, cached?: ArchiveBase) {
     const parent = m.head
+    const legacy = await needsLegacyWriter(db)
+    const base = legacy ? undefined : await sealHead(db, m.id, parent, cached)
+    const record = { frame: f, menu, digest, build: version }
+    const bytes = legacy ? encodeV2(record) : m.winner ? encodeArchive(record, fact, base) : encodeLive(record, fact)
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
@@ -171,10 +181,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       parent,
       side || null,
       move ? JSON.stringify(move) : null,
-      encode(f, menu, digest, version, fact),
+      bytes,
     ])
     heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version })
     await save(m)
+    return base
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
   // keeping each perspective, the original recording and any prior raid loot.
@@ -201,7 +212,23 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (cached?.rev === m.head) return cached
     const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
-    const { frame, digest, build } = decode(rows[0])
+    const stored = isStored(rows[0].frame) && readStored(rows[0].frame)
+    const archived = stored && 'boards' in stored
+    if (archived && !m.winner) {
+      // After a rewind the target stays immutable for any reported fork.
+      // Recreate its live controls only after verifying the engine state.
+      try {
+        const game = await restore({ ...m })
+        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build }
+        heads.set(m, current)
+        return current
+      } catch (error) {
+        if (!(error instanceof Invalid)) throw error
+      }
+    }
+    const { frame, digest, build } = archived
+      ? (await readRecordings(db, m.id, [rev])).get(rev)!
+      : stored ? decodeUnpacked(stored) : decode(rows[0])
     const current = { rev, parent, side, frame, digest, build }
     heads.set(m, current)
     return current
@@ -346,6 +373,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // An approval or an opponent's takeback cannot restore the right to
     // undo an earlier decision after seeing their response.
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
+    const priorHead = m.head
     m.head = to
     delete m.pendingTiming
     delete m.nextAction
@@ -373,6 +401,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // on the new branch without changing the historical recovery digest.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
+    await sealHead(db, m.id, priorHead, undefined, true)
     await preserveDecisionCaptions(db, m.id, to)
     await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
       WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])
@@ -589,7 +618,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (canRewindFree(m, s, to)) return rewind(m, to, s, back)
     check(!m.heist, 'You can only rewind your own moves since the last reveal or Corp decision.')
     if (m.room) {
-      const frame = decode((await frames(m, [to])).get(to)!).frame
+      const frame = (await readRecordings(db, m.id, [to])).get(to)!.frame
       const before = frame.corp
       const server = before.servers.find((site) => site.id === before.run?.server)
       delete m.nextAction

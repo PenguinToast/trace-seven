@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
+import { playbackBoard } from '../../engine/playback.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
 import { campaignId, compactReplayVersion, playbackVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
@@ -219,7 +220,7 @@ test(
     assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(older.data, 'base64')).toString()), recorded)
     assert.deepEqual(await log(a), collectLog(recorded.views))
     assert.deepEqual(await b.send('log', body(before, '')), runnerLog)
-    assert.deepEqual(recorded.views[0], first)
+    assert.deepEqual(recorded.views[0], { ...playbackBoard(first), log: first.log, actions: [] })
     assert(!JSON.stringify(recorded).includes('deckOrder'))
     assert(recorded.views.every((v: any) => v.runner.hand.every((f: any) => !f.id)))
     assert((await watch(a)).brief.shared && (await watch(b)).brief.shared)

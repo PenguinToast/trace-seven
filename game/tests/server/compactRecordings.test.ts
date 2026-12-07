@@ -7,6 +7,7 @@ import { english } from '../../engine/messages.ts'
 import { compactRecordings } from '../../server/compactRecordings.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
+import { storeV2Head } from './legacyRecording.ts'
 import { testDB } from './testServer.ts'
 
 test('compaction preserves both seat replays and resumes from a direct checkpoint on the retained branch', async t => {
@@ -20,6 +21,7 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
   const saved = async () => (await db.query(`SELECT s.rev,s.parent,s.key,s.frame,d.label,d.memory,d.memory_rev
     FROM steps s LEFT JOIN decisions d USING (id,rev) WHERE s.id=$1 ORDER BY s.rev`, [game.id])).rows
 
+  await storeV2Head(db, game.id, game.head)
   game.memory = { seen: { palisade: 1 } }
   await store.move(game, 'corp', 'hold')
   await store.move(game, 'corp', 'hold')
@@ -74,7 +76,8 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
       assert.equal(row.memory, null)
       assert.equal(row.memory_rev, null)
     } else {
-      assert.deepEqual(inflateSync(row.frame), inflateSync(before[i].frame))
+      if (row.rev === 0) assert.deepEqual(inflateSync(row.frame), original)
+      else assert.deepEqual(row.frame, before[i].frame)
       assert.equal(row.key, before[i].key)
     }
   }

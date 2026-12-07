@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { bugReportSchema, lobbyChatSchema, originalGameSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
+import { registerRecordingReader } from './recordingRollout.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
 // A standalone game takes the exclusive schema lock. Active game replicas
@@ -40,6 +41,7 @@ export async function openReplica() {
   if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
   const { db } = await connect()
   try {
+    await registerRecordingReader(db)
     const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
     await verifyRuntimeSchema(db)

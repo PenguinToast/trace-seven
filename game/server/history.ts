@@ -6,6 +6,7 @@ import { cardName, english, joinMessages, labeled, msg, named, serverName, type 
 import { legacyMessage } from '../engine/legacyMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { expandArchive, isStored, readRecordings, readStored, storageVersion, type ArchiveBase } from './boardStorage.ts'
 import { historicalMove } from './historicalMove.ts'
 import { replayCaption } from '../engine/promoteReplay.ts'
 import { decisionMessage } from '../decisionLabels.ts'
@@ -173,12 +174,12 @@ export function matchHistory(db: Client) {
         .filter((d) => after < d.rev && d.rev <= through)
         .map((d) => d.rev)
       // Bound decompression memory independently of match length. Subsequent
-      // reads extend the log without inflating any frames already visited.
+      // reads may need the last checkpoint to expand the first change.
       for (let i = 0; i < revisions.length; i += 128) {
         const batch = revisions.slice(i, i + 128)
-        const rows = await frames(m, batch)
+        const rows = await readRecordings(db, m.id, batch)
         for (const rev of batch) {
-          const { frame } = decode(rows.get(rev)!)
+          const { frame } = rows.get(rev)!
           const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
           check(view, 'Public log unavailable')
           const { log, logCount } = view
@@ -209,9 +210,9 @@ export function matchHistory(db: Client) {
     for (let i = 0; i < path.length; i += 128) {
       const batch = path.slice(i, i + 128)
       const indexed = batch.map(indexedPoint)
-      const legacy = await frames(m, batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
+      const legacy = await readRecordings(db, m.id, batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
       for (const [i, d] of batch.entries()) {
-        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, decode(legacy.get(d.parent)!).frame), s)
+        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, legacy.get(d.parent)!.frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
           point.eventMessage = firstEvent.get(d.rev)
@@ -244,20 +245,24 @@ export function matchHistory(db: Client) {
     const writer = playbackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
-    let parent: FrameRow | undefined
+    let parent: FrameRow | undefined, base: ArchiveBase | undefined
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
       const rows = await frames(m, batch.map(d => d.rev))
       for (const d of batch) {
         const step = rows.get(d.rev)
         check(step?.frame.length, 'This position was removed when the match was rewound.')
-        const saved = unpack(step)
-        const move = saved.playback === undefined ? historicalMove(parent && decode(parent), d) : saved.playback
+        const saved = isStored(step.frame) ? readStored(step.frame) : unpack(step)
+        if ('boards' in saved) {
+          check(!saved.depth || saved.base === d.parent, 'This recording is incomplete.')
+          base = expandArchive(saved, d.rev, base)
+        } else base = undefined
+        const move = saved.formatVersion === storageVersion ? saved.playback : historicalMove(parent && decode(parent), d)
         check(validPlaybackMove(move) && (d.rev === 0 ? move.kind === 'opening'
           : move.kind !== 'opening' && move.actor === d.side), 'This recording is incomplete.')
-        parent = step
+        parent = base ? undefined : step
         writer.append(move, () => {
-          const raw = saved.frame[perspective]
+          const raw = 'boards' in saved ? base!.boards[perspective] : saved.frame[perspective]
           check(raw, 'This recording lacks that perspective')
           if (saved.formatVersion === undefined) {
             const { frame } = decode(step)
@@ -312,11 +317,9 @@ export function matchHistory(db: Client) {
     let bytes = 1024 + Buffer.byteLength(JSON.stringify(result))
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
-      const tape = await frames(m, batch.map((d) => d.rev))
+      const tape = await readRecordings(db, m.id, batch.map((d) => d.rev))
       for (const d of batch) {
-        const step = tape.get(d.rev)
-        check(step?.frame.length, 'This position was removed when the match was rewound.')
-        const { frame } = decode(step)
+        const { frame } = tape.get(d.rev)!
         const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
         check(board, 'This recording lacks that perspective')
         const v = withoutPreparation(board)

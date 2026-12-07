@@ -9,13 +9,17 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu, the writing build, the engine state digest and one playback move | Display and verification at the opening and after each accepted input |
+| `steps.frame` | One recorded move, build, digest when available and reversibility. Archived positions store a checkpoint or changes for each available perspective. Only a live offer has a full frame and menu. | Playback, inspection, rewind and verification |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the structured decision in the move, turn, phase and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
 | Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
 
-[The writer](server/matchStore.ts) stores outcomes at decision boundaries. Automatic effects can resolve together within a step. New positions use DEFLATE level 6 and older frames decode unchanged. If an AI checkpoint is identical to the parent’s, `decisions.memory_rev` points directly to the full checkpoint on the same branch. A restart and rewind never have to follow a chain of references. A multiplayer seat waiting for the other player can change timing and funding preferences without recording another board. The server keeps only the latest values for that seat, includes them privately in its live view, and applies them with the next input. An intervening rewind discards the pending changes. [Views](types.ts) include card locations, counters, subroutines, resources, run state, prompts, actions and visible events. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision on current recordings. The player animates adjacent frames using recorded events and differences. Exact original timing, hover gestures and every intermediate board inside an automatic sequence aren't recorded.
+[The writer](server/matchStore.ts) records the outcome at each decision boundary. An automatic sequence can resolve inside one step. Each new live position stores the full current offer so reconnecting players can submit the exact choices they saw. In the transaction that accepts the next input, the writer replaces that offer with a [menu-free archive](server/boardStorage.ts). A terminal position goes straight into the archive. A rolled-back move leaves the original offer intact.
+
+Each archive starts with a checkpoint and stores up to 15 changes before the next checkpoint. Changes follow the actual parent revision on the same branch. Corp, Runner, omniscient and spectator projections have separate changes. A change in available perspectives or a legacy boundary starts a new checkpoint. The archive stores board facts and visible events, omitting action menus, prompt wording, selected controls and response settings. A seek reads at most 16 archive rows. Sequential playback carries the preceding board across query batches. Neither operation runs historical rules.
+
+AI recovery checkpoints are separate. If the checkpoint is identical to the parent's, `decisions.memory_rev` points directly to the full checkpoint on that branch. A waiting player can change timing and funding preferences without another board. The server keeps the latest values privately until the next input or rewind. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision. The viewer animates adjacent positions using events and board changes. Exact timing, gestures and intermediate boards inside automatic sequences are absent.
 
 [The reader](server/history.ts) follows parent revisions back from the head. Once the rewind target has been reconstructed successfully, the same transaction clears discarded AI checkpoints and, for unreported steps, the board payloads and semantic inputs above it. Parent links and decision captions remain. Replay indexes are contiguous. Database revisions can have gaps. The server masks private choices and central access handles. A download contains the chosen plays visible to that viewer. The seed, live actions, timing preferences, AI memory and recovery inputs stay on the server.
 
@@ -35,7 +39,7 @@ A multiplayer **Respond** takes a revision and closes free Undo. A direct respon
 
 **Prepare** is private to the waiting seat. Selecting, replacing or cancelling a response updates the same revision, without notifying the opponent or changing free Undo. Only the final setting accompanies the next input. The engine records a rule choice and a fingerprint of the offered plays, prices and destination. The live button key, display order and captions do not decide whether a play repeats on recovery.
 
-A preparation can survive a plain handoff or a pending cost or target prompt. The pending instruction contributes to the private recovery digest. The recording includes the timing decision and, for an automatic play or pass, the semantic answer. A fulfilled play or pass closes free Undo. A prepared pause protects the same hidden information as **Pause next**. Rewinding cancels any plan on the restored branch, including one already present in the target frame. Spectators and exported replay views omit both the menu and the selection.
+A preparation can survive a plain handoff or a pending cost or target prompt. The pending instruction contributes to the private recovery digest. The recording includes the timing decision and, for an automatic play or pass, the semantic answer. A fulfilled play or pass closes free Undo. A prepared pause protects the same hidden information as **Pause next**. Rewinding cancels any plan on the restored branch, including one originally prepared at the target position. Spectators and exported replay views omit both the menu and the selection.
 
 ### Access after a game
 
@@ -53,7 +57,7 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Only the final board needs to be decompressed. A same-build restart replays the inputs and verifies the last digest.
+Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Engine recovery reads just the head payload for its final check. A same-build restart replays the inputs and verifies the last digest. After a rewind, the target remains archived so an existing report can still follow its original branch. The server verifies the private state, regenerates the live controls and issues fresh keys if the build changed.
 
 Live recovery requires a schema 4 digest at every position, including rewind targets. Presentation changes such as adding a response button never enter that digest. A request a player actually made does. Closed Heist raids can still play back their recorded views without a digest.
 
@@ -109,7 +113,7 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 - The first move is `opening` with a complete board. After that, [moves](engine/playbackMove.ts) describe the selected play using the actor, card references, targets, quantities, modes, prices or subroutine indexes that apply. A quoted cost can differ from what actually happened. The recorded outcome is authoritative. Opposing decisions carry only the actor and `private`. The viewer can still describe public consequences from visible events.
 - [Projection](engine/playback.ts) omits prompts, offered actions, selections, shortcuts and timing controls. Pure preference changes take no step. A report or old bookmark pointing at one opens on the preceding board. Actual passes and responses still count. [The private writer](server/matchStore.ts) records one move alongside the existing outcomes, without duplicating boards or making a separate recording per viewer. Changes to the Smart policy or menu wording never require re-simulation.
 - [Board changes](engine/playbackDelta.ts) apply only to the previous board on this branch and perspective. Omission means unchanged, `null` clears an optional field, and player fields update independently. Changed piles replace their arrays. `serverChanges` updates fields at existing server indexes. A topology change replaces `servers`. `logDrop` retires the oldest lines before appending `logMessages`. With `eventDrop`, the same rule applies to `events`. Without it, a supplied event array replaces the window. The reader reconstructs each position once on load for direct seeking.
-- Plain and gzip downloads share the same format. Both encoded JSON and the sum of reconstructed compact boards are limited to 32 MiB. The reader validates the move schema, perspective, patch bounds and imported positions. CI checks every projected action exercised by the rules suite, compares all three perspectives to the private recordings, changes the saved menus and recovery keys, and checks both file sizes and exact board reconstruction.
+- Plain and gzip downloads share the same format. Both encoded JSON and the sum of reconstructed compact boards are limited to 32 MiB. The reader validates the move schema, perspective, patch bounds and imported positions. CI checks every projected action exercised by the rules suite, compares all three perspectives to the private recordings, checks that archived menus are absent, removes recovery keys, and checks both file sizes and exact board reconstruction.
 - Older browsers can still request v2 snapshots or omit the version for v1. Imported v1, v2 and unversioned files export as v3. They lack authoritative input identities, so a historical caption can survive as a scoped `legacy` move. The importer preserves ambiguous steps. New moves generate localized captions from facts at playback.
 - `version` identifies the recovery schema and build at the match head. A different build does not prevent playback.
 - [The file reader](ui/table/importReplay.ts) accepts older exports without `formatVersion` when they match the original layout. It checks the uncompressed size and board structure before playback. Unsupported format versions, missing catalog cards and invalid board positions are rejected. Re-exporting an imported file produces validated JSON and omits unknown fields. For a future breaking change, increment the format version, add a reader that maps previous versions to the new display model, and keep a round-trip test for the previous layout.
@@ -118,13 +122,15 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 ### 1. Promote pre-v2 frames and historical messages
 
-New stored frames use version 2. The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
+This first pass brings legacy snapshots to version 2 and skips version 3 rows. The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
 The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
 
 When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move. To recover a selection from an older save, the migration checks the recorded parent digest when present, the menu generation, the ordered choices and the remaining selection limit against the acting seat’s view. It leaves the caption alone if the evidence conflicts.
 
-**Deployment order** · An older browser can use the compatibility reply. A server predating v2 cannot read compact database frames. For the first v2 upgrade, retire those servers before enabling the compact writer on a shared database. Use a rollback build with a version 2 reader or restore a pre-upgrade backup. The private recovery schema stays at 4.
+**Deployment order** · Verify a backup before rollout. Deploy the v3-capable servers first. During the first rolling update, [each new replica](server/recordingRollout.ts) marks its PostgreSQL session before taking its shared maintenance lease. While any old replica holds that lease, new replicas continue writing v2. Once the old sessions drain, each new replica switches to v3 on its next write. Standalone games have an exclusive lease and start with v3. The new reader handles mixed histories. No startup job rewrites old games.
+
+**Rollback** · After the first v3 write, only deploy builds with a v3 reader and writer. An older binary cannot decode these rows. Returning to it requires restoring a compatible backup and loses later play. Older browsers can still use the compatibility replies. Private engine recovery stays at schema 4.
 
 To persist the upgrade, use the current release with schema migration 10 or later and an explicit `DATABASE_URL`. After verifying a backup, run the [migration](server/promoteReplays.ts) from the game directory.
 
@@ -142,9 +148,9 @@ Cleared payloads stay cleared. Retired move formats keep their sole indexed capt
 
 The command commits short batches and skips busy matches. A rerun after interruption is safe. Exit 1 with `busy` or `invalid` means some frames need another pass or investigation. A clean final dry run shows zero `needsPromotion`, `busy` and `invalid`. `plannedByteChange` estimates the change in compressed frames, moves and indexed labels before database overhead. Adding structured messages to older text-only frames can increase their size. The separate `unknownMessages` count includes repetitions across projections and rolling logs. No private text appears in the report.
 
-### 2. Backfill playback moves after deployment
+### 2. Convert stored boards after deployment
 
-Deploy the new reader and writer to all replicas and drain old writers before the final pass. The optional `playback` field is additive inside the private v2 frame. A v2 rollback can still read the frame, but any moves it writes will need backfilling. Missing moves are recovered on read by the same [historical adapter](server/historicalMove.ts) used for the backfill. No startup or browser request rewrites stored history.
+Wait for all older replicas to drain. The apply command refuses to run while an older session holds the shared lease. Before conversion, [the historical adapter](server/historicalMove.ts) can still recover moves on read from the recorded actor’s original offer and private input. It never guesses from another seat’s view.
 
 With the same verified backup, schema and explicit `DATABASE_URL` as above, finish step 1 first. Run [the backfill](server/backfillPlayback.ts) from the deployed game directory. Review the dry run before applying.
 
@@ -154,13 +160,15 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The job walks retained positions on all branches, including report-pinned forks. It derives choices only from the original actor’s projection and verified input. `legacy` counts moves with a historical caption and `masked` counts choices with no safe description. Both are readable. The job preserves the original private data, skips pruned frames, and checks the parent, payload, key and label again before writing. It shares the recording maintenance lock, commits in batches of 64 and can safely resume. `plannedByteChange` measures the change to compressed database frames. Export savings are separate.
+The job reads one match at a time, including retained report branches. It derives moves before discarding the original offers, verifies each reconstructed board and preserves the exact outstanding offer of an unfinished game. Pruned steps stay empty. It leaves recovery inputs, AI memory, decision labels and branch links untouched. `legacy` counts moves that retain a historical caption. `masked` counts decisions without a safe description. Both remain playable.
 
-A clean final dry run has zero `needsBackfill`, `busy`, `invalid` and `unpromoted`. Retry busy rows, run step 1 for unpromoted frames and investigate invalid data before removing compatibility. Once every deployment and rollback writes playback moves and all retained databases pass this check, keep the preference check shared with bug reports and remove the missing-move path in [history](server/history.ts), the remaining historical adapter, its private tuple decoder and the backfill CLI together. Retire v1/v2 RPC replies separately after old clients drain. Old downloaded files, bookmarks and already migrated `legacy` facts have independent lifetimes. Keep their readers as long as those formats are supported. Recovery still needs its own pending menu and timing route.
+Planning runs outside the transaction after a consistent read. The job takes the recording maintenance lock for apply. It locks the match and checks the match, retained step and decision row versions again before writing. Changes are sent in groups of 64 inside one transaction per match. Busy or changed matches are skipped in full. Restart the same command after interruption. `plannedByteChange` measures the change in compressed frame bytes before PostgreSQL storage overhead.
+
+A clean final dry run has zero `needsBackfill`, `busy`, `invalid` and `unpromoted`. Retry busy matches, run step 1 for unpromoted frames and investigate invalid data. After every database passes and every deployment and rollback build writes v3, remove the rollout bridge, v1/v2 database reader, historical adapter, backfill and promotion commands together. Keep the preference check used by report cursors. Old browser RPCs, imported files, bookmarks and migrated `legacy` moves have independent lifetimes.
 
 ## Compression
 
-Each database position is an independent DEFLATE stream. The writer uses level 6 and the reader also accepts older level-1 positions. The decision and recovery fields remain queryable.
+Each v3 payload has a four-byte header (`T7`, version 3, then 0 for a standalone board or 1 for a change) and a level-6 DEFLATE stream. PostgreSQL can find the nearest checkpoint from the header without decoding the board. Legacy independent level-1 and level-6 streams remain readable. The older compactor below handles retention, AI checkpoints and legacy compression independently of the v3 conversion.
 
 To compact an existing database, initialize migration 10 and use the matching or newer release image with its runtime `DATABASE_URL`. Older compactors can discard reported boards. Run `bun --no-env-file --no-install server/compactRecordings.ts --dry-run` to measure eligible recordings. After verifying a recovery backup, run the same command with `--apply`, then repeat the dry run to check for remaining work. Use a release whose live and rollback versions both understand `decisions.memory_rev`.
 
@@ -172,7 +180,7 @@ The server checks the 32 MiB limit before compression. [The browser](ui/table/re
 
 ## Decision
 
-Keep snapshots, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images, or package them with replays. Database frames remain independently readable. The browser expands the downloaded sequence once before seeking.
+Keep recorded outcomes, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images. The server reconstructs database positions from bounded checkpoint chains. The browser expands a downloaded sequence once before seeking.
 
 If an operation paid out five credits in the recording and now pays four, the replay still shows the five-credit gain and recorded balance. Inspecting the card shows today's wording. That mismatch is acceptable. Never simulate a past move to reconcile the two.
 
@@ -189,6 +197,18 @@ Visible card faces can include `turnLimits` and `runLimits`. Each list records t
 The complete requested perspective must fit within 32 MiB of uncompressed RPC data. If long matches hit this limit, serve independently readable pages of full positions with a bound on decoded bytes. Compression alone won't change the limit.
 
 If paging is introduced, follow the active parent path and filter for the authorized seat before compression. Bind each page to the match, head, branch and perspective. Recheck completion and permission on every request. Discard cached pages on a seat change or rewind. Keep the previous position in memory for animation across page boundaries.
+
+### PostgreSQL storage
+
+In a disposable PostgreSQL database, a 289-position game between the Hard AIs using starter decks and seed `playback-size` used the following bytes, measured with `sum(pg_column_size(...))` over all retained steps. We captured v2 snapshots while each offer was live, then ran the migration on those snapshots. All three migrated perspectives matched playback before conversion. The next dry run found zero outstanding rows.
+
+| Recording | Board and move payloads | Private inputs | Combined |
+| --- | ---: | ---: | ---: |
+| v2 | 937,342 | 114,995 | 1,052,337 |
+| v3 after conversion | 240,830 | 114,995 | 355,825 |
+| v3 written during play | 240,669 | 114,995 | 355,664 |
+
+That is about 66% less for these two columns. The [PostgreSQL CI fixture](tests/server/playback.test.ts) checks a shorter game against the v2 writer and requires a reduction of more than half, including inputs. These figures exclude indexes, other columns, WAL and old row versions. While a game is live, PostgreSQL still writes a pending offer and later replaces it. Vacuum makes freed space reusable. Files on disk may remain the same size.
 
 ### Portable file sizes
 
@@ -211,4 +231,4 @@ Hard AI played both seats under build `01510e0`, with no spectator or rewind. La
 
 The patch experiment starts each block with a full position, replaces changed arrays and updates or removes individual object fields. It saves another 16 and 73 kB respectively on the Runner pages. Zstandard level 3 on full Runner blocks used 44 and 125 kB. These are payload measurements only. Check CPU, peak decoded memory and seek latency on long games and phones before choosing a codec.
 
-Keep the current independent database writes during play. If paging becomes necessary, build compressed pages on demand or cache completed timelines. A read cache alone won't shrink PostgreSQL. Compact stored history only if storage becomes a measured problem, preserving undo, parent links, random access and recovery data. Start each future page with a full board and constrain its changes to one perspective and schema. No patch should need another page to decode.
+If paging becomes necessary, start each page with a full board and constrain its changes to one perspective and schema. No page should require another page to decode.
