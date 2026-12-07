@@ -42,6 +42,8 @@ const bruise: Effect = function* (g, p) {
   yield* g.damage(1, different ? 'core' : 'net', p)
 }
 
+const fujiiDamage = 2
+
 export const agendaCards: Record<string, Definition> = {
   salvo_testing: {
     scoreEffect: 'corp',
@@ -69,9 +71,12 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
   },
-  fujii_asset_retrieval: both(function* (g, p) {
-    yield* g.damage(2, 'net', p)
-  }),
+  fujii_asset_retrieval: {
+    ai: { stealDamage: { base: fujiiDamage } },
+    ...both(function* (g, p) {
+      yield* g.damage(fujiiDamage, 'net', p)
+    }),
+  },
   oracle_thinktank: {
     stolenActive: true,
     scoreEffect: 'runner',

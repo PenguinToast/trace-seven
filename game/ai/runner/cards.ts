@@ -4,6 +4,7 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
+import { uncoveredIceShare } from './ice.ts'
 import { bestRun } from './runs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes, threat } from '../shared.ts'
@@ -79,7 +80,13 @@ export function breakerValue(x: Context, id: string) {
   )
   if (id === 'audrey_v2') return installValue(x, id)
   if (id === 'mayfly') return missing ? 4.3 : 1.2
-  if (id === 'carmen' && !missing && !x.m.success && !x.easy) return 2.4
+  if (!missing) {
+    // Tutor for the most likely missing class. An exposed, unbreakable
+    // layer still takes priority over preparing for a possible one.
+    const share = uncoveredIceShare(x, Infinity, id)
+    if (share !== undefined) return share ? 2.6 + 1.8 * share : 0
+    if (id === 'carmen' && !x.m.success && !x.easy) return 2.4
+  }
   return (missing ? 7.4 : x.hard ? 2.6 : 4.2) + (classes[id] === 'barrier' ? 0.6 : 0)
 }
 

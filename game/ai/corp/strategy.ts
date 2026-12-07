@@ -41,7 +41,7 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent) {
     hqIncome: has(v.rig, 'red_team') ||
       v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && (f.counters?.power ?? 0) < 3) ||
       (finale && !!h?.systems?.runner.includes('switchboard') && !h.systems.used.includes('switchboard')),
-    // Prior run events suggest where to add ice. Keep actual breach odds
+    // Potential run events suggest where to add ice. Keep actual breach odds
     // tied to the visible rig and the event declared on this run.
     repeatHQ: hard ? opponent?.expectedExtraAccesses('hq') ?? 0 : 0,
     repeatRD: hard ? opponent?.expectedExtraAccesses('rd') ?? 0 : 0,

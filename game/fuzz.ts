@@ -18,7 +18,7 @@ const reference: typeof Match | undefined = process.env.REFERENCE_GAME
 if (process.env.REFERENCE_GAME && (!reference || reference === Match))
   throw Error('REFERENCE_GAME must contain a separate engine')
 
-// The reference bot sees only the same player view and its own memory.
+// Both pilots get the same seat view and, on Hard, the same starting list.
 const bot = process.env.BOT
 const difficulty = bot === 'easy' || bot === 'medium' ? bot : 'hard'
 const policy: typeof import('./ai.ts') | undefined = process.env.REFERENCE_AI
@@ -224,9 +224,10 @@ for (let i = first; i < first + count; i++) {
       }
       assert.ok(v.actions.length)
       assert.ok(history.length < 2000, 'Possible stall')
-      const key = bot ? choose(v, difficulty, agents[v.side]) : ''
+      const list = difficulty === 'hard' ? (v.side === 'corp' ? runner : corp).cards : undefined
+      const key = bot ? choose(v, difficulty, agents[v.side], list) : ''
       if (policy) {
-        assert.equal(key, policy.choose(v, difficulty, referenceAgents[v.side]))
+        assert.equal(key, policy.choose(v, difficulty, referenceAgents[v.side], list))
         assert.deepEqual(agents[v.side], referenceAgents[v.side])
         assert.deepEqual(recommend(v), policy.recommend(v))
       }

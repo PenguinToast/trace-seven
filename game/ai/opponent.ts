@@ -4,11 +4,14 @@ import type { Face, View } from '../types.ts'
 import { corpTraits } from './traits.ts'
 
 export type Observations = Record<string, number>
+// The registered card counts are a policy input, separate from the seat
+// projection and rewindable observations. They contain no zone or order data.
+export type OpponentList = Readonly<Record<string, number>>
 
 // A copy can move between piles, return to a hidden zone and acquire a new
 // handle. Keep the largest simultaneous count for each print, never a sum
 // over decisions. Accessing the same HQ card again proves nothing new.
-export function scout(v: View, prior: Observations = {}) {
+export function scout(v: View, prior: Observations = {}, list?: OpponentList) {
   const side = v.side === 'corp' ? 'runner' : 'corp'
   const identity = cards[v[side].identity.id!]
   if (!identity || v.heist || v.mission) return
@@ -43,34 +46,42 @@ export function scout(v: View, prior: Observations = {}) {
     if (seen === prior) seen = { ...prior }
     seen[id] = visible[id]
   }
+  // Keep shown cards distinct from registered cards, even on the opening
+  // menu. Only observations are copied into the bot's persistent memory.
+  const known = list ?? seen
   let spent = 0
   const imports = (id: string) => cards[id].faction !== identity.faction ? cards[id].influence ?? 0 : 0
-  for (const id in seen) spent += imports(id) * seen[id]
+  for (const id in known) spent += imports(id) * known[id]
   // The limit bounds the remaining influence from above. A missing limit
   // (including singleton identities) supplies no influence restriction.
   const remaining = identity.limit === null || spent > identity.limit ? Infinity : identity.limit - spent
   function possible(id: string) {
+    const unavailable = board[id] ?? 0
+    if (list) return Math.max(0, (list[id] ?? 0) - unavailable)
     const card = cards[id]
     if (card.side !== side || factionLocked(identity, card)) return 0
-    const unavailable = board[id] ?? 0
     const extra = imports(id) ? Math.floor(remaining / imports(id)) : Infinity
     return Math.max(0, Math.min(copyLimit(identity, card), (seen[id] ?? 0) + extra) - unavailable)
   }
   // Legal room for a splash isn't evidence of one. Require a relevant
   // reveal or a faction prior before spending clicks to play around it.
   function threat(id: string, evidence = false) {
+    if (list) return possible(id) > 0
     return (cards[id].faction === identity.faction || !!seen[id] || evidence) && possible(id) > 0
   }
-  // Estimate each revealed event as if all remaining legal copies were
-  // uniformly mixed through grip and stack. This deliberately generous
-  // estimate only adjusts ice placement. One event can start the run.
+  // Estimate the chance of holding an event from remaining copies and
+  // public pile sizes. Closed lists fall back to the legal copy ceiling.
+  // An event in the list never adds accesses to an actual breach.
   function expectedExtraAccesses(server: 'hq' | 'rd') {
     let extra = 0
     const hand = v.runner.hand.length, pile = hand + v.runner.deck
     if (!hand || side !== 'runner') return 0
-    for (const id in seen) {
+    for (const id in known) {
       const access = cardHints[id]?.access
-      if (access?.server !== server || cards[id].type !== 'event' || typeof access.cards !== 'number') continue
+      if (access?.when !== 'source' || cards[id].type !== 'event' || typeof access.cards !== 'number') continue
+      // Flexible runs such as Jailbreak can target either central. A
+      // prior sighting alone gives no server preference in closed play.
+      if (access.server ? access.server !== server : !list) continue
       if (access.requiresUntagged && v.runner.tags) continue
       if (hand <= (access.coreDamage ?? 0)) continue
       const layers = access.discountPerIce && v.servers.find(s => s.id === server)?.ice.length
@@ -83,9 +94,10 @@ export function scout(v: View, prior: Observations = {}) {
     return extra
   }
   // Conditional bonuses on generic economy are weak evidence alone.
-  const tagPlan = side === 'corp' && Object.keys(seen).some(id =>
-    id === 'oppo_research' || (corpTraits.tagPayoff.has(id) && !corpTraits.income.has(id)))
-  return { seen, spent, remaining, possible, threat, expectedExtraAccesses, tagPlan }
+  const tagPlan = side === 'corp' && Object.keys(known).some(id =>
+    (id === 'oppo_research' || (corpTraits.tagPayoff.has(id) && !corpTraits.income.has(id))) &&
+    (!list || possible(id) > 0))
+  return { list, seen, spent, remaining, possible, threat, expectedExtraAccesses, tagPlan }
 }
 
 export type Opponent = ReturnType<typeof scout>

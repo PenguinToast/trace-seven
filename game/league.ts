@@ -1,5 +1,5 @@
-/** Offline self-play. All inputs come from the acting seat; only the label
- * collector and evaluator have access to the other side of the board. */
+/** Offline self-play. Hard gets the opposing starting list in addition to
+ * its seat view. Only the label collector and evaluator see hidden cards. */
 import { Match } from './engine.ts'
 import { library } from './lists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
@@ -99,8 +99,10 @@ function unfamiliar(deck: Deck, seed: string): Deck {
   if (done !== 3) throw Error('Insufficient legal variants for ' + deck.name)
   return d
 }
-function policy(name: string, i: number, v: View, memory: Memory) {
+function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck) {
   if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
+  // Retain public scouting while withholding the list on just this seat.
+  if (name === 'closed') return choose(v, 'hard', memory)
   if (name === 'guard') return guarded(v, 'hard', memory)
   if (name === 'old') return old(v, 'medium', memory)
   if (name === 'safe') {
@@ -112,7 +114,7 @@ function policy(name: string, i: number, v: View, memory: Memory) {
     memory.beliefWeight = Number(name)
     if (!Number.isFinite(memory.beliefWeight)) throw Error('Unknown policy ' + name)
   }
-  return choose(v, 'hard', memory)
+  return choose(v, 'hard', memory, opposingDeck.cards)
 }
 let errors = 0
 for (const c of corp)
@@ -159,6 +161,7 @@ for (const c of corp)
               v.side === 'corp' ? i : Math.floor(i / 3),
               v,
               mem[v.side],
+              v.side === 'corp' ? rightDeck : leftDeck,
             )
             const a = v.actions.find((a) => a.key === key)!
             tail.push(v.phase + ' ' + a.label)

@@ -169,6 +169,22 @@ export function valuable(id: string) {
 
 export const facingBangun = (v: View) => v.corp.identity.id === 'bangun_when_disaster_strikes'
 
+const traps = Object.keys(cardHints).filter(id => cardHints[id]?.accessDamage)
+const damagingAgendas = Object.keys(cardHints).filter(id => cardHints[id]?.stealDamage)
+
+function accessDamage(x: Context, id: string, installed?: Face) {
+  const rule = cardHints[id]?.accessDamage
+  if (!rule || x.v.corp.credits < rule.cost || (rule.installedOnly && !installed)) return 0
+  const amount = rule.base + (rule.perAdvancement ? counters(installed) : 0)
+  return rule.core && amount > x.v.runner.handSize ? Infinity : amount
+}
+
+function stealDamage(x: Context, id: string) {
+  const rule = cardHints[id]?.stealDamage
+  if (!rule) return 0
+  return rule.base + (rule.perCorpCopy ? x.v.corp.scored.filter(f => f.id === id).length : 0)
+}
+
 // An installed Cipher can flatline even if the Corp has no credits.
 // Reserve cards through the last ice, using only public evidence. A
 // revealed agenda shares its root only with upgrades, never this asset.
@@ -180,11 +196,11 @@ export function ambushBuffer(x: Context, s?: Server) {
     // A negative hand limit flatlines at discard even if the grip survives.
     return core > x.v.runner.handSize ? Infinity : core
   }
-  const known = s.root.find((f) => f.id === 'urtica_cipher')
-  if (known) return 2 + counters(known)
+  const known = s.root.find(f => f.id && cardHints[f.id]?.accessDamage)
+  if (known) return accessDamage(x, known.id!, known)
   if (facingBangun(x.v) && s.root.some(f => isAgenda(f) && !f.facedown)) return 2
-  if (x.opponent ? !x.opponent.threat('urtica_cipher')
-    : spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
+  if (!x.opponent?.list && (x.opponent ? !x.opponent.threat('urtica_cipher')
+    : spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher'))) return 0
   if (s.root.some((f) => isAgenda(f) || spec(f)?.type === 'asset' || x.m.agendas?.includes(f.uid))) return 0
   // With an empty stack there may never be a safer check. Don't concede
   // match point to an unchecked, advanced card just because it could be bait.
@@ -196,12 +212,17 @@ export function ambushBuffer(x: Context, s?: Server) {
     return 0
   let damage = 0
   // "Checked" only rules out an agenda. An untrashed ambush fires again.
-  for (const f of s.root) if (!f.id) damage = Math.max(damage, 2 + counters(f))
+  for (const f of s.root) if (!f.id) {
+    if (!x.opponent?.list) damage = Math.max(damage, 2 + counters(f))
+    else for (const id of traps) {
+      if (x.opponent.possible(id)) damage = Math.max(damage, accessDamage(x, id, f))
+    }
+  }
   return damage
 }
 
 // Measured Response can punish even an untagged Runner after a successful run.
-// Infer the threat from the Corp faction or a public copy, never their decklist.
+// With closed lists the faction or a public copy supplies the evidence.
 export function responseRisk(x: Context, grip: number, credits: number, level = threat(x.v)) {
   return (
     x.hard && grip < 4 && credits < 8 && level >= 4 &&
@@ -264,7 +285,7 @@ function backupDamage(v: View) {
 export function centralRisk(x: Context, s: Server, grip: number, via: string): 'steal' | 'access' | undefined {
   const { corp: c, runner: r } = x.v
   const jinteki = spec(c.identity)?.faction === 'jinteki'
-  if (remote(s) || !r.deck || (!jinteki && !backupDamage(x.v))) return
+  if (remote(s) || !r.deck || (!x.opponent?.list && !jinteki && !backupDamage(x.v))) return
   if (via === 'stargate' || via === 'chastushka' || via === 'pinhole_threading') return
   const archives = s.id === 'archives' && via !== 'eru_ayase_pessoa' && via !== 'maintenance_access'
   if (archives && !c.discard.some(f => !f.id || isAgenda(f))) return
@@ -272,6 +293,20 @@ export function centralRisk(x: Context, s: Server, grip: number, via: string): '
   const drawn = Math.min(draws + successDraw(x), r.deck)
   const remaining = grip + runShield(x) + drawn
   const pointsLeft = r.goal - r.points
+  if (x.opponent?.list) {
+    // Only triggers from a nonwinning steal can flatline the Runner.
+    // A known card in Archives is already outside the unknown pool.
+    for (const id of damagingAgendas) {
+      if (stealValue(id, archives) >= pointsLeft) continue
+      const possible = x.opponent.possible(id) > 0
+      if (archives ? !has(c.discard, id) && !(possible && c.discard.some(f => !f.id)) : !possible) continue
+      if (remaining < stealDamage(x, id) + scoreDamage(x)) return 'steal'
+    }
+    if (pointsLeft > 1 && remaining < scoreDamage(x)) return 'steal'
+    if (!archives && traps.some(id => x.opponent!.possible(id) && remaining < accessDamage(x, id)))
+      return 'access'
+    return
+  }
   const sting = x.v.heist?.job === 'hq' && x.v.heist.plan === 'damage' && pointsLeft > 1 ? stingDamage(c.scored) : 0
   const onSteal = Math.max(sting, jinteki && pointsLeft > 3 ? 2 : 0) +
     (pointsLeft > 1 ? scoreDamage(x) + backupDamage(x.v) : 0)
@@ -322,8 +357,9 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
   const total = r.points + points
   if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
   hand += backupDraw(v, successDraw(x))
-  hand -= backupDamage(v) + scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2
-    : v.heist?.job === 'hq' && agenda.id === 'sting' ? stingDamage(c.scored) : 0)
+  if (x.opponent?.list || v.heist?.job === 'hq' || agenda.id === 'fujii_asset_retrieval')
+    hand -= stealDamage(x, agenda.id!)
+  hand -= backupDamage(v) + scoreDamage(x)
   if (hand < 0) return
   const deniesWin = remote(s) && c.points + (spec(agenda).points ?? 0) >= c.goal && left(agenda) <= 3
   let bonus = points + (deniesWin ? 24 : 0)

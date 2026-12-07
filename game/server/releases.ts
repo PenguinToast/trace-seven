@@ -5,10 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'playback-move-history'
+const notesId = 'open-lists-hard-skirmish'
 const notes: ReleaseNotes = {
-  title: 'Smaller replays',
+  title: 'Open decklists on Hard',
   changes: [
+    'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
+    'The Runner picks breakers for your ice. The Corp anticipates cards you can search for.',
     'Replay files take up less space and skip changes to timing settings.',
     'Open an older replay and export it again to save it in the new format.',
   ],

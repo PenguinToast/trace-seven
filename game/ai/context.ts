@@ -1,4 +1,4 @@
-import { scout } from './opponent.ts'
+import { scout, type OpponentList } from './opponent.ts'
 import { corpStrategy } from './corp/strategy.ts'
 import { levels } from '../protocol.ts'
 import type { Face, Server, View } from '../types.ts'
@@ -31,7 +31,7 @@ function indexFaces(v: View) {
 
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
-export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>) {
+export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>, opponentList?: OpponentList) {
   // A root keeps its opaque handle while it stays installed. Restore just
   // its identity in this seat's working copy, retaining today's counters.
   if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {
@@ -57,7 +57,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // increments the round when the Corp starts, before the Runner's turn.
   const turn = v.turn - Number(v.side === 'runner' && v.active === 'corp')
   const depth = turn % 2 ? Math.floor(tier) : Math.ceil(tier)
-  const opponent = depth === 2 ? scout(v, m.shown) : undefined
+  const opponent = depth === 2 ? scout(v, m.shown, tier === 2 ? opponentList : undefined) : undefined
   let faces: Map<string, Face> | undefined
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined

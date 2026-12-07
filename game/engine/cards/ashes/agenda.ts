@@ -26,6 +26,8 @@ const replacements = (g: Game, p: Piece) =>
 const swappable = (g: Game) =>
   g.installed('corp').filter((t) => t.server === g.run?.server && replacements(g, t).length)
 
+const sting = { base: 1, perCorpCopy: true } as const
+
 export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
     score: function* (g, p) {
@@ -65,13 +67,13 @@ export const agendaCards: Record<string, Definition> = {
       (g) => duringRun(g) && swappable(g).length > 0,
     ),
   },
-  sting: both(function* (g, p) {
-    yield* g.damage(
-      1 + g[isCorp(g, p) ? 'runner' : 'corp'].scored.filter((t) => t.id === p.id).length,
-      'net',
-      p,
-    )
-  }),
+  sting: {
+    ai: { stealDamage: sting },
+    ...both(function* (g, p) {
+      const copies = g[isCorp(g, p) ? 'runner' : 'corp'].scored.filter(t => t.id === p.id).length
+      yield* g.damage(sting.base + copies, 'net', p)
+    }),
+  },
   remastered_edition: {
     smartStop: (ctx) => {
       const { game: g, window } = ctx

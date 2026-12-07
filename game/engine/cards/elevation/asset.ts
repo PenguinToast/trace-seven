@@ -31,6 +31,8 @@ const phat: Effect = function* (g, p) {
   yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
+const byte = { base: 3, cost: 4 } as const
+
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
     abilities: ability('Trash · gain 4, draw 3, install and play', msg('Trash'), 3, function* (g, p) {
@@ -63,11 +65,12 @@ export const assetCards: Record<string, Definition> = {
     ai: { deferredIncome: true },
   },
   byte: {
+    ai: { accessDamage: byte },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap(4, function* (g, p) {
+    access: paidTrap(byte.cost, function* (g, p) {
       yield* g.tag(1)
-      yield* g.damage(3, 'net', p)
+      yield* g.damage(byte.base, 'net', p)
     }),
   },
   phat_gioan_baotixita: {

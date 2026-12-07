@@ -1,4 +1,6 @@
-/** Hints and bots rank legal plays from a human seat's view of the board. */
+// Hints use the player's board view. Hard Skirmish bots can additionally
+// consult the registered opponent list without changing that view.
+import type { OpponentList } from './ai/opponent.ts'
 import type { Action, View } from './types.ts'
 import { context } from './ai/context.ts'
 import { observeDecision, rememberAction, type Difficulty, type Memory } from './ai/memory.ts'
@@ -16,8 +18,8 @@ export function recommend(view: View): { action: Action; reason: string } | unde
 }
 
 /** The caller persists this seat's memory with the match and restores it on rewind. */
-export function choose(view: View, difficulty: Difficulty | number, memory: Memory): string {
-  const x = observeDecision(view, difficulty, memory)
+export function choose(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList): string {
+  const x = observeDecision(view, difficulty, memory, opponentList)
   const selected = rank(x)
   if (!selected) throw Error('No legal decision for this seat')
   rememberAction(x, selected.action, memory)

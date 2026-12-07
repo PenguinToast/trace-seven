@@ -108,7 +108,7 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
 export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
 const plans = ['reacts', 'sets up plays', 'plans ahead']
 
-export function Level({ value, change }: { value: number; change: (n: number) => void }) {
+export function Level({ value, change, skirmish }: { value: number; change: (n: number) => void; skirmish?: boolean }) {
   const { t } = useLanguage()
   const id = useId()
   return <div className="skillPicker">
@@ -121,7 +121,7 @@ export function Level({ value, change }: { value: number; change: (n: number) =>
               help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
               {t('Adjusts to your moves')} <Glyph name="info" />
             </Readout>
-          : t(difficulty[value] + ' ' + plans[value])}
+          : t(skirmish && value === 2 ? 'Knows your decklist' : difficulty[value] + ' ' + plans[value])}
       </span>
     </div>
     <ChoiceGroup value={value} className="skillOptions" role="radiogroup" aria-labelledby={id}>

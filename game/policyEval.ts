@@ -5,7 +5,7 @@
 // RECORD_BASELINE_STALLS=1 records a historical bb timeout as S in OUTCOMES.
 // Current pilots and mixed comparisons always fail on a timeout.
 // Compare against a saved policy module through identical engine rules, decks
-// and shuffles. Each policy receives only the deciding seat's private view.
+// and shuffles. Hard also receives the other seat's starting card counts.
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { Match } from './engine.ts'
@@ -72,8 +72,9 @@ for (const level of levels)
           }
           const seat = m.actingSeat
           const v = m.project(seat)
+          const list = level === 'hard' ? lists[seat === 'corp' ? r : c].cards : undefined
           const t = performance.now(),
-            key = agent[seat](v, level, mem[seat])
+            key = agent[seat](v, level, mem[seat], list)
           ms += performance.now() - t
           const a = v.actions.find((a) => a.key === key)!
           if (seed === process.env.TRACE)

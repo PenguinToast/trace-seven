@@ -69,8 +69,10 @@ for (const c of levels)
             if (++decisions > maxDecisions) throw Error('Possible stall')
             const side = game.actingSeat
             const view = game.project(side)
+            const level = side === 'corp' ? c : r
+            const list = level === 'hard' ? library[side === 'corp' ? rd : cd].cards : undefined
             const before = performance.now()
-            const key = choose(view, side === 'corp' ? c : r, memories[side])
+            const key = choose(view, level, memories[side], list)
             latency += performance.now() - before
             if (process.env.AI_TRACE === id)
               console.log(

@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import type { Action, View } from '../types.ts'
-import type { Observations } from './opponent.ts'
+import type { Observations, OpponentList } from './opponent.ts'
 import { context, type Context } from './context.ts'
 import { corpStyle, type CorpStyle } from './decks.ts'
 import { observe } from './remoteBelief.ts'
@@ -97,11 +97,11 @@ function observeRun(x: Context, m: Memory) {
   }
 }
 
-export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory): Context {
+export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory, opponentList?: OpponentList): Context {
   if (view.side === 'runner' && view.phase === 'action') m.seen = observe(view, m.seen)
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
-  const x = context(view, difficulty, m)
+  const x = context(view, difficulty, m, opponentList)
   if (x.opponent) m.shown = x.opponent.seen
   if (view.side === 'runner') observeRun(x, m)
   return x

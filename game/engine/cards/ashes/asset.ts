@@ -24,6 +24,8 @@ import {
 
 const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith('neutral')
 
+const overwriter = { base: 0, cost: 3, installedOnly: true, perAdvancement: true, core: true } as const
+
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
     turnLimits: [turnLimit('Draw 2')],
@@ -108,9 +110,10 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   cerebral_overwriter: {
+    ai: { accessDamage: overwriter },
     advanceable: true,
     when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
-    access: paidTrap(3, function* (g, p) {
+    access: paidTrap(overwriter.cost, function* (g, p) {
       yield* g.damage(adv(p), 'core', p)
     }),
   },

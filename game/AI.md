@@ -1,6 +1,6 @@
 # Playing unfamiliar decks
 
-Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to the player in that seat. A bot cannot inspect the opponent’s deck, hidden cards, seed or either deck’s shuffled order. In-progress solo rewinds restore the earlier observations.
+Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
 ## Hard play under pressure
 
@@ -20,15 +20,32 @@ The Corp checks whether two layers that appear free individually would exhaust a
 
 ### Adapting to a deck
 
-In ordinary Hard games the [opponent estimate](ai/opponent.ts) remembers the largest number of copies of each card seen together. A card seen twice in HQ may be the same copy. Two copies seen together in HQ and Archives prove two imports. Subtracting the minimum observed influence from the identity’s limit gives an **upper bound** on remaining influence. Known copies that disappeared into hidden zones might still be available. The estimate also applies copy and faction limits. It makes no influence deduction from a missing limit and skips missions and Heists.
+The [opponent estimate](ai/opponent.ts) subtracts publicly accounted copies from the registered list. A faceup discard can exhaust a one-copy splash. A facedown discard proves nothing, and a card returned to a hidden zone becomes possible again. A possible card may be in any eligible hidden zone. The count alone cannot locate it.
 
-The Corp distinguishes a possible second multiaccess event from a bonus already on the table. For each targeted event seen, it estimates the chance of another copy in the grip by sampling without replacement from the combined grip and stack. This deliberately assumes the maximum legal remaining copies. A one-copy splash can fool it. The Corp checks the current cost and restrictions, then weights extra accesses by that probability and the central’s agenda density. Only the strongest such event can help justify a useful, affordable layer on a vulnerable central. This nudge does not interrupt a deployed agenda, raise emergency priorities or add speculative cards to a live breach.
+The Corp estimates whether the Runner could have a multiaccess event from the remaining copies and public grip and stack sizes, sampling without replacement. It checks price and restrictions, including flexible targets such as Jailbreak. Only the strongest applicable event nudges protection of a central with vulnerable agendas. Actual breach odds still use the visible rig and declared run source. Before leaving an agenda out, the Corp prices a possible breaker fetched by an installed Self-modifying Code, including search, memory, installation and breaking through the whole route. A single search cannot fetch two different breakers.
 
-The Runner distinguishes evidence that the Corp can exploit tags from evidence of a particular damage operation. A tag plan can warrant one last-click precaution. For a revealed or in-faction damage operation it estimates a single hit, including Mindscaping’s cap. Expecting two End of the Line hits also requires a revealed copy, enough potential copies, tags and funding. These are threat estimates, with no attempt to reconstruct the opponent’s list. The Runner still remembers imported damage cards and traps.
+The Runner prioritizes a breaker for an exposed stop. When preparing for unknown ice it favors breakers that cover more of the remaining ice and estimates how much the Corp can afford to rez. This treats installations as a sample, even though a player can deliberately choose the worst matchup. The Runner also checks whether tag punishment, ambushes and damage on theft are possible, including imported cards, advancement counters, activation costs and whether stealing would win immediately.
+
+With no registered list, Hard scouting remembers the most copies seen together, so repeated accesses to one card do not inflate the count. Minimum observed imports bound remaining influence from above. The estimate also applies faction and copy limits and requires a relevant reveal or faction evidence before taking precautions. Adaptive uses this fallback at Hard strength. Missions and Heists skip ordinary scouting.
 
 During a multi-card breach the Runner reserves public steal fees before spending credits on optional trashing. Deep Dive and visible Archives steals use the value of the agenda when stolen, including Project Vacheron’s immediate points from Archives. The Runner can take a winning agenda before spending a limited payment on another card.
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
+
+### Testing open decklists
+
+Run from `game/`. [Paired play](bench/paired.ts) compares each seat against the same archived opponent. In [scouting](bench/scouting.ts), `CONTROL=closed` removes only the selected seat’s registered list while keeping its public observations. In [league play](league.ts), `closed,new` withholds the list from the Corp and `new,closed` withholds it from the Runner. Compare each with `new,new` on the same seed. With `PERTURB=1` each deck swaps three playsets for legal alternatives of the same type, agenda value and icebreaker status.
+
+```sh
+prior=$(mktemp -d)
+git -C .. archive 621d8a17 game ':!game/public' | tar -x -C "$prior"
+BASELINE="$prior/game/ai.ts" ./with-bun bun bench/paired.ts 6 open-transfer
+CONTROL=closed OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun bench/scouting.ts 10 open-holdout
+STOCK=1 CONTROL=closed OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun bench/scouting.ts 3 open-stock
+PERTURB=1 ./with-bun bun league.ts evaluate open-custom 3 closed,new new,closed new,new
+```
+
+See [open decklist checks](CHECKS.md#hard-skirmish-with-open-decklists--december-6-2026) for results and limitations.
 
 ### Comparing Hard policies across decks
 
@@ -69,7 +86,7 @@ For [loss review](CHECKS.md#hard-ai-loss-review-and-deck-adaptation--december-6-
 
 [The scouting benchmark](bench/scouting.ts) switches off the use of opponent estimates for one seat while leaving observations and the opposing policy intact. It compares the first disagreement from the same history. When the winner changes, it replays the deal twice more. `skipFirst` uses the control action on that decision alone. `onlyFirst` uses the scouting action on that decision alone. Both fields report whether the evaluated seat won. Comparing the two helps distinguish a decisive choice from a change that sends later turns down different paths.
 
-The evaluator records the opponent’s actual copies in the list, hand and draw pile **after** both choices are fixed. This information never goes to either pilot. The reported threats are possible explanations of a decision. Their presence does not prove causation. Use the per-pair `wonDeals` indices to match outcomes across revisions, including games where scouting no longer affects a choice.
+The evaluator audits registered counts and actual hand and draw pile contents **after** both choices are fixed. Only the evaluator sees hidden locations. The reported threats are possible explanations of a decision. Their presence does not prove causation. Use the per-pair `wonDeals` indices to match outcomes across revisions, including games where scouting no longer affects a choice.
 
 ```sh
 # From game/. Keep the opposing pilot fixed in each sample.
@@ -77,8 +94,10 @@ prior=$(mktemp -d)
 earlier=$(mktemp -d)
 git -C .. archive a7387b1 game ':!game/public' | tar -x -C "$prior"
 git -C .. archive 55567e9 game ':!game/public' | tar -x -C "$earlier"
-cp bench/{probes,scouting}.ts "$prior/game/bench/"
-for script in "$prior/game/bench/scouting.ts" bench/scouting.ts; do
+review=$(mktemp -d)
+git -C .. archive 8f01dda0 game ':!game/public' | tar -x -C "$review"
+cp "$review/game/bench/"{probes,scouting}.ts "$prior/game/bench/"
+for script in "$prior/game/bench/scouting.ts" "$review/game/bench/scouting.ts"; do
   OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun "$script" 10 read-holdout
   STOCK=1 OPPONENT_POLICY="$earlier/game/ai.ts" ./with-bun bun "$script" 3 hidden-reads
   STOCK=1 OPPONENT_POLICY="$prior/game/ai.ts" ./with-bun bun "$script" 5 scout-transfer
@@ -119,7 +138,7 @@ The Corp looks for a way to score this turn, a remote it can defend next turn, o
 
 The Runner estimates break costs and tries preparatory plays before attacking. It can use manual breaker abilities, pursue repeated accesses, exploit sabotage, and budget for stealth credits, tags and damage. It remembers the individual root cards it accessed. A limited or redirected breach does not give it knowledge of the whole server.
 
-**Apprentice** relies mainly on immediate plays. **Operator** considers a short preparation. **Architect** plans further, uses the asset bluff and incorporates the remote model. Difficulty is a policy choice. All levels use the same rules and information.
+**Apprentice** relies mainly on immediate plays. **Operator** considers a short preparation. **Architect** plans further, uses the asset bluff and incorporates the remote model. All levels follow the same rules. Only fixed Hard Skirmish gets the opponent’s registered card counts.
 
 ## When the Corp rezzes
 
@@ -259,7 +278,7 @@ We compared Architect with its deliberate bluff enabled and disabled. Two 2025 W
 
 The model predicts whether a facedown remote contains an agenda. It has 18 public inputs, 16 ReLU units and a sigmoid output. Observations include ice, advancement, age since first seen, other remotes and publicly revealed assets. An opaque handle matches earlier observations. Its value never enters the model. Shuffling or renaming secret cards cannot change the prediction.
 
-Only the offline simulator uses the true type of a hidden card to create the training label. The player receives no hidden labels or opponent decklist. A learned score adjusts the Runner's preference for a server. It does not override legality or the separate estimate of lethal damage. The rest of the policy is hand-designed. Training used supervised learning on local self-play, with no human recordings, external model, GPU or online adaptation of weights.
+Only the offline simulator uses the true type of a hidden card to create the training label. The learned model receives neither hidden labels nor a decklist. The separate Hard Skirmish policy uses registered counts. A learned score adjusts the Runner's preference for a server. It does not override legality or the separate estimate of lethal damage. The rest of the policy is hand-designed. Training used supervised learning on local self-play, with no human recordings, external model, GPU or online adaptation of weights.
 
 The [training corpus](bench/fit.jsonl.gz) mixes two previous opponents and a development version of the new opponent. The six training Corps and six Runners played 3,888 games. Fit and early stopping used 20,979 and 5,000 observations respectively, split by whole deal. The [held-out corpus](bench/holdout.jsonl.gz) covers four different Corps and three different Runners across 1,296 games. The held-out lists were used in tactical development but were excluded from fitting and early stopping the network.
 

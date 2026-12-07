@@ -45,12 +45,13 @@ function compare(corp: string, runner: string) {
       for (let step = 0; !g.winner; step++) {
         if (step >= 4000) throw Error('Stall ' + seed + ' ' + control)
         const side = g.actingSeat, v = g.project(side), m = memory[side]
+        const list = decks[side === 'corp' ? runner : corp].cards
         const select = () => {
           if (baseline && (control || side !== seat)) {
-            const key = baseline(v, 'hard', m)
+            const key = baseline(v, 'hard', m, list)
             return v.actions.find(a => a.key === key)!
           }
-          const x = observeDecision(v, 'hard', m)
+          const x = observeDecision(v, 'hard', m, list)
           if (side === control) {
             if (scouting) {
               x.opponent = undefined
