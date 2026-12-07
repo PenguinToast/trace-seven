@@ -1,10 +1,11 @@
-import { after, follow } from '../../effects.ts'
+import { namedSub } from '../../encounterSubs.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import { choosePrints, orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { actionChange, psi, resolveTrace } from '../shared/events.ts'
 import {
   adv,
@@ -54,7 +55,7 @@ const runnerTypes = [
 ]
 
 const chooseType: Effect = function* (g, p) {
-  return yield* follow(g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p), ashesIceChooseTypeAfterChoose, { g, p })
+  return yield* ashesIceChooseTypeChoice({ g, p })
 }
 
 const chosen = (g: Game, p: Piece) =>
@@ -65,27 +66,26 @@ const chosenType = (effect: Message): Definition['choice'] => (g, p) => {
   if (value !== 'none') return { value: msg(value), effect }
 }
 
+const revealedCards = (g: Game, p: Piece) => g.runner.hand.filter(t => is(t, chosen(g, p)))
 const reveal: Effect = function* (g, p) {
   g.revealCards('runner', g.runner.hand)
-  const options = g.runner.hand.filter((t) => is(t, chosen(g, p)))
+  const options = revealedCards(g, p)
   if (!options.length) return
-  return yield* follow(choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline'), ashesIceRevealAfterChoosePrints, { g, options })
+  return yield* ashesIceRevealCard({ g, p })
 }
 
 const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   return yield* follow(g.damage(1, 'net', p), ashesIceChosenDamageAfterDamageHit, { g, p })
 })
 
-const trace = (base: number, consequence: Message, fx: Effect): Effect =>
-  Object.assign(risk(conditional(fx, 'conditional'), function* (g, p) {
-    return yield* follow(resolveTrace(g, p, base, consequence), ashesIceTraceAfterResolveTrace, { g, p, fx })
-  }), { consequence: fx })
+const trace = (id: string, base: number, consequence: Message, fx: Effect): Effect =>
+  risk(conditional(fx, 'conditional'), resolveTrace(id, base, consequence, fx))
 
 const winchester = [
-  { ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')), effect: trace(4, msg('Trash 1 installed program'), trash('program')) },
-  { ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')), effect: trace(3, msg('Trash 1 installed piece of hardware'), trash('hardware')) },
-  { native: false, ...labeled(msg('Trace[3]. If successful, end the run.')), effect: trace(3, msg('End the run'), end) },
-]
+  { ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')), effect: trace('winchester:program', 4, msg('Trash 1 installed program'), trash('program')) },
+  { ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')), effect: trace('winchester:hardware', 3, msg('Trash 1 installed piece of hardware'), trash('hardware')) },
+  { native: false, ...labeled(msg('Trace[3]. If successful, end the run.')), effect: trace('winchester:endRun', 3, msg('End the run'), end) },
+].map((sub, i) => namedSub('winchester/' + i, sub))
 const winchesterPrinted = winchester.slice(0, 2)
 
 export const iceCards: Record<string, Definition> = {
@@ -124,8 +124,7 @@ export const iceCards: Record<string, Definition> = {
         const cards = g.runner.deck.slice(0, 3)
         if (cards.length) {
           g.revealCards('corp', cards)
-          return yield* follow(choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p),
-            lootBoxChoice, { g, p, cards })
+          return yield* lootBoxChoiceCard({ g, p })
         }
         return yield* emptyLootBox(g, p)
       }),
@@ -145,7 +144,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace(6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
+      trace('trebuchet', 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
     ],
   },
   rime: {
@@ -157,14 +156,7 @@ export const iceCards: Record<string, Definition> = {
   drafter: {
     subs: [
       function* (g, p) {
-        return yield* follow(g.pick(
-          'corp',
-          msg('Return an Archives card to HQ'),
-          g.corp.discard,
-          true,
-          p,
-          { purpose: 'recover' },
-        ), drafterSubsAfterPick, { g })
+        return yield* drafterSubsTarget({ g, p })
       },
       installFrom(true, true),
     ],
@@ -177,16 +169,14 @@ export const iceCards: Record<string, Definition> = {
         actionChange(g, p, 1)
       }),
     },
-    subs: [core(2), chain(trash(), gain(3)), end],
+    subs: [core(2), chain('tyr', trash(), gain(3)), end],
   },
   engram_flush: {
     choice: chosenType(msg('Each grip reveal on this ice lets the Corp trash 1 card of this type.')),
     encounter: chooseType, subs: [reveal, reveal],
   },
   konjin: {
-    encounter: function* (g, p) {
-      return yield* follow(psi(g, p, { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') }), konjinEncounterAfterPsi, { g, p })
-    },
+    encounter: psi('konjin', { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') }, konjinEncounterAfterPsi),
   },
   f2p: {
     iceBreakCost: 2,
@@ -213,14 +203,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       risk({ credit: true }, function* (g, p) {
         g.gain('corp', 1)
-        return yield* follow(g.pick(
-          'corp',
-          msg('Place 1 advancement counter'),
-          [...g.installed('corp'), ...g.installed('runner')],
-          false,
-          p,
-          { purpose: 'advance' },
-        ), akhetSubsAfterPick, { g, p })
+        return yield* akhetSubsTarget({ g, p })
       }),
       end,
     ],
@@ -244,26 +227,27 @@ export const iceCards: Record<string, Definition> = {
   },
 }
 
-const ashesIceChooseTypeAfterChoose = after('ashes-ice', 'choose-type-after-choose',
-  function* ({ g, p }: { g: Game; p: Piece }, i: number): Flow {
+const ashesIceChooseTypeChoice = ask('ashes-ice', 'choose-type-choice',
+  ({ g, p }: CardContext) => g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p),
+  function* ({ g, p }, i): Flow {
     g.run!.boosts['choice:' + p.uid] = i
     g.log(L.corp(L.msg('Corp chooses {0}', runnerTypes[i].labelMessage), L.card(p.card.title)))
   })
 
-const ashesIceRevealAfterChoosePrints = after('ashes-ice', 'reveal-after-choose-prints',
-  function* ({ g, options }: { g: Game; options: Piece[] }, i: number): Flow {
+const ashesIceRevealCard = ask('ashes-ice', 'reveal-card',
+  ({ g, p }: CardContext) => {
+    const options = revealedCards(g, p)
+    return choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline')
+  },
+  function* ({ g, p }, i): Flow {
+    const options = revealedCards(g, p)
     const q = options[i]
     if (q) yield* g.trash(q)
   })
 
 const ashesIceChosenDamageAfterDamageHit = after('ashes-ice', 'chosen-damage-after-damage-hit',
-  function* ({ g, p }: { g: Game; p: Piece }, hit: Piece[]): Flow {
+  function* ({ g, p }: CardContext, hit: Piece[]): Flow {
     if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
-  })
-
-const ashesIceTraceAfterResolveTrace = after('ashes-ice', 'trace-after-resolve-trace',
-  function* ({ g, p, fx }: { g: Game; p: Piece; fx: Effect }, answer: boolean): Flow {
-    if (answer) yield* fx(g, p)
   })
 
 const saisentanOnTrashAfterDamage = after('saisentan', 'on-trash-after-damage',
@@ -271,32 +255,48 @@ const saisentanOnTrashAfterDamage = after('saisentan', 'on-trash-after-damage',
     b.addedSub = 1
   })
 
-const drafterSubsAfterPick = after('drafter', 'subs-after-pick',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const drafterSubsTarget = ask('drafter', 'subs-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Return an Archives card to HQ'),
+    g.corp.discard,
+    true,
+    p,
+    { purpose: 'recover' },
+  ),
+  function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
 
-const konjinEncounterAfterPsi = after('konjin', 'encounter-after-psi',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
-    if (answer) {
-      return yield* follow(g.pick(
-        'corp',
-        msg('Force an encounter with another rezzed ice'),
-        defenses(g).filter((t) => t.rezzed && t !== p),
-        true,
-        p,
-        { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
-      ), konjinEncounterAfterPick, { g })
-    }
-  })
+function* konjinEncounterAfterPsi({ g, p }: CardContext, answer: boolean): Flow {
+  if (answer) {
+    return yield* konjinEncounterTarget({ g, p })
+  }
+}
 
-const akhetSubsAfterPick = after('akhet', 'subs-after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const akhetSubsTarget = ask('akhet', 'subs-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Place 1 advancement counter'),
+    [...g.installed('corp'), ...g.installed('runner')],
+    false,
+    p,
+    { purpose: 'advance' },
+  ),
+  function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const konjinEncounterAfterPick = after('konjin', 'encounter-after-pick',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const konjinEncounterTarget = ask('konjin', 'encounter-target',
+  ({ g, p }: CardContext) => g.pick(
+    'corp',
+    msg('Force an encounter with another rezzed ice'),
+    defenses(g).filter((t) => t.rezzed && t !== p),
+    true,
+    p,
+    { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
+  ),
+  function* ({ g }, q): Flow {
     if (q) yield* g.encounterIce(q)
   })
 
@@ -305,9 +305,13 @@ function* emptyLootBox(g: Game, p: Piece): Flow {
   yield* g.trash(p)
 }
 
-const lootBoxChoice = after('loot_box', 'give-card',
-  function* ({ g, p, cards }: { g: Game; p: Piece; cards: Piece[] }, i: number): Flow {
-    const q = cards[i]
+const lootBoxChoiceCard = ask('loot_box', 'card-give-card',
+  ({ g, p }: CardContext) => {
+    const cards = g.runner.deck.slice(0, 3)
+    return choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p)
+  },
+  function* ({ g, p }, i): Flow {
+    const q = g.runner.deck[i]
     g.gain('corp', q.card.cost ?? 0)
     g.move(q, 'hand')
     return yield* emptyLootBox(g, p)
@@ -319,12 +323,13 @@ function* chargeGoldFarmer({ g, p, remaining }: { g: Game; p: Piece; remaining: 
 const goldFarmerLoss = after('gold_farmer', 'remaining-loss', chargeGoldFarmer)
 
 function* colossusTarget(g: Game, p: Piece, type: 'program' | 'resource', trashResource: boolean, targets: Piece[]): Flow {
-  return yield* follow(g.pick('corp', msg('Trash an installed {0}', msg(type)), eligible(g, type), false, p,
-    { purpose: 'trash' }), colossusTrash, { g, p, trashResource, targets })
+  return yield* colossusTrashTarget({ g, p, type, trashResource, targets })
 }
 
-const colossusTrash = after('colossus', 'trash-targets',
-  function* ({ g, p, trashResource, targets }: { g: Game; p: Piece; trashResource: boolean; targets: Piece[] }, q?: Piece): Flow {
+const colossusTrashTarget = ask('colossus', 'target-trash-targets',
+  ({ g, p, type }: { g: Game; p: Piece; type: 'program' | 'resource'; trashResource: boolean; targets: Piece[] }) => g.pick('corp', msg('Trash an installed {0}', msg(type)), eligible(g, type), false, p,
+    { purpose: 'trash' }),
+  function* ({ g, p, trashResource, targets }, q?: Piece): Flow {
     if (q) targets.push(q)
     if (trashResource) return yield* colossusTarget(g, p, 'resource', false, targets)
     yield* g.trashMany(targets, 'corp')

@@ -1,4 +1,4 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, labeled, msg, type Message } from '../../messages.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -35,15 +35,12 @@ export function preventScore(g: Game, source: Piece, card: Piece) {
   // A hidden root card gets the same reminder whether or not it's an
   // agenda. Omitting it for facedown assets would identify the agendas.
   if (card.owner === 'corp' && card.card.type !== 'ice' && (!card.rezzed && !card.faceup || card.card.type === 'agenda'))
-    turnChoice(g, source, { card, effect: msg('The Corp can’t score this card this turn.') })
+    turnChoice(g, source, { card, rule: 'scoreLock' })
 }
 
 export const advance = (n: number, restrict = false): Effect =>
   function* (g, p) {
-    const pool = restrict
-      ? all(g).filter((t) => t.card.type === 'agenda' || registry[t.id].advanceable)
-      : all(g)
-    return yield* follow(g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' }), sharedAdvanceResolveAfterPick, { g, p, n })
+    return yield* sharedAdvanceResolveTarget({ g, p, n, restrict })
   }
 
 export { once } from '../../turnLimits.ts'
@@ -101,8 +98,12 @@ export function* derez(g: Game, t: Piece) {
 
 export const iceAt = (g: Game, id?: string) => g.servers.find((s) => s.id === id)?.ice || []
 
-const sharedAdvanceResolveAfterPick = after('shared-advance', 'resolve-after-pick',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, q: Piece | undefined): Flow {
+const sharedAdvanceResolveTarget = ask('shared-advance', 'resolve-target',
+  ({ g, p, n, restrict }: { g: Game; p: Piece; n: number; restrict: boolean }) => {
+    const pool = restrict ? all(g).filter(t => t.card.type === 'agenda' || registry[t.id].advanceable) : all(g)
+    return g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' })
+  },
+  function* ({ g, p, n }, q): Flow {
     if (q) {
       g.placeAdvancement(q, n, p)
       const counter = L.counter(n, 'advancement')

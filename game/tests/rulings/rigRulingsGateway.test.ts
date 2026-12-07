@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { msg } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { fixture as F, add, put, rez, use, run, fire, mock, play, label, next, dynamic } from './rigCases.ts'
 
@@ -125,9 +126,7 @@ test('NRDB 520 · Diviner treats variable cost as zero in the grip (fixture)', (
     mock(
       'sure_gamble',
       {
-        variableCost: function* () {
-          return 3
-        },
+        variableCost: () => ({ max: 3, prompt: msg('Pay X credits and remove X tags') }),
       },
       { cost: null },
     ),

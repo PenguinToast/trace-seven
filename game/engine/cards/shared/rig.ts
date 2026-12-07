@@ -1,4 +1,4 @@
-import { after, follow } from '../../effects.ts'
+import { ask } from '../../effects.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
@@ -80,12 +80,7 @@ export function spendForAccess(g: Game, p: Piece, n: number) {
 export const extra = (max: number): Effect =>
   function* (g, p) {
     const n = Math.min(max, p.counters.power || 0)
-    return yield* follow(g.choose(
-      'runner',
-      msg('Spend power counters for extra accesses?'),
-      Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(i ? msg('Spend {0}', i) : msg('None')) })),
-      p,
-    ), sharedExtraResolveAfterChooseChoice, { g, p })
+    return yield* sharedExtraResolveChoice({ g, p, n })
   }
 
 export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
@@ -145,8 +140,14 @@ export const faced = (g: Game, q: Piece) => {
   g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q.card.title) })))
 }
 
-const sharedExtraResolveAfterChooseChoice = after('shared-extra', 'resolve-after-choose-choice',
-  function* ({ g, p }: { g: Game; p: Piece }, choice: number): Flow {
+const sharedExtraResolveChoice = ask('shared-extra', 'resolve-choice',
+  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.choose(
+    'runner',
+    msg('Spend power counters for extra accesses?'),
+    Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(i ? msg('Spend {0}', i) : msg('None')) })),
+    p,
+  ),
+  function* ({ g, p }, choice): Flow {
     spendForAccess(g, p, choice)
     if (choice && p.card.type === 'hardware') yield* g.emit('usedHardware', p)
   })

@@ -17,6 +17,7 @@ import type { Match as SavedMatch } from './server/model.ts'
 const cold = process.env.CHECK_CONTINUATIONS ? {
   ...await import('./server/boardStorage.ts'),
   ...await import('./server/recording.ts'),
+  ...await import('./server/engineState.ts'),
 } : undefined
 
 // Optional differential check against a trusted local copy of game/.
@@ -261,6 +262,9 @@ for (let i = first; i < first + count; i++) {
         base = cold.expandArchive(stored, rev, base)
         cold.verifyPosition(base, stored)
         const resumed = cold.restorePosition(base, match)
+        // A valid menu can mask a lost enclosing reaction or payment.
+        const encoded = cold.captureEngine(resumed, base.boards)
+        assert.deepEqual(encoded.resolution, base.state.engine!.resolution, 'Changed pending obligations on restore')
         // Only the legacy oracle digest uses the running answer hash.
         resumed.copyLegacyAnswers(recovered)
         recovered = resumed

@@ -1,10 +1,10 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Option, Piece, Site } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
 export const R = 'runner'
@@ -120,23 +120,16 @@ export const gainNine: Effect = function* (g, p) {
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
   const old = server(g, p)
   if (!old || !old.root.includes(p)) return
-  const options = g.servers.filter((s) => s !== old)
-  const move = { g, p, old, options }
-  if (id) return yield* moveTo(move, options.findIndex(t => t.id === id))
-  const choice = g.choose(
-    C,
-    msg('Move {0}?', cardName(p.card.title)),
-    [...options.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
-    p,
-    'moveUpgrade',
-  )
-  return yield* follow(choice, gridDestination, move)
+  if (id) return yield* moveTo({ g, p }, gridSites(g, p).findIndex(t => t.id === id))
+  return yield* gridDestinationChoice({ g, p })
 }
 
-type GridMove = { g: Game; p: Piece; old: Site; options: Site[] }
+type GridMove = CardContext
+const gridSites = (g: Game, p: Piece) => g.servers.filter(s => s.id !== p.server)
 const gridDestination = after('moveGrid', 'destination', moveTo)
-function* moveTo({ g, p, old, options }: GridMove, index: number): Flow {
-  const next = options[index]
+function* moveTo({ g, p }: GridMove, index: number): Flow {
+  const old = server(g, p)!
+  const next = gridSites(g, p)[index]
   if (next) {
     old.root.splice(old.root.indexOf(p), 1)
     next.root.push(p)
@@ -164,3 +157,12 @@ const sharedGainNineResolveAfterTrash = after('shared-gainNine', 'resolve-after-
   function* ({ g }: { g: Game }): Flow {
     g.gain(R, 9)
   })
+
+const gridDestinationChoice = ask('moveGrid', 'choice-destination',
+  ({ g, p }: GridMove) => g.choose(
+    C,
+    msg('Move {0}?', cardName(p.card.title)),
+    [...gridSites(g, p).map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
+    p,
+    'moveUpgrade',
+  ), gridDestination)

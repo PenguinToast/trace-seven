@@ -1,12 +1,12 @@
-import type { Side } from '../../../types.ts'
-import { after, follow } from '../../effects.ts'
+import { EncounterRow, namedSub } from '../../encounterSubs.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, duringRun, orderAs, registry } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
@@ -67,7 +67,7 @@ export const lockAccess: Effect = risk({ noSteal: true }, function* (g, p) {
   if (!g.run) return
   g.run.flags.noSteal = 1
   g.run.flags.noTrash = 1
-  g.run.accessLock = p.card.title
+  g.run.accessLock = p.id
 })
 
 export const click: Effect = function* (g, p) {
@@ -103,64 +103,30 @@ export const selfTrash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
 })
 
-// Keep each nested instruction reachable through its owning printed rule.
-// A paused instruction can then refer to it by card and role, including
-// when the card has left play during a cost or the first half of a chain.
-type Consequence = { g: Game; p: Piece; fx: Effect }
-const resolveConsequence = after('ice', 'consequence', function* ({ g, p, fx }: Consequence): Flow {
-  return yield* fx(g, p)
-})
+type IceSource = CardContext
 
-export const chain = (first: Effect, second: Effect): Effect =>
-  Object.assign(risk(combined([first, second]), function* (g, p) {
-    return yield* follow(first(g, p), resolveConsequence, { g, p, fx: second })
-  }), { first, second })
+// The follow-up is part of the printed instruction, even if its source leaves
+// play during payment. Its registry name is independent of subroutine order.
+export function chain(id: string, first: Effect, second: Effect): Effect {
+  const then = after(id, 'second-effect', ({ g, p }: IceSource) => second(g, p))
+  return risk(combined([first, second]), function* (g, p) {
+    return yield* follow(first(g, p), then, { g, p })
+  })
+}
 
 export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
-  Object.assign(orderAs((g, p) => {
+  orderAs((g, p) => {
     if (test(g, p)) return
     // Gaining credits or counters cannot change the attacked server.
     return test === attacked ? 'noTargets' : 'dormant'
   }, risk(conditional(fx, 'conditional'), function* (g, p) {
     if (test(g, p)) return yield* fx(g, p)
-  })), { consequence: fx })
+  }))
 
 export const mayDraw = (n = 1): Effect =>
   function* (g, p) {
-    return yield* follow(g.yes('corp', n === 1 ? msg('Draw {0} card?', n) : msg('Draw {0} cards?', n), p, 'draw'), sharedMayDrawResolveAfterYes, { g, n })
+    return yield* sharedMayDrawResolveConfirm({ g, p, n })
   }
-
-export const payOr = (n: number, label: string, fx: Effect): Effect =>
-  Object.assign(risk(conditional(fx, 'unless'), function* (g, p) {
-    if (g.money('runner') < n) return yield* fx(g, p)
-    const choice = g.choose('runner', cardName(p.card.title), [
-      { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
-      { value: 'resolve', ...labeled(msg(label)), subEffect: fx.subEffect },
-    ], p, 'mode')
-    return yield* follow(choice, payOrResolve, { g, p, fx, n })
-  }), { consequence: fx })
-
-const payOrResolve = after('ice', 'payOr', function* ({ g, p, fx, n }: Consequence & { n: number }, choice: number): Flow {
-  if (!choice) return yield* g.fund('runner', n)
-  return yield* fx(g, p)
-})
-
-export const payEnd = (n: number) => payOr(n, 'End the run', end)
-
-export const spendOr = (label: string, fx: Effect): Effect =>
-  Object.assign(risk(conditional(fx, 'unless'), function* (g, p) {
-    if (!g.runner.clicks) return yield* fx(g, p)
-    const choice = g.choose('runner', cardName(p.card.title), [
-      { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
-      { value: 'resolve', ...labeled(msg(label)), subEffect: fx.subEffect },
-    ], p, 'mode')
-    return yield* follow(choice, spendOrResolve, { g, p, fx })
-  }), { consequence: fx })
-
-const spendOrResolve = after('ice', 'spendOr', function* ({ g, p, fx }: Consequence, choice: number): Flow {
-  if (choice) return yield* fx(g, p)
-  g.spendClicks('runner', 1, p)
-})
 
 export const advanceable = (p: Piece) => is(p, 'agenda') || registry[p.id].advanceable
 
@@ -168,37 +134,71 @@ export { purge } from '../../purge.ts'
 
 export const installFrom = (archives = false, free = false): Effect =>
   function* (g, p) {
-    const options = archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand
-    return yield* follow(g.pick(
-      'corp',
-      msg('Install a card'),
-      options.filter((c) => g.canInstall(c, free ? 999 : 0)),
-      true,
-      p,
-      { installDiscount: free ? 999 : 0 },
-    ), sharedInstallFromResolveAfterPick, { g, free })
+    return yield* sharedInstallFromResolveTarget({ g, p, archives, free })
   }
 
 export const eligible = (g: Game, type: string) => g.installed('runner').filter((q) => !type || is(q, type))
 
-export const trash = (type = '', optional = false, filter = (_q: Piece) => true): Effect =>
+export const trash = (type = '', optional = false): Effect =>
   risk({ trash: true }, function* (g, p) {
-    return yield* follow(g.pick(
-      'corp',
-      msg('Trash an installed Runner card'),
-      eligible(g, type).filter(filter),
-      optional,
-      p,
-      { purpose: 'trash' },
-    ), sharedTrashResolveAfterPick, { g })
+    return yield* sharedTrashResolveTarget({ g, p, type, optional })
+  })
+
+const penalties = {
+  end: { label: msg('End the run'), effect: end },
+  tag: { label: msg('Take 1 tag'), effect: tag() },
+  net1: { label: msg('Suffer 1 net damage'), effect: net(1) },
+  net2: { label: msg('Suffer 2 net damage'), effect: net(2) },
+  trashProgram: { label: msg('Let the Corp trash a program'), effect: trash('program') },
+}
+type Penalty = keyof typeof penalties
+type Toll = IceSource & { consequence: Penalty }
+type CreditToll = Toll & { n: number }
+
+export const payOr = (n: number, consequence: Penalty): Effect => {
+  const { effect } = penalties[consequence]
+  return risk(conditional(effect, 'unless'), function* (g, p) {
+    if (g.money('runner') < n) return yield* effect(g, p)
+    return yield* payOrResolveChoice({ g, p, n, consequence })
+  })
+}
+
+const payOrResolveChoice = ask('ice', 'credit-toll',
+  ({ g, p, n, consequence }: CreditToll) => g.choose('runner', cardName(p.card.title), [
+    { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
+    { value: 'resolve', ...labeled(penalties[consequence].label), subEffect: penalties[consequence].effect.subEffect },
+  ], p, 'mode'),
+  function* ({ g, p, consequence, n }, choice): Flow {
+    if (!choice) return yield* g.fund('runner', n)
+    return yield* penalties[consequence].effect(g, p)
+  })
+
+export const payEnd = (n: number) => payOr(n, 'end')
+
+export const spendOr = (consequence: Penalty): Effect => {
+  const { effect } = penalties[consequence]
+  return risk(conditional(effect, 'unless'), function* (g, p) {
+    if (!g.runner.clicks) return yield* effect(g, p)
+    return yield* spendOrResolveChoice({ g, p, consequence })
+  })
+}
+
+const spendOrResolveChoice = ask('ice', 'click-toll',
+  ({ g, p, consequence }: Toll) => g.choose('runner', cardName(p.card.title), [
+    { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
+    { value: 'resolve', ...labeled(penalties[consequence].label), subEffect: penalties[consequence].effect.subEffect },
+  ], p, 'mode'),
+  function* ({ g, p, consequence }, choice): Flow {
+    if (choice) return yield* penalties[consequence].effect(g, p)
+    g.spendClicks('runner', 1, p)
   })
 
 const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
 
-export const trashNonSpecialist = trash('program', false, (q) => !specialist(q))
+export const trashNonSpecialist = trash('non-specialist')
 
 export const bounce: Effect = function* (g, p) {
-  return yield* follow(g.pick('corp', msg('Return an installed card to the grip'), g.installed('runner'), false, p), sharedBounceResolveAfterPick, { g })
+  return yield* sharedBounceResolveTarget({ g, p })
 }
 
 export const oncePass = (fx: Effect): Effect =>
@@ -206,14 +206,21 @@ export const oncePass = (fx: Effect): Effect =>
     if (p === t) yield* fx(g, p)
   }
 
-export const eSub = { ...labeled(msg('End the run.')), effect: end }
+const endInstruction = { ...labeled(msg('End the run.')), effect: end, native: false }
+export const eSub = namedSub('granted/end', { ...endInstruction, origin: 'run' })
+const variableEnd = namedSub('variable/end', endInstruction)
 
-export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub, native: false }))
+export const eSubs = (n: number) => Array.from({ length: n }, () => variableEnd)
 
-export const trashHandFor = (label: Message, fx: Effect): Effect =>
-  Object.assign(risk(conditional(fx, 'conditional'), function* (g, p) {
-    return yield* follow(g.pick('corp', label, g.corp.hand, true, p, { purpose: 'trash' }), sharedTrashHandForResolveAfterPick, { g, p, fx })
-  }), { consequence: fx })
+export function trashHandFor(id: string, prompt: Message, effect: Effect): Effect {
+  const paid = after(id, 'hq-trashed', ({ g, p }: IceSource) => effect(g, p))
+  const trashCard = after(id, 'trash-cost', function* (data: IceSource, q?: Piece): Flow {
+    if (q) return yield* follow(data.g.trash(q, false), paid, data)
+  })
+  const choose = ask(id, 'trash-from-hq', ({ g, p }: IceSource) =>
+    g.pick('corp', prompt, g.corp.hand, true, p, { purpose: 'trash' }), trashCard)
+  return risk(conditional(effect, 'conditional'), (g, p) => choose({ g, p }))
+}
 
 export function breaker(
   type: string,
@@ -272,7 +279,13 @@ function* expelHosted(data: Expel): Flow {
   g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
 }
 
-export const expend = (fx: Effect): Definition => {
+export const expend = (id: string, effect: Effect): Definition => {
+  const trashed = after(id, 'expended', ({ g, p }: IceSource) => effect(g, p))
+  const paid = after(id, 'expend-paid', function* (data: IceSource): Flow {
+    const { g, p } = data
+    g.revealCards('corp', [p])
+    return yield* follow(g.trash(p, true), trashed, data)
+  })
   const handAbilities: NonNullable<Definition['handAbilities']> = (g, p, side) =>
     side === 'corp' && g.money(side) >= 1
       ? [
@@ -282,12 +295,12 @@ export const expend = (fx: Effect): Definition => {
             id: p.id,
             ...labeled(msg('Expend {0} for 1 credit', cardName(p.card.title))),
             exec: function* () {
-              return yield* follow(g.fund(side, 1, { clicks: 1, reason: 'expend' }), expendHandAbilitiesExecAfterFund, { g, p, side, fx })
+              return yield* follow(g.fund(side, 1, { clicks: 1, reason: 'expend' }), paid, { g, p })
             },
           },
         ]
       : []
-  return { handAbilities: Object.assign(handAbilities, { consequence: fx }) }
+  return { handAbilities }
 }
 
 // CR 9.10.1. A run-long effect survives derezzing or blanking its
@@ -299,15 +312,14 @@ export function strengthen(g: Game, ice: Piece, n: number) {
   flags[key] = (flags[key] ?? 0) + n
 }
 
-export function grantSub(g: Game, ice: Piece, sub: { label: string; effect: Effect }) {
+export function grantSub(g: Game, ice: Piece, gained: typeof eSub) {
   if (!duringRun(g)) return
   const r = g.run!
   const extras = (r.gainedSubs ??= {})
   const list = (extras[ice.uid] ??= [])
-  const gained = { ...sub, origin: 'run' as const, native: false }
   list.push(gained)
   if (r.phase === 'encounter-ice' && r.ice === ice && !ice.marks.suppressHost)
-    r.subs.push({ ...gained, broken: false, fired: false })
+    r.subs.push(new EncounterRow(gained))
 }
 
 export const upAll = (n: number): Effect =>
@@ -396,37 +408,44 @@ export const stealthPump =
     ]
   }
 
-const sharedMayDrawResolveAfterYes = after('ice-may-draw', 'resolve-after-yes',
-  function* ({ g, n }: { g: Game; n: number }, answer: boolean): Flow {
+const sharedMayDrawResolveConfirm = ask('ice-may-draw', 'resolve-confirm',
+  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes('corp', n === 1 ? msg('Draw {0} card?', n) : msg('Draw {0} cards?', n), p, 'draw'),
+  function* ({ g, n }, answer): Flow {
     if (answer) yield* g.draw('corp', n)
   })
 
-const sharedInstallFromResolveAfterPick = after('shared-installFrom', 'resolve-after-pick',
-  function* ({ g, free }: { g: Game; free: boolean }, q: Piece | undefined): Flow {
+const sharedInstallFromResolveTarget = ask('install', 'corp-card',
+  ({ g, p, archives, free }: IceSource & { archives: boolean; free: boolean }) => g.pick(
+    'corp',
+    msg('Install a card'),
+    (archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand).filter(c => g.canInstall(c, free ? 999 : 0)),
+    true,
+    p,
+    { installDiscount: free ? 999 : 0 },
+  ),
+  function* ({ g, free }, q): Flow {
     if (q) yield* g.install(q, undefined, free ? 999 : 0)
   })
 
-const sharedTrashResolveAfterPick = after('shared-trash', 'resolve-after-pick',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const sharedTrashResolveTarget = ask('ice', 'trash-runner-card',
+  ({ g, p, type, optional }: { g: Game; p: Piece; type: string; optional: boolean }) => g.pick(
+    'corp',
+    msg('Trash an installed Runner card'),
+    type === 'non-specialist' ? eligible(g, 'program').filter(q => !specialist(q))
+      : type === 'resource-or-hardware' ? eligible(g, '').filter(q => is(q, 'resource') || is(q, 'hardware'))
+        : eligible(g, type),
+    optional,
+    p,
+    { purpose: 'trash' },
+  ),
+  function* ({ g }, q): Flow {
     if (q) yield* g.trash(q)
   })
 
-const sharedBounceResolveAfterPick = after('shared-bounce', 'resolve-after-pick',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const sharedBounceResolveTarget = ask('ice', 'return-to-grip',
+  ({ g, p }: CardContext) => g.pick('corp', msg('Return an installed card to the grip'), g.installed('runner'), false, p),
+  function* ({ g }, q): Flow {
     if (q) yield* g.uninstall(q, 'hand')
-  })
-
-const sharedTrashHandForResolveAfterPick = after('shared-trashHandFor', 'resolve-after-pick',
-  function* ({ g, p, fx }: { g: Game; p: Piece; fx: Effect }, q: Piece | undefined): Flow {
-    if (q) {
-      return yield* follow(g.trash(q, false), resolveConsequence, { g, p, fx })
-    }
-  })
-
-const expendHandAbilitiesExecAfterFund = after('expend', 'hand-abilities-exec-after-fund',
-  function* ({ g, p, side, fx }: { g: Game; p: Piece; side: Side; fx: Effect }): Flow {
-    g.revealCards(side, [p])
-    return yield* follow(g.trash(p, true), resolveConsequence, { g, p, fx })
   })
 
 const stealthPumpExecAfterFund = after('stealthPump', 'exec-after-fund',

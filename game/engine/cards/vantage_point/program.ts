@@ -1,10 +1,10 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { breaker, stealthPump, swapIce } from '../shared/ice.ts'
 import { once, at, click, earn, ice, money, paid, pay, place, turn } from '../shared/rig.ts'
 import { runAt } from '../shared/runs.ts'
@@ -15,9 +15,7 @@ const turnHand: Effect = orderAs(
   (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
-    return yield* follow(g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
-      purpose: 'host', declineLabel: 'Skip draw',
-    }), vantagePointProgramTurnHandAfterPick, { g, p })
+    return yield* vantagePointProgramTurnHandTarget({ g, p })
   },
 )
 
@@ -63,17 +61,7 @@ export const programCards: Record<string, Definition> = {
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
     on: {
       beforeApproach: function* (g, p) {
-        return yield* follow(g.choose(
-          'runner',
-          msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
-          [
-            { value: 'archives', mode: 'stay', ...labeled(msg('Stay on Archives')) },
-            { value: 'hq', ...labeled(msg('HQ')) },
-            { value: 'rd', ...labeled(msg('R&D')) },
-          ],
-          p,
-          'targetServer',
-        ), bakerOnBeforeApproachAfterChoose, { g, p })
+        return yield* bakerOnBeforeApproachChoice({ g, p })
       },
     },
   },
@@ -106,13 +94,7 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       passIce: orderAs((g, _p, t) => ice(g).some(q => q !== t) ? undefined : 'unavailable', function* (g, p, t) {
-        return yield* follow(g.pick(
-          'runner',
-          msg('Swap the outermost ice with another ice'),
-          ice(g).filter((q) => q !== t),
-          true,
-          p,
-        ), sipaOnPassIceAfterPick, { g, t })
+        return yield* sipaOnPassIceTarget({ g, p, t })
       }),
     },
   },
@@ -123,8 +105,11 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const vantagePointProgramTurnHandAfterPick = after('vantage_point-program', 'turn-hand-after-pick',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const vantagePointProgramTurnHandTarget = ask('vantage_point-program', 'turn-hand-target',
+  ({ g, p }: CardContext) => g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
+    purpose: 'host', declineLabel: 'Skip draw',
+  }),
+  function* ({ g, p }, q): Flow {
     if (q) {
       g.host(p, q, false)
       yield* g.draw('runner', 1)
@@ -140,8 +125,19 @@ const lampadesAccessAbilitiesExecAfterFund = after('lampades', 'access-abilities
     yield* g.trash(t, true)
   })
 
-const bakerOnBeforeApproachAfterChoose = after('baker', 'on-before-approach-after-choose',
-  function* ({ g, p }: { g: Game; p: Piece }, i: number): Flow {
+const bakerOnBeforeApproachChoice = ask('baker', 'on-before-approach-choice',
+  ({ g, p }: CardContext) => g.choose(
+    'runner',
+    msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
+    [
+      { value: 'archives', mode: 'stay', ...labeled(msg('Stay on Archives')) },
+      { value: 'hq', ...labeled(msg('HQ')) },
+      { value: 'rd', ...labeled(msg('R&D')) },
+    ],
+    p,
+    'targetServer',
+  ),
+  function* ({ g, p }, i): Flow {
     if (i) {
       return yield* follow(pay(g, p, 1, true), bakerOnBeforeApproachAfterPay, { g, i })
     }
@@ -155,8 +151,15 @@ const readWriteShareAbilitiesAfterTrash = after('read_write_share', 'abilities-a
     g.shuffle('runner')
   })
 
-const sipaOnPassIceAfterPick = after('sipa', 'on-pass-ice-after-pick',
-  function* ({ g, t }: { g: Game; t: Piece | undefined }, q: Piece | undefined): Flow {
+const sipaOnPassIceTarget = ask('sipa', 'on-pass-ice-target',
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
+    'runner',
+    msg('Swap the outermost ice with another ice'),
+    ice(g).filter((q) => q !== t),
+    true,
+    p,
+  ),
+  function* ({ g, t }, q): Flow {
     if (t && q) {
       swapIce(g, t, q, 'runner')
       g.run!.flags.keepPosition = 1

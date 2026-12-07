@@ -1,4 +1,4 @@
-import { after, follow, question, request } from '../../effects.ts'
+import { ask, after, follow, domainQuestion } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
@@ -8,7 +8,7 @@ import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
 import { abilityMode, choosePrint, duringRun, optionalWhen, orderAs } from '../../api.ts'
-import type { Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
+import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
 import { link } from '../shared/events.ts'
 import { campaignOrder } from '../shared/gateway.ts'
@@ -46,8 +46,7 @@ const companion = (allowed: Definition['creditFor'], excess: Effect): Definition
 const paidTurn = (n: number): Effect =>
   function* (g, p) {
     if (g.money(R) < n) return yield* g.trash(p)
-    return yield* follow(g.yes(R, msg('Pay {0} credit to keep {1}?', n, cardName(p.card.title)), p),
-      companionPayment, { g, p, n })
+    return yield* companionPaymentConfirm({ g, p, n })
   }
 
 const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
@@ -60,15 +59,9 @@ export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
     ...onStart(function* (g, p) {
       g.removeFromGame(p)
-      const servers = g.servers.filter((s) => s.ice.length)
+      const servers = showdownServers(g)
       if (!servers.length) return
-      return yield* follow(g.choose(
-            R,
-            msg('Challenge a server'),
-            servers.map((t) => ({ value: t.id, ...labeled(serverName(t.label)) })),
-            undefined,
-            'targetServer',
-          ), showdownChooseIce, { g, p, servers })
+      return yield* showdownChooseIceChoice({ g, p })
     }),
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
@@ -83,17 +76,14 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       ...nihilist.on,
       turnStart: optionalWhen(canSpendViruses, function* (g, p) {
-        return yield* follow(g.yes(R, {
-          prompt: msg('Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.'),
-          yes: msg('Spend 2 counters'), no: msg('Keep counters'),
-        }, p), nihilistPayViruses, { g, p })
+        return yield* nihilistPayVirusesConfirm({ g, p })
       }),
     },
   },
   trickster_taka: companion(
     (g, p, k, t) => duringRun(g) && (k === 'ability' || k === 'stealth') && t?.card.type === 'program',
     function* (g, p) {
-      return yield* follow(g.yes(R, msg('Take a tag to keep Trickster Taka?'), p), takaPayUpkeep, { g, p })
+      return yield* takaPayUpkeepConfirm({ g, p })
     },
   ),
   baklan_bochkin: {
@@ -108,15 +98,7 @@ export const resourceCards: Record<string, Definition> = {
         const t = g.run!.ice!
         const total = power(p)
         const strength = g.strength(t)
-        return yield* follow(g.choose(
-            R,
-            msg('Spend how many power counters? Trash Baklan and take 1 tag either way.'),
-            Array.from({ length: total + 1 }, (_, i) => ({
-              value: String(total - i), mode: total - i,
-              ...labeled(joinMessages([msg('{0}', total - i), msg(total - i >= strength ? 'Derez' : 'No derez')])),
-            })),
-            p,
-          ), bochkinSpendPower, { g, p, total, t })
+        return yield* bochkinSpendPowerChoice({ g, p, total, strength, t })
       },
       0,
       (g, p) => g.run?.phase === 'encounter-ice' && !!g.run.ice,
@@ -138,12 +120,7 @@ export const resourceCards: Record<string, Definition> = {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
         if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options.map((q) => q.card.title))), R)
-        return yield* follow(g.pick(R, msg('Put one card on the bottom of the stack'), options, false, p, {
-          purpose: 'discard', fromTop: options, verb: 'To bottom',
-          hint: g.runner.deck.length <= g.flags.drawing
-            ? msg('You will still draw the whole stack, including this card.')
-            : options.length === 2 ? msg('Draw the other card.') : msg('Draw the other {0} cards.', options.length - 1),
-        }), classActBottomCard, { g })
+        return yield* classActBottomCardTarget({ g, p })
       },
     },
   },
@@ -171,14 +148,7 @@ export const resourceCards: Record<string, Definition> = {
           'Spend 1 click to install equipment at a discount',
           function* (g, p) {
             p.marks.equipped = g.serial
-            return yield* follow(g.pick(
-              R,
-              msg('Install from grip'),
-              g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, 1)),
-              false,
-              p,
-              { installDiscount: 1 },
-            ), artistInstall, { g })
+            return yield* artistInstallTarget({ g, p })
           },
           1,
           (g, p) =>
@@ -190,14 +160,14 @@ export const resourceCards: Record<string, Definition> = {
   whistleblower: {
     on: {
       success: function* (g, p) {
-        return yield* follow(g.yes(R, msg('Trash to name an agenda?'), p), whistleblowerOfferAgendas, { g, p })
+        return yield* whistleblowerOfferAgendasConfirm({ g, p })
       },
     },
   },
   paladin_poemu: companion(
     (g, p, k, t) => !!t && k === 'install' && !g.subtype(t, 'connection'),
     function* (g, p) {
-      return yield* follow(g.pick(R, msg('Trash one installed card'), g.rig, false, p, { purpose: 'trash' }), paladinTrashCard, { g })
+      return yield* paladinTrashCardTarget({ g, p })
     },
   ),
   penumbral_toolkit: {
@@ -235,9 +205,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click to host equipment',
           function* (g, p) {
-            return yield* follow(g.pick(R, msg('Host equipment on {0}', cardName(p.card.title)), g.runner.hand.filter(equipment), false, undefined, {
-              purpose: 'host', hint: msg('It stays uninstalled until you pay to install it.'),
-            }), cafeHost, { g, p })
+            return yield* cafeHostTarget({ g, p })
           },
           1,
           (g) => g.runner.hand.some(equipment),
@@ -280,7 +248,7 @@ export const resourceCards: Record<string, Definition> = {
     (g, p, k, t) => k === 'play' && t?.card.type === 'event',
     function* (g, p) {
       if (!g.runner.hand.length) return yield* g.trash(p)
-      return yield* follow(g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p), maemiCost, { g, p })
+      return yield* maemiCostConfirm({ g, p })
     },
   ),
   cybertrooper_talut: {
@@ -297,95 +265,134 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const showdownChooseIce = after('climactic_showdown', 'choose-ice',
-  function* ({ g, p, servers }: { g: Game; p: Piece; servers: Site[] }, answer: number): Flow {
-    const s = servers[answer]
-    return yield* follow(g.pick(C, msg('Trash 1 ice protecting {0}?', serverName(s.label)), s.ice, true, p, {
-      purpose: 'trash', hint: msg('Otherwise, the Runner accesses 2 extra cards on their next breach of HQ or R&D this turn.'),
-    }), showdownResolveChallenge, { g, p })
+const showdownServers = (g: Game) => g.servers.filter(s => s.ice.length)
+const showdownChooseIceChoice = ask('climactic_showdown', 'choice-choose-ice',
+  ({ g }: CardContext) => {
+    const servers = showdownServers(g)
+    return g.choose(
+      R,
+      msg('Challenge a server'),
+      servers.map((t) => ({ value: t.id, ...labeled(serverName(t.label)) })),
+      undefined,
+      'targetServer',
+    )
+  },
+  function* ({ g, p }, answer): Flow {
+    const s = showdownServers(g)[answer]
+    return yield* showdownResolveChallengeTarget({ g, p, s })
   })
 
-const nihilistPayViruses = after('the_nihilist', 'pay-viruses',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const nihilistPayVirusesConfirm = ask('the_nihilist', 'confirm-pay-viruses',
+  ({ g, p }: CardContext) => g.yes(R, {
+    prompt: msg('Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.'),
+    yes: msg('Spend 2 counters'), no: msg('Keep counters'),
+  }, p),
+  function* ({ g, p }, answer): Flow {
     if (answer) return yield* nihilistSpend(g, p, 2)
   })
 
 function* nihilistSpend(g: Game, p: Piece, remaining: number): Flow {
-  return yield* follow(g.pick(R, msg('Spend virus counter {0} of 2', 3 - remaining),
-    g.rig.filter((t) => t.counters.virus > 0), false, undefined, { verb: 'Spend 1' }),
-    nihilistCounter, { g, p, remaining })
+  return yield* nihilistCounterTarget({ g, p, remaining })
 }
 
-const nihilistCounter = after('the_nihilist', 'spend-counter',
-  function* ({ g, p, remaining }: { g: Game; p: Piece; remaining: number }, q?: Piece): Flow {
+const nihilistCounterTarget = ask('the_nihilist', 'target-spend-counter',
+  ({ g, remaining }: { g: Game; p: Piece; remaining: number }) => g.pick(R, msg('Spend virus counter {0} of 2', 3 - remaining),
+    g.rig.filter((t) => t.counters.virus > 0), false, undefined, { verb: 'Spend 1' }),
+  function* ({ g, p, remaining }, q?: Piece): Flow {
     if (q) increase(q, 'virus', -1)
     if (remaining > 1) return yield* nihilistSpend(g, p, remaining - 1)
     g.log(L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p.card.title)))
     if (!g.corp.deck.length) return yield* g.draw(R, 2)
-    return yield* follow(g.yes(C, {
-      prompt: msg('Trash the top card of R&D to stop the Runner drawing 2?'),
-      yes: msg('Trash top card'), no: msg('Let Runner draw'),
-    }, p), nihilistDraw, { g, p })
+    return yield* nihilistDrawConfirm({ g, p })
   })
 
-const nihilistDraw = after('the_nihilist', 'prevent-draw',
-  function* ({ g, p }: { g: Game; p: Piece }, prevent: boolean): Flow {
+const nihilistDrawConfirm = ask('the_nihilist', 'confirm-prevent-draw',
+  ({ g, p }: CardContext) => g.yes(C, {
+    prompt: msg('Trash the top card of R&D to stop the Runner drawing 2?'),
+    yes: msg('Trash top card'), no: msg('Let Runner draw'),
+  }, p),
+  function* ({ g, p }, prevent): Flow {
     if (!prevent) return yield* g.draw(R, 2)
     g.log(L.corp(L.text('Corp trashes the top card of {server} to stop the draw', { server: L.msg('R&D') }), L.card(p.card.title)))
     yield* g.trash(g.corp.deck[0])
   })
 
-const takaPayUpkeep = after('trickster_taka', 'pay-upkeep',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const takaPayUpkeepConfirm = ask('trickster_taka', 'confirm-pay-upkeep',
+  ({ g, p }: CardContext) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) yield* g.tag(1)
     else yield* g.trash(p)
   })
 
-const bochkinSpendPower = after('baklan_bochkin', 'spend-power',
-  function* ({ g, p, total, t }: { g: Game; p: Piece; total: number; t: Piece }, answer: number): Flow {
+const bochkinSpendPowerChoice = ask('baklan_bochkin', 'choice-spend-power',
+  ({ g, p, total, strength }: { g: Game; p: Piece; total: number; strength: number; t: Piece }) => g.choose(
+    R,
+    msg('Spend how many power counters? Trash Baklan and take 1 tag either way.'),
+    Array.from({ length: total + 1 }, (_, i) => ({
+      value: String(total - i), mode: total - i,
+      ...labeled(joinMessages([msg('{0}', total - i), msg(total - i >= strength ? 'Derez' : 'No derez')])),
+    })),
+    p,
+  ),
+  function* ({ g, p, total, t }, answer): Flow {
     const x = total - answer
     return yield* follow(g.trash(p), bochkinDerez, { g, p, t, x })
   })
 
-const classActBottomCard = after('the_class_act', 'bottom-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const classActBottomCardTarget = ask('the_class_act', 'target-bottom-card',
+  ({ g, p }: CardContext) => {
+    const options = g.runner.deck.slice(0, g.flags.drawing + 1)
+    return g.pick(R, msg('Put one card on the bottom of the stack'), options, false, p, {
+      purpose: 'discard', fromTop: options, verb: 'To bottom',
+      hint: g.runner.deck.length <= g.flags.drawing
+        ? msg('You will still draw the whole stack, including this card.')
+        : options.length === 2 ? msg('Draw the other card.') : msg('Draw the other {0} cards.', options.length - 1),
+    })
+  },
+  function* ({ g }, q): Flow {
     if (q) {
       g.move(q, 'deck')
       g.runner.deck.push(g.runner.deck.shift()!)
     }
   })
 
-const artistInstall = after('the_artist', 'install',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const artistInstallTarget = ask('the_artist', 'target-install',
+  ({ g, p }: CardContext) => g.pick(
+    R,
+    msg('Install from grip'),
+    g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, 1)),
+    false,
+    p,
+    { installDiscount: 1 },
+  ),
+  function* ({ g }, q): Flow {
     if (q) yield* g.install(q, undefined, 1)
   })
 
-const whistleblowerOfferAgendas = after('whistleblower', 'offer-agendas',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const whistleblowerOfferAgendasConfirm = ask('whistleblower', 'confirm-offer-agendas',
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash to name an agenda?'), p),
+  function* ({ g, p }, answer): Flow {
     if (!answer) return
-    return yield* follow(request(whistleblowerAgenda, { p }), whistleblowerTrashResource, { g, p })
+    return yield* whistleblowerAgenda({ g, p })
   })
 
-const paladinTrashCard = after('paladin_poemu', 'trash-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const paladinTrashCardTarget = ask('paladin_poemu', 'target-trash-card',
+  ({ g, p }: CardContext) => g.pick(R, msg('Trash one installed card'), g.rig, false, p, { purpose: 'trash' }),
+  function* ({ g }, q): Flow {
     if (q) yield* g.trash(q)
   })
 
-const cafeHost = after('paules_cafe', 'host',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const cafeHostTarget = ask('paules_cafe', 'target-host',
+  ({ g, p }: CardContext) => g.pick(R, msg('Host equipment on {0}', cardName(p.card.title)), g.runner.hand.filter(equipment), false, undefined, {
+    purpose: 'host', hint: msg('It stays uninstalled until you pay to install it.'),
+  }),
+  function* ({ g, p }, q): Flow {
     if (q) g.host(p, q)
   })
 
 const cafeChooseInstall = after('paules_cafe', 'choose-install',
   function* ({ g, p, discount }: { g: Game; p: Piece; discount: number }): Flow {
-    return yield* follow(g.pick(
-      R,
-      msg('Install a hosted card'),
-      g.hosted(p).filter((t) => g.canInstall(t, discount)),
-      false,
-      p,
-      { installDiscount: discount, installQuoted: true },
-    ), cafeInstall, { g, p, discount })
+    return yield* cafeInstallTarget({ g, p, discount })
   })
 
 const dreamnetGainCredit = after('dreamnet', 'gain-credit',
@@ -399,11 +406,14 @@ const dreamnetGainCredit = after('dreamnet', 'gain-credit',
       g.gain(R, 1)
   })
 
-const showdownResolveChallenge = after('climactic_showdown', 'resolve-challenge',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const showdownResolveChallengeTarget = ask('climactic_showdown', 'target-resolve-challenge',
+  ({ g, p, s }: { g: Game; p: Piece; s: Site }) => g.pick(C, msg('Trash 1 ice protecting {0}?', serverName(s.label)), s.ice, true, p, {
+    purpose: 'trash', hint: msg('Otherwise, the Runner accesses 2 extra cards on their next breach of HQ or R&D this turn.'),
+  }),
+  function* ({ g, p }, q): Flow {
     if (q) return yield* g.trash(q)
     g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
-    turnChoice(g, p, { value: msg('HQ or R&D'), effect: msg('Access 2 extra cards on the next breach of either server this turn.') },
+    turnChoice(g, p, { rule: 'mainAccess' },
       g.serial, 'nextMainAccess')
   })
 
@@ -420,13 +430,27 @@ const bochkinDerez = after('baklan_bochkin', 'derez',
   })
 
 const whistleblowerTrashResource = after('whistleblower', 'trash-resource',
-  function* ({ g, p }: { g: Game; p: Piece }, { decision, index }: { decision: Decision; index: number }): Flow {
+  function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const q = cards[decision.options[index].id!]
     return yield* follow(g.trash(p), whistleblowerMarkAgenda, { g, p, q })
   })
 
-const cafeInstall = after('paules_cafe', 'install',
-  function* ({ g, p, discount }: { g: Game; p: Piece; discount: number }, q: Piece | undefined): Flow {
+const whistleblowerAgenda = domainQuestion('whistleblower', 'name-agenda', ({ p }: CardContext) =>
+  choosePrint.open({
+    side: R, prompt: msg('Steal which agenda for free?'), focus: p,
+    prints: Object.values(cards).filter(q => q.type === 'agenda'),
+  }), whistleblowerTrashResource, true)
+
+const cafeInstallTarget = ask('paules_cafe', 'target-install',
+  ({ g, p, discount }: { g: Game; p: Piece; discount: number }) => g.pick(
+    R,
+    msg('Install a hosted card'),
+    g.hosted(p).filter((t) => g.canInstall(t, discount)),
+    false,
+    p,
+    { installDiscount: discount, installQuoted: true },
+  ),
+  function* ({ g, p, discount }, q): Flow {
     if (q) {
       used(g, p)
       yield* g.install(q, undefined, discount)
@@ -437,19 +461,21 @@ const whistleblowerMarkAgenda = after('whistleblower', 'mark-agenda',
   function* ({ g, p, q }: { g: Game; p: Piece; q: Card }): Flow {
     const titles = g.run!.freeStealTitles ??= new Set()
     titles.add(q.id)
-    runChoice(g, p, { value: cardName(q.title), effect: msg('Steal the next copy accessed this run, ignoring all costs.') },
+    runChoice(g, p, { rule: 'freeSteal', print: q.id },
       { freeSteal: q.id })
     g.log(L.runner(L.text('Runner names {card}', { card: L.card(q.title) })))
   })
 
-const companionPayment = after('companion', 'pay-upkeep',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }, pay: boolean): Flow {
+const companionPaymentConfirm = ask('companion', 'confirm-pay-upkeep',
+  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes(R, msg('Pay {0} credit to keep {1}?', n, cardName(p.card.title)), p),
+  function* ({ g, p, n }, pay): Flow {
     if (pay) yield* g.fund(R, n)
     else yield* g.trash(p)
   })
 
-const maemiCost = after('mystic_maemi', 'pay-upkeep',
-  function* ({ g, p }: { g: Game; p: Piece }, pay: boolean): Flow {
+const maemiCostConfirm = ask('mystic_maemi', 'confirm-pay-upkeep',
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p),
+  function* ({ g, p }, pay): Flow {
     yield* g.trash(pay ? g.runner.hand[g.random(g.runner.hand.length)] : p)
   })
 
@@ -457,22 +483,16 @@ function* recoverWithTheBack(g: Game, remaining: number, count: number): Flow {
   if (remaining <= 0) return g.shuffle(R, { from: 'discard', count })
   // The symbol must be in an ability's cost. The Back itself
   // mentions it only in the effect after the colon.
-  return yield* follow(g.pick(R, msg('Shuffle back a card with a trash ability?'),
-    g.runner.discard.filter((t) => /^[^:\n]*\[trash\][^:\n]*:/m.test(t.card.text)), true),
-    recoverCard, { g, remaining, count })
+  return yield* recoverCardTarget({ g, remaining, count })
 }
 
-const recoverCard = after('the_back', 'recover-card',
-  function* ({ g, remaining, count }: { g: Game; remaining: number; count: number }, q?: Piece): Flow {
+const recoverCardTarget = ask('the_back', 'target-recover-card',
+  ({ g }: { g: Game; remaining: number; count: number }) => g.pick(R, msg('Shuffle back a card with a trash ability?'),
+    g.runner.discard.filter((t) => /^[^:\n]*\[trash\][^:\n]*:/m.test(t.card.text)), true),
+  function* ({ g, remaining, count }, q?: Piece): Flow {
     if (!q) return g.shuffle(R, { from: 'discard', count })
     g.move(q, 'deck', R, 'shuffle')
     return yield* recoverWithTheBack(g, remaining - 1, count + 1)
   })
 
 const bochkinTag = after('baklan_bochkin', 'take-tag', ({ g }: { g: Game }) => g.tag(1))
-
-const whistleblowerAgenda = question('whistleblower', 'name-agenda', ({ p }: { p: Piece }) =>
-  choosePrint.open({
-    side: R, prompt: msg('Steal which agenda for free?'), focus: p,
-    prints: Object.values(cards).filter(q => q.type === 'agenda'),
-  }), true)

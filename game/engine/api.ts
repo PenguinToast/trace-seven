@@ -1,4 +1,4 @@
-import { question, request } from './effects.ts'
+import { offer, type Offer } from './effects.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -23,6 +23,7 @@ export type Piece = {
   installed: number
   marks: Record<string, number>
 }
+export type CardContext = { g: Game; p: Piece }
 export type ModifierObserver = (source: Piece, amount: number) => void
 export type PlayerState = {
   identity: Piece
@@ -58,13 +59,13 @@ export type EncounterSub = Subroutine & {
   fired: boolean
   by?: Piece
   // Once broken or resolved, a row retains the instruction seen then.
-  settled?: { label: string; labelMessage: Message; subEffect?: SubEffect }
+  settled?: { replacement?: Subroutine; noEnd?: number }
 }
 export type RunPhase =
   | 'initiation' | 'approach-ice' | 'encounter-ice' | 'movement'
   | 'approach-server' | 'success' | 'breach' | 'access' | 'run-end'
 export type Run = {
-  choices?: RunChoice[]
+  declarations?: RunChoice[]
   gainedSubs?: Record<string, Subroutine[]>
   beforeSubs?: Subroutine[]
   deferred?: Piece[]
@@ -74,7 +75,7 @@ export type Run = {
   protectedTitles?: Map<string, string>
   protectedAccess?: { card: Piece; source: string }
   // A granted encounter ability can have a declared public target.
-  encounterInstruction?: Message
+  encounterInstruction?: { index: number; sub: Subroutine }
   // Public ice whose effect prevents steals and trashes for the run.
   accessLock?: string
   server: string
@@ -137,6 +138,11 @@ export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
 // Human-readable menu text travels separately from the stable rule value.
+// The decimal string is the original replay identity. Keep the numeric
+// amount available in the deciding player's menu even if the label changes.
+export const amounts = (max: number, unit = '') =>
+  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), ...labeled(msg('{0}', n + unit)), mode: n }))
+
 export type RuleChoice = {
   value: string | number
   label: string
@@ -209,18 +215,18 @@ export type PickDetails = {
 }
 // A revealed copy keeps its UID private so the seat can't track a later
 // facedown install. Name-a-card menus use catalogue IDs instead.
-export function* choosePrints(
+export function choosePrints(
   side: Side,
   prompt: Message,
   prints: (Card | Piece)[],
   focus?: Piece,
   alternative?: string,
   details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
-): Flow<number> {
-  return yield* request(choosePrint, { side, prompt, prints, focus, alternative, details })
+): Offer<number> {
+  return offer(() => choosePrint.open({ side, prompt, prints, focus, alternative, details }), i => i)
 }
 
-export const choosePrint = question('print', 'select',
+export const choosePrint = { open:
   ({ side, prompt, prints, focus, alternative, details }: {
     side: Side; prompt: Message; prints: (Card | Piece)[]; focus?: Piece; alternative?: string
     details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>
@@ -240,7 +246,7 @@ export const choosePrint = question('print', 'select',
       side, phase: 'choice', ...promptFields(prompt), focus, options,
       pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
     }
-  })
+  } }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
 export type OrderClass =
@@ -458,7 +464,9 @@ export type Definition = {
   runRestriction?: (g: Game, p: Piece, server: string) => Message | undefined
   runCost?: (g: Game, p: Piece, server: string) => number
   runClicks?: (g: Game, p: Piece, server: string) => number
-  variableCost?: (g: Game, p: Piece, modifier: number) => Flow<number>
+  variableCost?: (g: Game, p: Piece, modifier: number) => {
+    max: number; prompt: Message; purpose?: Action['pickPurpose']
+  }
   payExtra?: Effect
   blanksIdentities?: boolean
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
@@ -567,9 +575,12 @@ export interface Game {
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
   boost(p: Piece, change: number | (() => void)): void
+  groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
-  choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>
+  choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
+  pickMenu(side: Side, question: Message, list: Piece[], deck: boolean, optional: boolean, focus?: Piece, details?: PickDetails): Decision
+  choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Offer<number>
   pick(
     side: Side,
     question: Message,
@@ -577,15 +588,15 @@ export interface Game {
     optional?: boolean,
     focus?: Piece,
     details?: PickDetails,
-  ): Flow<Piece | undefined>
+  ): Offer<Piece | undefined>
   installDestination(
     p: Piece,
     question: Message,
     sites: { id: string; label: string }[],
     discount?: number,
     split?: boolean,
-  ): Flow<string>
-  yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean>
+  ): Offer<string>
+  yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Offer<boolean>
   // A rule that exposes a secret without revealing a card or logging a
   // private observation must still close the free rewind window.
   disclose(): void

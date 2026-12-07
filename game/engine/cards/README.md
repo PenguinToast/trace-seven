@@ -18,22 +18,33 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 ## Pending effects
 
-A match can move to another server at any question. Leave the next obligation in [named effect data](../effects.ts). For example, if a card gives the Runner a tag and then draws a card, the draw must wait for any tag prevention to finish. When an effect ends with the draw, it can delegate that last action directly.
+A match can move to another server at any decision. Register the offer and its answer together with [`ask`](../effects.ts) at module scope. Give the rule a stable card ID and stage. Pass just the facts the rule needs when invoking it.
 
 ```ts
+type Source = { g: Game; p: Piece }
+
 const drawAfterTag = after('example_card', 'draw-after-tag',
-  function* ({ g }: { g: Game }): Flow {
-    return yield* g.draw('runner', 1)
+  ({ g }: { g: Game }) => g.draw('runner', 1))
+
+const offerDraw = ask('example_card', 'offer-draw',
+  ({ g, p }: Source) => g.yes('runner', msg('Take 1 tag, then draw 1 card?'), p),
+  function* ({ g, p }, accepted): Flow {
+    if (accepted) return yield* follow(g.tag(1, false, p), drawAfterTag, { g })
   })
 
-function* acceptCost(g: Game, p: Piece): Flow {
-  return yield* follow(g.tag(1, false, p), drawAfterTag, { g })
+function* play(g: Game, p: Piece): Flow {
+  return yield* offerDraw({ g, p })
 }
 ```
 
-Choose a stable card ID and stage for each obligation. Save only what the handler needs. Keep mutable picks, remaining counts and prior scopes explicit. Use a module-level handler for a repeated choice. Never pass a new closure, a menu or a generator as data. Printed rules can be referenced through the registered card definition. Use `defineModes` for a set of effects that a player can resolve in different orders.
+The first question needs only the card copy and the match. If the Runner accepts and a prevention effect interrupts the tag, the draw is still due. `follow` records that work with `drawAfterTag`. The final draw delegates directly. A prompt and its answer share one saved obligation.
 
-[Konjin](ashes/ice.ts) and the [psi game](shared/events.ts) show nested effects. [Recovery](../../REPLAY.md#an-update-while-someone-is-choosing) explains compatibility and [the cold tests](../../tests/server/continuations.test.ts) exercise answers across a restart.
+- **Offer builders** can read the board and construct choices, prices, prompts and hints. `g.pick`, `g.yes`, `g.choose`, `g.installDestination` and `choosePrints` return an `Offer`. Return it from the builder. Only the function returned by `ask` runs as a `Flow`. For a complete custom decision use `domainQuestion`.
+- **Recovery** runs the builder again. Keep it free of payments, random draws, disclosure, mutations and Smart timing decisions. Resolve those once before entering the question or in its answer. If the player has already seen a sample of cards, save the sampled copies. If the offer includes every installed program, derive those programs from the board.
+- **Further effects** can delegate their final action with `return yield*`. Use `follow` and a named `after` only when work remains after a child effect. Keep controller and source attribution on the owning ability. Never put a callback, generator, menu or localized message in the data.
+- **Shared rules** include [`selectCards`](shared/selection.ts) for a group of targets and [`defineModes`, `psi` and `resolveTrace`](shared/events.ts) for ordered abilities and contests. Register a distinct rule ID when one card has multiple outcomes, as [Winchester](ashes/ice.ts) does.
+
+[Recovery](../../REPLAY.md#an-update-while-someone-is-choosing) covers schema compatibility. The [cold recovery tests](../../tests/server/continuations.test.ts) check both the saved facts and the outcome of answering after a restart.
 
 ## Checking interactions
 
@@ -130,15 +141,15 @@ For interrupts that apply to the first imminent effect, count the attempt even i
 
 Use `orderText[event]` for a short explanation of a difficult choice, especially a cost or a missing target. A function can read the current state visible to the deciding seat. Without a note, the table uses printed text or a known no-effect warning. The choice and saved order are independent of all display text. Use `prevented` only to report prevention by a public card. Damage prevention already records the amount in the engine. See the [walkthroughs](../../REACTION_AUDIT.md).
 
-Manual timing retains the full menu. Automatic choices use the same private semantic identities as manual play. Saved orders replay even if new hints change. A previously open order menu retains its original keys.
+Manual timing offers the full menu. Automatic choices use the same private semantic identities as manual play. An order already chosen stays in effect when a new build changes the hints. If the offer changes across builds, the server refreshes its keys.
 
 ## Choices that survive a restart
 
-The engine records a private [action identity](../choices.ts) and [timing decisions](../replay.ts) for each move. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode.
+The engine uses private [action identities](../choices.ts) to verify a rebuilt offer and interpret [legacy recordings](../replay.ts). Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode. Current saves preserve the decision reached, including any committed choices.
 
 - Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views. Pass `fromTop` for a known deck segment so positions stay selectable. An unordered deck pick represents a search followed by a shuffle. Set `declineLabel` when skipping the current pick leads to another search step.
 - The chooser combines matching offers marked `pickByTitle`. Keep each physical option and its original key in the engine. [Grouping](../groupPick.ts) leaves simultaneous selections separate unless the effect limits them to one per title. Check both moving one copy and leaving the others behind.
-- For `choose`, supply `{ value, label }` for text options. Use a stable rule value such as `'remove-tag'`, a server ID or the amount paid. A plain string is suitable for a domain value such as an ice subtype.
+- For `choose`, supply a value and a structured label, such as `{ value: 'draw', ...labeled(msg('Draw a card')) }`. Use a stable rule value such as `'remove-tag'`, a server ID or the amount paid. A plain string is suitable for a domain value such as an ice subtype.
 - Use `targetServer` for a server selection that doesn't start a run. Expose a public `mode` for a different action such as staying on the current server, or for a numeric spend the player and AI can see.
 - Use the [click helper](shared/click.ts) for a simple one-click activation. Set `additionalCost: true` if the card also trashes itself or spends a counter. The board offers direct activation only for a sole, simple action.
 - For `yes`, give `repeatDuringBreak` a stable effect key only if declining one response can safely decline the same response on later payments in that automatic break. See [Shackleton Grid](vantage_point/upgrade.ts). A different target or payment can change the decision.

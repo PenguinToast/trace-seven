@@ -1,8 +1,8 @@
-import { after, follow, resolved } from '../../effects.ts'
+import { ask, after, follow, resolved } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece, Run } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Run } from '../../api.ts'
 import {
   C,
   R,
@@ -13,7 +13,7 @@ import {
   freeRun,
   gain,
   hwProg,
-  install,
+  defineInstall,
   mark,
   defineModes,
   placePower,
@@ -54,13 +54,13 @@ export const eventCards: Record<string, Definition> = {
   steelskin_scarring: {
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, 3),
-    trash: trashHand(msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: 2 }),
+    trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: 2 }),
   },
   carpe_diem: {
     play: function* (g, p) {
       const s = mark(g)
       g.gain(R, 4)
-      return yield* follow(g.yes(R, msg('Run your mark?'), p), carpeDiemRun, { g, p, s })
+      return yield* carpeDiemRunConfirm({ g, p, s })
     },
   },
   pinhole_threading: {
@@ -71,12 +71,7 @@ export const eventCards: Record<string, Definition> = {
         const r = g.run!
         replaceBreach(g, p)
         if (r.flags.onlyAccess) return
-        return yield* follow(g.pick(
-          R,
-          msg('Access a card in the root of another server'),
-          g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
-          false, p, { purpose: 'access', hint: msg('If you find an agenda, you can’t steal or trash it on this access.') },
-        ), pinholeAccess, { g, p, r })
+        return yield* pinholeAccessTarget({ g, p, r })
       },
     },
   },
@@ -93,13 +88,13 @@ export const eventCards: Record<string, Definition> = {
     on: {
       success: function* (g, p) {
         const passed = g.run!.flags.passed || 0
-        yield* intoTheDepthsModes(g, p, passed, { first: passed === 1 ? msg('Passed 1 ice. Choose one effect.') : msg('Passed {0} ice. Choose the first effect.', passed) })
+        yield* intoTheDepthsModes(g, p, passed)
       },
     },
   },
   rigging_up: {
     play: function* (g, p) {
-      return yield* follow(install(g, R, g.runner.hand.filter(hwProg), 3, false), riggingOfferCharge, { g, p })
+      return yield* follow(riggingInstall({ g }), riggingOfferCharge, { g, p })
     },
   },
   finality: {
@@ -120,7 +115,7 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       success: orderAs(g => g.runner.discard.length ? undefined : 'noTargets', function* (g) {
-        return yield* follow(g.pick(R, msg('Return a card to the grip'), g.runner.discard, false, undefined, { purpose: 'recover' }), katorgaReturnCard, { g })
+        return yield* katorgaReturnCardTarget({ g })
       }),
     },
   },
@@ -150,7 +145,7 @@ export const eventCards: Record<string, Definition> = {
   reprise: {
     canPlay: (g) => !!g.flags.steal,
     play: function* (g, p) {
-      return yield* follow(g.pick(R, msg('Return a Corp card to HQ'), g.installed(C)), repriseUninstall, { g, p })
+      return yield* repriseUninstallTarget({ g, p })
     },
   },
   spark_of_inspiration: {
@@ -163,32 +158,40 @@ export const eventCards: Record<string, Definition> = {
         if (prog(q)) break
       }
       reveal(g, set)
-      return yield* follow(install(g, R, set.filter(prog), 10), sparkReturnCards, { g, set })
+      return yield* follow(sparkInstall({ g, set }), sparkReturnCards, { g, set })
     },
   },
 }
 
-const carpeDiemRun = after('carpe_diem', 'run',
-  function* ({ g, p, s }: { g: Game; p: Piece; s: string }, answer: boolean): Flow {
+const carpeDiemRunConfirm = ask('carpe_diem', 'confirm-run',
+  ({ g, p }: { g: Game; p: Piece; s: string }) => g.yes(R, msg('Run your mark?'), p),
+  function* ({ g, p, s }, answer): Flow {
     if (answer) yield* g.makeRun(s, p)
   })
 
-const pinholeAccess = after('pinhole_threading', 'access',
-  function* ({ g, p, r }: { g: Game; p: Piece; r: Run }, q: Piece | undefined): Flow {
+const pinholeAccessTarget = ask('pinhole_threading', 'target-access',
+  ({ g, p, r }: { g: Game; p: Piece; r: Run }) => g.pick(
+    R,
+    msg('Access a card in the root of another server'),
+    g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
+    false, p, { purpose: 'access', hint: msg('If you find an agenda, you can’t steal or trash it on this access.') },
+  ),
+  function* ({ g, p, r }, q): Flow {
     if (q) {
-      if (q.card.type === 'agenda') r.protectedAccess = { card: q, source: p.card.title }
+      if (q.card.type === 'agenda') r.protectedAccess = { card: q, source: p.id }
       return yield* follow(g.access(q), pinholeClearProtection, { r })
     }
   })
 
 const riggingOfferCharge = after('rigging_up', 'offer-charge',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
     if (q && q.counters.power > 0)
-      return yield* follow(g.yes(R, msg('Charge {0}?', cardName(q.card.title)), p), riggingCharge, { g, q })
+      return yield* riggingChargeConfirm({ g, p, q })
   })
 
-const katorgaReturnCard = after('katorga_breakout', 'return-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const katorgaReturnCardTarget = ask('katorga_breakout', 'target-return-card',
+  ({ g }: { g: Game }) => g.pick(R, msg('Return a card to the grip'), g.runner.discard, false, undefined, { purpose: 'recover' }),
+  function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
 
@@ -197,8 +200,9 @@ const raindropsGainCredits = after('raindrops_cut_stone', 'gain-credits',
     g.gain(R, 3)
   })
 
-const repriseUninstall = after('reprise', 'uninstall',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const repriseUninstallTarget = ask('reprise', 'target-uninstall',
+  ({ g }: CardContext) => g.pick(R, msg('Return a Corp card to HQ'), g.installed(C)),
+  function* ({ g, p }, q): Flow {
     return yield* follow(q ? g.uninstall(q, 'hand') : resolved(), repriseReturned, { g, p })
   })
 
@@ -213,18 +217,20 @@ const pinholeClearProtection = after('pinhole_threading', 'clear-protection',
     delete r.protectedAccess
   })
 
-const repriseRun = after('reprise', 'run',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const repriseRunConfirm = ask('reprise', 'confirm-run',
+  ({ g, p }: CardContext) => g.yes(R, msg('Run a server?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) yield* run(g, p)
   })
 
-const riggingCharge = after('rigging_up', 'charge-installed',
-  function* ({ g, q }: { g: Game; q: Piece }, charge: boolean): Flow {
+const riggingChargeConfirm = ask('rigging_up', 'confirm-charge-installed',
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(R, msg('Charge {0}?', cardName(q.card.title)), p),
+  function* ({ g, q }, charge): Flow {
     if (charge) yield* placePower(g, q)
   })
 const repriseReturned = after('reprise', 'offer-run',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.yes(R, msg('Run a server?'), p), repriseRun, { g, p })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* repriseRunConfirm({ g, p })
   })
 
 const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
@@ -233,7 +239,7 @@ const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
     ...labeled(msg('Install a program from the stack')),
     warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
     effect: function* (g) {
-      yield* searchAndInstall(g, g.runner.deck.filter(prog), 0, undefined, msg('Install a program from the stack?'))
+      yield* depthsProgram({ g })
     },
   },
   'charge-an-installed-card': {
@@ -241,4 +247,18 @@ const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
     warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
     effect: chargeOne,
   },
+}), {
+  first: passed => passed === 1 ? msg('Passed 1 ice. Choose one effect.') : msg('Passed {0} ice. Choose the first effect.', passed),
+})
+
+const riggingInstall = defineInstall('rigging_up', R, ({ g }) => ({
+  cards: g.runner.hand.filter(hwProg), discount: 3, optional: false,
+}))
+
+const sparkInstall = defineInstall('spark_of_inspiration', R, ({ g, set }: { g: Game; set: Piece[] }) => ({
+  cards: set.filter(prog), discount: 10,
+}))
+
+const depthsProgram = searchAndInstall('into_the_depths', ({ g }) => ({
+  cards: g.runner.deck.filter(prog), prompt: msg('Install a program from the stack?'),
 }))

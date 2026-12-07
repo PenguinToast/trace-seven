@@ -1,4 +1,4 @@
-import { after, follow } from '../engine/effects.ts'
+import { after, ask, follow } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
@@ -362,7 +362,7 @@ export class HeistRules {
     if (this.boardCards) {
       if (this.project && this.projectStatus === 'stolen') {
         this.bonus = true
-        return yield* this.choosePayout(g, msg('Choose the Audit project payout.'))
+        return yield* HeistRules.choosePayout({ g, raid: this })
       }
       g.finish('runner', this.bonus ? 'bonusSecured' : 'jobComplete')
       return
@@ -371,59 +371,53 @@ export class HeistRules {
     // The Runner may already have both reports when they get the
     // second piece of evidence. A stolen system can now cost a guard.
     if ((this.edition ?? 0) >= 9 && !this.pushing && this.evidenceBonus() && !this.project && this.site) {
-      const name = systems[this.site.system].name
-      const payout = g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
-        { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
-        { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(name))) },
-      ])
-      return yield* follow(payout, HeistRules.onTheft, { g, raid: this })
+      return yield* HeistRules.chooseTheft({ g, raid: this })
     }
     if (this.evidenceBonus()) this.bonus = true
-    if (this.bonus && this.project) return yield* this.choosePayout(g, msg('Audit secured. Choose your reward for Headquarters.'))
+    if (this.bonus && this.project) return yield* HeistRules.choosePayout({ g, raid: this })
     if (this.bonus) g.finish('runner', 'bonusSecured')
     if (this.pushing) return
     const due = pushBy({ job: this.job, edition: this.edition }, g.turn)
     const target = theftTarget(this.site?.contract)
     if ((this.rewards || this.site) && (g.turn < due || g.runner.clicks > 0) &&
         this.projectStatus !== 'scored' && (evidence || g.servers.some(s => s.id === target))) {
-      const missing = this.missingCentrals()
-      const destinationMessage = this.project ? msg('the audit project')
-        : !evidence ? serverMessage(serverName(target))
-        : missing.length === 2 ? msg('HQ and R&D') : missing.length ? serverMessage(serverName(missing[0])) : msg('')
-      let prompt: Message, label: Message
-      if (this.site) {
-        const system = systems[this.site.system]
-        const loot = cards[this.site.loot].title
-        const systemName = msg(system.name)
-        prompt = this.project
-          ? msg('Disable {0} and take {1} plus {2} finale credits. Or steal the project by turn {3} to take the card and choose {4} credits or 1 bad publicity. Miss and you lose the card. The Corp keeps {5}. Flatline ends the heist.',
-            systemName, cardName(loot), safeExitCredits, due, auditCredits, systemName)
-          : msg('Disable {0} and take {1} plus {2} finale credits. Or forgo the cash and breach {3} by the end of turn {4} to take the card and the system. {5} Miss and you lose the card. The Corp keeps {6}. Flatline ends the heist.',
-            systemName, cardName(loot), safeExitCredits, destinationMessage, due, system.boonMessage, systemName)
-        label = msg('Risk it for {0}', this.project ? msg('the project') : systemName)
-      } else {
-        const [first, second, prize] = this.rewards!.cards.map(id => cards[id].title)
-        prompt = this.rewards!.credits
-          ? msg('Leave with {0} or {1} and {2} extra starting credits for the finale. Risk the card and credits to add {3} to your choices. Breach {4} by the end of turn {5}. Flatline ends the heist.',
-            cardName(first), cardName(second), this.rewards!.credits, cardName(prize), destinationMessage, due)
-          : msg('Leave with {0} or {1}. Risk both to add {2} to your choices. Breach {3} by the end of turn {4}. Flatline ends the heist.',
-            cardName(first), cardName(second), cardName(prize), destinationMessage, due)
-        label = msg('Risk it for {0}', cardName(prize))
-      }
-      const choice = g.choose('runner', prompt, [
-        { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
-        { value: 'push', mode: 'push', ...labeled(label) },
-      ])
-      return yield* follow(choice, HeistRules.onExit, { g, raid: this, due, destinationMessage })
+      return yield* HeistRules.chooseExit({ g, raid: this })
     }
     g.finish('runner', 'jobComplete')
   }
-  private *choosePayout(g: Game, prompt: Message): Flow {
-    const payout = g.choose('runner', prompt, [
-      { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
-      { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
+  private destination() {
+    if (this.project) return msg('the audit project')
+    if (this.job !== 'evidence') return serverMessage(serverName(theftTarget(this.site?.contract)))
+    const missing = this.missingCentrals()
+    return missing.length === 2 ? msg('HQ and R&D') : missing.length ? serverMessage(serverName(missing[0])) : msg('')
+  }
+  private exitOffer(g: Game) {
+    const due = pushBy({ job: this.job, edition: this.edition }, g.turn)
+    const destinationMessage = this.destination()
+    let prompt: Message, label: Message
+    if (this.site) {
+      const system = systems[this.site.system]
+      const loot = cards[this.site.loot].title
+      const systemName = msg(system.name)
+      prompt = this.project
+        ? msg('Disable {0} and take {1} plus {2} finale credits. Or steal the project by turn {3} to take the card and choose {4} credits or 1 bad publicity. Miss and you lose the card. The Corp keeps {5}. Flatline ends the heist.',
+          systemName, cardName(loot), safeExitCredits, due, auditCredits, systemName)
+        : msg('Disable {0} and take {1} plus {2} finale credits. Or forgo the cash and breach {3} by the end of turn {4} to take the card and the system. {5} Miss and you lose the card. The Corp keeps {6}. Flatline ends the heist.',
+          systemName, cardName(loot), safeExitCredits, destinationMessage, due, system.boonMessage, systemName)
+      label = msg('Risk it for {0}', this.project ? msg('the project') : systemName)
+    } else {
+      const [first, second, prize] = this.rewards!.cards.map(id => cards[id].title)
+      prompt = this.rewards!.credits
+        ? msg('Leave with {0} or {1} and {2} extra starting credits for the finale. Risk the card and credits to add {3} to your choices. Breach {4} by the end of turn {5}. Flatline ends the heist.',
+          cardName(first), cardName(second), this.rewards!.credits, cardName(prize), destinationMessage, due)
+        : msg('Leave with {0} or {1}. Risk both to add {2} to your choices. Breach {3} by the end of turn {4}. Flatline ends the heist.',
+          cardName(first), cardName(second), cardName(prize), destinationMessage, due)
+      label = msg('Risk it for {0}', cardName(prize))
+    }
+    return g.choose('runner', prompt, [
+      { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
+      { value: 'push', mode: 'push', ...labeled(label) },
     ])
-    return yield* follow(payout, HeistRules.onPayout, { g, raid: this })
   }
   private static readonly onPayout = after('heist', 'payout', function* ({ g, raid }: RaidChoice, publish: number): Flow {
     raid.payload = publish ? 'publish' : 'sell'
@@ -435,9 +429,11 @@ export class HeistRules {
     g.finish('runner', take ? 'bonusSecured' : 'jobComplete')
   })
   private static readonly onExit = after('heist', 'exit', function* (
-    { g, raid, due, destinationMessage }: RaidChoice & { due: number; destinationMessage: Message }, push: number,
+    { g, raid }: RaidChoice, push: number,
   ): Flow {
     if (push) {
+      const due = pushBy({ job: raid.job, edition: raid.edition }, g.turn)
+      const destinationMessage = raid.destination()
       raid.pushing = true
       if (raceRaid({ job: raid.job, edition: raid.edition })) raid.pushDeadline = due
       g.log(L.runner(L.msg('Runner commits to {0}', destinationMessage),
@@ -446,6 +442,19 @@ export class HeistRules {
     }
     g.finish('runner', 'jobComplete')
   })
+  private static readonly chooseExit = ask('heist', 'extraction',
+    ({ g, raid }: RaidChoice) => raid.exitOffer(g), HeistRules.onExit)
+  private static readonly choosePayout = ask('heist', 'audit-reward',
+    ({ g, raid }: RaidChoice) => g.choose('runner', raid.boardCards
+      ? msg('Choose the Audit project payout.') : msg('Audit secured. Choose your reward for Headquarters.'), [
+      { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
+      { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
+    ]), HeistRules.onPayout)
+  private static readonly chooseTheft = ask('heist', 'report-reward',
+    ({ g, raid }: RaidChoice) => g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
+      { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
+      { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(systems[raid.site!.system].name))) },
+    ]), HeistRules.onTheft)
   rezDiscount(g: Game, target?: Piece) {
     return this.rule === 'subsidy' && target?.card.type === 'ice' && !g.flags.iceRezzed ? 2 : 0
   }

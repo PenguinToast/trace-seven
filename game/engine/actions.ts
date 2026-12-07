@@ -1,4 +1,4 @@
-import { after, follow } from './effects.ts'
+import { after, ask, follow } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
@@ -180,14 +180,16 @@ type TrashCost = Target & { remaining: number }
 function* payTrashCost(data: TrashCost): Flow {
   const { g, p, remaining } = data
   if (remaining <= 0) return yield* g.trash(p)
-  const pick = g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' })
-  return yield* follow(pick, selectedTrash, data)
+  return yield* chooseTrash(data)
 }
 
 const selectedTrash = after('basic-action', 'selected-hq-trash', function* (data: TrashCost, card?: Piece): Flow {
   data.remaining--
   return yield* follow(data.g.trash(card!), trashedFromHQ, data)
 })
+
+const chooseTrash = ask('basic-action', 'trash-from-hq',
+  ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
 
 const trashedFromHQ = after('basic-action', 'trashed-from-hq', payTrashCost)
 

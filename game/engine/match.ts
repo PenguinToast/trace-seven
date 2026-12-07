@@ -6,7 +6,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { winLabels, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import { promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
+import { amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -36,7 +36,10 @@ import type {
   Option,
   Subroutine,
 } from './api.ts'
-import { after, answerQuestion, follow, pendingFor, question, request } from './effects.ts'
+import {
+  type Ability, type Offer, type PendingEffect, abilityFlow, after, answerQuestion, ask,
+  domainQuestion, follow, isolatedPhase, isolatedSeat, offer, pendingFor,
+} from './effects.ts'
 import { actionKey, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
@@ -44,11 +47,11 @@ import { turnPassQuote, type TurnPasses } from './turnPass.ts'
 import { makeRun, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
-import { Resources } from './resources.ts'
+import { Resources, basicSource, type AbilityName, type HiddenCost } from './resources.ts'
 import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
-import { accessAbility, breachCards, accessDecision, payTrashGrip, type BreachStep } from './access.ts'
-import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
+import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
+import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
 import { observes, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
@@ -83,14 +86,6 @@ const control = (key: string) =>
 const paidOptions = new WeakSet<Option>()
 type Table = { g: Match }
 type CardEffect = Table & { p: Piece }
-type OptionalChoice = Table & {
-  side: Side; prompt: Message; yes: Message; no: Message; pickPurpose?: Action['pickPurpose']
-  focus?: Piece; declined?: Set<string>; key: string
-}
-type CardPick = Table & {
-  side: Side; question: Message; list: Piece[]; deck: boolean; optional: boolean
-  focus?: Piece; details?: PickDetails
-}
 type Prevention = Table & {
   type: DamageType; pending: Map<Piece, Piece['marks']>; asked: Set<Piece>; side: Side; passes: number
 }
@@ -99,10 +94,12 @@ type Damage = Table & {
 }
 type Agenda = CardEffect & { side: Side; counters: number; lastAdvance: number; excess: number }
 type Operation = CardEffect & { removeAfter: boolean }
-type Access = CardEffect & { access: CardAccess; run?: Run; zone: string; step?: BreachStep }
+type VariableCost = Operation & { origin: string; adjustment: number }
+type Access = CardEffect & { step?: BreachStep; source?: string; previous?: AccessContext }
+type RevealAccess = Access & { access: CardAccess; run?: Run; zone: string }
 type AccessContext = { piece: Piece; access: CardAccess; audience?: 'runner' }
 type MenuAnswer = { decision: Decision; index: number }
-type Mulligan = Table & { side: Side; fixed: number; raid: boolean }
+type Mulligan = Table & { side: Side; fixed?: number }
 type PriorityWindow = Table & {
   window: Stop
   offer?: IceOffer
@@ -124,20 +121,15 @@ type ActionRisk = {
   stackSize: number
 }
 type ActionWindow = Table & { risk: ActionRisk }
-type DiscardPhase = Table & { side: Side; size: number; discards: Piece[] }
+type DiscardPhase = Table & { discards: Piece[] }
+type ActionOffer = Table & { priority?: 'response' | 'last' }
 type PriorityMenu = {
-  side: Side
-  window: Stop
-  displaced: boolean
-  allPumps: boolean
-  last: boolean
+  state: PriorityWindow
+  displaced?: true
+  allPumps?: true
   pause?: { reason: NonNullable<Decision['pause']>['reason']; choice?: string }
 }
 type PriorityPlay = { resolve: Flow; quick: boolean; hardware: boolean }
-const basicSource: Partial<Record<string, string>> = {
-  credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance',
-  'trash-resource': 'Trash resource', run: 'Run',
-}
 const Halt = Symbol('result')
 export { InvalidInstall }
 // Offline analysis starts at an action window, without a puzzle objective.
@@ -223,9 +215,9 @@ export class Match implements Game {
   serial = 0
   flags = bag()
   run?: Run
-  servers: Site[] = ['HQ', 'R&D', 'Archives'].map((label, i) => ({
-    id: centralIds[i],
-    label,
+  servers: Site[] = centralIds.map(id => ({
+    id,
+    label: serverLabel(id),
     ice: [],
     root: [],
   }))
@@ -347,7 +339,7 @@ export class Match implements Game {
     if (!options?.hideOrigin && pieces.every(p => p.owner === 'runner' && p.zone === 'deck') &&
         this.stackInfo.revealed !== pieces[0].id)
       this.stackInfo = { changes: this.stackInfo.changes + 1, revealed: pieces[0].id }
-    for (const p of pieces) this.resources.publish(p, 'Expend')
+    for (const p of pieces) this.resources.publish(p, 'expend')
     if (side === 'corp' && !this.flags.revealed) {
       this.flags.revealed = 1
       modifierCredits(this, 'revealCredit')
@@ -560,6 +552,11 @@ export class Match implements Game {
     const reason = condition === 'superdeep_borehole' ? L.card(winLabels[condition]) : L.msg(winLabels[condition])
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
     this.log(L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail)))
+    // A terminal result abandons all outstanding priority windows.
+    if (this.windowDepth) {
+      this.windowDepth = 0
+      this.prepared = undefined
+    }
     throw Halt
   }
   private pointValue(p: Piece) {
@@ -621,64 +618,51 @@ export class Match implements Game {
       }),
     }
   }
-  *choose(
+  choose(
     side: Side,
     question: Message,
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
     context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
-  ): Flow<number> {
+  ): Offer<number> {
     if (!choices.length) throw Error('No options for ' + english(question))
     const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
-    // Only skip a redundant destination after the Runner chose to run.
-    // A lone bid, subroutine or failed toll still explains the stakes.
-    // Run fees are offered separately after choosing the server.
-    if (publicPurpose === 'run' && choices.length === 1) {
+    return offer(build, index => index, () => {
+      if (publicPurpose !== 'run' || choices.length !== 1) return
       const forced = this.effectOrder(side, () => 0, build)
-      if (forced !== undefined) return forced
-    }
-    return yield* request(Match.chooseValue, { g: this, side, question, choices, focus, publicPurpose, context })
+      if (forced !== undefined) return { value: forced }
+    })
   }
-  private static readonly chooseValue = question('choice', 'choose-value',
-    ({ g, side, question, choices, focus, publicPurpose, context }: Table & {
-      side: Side; question: Message; choices: RuleChoice[]; focus?: Piece
-      publicPurpose?: Action['pickPurpose']; context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>
-    }) => g.choiceMenu(side, question, choices, focus, publicPurpose, context))
   private usedOptional(side: Side, focus?: Piece) {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
       this.payments.note('usedHardware')
   }
-  *yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
+  yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Offer<boolean> {
     const { prompt, yes = msg('Yes'), no = msg('No'), repeatDuringBreak } =
       'prompt' in question ? question : { prompt: question }
     // Only the effect knows whether later payments offer the same response.
-    const declined = repeatDuringBreak && focus && this.policy(side, 'encounter-ice') === 'smart'
+    const declined = repeatDuringBreak && focus
       ? this.declinedDuringBreak : undefined
     const key = declined ? side + '/' + focus!.uid + '/' + repeatDuringBreak : ''
-    const skip =
-      this.route && focus && this.declinedDuringBreak
-        ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
-        : declined?.has(key)
-    if (skip) return false
-    const data = { g: this, side, focus, pickPurpose, prompt, yes, no, declined, key }
-    return yield* follow(request(Match.optionalChoice, data), Match.optionalAnswer, data)
-  }
-  private static readonly optionalChoice = question('choice', 'optional',
-    ({ side, focus, pickPurpose, prompt, yes, no, declined }: OptionalChoice): Decision => ({
+    return offer(() => ({
       side, phase: 'choice', focus,
       ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
         { kind: 'choice', ...labeled(yes), answer: true, pickPurpose, [choiceValue]: 'yes' },
         { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
-    }))
-  private static readonly optionalAnswer = after('choice', 'apply-optional',
-    function* ({ g, side, focus, declined, key }: OptionalChoice, index: number): Flow<boolean> {
-      if (index === 0) g.usedOptional(side, focus)
+    }), index => {
+      if (index === 0) this.usedOptional(side, focus)
       else declined?.add(key)
       return index === 0
+    }, () => {
+      const skip = this.route && focus && this.declinedDuringBreak
+        ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
+        : declined?.has(key)
+      if (skip) return { value: false }
     })
+  }
   hiddenName(p: Piece) { return english(this.hiddenMessage(p)) }
   hiddenMessage(p: Piece) {
     const s = this.servers.find((s) => s.id === p.server)
@@ -686,37 +670,28 @@ export class Match implements Game {
     const i = s.ice.indexOf(p)
     return joinMessages([serverName(s.label), i >= 0 ? msg('ice {0}', i + 1) : msg('root {0}', s.root.indexOf(p) + 1)])
   }
-  *pick(
+  pick(
     side: Side,
     question: Message,
     pieces: Piece[],
     optional = false,
     focus?: Piece,
     details?: PickDetails,
-  ): Flow<Piece | undefined> {
-    if (!pieces.length) return
-    // An optional prompt can itself reveal that the opponent holds a
-    // qualifying card, even while the actual menu stays private.
-    const actor = this.current && this.current.side
-    if (actor && actor !== side && pieces.some(p => !isVisible(actor, p))) this.disclose()
-    // Search menus show a sorted list without revealing deck order.
-    const deck = pieces.every((p) => p.zone === 'deck')
-    const list = deck
-      ? pieces.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      : pieces
-    const data = { g: this, side, question, list, deck, optional, focus, details }
-    return yield* follow(request(Match.pickCard, data), Match.cardSelected, data)
-  }
-  private static readonly pickCard = question('choice', 'pick-card',
-    ({ g, side, question, list, deck, optional, focus, details }: CardPick) =>
-      g.pickMenu(side, question, list, deck, optional, focus, details))
-  private static readonly cardSelected = after('choice', 'selected-card',
-    function* ({ g, side, list, optional, focus }: CardPick, index: number): Flow<Piece | undefined> {
+  ): Offer<Piece | undefined> {
+    // Search menus never expose deck order.
+    const deck = pieces.every(p => p.zone === 'deck')
+    const list = deck ? pieces.slice().sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : pieces
+    return offer(() => this.pickMenu(side, question, list, deck, optional, focus, details), index => {
       const selected = list[index]
-      if (selected && optional) g.usedOptional(side, focus)
+      if (selected && optional) this.usedOptional(side, focus)
       return selected
+    }, () => {
+      if (!list.length) return { value: undefined }
+      const actor = this.current?.side
+      if (actor && actor !== side && list.some(p => !isVisible(actor, p))) this.disclose()
     })
-  private pickMenu(
+  }
+  pickMenu(
     side: Side, question: Message, list: Piece[], deck: boolean, optional: boolean, focus?: Piece, details?: PickDetails,
   ): Decision {
     const options: Option[] = list.map((p) => {
@@ -765,6 +740,9 @@ export class Match implements Game {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     return yield* resolveReactions(this, window, this.delayed)
   }
+  groupBreakDeclines(side: Side) {
+    return !!this.declinedDuringBreak && this.policy(side, 'encounter-ice') === 'smart'
+  }
   manualTiming(side: Side) {
     return this.manualWindows[side] || this.holds[side]
   }
@@ -782,28 +760,54 @@ export class Match implements Game {
   observes(event: string, target?: Piece) {
     return observes(this, event, this.delayed, target)
   }
-  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, subroutine?: { row?: CascadeRow }): Flow {
-    const previous = this.effectSide
-    const previousSource = this.effectSource
-    const previousIce = this.firingIce
-    const outer = this.cascades.current
-    // A nested reaction has its own effects, even if it fires on this ice.
-    this.cascades.current = subroutine?.row
-    this.effectSide = side
-    this.effectSource = typeof source === 'object' ? source : undefined
-    this.firingIce = subroutine && this.effectSource
-    return yield* follow(this.resources.from(source, resolve, fallback), Match.releaseControl,
-      { g: this, previous, previousSource, previousIce, outer })
-  }
-  private static readonly releaseControl = after('ability', 'return-control', noop,
-    ({ g, previous, previousSource, previousIce, outer }: Table & {
-      previous?: Side; previousSource?: Piece; previousIce?: Piece; outer?: CascadeRow
-    }) => {
-      g.effectSide = previous
-      g.effectSource = previousSource
-      g.firingIce = previousIce
-      g.cascades.current = outer
+  controlled(
+    side: Side, resolve: () => Flow, source?: Piece | AbilityName, cost?: HiddenCost,
+    instruction?: { row?: CascadeRow; blocksSpend?: boolean; added?: boolean },
+  ): Flow {
+    const boosts = instruction && this.run?.boosts
+    const subroutine = instruction && {
+      row: instruction.row, boosts,
+      outerAdded: boosts?.addedSub ? true as const : undefined,
+      blocksSpend: instruction.blocksSpend && !this.flags.noSpend ? true as const : undefined,
+    }
+    return abilityFlow({
+      g: this, side, source: typeof source === 'object' ? this.resources.card(source, cost) : source,
+      subroutine,
+    }, () => {
+      // A granted subroutine can temporarily suppress its own trigger.
+      // Set this only when it begins. The live value belongs to the encounter.
+      if (boosts) boosts.addedSub = +!!instruction!.added
+      return resolve()
     })
+  }
+  private attributed(p: Piece, resolve: () => Flow, cost?: HiddenCost) {
+    return abilityFlow({ g: this, source: this.resources.card(p, cost) }, resolve)
+  }
+  // Re-entered outside-in on a cold resume. Only the active ability's
+  // attribution is durable. Its parent's bookkeeping lives in memory.
+  enterAbility({ side, source, subroutine }: Ability) {
+    const { effectSide, effectSource, firingIce } = this
+    const receipt = this.resources.current
+    const outer = this.cascades.current
+    this.resources.begin(source)
+    if (side) {
+      // A nested reaction has its own effects, even if it fires on this ice.
+      this.cascades.current = subroutine?.row
+      if (subroutine?.blocksSpend) this.flags.noSpend = 1
+      this.effectSide = side
+      this.effectSource = typeof source === 'object' ? source.card : undefined
+      this.firingIce = subroutine ? this.effectSource : undefined
+    }
+    return () => {
+      if (subroutine?.blocksSpend) delete this.flags.noSpend
+      if (subroutine?.boosts) subroutine.boosts.addedSub = +!!subroutine.outerAdded
+      this.resources.current = receipt
+      this.effectSide = effectSide
+      this.effectSource = effectSource
+      this.firingIce = firingIce
+      this.cascades.current = outer
+    }
+  }
   detach(p: Piece) {
     for (const side of sides) {
       const pl = this[side]
@@ -1082,16 +1086,16 @@ export class Match implements Game {
     if (!pending.size) return
     return yield* this.offerPrevention({ g: this, type, pending, side: this.active, passes: 0, asked: new Set() })
   }
+  private preventionSources({ side, asked, pending }: Prevention) {
+    return this.activeCards(side).filter(p => !asked.has(p) &&
+      this.canPreventDamage(p) && (def(p).paidPrevention || pending.get(p) === p.marks))
+  }
   private *offerPrevention(state: Prevention): Flow {
-    const { asked, pending, type } = state
+    const { asked, type } = state
     while (state.passes < 2 && this.flags['damage:' + type] > 0) {
-      const sources = this.activeCards(state.side).filter(p => !asked.has(p) &&
-        this.canPreventDamage(p) && (def(p).paidPrevention || pending.get(p) === p.marks))
+      const sources = this.preventionSources(state)
       if (sources.length === 1) return yield* this.applyPrevention(state, sources[0])
-      if (sources.length > 1) {
-        const pick = this.pick(state.side, msg('Which damage prevention first?'), sources)
-        return yield* follow(pick, Match.preventionPicked, state)
-      }
+      if (sources.length > 1) return yield* Match.choosePrevention(state)
       state.passes++
       state.side = other(state.side)
       asked.clear()
@@ -1099,6 +1103,9 @@ export class Match implements Game {
   }
   private static readonly preventionPicked = after('damage', 'selected-prevention',
     (state: Prevention, p: Piece | undefined) => state.g.applyPrevention(state, p!))
+  private static readonly choosePrevention = ask('damage', 'prevention-order',
+    (state: Prevention) => state.g.pick(state.side, msg('Which damage prevention first?'), state.g.preventionSources(state)),
+    Match.preventionPicked)
   private *applyPrevention(state: Prevention, p: Piece): Flow {
     state.asked.add(p)
     const before = this.flags['damage:' + state.type]
@@ -1187,14 +1194,16 @@ export class Match implements Game {
   private static readonly damageTrashed = after('damage', 'cards-trashed',
     function* ({ lost }: { lost: Piece[] }): Flow<Piece[]> { return lost });
   *tag(n: number, asCost = false, source?: Piece): Flow {
-    const attribution = this.resources.attribution(source)
+    // Tag prevention may move the source. Preserve only the identity that
+    // was public when the tags were announced.
+    const announcedBy = this.resources.publicOrigin(source)
     this.flags.incomingTags = n
-    if (asCost) return yield* this.takeTags(source, attribution)
-    return yield* follow(this.emit('beforeTag'), Match.tagInterrupts, { g: this, source, attribution })
+    if (asCost) return yield* this.takeTags(source, announcedBy)
+    return yield* follow(this.emit('beforeTag'), Match.tagInterrupts, { g: this, source, announcedBy })
   }
   private static readonly tagInterrupts = after('tag', 'after-interrupts',
-    ({ g, source, attribution }: Table & { source?: Piece; attribution: Message[] }) => g.takeTags(source, attribution))
-  private *takeTags(source: Piece | undefined, attribution: Message[]): Flow {
+    ({ g, source, announcedBy }: Table & { source?: Piece; announcedBy?: Piece }) => g.takeTags(source, announcedBy))
+  private *takeTags(source?: Piece, announcedBy?: Piece): Flow {
     const n = this.flags.incomingTags
     if (n <= 0) return
     this.flags.beforeTags = this.runner.tags + this.mod('additionalTags')
@@ -1203,7 +1212,7 @@ export class Match implements Game {
     this.resources.record('runner', 'tags', n, source && this.resources.cause(source))
     this.mission?.begin()
     this.mission?.tagged(n)
-    this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), ...attribution), tagChange: 'gain' })
+    this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), announcedBy && L.card(title(announcedBy))), tagChange: 'gain' })
     this.flags.tagged = (this.flags.tagged || 0) + 1
     return yield* follow(this.emit('tag', source), Match.resolveMission, { g: this })
   }
@@ -1244,7 +1253,7 @@ export class Match implements Game {
   }
   installDestination(
     p: Piece, question: Message, sites: { id: string; label: string }[], discount = 0, split = false,
-  ): Flow<string> {
+  ): Offer<string> {
     return installDestination(this, p, question, sites, discount, split)
   }
   canInstall(p: Piece, discount = 0): boolean {
@@ -1280,7 +1289,7 @@ export class Match implements Game {
     const data = { g: this, p, side, counters, lastAdvance, excess }
     const cost = ignoreCosts ? undefined : this.abilitiesOf(p)[score ? 'beforeScore' : 'beforeSteal']
     if (cost) {
-      const pay = this.resources.from(p, () => cost(this, p), score ? 'Score' : 'Access')
+      const pay = this.attributed(p, () => cost(this, p), score ? 'score' : 'access')
       return yield* follow(pay, Match.agendaPaid, data)
     }
     return yield* this.collectAgenda(data, false)
@@ -1305,7 +1314,7 @@ export class Match implements Game {
   private *awardAgenda({ p, side, source, previous, excess, lastAdvance, counters }: Agenda & { source?: string; previous: number }): Flow {
     const score = side === 'corp'
     const event = score ? 'score' : 'steal'
-    this.resources.publish(p, score ? 'Score' : 'Access')
+    this.resources.publish(p, score ? 'score' : 'access')
     if (source) p.marks['from:' + source] = 1
     p.marks.excess = Math.max(0, excess)
     p.marks.lastAdvance = lastAdvance
@@ -1382,13 +1391,19 @@ export class Match implements Game {
     const d = def(p)
     if (d.variableCost) {
       const adjustment = (d.cost?.(this, p) ?? 0) + this.mod('playCost', p)
-      return yield* follow(d.variableCost(this, p, adjustment), Match.variableAmount, { ...data, adjustment })
+      if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, Math.max(0, adjustment), 0)
+      return yield* Match.chooseVariableCost({ ...data, adjustment })
     }
     return yield* this.payOperation(data, cost)
   }
   private static readonly variableAmount = after('play', 'variable-amount',
-    ({ adjustment, ...data }: Operation & { origin: string; adjustment: number }, x: number) =>
+    ({ adjustment, ...data }: VariableCost, x: number) =>
       data.g.payOperation(data, Math.max(0, x + adjustment), x))
+  private static readonly chooseVariableCost = ask('play', 'choose-amount',
+    ({ g, p, adjustment }: VariableCost) => {
+      const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment)
+      return g.choose(p.owner, prompt, amounts(max), undefined, purpose)
+    }, Match.variableAmount)
   private *payOperation(data: Operation & { origin: string }, cost: number, x?: number): Flow {
     // CR 8.6.7a–c. The incoming card has left the hand but is still
     // inactive when resolving reactions to the entire play cost.
@@ -1403,7 +1418,7 @@ export class Match implements Game {
       const { g, p } = data
       if (x !== undefined) p.marks.x = x
       const extra = def(p).payExtra
-      if (extra) return yield* follow(g.resources.from(p, () => extra(g, p)), Match.extraCostPaid, data)
+      if (extra) return yield* follow(g.attributed(p, () => extra(g, p)), Match.extraCostPaid, data)
       return yield* g.finishOperationCost(data)
     })
   private static readonly extraCostPaid = after('play', 'extra-cost-paid',
@@ -1427,7 +1442,7 @@ export class Match implements Game {
   }
   private static readonly resolveOperation = after('play', 'resolve-card', function* (data: Operation): Flow {
     const { g, p } = data
-    return yield* follow(g.resources.from(p, () => (def(p).play ?? noop)(g, p)), Match.operationResolved, data)
+    return yield* follow(g.attributed(p, () => (def(p).play ?? noop)(g, p)), Match.operationResolved, data)
   })
   private static readonly operationResolved = after('play', 'after-card-effect',
     function* ({ g, p, removeAfter }: Operation): Flow {
@@ -1632,21 +1647,24 @@ export class Match implements Game {
       runnerPassed: window === 'response' && this.active === 'corp' && !!this.responsePass,
       untouched: true, side: this.active, passes: 0,
     }
-    return yield* follow(this.priority(state), Match.closeWindow, { g: this, window })
+    return yield* this.priority(state)
   }
 
-  private static readonly closeWindow = after('priority', 'close-window',
-    function* ({ g }: { g: Match; window: Stop }, result: 'combine' | undefined): Flow<'combine' | undefined> {
-      g.check()
-      return result
-    },
-    ({ g, window }) => {
-      g.windowDepth--
-      if (g.prepared?.window === window) g.prepared = undefined
-    })
+  restoreWindows(pending: PendingEffect[]) {
+    // Each live window has one outstanding priority obligation, whether
+    // it awaits an ability, a payment or a pass.
+    this.windowDepth = pending.filter(e => e.effect === 'priority').length
+  }
+
+  private closeWindow({ window }: PriorityWindow, result?: 'combine') {
+    this.windowDepth--
+    if (this.prepared?.window === window) this.prepared = undefined
+    this.check()
+    return result
+  }
 
   private *priority(state: PriorityWindow): Flow<'combine' | undefined> {
-    if (state.passes === 2 || this.run?.ended) return
+    if (state.passes === 2 || this.run?.ended) return this.closeWindow(state)
     if (this.payments.pending)
       return yield* follow(this.payments.settle(this), Match.priorityPaid, { state, run: this.run })
     return yield* this.offerPriority(state, this.run)
@@ -1656,7 +1674,7 @@ export class Match implements Game {
     ({ state, run }: { state: PriorityWindow; run?: Run }) => state.g.offerPriority(state, run))
 
   private *offerPriority(state: PriorityWindow, r?: Run): Flow<'combine' | undefined> {
-    const { side, window, passes, runnerPassed, untouched, requested, offer } = state
+    const { window } = state
     // Both movement windows count as movement for card abilities.
     const phase = window === 'inward' ? 'movement' : window
     // The original window completes after a change of position, but the
@@ -1676,26 +1694,23 @@ export class Match implements Game {
           Match.afterFullBreak, state)
       }
     }
-    const play = this.priorityStep(side, window, !!displaced, passes, runnerPassed, untouched, requested, offer)
-    if (play === 'combine') return 'combine'
-    if (play && !('resolve' in play)) {
-      const choice = { state, context: play }
-      return yield* follow(request(Match.priorityQuestion, choice), Match.priorityChoice, choice)
-    }
+    const play = this.priorityStep(state, !!displaced)
+    if (play === 'combine') return this.closeWindow(state, 'combine')
+    if (play && !('resolve' in play)) return yield* Match.priorityQuestion(play)
     return yield* this.resolvePriority(state, play)
   }
 
   private static readonly afterFullBreak = after('priority', 'full-break',
     (state: PriorityWindow) => state.g.priority(state))
 
-  private static readonly priorityQuestion = question('priority', 'paid-ability',
-    ({ state, context }: { state: PriorityWindow; context: PriorityMenu }) => state.g.priorityMenu(context), true)
-
   private static readonly priorityChoice = after('priority', 'selected-ability',
-    ({ state, context }: { state: PriorityWindow; context: PriorityMenu }, { decision, index }: MenuAnswer) => {
-      const play = state.g.takePriority(context, decision, decision.options[index], state.offer)
+    (menu: PriorityMenu, { decision, index }: MenuAnswer) => {
+      const { state } = menu
+      const play = state.g.takePriority(menu, decision, decision.options[index], state.offer)
       return state.g.resolvePriority(state, play)
     })
+  private static readonly priorityQuestion = domainQuestion('priority', 'paid-ability',
+    (menu: PriorityMenu) => menu.state.g.priorityMenu(menu), Match.priorityChoice, true)
 
   private *resolvePriority(state: PriorityWindow, play?: PriorityPlay): Flow<'combine' | undefined> {
     if (!play) {
@@ -1734,10 +1749,8 @@ export class Match implements Game {
 
   // Resolve Smart timing and automatic responses exactly once. A stopped
   // window carries the reason for stopping, never the candidate abilities.
-  private priorityStep(
-    side: Side, window: Stop, displaced: boolean, passes: number, runnerPassed: boolean,
-    untouched: boolean, requested: boolean, offer?: IceOffer,
-  ): PriorityMenu | PriorityPlay | 'combine' | undefined {
+  private priorityStep(state: PriorityWindow, displaced: boolean): PriorityMenu | PriorityPlay | 'combine' | undefined {
+    const { side, window, passes, runnerPassed, untouched, requested, offer } = state
     const r = this.run
     const phase = window === 'inward' ? 'movement' : window
     const mode = this.policy(side, window)
@@ -1803,7 +1816,7 @@ export class Match implements Game {
     }
     this.holds[side] = false
     const context: PriorityMenu = {
-      side, window, displaced, last: !!passes, allPumps: mode === 'always' || mode === 'able',
+      state, displaced: displaced || undefined, allPumps: mode === 'always' || mode === 'able' || undefined,
       pause: r && stop ? {
         reason: stop.reason,
         choice: stop.option && semanticId({ side, phase, window, options }, stop.option),
@@ -1836,10 +1849,10 @@ export class Match implements Game {
     return this.takePriority(context, decision, use, offer)
   }
   private priorityMenu(context: PriorityMenu, existing?: Option[]): Decision {
-    const { side, window, displaced, allPumps, last, pause } = context
+    const { state: { side, window, passes }, displaced, allPumps, pause } = context
     const r = this.run
     const phase = window === 'inward' ? 'movement' : window
-    const options = existing ?? windowAbilities(this, side, window, allPumps, displaced)
+    const options = existing ?? windowAbilities(this, side, window, !!allPumps, !!displaced)
     options.push(
       action(
         'continue',
@@ -1857,7 +1870,7 @@ export class Match implements Game {
     const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
     const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
       ? rezShortfallHint(this, ice) : undefined
-    const decision: Decision = { side, phase, options, window, priority: last ? 'last' : 'first', ...hintFields(pickHint) }
+    const decision: Decision = { side, phase, options, window, priority: passes ? 'last' : 'first', ...hintFields(pickHint) }
     if (pause) decision.pause = {
       reason: pause.reason,
       option: pause.choice ? options.find(a => semanticId(decision, a) === pause.choice) : undefined,
@@ -1865,7 +1878,7 @@ export class Match implements Game {
     return decision
   }
   private takePriority(context: PriorityMenu, decision: Decision, o: Option, offer?: IceOffer): PriorityPlay | undefined {
-    const { side, window, displaced } = context
+    const { state: { side, window }, displaced } = context
     const { phase, options } = decision
     const r = this.run
     if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
@@ -1912,24 +1925,11 @@ export class Match implements Game {
         g.active = 'runner'
         g.turn = 1
         g.serial = 1
-        if (fixed) return yield* g.mulligan('runner', fixed, true)
-        return
+        if (fixed) return yield* Match.keepHand({ g, side: 'runner', fixed })
+        return yield* g.startTurn()
       }
-      return yield* g.mulligan('corp', fixed, false)
+      return yield* Match.keepHand({ g, side: 'corp', fixed: fixed || undefined })
     })
-  private *mulligan(side: Side, fixed: number, raid: boolean): Flow {
-    const data = { g: this, side, fixed, raid }
-    return yield* follow(request(Match.keepHand, data), Match.redraw, data)
-  }
-  private static readonly keepHand = question('opening', 'keep-hand', ({ side, fixed }: Mulligan): Decision => {
-    const held = side === 'runner' ? fixed : 0
-    return {
-      side,
-      phase: 'mulligan',
-      ...promptFields(held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
-      options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', 5 - held) : msg('Redraw hand'))],
-    }
-  })
   private static readonly redraw = after('opening', 'redraw', function* (data: Mulligan, reset: number): Flow {
     const { g, side, fixed } = data
     if (!reset) {
@@ -1937,18 +1937,36 @@ export class Match implements Game {
       return yield* g.finishMulligan(data)
     }
     g.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
-    const held = side === 'runner' ? fixed : 0
+    const held = side === 'runner' ? fixed ?? 0 : 0
     for (const p of g[side].hand.slice(held)) g.move(p, 'deck')
     g.shuffle(side, 'opening')
     return yield* follow(g.draw(side, 5 - held), Match.redrawn, data)
   })
+  private static readonly keepHand = domainQuestion('opening', 'keep-hand', ({ side, fixed }: Mulligan): Decision => {
+    const held = side === 'runner' ? fixed ?? 0 : 0
+    return {
+      side,
+      phase: 'mulligan',
+      ...promptFields(held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
+      options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', 5 - held) : msg('Redraw hand'))],
+    }
+  }, Match.redraw)
   private static readonly redrawn = after('opening', 'redrawn-hand', (data: Mulligan) => data.g.finishMulligan(data))
-  private *finishMulligan({ side, fixed, raid }: Mulligan): Flow {
-    if (side === 'corp') return yield* this.mulligan('runner', fixed, raid)
-    if (!raid) return yield* this.emit('setup')
+  private *finishMulligan({ side, fixed }: Mulligan): Flow {
+    if (side === 'corp') return yield* Match.keepHand({ g: this, side: 'runner', fixed })
+    if (this.heist && this.heist.job !== 'hq') return yield* this.startTurn()
+    return yield* follow(this.emit('setup'), Match.setupComplete, { g: this })
   }
 
-  private *beginTurn(side: Side, pl: PlayerState): Flow {
+  private static readonly setupComplete = after('opening', 'setup', ({ g }: Table) => g.startTurn())
+
+  // Direct phase entry supports isolated positions. Live matches progress
+  // at each phase boundary without saving the rest of the turn as work.
+  beginTurn(side: Side, pl: PlayerState) { return isolatedPhase(this, side, this.startTurn(side, pl)) }
+  actionPhase(side: Side, _pl: PlayerState) { return isolatedPhase(this, side, this.playActions(side)) }
+  endTurn(side: Side, _pl: PlayerState) { return isolatedPhase(this, side, this.discardPhase(side)) }
+
+  private *startTurn(side = this.active, pl = this[side]): Flow {
     this.serial++
     if (side === 'corp') this.turn++
     const prev = this.flags
@@ -1981,36 +1999,30 @@ export class Match implements Game {
     return yield* follow(g.emit('turnStart'), Match.mandatoryDraw, { g, side })
   })
   private static readonly mandatoryDraw = after('turn', 'mandatory-draw', function* ({ g, side }: Turn): Flow {
-    if (side === 'corp') return yield* g.draw('corp', 1)
+    if (side === 'corp') {
+      if (isolatedSeat(g)) return yield* g.draw('corp', 1)
+      return yield* follow(g.draw('corp', 1), Match.startAfterDraw, { g })
+    }
+    if (!isolatedSeat(g)) return yield* g.startActions()
   })
+
+  private static readonly startAfterDraw = after('turn', 'after-mandatory-draw', ({ g }: Table) => g.startActions())
 
   private *match(setup?: MissionSetup, analysis?: AnalysisPosition): Flow {
     const position = analysis?.position ?? this.objective?.position
-    if (!position) return yield* follow(this.opening(setup), Match.firstTurn, { g: this })
+    if (!position) return yield* this.opening(setup)
     this.installs.lastRemote = placePuzzle(this, position)
     analysis?.restore(this)
     this.check()
     return yield* this.startActions()
   }
 
-  // The next turn begins from the live active seat. No match-loop cursor
-  // or puzzle constructor is needed to resume a decision inside the turn.
-  private static readonly firstTurn = after('turn', 'after-opening', ({ g }: Table) => g.startTurn())
-  private *startTurn(): Flow {
-    return yield* follow(this.beginTurn(this.active, this[this.active]), Match.turnStarted, { g: this })
-  }
-  private static readonly turnStarted = after('turn', 'after-start', ({ g }: Table) => g.startActions())
   private *startActions(): Flow {
     if (this.heist && this.active === 'runner')
       return yield* follow(this.heist.offerExit(this), Match.afterExitOffer, { g: this })
     return yield* this.playActions()
   }
   private static readonly afterExitOffer = after('turn', 'after-exit-offer', ({ g }: Table) => g.playActions())
-  private *playActions(): Flow {
-    const side = this.active
-    return yield* follow(this.actionPhase(side, this[side]), Match.discardPhase, { g: this, side })
-  }
-
   private actionMenu(side: Side, combine: boolean, explicit: boolean): Decision {
     // Only combine windows while the other seat has preauthorized a pass.
     // Taking a paid option retains priority and rechecks the other seat.
@@ -2022,7 +2034,7 @@ export class Match implements Game {
     }
     return { side, phase: 'action', options, window: explicit ? undefined : 'response' }
   }
-  private *actionPhase(side: Side, _pl: PlayerState): Flow {
+  private *playActions(side = this.active): Flow {
     this.flags.actionPhase = 1
     return yield* this.nextAction(this.actionRisk(side, this.corp.credits))
   }
@@ -2075,17 +2087,14 @@ export class Match implements Game {
       this.distinctAction = undefined
       return yield* this.nextAction(risk)
     }
-    // Drawing into an empty HQ can also enable an already funded operation.
-    const data = { g: this, risk: this.actionRisk(side, this.corp.hand.length ? this.corp.credits : 0) }
-    return yield* follow(request(Match.actionQuestion, { g: this, side, combine, explicit }), Match.actionChoice, data)
+    return yield* Match.actionQuestion({ g: this, priority: !explicit ? 'response' : combine ? 'last' : undefined })
   }
 
-  private static readonly actionQuestion = question('turn', 'choose-action',
-    ({ g, side, combine, explicit }: { g: Match; side: Side; combine: boolean; explicit: boolean }) =>
-      g.actionMenu(side, combine, explicit), true)
-
   private static readonly actionChoice = after('turn', 'selected-action',
-    function* ({ g, risk }: ActionWindow, { decision, index }: MenuAnswer): Flow {
+    function* ({ g }: ActionOffer, { decision, index }: MenuAnswer): Flow {
+      // Capture the before-action state only when the player acts. An
+      // empty HQ can enable an already funded operation by drawing it.
+      const risk = g.actionRisk(decision.side, g.corp.hand.length ? g.corp.credits : 0)
       // A stop armed on the combined menu separates this still-open window.
       if (index === -1) return yield* g.nextAction(risk)
       const o = decision.options[index]
@@ -2094,12 +2103,15 @@ export class Match implements Game {
       const target = o.card
         ? [...g.activeCards(), ...g.installed('corp'), ...pl.hand].find(t => t.uid === o.card)
         : undefined
-      const source = o[sourcePiece] ?? basicSource[o.kind] ?? target ??
+      const source = o[sourcePiece] ?? basicSource(o.kind) ?? target ??
         pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
-      const resolve = g.controlled(side, o.exec!, source, o.kind === 'expend' ? 'Expend' : undefined)
+      const resolve = g.controlled(side, o.exec!, source, o.kind === 'expend' ? 'expend' : undefined)
       if (paidOptions.has(o)) return yield* follow(resolve, Match.afterPlay, { g, risk })
       return yield* follow(resolve, Match.actionResolved, { g, risk, action: actionKey(o), kind: o.kind, target })
     })
+
+  private static readonly actionQuestion = domainQuestion('turn', 'choose-action',
+    ({ g, priority }: ActionOffer) => g.actionMenu(isolatedSeat(g) ?? g.active, !!priority, priority !== 'response'), Match.actionChoice, true)
 
   private static readonly actionResolved = after('turn', 'resolved-action',
     function* ({ g, risk, action, kind, target }: ActionWindow & { action: string; kind: Option['kind']; target?: Piece }): Flow {
@@ -2134,29 +2146,24 @@ export class Match implements Game {
   }
   private *finishActions(): Flow {
     this.flags.actionPhase = 0
-    return yield* this.emit('actionEnd')
+    if (isolatedSeat(this)) return yield* this.emit('actionEnd')
+    return yield* follow(this.emit('actionEnd'), Match.actionEnd, { g: this })
   }
-  private static readonly discardPhase = after('turn', 'discard-phase', function* ({ g, side }: Turn): Flow {
-    return yield* follow(g.endTurn(side, g[side]), Match.nextTurn, { g, side })
-  })
-  private *endTurn(side: Side, _pl: PlayerState): Flow {
+  private static readonly actionEnd = after('turn', 'after-action-end', ({ g }: Table) => g.discardPhase(g.active))
+  private *discardPhase(side: Side): Flow {
     const size = this.handSize(side)
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
       this.transcript.handSizeFlatline(size)
       this.log(L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })))
       this.finish('corp', 'flatline')
     }
-    return yield* this.chooseDiscard({ g: this, side, size, discards: [] })
+    return yield* this.chooseDiscard({ g: this, discards: [] })
   }
   private *chooseDiscard(state: DiscardPhase): Flow {
-    const { side, size, discards } = state
-    const hand = this[side].hand
-    const discardCount = hand.length - discards.length - Math.max(0, size)
-    if (!this.flags.skipDiscard && discardCount > 0) {
-      const pick = this.pick(side, msg('Discard down to {0} cards', size), hand.filter(t => !discards.includes(t)),
-        false, undefined, { purpose: 'discard', discardCount })
-      return yield* follow(pick, Match.cardDiscarded, state)
-    }
+    const { discards } = state
+    const side = isolatedSeat(this) ?? this.active
+    if (!this.flags.skipDiscard && this[side].hand.length - discards.length > Math.max(0, this.handSize(side)))
+      return yield* Match.discardCard(state)
     for (const p of discards) {
       this.move(p, 'discard')
       p.marks.discarded = this.serial
@@ -2170,6 +2177,13 @@ export class Match implements Game {
       if (p) state.discards.push(p)
       return state.g.chooseDiscard(state)
     })
+  private static readonly discardCard = ask('turn', 'discard',
+    ({ g, discards }: DiscardPhase) => {
+      const side = isolatedSeat(g) ?? g.active, size = g.handSize(side)
+      const hand = g[side].hand.filter(t => !discards.includes(t))
+      return g.pick(side, msg('Discard down to {0} cards', size), hand,
+        false, undefined, { purpose: 'discard', discardCount: hand.length - Math.max(0, size) })
+    }, Match.cardDiscarded)
   private static readonly reportDiscards = after('turn', 'report-discards',
     ({ g, side, count }: Table & { side: Side; count: number }) => {
       g.report({ kind: 'discard', side, count },
@@ -2189,15 +2203,15 @@ export class Match implements Game {
     g.mission?.check(g, side)
     if (g.heist && side === 'runner')
       return yield* follow(g.heist.endTurn(g), Match.afterRaidTurn, { g, side })
-    if (g.objective) g.finish(other(side), 'turnEnded')
+    return yield* g.changeSides(side)
   })
-  private static readonly afterRaidTurn = after('turn', 'after-raid-turn', function* ({ g, side }: Turn): Flow {
-    if (g.objective) g.finish(other(side), 'turnEnded')
-  })
-  private static readonly nextTurn = after('turn', 'change-sides', ({ g, side }: Turn) => {
-    g.active = other(side)
-    return g.startTurn()
-  })
+  private static readonly afterRaidTurn = after('turn', 'after-raid-turn', ({ g, side }: Turn) => g.changeSides(side))
+  private *changeSides(side: Side): Flow {
+    if (this.objective) this.finish(other(side), 'turnEnded')
+    if (isolatedSeat(this)) return
+    this.active = other(side)
+    return yield* this.startTurn()
+  }
   subs(ice: Piece) {
     return subs(this, ice)
   }
@@ -2264,8 +2278,8 @@ export class Match implements Game {
   fireSub(ice: Piece, s: Subroutine): Flow {
     return fireSub(this, ice, s)
   }
-  encounterIce(ice: Piece): Flow {
-    return encounterIce(this, ice)
+  encounterIce(ice: Piece, passing?: Site, previousRun?: Run): Flow {
+    return encounterIce(this, ice, passing, previousRun)
   }
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow {
     return makeRun(this, server, source, props)
@@ -2298,26 +2312,18 @@ export class Match implements Game {
       if (existing) g.heist?.breached(g, server)
       g.mission?.resolve(g)
     });
-  *access(p: Piece): Flow {
-    return yield* follow(this.accessNext(p), Match.singleAccessResolved, {})
-  }
-  private static readonly singleAccessResolved = after('access', 'standalone', noop);
-  *accessNext(p: Piece, step?: BreachStep): Flow<View['priorAccess']> {
-    const index = step?.index ?? 1
-    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total: step?.total })
+  *access(p: Piece, step?: BreachStep): Flow {
+    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index: step?.index ?? 1, total: step?.total })
     const source = this.accessedRoot
     if (this.mission) {
       this.mission.begin()
       this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
     }
-    return yield* follow(this.accessCard(p, access, step), Match.accessSummary, { g: this, p, index, source })
+    const data = { g: this, p, access, source, step, run: this.run, zone: p.zone, previous: this.accessing }
+    if (p.zone === 'discard' && this.run?.flags['breaching:archives'])
+      return yield* follow(this.emit('beforeArchivesAccess', p), Match.beforeArchive, data)
+    return yield* this.revealAccess(data)
   }
-  private static readonly accessSummary = after('access', 'summarize',
-    function* ({ g, p, index, source }: CardEffect & { index: number; source?: string }, summaryMessage?: Message): Flow<View['priorAccess']> {
-      g.accessedRoot = source
-      g.mission?.resolve(g)
-      if (summaryMessage) return { id: p.id, index, summary: english(summaryMessage), summaryMessage }
-    })
   // Keep access history for both individually resolved and batched cards.
   // An access replaced by hosting the candidate never reaches this point.
   noteAccess(p: Piece, server?: string) {
@@ -2330,19 +2336,14 @@ export class Match implements Game {
     r.accessed++
     if (p.zone === 'hand' && r.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
   }
-  private *accessCard(p: Piece, access: CardAccess, step?: BreachStep): Flow<Message | undefined> {
-    const data = { g: this, p, access, step, run: this.run, zone: p.zone }
-    if (p.zone === 'discard' && this.run?.flags['breaching:archives'])
-      return yield* follow(this.emit('beforeArchivesAccess', p), Match.beforeArchive, data)
-    return yield* this.revealAccess(data)
-  }
   private static readonly beforeArchive = after('access', 'after-archives-interrupt',
-    function* (data: Access): Flow<Message | undefined> {
+    function* (data: RevealAccess): Flow {
       if (data.p.zone === 'discard') return yield* data.g.revealAccess(data)
+      return yield* data.g.finishAccess(data)
     })
-  private *revealAccess({ p, run, zone, access, step }: Access): Flow<Message | undefined> {
-    this.noteAccess(p, step?.server)
-    const previous = this.accessing
+  private *revealAccess({ run, zone, access, ...data }: RevealAccess): Flow {
+    const { p, step } = data
+    this.noteAccess(p, step?.breach.site.id)
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
     this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(title(p)) })), audience)
@@ -2350,27 +2351,28 @@ export class Match implements Game {
     if (p.card.type === 'agenda' && run?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.
       if (!run.flags.noSteal && !this.protectedBy(p))
-        return yield* follow(this.agenda(p, 'runner', true), Match.freeSteal, { g: this, previous })
+        return yield* follow(this.agenda(p, 'runner', true), Match.freeSteal, data)
     }
     const triggers = this.triggers({ event: 'access', target: p, extra: accessAbility(this, p) })
-    return yield* follow(triggers, Match.accessReactions, { g: this, p, zone, run, step, previous })
+    return yield* follow(triggers, Match.accessReactions, { ...data, zone, run })
   }
-  private static readonly freeSteal = after('access', 'free-steal',
-    function* ({ g, previous }: Table & { previous?: AccessContext }): Flow<Message | undefined> {
-      g.accessing = previous
-      return msg('Stolen')
-    })
+  private static readonly freeSteal = after('access', 'free-steal', (data: Access) =>
+    data.g.finishAccess(data, { kind: 'stolen' }))
   private static readonly accessReactions = after('access', 'after-reactions',
-    function* ({ g, p, zone, run, step, previous }: Omit<Access, 'access'> & { previous?: AccessContext }): Flow<Message | undefined> {
+    function* ({ zone, run, ...data }: Omit<RevealAccess, 'access'>): Flow {
+      const { g, p, step } = data
       if (p.zone === zone && !run?.ended)
-        return yield* follow(accessDecision(g, p, step), Match.accessResolved, { g, previous })
-      g.accessing = previous
+        return yield* follow(accessDecision(g, p, step), Match.accessResolved, data)
+      return yield* g.finishAccess(data)
     })
-  private static readonly accessResolved = after('access', 'after-decision',
-    function* ({ g, previous }: Table & { previous?: AccessContext }, result?: Message): Flow<Message | undefined> {
-      g.accessing = previous
-      return result
-    })
+  private static readonly accessResolved = after('access', 'complete', (data: Access, result: AccessResult) =>
+    data.g.finishAccess(data, result))
+  private *finishAccess({ p, previous, source, step }: Access, result?: AccessResult): Flow {
+    this.accessing = previous
+    this.accessedRoot = source
+    this.mission?.resolve(this)
+    if (step) return yield* advanceBreach(step, p.id, result)
+  }
   private advance(d: Decision | undefined, input: number) {
     // The initial next() and -1 (refresh priority) don't answer a prompt.
     if (d && input >= 0) this.answers.update(semanticId(d, d.options[input]))

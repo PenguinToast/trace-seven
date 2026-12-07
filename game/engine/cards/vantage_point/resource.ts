@@ -1,5 +1,6 @@
-import type { Definition, Effect, Flow, Game, Piece, Subroutine } from '../../api.ts'
-import { after, follow } from '../../effects.ts'
+import { EncounterRow, namedSub } from '../../encounterSubs.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -7,6 +8,11 @@ import { C, R, own } from '../shared/resources.ts'
 
 export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
   return yield* follow(g.damage(1, 'net', p), vantagePointResourceStickAndPokeSubAfterDamage, { g })
+})
+
+const stickAndPoke = namedSub('stick_and_poke/extra', {
+  ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
+  native: false, origin: 'before', effect: stickAndPokeSub,
 })
 
 const compatible = (g: Game, p: Piece, t: Piece) =>
@@ -35,15 +41,9 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: (g) => g.flags.encounters === 1 },
     on: {
       encounter: function* (g, p, ice) {
-        const sub: Subroutine = {
-          ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
-          native: false,
-          origin: 'before',
-          effect: stickAndPokeSub,
-        }
         const list = (g.run!.beforeSubs ??= [])
-        list.unshift(sub)
-        if (!ice?.marks.suppressHost) g.run!.subs.unshift({ ...sub, broken: false, fired: false })
+        list.unshift(stickAndPoke)
+        if (!ice?.marks.suppressHost) g.run!.subs.unshift(new EncounterRow(stickAndPoke))
       },
     },
   },
@@ -52,15 +52,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       actionEnd: function* (g, p) {
         if (!g.flags.iceRezzed) return yield* g.trash(p)
-        return yield* follow(g.choose(
-            R,
-            cardName(p.card.title),
-            [
-              { value: 'draw', ...labeled(msg('Draw 2 cards')) },
-              { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },
-            ],
-            p,
-          ), underdomeIrregularsOnActionEndAfterChoose, { g, p })
+        return yield* underdomeIrregularsOnActionEndChoice({ g, p })
       },
     },
   },
@@ -88,8 +80,17 @@ const vantagePointResourceStickAndPokeSubAfterDamage = after('vantage_point-reso
     yield* g.draw(R, 1)
   })
 
-const underdomeIrregularsOnActionEndAfterChoose = after('underdome_irregulars', 'on-action-end-after-choose',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const underdomeIrregularsOnActionEndChoice = ask('underdome_irregulars', 'on-action-end-choice',
+  ({ g, p }: CardContext) => g.choose(
+    R,
+    cardName(p.card.title),
+    [
+      { value: 'draw', ...labeled(msg('Draw 2 cards')) },
+      { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },
+    ],
+    p,
+  ),
+  function* ({ g, p }, answer): Flow {
     if (answer)
       yield* g.removeTags(1, p)
     else yield* g.draw(R, 2)

@@ -145,12 +145,22 @@ function materialize(rev: number, state: Position, hash: string): ArchiveBase {
 }
 
 // Legacy snapshots are self-contained, including the original pending offer.
-export function unpack({ frame }: Pick<Step, 'frame'>) {
+type LegacyRecording = (Recording & { formatVersion?: undefined })
+  | (Omit<Recording, 'frame'> & { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> })
+
+export function unpack({ frame }: Pick<Step, 'frame'>): LegacyRecording {
   check(!isStored(frame), broken)
-  const value = JSON.parse(inflateSync(frame).toString()) as
-    | (Recording & { formatVersion?: undefined })
-    | (Omit<Recording, 'frame'> & { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> })
-  check(value?.frame, 'Missing recorded board')
+  const value = JSON.parse(inflateSync(frame).toString()) as Frame | LegacyRecording
+  // A few historical report branches predate the recording envelope.
+  // Accept only a complete two-seat frame. Without a digest this position
+  // is playback-only, and cannot satisfy a live branch's recovery check.
+  if (isRecord(value) && 'corp' in value) {
+    check(value.corp?.side === 'corp' && value.runner?.side === 'runner' &&
+      typeof value.reversible === 'boolean' &&
+      Object.keys(value).every(k => k === 'reversible' || seats.some(side => side === k)), broken)
+    return { frame: value } satisfies Recording
+  }
+  check(value && 'frame' in value && value.frame, 'Missing recorded board')
   check(value.formatVersion === undefined || value.formatVersion === compactReplayVersion,
     'This replay format version is unsupported. Try a newer version of Trace Seven.')
   return value

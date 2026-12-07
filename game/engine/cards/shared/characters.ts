@@ -1,9 +1,9 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 export { centralIds as central } from '../../state.ts'
 import { registry } from '../../api.ts'
-import type { AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
 export const C = 'corp'
@@ -41,11 +41,13 @@ export const trigger = (
 // The same terms govern the UI, affordability and payment. Only a genuine
 // once-per-turn activation can be spent. An unavailable target is different.
 export function identityAbility(
+  id: string,
   terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
   label: string,
   fx: Effect,
   test: (g: Game, p: Piece) => boolean = () => true,
 ): Definition {
+  const paid = after(id, 'identity-paid', ({ g, p }: CardContext) => fx(g, p))
   const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
   // Absent on another face is different from visible but unaffordable.
@@ -53,8 +55,7 @@ export function identityAbility(
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
     ...(oncePerTurn && { turnLimits: [turnLimit(profile.caption, used, (_g, p) => printed(p))] }),
-    identityAbility: Object.assign((g: Game, p: Piece) =>
-      printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined, { effect: fx }),
+    identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: (g, p, s, phase) => {
       if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
@@ -63,7 +64,7 @@ export function identityAbility(
         ...labeled(msg(label)),
         exec: function* () {
           stamp(g, p)
-          if (creditCost) return yield* follow(g.fund(s, creditCost, { clicks: clickCost }), identityPaid, { g, p, fx })
+          if (creditCost) return yield* follow(g.fund(s, creditCost, { clicks: clickCost }), paid, { g, p })
           g.spendClicks(s, clickCost, p)
           return yield* fx(g, p)
         },
@@ -72,21 +73,16 @@ export function identityAbility(
   }
 }
 
-const identityPaid = after('identityAbility', 'paid', function* ({ g, p, fx }: { g: Game; p: Piece; fx: Effect }): Flow {
-  return yield* fx(g, p)
-})
-
-export const install = (test: (g: Game, c: Piece) => boolean, discount = 0): Effect =>
-  function* (g, p) {
-    return yield* follow(g.pick(
-      p.owner,
-      msg('Install from hand?'),
-      g[p.owner].hand.filter((c) => test(g, c) && g.canInstall(c, discount)),
-      true,
-      p,
-      { installDiscount: discount },
-    ), sharedInstallResolveAfterPick, { g, discount })
-  }
+export function install(id: string, test: (g: Game, c: Piece) => boolean, discount = 0): Effect {
+  const installed = after(id, 'install-chosen', function* ({ g }: { g: Game }, t?: Piece): Flow {
+    if (t) yield* g.install(t, undefined, discount)
+  })
+  const choose = ask(id, 'install-from-hand', ({ g, p }: CardContext) => g.pick(
+    p.owner, msg('Install from hand?'), g[p.owner].hand.filter(c => test(g, c) && g.canInstall(c, discount)),
+    true, p, { installDiscount: discount },
+  ), installed)
+  return (g, p) => choose({ g, p })
+}
 
 export const look = (g: Game, p: Piece, arr: Piece[]) => {
   if (arr.length) g.log(L.source(p.card.title, ...arr.map(c => L.card(c.card.title))), p.owner)
@@ -114,29 +110,28 @@ export const topInstall = (allowAgenda: boolean): Effect =>
   function* (g, p) {
     const top = g.corp.deck.slice(0, 3)
     look(g, p, top)
-    return yield* follow(g.pick(
-      C,
-      msg('Install from top of R&D?'),
-      top.filter((t) => (allowAgenda || !type(t, 'agenda')) && g.canInstall(t)),
-      true,
-      p,
-      { installDiscount: 0, fromTop: top },
-    ), sharedTopInstallResolveAfterPick, { g, top })
+    return yield* sharedTopInstallResolveTarget({ g, p, allowAgenda })
   }
 
 export function unblank(program: Definition, effect: Effect): Definition {
   return { ...program, on: { ...program.on, unblanked: effect } }
 }
 
-const sharedInstallResolveAfterPick = after('character-install', 'resolve-after-pick',
-  function* ({ g, discount }: { g: Game; discount: number }, t: Piece | undefined): Flow {
-    if (t) yield* g.install(t, undefined, discount)
-  })
-
-const sharedTopInstallResolveAfterPick = after('shared-topInstall', 'resolve-after-pick',
-  function* ({ g, top }: { g: Game; top: Piece[] }, q: Piece | undefined): Flow {
+const sharedTopInstallResolveTarget = ask('install', 'top-of-rd',
+  ({ g, p, allowAgenda }: { g: Game; p: Piece; allowAgenda: boolean }) => {
+    const top = g.corp.deck.slice(0, 3)
+    return g.pick(
+      C,
+      msg('Install from top of R&D?'),
+      top.filter((t) => (allowAgenda || !type(t, 'agenda')) && g.canInstall(t)),
+      true,
+      p,
+      { installDiscount: 0, fromTop: top },
+    )
+  },
+  function* ({ g }, q): Flow {
     if (q) {
-      g.log(L.corp(L.text('Corp installs card {n} from the top of {server}', { n: top.indexOf(q) + 1, server: L.msg('R&D') })))
+      g.log(L.corp(L.text('Corp installs card {n} from the top of {server}', { n: g.corp.deck.indexOf(q) + 1, server: L.msg('R&D') })))
       yield* g.install(q)
     }
   })

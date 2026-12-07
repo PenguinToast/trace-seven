@@ -63,11 +63,24 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 [Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](server/engineState.ts). The hash covers the private rules and each fact’s audience. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if one of its pending effects is no longer available.
 
-For example, when the Corp commits a secret psi bid, the game is waiting for the Runner. Neither balance has changed. Recovery restores the sealed amount and resumes at the Runner’s decision. The Corp never pays twice, and a newer Smart policy cannot insert an earlier stop. If a payment itself needs a decision, recovery opens that payment and retains the enclosing psi game.
+The private [resolution](server/obligations.ts) describes the unfinished rules at that position. `waiting` identifies the current question by its stable `rule` and the facts needed to answer it. A turn, run, encounter or reaction can own unfinished work in a separate field. This keeps an outer obligation in place when another card interrupts it. An optional `consequences` list records additional work in resolution order, innermost first. An obligation’s `acting` field can identify the controller, the source and its visibility when the ability began.
 
-The server, tests and simulations use the same TypeScript. [Pending effects](engine/effects.ts) are ordered from the open question outwards. Each has an effect name, a stage and explicitly chosen data. For example, while waiting for the Runner in a Konjin encounter, the question describes the allowed bids. The next stages accept the Runner’s bid, restore any enclosing sealed bids after payment, then let Konjin respond to the comparison. The encounter still knows which ice to return to. A card reference identifies a particular copy even if it changes zones.
+For example, the Corp bids 1 during [Konjin’s psi game](engine/cards/ashes/ice.ts). These are the relevant fields of the private engine image, with an illustrative ice UID and the surrounding encounter omitted.
 
-A live answer uses the existing offer. Cold recovery validates every stage and rebuilds only the current question. Both paths then resolve the stages in order. If payment opens a new question, it takes precedence over the remaining effects. Native generators help write rules within a single step. The match drops the iterator at each decision. The private payload contains no instruction pointers, function bodies, generator locals or compiler output.
+```json
+{
+  "root": { "sealedBids": { "corp": 1 } },
+  "resolution": {
+    "waiting": { "rule": "psi:bid", "p": { "$piece": "ice-7" }, "waitingFor": "runner" }
+  }
+}
+```
+
+Both balances are unchanged. The server looks up the specific copy of Konjin and uses its [psi rule](engine/cards/shared/events.ts) to rebuild the Runner’s prompt, legal amounts and stakes. The sealed bid stays private. A payment choice can interrupt settlement after both bids are in. At that point the payment is the current question and the comparison remains due. No earlier bid, cost or Smart timing decision runs again.
+
+The same approach applies to targets, discards, reactions, paid abilities, Heist rewards and other decisions. For example, a discard prompt can use the active player’s hand, hand size and copies already chosen. Its saved state needs no list of buttons or question text. Moving a card between zones preserves its identity. An ability’s original visibility still controls who can learn its source.
+
+[The engine](engine/effects.ts) validates each outstanding rule, restores the active controller and source from the outer obligations inward, and opens the current offer. A live answer and a restored answer use the same rule. A new question takes precedence over any remaining work. Native generators run only within a step. The match retains no iterator, implementation call stack or cleanup handlers between decisions.
 
 The version fields are independent. The database payload and the download each use version 3. The private engine image carries its own schema. The [match version](version.ts) retains the schema 4 prefix and build ID for compatibility with older saves. Only the temporary legacy reader and converter still need the schema 4 input history and answer digest.
 
@@ -92,8 +105,8 @@ To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trus
 ### Adding rule state
 
 - Keep lasting game data on the match or a component it owns. Use ordinary rule values and registered types. The codec preserves shared references, including a particular installation’s marks and nested effect scopes.
-- Declare pure decision builders with `question` and open them with `request`. Resolve timing, disclosures, payments and automatic choices before the builder runs. Keep rendered menus out of the data. Use structured messages for rule arguments.
-- Delegate a final action with `return yield* action`. For work after a child decision, register a named `after` handler and pass just its required state to `follow`. [CI](tests/checkEffects.mjs) rejects direct yields and implicit remaining work, including loops and cleanup. It also restores two seeded games after every decision and checks the result of applying the next move. See [card examples](engine/cards/README.md#pending-effects).
+- Use `ask` to register an offer builder and its answer together. Use `domainQuestion` for a rule that builds a complete decision. Reopening must be safe even after changing the wording or Smart timing policy. Keep prompts, legal menus, localized messages and callbacks out of the saved facts. The [codec](server/engineState.ts) rejects presentation fields and unregistered functions.
+- Delegate a final action with `return yield* action`. If further work depends on the outcome of a child effect, pass the required facts and a named `after` handler to `follow`. See the [card examples](engine/cards/README.md#pending-effects). [CI](tests/checkEffects.mjs) checks rule delegation and restores seeded games at every decision to compare the next answer with uninterrupted play.
 - Give each answer a stable [semantic identity](engine/choices.ts) for offer checks and legacy compatibility. Retain only the choices needed by subsequent effects. When adding a field derived from the board, decide what historical fact and visibility the replay must preserve.
 - Exercise the new effect across a save and restore while a choice, reaction or payment is pending. Compare the result of the next answer with uninterrupted play. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts), [history checks](tests/server/playback.test.ts) and [visibility tests](tests/engine/observables.test.ts). The [frozen positions](tests/engine/recovery.test.ts) protect the old digest until conversion is complete.
 
@@ -133,7 +146,7 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 ## Upgrading stored recordings
 
-The [backfill](server/backfillPlayback.ts) converts pre-v2 and v2 snapshots directly to v3 in one pass. It promotes captions in memory and writes the new frame and any updated decision metadata together. Skip the standalone v2 promotion command when upgrading to v3.
+The [backfill](server/backfillPlayback.ts) converts pre-v2 and v2 snapshots directly to v3 in one pass. Some old report branches contain a bare two-seat board. These remain watchable, and the lack of a private digest blocks conversion if such a position is needed for live play. It promotes captions in memory and writes the new frame and any updated decision metadata together. Skip the standalone v2 promotion command when upgrading to v3.
 
 The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
@@ -158,7 +171,7 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine and checks its private digest, ordered effect stages and current offer against the legacy execution. A repeat run reopens each converted active head before reporting it as verified.
+The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution against the same recorded boards. The round trip must preserve the question, outstanding consequences and their data, including the controller and visibility of each active source. Repeat runs reopen and re-encode each converted active head before reporting it as verified.
 
 - An unfinished match needs recoverable effects at every retained position on its active path. If any of them fails, the entire match stays on the old format. Abandoned Heist raids are exempt from the live requirement.
 - Finished games and inactive branches can contain playback-only positions when their old inputs or rules are unavailable. The viewer can still watch those positions. Continuing play requires an eligible rewind target with verified rule state. A terminal result itself needs no pending effects.

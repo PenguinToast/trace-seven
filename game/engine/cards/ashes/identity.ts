@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece, Site } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -36,7 +36,7 @@ export const identityCards: Record<string, Definition> = {
   lat_ethical_freelancer: trigger('turnEnd', optionalWhen(
     g => g.runner.hand.length === g.corp.hand.length,
     function* (g, p) {
-      return yield* follow(g.yes(R, msg('Draw a card?'), p), latDraw, { g })
+      return yield* latDrawConfirm({ g, p })
     },
   )),
   mirrormorph_endless_iteration: trigger(
@@ -46,16 +46,7 @@ export const identityCards: Record<string, Definition> = {
         g.gain(C, 1)
         return
       }
-      return yield* follow(g.choose(
-          C,
-          msg('After {0} different actions', 3),
-          [
-            { value: 'gain', ...labeled(msg('Gain 1 credit')) },
-            { value: 'action', ...labeled(msg('Take a different action')) },
-          ],
-          p,
-          'mode',
-        ), mirrormorphGrantBonus, { g, p })
+      return yield* mirrormorphGrantBonusChoice({ g, p })
     },
     (g) => g.active === C && g.flags.actions === 3 && g.flags.distinct === 3,
   ),
@@ -63,14 +54,11 @@ export const identityCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Reveal bonus', g => g.flags.revealed)],
     mod: { revealCredit: () => 1 },
     ...identityAbility(
+      'hyoubu_institute_absolute_clarity',
       { caption: 'Reveal a card', clickCost: 1 },
       'Reveal a card in the grip or stack',
       function* (g, p) {
-        const choices = [
-          ...(g.runner.hand.length ? [{ value: 'grip', ...labeled(msg('Grip')) }] : []),
-          ...(g.runner.deck.length ? [{ value: 'stack', ...labeled(msg('Stack')) }] : []),
-        ]
-        return yield* follow(g.choose(C, msg('Reveal from'), choices, p), hyoubuReveal, { g, gripAvailable: !!g.runner.hand.length })
+        return yield* hyoubuRevealChoice({ g, p })
       },
       (g) => g.runner.hand.length + g.runner.deck.length > 0,
     ),
@@ -100,6 +88,7 @@ export const identityCards: Record<string, Definition> = {
         return server === 'hq' ? 1 : 0
       },
       ...identityAbility(
+        'earth_station_sea_headquarters',
         { caption: 'Flip identity', clickCost: 1, face: 0 },
         'Flip Earth Station',
         function* (g, p) {
@@ -115,35 +104,47 @@ export const identityCards: Record<string, Definition> = {
       ),
     },
     function* (g, p) {
-      const remotes = g.servers.filter((s) => !central.includes(s.id))
+      const remotes = stationRemotes(g)
       if (remotes.length < 2) return
-      return yield* follow(g.choose(
-        C,
-        msg('Keep one remote server'),
-        remotes.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
-        p,
-        'targetServer',
-      ), earthStationTrashRemotes, { g, remotes })
+      return yield* earthStationTrashRemotesChoice({ g, p })
     },
   ),
 }
 
-const latDraw = after('lat_ethical_freelancer', 'draw',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
+const latDrawConfirm = ask('lat_ethical_freelancer', 'confirm-draw',
+  ({ g, p }: CardContext) => g.yes(R, msg('Draw a card?'), p),
+  function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(R, 1)
   })
 
-const mirrormorphGrantBonus = after('mirrormorph_endless_iteration', 'grant-bonus',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: number): Flow {
+const mirrormorphGrantBonusChoice = ask('mirrormorph_endless_iteration', 'choice-grant-bonus',
+  ({ g, p }: CardContext) => g.choose(
+    C,
+    msg('After {0} different actions', 3),
+    [
+      { value: 'gain', ...labeled(msg('Gain 1 credit')) },
+      { value: 'action', ...labeled(msg('Take a different action')) },
+    ],
+    p,
+    'mode',
+  ),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       g.distinctAction = { fallbackCredits: 1, source: p }
       g.changeClicks('corp', 1, p)
     } else g.gain(C, 1)
   })
 
-const hyoubuReveal = after('hyoubu_institute_absolute_clarity', 'reveal',
-  function* ({ g, gripAvailable }: { g: Game; gripAvailable: boolean }, choice: number): Flow {
-    const fromGrip = gripAvailable && choice === 0
+const hyoubuRevealChoice = ask('hyoubu_institute_absolute_clarity', 'choice-reveal',
+  ({ g, p }: CardContext) => {
+    const choices = [
+      ...(g.runner.hand.length ? [{ value: 'grip', ...labeled(msg('Grip')) }] : []),
+      ...(g.runner.deck.length ? [{ value: 'stack', ...labeled(msg('Stack')) }] : []),
+    ]
+    return g.choose(C, msg('Reveal from'), choices, p)
+  },
+  function* ({ g }, choice): Flow {
+    const fromGrip = g.runner.hand.length && choice === 0
     const t = fromGrip ? g.runner.hand[g.random(g.runner.hand.length)] : g.runner.deck[0]
     g.revealCards('corp', [t])
   })
@@ -153,8 +154,20 @@ const hoshikoLoseCredit = after('hoshiko_shiro_untold_protagonist', 'lose-credit
     g.gain(R, -1)
   })
 
-const earthStationTrashRemotes = after('earth_station_sea_headquarters', 'trash-remotes',
-  function* ({ g, remotes }: { g: Game; remotes: Site[] }, keep: number): Flow {
+const stationRemotes = (g: Game) => g.servers.filter(s => !central.includes(s.id))
+const earthStationTrashRemotesChoice = ask('earth_station_sea_headquarters', 'choice-trash-remotes',
+  ({ g, p }: CardContext) => {
+    const remotes = stationRemotes(g)
+    return g.choose(
+      C,
+      msg('Keep one remote server'),
+      remotes.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
+      p,
+      'targetServer',
+    )
+  },
+  function* ({ g }, keep): Flow {
+    const remotes = stationRemotes(g)
     yield* g.trashMany(
       remotes.filter((_, i) => i !== keep).flatMap((s) => [...s.root, ...s.ice]),
       'game',

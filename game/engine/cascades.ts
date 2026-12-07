@@ -1,15 +1,33 @@
-import { labeled, type Message } from './messages.ts'
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
 import { isVisible } from './projection.ts'
-import { describeSub } from './encounterSubs.ts'
+import { describeSub, liveInstruction } from './encounterSubs.ts'
+
+// A cascade may outlive its ice or an instruction that disappeared. Keep
+// the rule as it fired, and render a fresh public description on projection.
+export class LiveCascadeRow implements CascadeRow {
+  instruction: Subroutine
+  noEnd?: number
+  status: CascadeRow['status']
+  effects?: CascadeRow['effects']
+  prevented?: CascadeRow['prevented']
+
+  constructor(instruction: Subroutine, noEnd: number | undefined, status: CascadeRow['status']) {
+    this.instruction = instruction
+    this.noEnd = noEnd || undefined
+    this.status = status
+  }
+
+  get label() { return describeSub(this.instruction, this.noEnd).label }
+  get labelMessage() { return describeSub(this.instruction, this.noEnd).labelMessage }
+}
 
 // refreshSubs keeps surviving objects even if a variable row changes index.
 // Keep those identities on the server. Only public labels and outcomes cross
 // the projection boundary, never the effects, break sources or hand cards.
 export class Resolution {
   readonly view: Cascade
-  private rows = new Map<Subroutine, CascadeRow>()
+  private rows = new Map<Subroutine, LiveCascadeRow>()
 
   constructor(seq: number, ice: Piece, standalone: boolean) {
     this.view = { seq, ice: { id: ice.id, uid: ice.uid }, rows: [], complete: false }
@@ -19,13 +37,13 @@ export class Resolution {
   sync(subs: Run['subs'], replacement?: Subroutine, noEnd?: number) {
     for (const [i, sub] of subs.entries()) {
       const previous = this.rows.get(sub)
-      const { label, labelMessage } = sub.settled ?? describeSub(replacement ?? sub, noEnd)
+      const { instruction, noEnd: blocked } = liveInstruction(sub, replacement, noEnd)
       if (previous) {
         if (sub.broken) previous.status = 'broken'
-        if (previous.status === 'live') Object.assign(previous, { label, labelMessage })
+        if (previous.status === 'live') Object.assign(previous, { instruction, noEnd: blocked || undefined })
         continue
       }
-      const row: CascadeRow = { label, labelMessage, status: sub.broken ? 'broken' : 'live' }
+      const row = new LiveCascadeRow(instruction, blocked, sub.broken ? 'broken' : 'live')
       this.rows.set(sub, row)
       this.view.rows.splice(i, 0, row)
     }
@@ -36,11 +54,11 @@ export class Resolution {
     }
   }
 
-  resolve(sub: Subroutine, labelMessage: Message): CascadeRow {
-    const instruction = labeled(labelMessage)
-    const row = this.rows.get(sub) ?? { ...instruction, status: 'resolving' }
+  resolve(sub: Subroutine, instruction: Subroutine, noEnd?: number): CascadeRow {
+    const row = this.rows.get(sub) ?? new LiveCascadeRow(instruction, noEnd, 'resolving')
     if (this.view.standalone) this.view.rows.push(row)
-    Object.assign(row, instruction)
+    row.instruction = instruction
+    row.noEnd = noEnd || undefined
     row.status = 'resolving'
     return row
   }
@@ -95,7 +113,7 @@ export class Cascades {
       ...c,
       ice: { ...c.ice },
       rows: c.rows.map(row => ({
-        ...row,
+        label: row.label, labelMessage: row.labelMessage, status: row.status,
         ...(row.effects && { effects: row.effects.map(effect => ({ ...effect })) }),
         ...(row.prevented && { prevented: row.prevented.map(effect => ({ ...effect })) }),
       })),

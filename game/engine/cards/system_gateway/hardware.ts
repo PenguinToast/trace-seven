@@ -1,5 +1,5 @@
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { after, follow } from '../../effects.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -24,7 +24,7 @@ export const hardwareCards: Record<string, Definition> = {
               pickVerb: 'Trash this + 2 from grip',
               exec: function* () {
                 p.marks.used = g.serial
-                return yield* follow(trashFromHand(g, p, 2, { hint: msg('Pay this cost to trash {0}.', cardName(target.card.title)) }), carnivoreAccessAbilitiesExecAfterTrashFromHand, { g, target })
+                return yield* follow(carnivoreTrash({ g, p, target }), carnivoreAccessAbilitiesExecAfterTrashFromHand, { g, target })
               },
             },
           ]
@@ -57,15 +57,8 @@ export const hardwareCards: Record<string, Definition> = {
 }
 
 const pantographAfterGain1 = after('pantograph', 'after-gain1',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.pick(
-      'runner',
-      msg('Install a card from your grip?'),
-      g.runner.hand.filter((q) => g.canInstall(q)),
-      true,
-      p,
-      { installDiscount: 0 },
-    ), pantographAfterPick, { g })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* pantographTarget({ g, p })
   })
 
 const carnivoreAccessAbilitiesExecAfterTrashFromHand = after('carnivore', 'access-abilities-exec-after-trash-from-hand',
@@ -73,7 +66,19 @@ const carnivoreAccessAbilitiesExecAfterTrashFromHand = after('carnivore', 'acces
     yield* g.trash(target, true)
   })
 
-const pantographAfterPick = after('pantograph', 'after-pick',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const pantographTarget = ask('pantograph', 'install-from-grip',
+  ({ g, p }: CardContext) => g.pick(
+    'runner',
+    msg('Install a card from your grip?'),
+    g.runner.hand.filter((q) => g.canInstall(q)),
+    true,
+    p,
+    { installDiscount: 0 },
+  ),
+  function* ({ g }, t): Flow {
     if (t) yield* g.install(t)
   })
+
+const carnivoreTrash = trashFromHand('carnivore', ({ target }: { g: Game; p: Piece; target: Piece }) => ({
+  count: 2, hint: msg('Pay this cost to trash {0}.', cardName(target.card.title)),
+}))

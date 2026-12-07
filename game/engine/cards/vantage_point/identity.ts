@@ -1,8 +1,8 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
 
 const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noTargets', function* (g, p) {
@@ -12,6 +12,7 @@ const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noT
 export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
     ...identityAbility(
+      'virtual_intelligence_p_i_you_can_call_me_vic',
       { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
       'Pay 1 · draw 1 and remove 1 tag',
       function* (g, p) {
@@ -44,17 +45,7 @@ export const identityCards: Record<string, Definition> = {
           delete p.marks.secret
           return
         }
-        const campus = g.choose(
-          C,
-          msg('Secretly choose a campus'),
-          p.card.faces.map((f, i) => ({
-            value: i,
-            mode: central[i],
-            ...labeled(joinMessages([cardName(f.title), msg(['HQ', 'R&D', 'Archives'][i])])),
-          })),
-          p,
-        )
-        return yield* follow(campus, selectedCampus, { p })
+        return yield* selectedCampusChoice({ g, p })
       }),
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
@@ -62,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
         g.log(L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
         if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
         const top = g.corp.deck[0]
-        return yield* follow(g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top), meliesUOnlyTheBrightestOnSuccessAfterYes, { g, p, top })
+        return yield* meliesUOnlyTheBrightestOnSuccessConfirm({ g, p, top })
       },
       actionEnd: orderAs('fixed', function* (g) {
         g.gain(C, 1)
@@ -70,44 +61,47 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   editorial_division_ad_nihilum: first('R&D search', 'badPub', function* (g, p) {
-    return yield* follow(g.yes(C, msg('Search R&D?'), p), editorialDivisionAdNihilumAfterYes, { g, p })
+    return yield* editorialDivisionAdNihilumConfirm({ g, p })
   }),
 }
 
 const virtualIntelligencePIYouCanCallMeVicAfterDraw = after('virtual_intelligence_p_i_you_can_call_me_vic', 'after-draw',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     yield* g.removeTags(1, p)
   })
 
-const meliesUOnlyTheBrightestOnSuccessAfterYes = after('melies_u_only_the_brightest', 'on-success-after-yes',
-  function* ({ g, p, top }: { g: Game; p: Piece; top: Piece }, answer: boolean): Flow {
+const meliesUOnlyTheBrightestOnSuccessConfirm = ask('melies_u_only_the_brightest', 'on-success-confirm',
+  ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top),
+  function* ({ g, p, top }, answer): Flow {
     if (answer) {
       return yield* follow(g.trash(top), meliesUOnlyTheBrightestOnSuccessAfterTrash, { g, p })
     }
   })
 
-const editorialDivisionAdNihilumAfterYes = after('editorial_division_ad_nihilum', 'after-yes',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const editorialDivisionAdNihilumConfirm = ask('editorial_division_ad_nihilum', 'search-rd',
+  ({ g, p }: CardContext) => g.yes(C, msg('Search R&D?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.pick(
-        C,
-        msg('Reveal a card'),
-        g.corp.deck.filter(
-          (c) => !type(c, 'agenda') && (type(c, 'black ops') || type(c, 'gray ops') || type(c, 'liability')),
-        ),
-        true,
-        p,
-      ), editorialDivisionAdNihilumAfterPick, { g })
+      return yield* editorialDivisionAdNihilumTarget({ g, p })
     }
   })
 
 const meliesUOnlyTheBrightestOnSuccessAfterTrash = after('melies_u_only_the_brightest', 'on-success-after-trash',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
-    return yield* follow(g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' }), meliesUOnlyTheBrightestOnSuccessAfterPick, { g })
+  function* ({ g, p }: CardContext): Flow {
+    return yield* meliesUOnlyTheBrightestOnSuccessTarget({ g, p })
   })
 
-const editorialDivisionAdNihilumAfterPick = after('editorial_division_ad_nihilum', 'after-pick',
-  function* ({ g }: { g: Game }, c: Piece | undefined): Flow {
+const editorialDivisionAdNihilumTarget = ask('editorial_division_ad_nihilum', 'reveal',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Reveal a card'),
+    g.corp.deck.filter(
+      (c) => !type(c, 'agenda') && (type(c, 'black ops') || type(c, 'gray ops') || type(c, 'liability')),
+    ),
+    true,
+    p,
+  ),
+  function* ({ g }, c): Flow {
     if (c) {
       g.revealCards('corp', [c])
       g.move(c, 'hand')
@@ -115,10 +109,21 @@ const editorialDivisionAdNihilumAfterPick = after('editorial_division_ad_nihilum
     g.shuffle(C)
   })
 
-const meliesUOnlyTheBrightestOnSuccessAfterPick = after('melies_u_only_the_brightest', 'on-success-after-pick',
-  function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
+const meliesUOnlyTheBrightestOnSuccessTarget = ask('melies_u_only_the_brightest', 'on-success-target',
+  ({ g, p }: CardContext) => g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' }),
+  function* ({ g }, t): Flow {
     if (t) g.move(t, 'hand')
   })
 
-const selectedCampus = after('melies_u_only_the_brightest', 'select-campus',
-  function* ({ p }: { p: Piece }, campus: number): Flow { p.marks.secret = campus + 1 })
+const selectedCampusChoice = ask('melies_u_only_the_brightest', 'choice-select-campus',
+  ({ g, p }: CardContext) => g.choose(
+    C,
+    msg('Secretly choose a campus'),
+    p.card.faces.map((f, i) => ({
+      value: i,
+      mode: central[i],
+      ...labeled(joinMessages([cardName(f.title), msg(['HQ', 'R&D', 'Archives'][i])])),
+    })),
+    p,
+  ),
+  function* ({ p }, campus): Flow { p.marks.secret = campus + 1 })

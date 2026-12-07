@@ -1,11 +1,11 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { drawWarning, defineModes } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -40,14 +40,14 @@ export const assetCards: Record<string, Definition> = {
       once,
     ),
     trash: runnerTrash(function* (g, p) {
-      return yield* follow(g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'), calvinDraw, { g })
+      return yield* calvinDrawConfirm({ g, p })
     }),
   },
   nanoetching_matrix: {
     turnLimits: [turnLimit('Gain 2 credits')],
     abilities: click('Gain 2 credits', msg('Gain {0}₡', 2), gain(2), once),
     trash: runnerTrash(function* (g, p) {
-      return yield* follow(g.yes(C, msg('Gain 2 credits?'), p), nanoetchingGainCredits, { g })
+      return yield* nanoetchingGainCreditsConfirm({ g, p })
     }),
   },
   public_health_portal: {
@@ -101,7 +101,7 @@ export const assetCards: Record<string, Definition> = {
   roughneck_repair_squad: {
     abilities: ability('Gain 6 and remove bad publicity', msg('Gain {0}', 6), 3, function* (g, p) {
       g.gain(C, 6)
-      if (g.corp.badPub) return yield* follow(g.yes(C, msg('Remove 1 bad publicity?'), p), removeBadPublicity, { g })
+      if (g.corp.badPub) return yield* removeBadPublicityConfirm({ g, p })
     }),
   },
   csr_campaign: {
@@ -118,7 +118,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: overwriter },
     advanceable: true,
     when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
-    access: paidTrap(overwriter.cost, function* (g, p) {
+    access: paidTrap('cerebral_overwriter', overwriter.cost, function* (g, p) {
       yield* g.damage(adv(p), 'core', p)
     }),
   },
@@ -133,14 +133,7 @@ export const assetCards: Record<string, Definition> = {
       (g, p) => once(g, p) && g.corp.hand.some((t) => g.canInstall(t, Infinity)),
     ),
     trash: runnerTrash(function* (g, p) {
-      return yield* follow(g.pick(
-        C,
-        msg('Install from HQ ignoring costs?'),
-        g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
-        true,
-        p,
-        { installDiscount: Infinity },
-      ), vaporframeChooseServer, { g, p })
+      return yield* vaporframeChooseServerTarget({ g, p })
     }),
   },
   prana_condenser: {
@@ -150,10 +143,7 @@ export const assetCards: Record<string, Definition> = {
     on: {
       beforeDamage: function* (g, p) {
         if ((g.flags['damage:net'] ?? 0) <= 0) return
-        return yield* follow(g.yes(C, {
-          prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
-          yes: msg('Prevent {0}', 1), no: msg('Decline'),
-        }, p), pranaPrevent, { g, p })
+        return yield* pranaPreventConfirm({ g, p })
       },
     },
     abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
@@ -163,34 +153,41 @@ export const assetCards: Record<string, Definition> = {
   },
   wall_to_wall: atStart(function* (g, p) {
     const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
-    yield* wallToWallModes(g, p, count, {
-      first: count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
-      optional: count > 1,
-    })
+    yield* wallToWallModes(g, p, count)
   }),
 }
 
-const calvinDraw = after('calvin_b4l3y', 'draw',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
+const calvinDrawConfirm = ask('calvin_b4l3y', 'confirm-draw',
+  ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'),
+  function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(C, 2)
   })
 
-const nanoetchingGainCredits = after('nanoetching_matrix', 'gain-credits',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
+const nanoetchingGainCreditsConfirm = ask('nanoetching_matrix', 'confirm-gain-credits',
+  ({ g, p }: CardContext) => g.yes(C, msg('Gain 2 credits?'), p),
+  function* ({ g }, answer): Flow {
     if (answer) g.gain(C, 2)
   })
 
 const bassGainClicks = after('bass_ch1r180g4', 'gain-clicks',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     g.changeClicks('corp', 2, p)
   })
 
-const vaporframeChooseServer = after('vaporframe_fabricator', 'choose-server',
-  function* ({ g, p }: { g: Game; p: Piece }, t: Piece | undefined): Flow {
+const vaporframeChooseServerTarget = ask('vaporframe_fabricator', 'target-choose-server',
+  ({ g, p }: CardContext) => g.pick(
+    C,
+    msg('Install from HQ ignoring costs?'),
+    g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
+    true,
+    p,
+    { installDiscount: Infinity },
+  ),
+  function* ({ g, p }, t): Flow {
     if (!t) return
     const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
     if (locations.length)
-      return yield* follow(g.installDestination(t, msg('Choose a server'), locations, Infinity), vaporframeInstall, { g, t })
+      return yield* vaporframeInstallServer({ g, p, t })
   })
 
 const pranaDealDamage = after('prana_condenser', 'deal-damage',
@@ -198,26 +195,36 @@ const pranaDealDamage = after('prana_condenser', 'deal-damage',
     yield* g.damage(n, 'net', p)
   })
 
-const wallToWallAdvance = after('wall_to_wall', 'advance',
-  function* ({ g, p }: { g: Game; p: Piece }, q: Piece | undefined): Flow {
+const wallToWallAdvanceTarget = ask('wall_to_wall', 'target-advance',
+  ({ g, p }: CardContext) => g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }),
+  function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const removeBadPublicity = after('roughneck_repair_squad', 'remove-publicity',
-  function* ({ g }: { g: Game }, accepted: boolean): Flow {
+const removeBadPublicityConfirm = ask('roughneck_repair_squad', 'confirm-remove-publicity',
+  ({ g, p }: CardContext) => g.yes(C, msg('Remove 1 bad publicity?'), p),
+  function* ({ g }, accepted): Flow {
     if (accepted) return yield* g.badPublicity(-1)
   })
 
-const pranaPrevent = after('prana_condenser', 'prevent-damage',
-  function* ({ g, p }: { g: Game; p: Piece }, accepted: boolean): Flow {
+const pranaPreventConfirm = ask('prana_condenser', 'confirm-prevent-damage',
+  ({ g, p }: CardContext) => g.yes(C, {
+    prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
+    yes: msg('Prevent {0}', 1), no: msg('Decline'),
+  }, p),
+  function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.flags['damage:net']--
     plus(p)
     g.gain(C, 3)
   })
 
-const vaporframeInstall = after('vaporframe_fabricator', 'install',
-  function* ({ g, t }: { g: Game; t: Piece }, destination: string): Flow {
+const vaporframeInstallServer = ask('vaporframe_fabricator', 'server-install',
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => {
+    const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
+    return g.installDestination(t, msg('Choose a server'), locations, Infinity)
+  },
+  function* ({ g, t }, destination): Flow {
     yield* g.install(t, destination, Infinity)
   })
 
@@ -228,9 +235,12 @@ const wallToWallModes = defineModes('wall_to_wall', (g, p) => ({
     advance: {
       ...labeled(msg('Place 1 advancement on ice')),
       effect: function* () {
-        return yield* follow(g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }), wallToWallAdvance, { g, p })
+        return yield* wallToWallAdvanceTarget({ g, p })
       },
     },
   }),
   return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
-}))
+}), {
+  first: count => count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
+  optional: count => count > 1,
+})

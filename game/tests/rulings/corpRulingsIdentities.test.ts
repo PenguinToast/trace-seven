@@ -486,13 +486,15 @@ test('NRDB 713 715 716 · targets of an ability paid for by trashing can include
     const target = add(g, continuation === 'swap' ? 'tithe' : 'malapert_data_vault', 'deck')
     const effect = function* () {
       yield* g.trash(q)
-      const t = yield* g.pick(
+      const choice = g.pick(
         'corp',
         msg('Choose the post-cost target'),
         g
           .installed('corp')
           .filter((c) => continuation !== 'same root' || (c.server === site && c.card.type !== 'ice')),
       )
+      const menu = choice.open()
+      const t = choice.take(yield menu, menu)
       assert.equal(t, target)
       if (continuation === 'swap') g.servers.find((s) => s.id === site)!.ice.reverse()
       else t!.counters.advancement = 1

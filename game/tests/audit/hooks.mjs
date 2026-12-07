@@ -33,10 +33,20 @@ const wrap = (key, effect) => {
 function instrument(id, original) {
   const def = registry[id] = { ...original }
   for (const k of [
-    'play', 'payExtra', 'variableCost', 'install', 'rez', 'additionalRezCost', 'payRez',
+    'play', 'payExtra', 'install', 'rez', 'additionalRezCost', 'payRez',
     'beforeScore', 'score', 'beforeSteal', 'steal', 'access', 'trash', 'encounter', 'empty',
   ]) {
     if (def[k]) def[k] = wrap(id + '/' + k, def[k])
+  }
+  if (def.variableCost) {
+    const key = id + '/variableCost'
+    hooks.add(key)
+    def.variableCost = (...args) => {
+      const cost = original.variableCost(...args)
+      if (key === omitted) return { ...cost, max: 0 }
+      hit(key)
+      return cost
+    }
   }
   if (def.on) {
     def.on = Object.fromEntries(Object.entries(def.on).map(([k, f]) => [k, wrap(id + '/on.' + k, f)]))

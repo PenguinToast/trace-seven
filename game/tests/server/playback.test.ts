@@ -26,17 +26,15 @@ import { testDB } from './testServer.ts'
 const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
 const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepared|prompt|promptMessage|window|stops|log|menu|identityAbility|selected|pickHint|pickGroup|effectChoices)"\s*:/
 
-// A nested payment or trigger must not retain the whole original offer.
-// Count arrays of actions, while allowing an action count, rule parameters
-// and structured messages that the pending effect still needs.
+// A nested payment or trigger can retain the action count and rule facts.
+// Its controls and localized text must be derived when the decision opens.
 function checkRuleState(value: unknown) {
   if (!value || typeof value !== 'object') return
   for (const [key, item] of Object.entries(value)) {
-    if (/^(menu|nextActions|responses|promptMessage|pickHint|pickGroup|effectChoices|logMessages)$/.test(key))
+    if (/^(menu|nextActions|responses|prompt|label|question|pickHint|pickGroup|effectChoices|logMessages|options|choices|caption|\$text|\$choice)$|Message$/.test(key))
       assert.fail('Persisted a live control or duplicate log in the rule state: ' + key)
-    if (key === 'options' || key === 'actions')
+    if (key === 'actions')
       assert.ok(!Array.isArray(item) && !item?.$array, 'Persisted a menu in the rule state')
-    if (key === 'prompt') assert.notEqual(typeof item, 'string', 'Persisted a rendered prompt')
     checkRuleState(item)
   }
 }
@@ -106,9 +104,10 @@ test('one opening plus one delta per move preserves every perspective across res
     if (!frame.corp.winner) {
       const root = base.state.engine!.root
       for (const key of ['program', 'current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
-      assert.ok(base.state.engine!.pending.length)
-      for (const effect of base.state.engine!.pending)
-        assert.deepEqual(Object.keys(effect).sort(), ['data', 'effect', 'stage'])
+      assert.ok(base.state.engine!.resolution.waiting.rule)
+      assert.ok(!('pending' in base.state.engine!))
+      assert.doesNotMatch(JSON.stringify(base.state.engine!.resolution),
+        /"(stage|handler|cleanup|question|caption|choices|publicPurpose|options|key)"\s*:/)
       checkRuleState(base.state.engine)
       assert.deepEqual(persisted(restorePosition(base, game).frame(false)), persisted(frame), 'resume at step ' + i)
     }

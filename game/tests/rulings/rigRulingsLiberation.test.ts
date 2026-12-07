@@ -1,4 +1,6 @@
-import { english, msg } from '../../engine/messages.ts'
+import { ask } from '../../engine/effects.ts'
+import type { Game, Piece } from '../../engine/api.ts'
+import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -42,7 +44,8 @@ test('NRDB 834 · ZATO declares a subroutine before Airblade interrupts the gran
   play(m.encounterIce(ice), (d) => {
     if (d.options[0]?.pickPurpose === 'fireSub') order.push('target')
     if (d.prompt?.startsWith('Prevent the encounter')) {
-      assert.match(english(r.encounterInstruction!), /ZATO City Grid.*#1/)
+      assert.equal(r.encounterInstruction?.sub, r.subs[0])
+      assert.match(d.prompt, /ZATO City Grid.*#1/)
       order.push('prevent')
     }
     return next(d)
@@ -150,6 +153,9 @@ test('NRDB 858 · Audrey can trash Strike Fund outside a run and its boost expir
   assert.equal(m.runner.credits, 32)
   assert.equal(m.strength(b), b.card.strength)
 })
+const bannerToll = ask('fixture', 'banner-toll', ({ g, p }: { g: Game; p: Piece }) => g.yes('runner', msg('Pay 1?'), p),
+  function* (_, paid) { return paid })
+
 test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving unless costs, Corp gains and HQ trashes intact (fixture)', () => {
   const m = F(),
     b = put(m, 'banner'),
@@ -166,7 +172,7 @@ test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving u
   const unless = mock('palisade', {
     subs: [
       function* (g, p) {
-        if (yield* g.yes('runner', msg('Pay 1?'), p)) yield* g.fund('runner', 1)
+        if (yield* bannerToll({ g, p })) yield* g.fund('runner', 1)
         else {
           g.gain('corp', 4)
           g.endRun()
@@ -319,6 +325,7 @@ test('NRDB 936 · A card returned by Hermes can be accessed later in the same HQ
 test('NRDB 945 968 · Tatu-Bola swaps without trashing other ice and triggers A Teia', () => {
   const m = F('a_teia_ip_recovery'),
     ice = rez(m, 'tatu_bola', 'new'),
+    publicUid = ice.uid,
     server = ice.server!
   const other = put(m, 'tithe', server)
   m.serial++
@@ -332,6 +339,11 @@ test('NRDB 945 968 · Tatu-Bola swaps without trashing other ice and triggers A 
     return next(d)
   })
   assert.equal(ice.zone, 'hand')
+  assert.notEqual(ice.uid, publicUid)
+  for (const seat of ['runner', 'spectator'] as const) {
+    const gain = m.resources.project(seat)?.find(r => r.amount === 4 && r.sourceId === 'tatu_bola')
+    assert.equal(gain?.sourceUid, publicUid, 'The payout must not reveal the new handle in HQ')
+  }
   assert.equal(fresh.server, server)
   assert.ok(other.zone === 'installed')
   assert.equal(extra.zone, 'installed')

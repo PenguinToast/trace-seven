@@ -1,11 +1,11 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { printed } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Flow, Game, Piece, Site } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import {
   C,
   R,
@@ -15,7 +15,7 @@ import {
   gain,
   hwProg,
   iced,
-  install,
+  defineInstall,
   defineModes,
   remove,
   freeRun,
@@ -45,10 +45,7 @@ export const eventCards: Record<string, Definition> = {
         const retry = g.servers.find((s) => s.id === g.run!.server)
         if (!retry) return
         const last = g.installed(C).find(t => t.marks === g.run!.lastEncountered)
-        const question = msg('Run {0} again for free?', serverName(retry.label))
-        const prompt = last?.rezzed
-          ? joinMessages([question, msg('Bypass {0} if you encounter it again.', cardName(last.card.title))], ' ') : question
-        return yield* follow(g.yes(R, prompt, p), backupPlanRetryRun, { g, p, last, retry })
+        return yield* backupPlanRetryRunConfirm({ g, p, last, retry })
       },
     },
   },
@@ -56,9 +53,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
       if (list.length) g.log(L.event(L.msg('Top of stack'), L.list(list.map((c) => c.card.title))), R)
-      return yield* follow(g.pick(R, msg('Put one on the bottom of the stack?'), list, true, p, {
-        purpose: 'discard', verb: 'Move to bottom', fromTop: list, declineLabel: 'Keep on top', hint: msg('Then draw 2 cards.'),
-      }), blueberryDraw, { g })
+      return yield* blueberryDrawTarget({ g, p })
     },
   },
   in_the_groove: {
@@ -83,49 +78,32 @@ export const eventCards: Record<string, Definition> = {
     on: {
       replaceBreach: function* (g, p) {
         replaceBreach(g, p)
-        const counts = new Map<number, number>()
-        for (const t of g.rig) {
-          const cost = printed(t)?.cost ?? 0
-          if (cost > 0) counts.set(cost, (counts.get(cost) ?? 0) + 1)
-        }
-        const costs = [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
-          const count = Math.min(6, matches, g.corp.deck.length)
-          return { value, count, ...labeled(joinMessages([msg('{0}₡', value), msg('Set aside {0}', count)])) }
-        })
-        const prompt = !costs.length
-          ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
-          : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
-            ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
-        return yield* follow(g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(msg('No match · No access')) }]),
-          khusyukAccess, { g, accessCounts: costs.map(c => c.count) })
+        return yield* khusyukAccessChoice({ g })
       },
     },
   },
   spec_work: additionalCost('program', 4, 2),
   direct_access: {
     blanksIdentities: true,
-    play: runOn(undefined, {
+    play: runOn('direct_access', undefined, {
       after: function* (g, p) {
-        return yield* follow(g.yes(R, msg('Shuffle Direct Access into the stack?'), p), directAccessShuffleBack, { g, p })
+        return yield* directAccessShuffleBackConfirm({ g, p })
       },
     }),
   },
   rejig: {
     canPlay: (g) => g.rig.some(hwProg),
     payExtra: function* (g, p) {
-      return yield* follow(g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
-        visibleVerb: 'returnCost',
-        hint: msg('Rejig discounts your next install by the printed cost. You can reinstall the same card.'),
-      }), rejigReturnCard, { g, p })
+      return yield* rejigReturnCardTarget({ g, p })
     },
     play: function* (g, p) {
-      yield* install(g, R, g.runner.hand.filter(hwProg), p.marks.discount, false)
+      yield* rejigInstall({ g, p })
     },
   },
   moshing: {
     canPlay: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand'),
     payExtra: function* (g, p) {
-      yield* trashFromHand(g, p, 3, { hint: msg('Then gain 3₡ and draw 3 cards.') })
+      yield* moshingTrash({ g, p })
     },
     play: function* (g) {
       g.gain(R, 3)
@@ -134,7 +112,7 @@ export const eventCards: Record<string, Definition> = {
   },
   bravado: {
     playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
-    play: runOn(iced),
+    play: runOn('bravado', iced),
     on: {
       runEnd: orderAs('fixed', function* (g) {
         g.gain(R, 6 + Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)
@@ -143,16 +121,19 @@ export const eventCards: Record<string, Definition> = {
   },
   harmony_ar_therapy: {
     play: function* (g, p) {
-      return yield* follow(selectCards(g, R, msg('Shuffle up to five different cards into the stack'), g.runner.discard, 5, {
-        optional: true, distinctTitles: true, verb: 'Shuffle', purpose: 'recover',
-        hint: msg('Choose one copy per title. Remove Harmony AR Therapy from the game afterward.'),
-      }), harmonyShuffleBack, { g, p })
+      return yield* harmonyCards({ g, p })
     },
   },
 }
 
-const backupPlanRetryRun = after('always_have_a_backup_plan', 'retry-run',
-  function* ({ g, p, last, retry }: { g: Game; p: Piece; last: Piece | undefined; retry: Site }, answer: boolean): Flow {
+const backupPlanRetryRunConfirm = ask('always_have_a_backup_plan', 'confirm-retry-run',
+  ({ g, p, last, retry }: { g: Game; p: Piece; last: Piece | undefined; retry: Site }) => {
+    const question = msg('Run {0} again for free?', serverName(retry.label))
+    const prompt = last?.rezzed
+      ? joinMessages([question, msg('Bypass {0} if you encounter it again.', cardName(last.card.title))], ' ') : question
+    return g.yes(R, prompt, p)
+  },
+  function* ({ g, p, last, retry }, answer): Flow {
     if (answer) {
       p.marks.retry = 1
       if (last) last.marks['retry:' + p.uid] = 1
@@ -160,20 +141,48 @@ const backupPlanRetryRun = after('always_have_a_backup_plan', 'retry-run',
     }
   })
 
-const blueberryDraw = after('blueberry_diesel', 'draw',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const blueberryDrawTarget = ask('blueberry_diesel', 'target-draw',
+  ({ g, p }: CardContext) => {
+    const list = g.runner.deck.slice(0, 2)
+    return g.pick(R, msg('Put one on the bottom of the stack?'), list, true, p, {
+      purpose: 'discard', verb: 'Move to bottom', fromTop: list, declineLabel: 'Keep on top', hint: msg('Then draw 2 cards.'),
+    })
+  },
+  function* ({ g }, q): Flow {
     if (q) bottom(g, q)
     yield* g.draw(R, 2)
   })
 
-const khusyukAccess = after('khusyuk', 'access',
-  function* ({ g, accessCounts }: { g: Game; accessCounts: number[] }, selected: number): Flow {
-    if (selected < accessCounts.length) yield* setAsideAccess(g, accessCounts[selected])
+function khusyukCosts(g: Game) {
+  const counts = new Map<number, number>()
+  for (const t of g.rig) {
+    const cost = printed(t)?.cost ?? 0
+    if (cost > 0) counts.set(cost, (counts.get(cost) ?? 0) + 1)
+  }
+  return [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
+    const count = Math.min(6, matches, g.corp.deck.length)
+    return { value, count, ...labeled(joinMessages([msg('{0}₡', value), msg('Set aside {0}', count)])) }
+  })
+}
+
+const khusyukAccessChoice = ask('khusyuk', 'choice-access',
+  ({ g }: { g: Game }) => {
+    const costs = khusyukCosts(g)
+    const prompt = !costs.length
+      ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
+      : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
+        ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
+    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(msg('No match · No access')) }])
+  },
+  function* ({ g }, selected): Flow {
+    const cost = khusyukCosts(g)[selected]
+    if (cost) yield* setAsideAccess(g, cost.count)
     else g.log(L.source('Khusyuk', L.msg('No matching cost chosen. No cards accessed.')))
   })
 
-const directAccessShuffleBack = after('direct_access', 'shuffle-back',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const directAccessShuffleBackConfirm = ask('direct_access', 'confirm-shuffle-back',
+  ({ g, p }: CardContext) => g.yes(R, msg('Shuffle Direct Access into the stack?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'deck')
       g.shuffle(R)
@@ -182,15 +191,25 @@ const directAccessShuffleBack = after('direct_access', 'shuffle-back',
     yield* g.emit('unblanked')
   })
 
-const rejigReturnCard = after('rejig', 'return-card',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: Piece | undefined): Flow {
+const rejigReturnCardTarget = ask('rejig', 'target-return-card',
+  ({ g }: CardContext) => g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
+    visibleVerb: 'returnCost',
+    hint: msg('Rejig discounts your next install by the printed cost. You can reinstall the same card.'),
+  }),
+  function* ({ g, p }, answer): Flow {
     const q = answer!
     p.marks.discount = q.card.cost ?? 0
     yield* g.uninstall(q, 'hand')
   })
 
-const harmonyShuffleBack = after('harmony_ar_therapy', 'shuffle-back',
-  function* ({ g, p }: { g: Game; p: Piece }, targets: Piece[]): Flow {
+const harmonyCards = selectCards('harmony_ar_therapy',
+  ({ g, p }: CardContext) => ({
+    side: R, pieces: g.runner.discard, count: 5,
+    prompt: msg('Shuffle up to five different cards into the stack'),
+    optional: true, distinctTitles: true, verb: 'Shuffle', purpose: 'recover',
+    hint: msg('Choose one copy per title. Remove Harmony AR Therapy from the game afterward.'),
+  }),
+  function* ({ g, p }: CardContext, targets: Piece[]): Flow {
     for (const q of targets) g.move(q, 'deck')
     g.shuffle(R, { from: 'discard', count: targets.length })
     remove(g, p)
@@ -205,3 +224,9 @@ const inTheGrooveModes = defineModes('in_the_groove', (g, p) => ({
   'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
   'draw-1-card': { ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
 }))
+
+const rejigInstall = defineInstall('rejig', R, ({ g, p }: CardContext) => ({
+  cards: g.runner.hand.filter(hwProg), discount: p.marks.discount, optional: false,
+}))
+
+const moshingTrash = trashFromHand('moshing', () => ({ count: 3, hint: msg('Then gain 3₡ and draw 3 cards.') }))

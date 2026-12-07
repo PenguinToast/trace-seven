@@ -1,7 +1,7 @@
-import { after, follow } from '../../effects.ts'
+import { ask, after, follow } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
@@ -41,7 +41,7 @@ export const resourceCards: Record<string, Definition> = {
       steal: addPowerOnce,
       trash: addPowerOnce,
       actionEnd: function* (g, p) {
-        return yield* follow(g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p), cacophonySpendPower, { g, p })
+        return yield* cacophonySpendPowerConfirm({ g, p })
       },
     },
   },
@@ -52,7 +52,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: (g) => g.corp.credits >= 15 },
     on: {
       encounter: function* (g, p) {
-        return yield* follow(g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p), fransofiaTrashResource, { g, p })
+        return yield* fransofiaTrashResourceConfirm({ g, p })
       },
     },
   },
@@ -72,14 +72,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
       runStart: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
-        return yield* follow(g.pick(
-          R,
-          msg('Trash a card for its printed cost and draw 1?'),
-          g.rig.filter((t) => t !== p),
-          true,
-          p,
-          { purpose: 'trash' },
-        ), knickknackTrashCard, { g })
+        return yield* knickknackTrashCardTarget({ g, p })
       }),
     },
   },
@@ -91,26 +84,36 @@ const sideHustleDraw = after('side_hustle', 'draw',
     yield* g.draw(R, 1)
   })
 
-const cacophonySpendPower = after('cacophony', 'spend-power',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const cacophonySpendPowerConfirm = ask('cacophony', 'confirm-spend-power',
+  ({ g, p }: CardContext) => g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) {
       spendPower(g, p, 2, { sabotage: 3 })
       yield* sabotage(g, 3)
     }
   })
 
-const fransofiaTrashResource = after('fransofia_ward', 'trash-resource',
-  function* ({ g, p }: { g: Game; p: Piece }, answer: boolean): Flow {
+const fransofiaTrashResourceConfirm = ask('fransofia_ward', 'confirm-trash-resource',
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p),
+  function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), fransofiaBypass, { g, p })
   })
 
-const knickknackTrashCard = after('knickknack_obrian', 'trash-card',
-  function* ({ g }: { g: Game }, q: Piece | undefined): Flow {
+const knickknackTrashCardTarget = ask('knickknack_obrian', 'target-trash-card',
+  ({ g, p }: CardContext) => g.pick(
+    R,
+    msg('Trash a card for its printed cost and draw 1?'),
+    g.rig.filter((t) => t !== p),
+    true,
+    p,
+    { purpose: 'trash' },
+  ),
+  function* ({ g }, q): Flow {
     if (q) return yield* follow(g.trash(q), knickknackGainAndDraw, { g, q })
   })
 
 const fransofiaBypass = after('fransofia_ward', 'bypass',
-  function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
   })
 

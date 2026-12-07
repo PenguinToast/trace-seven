@@ -94,7 +94,7 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
 
 const paidRez = after('rez', 'paid', function* ({ price, extra }: { price: Price; extra?: RezPayment }): Flow {
   const { g, p } = price
-  if (extra) return yield* follow(g.controlled('corp', () => payExtra(g, p, extra), p, 'Rez'), finishCost, price)
+  if (extra) return yield* follow(g.controlled('corp', () => payExtra(g, p, extra), p, 'rez'), finishCost, price)
   return yield* reveal(price)
 })
 const finishCost = after('rez', 'paid-extra', function* (price: Price): Flow {
@@ -109,7 +109,7 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   const prefix = registry[p.id].rezMarkPrefix
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
-  g.resources.publish(p, 'Rez')
+  g.resources.publish(p, 'rez')
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
   g.log(L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
     { card: L.card(title(p)), credits: L.credits(cost) })))
