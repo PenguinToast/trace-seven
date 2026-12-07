@@ -100,7 +100,7 @@ export function Campaign({
           {two(number)}　{t(chapter.title)}
         </h2>
         <div className="chapter-nav">
-          {scene.reading && <span>{t('Playing {name}').replace('{name}', pointOfView(chapter, t))}</span>}
+          {scene.reading && <span>{t('Playing {name}', { name: pointOfView(chapter, t) })}</span>}
           <button aria-haspopup="dialog" onClick={() => read(number)}>
             {t('Recap & journal')}
           </button>
@@ -143,7 +143,7 @@ export function Campaign({
               </button>
               {o.deck && (
                 <button className="bare" onClick={() => setReview(o.deck!)}>
-                  {t('Preview {name}').replace('{name}', t(decks[o.deck].name))} <Glyph name="launch" />
+                  {t('Preview {name}', { name: t(decks[o.deck].name) })} <Glyph name="launch" />
                 </button>
               )}
             </div>

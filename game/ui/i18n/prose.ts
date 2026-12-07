@@ -1,29 +1,10 @@
-import type { Locale } from './messages.ts'
+import { formatMessage, type Translate } from './messages.ts'
 
-// Only fetch the selected language. English remains the shared representation
-// in commands, recordings and saves, even for players in different locales.
 export type Catalog = Record<string, string>
-
-const packs = new Map<Locale, Promise<Catalog>>()
-export function loadCatalog(locale: Exclude<Locale, 'en'>) {
-  const pending = packs.get(locale)
-  if (pending) return pending
-  const request = fetch('/languages/' + locale + '.json').then(async response => {
-    if (!response.ok) throw Error('Language download failed')
-    const data: unknown = await response.json()
-    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
-      throw Error('Invalid language data')
-    return data as Catalog
-  }).catch(error => {
-    packs.delete(locale)
-    throw error
-  })
-  packs.set(locale, request)
-  return request
-}
 
 // Numbered slots match complete sentences assembled by the engine.
 // Named slots, including linked cards in the log, belong to the caller.
+const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
 const slot = /\{(\d+)\}/g
 const separator = /( · |\u3000\/\u3000|\n)/
 type Pattern = { chunks: string[]; target: string; length: number }
@@ -44,15 +25,19 @@ function fill({ chunks, target }: Pattern, text: string, localize: (s: string) =
   return target.replace(slot, (_, n) => localize(values[Number(n)]))
 }
 
-export function proseTranslator(catalog: Catalog, base: (text: string) => string) {
+export function proseTranslator(catalog: Catalog, base: Translate): Translate {
+  const invalid = new Set<string>()
   const patterns = new Map<string, Pattern[]>()
   const compound: Pattern[] = []
   for (const [key, target] of Object.entries(catalog)) {
+    // Check exact lookups too. A lost or duplicated slot can change a cost.
+    if (placeholders(key) !== placeholders(target)) {
+      invalid.add(key)
+      continue
+    }
     if (!key.includes('{0}')) continue
     const ids = key.match(slot)!
-    // A malformed pattern could silently drop a cost or a choice.
-    if (ids.some((id, i) => id !== '{' + i + '}') ||
-        ids.join() !== target.match(slot)?.sort().join()) continue
+    if (ids.some((id, i) => id !== '{' + i + '}')) continue
     const chunks = key.split(/\{\d+\}/)
     if (chunks.slice(1, -1).includes('')) continue
     const pattern = { chunks, target, length: chunks.join('').length }
@@ -68,7 +53,7 @@ export function proseTranslator(catalog: Catalog, base: (text: string) => string
   for (const list of [...patterns.values(), compound]) list.sort((a, b) => b.length - a.length)
   function lookup(text: string): string {
     const value = base(text)
-    return value !== text || !Object.hasOwn(catalog, text) ? value : catalog[text]
+    return value !== text || !Object.hasOwn(catalog, text) || invalid.has(text) ? value : catalog[text]
   }
   function part(text: string): string {
     const value = lookup(text)
@@ -84,10 +69,13 @@ export function proseTranslator(catalog: Catalog, base: (text: string) => string
     if (count) return count[1] + ' ' + lookup(count[2])
     return text
   }
-  return (text: string) => {
+  function translate(text: string): string {
     if (!text) return text
     const exact = lookup(text)
     if (exact !== text || Object.hasOwn(catalog, text)) return exact
+    // Rules shared by several printings are stored once per line.
+    // An exact multiline entry (such as a ruling) still takes priority.
+    if (text.includes('\n')) return text.split('\n').map(translate).join('\n')
     // Try the whole prompt first, so a translation can move the cost
     // across the separator. A generic "Pay {0}" must never swallow it.
     if (!text.includes('{') && separator.test(text)) {
@@ -100,4 +88,5 @@ export function proseTranslator(catalog: Catalog, base: (text: string) => string
     return text.split(separator).map((p, i) =>
       i % 2 ? p : p.replace(/\S(?:.*\S)?/u, s => part(s))).join('')
   }
+  return (text, values) => formatMessage(translate(text), values)
 }

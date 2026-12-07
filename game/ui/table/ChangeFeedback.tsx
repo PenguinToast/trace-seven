@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
@@ -154,7 +155,7 @@ function Deltas({ row, compact, payment = paymentReceipt(row) }: {
   </>
 }
 
-function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>, t: (s: string) => string) {
+function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>, t: Translate) {
   return shares.length === 1 ? t(shares[0].name) : shares.map(s => t(s.name) + ' ' + s.amount + '₡').join(' + ')
 }
 
@@ -192,7 +193,7 @@ export function SeatChanges({ side, hint, changes, open }: {
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
   const live = batch?.mode === 'live'
   const label = t(batch?.mode === 'replay' ? 'This step' : 'Last change')
-  const description = batch && [label, ...rows.map(describeChange).map(t)].join('\n')
+  const description = batch && [label, ...rows.map(describeChange).map(value => t(value))].join('\n')
   return (
     <div className="seatChanges">
       <span className="sr-only" role="status">

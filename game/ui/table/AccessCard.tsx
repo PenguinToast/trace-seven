@@ -178,7 +178,7 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
   const art = faceArt(face)!
   const info = card.points != null
     ? card.points + ' ' + t(card.points === 1 ? 'printed point' : 'printed points')
-    : card.subtypes.map(t).join(' · ')
+    : card.subtypes.map(value => t(value)).join(' · ')
   const kind = t(card.type) + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>

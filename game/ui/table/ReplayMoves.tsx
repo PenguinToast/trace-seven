@@ -61,7 +61,6 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
   close: () => void
   file: ReplayFile
 }) {
-  const { t: tr } = useLanguage()
   const language = useLanguage()
   const { t } = language
   const groups = useMemo(() => [...new Set(moves.map(m => m.group))], [moves])
@@ -74,25 +73,25 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
     el.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
   }, [group, points])
   const jump = (i: number) => { close(); seek(i) }
-  return <Modal label={tr("Replay moves")} close={close}>
+  return <Modal label={t("Replay moves")} close={close}>
     <div className="replayMoves">
-      <h2>{tr('Replay moves')}</h2>
+      <h2>{t('Replay moves')}</h2>
       {moves.length > 1 && <div className="moveFilter">
-        <button onClick={() => jump(0)}>{tr('Start')}</button>
-        <button onClick={() => jump(moves.length - 1)}>{tr('End')}</button>
+        <button onClick={() => jump(0)}>{t('Start')}</button>
+        <button onClick={() => jump(moves.length - 1)}>{t('End')}</button>
         {groups.length > 1 ? (
-          <Select aria-label={tr("Show moves by turn")} value={points ? '' : group} onChange={e => {
+          <Select aria-label={t("Show moves by turn")} value={points ? '' : group} onChange={e => {
             pick(e.target.value)
             showPoints(false)
           }}>
-            {points && <option value="" disabled>{tr('All turns')}</option>}
+            {points && <option value="" disabled>{t('All turns')}</option>}
             {groups.map(g => <option key={g} value={g}>{t(g)}</option>)}
           </Select>
         ) : <span>{t(group)}</span>}
         {moves.some(m => m.score) && (
-          <button aria-pressed={points} title={tr("Show agenda point changes across all turns")}
+          <button aria-pressed={points} title={t("Show agenda point changes across all turns")}
             onClick={() => showPoints(!points)}>
-            <Glyph name="points" /> {tr('Points')}
+            <Glyph name="points" /> {t('Points')}
           </button>
         )}
       </div>}
@@ -102,7 +101,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
             <span>{m.index}</span>
             <span>
               {m.actor && <small className={m.actor}>{points && groups.length > 1 && t(m.group) + ' · '}{t(sideName(m.actor))}</small>}
-              {richText(tr(language.locale === 'en' ? m.label : localizedLog(parseLog(m.label).parts, language).map(p => p.text).join('')))}
+              {richText(language.locale === 'en' ? m.label : localizedLog(parseLog(m.label).parts, language).map(p => p.text).join(''))}
             </span>
             {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + t(agendaPoints(m.change))}>
               {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />
@@ -110,7 +109,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
           </button>)}
       </div>
       <details>
-        <summary>{tr('Export replay')}</summary>
+        <summary>{t('Export replay')}</summary>
         <ReplayDownloads {...file} />
       </details>
     </div>

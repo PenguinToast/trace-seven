@@ -122,13 +122,13 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           item.scrollIntoView({ block: 'nearest' })
       }}>
         <div role="status" className="guideCount">
-          {words && (count ? t(count === 1 ? '{n} result' : '{n} results').replace('{n}', String(count)) : t('No matches. Try a shorter term or browse the complete rules.'))}
+          {words && (count ? t(count === 1 ? '{n} result' : '{n} results', { n: count }) : t('No matches. Try a shorter term or browse the complete rules.'))}
         </div>
         {terms[0] && <DefinitionRow term={terms[0]} />}
         <div hidden={!matches.has(topics.win)}>
           <h3>{t(topics.win.title)}</h3>
-          <p><LessonText>{t('Agenda cards are secret projects worth points. One player, the Corp, tries to complete and score them. The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.')}</LessonText></p>
-          {goal !== 7 && <p>{t('Your target here is {n}.').replace('{n}', String(goal))}</p>}
+          <p><LessonText>Agenda cards are secret projects worth points. One player, the Corp, tries to complete and score them. The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.</LessonText></p>
+          {goal !== 7 && <p>{t('Your target here is {n}.', { n: goal })}</p>}
           {chapter && !chapter.fullGame && <p>{t('You can also win by completing the chapter goal below.')}</p>}
           {mission && !chapter && <>
             <h3>{t('Your lesson goal')}</h3>
@@ -141,7 +141,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
               <p><b>{t('Chapter deck')}</b> · <LessonText>{chapter.strategy}</LessonText></p>
             </details>
           )}
-          <p><LessonText>{t('Hover, focus or tap a word with a dotted underline to read its definition.')}</LessonText></p>
+          <p><LessonText>Hover, focus or tap a word with a dotted underline to read its definition.</LessonText></p>
         </div>
         <Topics goal={goal} show={matches} />
         {terms.slice(1).map(term => <DefinitionRow term={term} key={term.label} />)}
@@ -160,47 +160,47 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <summary>{t(topics.panel.title)}</summary>
         <dl>
           <dt><Icon name="points" /> 2/{goal}</dt>
-          <dd><LessonText>{t('The three hexagons mark agenda points. Here you have 2 of the {goal} you need.').replace('{goal}', String(goal))}</LessonText></dd>
+          <dd><LessonText values={{ goal }}>{'The three hexagons mark agenda points. Here you have 2 of the {goal} you need.'}</LessonText></dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
-          <dd><LessonText>{t('Clicks are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.')}</LessonText></dd>
+          <dd><LessonText>Clicks are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</LessonText></dd>
           <dt className="guideCredits">{richText('5₡')}</dt>
-          <dd><LessonText>{t('The gem marks credits. Here you have 5 to spend on cards and abilities. Unspent credits carry over.')}</LessonText></dd>
+          <dd><LessonText>The gem marks credits. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</LessonText></dd>
           <dt><Icon name="tags" /> 1</dt>
-          <dd><LessonText>{t('The Runner has 1 tag. Even one lets the Corp pay to trash a resource the Runner has installed.')}</LessonText></dd>
+          <dd><LessonText>The Runner has 1 tag. Even one lets the Corp pay to trash a resource the Runner has installed.</LessonText></dd>
           <dt><Icon name="badPub" /> 2</dt>
-          <dd><LessonText>{t('The Corp has 2 points of bad publicity. The Runner gets 2 extra credits each run. Any left over expire when the run ends.')}</LessonText></dd>
+          <dd><LessonText>The Corp has 2 points of bad publicity. The Runner gets 2 extra credits each run. Any left over expire when the run ends.</LessonText></dd>
           <dt><Icon name="memory" /> 1/4</dt>
-          <dd><LessonText>{t('The Runner’s programs use 1 of 4 memory units. That leaves 3 free for new programs.')}</LessonText></dd>
+          <dd><LessonText>The Runner’s programs use 1 of 4 memory units. That leaves 3 free for new programs.</LessonText></dd>
         </dl>
-        <p><LessonText>{t('Tap either player’s credits, click tracker or status badges to see what they mean. You can also hover over them or focus them with Tab. Checking costs no clicks.')}</LessonText></p>
-        <p><LessonText>{t('For the score, hand, deck and discard pile, hover or press and hold for help. A quick tap opens that area.')}</LessonText></p>
-        <p><LessonText>{t('A solid badge tells you what tapping the card will do. An outlined badge with {launch} opens a choice. Tap {info} to read the card and see its other plays without spending anything.')}</LessonText></p>
+        <p><LessonText>Tap either player’s credits, click tracker or status badges to see what they mean. You can also hover over them or focus them with Tab. Checking costs no clicks.</LessonText></p>
+        <p><LessonText>For the score, hand, deck and discard pile, hover or press and hold for help. A quick tap opens that area.</LessonText></p>
+        <p><LessonText>{'A solid badge tells you what tapping the card will do. An outlined badge with {launch} opens a choice. Tap {info} to read the card and see its other plays without spending anything.'}</LessonText></p>
       </details>
       <details hidden={!show.has(topics.reading)}>
         <summary>{t(topics.reading.title)}</summary>
-        <p><LessonText>{t('Start with the type. An event happens once. A program stays in your rig. The number at the top left pays for playing or installing a Runner card. On ice, it’s what the Corp pays to rez it.')}</LessonText></p>
-        <p><LessonText>{t('Read each ability separately. When or whenever tells you what makes it happen. May gives you a choice. In a paid ability, the cost comes before the colon and the effect follows it.')}</LessonText></p>
-        <p><LessonText>{t('Select a card, then a label or a spot on the card to see what it means.')}</LessonText></p>
+        <p><LessonText>Start with the type. An event happens once. A program stays in your rig. The number at the top left pays for playing or installing a Runner card. On ice, it’s what the Corp pays to rez it.</LessonText></p>
+        <p><LessonText>Read each ability separately. When or whenever tells you what makes it happen. May gives you a choice. In a paid ability, the cost comes before the colon and the effect follows it.</LessonText></p>
+        <p><LessonText>Select a card, then a label or a spot on the card to see what it means.</LessonText></p>
         <div className="readingExamples">
           {examples.map(lesson => <ReadingButton key={lesson.card} lesson={lesson} named />)}
         </div>
       </details>
       <details hidden={!show.has(topics.rez)}>
         <summary>{t(topics.rez.title)}</summary>
-        <p><LessonText>{t('Facedown means hidden from the other player. The Corp can read its own installed cards. A striped edge and crossed-out eye show which ones the Runner sees only from the back.')}</LessonText></p>
+        <p><LessonText>Facedown means hidden from the other player. The Corp can read its own installed cards. A striped edge and crossed-out eye show which ones the Runner sees only from the back.</LessonText></p>
         <IceExample rezzed={rezzed} />
         <button className="exampleSwitch" onClick={() => rez(!rezzed)}>
           {t(rezzed ? 'Show facedown' : 'Show rez')}
         </button>
         <p aria-live="polite"><LessonText>{rezzed
-          ? t('The Corp paid 2 credits and no clicks to rez Whitespace. Now it’s faceup and active. It guards this server on future runs too.')
-          : t('This ice is unrezzed (switched off). As the Runner approaches it, the Corp can pay to rez it. Otherwise the Runner passes it.')}</LessonText></p>
-        <p><LessonText>{t('The Corp can also rez assets and upgrades inside servers, even outside a run. Some traps work on access while still unrezzed.')}</LessonText></p>
-        <p><LessonText>{t('Agendas never rez. The Corp advances them facedown, then scores them faceup. The Runner can see the counters. Some traps can be advanced too.')}</LessonText></p>
+          ? 'The Corp paid 2 credits and no clicks to rez Whitespace. Now it’s faceup and active. It guards this server on future runs too.'
+          : 'This ice is unrezzed (switched off). As the Runner approaches it, the Corp can pay to rez it. Otherwise the Runner passes it.'}</LessonText></p>
+        <p><LessonText>The Corp can also rez assets and upgrades inside servers, even outside a run. Some traps work on access while still unrezzed.</LessonText></p>
+        <p><LessonText>Agendas never rez. The Corp advances them facedown, then scores them faceup. The Runner can see the counters. Some traps can be advanced too.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.piles)}>
         <summary>{t(topics.piles.title)}</summary>
-        <p><LessonText>{t('Each side has its own names for the same three piles.')}</LessonText></p>
+        <p><LessonText>Each side has its own names for the same three piles.</LessonText></p>
         <table aria-label={t('Card piles')}>
           <thead><tr><th scope="col">{t('Pile')}</th><th scope="col" className="corpColumn">{t('Corp')}</th><th scope="col" className="runnerColumn">{t('Runner')}</th></tr></thead>
           <tbody>
@@ -209,50 +209,50 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
             <tr><th scope="row">{t('Discard')}</th><td><Icon name={centrals.archives.icon} /> <LessonText>Archives</LessonText></td><td><Icon name="archive" /> <LessonText>Heap</LessonText></td></tr>
           </tbody>
         </table>
-        <p><LessonText>{t('Draw from your deck into your hand, the cards along your edge of the table. Played one-use cards and trashed cards usually go to your discard pile. Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.')}</LessonText></p>
-        <p><LessonText>{t('Cards you install stay on the board. The Runner’s installed cards form the rig. The Corp installs cards in and around servers. Each player also has an identity with a special ability. Select the portrait to read it.')}</LessonText></p>
-        <p><LessonText>{t('Select a points bar to open that player’s score area. Some agendas there have abilities. Ready means there’s a card you can use or select out of view.')}</LessonText></p>
+        <p><LessonText>Draw from your deck into your hand, the cards along your edge of the table. Played one-use cards and trashed cards usually go to your discard pile. Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>
+        <p><LessonText>Cards you install stay on the board. The Runner’s installed cards form the rig. The Corp installs cards in and around servers. Each player also has an identity with a special ability. Select the portrait to read it.</LessonText></p>
+        <p><LessonText>Select a points bar to open that player’s score area. Some agendas there have abilities. Ready means there’s a card you can use or select out of view.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.turn)}>
         <summary>{t(topics.turn.title)}</summary>
-        <p><LessonText>{t('Both players usually start with 5 cards and 5 credits. Redraw hand takes your one mulligan. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.')}</LessonText></p>
-        <p><LessonText>{t('As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. Spend one click to Draw 1 or gain +1 credit. You can repeat an action.')}</LessonText></p>
-        <p><LessonText>{t('Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. A clock {click} before the colon on a card costs one click. Select the installed card to spend a diamond {diamond} on that ability.')}</LessonText></p>
-        <p><LessonText>{t('Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.')}</LessonText></p>
-        <p><LessonText>{t('Priority is a chance to act, even on your opponent’s turn. Choose the next step, such as Start turn, to pass without spending a click. Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.')}</LessonText></p>
-        <p><LessonText>{t('At the end of your turn, discard down to your hand limit, usually 5 cards. A hand count of 6/5 means you must choose one card to discard.')}</LessonText></p>
+        <p><LessonText>Both players usually start with 5 cards and 5 credits. Redraw hand takes your one mulligan. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.</LessonText></p>
+        <p><LessonText>As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. Spend one click to Draw 1 or gain +1 credit. You can repeat an action.</LessonText></p>
+        <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. A clock {click} before the colon on a card costs one click. Select the installed card to spend a diamond {diamond} on that ability.'}</LessonText></p>
+        <p><LessonText>Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.</LessonText></p>
+        <p><LessonText>Priority is a chance to act, even on your opponent’s turn. Choose the next step, such as Start turn, to pass without spending a click. Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.</LessonText></p>
+        <p><LessonText>At the end of your turn, discard down to your hand limit, usually 5 cards. A hand count of 6/5 means you must choose one card to discard.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.corp)}>
         <summary>{t(topics.corp.title)}</summary>
-        <p><LessonText>{t('All the agenda cards start in the Corp’s deck. To install one, select it in HQ, then a numbered server or New remote. Numbered servers are remotes. The agenda goes facedown inside the server, in its root. The Runner can see a card there but doesn’t know if it’s an agenda or, say, an asset that earns money.')}</LessonText></p>
-        <p><LessonText>{t('Advance the agenda for one click and one credit per counter. Once it has enough counters, Score it for free on your turn. Offworld Office needs 4 counters and awards 2 points.')}</LessonText></p>
+        <p><LessonText>All the agenda cards start in the Corp’s deck. To install one, select it in HQ, then a numbered server or New remote. Numbered servers are remotes. The agenda goes facedown inside the server, in its root. The Runner can see a card there but doesn’t know if it’s an agenda or, say, an asset that earns money.</LessonText></p>
+        <p><LessonText>Advance the agenda for one click and one credit per counter. Once it has enough counters, Score it for free on your turn. Offworld Office needs 4 counters and awards 2 points.</LessonText></p>
         <p>
-          <Term>{t('Ice')}</Term> {t('guards a server. Drag ice onto a server or select it, then select the server. The first layer costs no credits to install. Each layer already there adds 1 credit to the cost. New ice goes on the outside.')}
+          <Term>Ice</Term> {t('guards a server. Drag ice onto a server or select it, then select the server. The first layer costs no credits to install. Each layer already there adds 1 credit to the cost. New ice goes on the outside.')}
         </p>
-        <p><LessonText>{t('Installed ice starts facedown and switched off. When the Runner approaches it, pay its rez cost to turn it on. It stays on for future runs. Agendas never rez.')}</LessonText></p>
+        <p><LessonText>Installed ice starts facedown and switched off. When the Runner approaches it, pay its rez cost to turn it on. It stays on for future runs. Agendas never rez.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.runner)}>
         <summary>{t(topics.runner.title)}</summary>
-        <p><LessonText>{t('Spend a click on a run by selecting a Corp server marked Run. Get past the ice and continue to breach the server. Then you access cards, looking at one at a time. Steal an agenda for its points. You can pay to trash some other cards.')}</LessonText></p>
+        <p><LessonText>Spend a click on a run by selecting a Corp server marked Run. Get past the ice and continue to breach the server. Then you access cards, looking at one at a time. Steal an agenda for its points. You can pay to trash some other cards.</LessonText></p>
         <p>{t('On a small screen, use')} <b>{t('Servers')}</b> {t('or')} <b>{t('Hand')}</b> {t('beside your click count to see the other end of the board. Moving the view costs no clicks.')}</p>
-        <p><LessonText>{t('At HQ, you normally see one random card from the Corp’s hand. At R&D, you see the top card of its deck. At Archives, you see the discards. You can also access cards installed inside any server. Check a new remote before the Corp has time to score.')}</LessonText></p>
+        <p><LessonText>At HQ, you normally see one random card from the Corp’s hand. At R&amp;D, you see the top card of its deck. At Archives, you see the discards. You can also access cards installed inside any server. Check a new remote before the Corp has time to score.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.ice)}>
         <summary>{t(topics.ice.title)}</summary>
-        <p><LessonText>{t('You meet the outermost ice first. Each numbered instruction on active ice is a subroutine. Unbroken ones take effect in order. Some end your run. You can jack out between encounters to retreat.')}</LessonText></p>
-        <p><LessonText>{t('Match the ice’s type to an installed icebreaker. Read its break ability to see which ice it works on. Select a card name to see an example.')}</LessonText></p>
+        <p><LessonText>You meet the outermost ice first. Each numbered instruction on active ice is a subroutine. Unbroken ones take effect in order. Some end your run. You can jack out between encounters to retreat.</LessonText></p>
+        <p><LessonText>Match the ice’s type to an installed icebreaker. Read its break ability to see which ice it works on. Select a card name to see an example.</LessonText></p>
         <BreakerExamples />
-        <p><LessonText>{t('Extra strength won’t help a fracter break a sentry. An AI icebreaker can often handle several types. Check its limits. Programs take up memory units in your rig.')}</LessonText></p>
-        <p><LessonText>{t('Before you discard, check your rig, grip and stack. A spare copy is often safe to discard. If every killer is in the heap, you can’t draw one when a sentry turns up. You’ll need a way to recover one or get past the ice another way.')}</LessonText></p>
-        <p><LessonText>{t('Your breaker needs at least as much strength as the ice. Break all on the breaker pays for any needed strength boost and breaks all remaining subroutines for this encounter.')}</LessonText></p>
-        <p><LessonText>{t('To read a subroutine’s keywords without selecting it, use {info} beside the line. To break only some, select the numbered instructions you want to stop. Choose a breaker at the displayed price. Clear or Escape cancels the selection. Use the info button {info} on a breaker to boost strength or break subroutines individually.')}</LessonText></p>
+        <p><LessonText>Extra strength won’t help a fracter break a sentry. An AI icebreaker can often handle several types. Check its limits. Programs take up memory units in your rig.</LessonText></p>
+        <p><LessonText>Before you discard, check your rig, grip and stack. A spare copy is often safe to discard. If every killer is in the heap, you can’t draw one when a sentry turns up. You’ll need a way to recover one or get past the ice another way.</LessonText></p>
+        <p><LessonText>Your breaker needs at least as much strength as the ice. Break all on the breaker pays for any needed strength boost and breaks all remaining subroutines for this encounter.</LessonText></p>
+        <p><LessonText>{'To read a subroutine’s keywords without selecting it, use {info} beside the line. To break only some, select the numbered instructions you want to stop. Choose a breaker at the displayed price. Clear or Escape cancels the selection. Use the info button {info} on a breaker to boost strength or break subroutines individually.'}</LessonText></p>
       </details>
       <details hidden={!show.has(topics.damage)}>
         <summary>{t(topics.damage.title)}</summary>
-        <p><LessonText>{t('Each point of damage trashes a random card from the Runner’s grip. Core damage also lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you flatline. The Corp wins immediately.')}</LessonText></p>
-        <p><LessonText>{t('The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.')}</LessonText></p>
-        <p><LessonText>{t('Even one tag opens the Runner to attacks. As the Corp, select an installed resource in the Runner’s rig and choose Trash for 1 click and 2 credits. The tag stays. As the Runner, choose Remove a tag to spend 1 click and 2 credits to clear one.')}</LessonText></p>
-        <p><LessonText>{t('Each point of Corp bad publicity gives the Runner 1 extra credit to spend during each run.')}</LessonText></p>
+        <p><LessonText>Each point of damage trashes a random card from the Runner’s grip. Core damage also lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you flatline. The Corp wins immediately.</LessonText></p>
+        <p><LessonText>The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.</LessonText></p>
+        <p><LessonText>Even one tag opens the Runner to attacks. As the Corp, select an installed resource in the Runner’s rig and choose Trash for 1 click and 2 credits. The tag stays. As the Runner, choose Remove a tag to spend 1 click and 2 credits to clear one.</LessonText></p>
+        <p><LessonText>Each point of Corp bad publicity gives the Runner 1 extra credit to spend during each run.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.symbols)}>
         <summary>{t(topics.symbols.title)}</summary>
@@ -269,23 +269,23 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           { kind: 'unrezzed', description: 'Switched off (unrezzed)' },
           { kind: 'suppressed', description: 'Abilities disabled · Inspect to see why' },
         ]} />
-        <p><LessonText>{t('Hover over a card or press and hold it on a touchscreen to see its values. Tap anywhere to close the enlarged card. The card explains how to use its counters and any credits it holds. A striped edge means the card is facedown even if you see its art.')}</LessonText></p>
-        <p><LessonText>{t('A loop {replay} resets each turn. Blue arrows {chevrons} reset each run. A check {check} means the opportunity has passed, even if you declined a first-time effect. If you see both a check and a loop or arrows, another ability is still unused. Inspect the card to see which one.')}</LessonText></p>
+        <p><LessonText>Hover over a card or press and hold it on a touchscreen to see its values. Tap anywhere to close the enlarged card. The card explains how to use its counters and any credits it holds. A striped edge means the card is facedown even if you see its art.</LessonText></p>
+        <p><LessonText>{'A loop {replay} resets each turn. Blue arrows {chevrons} reset each run. A check {check} means the opportunity has passed, even if you declined a first-time effect. If you see both a check and a loop or arrows, another ability is still unused. Inspect the card to see which one.'}</LessonText></p>
       </details>
       <details hidden={!show.has(topics.replace)}>
         <summary>{t(topics.replace.title)}</summary>
-        <p><LessonText>{t('Add keeps cards already installed. Trash installed ice… and Trash installed root cards… let you choose what to remove at that server. If an effect picks the server, check Choose installed cards to trash before selecting the new card. Nothing is trashed until you confirm. Required replacements always ask.')}</LessonText></p>
-        <p><LessonText>{t('Open Archives when it shows Plays to play an eligible discard. Use the discard icon on a player panel to look through Archives or the heap without starting a run. On a small screen, tap the arrow beside either identity to show the piles.')}</LessonText></p>
+        <p><LessonText>Add keeps cards already installed. Trash installed ice… and Trash installed root cards… let you choose what to remove at that server. If an effect picks the server, check Choose installed cards to trash before selecting the new card. Nothing is trashed until you confirm. Required replacements always ask.</LessonText></p>
+        <p><LessonText>Open Archives when it shows Plays to play an eligible discard. Use the discard icon on a player panel to look through Archives or the heap without starting a run. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
-        <p><LessonText>{t('Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.')}</LessonText></p>
-        <p><LessonText>{t('Inspect a card with its info button {info}, a right-click or a Shift-click. Open Match to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding. On small screens, Menu includes navigation, settings and match controls.')}</LessonText></p>
-        <p><LessonText>{t('Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.')}</LessonText></p>
-        <p><LessonText>{t('Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable shortcuts in Match → Keyboard shortcuts or in Menu on small screens.')}</LessonText></p>
-        <p><LessonText>{t('Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.')}</LessonText></p>
-        <p><LessonText>{t('On desktop, Chat starts open below the match log. Select its header to close or reopen it. Drag the divider to resize or move it to an edge to collapse a panel. Press Escape during a drag to cancel. Double-click the divider to reset the split.')}</LessonText></p>
-        <p><LessonText>{t('In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal, random result or opponent’s move. In multiplayer, your opponent sees how far you rewound. Choose Request rewind to go back further with their approval. In Heist, earlier decisions and finished raids are final.')}</LessonText></p>
+        <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
+        <p><LessonText>{'Inspect a card with its info button {info}, a right-click or a Shift-click. Open Match to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding. On small screens, Menu includes navigation, settings and match controls.'}</LessonText></p>
+        <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>
+        <p><LessonText>Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable shortcuts in Match → Keyboard shortcuts or in Menu on small screens.</LessonText></p>
+        <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>
+        <p><LessonText>On desktop, Chat starts open below the match log. Select its header to close or reopen it. Drag the divider to resize or move it to an edge to collapse a panel. Press Escape during a drag to cancel. Double-click the divider to reset the split.</LessonText></p>
+        <p><LessonText>In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal, random result or opponent’s move. In multiplayer, your opponent sees how far you rewound. Choose Request rewind to go back further with their approval. In Heist, earlier decisions and finished raids are final.</LessonText></p>
       </details>
     </>
   )

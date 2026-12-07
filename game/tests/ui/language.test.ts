@@ -1,16 +1,20 @@
 import { readFileSync } from 'node:fs'
-import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
-import { actionCaption, cardLanguage } from '../../ui/i18n/cards.ts'
-import { table } from '../../ui/i18n/table.ts'
-import { common } from '../../ui/i18n/common.ts'
-import { preferredLocale, translated, translator } from '../../ui/i18n/messages.ts'
+import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
+import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
+import { language as createLanguage } from '../../ui/i18n/translator.ts'
 import { localizedLog, logCaption } from '../../ui/i18n/log.ts'
 import { parseLog } from '../../ui/table/logText.ts'
 import { text } from '../../ui/symbols.ts'
+
+function pack(locale: typeof translated[number]) {
+  const catalog: Catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
+  return createLanguage(locale, catalog)
+}
 
 test('An explicit language wins over browser preferences, including regional Chinese scripts', () => {
   assert.equal(preferredLocale('en', ['fr-CA']), 'en')
@@ -56,8 +60,11 @@ test('Localized stock covers System Gateway in each language and resolves altern
 })
 
 test('Only known action slots are translated and localized words cannot become legacy credit symbols', () => {
-  const t = translator('fr', { ...common, ...table })
-  const format = (value: string, id?: string) => actionCaption(value, id, t, cardLanguage('fr').card)
+  const { caption: format, title } = pack('fr')
+  assert.equal(title({}), 'Face cachée')
+  assert.equal(format('Access End of the Line', 'end_of_the_line'), 'Accès Terminus')
+  assert.equal(format('Install Capacitor → Server 8 · 2₡', 'capacitor'), 'Installer Condensateur → Serveur 8 · 2₡')
+  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Installieren Capacitor → HQ')
   assert.equal(format('Play Hedge Fund 5₡ · 2 clicks', 'hedge_fund'), "Jouer Fonds d'Investissement 5₡ · Clics 2")
   assert.equal(format('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
   assert.equal(format('Trash Hedge Fund at no cost', 'hedge_fund'), 'Trash Hedge Fund at no cost')
@@ -66,12 +73,28 @@ test('Only known action slots are translated and localized words cannot become l
 })
 
 test('Localized log captions require a public card or server slot and preserve the original event', () => {
-  const language = { locale: 'es', t: translator('es', { ...common, ...table }), ...cardLanguage('es') }
+  const language = createLanguage('es')
   const play = parseLog('corp plays Hedge Fund').parts
   assert.equal(play.map((_, i) => logCaption(play, i, language)).join(''), 'Corp · Jugar Fondos de Riesgo')
   assert.equal(play.map(p => p.text).join(''), 'Corp plays Hedge Fund')
   const hidden = parseLog('Corp installs ice protecting HQ').parts
   assert.equal(hidden.map((_, i) => logCaption(hidden, i, language)).join(''), 'Corp installs ice protecting HQ')
+})
+
+test('Message arguments remain literal after reordering, including in the English fallback', () => {
+  const name = '$& $$ $1 {n}'
+  const key = '{name} picked {n} · {name} {launch}'
+  const values = { name, n: 0 }
+  const fr = createLanguage('fr', { [key]: '{n} · {name} et {name} {launch}' })
+  assert.equal(fr.t(key, values), '0 · ' + name + ' et ' + name + ' {launch}')
+  for (const locale of ['en', 'fr'] as const)
+    assert.equal(createLanguage(locale).t(key, values), name + ' picked 0 · ' + name + ' {launch}')
+})
+
+test('Multiline card rules retain blank lines and spaces while whole rulings take precedence', () => {
+  const { t } = createLanguage('fr', { 'First ': 'Un ', Second: 'Deux', 'First \nSecond': 'Ensemble' })
+  assert.equal(t('First \n\nSecond'), 'Un \n\nDeux')
+  assert.equal(t('First \nSecond'), 'Ensemble')
 })
 
 test('A prompt can move amounts and targets but cannot drop, duplicate or invent a cost', () => {
@@ -82,9 +105,12 @@ test('A prompt can move amounts and targets but cannot drop, duplicate or invent
     'Lose {0} to draw {1}': 'Piocher {1}',
     'Spend {0} to bypass {1}': 'Dépenser {0} et {0}',
     'Remove {0}': 'Retirer {1}',
+    'Pay {cost} to draw': 'Piocher',
     'Run {0}': 'Pirater {0}',
     'Install{0}': 'Installer{0}',
   }, s => s === 'HQ' ? 'QG' : s)
+  assert.equal(t('Pay {cost} to draw', { cost: '2₡' }), 'Pay 2₡ to draw')
+  assert.equal(t('Spend {0} to bypass {1}', { 0: 3, 1: 1 }), 'Spend 3 to bypass 1')
   assert.equal(t('Pay 12₡ to rez Brân 1.0?'), 'Activer Brân 1.0 pour 12₡ ?')
   assert.equal(t('Pay 2₡ · Breach HQ instead'), 'Accéder à QG à la place · Payer 2₡')
   assert.equal(t('Run HQ · Pay 1₡'), 'Pirater QG · Payer 1₡')
@@ -98,9 +124,8 @@ test('Each language keeps printed costs and public log links without revealing h
   const played = parseLog('Corp rezzes Palisade for 3 credits').parts
   const hidden = parseLog('Corp installs ice protecting HQ').parts
   for (const locale of translated) {
-    const catalog: Catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
-    const t = proseTranslator(catalog, translator(locale, { ...common, ...table }))
-    const language = { locale, t, ...cardLanguage(locale, t) }
+    const language = pack(locale)
+    const { t } = language
     const visible = localizedLog(played, language)
     assert.equal(visible.find(p => p.kind === 'card')?.id, 'palisade')
     assert.match(visible.find(p => p.kind === 'credits')!.text, /3/)

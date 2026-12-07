@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { symbolParts } from '../symbols.ts'
@@ -180,7 +181,6 @@ const keyword = new RegExp('\\b(?:' + words + ')\\b', 'i')
 const names = Object.values(cards).map(c => c.title).filter(name => keyword.test(name))
 const pattern = new RegExp('\\b(?:' + alternatives(names) + '|' + words + ')\\b', 'gi')
 
-type Translate = (s: string) => string
 const dictionaries = new WeakMap<Translate, { aliases: Map<string, Term>; pattern: RegExp }>()
 
 // Keep the original term object so links, subroutine explanations and

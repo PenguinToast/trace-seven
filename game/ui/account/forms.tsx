@@ -57,7 +57,7 @@ function PasswordField({ create, label, name }: { create?: boolean; label: strin
     {t(label)}
     <input type="password" name={name} autoComplete={create ? 'new-password' : 'current-password'}
       required minLength={create ? minPasswordLength : undefined} />
-    {create && <span>{t('Use {min}–{max} characters.').replace('{min}', String(minPasswordLength)).replace('{max}', String(maxPasswordLength))}</span>}
+    {create && <span>{t('Use {min}–{max} characters.', { min: minPasswordLength, max: maxPasswordLength })}</span>}
   </label>
 }
 
@@ -167,7 +167,7 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
       <a href={new URL('/?signup=password', emailSignupOrigin).href}>{t('Create account')}</a> :
       <button disabled={busy} onClick={signup}>{t('Create account')}</button>)}
     {login && verifiedEmail && (emailRegistered || registration) &&
-      <button disabled={busy} onClick={() => choose('email')}>{t('Continue as {user}').replace('{user}', () => verifiedEmail)}</button>}
+      <button disabled={busy} onClick={() => choose('email')}>{t('Continue as {user}', { user: verifiedEmail })}</button>}
     {email && !emailRegistered && registration && gatewaySignup &&
       <button disabled={busy} onClick={() => choose('register')}>{t('Create account with a password')}</button>}
     {email && !entry && <button className="bare" disabled={busy} onClick={() => choose('login')}>{t('Sign in with a password')}</button>}

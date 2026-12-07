@@ -1,8 +1,9 @@
+import type { Translate } from './messages.ts'
 import type { LogPart } from '../table/logText.ts'
 
 type Labels = {
   locale: string
-  t: (key: string) => string
+  t: Translate
   title: (part: LogPart) => string
 }
 
@@ -63,7 +64,7 @@ function clause(parts: LogPart[], language: Labels): LogPart[] {
     } else {
       const value = p.text.replace(/^[+−-]/, '')
       const n = /\d+/.exec(value)?.[0]
-      const text = n ? t(value.replace(n, '{n}')).replace('{n}', n) : t(value)
+      const text = n ? t(value.replace(n, '{n}'), { n }) : t(value)
       template += marker(p.kind, [{ ...p, text: p.text.slice(0, p.text.length - value.length) + text }])
     }
   }

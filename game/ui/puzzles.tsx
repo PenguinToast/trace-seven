@@ -186,7 +186,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
           title={t("Play a random puzzle from this list, preferring unsolved ones")} aria-label={t("Surprise me")}><Glyph name="shuffle" /><span>{t('Surprise me')}</span></button>
       </div>
       {filtered && <div className="puzzleCount">
-        <span role="status">{entries.length === 1 ? t('1 puzzle') : t('{n} puzzles').replace('{n}', String(entries.length))}</span>
+        <span role="status">{entries.length === 1 ? t('1 puzzle') : t('{n} puzzles', { n: entries.length })}</span>
         <button className="bare" onClick={() => set(allPuzzles)} ref={slot !== undefined && !entries.length ? opener : undefined}>
           {t('Clear filters')} <Glyph name="close" />
         </button>
@@ -354,7 +354,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
               <div className="puzzleActions">
                 {revealed < p.hints.length ? <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
                   : steps.length > 1 && <button onClick={() => reveal(revealed + 1)}>
-                    {t('Show step {n} of {total}').replace('{n}', String(shown + 1)).replace('{total}', String(steps.length))}
+                    {t('Show step {n} of {total}', { n: shown + 1, total: steps.length })}
                   </button>}
                 {(!shown || shown + 1 < steps.length) &&
                   <button onClick={() => reveal(p.hints.length + steps.length)}>{t('Reveal solution')}</button>}

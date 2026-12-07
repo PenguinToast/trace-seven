@@ -5,17 +5,17 @@ import { cards } from '../catalog.ts'
 import type { Collection, Heist } from '../heist/model.ts'
 import { bossFor, corps, corpPlans, divisions, factionFor, factionKeys, lineups, opponent, type CorpKey, type Division } from '../heist/plans.ts'
 import { identityName } from './cards/names.ts'
-import { CardLink } from './heistCards.tsx'
+import { CardLink, useHeistText } from './heistCards.tsx'
 import { levels } from './heistSymbols.ts'
 import { Glyph } from './icons.tsx'
 import { Readout } from './table/Readout.tsx'
 import './heistOpposition.css'
 
 export function RivalName({ h, faction }: { h: Heist; faction: CorpKey }) {
-  const { t, card: localize } = useLanguage()
+  const { t, cardName } = useHeistText()
   const boss = h.job === 'hq' && bossFor(h)
   const rival = boss || opponent(h)
-  const title = localize(cards[rival.identity]).title
+  const title = cardName(rival.identity)
   const short = faction === 'hb' ? 'HB' : corps[faction].name
   return <Readout className="heistTipLink rivalName" label={title} help={t(rival.summary)}>
     <span>{identityName(title)}</span>
@@ -27,13 +27,13 @@ export function CorpBrief({ id, faction }: { id: Division; faction: CorpKey }) {
   const { t } = useLanguage()
   const { identity, summary } = divisions[id]
   return <div className="corpBrief">
-    <CardLink id={identity} note={corps[faction].name} />
+    <CardLink id={identity} note={t(corps[faction].name)} />
     <span>{t(summary)}</span>
   </div>
 }
 
 export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition']; recent?: Division }) {
-  const { t, card } = useLanguage()
+  const { t, cardName } = useHeistText()
   const cardArt = useCardArt()
   const known = (id: Division) => seen[id] !== undefined
   const initial = recent && known(recent) ? recent : factionKeys.flatMap(f => lineups[f]).find(known) ?? 'jinteki'
@@ -58,7 +58,7 @@ export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition'
         </div>
         return <button key={id} aria-pressed={id === selected} onClick={() => pick({ ...files, [faction]: id })}>
           <span className="divisionArt" style={{ backgroundImage: 'url(' + cardArt(cards[divisions[id].identity].art) + ')' }} />
-          <span>{identityName(card(cards[divisions[id].identity]).title)}</span><small>{best ? t('Cleared') + ' ' + levels[best - 1] : t('Met')}</small>
+          <span>{identityName(cardName(divisions[id].identity))}</span><small>{best ? t('Cleared') + ' ' + levels[best - 1] : t('Met')}</small>
         </button>
       })}
     </div>

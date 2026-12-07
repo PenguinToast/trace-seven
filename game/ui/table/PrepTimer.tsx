@@ -19,7 +19,7 @@ export function PrepTimer({ view }: { view: View }) {
   const final = turn === due && !winner
   const playing = active === 'runner' && !winner
   const text = locked ? t('Lockdown') : final && playing ? t('Final turn') : pushed ? t('Push · turn') + ' ' + current + '/2' : t('Turn') + ' ' + turn + '/' + due
-  const tooltip = t('Lockdown at the end of Runner turn {n}').replace('{n}', String(due))
+  const tooltip = t('Lockdown at the end of Runner turn {n}', { n: due })
   return <span className="prepTimer" data-final={final || undefined} data-playing={playing || undefined}
     aria-live="polite" aria-atomic="true" title={winner ? undefined : tooltip}>
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">

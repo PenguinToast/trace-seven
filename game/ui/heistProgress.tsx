@@ -1,13 +1,13 @@
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { runnerFor } from '../heist/kits.ts'
-import { heistEdition, ended, isPerfect, jobNames, raid, raidCount, souvenirs, type Collection, type Heist } from '../heist/model.ts'
+import { heistEdition, ended, isPerfect, raidCount, souvenirs, type Collection, type Heist } from '../heist/model.ts'
 import { hasRoutes, nextChoices, routePosition } from '../heist/routes.ts'
 import type { Brief } from '../protocol.ts'
 import { CityScene } from './art/CityScene.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { goals, useHeistText } from './heistCards.tsx'
-import { missionGoal, missionName } from './heistContracts.tsx'
+import { currentMission, missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 
 export function debrief(m: Brief) {
@@ -37,31 +37,31 @@ export function HeistPath({ h, winner }: { h: Heist; winner?: Brief['winner'] })
 }
 
 function NextStep({ match, c }: { match: Brief; c: Collection }) {
-  const { t, kitName, locale } = useHeistText()
+  const { t, kitName, list } = useHeistText()
   const h = match.heist!
-  const site = raid(h)
+  const { site, name, goal } = currentMission(h)
   if (ended(match)) {
     const keep = souvenirs(c, h)
     return <>
       <h2>{t(match.winner === 'runner' ? 'You beat the Corp' : 'Heist over')}</h2>
-      <p>{keep.length ? t('New starting kit') + ' · ' + (keep.length === 1 ? kitName(keep[0]) : t('Choose one of {n}').replace('{n}', String(keep.length)))
+      <p>{keep.length ? t('New starting kit') + ' · ' + (keep.length === 1 ? kitName(keep[0]) : t('Choose one of {n}', { n: keep.length }))
         : t('Your debrief is ready.')}</p>
     </>
   }
   if (!match.winner) return <>
-    <h2>{t(site ? missionName(site) : jobNames[h.job])}</h2>
-    <p>{t(site ? missionGoal(site) : goals.hq)}</p>
+    <h2>{t(name)}</h2>
+    <p>{t(site ? goal : goals.hq)}</p>
     {match.score && <small>{t('Turn')} {match.score.turn} {t('· You')} {match.score.runner} {t('· Corp')} {match.score.corp}</small>}
   </>
   const finale = h.stage === raidCount(h)
   const draft = match.winner === 'runner' && site?.trial
-  const options = !finale && site && nextChoices(h).map(missionName)
+  const options = !finale && site && nextChoices(h).map(site => t(missionName(site)))
   return <>
-    <h2>{t(site ? missionName(site) : jobNames[h.job])} {t(match.winner === 'runner' ? 'complete' : 'lost')}</h2>
-    <p>{draft ? t('Choose between {card} and a trial kit.').replace('{card}', kitName(site.loot)) + ' ' :
-      match.winner === 'corp' ? t('The heist continues without this loot.') + ' ' : site ? t('{card} joins your deck.').replace('{card}', kitName(site.loot)) + ' ' : ''}
+    <h2>{t(name)} {t(match.winner === 'runner' ? 'complete' : 'lost')}</h2>
+    <p>{draft ? t('Choose between {card} and a trial kit.', { card: kitName(site.loot) }) + ' ' :
+      match.winner === 'corp' ? t('The heist continues without this loot.') + ' ' : site ? t('{card} joins your deck.', { card: kitName(site.loot) }) + ' ' : ''}
       {finale ? t('The finale starts with two free installs.') : options && options.length ?
-        t('Next') + ' · ' + new Intl.ListFormat(locale, { type: 'disjunction' }).format(options.map(t)) : t('Prepare for the next raid.')}
+        t('Next') + ' · ' + list(options, 'disjunction') : t('Prepare for the next raid.')}
     </p>
   </>
 }

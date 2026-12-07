@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { View, DamageHit } from '../../types.ts'
@@ -37,8 +38,8 @@ export function useDamageCue() {
   return { impact, show, reset: () => set(undefined) }
 }
 
-function damage(t: (s: string) => string, amount: number, type: string) {
-  return t('{n} ' + type + ' damage').replace('{n}', String(amount))
+function damage(t: Translate, amount: number, type: string) {
+  return t('{n} ' + type + ' damage', { n: amount })
 }
 
 // Keep the actual hit separate from damage that is still being modified.
@@ -51,7 +52,7 @@ export function IncomingDamage({ threat, grip, source }: {
   const { amount, type, prevented } = threat
   return <div className="incomingDamage" role="status" data-damage={type}>
     {source && <div>{source}</div>}
-    <b key={amount}>{t('{n} ' + type + ' damage incoming').replace('{n}', String(amount))}</b>
+    <b key={amount}>{t('{n} ' + type + ' damage incoming', { n: amount })}</b>
     <div>{prevented > 0 && <span>{prevented} {t('prevented ·')} </span>}
       {grip} {t('in grip')}{amount > grip && <b> {t('· Flatline risk')}</b>}
     </div>

@@ -76,13 +76,13 @@ export function Editor({ all, put, play, room }: {
     if (action === 'delete') {
       draft.deleteDeck(id)
       if (key === id && !dirty) reset(session + 1)
-      if (!active) notify({ message: t('Deleted {name}').replace('{name}', () => saved.name) })
+      if (!active) notify({ message: t('Deleted {name}', { name: saved.name }) })
     } else if (action === 'rename') {
       draft.rename(id, name)
-      if (!active) notify({ message: t('Renamed to {name}').replace('{name}', () => name), id })
+      if (!active) notify({ message: t('Renamed to {name}', { name }), id })
     } else {
       const next = draft.duplicate(active ?? saved, name, !!active)
-      if (!active) notify({ message: t('Created {name}').replace('{name}', () => name), id: next })
+      if (!active) notify({ message: t('Created {name}', { name }), id: next })
     }
     setChange(undefined)
   }
@@ -145,7 +145,7 @@ export function Editor({ all, put, play, room }: {
       {fixedList(deck.format) && <p>{t('Preset list. Change format to customize it.')}</p>}
       {conflict && <p role="status">{t(all[key] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')} {t('Save or Test will keep your draft as a new copy.')}</p>}
       {!groups.length && <div className="ws-empty">
-        <p>{t('Choose cards for {name}.').replace('{name}', () => identityName(title))} {t('Use + to add a copy.')}</p>
+        <p>{t('Choose cards for {name}.', { name: identityName(title) })} {t('Use + to add a copy.')}</p>
         <button onClick={() => { catalog(); requestAnimationFrame(() => search.current?.focus()) }}>
           <Glyph name="search" /> {t('Find cards')}
         </button>
@@ -181,9 +181,9 @@ export function Editor({ all, put, play, room }: {
       <button {...openLibrary}>{t('Choose another deck')}</button>
     </Modal> : pending && <Modal close={() => confirm(undefined)} label={t('Unsaved changes')}>
       <h2>{t('Save changes?')}</h2>
-      <p>{t('Switching decks will replace your draft of {name}.').replace('{name}', () => deck.name)}</p>
+      <p>{t('Switching decks will replace your draft of {name}.', { name: deck.name })}</p>
       <div className="row wrap">
-        <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{t('{save} & switch').replace('{save}', saveLabel)}</button>
+        <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{t('{save} & switch', { save: saveLabel })}</button>
         <button onClick={() => replace(pending)}>{t('Discard changes')}</button>
         <button onClick={() => confirm(undefined)}>{t('Keep editing')}</button>
       </div>

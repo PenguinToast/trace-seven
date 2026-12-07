@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { systemId, type SystemPrinting } from '../../heist/physical.ts'
 import { safeExitCredits } from '../../heist/rules.ts'
@@ -47,7 +48,7 @@ export function SystemRules({ print }: { print: SystemPrinting }) {
 
 // The delegated hover and long-press preview is outside React. Build only
 // inert text there so a held card can't trigger a keyword or board action.
-export function systemPreview(print: SystemPrinting, t: (s: string) => string) {
+export function systemPreview(print: SystemPrinting, t: Translate) {
   const notes = document.createElement('div')
   notes.className = 'systemNotes'
   const rows = document.createElement('div')

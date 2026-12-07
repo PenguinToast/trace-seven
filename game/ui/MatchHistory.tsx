@@ -71,7 +71,7 @@ function MatchRow({ game: g, date, time, disabled, open, exportGame }: {
   const { mode, opponent, status, detail } = matchSummary(g, t)
   const expired = replayExpired(g)
   const until = g.guestExpiresAt ?? g.replayExpiresAt
-  const deadline = until ? t('Expires {date}').replace('{date}', date.format(until) + ' · ' + time.format(until)) : undefined
+  const deadline = until ? t('Expires {date}', { date: date.format(until) + ' · ' + time.format(until) }) : undefined
   const reason = expired ? g.reason : detail
   return <article className="matchRecord">
     <header>
@@ -99,7 +99,7 @@ function MatchRow({ game: g, date, time, disabled, open, exportGame }: {
       </>}
       {until !== undefined && (g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
         <span className="recordDeadline" title={deadline}>
-          {t(g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}').replace('{date}', date.format(until))}
+          {t(g.guestExpiresAt ? 'Game expires {date}' : 'Replay expires {date}', { date: date.format(until) })}
         </span>
       )}
     </footer>}

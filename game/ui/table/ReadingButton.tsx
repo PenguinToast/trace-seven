@@ -28,7 +28,7 @@ export function ReadingButton({ lesson, named, preview }: { lesson: Reading; nam
   const { card, t } = useLanguage()
   const [show, setShow] = useState(false)
   const title = card(cards[lesson.card]).title
-  const label = t('Explain {name}').replace('{name}', title)
+  const label = t('Explain {name}', { name: title })
   return <>
     <button className={preview ? 'readingPreview bare' : 'explainCard'} aria-label={label}
       aria-haspopup="dialog" title={preview ? t('Explore this card') : undefined} onClick={() => setShow(true)}>

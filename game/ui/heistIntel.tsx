@@ -1,3 +1,4 @@
+import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import type { Heist } from '../heist/model.ts'
 import { planFor, type IceClass } from '../heist/plans.ts'
@@ -18,8 +19,8 @@ export function GridReport({ h }: { h: Heist }) {
   </Readout>
 }
 
-export function iceReport(ice: IceClass, t: (text: string) => string) {
-  return t('The R&D report covers the entire finale deck. 11 of its 15 pieces of ice are {type}.').replace('{type}', t(classes[ice]))
+export function iceReport(ice: IceClass, t: Translate) {
+  return t('The R&D report covers the entire finale deck. 11 of its 15 pieces of ice are {type}.', { type: t(classes[ice]) })
 }
 
 export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {

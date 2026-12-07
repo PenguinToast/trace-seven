@@ -93,7 +93,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                 <button
                   aria-pressed={selected}
                   aria-label={(mandatory ? t('Required trash') + ' · ' : t('Trash') + ' ') + name}
-                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).map(t).join(' · ')}
+                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).map(value => t(value)).join(' · ')}
                   disabled={disabled || mandatory}
                   data-required={mandatory || undefined}
                   onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}

@@ -1,3 +1,4 @@
+import { formatMessage, type Translate } from '../i18n/messages.ts'
 import type { Side } from '../../types.ts'
 import { difficulty } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
@@ -8,7 +9,7 @@ export type SeatMatch = Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' |
 
 // The header and the inspector describe the same seat, including when the
 // viewer changes perspective or a local replay has no player names.
-export function playerSeat(match: SeatMatch, side: Side, t: (value: string) => string = value => value) {
+export function playerSeat(match: SeatMatch, side: Side, t: Translate = formatMessage) {
   const { snap, chapter, review, opponentOnline, waiting } = match
   const b = snap.brief
   const self = !snap.spectator && side === b.side

@@ -1,7 +1,8 @@
 import { cards, type Card } from '../../catalog.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
-import type { Locale } from './messages.ts'
+import { namedCard } from '../table/logText.ts'
+import { formatMessage, type Locale, type Translate } from './messages.ts'
 
 export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
@@ -9,7 +10,7 @@ const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.
-export function cardLanguage(locale: Locale, t: (text: string) => string = text => text) {
+export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
   const fields = printings[locale]
   const cache = new WeakMap<Card, LocalizedCard>()
   function card(c: Card): LocalizedCard {
@@ -28,7 +29,7 @@ export function cardLanguage(locale: Locale, t: (text: string) => string = text 
   }
   function title(f: Pick<Face, 'id' | 'title' | 'face'>) {
     const c = f.id && cards[f.id]
-    if (!c) return f.title || 'Facedown'
+    if (!c) return f.title || t('Facedown')
     // A flipped identity has its own title. A front translation must never
     // replace it, nor a name supplied by the projection for a different face.
     if (f.face) return c.faces[f.face - 1]?.title ?? f.title ?? c.title
@@ -40,7 +41,7 @@ export function cardLanguage(locale: Locale, t: (text: string) => string = text 
 // Format recognized UI captions only after the canonical command has been
 // selected. A name is replaceable only in a known slot for that visible card.
 // Unrecognized effects, including their costs and warnings, remain verbatim.
-export function actionCaption(value: string, id: string | undefined, t: (s: string) => string, localize: (c: Card) => Card) {
+export function actionCaption(value: string, id: string | undefined, t: Translate, localize: (c: Card) => Card) {
   const c = id && cards[id]
   if (c && value === c.title) return localize(c).title
   // Some prompts are translated as a whole, including both clauses.
@@ -57,17 +58,27 @@ export function actionCaption(value: string, id: string | undefined, t: (s: stri
     const pick = /^(Select|Shuffle|Discard|Trash) (\d+)$/.exec(part)
     if (pick) return t(pick[1]) + ' ' + pick[2]
     const more = /^Select (\d+) more$/.exec(part)
-    if (more) return t('Select {n} more').replace('{n}', more[1])
+    if (more) return t('Select {n} more', { n: more[1] })
     const shuffle = /^Shuffle (\d+) from HQ into R&D$/.exec(part)
-    if (shuffle) return t('Shuffle {n} from HQ into R&D').replace('{n}', shuffle[1])
+    if (shuffle) return t('Shuffle {n} from HQ into R&D', { n: shuffle[1] })
     const priced = /^(Play|Rez|Install|Advance|Trash|Break|Score|Steal)(?: (.+?))?( [0-9X]+₡)?$/.exec(part)
     if (priced) {
       const [, verb, target, cost] = priced
       if (target && c && target === c.title) return t(verb) + ' ' + localize(c).title + (cost ?? '')
       if (!target || /^[0-9X]+₡$/.test(target)) return t(verb) + part.slice(verb.length)
+      if (cost && namedCard(target)) return part
     }
     if (/^Run (HQ|R&D|Archives|Server \d+)$/.test(part)) return t('Run') + ' ' + t(part.slice(4))
-    const translated = t(part)
-    return translated !== part && c && translated.includes(c.title) ? translated.replaceAll(c.title, () => localize(c).title) : translated
+    if (!c || !part.includes(c.title)) return t(part)
+    // Keep the whole printed name in one slot. Otherwise a title such as
+    // “End of the Line” can match the progress caption “Access {0} of {1}”.
+    const values: Record<string, string> = {}
+    let index = 0
+    const template = part.replace(c.title, '{card}').replace(/\{card\}|\b\d+\b/g, value => {
+      values[index] = value === '{card}' ? localize(c).title : value
+      return '{' + index++ + '}'
+    })
+    const translated = t(template)
+    return translated === template ? part : formatMessage(translated, values)
   }).join(' · ')
 }

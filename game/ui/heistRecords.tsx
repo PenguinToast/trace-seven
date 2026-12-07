@@ -49,7 +49,7 @@ function Career({ c }: { c: Collection }) {
       <h3>{t('Security')} {levels[tier - 1]}</h3>
       <div aria-hidden="true">{levels.map((v, i) => <span key={v} data-open={i < tier || undefined} />)}</div>
       <p>{tier === 4 ? t('Win the Security IV finale to earn Overdrive card art.') :
-        t('Win a finale on Security {current} to unlock Security {next}.').replace('{current}', levels[tier - 1]).replace('{next}', levels[tier])}</p>
+        t('Win a finale on Security {current} to unlock Security {next}.', { current: levels[tier - 1], next: levels[tier] })}</p>
     </header>
     <div className="masterMarks">
       <span><Glyph name="runner" />{t('Runners')}<b>{availableRunners(c).length}/{runnerIds.length}</b></span>

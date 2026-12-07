@@ -1,3 +1,4 @@
+import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { nextHeist, raid, raidCount, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type Site } from '../heist/model.ts'
 import { bridgeUsed, district, districts, finalSites, freightCredits, gridStrength, localLift, nextChoices, hasRoutes, routePosition } from '../heist/routes.ts'
@@ -33,9 +34,9 @@ function marker(h: Heist, site: Site) {
   return { 'data-bank': bank, 'data-triple': triple || undefined, style: { left: x + '%', '--map-y': y + '%' } }
 }
 
-export function schedule(h: Heist, job: Prep, t: (key: string) => string) {
+export function schedule(h: Heist, job: Prep, t: Translate) {
   const turns = deadline({ edition: h.edition, job })
-  return turns === undefined ? t('Corp wins at {n} points').replace('{n}', String(raidCorpGoal)) : t('{n} Runner turns').replace('{n}', String(turns))
+  return turns === undefined ? t('Corp wins at {n} points', { n: raidCorpGoal }) : t('{n} Runner turns', { n: turns })
 }
 
 function Report({ h, site }: { h: Heist; site: Site }) {
@@ -43,17 +44,17 @@ function Report({ h, site }: { h: Heist; site: Site }) {
   const { result, audit, system } = site
   const spec = systems[system]
   const owned = result === 'stolen', closed = result === 'off'
-  const status = owned ? (audit ? (h.payload === 'sell' ? 'Sold' : 'Published') : t('{name} stolen').replace('{name}', t(spec.name)))
-    : closed ? '+' + safeExitCredits + '₡' : result === 'lost' ? 'Job lost' : 'Corp scored'
-  const credits = t('+{n}₡ in the finale.').replace('{n}', String(safeExitCredits))
+  const status = owned ? (audit ? t(h.payload === 'sell' ? 'Sold' : 'Published') : t('{name} stolen', { name: t(spec.name) }))
+    : closed ? '+' + safeExitCredits + '₡' : t(result === 'lost' ? 'Job lost' : 'Corp scored')
+  const credits = t('+{n}₡ in the finale.', { n: safeExitCredits })
   const help = (result === 'lost' ? t('No loot.') : t('Loot') + ' · ' + kitName(site.loot) + '.') + ' ' +
     (owned ? audit ? payloadText(h.payload, t) + '. ' + t('The system is offline.') : t(spec.boon)
-      : closed ? t('{name} is offline.').replace('{name}', t(spec.name)) + ' ' + credits
+      : closed ? t('{name} is offline.', { name: t(spec.name) }) + ' ' + credits
       : (result === 'scored' ? credits + ' ' : '') + t('Corp') + ' · ' + t(spec.name) + '. ' + t(spec.threat))
   return <div className="raidMarker" {...marker(h, site)} data-state={owned ? 'taken' : closed ? 'off' : 'corp'}>
-    <Readout className="mapPin" label={t(missionName(site)) + ' · ' + t(status)} help={help}>
+    <Readout className="mapPin" label={t(missionName(site)) + ' · ' + status} help={help}>
       <span className="pinBeacon"><Glyph name={owned || closed ? 'check' : 'corp'} /></span>
-      <span className="pinCallout"><strong>{t(missionName(site))}</strong><span>{t(status)}</span></span>
+      <span className="pinCallout"><strong>{t(missionName(site))}</strong><span>{status}</span></span>
     </Readout>
   </div>
 }
@@ -97,27 +98,30 @@ function Traces({ h, entries }: { h: Heist; entries: Site[] }) {
 }
 
 export function RouteNotice({ h, committed }: { h: Heist; committed: boolean }) {
-  const { t, locale } = useLanguage()
+  const { t, list } = useLanguage()
   const last = h.stage === raidCount(h)
   const next = nextChoices(h)
   const region = district(h)
   const locked = h.stage === 2 && next.length === 1
   const other = (last || locked) && finalSites(h).find(s => s.job !== h.job && !next.includes(s))
   const weakened = (last ? raid(h) : next[0])?.grid
-  if (other) return <div className="skippedSystem">
-    <small>{localLift(h) ? t('Lift +{n}₡ in finale').replace('{n}', String(freightCredits)) + (locked ? ' → ' + t('{name} only').replace('{name}', t(missionName(next[0]))) : '') :
-      locked ? t(region === 'underway' ? 'Through line' : 'River crossing') + ' → ' + t('{name} only').replace('{name}', t(missionName(next[0]))) :
-      (bridgeUsed(h) ? t('Crossing spent') : t('{name} skipped').replace('{name}', t(missionName(other))))} {t('· Corp gets')} {t(systems[other.system].name)}</small>
-    <span>{t(systems[other.system].threat)}</span>
-    {weakened && other.grid && <span>{t('Finale strength ·')} {t(iceName(weakened))} −{gridStrength} · {t(iceName(other.grid))} +{gridStrength}</span>}
-  </div>
+  if (other) {
+    const route = localLift(h) ? t('Lift +{n}₡ in finale', { n: freightCredits }) :
+      locked ? t(region === 'underway' ? 'Through line' : 'River crossing') :
+      bridgeUsed(h) ? t('Crossing spent') : t('{name} skipped', { name: t(missionName(other)) })
+    return <div className="skippedSystem">
+      <small>{route}{locked && ' → ' + t('{name} only', { name: t(missionName(next[0])) })} {t('· Corp gets')} {t(systems[other.system].name)}</small>
+      <span>{t(systems[other.system].threat)}</span>
+      {weakened && other.grid && <span>{t('Finale strength ·')} {t(iceName(weakened))} −{gridStrength} · {t(iceName(other.grid))} +{gridStrength}</span>}
+    </div>
+  }
   if (committed) return <div className="raidInstruction">
     <small>{t('In progress')}</small>
     <span>{t(missionName(raid(h)!))}{next.length === 1 && ' → ' + t(missionName(next[0]))}</span>
   </div>
   if (h.attempt === 1 && hasRoutes(h)) return <div className="raidInstruction">
     <small>{t('Raid')} {h.stage + 1}</small>
-    <span>{new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map(missionName).map(t))}</span>
+    <span>{list(next.map(site => t(missionName(site))), 'disjunction')}</span>
   </div>
   const opening = h.stage === 1
   const label = {
@@ -127,15 +131,15 @@ export function RouteNotice({ h, committed }: { h: Heist; committed: boolean }) 
     river: hasRoutes(h) ? 'One crossing' : 'New Angeles',
   }
   const hint = {
-    underway: opening ? (h.job === 'switchyard' ? 'Raid 2 determines the last stop.' :
-      t('{name} next, then either final raid.').replace('{name}', t(missionName(next[0])))) : 'Both final raids available.',
-    beanstalk: opening ? t('Local lift · One exit and +{n}₡ in the finale. Skyhook · Two exits.').replace('{n}', String(freightCredits)) : 'Both exits available.',
-    floodplain: opening ? 'Raid 2 connects Sluice and the nearer gate.' : 'The far gate is offline.',
-    river: opening ? 'Available on raid 2 or 3.' : 'Both final raids available.',
+    underway: opening ? (h.job === 'switchyard' ? t('Raid 2 determines the last stop.') :
+      t('{name} next, then either final raid.', { name: t(missionName(next[0])) })) : t('Both final raids available.'),
+    beanstalk: opening ? t('Local lift · One exit and +{n}₡ in the finale. Skyhook · Two exits.', { n: freightCredits }) : t('Both exits available.'),
+    floodplain: t(opening ? 'Raid 2 connects Sluice and the nearer gate.' : 'The far gate is offline.'),
+    river: t(opening ? 'Available on raid 2 or 3.' : 'Both final raids available.'),
   }
   return <div className="raidInstruction">
     <small>{t(label[region])}</small>
-    <span>{t(hasRoutes(h) ? hint[region] : 'The Corp keeps the skipped system.')}</span>
+    <span>{hasRoutes(h) ? hint[region] : t('The Corp keeps the skipped system.')}</span>
   </div>
 }
 

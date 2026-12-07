@@ -65,39 +65,45 @@ const tips: Record<string, string> = {
   tread_lightly: 'Make ice cost 3 more to rez during a run.',
   overclock: 'Get 5 credits to spend on a run.',
 }
-export function title(id: string, localize?: (card: Card) => Card) {
-  const card = cards[id]
-  const name = localize?.(card).title
-  if (name && name !== card.title) return name
-  return id === 'tsakhia_bankhar_gantulga' ? 'Bankhar' : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : card.title
+// English abbreviations keep narrow kit captions readable. A translated
+// title always takes precedence, and inspection uses the full card name.
+function kitTitle({ id, title }: Card) {
+  if (title !== cards[id].title) return title
+  return id === 'tsakhia_bankhar_gantulga' ? 'Bankhar' : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : title
 }
 
+export type HeistText = ReturnType<typeof useHeistText>
+
 export function useHeistText() {
-  const { t, locale, card } = useLanguage()
-  const kitName = (id: string) => title(id, card)
-  return { t, locale, card, kitName }
+  const { t, list, card } = useLanguage()
+  const cardName = (id: string) => card(cards[id]).title
+  const kitName = (id: string) => kitTitle(card(cards[id]))
+  return { t, list, card, cardName, kitName }
 }
 
 // Each successful pickup replaces the next slot in the fixed-size deck.
 // Jeitinho also needs its third copy for the alternate victory condition.
-export function lootSwap(h: Heist, loot: string, { t, kitName, locale }: ReturnType<typeof useHeistText>) {
+export function lootSwap(h: Heist, loot: string, { t, kitName, list }: HeistText) {
   const extra = loot === 'jeitinho'
   const outgoing = h.loot.length === 0 ? ['2 ' + kitName('side_hustle')] : h.loot.length === 1
     ? ['2 ' + kitName('verbal_plasticity')] : ['1 ' + kitName('sure_gamble'), '1 ' + kitName('clean_getaway')]
   if (extra) outgoing.push('1 ' + kitName('daily_casts'))
-  return t('{incoming} replace {outgoing}.')
-    .replace('{incoming}', (extra ? '3 ' : '2 ') + kitName(loot))
-    .replace('{outgoing}', new Intl.ListFormat(locale).format(outgoing))
+  return t('{incoming} replace {outgoing}.', {
+    incoming: (extra ? '3 ' : '2 ') + kitName(loot),
+    outgoing: list(outgoing),
+  })
 }
 
-export function gainHelp(g: ChoiceGain, { t, kitName, locale }: ReturnType<typeof useHeistText>) {
-  const names = new Intl.ListFormat(locale, { type: 'disjunction' }).format(g.cards.map(kitName))
-  if (g.from === 'loot') return t('{card} joined your deck. For the rest of this heist, you can choose {names} as your support card.')
-    .replace('{card}', kitName(g.kit)).replace('{names}', names)
+export function gainHelp(g: ChoiceGain, { t, kitName, list }: HeistText) {
+  const names = list(g.cards.map(kitName), 'disjunction')
+  if (g.from === 'loot') return t('{card} joined your deck. For the rest of this heist, you can choose {names} as your support card.', {
+    card: kitName(g.kit),
+    names,
+  })
   const source = g.from === 'alternates'
     ? t('Your collection unlocked alternate breakers. They become available after raid 1 of each heist.')
     : t('Finishing your first raid unlocks spare breakers, even on a loss.')
-  return source + ' ' + t('Choose {names} as your support card to start with it in hand. Pay to install it.').replace('{names}', names)
+  return source + ' ' + t('Choose {names} as your support card to start with it in hand. Pay to install it.', { names })
 }
 
 function SabotageTip() {
@@ -116,11 +122,9 @@ export function CardLink({ id, note }: { id: string; note?: string }) {
   return <>
     <button className="heistLink" data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
       aria-haspopup="dialog" onClick={() => show(true)}>
-      {note && <span>{t(note)}</span>}{card.type === 'identity' ? identityName(card.title) : title(id, localize)}
+      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card)}
     </button>
-    {detail && <Modal wide label={card.title} close={() => show(false)}>
-      <Details card={card}>{id === 'cacophony' && <SabotageTip />}</Details>
-    </Modal>}
+    {detail && <HeistDetails id={id} close={() => show(false)} />}
   </>
 }
 
@@ -133,16 +137,16 @@ export function Kit({ id, h }: { id: string; h?: Heist }) {
     {!h && local ? <>
       <p>{t('One shared support card and one from your faction.')}</p>
       <div className="heistLinks">
-        <CardLink id={kit.support[0]} note="All Runners" />
-        {factions.map(f => <CardLink key={f} id={factionSupport(id, f)} note={names[f]} />)}
+        <CardLink id={kit.support[0]} note={t('All Runners')} />
+        {factions.map(f => <CardLink key={f} id={factionSupport(id, f)} note={t(names[f])} />)}
       </div>
     </> : <div className="heistLinks">{kit.support.map(s => <CardLink key={s} id={s}
-      note={s === local ? names[factionOf(h?.runner ?? 'criminal')] : 'Support'} />)}</div>}
+      note={t(s === local ? names[factionOf(h?.runner ?? 'criminal')] : 'Support')} />)}</div>}
   </>
 }
 
-export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h, slot }: {
-  id: string; note?: string; tip?: string; select?: () => void; selected?: boolean
+export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h, slot }: {
+  id: string; note?: string; tipKey?: string; select?: () => void; selected?: boolean
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
   slot?: HeistSlot
 }) {
@@ -150,6 +154,8 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
   const [inspect, show] = useState(false)
   const c = card(cards[id])
   const art = useCardArt()(c.art)
+  const tip = tipKey && t(tipKey)
+  const inspectLabel = t('Inspect') + ' ' + c.title
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
     <button className="heistPick" data-preview={select ? undefined : art} onClick={e => {
@@ -157,18 +163,18 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
       if (select) select()
       else read()
     }}
-      aria-label={select ? c.title : t('Inspect') + ' ' + c.title}
-      aria-description={[note && t(note), tip && t(tip)].filter(Boolean).join('. ')}
+      aria-label={select ? c.title : inspectLabel}
+      aria-description={[note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
       <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
-        {note && <small>{t(note)}</small>}
-        <strong>{title(id, card)}</strong>
-        {!preview && tip && <span>{t(tip)}</span>}
+        {note && <small>{note}</small>}
+        <strong>{kitTitle(c)}</strong>
+        {!preview && tip && <span>{tip}</span>}
       </span>
       {selected && <span className="heistChosen"><Glyph name="check" /></span>}
     </button>
-    {select && <button className="heistRead" data-preview={art} aria-label={t('Inspect') + ' ' + c.title} aria-haspopup="dialog" onClick={read}>
+    {select && <button className="heistRead" data-preview={art} aria-label={inspectLabel} aria-haspopup="dialog" onClick={read}>
       <Glyph name="info" />
     </button>}
     {inspect && <HeistDetails id={id} unlock={unlock} h={h} close={() => show(false)} />}
@@ -178,12 +184,12 @@ export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, 
 export function HeistDetails({ id, unlock, h, close }: {
   id: string; unlock?: string; h?: Heist; close: () => void
 }) {
-  const { card, t } = useLanguage()
-  return <Modal wide label={card(cards[id]).title} close={close}>
+  const { cardName, kitName, t } = useHeistText()
+  return <Modal wide label={cardName(id)} close={close}>
     <Details card={cards[id]}>
       {id === 'cacophony' && <SabotageTip />}
       {unlock && <section className="futureKit">
-        <small>{unlock === id ? t('As your signature') : t('Future signature') + ' · ' + title(unlock, card)}</small>
+        <small>{unlock === id ? t('As your signature') : t('Future signature') + ' · ' + kitName(unlock)}</small>
         <Kit id={unlock} h={h} />
       </section>}
     </Details>

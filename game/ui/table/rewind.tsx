@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
@@ -21,7 +22,7 @@ function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined,
 
 // Never infer a hidden action from the present board. Events come from this
 // seat's historical log and can be a consequence rather than the action itself.
-function decision(p: HistoryPoint, side: Side, t: (s: string) => string) {
+function decision(p: HistoryPoint, side: Side, t: Translate) {
   if (p.side === side) return richText(t(p.label))
   return p.event ? richText(t('Result') + ' · ' + t(p.event)) : t('Decision hidden')
 }

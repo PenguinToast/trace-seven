@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cast, chapterCount, storyVersion, type Chapter, type Line } from '../../story/index.ts'
@@ -9,7 +10,7 @@ import type { Save } from './save.ts'
 const speakerName = (line: Line) =>
   line.anonymous ? 'Voice on the line' : line.speaker ? cast[line.speaker].name : 'Narration'
 const channel = (line: Line) => (line.recording ? 'Playback' : line.wire ? 'On comms' : '')
-const byline = (line: Line, t: (s: string) => string) =>
+const byline = (line: Line, t: Translate) =>
   [t(speakerName(line)), channel(line) && t(channel(line))].filter(Boolean).join(' · ')
 
 function Readout({ label, text }: NonNullable<Line['readout']>) {

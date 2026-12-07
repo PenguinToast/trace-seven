@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Card } from '../../catalog.ts'
@@ -17,7 +18,7 @@ export function fits(c: Card, f: Filters) {
     (!f.cost || c.cost !== null && c.cost <= Number(f.cost))
 }
 
-export function filterChips(f: Filters, t: (key: string) => string): [keyof Filters, string][] {
+export function filterChips(f: Filters, t: Translate): [keyof Filters, string][] {
   const chips: [keyof Filters, string][] = []
   if (f.all) chips.push(['all', t('Entire catalog')])
   if (f.owned) chips.push(['owned', t('In deck')])

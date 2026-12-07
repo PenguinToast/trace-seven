@@ -1,3 +1,4 @@
+import { formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
@@ -17,7 +18,7 @@ export function useTitleOrder() {
   }, [locale, card])
 }
 
-export function typeLabel(type: string, t: (key: string) => string) {
+export function typeLabel(type: string, t: Translate) {
   const label = t(type)
   return label === type ? prettify(type) : label
 }
@@ -25,18 +26,18 @@ const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter',
 
 type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
 
-export function restriction(deck: DeckRules, card: Card, t: (s: string) => string = s => s) {
-  if (card.side !== deck.side) return t('{side} only').replace('{side}', t(prettify(card.side)))
+export function restriction(deck: DeckRules, card: Card, t: Translate = formatMessage) {
+  if (card.side !== deck.side) return t('{side} only', { side: t(prettify(card.side)) })
   if (!supported.has(card.id)) return t('Catalog only')
   if (fixedList(deck.format)) {
     const list = decks[deck.format + '-' + deck.side]
-    return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}').replace('{format}', formats[deck.format])
+    return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}', { format: formats[deck.format] })
   }
   const status = cardLegality(card, deck.format)
-  if (status === 'banned') return t('Banned in {format}').replace('{format}', formats[deck.format])
-  if (status === 'outside') return t('Outside {format}').replace('{format}', formats[deck.format])
+  if (status === 'banned') return t('Banned in {format}', { format: formats[deck.format] })
+  if (status === 'outside') return t('Outside {format}', { format: formats[deck.format] })
   if (card.type !== 'identity' && factionLocked(cards[deck.identity], card))
-    return t('{side} only').replace('{side}', factionName(card.faction))
+    return t('{side} only', { side: factionName(card.faction) })
   return ''
 }
 
@@ -74,9 +75,9 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
     <button disabled={!n} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
       <Glyph name="minus" />
     </button>
-    <b aria-live="polite" title={t('{n} of {max} copies').replace('{n}', String(n)).replace('{max}', String(max))}>{n}</b>
+    <b aria-live="polite" title={t('{n} of {max} copies', { n, max })}>{n}</b>
     <button disabled={!!blocked || n >= max || card.type === 'identity'} aria-label={t('Add') + ' ' + title}
-      title={blocked || t('Limit {n} per deck').replace('{n}', String(max))} onClick={() => setCount(card.id, n + 1)}>
+      title={blocked || t('Limit {n} per deck', { n: max })} onClick={() => setCount(card.id, n + 1)}>
       <Glyph name="plus" />
     </button>
   </div>
@@ -91,7 +92,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const title = localize(card).title
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
-  const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}').replace('{n}', String(max)) : '')
+  const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
   const perCopy = influence ? influence + ' influence per copy' : undefined
   const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))

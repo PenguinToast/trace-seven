@@ -21,7 +21,7 @@ export function formatNote(format: string) {
 export function usePlayer(user: string | null) {
   const { t } = useLanguage()
   const [nickname, set] = useStored('nickname', '')
-  const field = user ? <span className="mpAccount">{t('Playing as @{name}').replace('{name}', () => user)}</span> :
+  const field = user ? <span className="mpAccount">{t('Playing as @{name}', { name: user })}</span> :
     <label>{t('Guest name')}
       <input maxLength={24} autoComplete="nickname" placeholder={t('Guest')} value={nickname}
         onChange={e => set(e.target.value)} />
@@ -121,8 +121,7 @@ export function CreateRoom({ user, close, enter, online }: {
             <span key={viewers + hidden} className={hidden === 'off' ? '' : 'mpFullInfo'}>
               {hidden !== 'off' ? fullInfoWarning(publicFullInfo, t)
                 : viewers === 'off' ? t('Only invited players can enter. Spectating is off.')
-                : t('{audience} can watch public cards. Hands and facedown cards stay hidden.')
-                  .replace('{audience}', t(viewers === 'public' ? 'Anyone in the lobby' : 'Anyone with an invite or watch link'))}
+                : t('{audience} can watch public cards. Hands and facedown cards stay hidden.', { audience: t(viewers === 'public' ? 'Anyone in the lobby' : 'Anyone with an invite or watch link') })}
             </span>
           </div>
           {viewers !== 'off' && <div className="mpPermissions">
@@ -136,7 +135,7 @@ export function CreateRoom({ user, close, enter, online }: {
         </div>
         {error && <span role="alert">{t(error)}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
-          {busy ? t('Creating room…') : t('Create as {side}').replace('{side}', t(sideName(side)))} <Glyph name="arrow" />
+          {busy ? t('Creating room…') : t('Create as {side}', { side: t(sideName(side)) })} <Glyph name="arrow" />
         </button>
       </div>
     </Modal>

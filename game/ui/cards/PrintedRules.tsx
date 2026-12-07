@@ -2,7 +2,7 @@ import { Fragment, memo, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Emphasis } from './printedEmphasis.ts'
-import { canonicalKeywords, keywordText } from '../table/keywordText.tsx'
+import { displayKeywords } from '../table/keywordText.tsx'
 import { SystemRules } from './SystemRules.tsx'
 import { systemPrintingForId } from './systemArt.ts'
 import type { Term } from '../table/lessonTerms.ts'
@@ -23,13 +23,13 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
   if (!english && original) {
     const translated = face ? t(rules) : card(original).text
     if (translated !== (face ? rules : original.text)) return translated.split('\n').map((line, i) =>
-      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{keywordText(line)}</p>)
+      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{displayKeywords(line, undefined, t)}</p>)
   }
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0
   return rules.split('\n').map((line, i) => {
     const seen = new Set<Term>()
-    const excerpt = (from: number, to: number) => canonicalKeywords(rules.slice(from, to), seen)
+    const excerpt = (from: number, to: number) => displayKeywords(rules.slice(from, to), seen)
     const end = start + line.length
     const content: ReactNode[] = []
     let pos = start

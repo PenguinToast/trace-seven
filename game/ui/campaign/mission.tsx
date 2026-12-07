@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import type { ReactNode } from 'react'
@@ -33,7 +34,7 @@ export function milestone(mission: MissionId, reason?: string) {
 }
 
 export const protagonist = (chapter: Chapter) => chapter.side === 'runner' ? 'Iara' : 'Célia'
-export const pointOfView = (chapter: Chapter, t: (s: string) => string) =>
+export const pointOfView = (chapter: Chapter, t: Translate) =>
   protagonist(chapter) + ' · ' + t(chapter.side === 'runner' ? 'Runner' : 'Corp')
 
 export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?: boolean }) {
@@ -42,8 +43,10 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
   return (
     <div className="mission-story">
       <small>
-        {t(journal ? '{player} vs. {opponent}' : 'Playing {player} vs. {opponent}')
-          .replace('{player}', pointOfView(chapter, t)).replace('{opponent}', t(chapter.opponent))}
+        {t(journal ? '{player} vs. {opponent}' : 'Playing {player} vs. {opponent}', {
+          player: pointOfView(chapter, t),
+          opponent: t(chapter.opponent),
+        })}
       </small>
       <Heading>{t(chapter.objective)}</Heading>
       {chapter.stakes && <p>{t(chapter.stakes)}</p>}
@@ -110,20 +113,20 @@ export function Orders({
   if (chapter.fullGame)
     return (
       <div className="orders">
-        <p>{t('Full game')} · <LessonText>{t(chapter.side === 'runner'
+        <p>{t('Full game')} · <LessonText values={{ n: points }}>{chapter.side === 'runner'
           ? 'Steal {n} agenda points before your opponent.'
-          : 'Score {n} agenda points before your opponent.').replace('{n}', String(points))}</LessonText></p>
+          : 'Score {n} agenda points before your opponent.'}</LessonText></p>
         <span>
-          <LessonText>{t('The Corp also wins if the Runner flatlines. The Runner wins if the Corp must draw from an empty R&D.')}</LessonText>
+          <LessonText>The Corp also wins if the Runner flatlines. The Runner wins if the Corp must draw from an empty R&amp;D.</LessonText>
         </span>
       </div>
     )
   return (
     <div className="orders">
       <p><LessonText>{describeGoal(chapter.mission, lesson)}</LessonText></p>
-      <span><LessonText>{t(lesson
+      <span><LessonText values={{ n: points }}>{lesson
         ? 'This goal can end the lesson before either player reaches {n} agenda points.'
-        : 'Win this way or by the usual rules, such as reaching {n} agenda points.').replace('{n}', String(points))}</LessonText></span>
+        : 'Win this way or by the usual rules, such as reaching {n} agenda points.'}</LessonText></span>
     </div>
   )
 }
@@ -144,7 +147,7 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
 }
 
 type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
-function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean, t: (s: string) => string): { title: ReactNode; checks: Check[] } {
+function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean, t: Translate): { title: ReactNode; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
     text: t(text),
     checked: !!done,

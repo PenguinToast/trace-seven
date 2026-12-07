@@ -1,40 +1,23 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { Select } from '../Select.tsx'
 import { local } from '../storage.ts'
-import { languages, preferredLocale, translator, type Locale } from './messages.ts'
-import { actionCaption, cardLanguage } from './cards.ts'
-import { loadCatalog, proseTranslator, type Catalog } from './prose.ts'
-import { common } from './common.ts'
-import { shell } from './shell.ts'
-import { workshop } from './workshop.ts'
-import { lobby } from './lobby.ts'
-import { table } from './table.ts'
+import { languages, preferredLocale, type Locale } from './messages.ts'
+import { language, loadLanguage, type Language } from './translator.ts'
 import './language.css'
 
-const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: common.identity }
 const key = 'language'
 const read = () => {
   const value = local.get(key)
   return value && Object.hasOwn(languages, value) ? value as Locale : undefined
 }
-function language(locale: Locale, catalog?: Catalog) {
-  const base = translator(locale, rows)
-  const t = catalog ? proseTranslator(catalog, base) : base
-  const { title, card } = cardLanguage(locale, t)
-  const caption = (value: string, id?: string) => locale === 'en' ? value : actionCaption(value, id, t, card)
-  return {
-    locale, t, card, caption,
-    title: (f: Parameters<typeof title>[0]) => f.id || f.title ? title(f) : t('Facedown'),
-  }
-}
-type Settings = ReturnType<typeof language> & {
+type Settings = Language & {
   failed?: boolean
   retry?: () => void
   preference?: Locale
   setLocale: (locale?: Locale) => void
 }
-const Language = createContext<Settings>({ ...language('en'), setLocale: () => {} })
-export const useLanguage = () => useContext(Language)
+const LanguageContext = createContext<Settings>({ ...language('en'), setLocale: () => {} })
+export const useLanguage = () => useContext(LanguageContext)
 
 // Device preference, including guests. Switching languages must not remount
 // the account, reconnect the socket or discard an in-progress deck or move.
@@ -51,8 +34,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     let current = true
     fail(false)
     if (locale === 'en') show(language('en'))
-    else loadCatalog(locale).then(
-      catalog => { if (current) show(language(locale, catalog)) },
+    else loadLanguage(locale).then(
+      next => { if (current) show(next) },
       () => { if (current) { show(language(locale)); fail(true) } },
     )
     return () => { current = false }
@@ -74,7 +57,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('languagechange', change)
     }
   }, [])
-  return <Language.Provider value={value}>{children}</Language.Provider>
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
 }
 
 export function LanguagePicker() {

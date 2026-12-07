@@ -11,7 +11,7 @@ import './heistDraft.css'
 export function LootDraft({ before, options, picked, choose, owned }: {
   before: Heist; options: string[]; picked: string; choose: (id: string) => void; owned: boolean
 }) {
-  const { t, kitName, locale } = useHeistText()
+  const { t, kitName, list } = useHeistText()
   const [open, show] = useState(true)
   const kept = kitName(trialKeeps[before.loot.length])
   const outgoing = before.loot.length === 2 ? kitName('clean_getaway') : kept
@@ -36,10 +36,10 @@ export function LootDraft({ before, options, picked, choose, owned }: {
             return <section key={id} data-trial={trial || undefined}>
               <HeistCard id={id} h={before} selected={picked === id} slot="loot"
                 select={() => { choose(id); show(false) }}
-                note={trial ? 'Trial · This heist only' : owned ? 'Loot · Already unlocked' : 'Loot · Can keep at debrief'} />
+                note={t(trial ? 'Trial · This heist only' : owned ? 'Loot · Already unlocked' : 'Loot · Can keep at debrief')} />
               <div className="draftSupport">
                 <small>{trial ? '1×' : id === 'jeitinho' ? '3×' : '2×'} {t('in deck ·')} {cards[id].cost}{t('₡ to install')}</small>
-                <span>{t('Replaces')} {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : new Intl.ListFormat(locale).format([kept, outgoing])}
+                <span>{t('Replaces')} {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : list([kept, outgoing])}
                   {id === 'jeitinho' && ' + 1 ' + kitName('daily_casts')}</span>
                 <div className="heistLinks">{support.map(card => <CardLink key={card} id={card} />)}</div>
               </div>

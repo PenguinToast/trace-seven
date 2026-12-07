@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { formatMessage } from '../../ui/i18n/messages.ts'
+import { proseTranslator } from '../../ui/i18n/prose.ts'
 import { localizedLog } from '../../ui/i18n/log.ts'
 import { parseLog, type LogPart } from '../../ui/table/logText.ts'
 
@@ -63,7 +65,7 @@ test('Translations may reorder public log targets and costs without changing the
     'Server {n}': 'Server {n}',
     'Runner reveals {card}': '{card} aufgedeckt',
   }
-  const language = { locale: 'de', t: (s: string) => phrases[s] ?? s, title: (p: LogPart) => p.text }
+  const language = { locale: 'de', t: proseTranslator(phrases, formatMessage), title: (p: LogPart) => p.text }
   const original = parseLog('Corp rezzes Palisade for 3 credits').parts
   const rendered = localizedLog(original, language)
   assert.equal(rendered.map(p => p.text).join(''), 'Die Corp zahlt 3 Credits für Palisade')

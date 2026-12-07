@@ -1,3 +1,4 @@
+import { formatMessage, type Translate } from './i18n/messages.ts'
 import { cards } from '../catalog.ts'
 import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
 import { puzzles } from '../puzzles/index.ts'
@@ -55,8 +56,8 @@ export function puzzleProgress(games: Brief[], day: number) {
   return { done, today, status }
 }
 
-type PuzzleLanguage = { t: (key: string) => string; card: LocalizeCard }
-const english: PuzzleLanguage = { t: s => s, card: c => c }
+type PuzzleLanguage = { t: Translate; card: LocalizeCard }
+const english: PuzzleLanguage = { t: formatMessage, card: c => c }
 // Puzzle goals also appear outside the table, where card names are plain text.
 export function puzzleGoal(p: Puzzle, { t, card }: PuzzleLanguage) {
   const { corp, runner } = puzzleDecks(p)

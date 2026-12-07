@@ -1,3 +1,4 @@
+import { formatMessage, type Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { overdriveId, overdriveRewards, overdriveTargets } from '../heist/overdrive.ts'
 import { systems } from '../heist/systems.ts'
@@ -27,14 +28,14 @@ import type { SessionFrame } from './Frame.tsx'
 import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
 import { LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { CardLink, Kit, HeistCard, goals, useHeistText } from './heistCards.tsx'
+import { CardLink, Kit, HeistCard, goals, useHeistText, type HeistText } from './heistCards.tsx'
 import { chooseLender, contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { breakerAdvice } from '../heist/lesson.ts'
 import { district, districtFor, districts, freightCredits, localLift, nextChoices, routeChoices } from '../heist/routes.ts'
 import { CollectionBook, Guide } from './heistCollection.tsx'
-import { Invite, Response, missionName, missionGoal } from './heistContracts.tsx'
+import { Invite, Response, currentMission, missionName } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
@@ -110,7 +111,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const next = active && !live && !completed ? nextHeist(active, match?.winner === 'runner' ? raid(active)?.loot : undefined) : active
   const hasBrief = !!match || !c.attempts
   const attempted = active?.attempt ?? c.attempts + 1
-  const caption = live ? t('Resume {name}').replace('{name}', t(raid(active!) ? missionName(raid(active!)!) : jobNames[active!.job]))
+  const caption = live ? t('Resume {name}', { name: t(currentMission(active).name) })
     : match ? heistNext(match, c, t) : t(c.attempts ? 'Plan a heist' : 'Plan first raid')
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
   const featured = active?.runner ?? (c.attempts === 1 ? 'loup' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
@@ -121,7 +122,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         <small><Glyph name="heist" /> {t('Heist')} {two(attempted)} · {t(completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name)}</small>
         <h1>{t('Safehouse')}</h1>
         {!hasBrief && <p>{c.attempts <= 2
-          ? t('{name} joined your crew.').replace('{name}', runnerFor({ edition: heistEdition, runner: featured }).title) + ' '
+          ? t('{name} joined your crew.', { name: runnerFor({ edition: heistEdition, runner: featured }).title }) + ' '
           : ''}{t('Starting kit ·')} {kitName(signature)}</p>}
       </div>
       <div className="homeHeistActions">
@@ -170,14 +171,14 @@ function Route({ h }: { h: Heist }) {
   </ol>
 }
 
-function commanderTitle(boss: NonNullable<ReturnType<typeof bossFor>>, response: ReturnType<typeof responseFor>, { t, card }: Pick<ReturnType<typeof useLanguage>, 't' | 'card'>) {
+function commanderTitle(boss: NonNullable<ReturnType<typeof bossFor>>, response: ReturnType<typeof responseFor>, { t, cardName }: HeistText) {
   const lane = boss.ready === 'remote1' && response?.triggered ? response.target : boss.ready
-  return [identityName(card(cards[boss.identity]).title), boss.scoredAgenda && t('1 pt'), t('{server} ice rezzed').replace('{server}', t(serverName(lane)))]
+  return [identityName(cardName(boss.identity)), boss.scoredAgenda && t('1 pt'), t('{server} ice rezzed', { server: t(serverName(lane)) })]
     .filter(Boolean).join(' · ')
 }
 
 function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean }) {
-  const language = useLanguage()
+  const language = useHeistText()
   const { t } = language
   const earned = view?.heist
   if (earned?.scouts) h = { ...h, scouts: earned.scouts, dossier: { plan: earned.plan, ice: earned.ice } }
@@ -197,8 +198,8 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {boss && <section className="raidBoss">
       <h3>{commanderTitle(boss, response, language)}</h3>
       <div>
-      <CardLink id={boss.identity} note="Commander" />
-      {boss.scoredAgenda && <CardLink id={boss.scoredAgenda} note="Scored · 1 pt" />}
+      <CardLink id={boss.identity} note={t('Commander')} />
+      {boss.scoredAgenda && <CardLink id={boss.scoredAgenda} note={t('Scored · 1 pt')} />}
       <span>{t(boss.summary)}</span></div>
     </section>}
     {h.corp && h.division && !boss && (!view || h.job === 'hq') && <CorpBrief id={h.division} faction={h.corp} />}
@@ -229,7 +230,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
         const n = card.text.match(/\[subroutine\]/g)?.length ?? 0
         const note = fitting && card.strength != null && n
           ? t(card.subtypes[0]) + ' · ' + t('Base') + ' ' + card.strength + ' · ' + n + ' ' + t(n === 1 ? 'sub' : 'subs')
-          : card.subtypes[0]
+          : t(card.subtypes[0])
         return <CardLink key={id} id={id} note={note} />
       })}</div>
     </section>}
@@ -244,7 +245,7 @@ function SecurityRule({ h }: { h: Heist }) {
     : 'HQ and R&D'
   return h.security === 1 ? null : <p>
     <b>{t(rules[h.rule].title)}</b> · {t(rules[h.rule].text)}
-    {' '}{t('Starting ice on {servers}.').replace('{servers}', t(sites))}
+    {' '}{t('Starting ice on {servers}.', { servers: t(sites) })}
   </p>
 }
 
@@ -260,7 +261,7 @@ function Opening({ h }: { h: Heist }) {
       {pinned && <span>{t('+ 3 drawn · Redraw once')}</span>}
     </div>
     <div className="heistLinks" data-pinned={pinned || undefined}>{hand.map((id, i) =>
-      <CardLink key={i} id={id} note={pinned ? i === 0 ? leadsFor(h).length > 1 ? 'Lead' : 'Signature' : 'Support' : undefined} />)}
+      <CardLink key={i} id={id} note={pinned ? t(i === 0 ? leadsFor(h).length > 1 ? 'Lead' : 'Signature' : 'Support') : undefined} />)}
     </div>
     {!pinned && hq && <p>{t('A mulligan reshuffles your hand.')}</p>}
     {!!rig.length && <><small>{t('Installed')}</small>
@@ -276,7 +277,7 @@ function PrepInfo({ h }: { h: Heist }) {
   return <>
     <small>{t('Pick one on success')}{h.edition && ' · +' + prepCreditBonus + ' ' + t('finale credits')}</small>
     <div className="heistPrizes">{loot.map(id => <HeistCard key={id} id={id} preview
-      note={id === h.bonusCard ? 'Bonus' : undefined} unlock={currentSignature(h, id)} />)}</div>
+      note={id === h.bonusCard ? t('Bonus') : undefined} unlock={currentSignature(h, id)} />)}</div>
     <section>
       <h3>{t('Risks & rewards')}</h3>
       {h.job === 'warehouse' && <p>{t('Both breaches can count on the same turn.')}</p>}
@@ -292,8 +293,8 @@ function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
   const { t } = useLanguage()
   return <>
     <small className="heistClock"><Glyph name={h.job === 'hq' ? 'credits' : 'lock'} /> {h.job === 'hq'
-      ? t('{n} starting credits').replace('{n}', String(headquartersCredits(h))) : t('Lockdown after {n} Runner turns').replace('{n}', String(prepTurns))}</small>
-    <h2 className="heistGoal"><LessonText>{t(pushing ? 'Breach Server 1.' : goals[h.job])}</LessonText></h2>
+      ? t('{n} starting credits', { n: headquartersCredits(h) }) : t('Lockdown after {n} Runner turns', { n: prepTurns })}</small>
+    <h2 className="heistGoal"><LessonText>{pushing ? 'Breach Server 1.' : goals[h.job]}</LessonText></h2>
     {h.job === 'hq' ? <SecurityRule h={h} /> : <>
       {usesEquipment(h) && <p>{t('Breach HQ to reveal the Corp’s plan or R&D for its main ice type.')}</p>}
       {h.edition === 2 && h.security >= 2 && <p>{t('Breach HQ or R&D to reveal its starting ice in the finale.')}</p>}
@@ -308,16 +309,16 @@ export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: 
   if (h.sites) return <RaidTrack h={h} view={view} details={details} jeitinho={hasJeitinho(h)} />
   const { pushing, progress, ice, plan } = view.heist!
   const route = raidRoute(view)
-  const title = view.winner ? jobNames[h.job] : h.job === 'hq' ? hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points'
-    : pushing ? 'Breach Server 1' : progress === 2 ? 'Leave or push?' : h.job === 'lab' ? t('R&D') + ' · ' + progress + '/2 ' + t('turns')
-    : progress ? 'Breach HQ' : 'Breach Archives'
+  const title = view.winner ? t(jobNames[h.job]) : h.job === 'hq' ? t(hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points')
+    : pushing ? t('Breach Server 1') : progress === 2 ? t('Leave or push?') : h.job === 'lab' ? t('R&D') + ' · ' + progress + '/2 ' + t('turns')
+    : t(progress ? 'Breach HQ' : 'Breach Archives')
   return <button className="objectiveTrack" aria-haspopup="dialog" onClick={details} title={t(goals[h.job])}>
     <span className="objectiveHead">
       <span>{h.job === 'hq' && <Glyph name="diamond" />} {t(jobNames[h.job])}</span>
       {h.job === 'hq' ? <span>{view.turn ? t('Turn') + ' ' + view.turn : t('Setup')}</span> : <PrepTimer view={view} />}
     </span>
     <span className="objectiveBody" aria-live="polite">
-      {route ? <ObjectiveRoute stops={route} progress={progress} /> : <strong>{t(title)}</strong>}
+      {route ? <ObjectiveRoute stops={route} progress={progress} /> : <strong>{title}</strong>}
       {h.job !== 'hq' && (plan || ice) && <span className="checks">
         {[plan && t(corpPlans[plan].title), ice && t('Main ice') + ' · ' + t(ice)].filter(Boolean).join(' · ')}
       </span>}
@@ -329,7 +330,7 @@ export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: 
 export function HeistObjective({ heist: h, view }: { heist: Heist; view: View }) {
   const { t } = useLanguage()
   return <section className="heistObjective">
-    {h.sites && view.heist ? <RaidBriefing h={h} view={view} jeitinho={hasJeitinho(h)} objective={t(raid(h) ? missionGoal(raid(h)!) : goals[h.job])} /> : <>
+    {h.sites && view.heist ? <RaidBriefing h={h} view={view} jeitinho={hasJeitinho(h)} /> : <>
       <h3>{t(jobNames[h.job])} · {h.stage}/{raidCount(h) + 1}</h3>
       <Mission h={h} pushing={view.heist?.pushing} />
     </>}
@@ -338,14 +339,14 @@ export function HeistObjective({ heist: h, view }: { heist: Heist; view: View })
   </section>
 }
 
-export function heistNext(m: Brief, collection?: Collection, t: (s: string) => string = s => s) {
+export function heistNext(m: Brief, collection?: Collection, t: Translate = formatMessage) {
   if (!collection || !m.heist || m.heistAbandoned) return t('Heist')
   if (ended(m)) return t(souvenirs(collection, m.heist).length ? 'Keep a card' : 'View debrief')
   if (m.heist.sites) {
     if (m.winner === 'runner' && raid(m.heist)?.trial) return t('Choose loot')
     if (m.heist.stage === raidCount(m.heist)) return t('Choose equipment')
     const choices = nextChoices(m.heist)
-    return choices.length === 1 ? t('Continue to {name}').replace('{name}', t(missionName(choices[0]))) : t('Choose next raid')
+    return choices.length === 1 ? t('Continue to {name}', { name: t(missionName(choices[0])) }) : t('Choose next raid')
   }
   return t(m.winner === 'runner' ? 'Choose loot' :
     m.heist.stage === 2 && usesEquipment(m.heist) ? 'Choose equipment' : 'Next job')
@@ -367,7 +368,7 @@ export function HeistResult({ m }: { m: Brief }) {
       {t('You stole')} {m.score.runner} {t('of 7 points before the end of turn')} {finaleTurns}.
     </p>}
     {!ended(m) && <p>{m.winner === 'runner'
-      ? t('Choose one loot card.') + (h.edition ? ' ' + t('You earned {n} extra credits for the finale.').replace('{n}', String(prepCreditBonus)) : '')
+      ? t('Choose one loot card.') + (h.edition ? ' ' + t('You earned {n} extra credits for the finale.', { n: prepCreditBonus }) : '')
       : t('No loot this time. Your intel carries over.')}</p>}
   </>
 }
@@ -380,12 +381,12 @@ function Signature({ h, change }: { h: Heist; change?: () => void }) {
     </div>
     <HeistCard h={h} id={h.signature} unlock={h.edition && h.signature} />
     {!!h.loot.length && <div className="heistLinks">
-      {h.loot.map(id => <CardLink key={id} id={id} note={id === leadFor(h) ? 'Lead · Starts in hand' : 'Loot'} />)}
+      {h.loot.map(id => <CardLink key={id} id={id} note={t(id === leadFor(h) ? 'Lead · Starts in hand' : 'Loot')} />)}
     </div>}
     {!!h.edition && <section>
       <h3>{t(usesRoster(h) ? 'Signature preset' : 'Support cards')}</h3>
       <Kit h={h} id={h.focus ?? h.signature} />
-      <CardLink id={runnerFor(h).identity} note="Runner" />
+      <CardLink id={runnerFor(h).identity} note={t('Runner')} />
     </section>}
   </>
 }
@@ -423,12 +424,12 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
       {intelClass ? t(iceName(intelClass)) + ' · ' + t('11 of 15') : t('Main ice unknown')} {t('· Finale intel')} <Glyph name="arrow" />
     </button>}
     {probeHost(h) && <p>{t('Ghost Probe · Patched onto')} {kitName(probeHost(h)!)} {t('while installed.')}</p>}
-    {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
+    {rig.includes('coalescence') && <CardLink id="coalescence" note={t('Already installed · 2 counters')} />}
     <div className="heistGear" role="group" aria-label={t("Equipment")}>
       {(['barrier', 'code gate', 'sentry'] as const).map(ice => {
         const { id, against } = breakerAdvice(h, ice)
         const alt = alternateFor(h, id)
-        const label = t('Break {type}').replace('{type}', t(against))
+        const label = t('Break {type}', { type: t(against) })
         return <div className="heistLane" key={ice} role="group" aria-label={label}>
           <small>{label}</small>
           {pick(id)}{alt && pick(alt)}
@@ -509,14 +510,15 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const gains = editable && previous ? choiceGains(previous, h) : []
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
-  const liveRaid = !done && raid(h)
+  const mission = currentMission(h)
+  const liveRaid = !done && mission.site
   const targets = !liveRaid ? [] : resume ? [liveRaid] : routeChoices(h)
-  const action = done ? picked ? t('Keep {card}').replace('{card}', kitName(picked)) : t('Return to Safehouse') :
+  const action = done ? picked ? t('Keep {card}', { card: kitName(picked) }) : t('Return to Safehouse') :
     finale && !fitting ? t('Choose equipment') :
     !resume && targets.length ? <span className="raidVariants">{targets.map(site =>
-      <span key={site.job} inert={site.job !== h.job}>{t('Enter {name}').replace('{name}', t(urgentAudit(h, site) ? 'urgent Audit' : missionName(site)))}</span>
+      <span key={site.job} inert={site.job !== h.job}>{t('Enter {name}', { name: t(urgentAudit(h, site) ? 'urgent Audit' : missionName(site)) })}</span>
     )}</span> :
-    t(resume ? 'Resume {name}' : 'Enter {name}').replace('{name}', t(liveRaid ? missionName(liveRaid) : jobNames[h.job])) +
+    t(resume ? 'Resume {name}' : 'Enter {name}', { name: t(mission.name) }) +
       (!resume && timedFinale(h) ? ' · ' + finaleTurns + ' ' + t('turns') : '')
 
   function chooseLoot(id: string) {
@@ -563,7 +565,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       const kit = unlockFor(id)
       const note = (id === previous?.bonusCard ? 'Bonus · ' : '') + (c.unlocked.includes(kit) ? 'Owned' : 'New')
       return <HeistCard key={id} id={id} selected={id === picked} select={() => chooseLoot(id)}
-        note={note} h={h} unlock={kit} />
+        note={t(note)} h={h} unlock={kit} />
     })}
   </div>
 
@@ -608,7 +610,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         <Equipment h={h} pending={pending} choose={chooseGear} intel={() => showIntel(true)} />
         <aside>
           <div className="heistTitle">
-            <strong>{t('You')} {headquartersCredits(h)}₡{localLift(h) && ' (' + t('lift') + ' +' + freightCredits + ')'} {t('· Corp')} {finaleBudget(h)}₡ · {timedFinale(h) ? t('7 points by turn {n}').replace('{n}', String(finaleTurns)) : t('Play to 7')}</strong>
+            <strong>{t('You')} {headquartersCredits(h)}₡{localLift(h) && ' (' + t('lift') + ' +' + freightCredits + ')'} {t('· Corp')} {finaleBudget(h)}₡ · {timedFinale(h) ? t('7 points by turn {n}', { n: finaleTurns }) : t('Play to 7')}</strong>
             {picked && !h.sites && <button className="bare" onClick={() => { replace(undefined); prepare(false) }}>
               <Glyph name="back" />{t('Change loot')}
             </button>}
@@ -661,7 +663,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
     <footer className="heistActions" data-leads={canLead && !pending || undefined}>
       {canLead && !pending && <LeadPicker h={h} choose={setLead} fresh={!!previous && h.loot.length > previous.loot.length} />}
-      {editable && !pending && <Sideboard h={h} gains={gains} goal={t(raid(h) ? missionGoal(raid(h)!) : goals[h.job])} reset={!!sideboard && !usable} save={edit} />}
+      {editable && !pending && <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit} />}
       {conn.heistProblem && <p role="status" className="heistProblem">{t(conn.heistProblem)}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label={t("Replace equipment")}>
         <span aria-live="polite">{t('Swap in')} {kitName(pending)}</span>

@@ -109,7 +109,7 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
       <Icon name={icon} /><strong>{title}</strong>
       <span>{last ? <><bdi>{sender(last)}</bdi> · <bdi>{last.text}</bdi></>
         : t(waiting ? 'Waiting for a player' : !room ? 'Public' : room.spectators ? 'Shared' : 'Players only')}</span>
-      {!!unread && <b>{t('{count} new').replace('{count}', String(unread))}</b>}
+      {!!unread && <b>{t('{count} new', { count: unread })}</b>}
       <Glyph name="chevron" />
     </button>}
     {open ? <Modal label={title} close={() => show(false)}>{panel}</Modal> : panel}

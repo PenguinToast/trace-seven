@@ -1,3 +1,4 @@
+import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -7,7 +8,7 @@ import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
-export function destinationLabel(a: Action, t: (key: string) => string, compact?: boolean) {
+export function destinationLabel(a: Action, t: Translate, compact?: boolean) {
   const run = runDestination(a)
   const verb = run ? 'Run'
     : a.replaces?.length ? 'Replace'
