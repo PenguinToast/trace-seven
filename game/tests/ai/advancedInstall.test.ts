@@ -177,6 +177,27 @@ test('Hard protects HQ if the operation and its covering ice would leave only a 
   }
 })
 
+test('Mitosis keeps the second install in HQ when the covering ice would expose a winning steal', () => {
+  for (const mode of ['exposed', 'protected', 'nonlethal']) {
+    const g = fixture()
+    if (mode === 'protected') put(g, 'palisade', 'hq')
+    g.addToScore(add(g, 'send_a_message'), 'corp')
+    g.addToScore(add(g, 'offworld_office'), 'runner')
+    if (mode !== 'nonlethal') g.addToScore(add(g, 'offworld_office'), 'runner')
+    g.check()
+    const ice = add(g, 'palisade')
+    add(g, 'mitosis')
+    const target = add(g, 'send_a_message')
+    const prize = add(g, 'offworld_office')
+    const income = add(g, 'regolith_mining_license')
+    assert.equal(turn(g, 12)[0], 'play mitosis')
+    assert.equal(target.zone, 'installed')
+    assert.equal(ice.server, target.server)
+    assert.equal(prize.zone, 'hand')
+    assert.equal(income.zone, mode === 'exposed' ? 'hand' : 'installed')
+  }
+})
+
 test('A winning Archives access can wait only when the Corp scores the winning points first', () => {
   for (const win of [false, true]) {
     const g = fixture()

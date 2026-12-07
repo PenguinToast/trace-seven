@@ -196,3 +196,32 @@ test('Spin Doctor leaves usable advancement fuel in Archives until the Runner at
   window(g, 'approach-server')
   assert.equal(spare.zone, 'deck')
 })
+
+test('Hansei keeps the only accelerator for a score, even without an Archives rescue', () => {
+  const g = fixture()
+  g.active = 'corp'
+  const pool = add(g, 'moon_pool')
+  const spare = add(g, 'hedge_fund')
+  const agenda = add(g, 'false_lead')
+  for (let i = 0; i < 2; i++) add(g, 'fujii_asset_retrieval')
+  play(g.play(add(g, 'hansei_review')), d => decision(g, d))
+  assert.equal(spare.zone, 'discard')
+  assert.equal(pool.zone, 'hand')
+  g.corp.clicks = 3
+  play(g['actionPhase']('corp', g.corp), d => decision(g, d))
+  assert.equal(agenda.zone, 'scored')
+})
+
+test('A hand filter can set aside a delayed install missing its ice or long agenda', () => {
+  for (const missing of ['ice', 'agenda', 'neither']) {
+    const g = fixture()
+    g.active = 'corp'
+    const operation = add(g, 'mitosis')
+    const asset = add(g, 'phat_gioan_baotixita')
+    if (missing !== 'ice') add(g, 'palisade')
+    if (missing !== 'agenda') add(g, 'send_a_message')
+    play(g.play(add(g, 'mindscaping')), d => decision(g, d))
+    assert.equal(operation.zone, missing === 'neither' ? 'hand' : 'deck')
+    assert.equal(asset.zone, missing === 'neither' ? 'deck' : 'hand')
+  }
+})

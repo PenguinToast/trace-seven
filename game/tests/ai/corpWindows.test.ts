@@ -66,3 +66,32 @@ test('The Corp can only split a flooded HQ into a costlier, funded remote withou
   g.check()
   assert.equal(commits(), false)
 })
+
+test('Budget both turns of a protected score and collect the first advancement refund only once', () => {
+  const g = fixture('weyland_consortium_built_to_last')
+  g.active = 'corp'
+  const ice = put(g, 'palisade', 'new')
+  const long = add(g, 'send_a_message')
+  const short = add(g, 'off_the_books')
+  for (let i = 0; i < 3; i++) add(g, 'hedge_fund')
+  function commits(target: typeof long, surplus: number, clicks: number) {
+    g.corp.credits = ice.card.cost! + surplus
+    g.corp.clicks = clicks
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    const x = context(g.project('corp'), 'hard', {}, { sure_gamble: 8 })
+    return agendaRoom(x, x.server(ice.server!)!, x.face(target.uid)!) !== skip
+  }
+  // Two advances today consume the refund. All three tomorrow must be paid.
+  assert.equal(commits(long, 2, 3), false)
+  assert.equal(commits(long, 3, 3), true)
+  // A fresh target still needs one credit to start, or a spare click to earn it.
+  assert.equal(commits(short, 0, 1), false)
+  assert.equal(commits(short, 1, 1), true)
+  assert.equal(commits(short, 0, 2), true)
+  // Exposing the winning agenda in HQ can be worse than a second remote run.
+  g.addToScore(add(g, 'send_a_message'), 'runner')
+  g.check()
+  assert.equal(commits(long, 2, 3), true)
+  rez(g, 'palisade', 'hq')
+  assert.equal(commits(long, 2, 3), false)
+})

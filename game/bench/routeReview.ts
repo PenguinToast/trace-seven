@@ -130,7 +130,9 @@ if (![+reps, shard, shards].every(Number.isSafeInteger) || +reps < 1 || shard < 
 const sample = process.env.RECOVERY
 if (sample && sample !== 'natural' && sample !== 'enriched') throw Error('Expected RECOVERY=natural or enriched')
 const { corps, runners } = sample === 'enriched' ? recoveryLists() : { corps: scoringLists(), runners: library }
+const selected = process.env.CORP?.split(',')
 for (const [c, corp] of Object.entries(corps)) {
+  if (selected && !selected.includes(c)) continue
   if (!Object.keys(corp.cards).some(id => cardHints[id]?.advancedInstall)) continue
   if (sample && !corp.cards.kakurenbo) continue
   for (const [r, runner] of Object.entries(runners)) {
@@ -151,7 +153,7 @@ for (const [c, corp] of Object.entries(corps)) {
           used: outcome(run, id), skipped: outcome(control, id),
         }
       })
-      console.log(JSON.stringify({ seed, offers, plays }))
+      console.log(JSON.stringify({ seed, winner: run.winner, offers, plays }))
     }
   }
 }
