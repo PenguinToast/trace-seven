@@ -13,6 +13,7 @@ const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', fun
 })
 
 const orbitalDamage = 4
+const trashThenRecycle = 3
 
 export const agendaCards: Record<string, Definition> = {
   luminal_transubstantiation: {
@@ -22,6 +23,7 @@ export const agendaCards: Record<string, Definition> = {
     }),
   },
   longevity_serum: {
+    ai: { trashThenRecycle },
     orderText: { score: msg('Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.') },
     score: function* (g, p) {
       return yield* follow(serumTrash({ g, p }), longevitySerumScoreAfterTrashFromHand, { g, p })
@@ -71,7 +73,7 @@ const superconductingHubScoreConfirm = ask('superconducting_hub', 'score-confirm
   })
 
 const serumTrash = trashFromHand('longevity_serum', () => ({
-  count: Infinity, optional: true, hint: msg('Next, shuffle up to {0} cards from Archives into R&D, including cards you trash now.', 3),
+  count: Infinity, optional: true, hint: msg('Next, shuffle up to {0} cards from Archives into R&D, including cards you trash now.', trashThenRecycle),
 }))
 
-const serumRecycle = shuffleIntoRD('longevity_serum', 'discard', () => ({ count: 3, optional: true }))
+const serumRecycle = shuffleIntoRD('longevity_serum', 'discard', () => ({ count: trashThenRecycle, optional: true }))
