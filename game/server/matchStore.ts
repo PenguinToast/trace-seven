@@ -19,7 +19,7 @@ import {
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { archiveStep, expandArchive, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
+import { archiveBase, archiveStep, expandArchive, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
 import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
 import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -41,7 +41,7 @@ export type MatchOptions = Partial<Pick<Match,
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: GameplayTelemetry) {
-  const { frames, timeline, matchLog, history, replay, playback } = matchHistory(db)
+  const { timeline, matchLog, history, replay, playback } = matchHistory(db)
   const archive = matchArchive(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
@@ -221,12 +221,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const stored = readStored(rows[0].frame)
       try {
         const game = await restore({ ...m }, rows[0])
-        // Keep the recorded projection in step with the verified engine.
-        // The peer's row already has the delta. Never derive its base from
-        // a fresh projection, which may differ after a rules update.
-        const base = bases.get(game)
-        if (base?.rev !== rev && (stored.base === undefined || stored.base === parent && base?.rev === parent))
-          bases.set(game, expandArchive(stored, rev, base))
         const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build, projected: true }
         heads.set(m, current)
         return current
@@ -313,7 +307,40 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       throw error
     }
   }
-  async function resumeCached(m: Match, load: Parameters<typeof restoreGame>[2], head?: Step) {
+  // The private inputs and board changes follow the same branch. Fetch
+  // each missing row once, excluding both the cached prefix and the head
+  // already loaded for display. A one-move handoff needs no query here.
+  async function recover(m: Match, head?: Step, cached?: { head: number; game: Game }) {
+    const after = cached?.head ?? -1
+    const through = head?.parent ?? m.head
+    const path = through <= after ? [] : (await db.query<Step>(`
+      WITH RECURSIVE line AS (
+        SELECT rev,parent FROM steps WHERE id=$1 AND rev=$2
+        UNION ALL
+        SELECT s.rev,s.parent FROM line l JOIN steps s ON s.id=$1 AND s.rev=l.parent
+        WHERE l.parent>$3 AND l.parent<l.rev
+      )
+      SELECT rev,parent,side,key,frame FROM line JOIN steps USING(rev,parent)
+      WHERE id=$1 ORDER BY rev`, [m.id, through, after])).rows
+    if (head) path.push(head)
+    const last = path.at(-1)
+    check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
+      'This recording is incomplete.')
+    const game = await restoreGame(m, path, async () => new Map([[last.rev, last]]),
+      { rulesRelease, checkpoint: cached?.game })
+
+    // Rebuild from the recorded projections. A verified engine may display
+    // different facts after an update. Discard each parent as we advance.
+    let base = bases.get(game)
+    for (let i = 0; i < path.length; i++) {
+      const step = path[i]
+      if (isStored(step.frame)) base = expandArchive(readStored(step.frame), step.rev, base)
+      else if (step === last || isStored(path[i + 1].frame)) base = archiveBase(decode(step).frame, step.rev)
+    }
+    if (base) bases.set(game, base)
+    return game
+  }
+  async function resumeCached(m: Match, head?: Step) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head) return
     // An older build normally requires full verification. A v3 projection
@@ -321,32 +348,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     if (cached.head === m.head) return cached.game
-    // A peer normally sends us one new move. The head already contains
-    // that input. Fetch only skipped inputs and verify the complete link
-    // back to this engine, even if a rewind left gaps in the revisions.
-    const through = head?.parent ?? m.head
-    if (through < cached.head) return
-    const rows = through === cached.head ? [] : (await db.query<Omit<Step, 'frame'>>(
-      'SELECT rev,parent,side,key FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev',
-      [m.id, cached.head, through],
-    )).rows
-    if (head) rows.push(head)
-    if (rows.at(-1)?.rev !== m.head ||
-        rows.some((row, i) => row.parent !== (i ? rows[i - 1].rev : cached.head) || !row.key?.startsWith('{'))) return
     // A failed attempt can leave the coroutine partially advanced. Evict
     // it first and replay from the opening if the saved head disagrees.
     release(m.id)
     try {
-      return await restoreGame(m, rows, load, { checkpoint: cached.game })
+      return await recover(m, head, cached)
     } catch (error) {
       if (!(error instanceof Invalid)) throw error
     }
   }
   async function restore(m: Match, head?: Step) {
-    const load = async (revisions: number[]) => head && revisions.length === 1 && revisions[0] === head.rev
-      ? new Map([[head.rev, head]]) : frames(m, revisions)
-    const game = await resumeCached(m, load, head) ??
-      await restoreGame(m, await timeline(m), load, { rulesRelease })
+    const game = await resumeCached(m, head) ?? await recover(m, head)
     // Persist only when the move or accepted rewind commits.
     m.version = version
     m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)

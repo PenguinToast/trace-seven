@@ -47,51 +47,26 @@ function sameJSON(a: unknown, b: unknown) {
 }
 
 async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
-  const original = new Map(rows.map(row => [row.rev, row]))
-  if (!original.has(match.head)) throw Error('Missing recording head')
+  if (!rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
   const changes = new Map<number, Change>()
-  // Keep the original offer for the next move, even after its corresponding
-  // board has been archived. Forks may still need the older, untouched bytes.
-  let lastOffer: { rev: number; record: Recording } | undefined
-  function offer(rev: number) {
-    if (lastOffer?.rev === rev) return lastOffer.record
-    const row = original.get(rev)
-    if (row && !isStored(row.frame)) return decodeUnpacked(unpack(row), true)
-  }
-
-  // Only the preceding archive is kept expanded. When a fork jumps back to
-  // an earlier parent, follow the converted bytes to its nearest checkpoint.
-  let last: ArchiveBase | undefined
-  function previous(rev: number): ArchiveBase | undefined {
-    const path = []
-    let base: ArchiveBase | undefined
-    while (rev !== -1) {
-      if (last?.rev === rev) {
-        base = last
-        break
-      }
-      const row = original.get(rev)
-      if (!row) throw Error('Missing archive base')
-      const saved = readStored(changes.get(rev)?.frame ?? row.frame)
-      path.push({ rev, saved })
-      if (saved.base === undefined) break
-      if (saved.base !== row.parent || row.parent >= rev) throw Error('Invalid archive base')
-      rev = row.parent
-    }
-    for (const step of path.reverse()) base = expandArchive(step.saved, step.rev, base)
-    return base
-  }
+  // Rows are in revision order. Keep a parent only through its last retained
+  // child. This expands the shared prefix of reported forks just once, while
+  // a linear history needs only the preceding board and its original offer.
+  const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
+  const parents = new Map<number, { base: ArchiveBase; frame: Buffer; offer?: Recording }>()
 
   for (const row of rows) {
     const { rev, parent } = row
-    if (rev < 0 || (rev ? parent < 0 || parent >= rev || !original.has(parent) : parent !== -1))
+    const prior = parents.get(parent)
+    if (rev < 0 || (rev ? !prior || parent >= rev : parent !== -1))
       throw Error('Invalid recording ancestry')
+    if (lastChild.get(parent) === rev) parents.delete(parent)
     const stored = isStored(row.frame) ? readStored(row.frame) : undefined
     // Promote captions and private input metadata in memory. Both the
     // decision and the move must see the original parent, even on a fork.
     const { nextKey, clearLabel } = stored ? { nextKey: row.key, clearLabel: false }
-      : await promoteDecision(row, () => original.get(parent)?.frame)
-    const playback = stored?.playback ?? historicalMove(offer(parent), {
+      : await promoteDecision(row, () => prior?.frame)
+    const playback = stored?.playback ?? historicalMove(prior?.offer, {
       rev, side: row.side, key: nextKey, label: clearLabel ? null : row.label,
     })
     if (!validPlaybackMove(playback) || (playback.kind === 'opening' ? rev !== 0 : !rev || playback.actor !== row.side))
@@ -99,7 +74,8 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
     if (playback.kind === 'legacy') stats.legacy++
     if (playback.kind === 'private') stats.masked++
     if (stored) {
-      last = expandArchive(stored, rev, stored.base === undefined ? undefined : previous(parent))
+      const base = expandArchive(stored, rev, prior?.base)
+      if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame })
       continue
     }
     // Even a live head becomes immutable. Hash the original offer so recovery
@@ -110,17 +86,16 @@ async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>)
     // offers too, before discarding the only copy of their action labels.
     if (source.formatVersion === undefined && !isDeepStrictEqual(restoreFrame(compactFrame(record.frame)), record.frame))
       throw Error('Changed recorded captions')
-    lastOffer = { rev, record }
-    const base = previous(parent)
-    const { bytes, base: expected } = archiveStep(record, playback, rev, base)
+    const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base)
     const saved = readStored(bytes)
     const { frame, menu } = record
     const offerHash = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
     if (!sameJSON(saved.playback, playback) || saved.build !== record.build || saved.offer !== offerHash ||
         saved.digest !== record.digest || saved.reversible !== frame.reversible)
       throw Error('Changed recovery metadata')
-    last = expandArchive(saved, rev, base)
-    if (!sameJSON(last, expected)) throw Error('Changed archived board')
+    const base = expandArchive(saved, rev, prior?.base)
+    if (!sameJSON(base, expected)) throw Error('Changed archived board')
+    if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame, offer: record })
     changes.set(rev, { rev, frame: bytes, key: nextKey, clearLabel })
   }
   return changes

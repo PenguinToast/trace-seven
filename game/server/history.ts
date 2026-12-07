@@ -6,7 +6,7 @@ import { cardName, english, joinMessages, labeled, msg, named, serverName, type 
 import { legacyMessage } from '../engine/legacyMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { expandArchive, isStored, readRecordings, readStored, storageVersion, type ArchiveBase } from './boardStorage.ts'
+import { archiveBase, expandArchive, isStored, recordingReader, readStored, storageVersion, type ArchiveBase } from './boardStorage.ts'
 import { historicalMove } from './historicalMove.ts'
 import { replayCaption } from '../engine/promoteReplay.ts'
 import { decisionMessage } from '../decisionLabels.ts'
@@ -47,6 +47,7 @@ export function branchPath<T extends Pick<Step, 'rev' | 'parent'>>(rows: T[], he
 }
 
 type EventLog = {
+  read: ReturnType<typeof recordingReader>
   branch: number
   head: number
   last?: Pick<View, 'log' | 'logCount'>
@@ -165,19 +166,21 @@ export function matchHistory(db: Client) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
     if (cached?.branch !== m.branch || cached.head > revision)
-      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map() }
+      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map(), read: recordingReader(db, m.id) }
     logs.delete(key)
     const through = Math.min(revision, m.head)
     if (cached.head < through) {
       const after = cached.head
-      const revisions = (path ?? (await timeline(m)))
-        .filter((d) => after < d.rev && d.rev <= through)
-        .map((d) => d.rev)
-      // Bound decompression memory independently of match length. Subsequent
-      // reads may need the last checkpoint to expand the first change.
+      // The log only needs branch links. Avoid rereading the full private
+      // input transcript every time an open log gains another entry.
+      const line = path ?? branchPath((await db.query<Pick<Decision, 'rev' | 'parent'>>(
+        'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
+        [m.id, after, m.head],
+      )).rows, m.head)
+      const revisions = line.filter(d => after < d.rev && d.rev <= through).map(d => d.rev)
       for (let i = 0; i < revisions.length; i += 128) {
         const batch = revisions.slice(i, i + 128)
-        const rows = await readRecordings(db, m.id, batch)
+        const rows = await cached.read(batch)
         for (const rev of batch) {
           const { frame } = rows.get(rev)!
           const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
@@ -207,10 +210,11 @@ export function matchHistory(db: Client) {
     const { firstEvent } = await eventLog(m, s, m.head, fullPath)
     const path = fullPath.slice(1)
     const history: HistoryPoint[] = []
+    const read = recordingReader(db, m.id)
     for (let i = 0; i < path.length; i += 128) {
       const batch = path.slice(i, i + 128)
       const indexed = batch.map(indexedPoint)
-      const legacy = await readRecordings(db, m.id, batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
+      const legacy = await read(batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
       for (const [i, d] of batch.entries()) {
         const point = scopedPoint(indexed[i] ?? unindexedPoint(d, legacy.get(d.parent)!.frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
@@ -254,7 +258,8 @@ export function matchHistory(db: Client) {
         check(step?.frame.length, 'This position was removed when the match was rewound.')
         const saved = isStored(step.frame) ? readStored(step.frame) : unpack(step)
         if ('boards' in saved) {
-          check(saved.base === undefined || saved.base === d.parent, 'This recording is incomplete.')
+          check(d.rev === 0 ? d.parent === -1 : saved.base === d.parent, 'This recording is incomplete.')
+          if (!base && parent) base = archiveBase(decode(parent).frame, parent.rev)
           base = expandArchive(saved, d.rev, base)
         } else base = undefined
         const move = saved.formatVersion === storageVersion ? saved.playback : historicalMove(parent && decode(parent), d)
@@ -314,10 +319,11 @@ export function matchHistory(db: Client) {
     }
     // Limit the requested perspective only. Private menu size must not
     // affect the other player's export. Reserve room for the RPC envelope.
+    const read = recordingReader(db, m.id)
     let bytes = 1024 + Buffer.byteLength(JSON.stringify(result))
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
-      const tape = await readRecordings(db, m.id, batch.map((d) => d.rev))
+      const tape = await read(batch.map((d) => d.rev))
       for (const d of batch) {
         const { frame } = tape.get(d.rev)!
         const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)

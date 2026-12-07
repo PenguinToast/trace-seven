@@ -9,7 +9,7 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | One recorded move, build, digest when available and reversibility. A checkpoint or changes for each available perspective, plus a private offer fingerprint for unfinished positions. | Playback, inspection, rewind and verification |
+| `steps.frame` | One recorded move, build, digest when available and reversibility. The opening board or changes from the actual parent for each available perspective, plus a private offer fingerprint for unfinished positions. | Playback, inspection, rewind and verification |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the structured decision in the move, turn, phase and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
 | Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
@@ -17,11 +17,11 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 [The writer](server/matchStore.ts) inserts the final [v3 payload](server/boardStorage.ts) once at each decision boundary, including the opening deal and any position waiting for input. An automatic sequence can resolve inside one step. Accepting the next move leaves the previous row untouched. The engine holds the live menu in memory. Each nonterminal position records a 128-bit fingerprint of the acting seat, ordered private choices, prompt and actions including keys, prices and targets. It excludes duplicate message fields and the default decline hint. A completed position needs no fingerprint.
 
-A replay starts with the opening board and records each move and the changes to each viewer’s board. Corp, Runner, omniscient and spectator changes stay separate. Database checkpoints speed up random access. They never add a move or appear in a download. Menus, prompt wording, selected controls and response settings are absent even at checkpoints.
+Revision zero contains the opening board. Every later revision records a move and the changes from its actual parent, including the first move after a rewind, a restart or a legacy save. Corp, Runner, omniscient and spectator changes stay separate. Closing spectator access drops that view and leaves the other views on their existing chains. No step stores menus, prompt wording, selected controls or response settings.
 
-**Replica handoffs** · Each replica keeps the recorded board alongside its verified engine. The latest row carries both the private input and the recorded board change. When a peer is one move behind, it uses that row to advance both without a second lookup. If it misses several moves, it checks the parent links and fetches the missing inputs. An append that needs older board changes follows the branch back to the cached board or the nearest independent board. A cold engine still needs the private input history to resume. The server never substitutes a new build’s projection for a recorded parent.
+**Replica handoffs** · A replica keeps the latest reconstructed board with the verified engine in a cache of up to 64 recent games. A peer one move behind uses the head row to advance both. If it misses several moves, one query follows the missing parent links and fetches each private input and board change together. Rollback and branch changes discard the affected engine and its board.
 
-**Checkpoint policy** · The current writer stores an independent board at the deal, after a legacy boundary or perspective change, and every 32 positions otherwise. A cold seek in these recordings reads at most 32 board rows. Readers and the migration follow actual parent links until an independent board. They need no interval or stored depth. A different interval, even just the opening board, works without a format change. Sequential playback carries the preceding board across query batches without running the rules.
+**Cold reads** · A fresh replica follows the active branch back to the deal once. It replays the inputs to restore the rules program and applies the recorded changes to recover the exact board for the next write. Even a compatible new build can display different facts. The next delta must use the board that was actually recorded. A cold seek also costs a walk from the opening, but requires no rules engine. Sequential exports and logs carry the preceding board across query batches. An open log keeps its last board for incremental reads. None of these caches needs to survive a process restart.
 
 AI recovery checkpoints are separate. If the checkpoint is identical to the parent's, `decisions.memory_rev` points directly to the full checkpoint on that branch. A waiting player can change timing and funding preferences without another board. The server keeps the latest values privately until the next input or rewind. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision. The viewer animates adjacent positions using events and board changes. Exact timing, gestures and intermediate boards inside automatic sequences are absent.
 
@@ -57,11 +57,11 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 ## Resuming a live match
 
-[Recovery](server/recording.ts) replays [semantic inputs and timing decisions](engine/replay.ts) from the original deal or a verified checkpoint. That rebuilds the suspended rules program. An exported replay only needs the recorded views.
+[Recovery](server/recording.ts) replays [semantic inputs and timing decisions](engine/replay.ts) from the original deal or a verified live engine in memory. That rebuilds the suspended rules program. An exported replay only needs the recorded views.
 
 Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Engine recovery reads just the head payload for its final check. A same-build restart replays the inputs and verifies the last digest. After a rewind, the target remains archived so an existing report can still follow its original branch. The server verifies the private state and regenerates the live controls before accepting input.
+Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. The final recovery check uses the digest and offer fingerprint at the head. A same-build restart replays the inputs and verifies the last digest. After a rewind, the target remains archived so an existing report can still follow its original branch. The server verifies the private state and regenerates the live controls before accepting input.
 
 Live recovery requires a schema 4 digest at every position, including rewind targets. Presentation changes such as adding a response button never enter that digest. A request a player actually made does. Closed Heist raids can still play back their recorded views without a digest.
 
@@ -146,7 +146,7 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The job reads a consistent snapshot of one match, including reported branches. It uses each original parent offer to reconstruct the move before discarding controls. It verifies the reconstructed boards, reversibility, build, recovery digest and offer fingerprint, including at a live head. Pruned steps stay empty. Each retained legacy step receives one update. Existing v3 steps receive none. A supported decision keeps one structured caption, and the transaction clears its redundant indexed label. Retired inputs keep their sole indexed caption. Private answer bytes, AI memory and parent links survive.
+The job reads a consistent snapshot of one match, including reported branches. It uses each original parent offer to reconstruct the move before discarding controls. It expands a shared prefix once, releases each board after its last retained child and writes only deltas after the deal. A v3 move made during rollout can already reference a legacy parent. The live writer and converter pack that parent identically. It verifies the reconstructed boards, reversibility, build, recovery digest and offer fingerprint, including at a live head. Pruned steps stay empty. Each retained legacy step receives one update. Existing v3 steps receive none. A supported decision keeps one structured caption, and the transaction clears its redundant indexed label. Retired inputs keep their sole indexed caption. Private answer bytes, AI memory and parent links survive.
 
 Planning runs outside the transaction after the snapshot. Apply takes the recording maintenance lock, locks the match and checks the match, retained step and decision row versions again. It writes batches of 64 in a single transaction per match. A busy or changed match is skipped in full. Restart the command after interruption. `plannedByteChange` counts compressed frames, keys and cleared labels before database overhead. `legacy` counts moves that retain a historical caption and `masked` counts decisions without a safe description. Both remain playable.
 
@@ -154,7 +154,7 @@ A clean final dry run has zero `needsBackfill`, `busy` and `invalid`. Retry busy
 
 ## Compression
 
-Each v3 payload has a four-byte header (`T7`, version 3, then 0 for a standalone board or 1 for a change) and a level-6 DEFLATE stream. PostgreSQL can find the nearest checkpoint from the header without decoding the board. Legacy independent level-1 and level-6 streams remain readable. The older compactor below handles retention, AI checkpoints and legacy compression independently of the v3 conversion.
+Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field. Legacy independent level-1 and level-6 streams remain readable. The older compactor below handles retention, AI checkpoints and legacy compression independently of the v3 conversion.
 
 To compact an existing database, initialize migration 10 and use the matching or newer release image with its runtime `DATABASE_URL`. Older compactors can discard reported boards. Run `bun --no-env-file --no-install server/compactRecordings.ts --dry-run` to measure eligible recordings. After verifying a recovery backup, run the same command with `--apply`, then repeat the dry run to check for remaining work. Use a release whose live and rollback versions both understand `decisions.memory_rev`.
 
@@ -166,7 +166,7 @@ The server checks the 32 MiB limit before compression. [The browser](ui/table/re
 
 ## Decision
 
-Keep recorded outcomes, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images. The server reconstructs database positions from the closest recorded board and its changes. The browser expands a downloaded sequence once before seeking.
+Keep recorded outcomes, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images. The server reconstructs a position from the opening or a cached ancestor and the intervening changes. The browser expands a downloaded sequence once before seeking.
 
 If an operation paid out five credits in the recording and now pays four, the replay still shows the five-credit gain and recorded balance. Inspecting the card shows today's wording. That mismatch is acceptable. Never simulate a past move to reconcile the two.
 
@@ -186,18 +186,19 @@ If paging is introduced, follow the active parent path and filter for the author
 
 ### PostgreSQL storage
 
-Before removing the stored depth field, we replayed a 289-position game between the Hard AIs using starter decks and seed `playback-size` in disposable PostgreSQL databases. A trigger counted every write to `steps` and summed the logical bytes of `frame` and `key` on each new row version. The last column uses `pg_column_size` on the retained values.
+We replayed the same 288 moves from a starter-deck game with seed `playback-size` in disposable PostgreSQL databases. The first two measurements used earlier development builds. A trigger counted every write to `steps` and summed the logical bytes of `frame` and `key` on each new row version. The last column uses `pg_column_size` on the retained values.
 
 | Writer | Inserts | Updates | Bytes written | Bytes retained |
 | --- | ---: | ---: | ---: | ---: |
 | Interim v3, replacing each live offer | 289 | 288 | 1,410,260 | 355,970 |
-| Direct v3, one insert per position | 289 | 0 | 341,335 | 343,461 |
+| Direct v3, periodic boards | 289 | 0 | 341,335 | 343,461 |
+| Direct v3, opening and deltas | 289 | 0 | 319,751 | 321,776 |
 
-Direct writes reduced logical payload traffic by 76% in this game. The [CI fixture](tests/server/playback.test.ts) inspects each position before the next move, counts row events and requires both written and retained bytes to be less than half those of a full v2 recording including private inputs. These measurements exclude other columns and tables, indexes, WAL and physical disk overhead.
+The opening and deltas reduced logical payload traffic by 77% compared with replacing pending offers. The [CI fixture](tests/server/playback.test.ts) inspects each position before the next move, counts row events and requires both written and retained bytes to be less than half those of a full v2 recording including private inputs. These measurements exclude other columns and tables, indexes, WAL and physical disk overhead.
 
 With two PostgreSQL clients alternating 64 writes and reading each peer update, the old handoff path fetched 1,055 extra board rows in 63 recursive queries. Advancing the cached board on receipt eliminated all 63 queries. The writer and the receiving replica each read one head row per move in this test. These counts cover `steps` reads, excluding other match and session data.
 
-We also encoded the same 289 positions at different checkpoint intervals and timed 96 individual seeks per interval in a warm local database. These numbers describe this workload only.
+An earlier experiment encoded the same 289 positions at different checkpoint intervals and timed 96 individual seeks per interval in a warm local database. These numbers describe this workload only.
 
 | Positions per checkpoint | Retained kB | 95th percentile seek |
 | ---: | ---: | ---: |
@@ -208,7 +209,7 @@ We also encoded the same 289 positions at different checkpoint intervals and tim
 | 128 | 328 | 4.93 ms |
 | Opening only | 324 | 9.98 ms |
 
-Using 32 positions saves about 6% over 16. Moving to 64 saves another 3% and doubles the worst-case row count for a seek or cold append. Keeping only the opening board would let that cost grow with the whole match.
+The opening-only design trades slower uncached seeks for smaller writes and a single durable representation. In a separate local Bun run at move 256, the median playable resume took 22.4 ms with an empty replica cache and 0.54 ms with a warm one. Both used a warm PostgreSQL database. A board alone cannot resume a suspended card effect.
 
 ### Portable file sizes
 
