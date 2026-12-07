@@ -9,6 +9,7 @@ export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
   let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
   let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
+  const offeredOperations = new Set<string>(), playedOperations = new Set<string>()
   // Read each resolved change once, including effects triggered by Runner
   // actions and the final move. Do not count hosted credits as payouts.
   function action(v: View, a: Action, g: Match) {
@@ -24,6 +25,13 @@ export function corpReview() {
     }
     if (a.kind === 'remove-tag') basicClears++
     if (v.side !== 'corp') return
+    // Ordinary operation plays only. Count each title once per game,
+    // even if the same card remains in HQ for several action menus.
+    if (v.phase === 'action' && v.active === 'corp') {
+      for (const t of v.actions)
+        if (t.kind === 'play' && t.id && cards[t.id]?.type === 'operation') offeredOperations.add(t.id)
+      if (a.kind === 'play' && a.id && cards[a.id]?.type === 'operation') playedOperations.add(a.id)
+    }
     if (a.kind === 'credit') {
       basicCredits++
       if (v.corp.credits >= 10 && v.corp.hand.some(isAgenda)) bankedCredits++
@@ -57,6 +65,7 @@ export function corpReview() {
       placed, rezzed, installed, declined, flooded, waiting,
       tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
       scores, fastScores, peakProtected, bankedCredits,
+      offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,

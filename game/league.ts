@@ -2,6 +2,7 @@
  * its seat view. Only the label collector and evaluator see hidden cards. */
 import { resolve } from 'node:path'
 import { corpReview } from './bench/corpReview.ts'
+import { incomePivot } from './bench/incomePivot.ts'
 import { Match } from './engine.ts'
 import { library } from './lists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
@@ -59,11 +60,15 @@ if (!Number.isSafeInteger(shards) || !Number.isSafeInteger(shard) || shard < 0 |
 const corp = seats('corp'),
   runner = seats('runner')
 if (!corp.length || !runner.length) throw Error('No opponents selected')
-// Stress-test unfamiliar lists without simply removing their agendas,
-// economies or breakers. Exchange three whole playsets for legal alternatives
-// of the same type. Use the same substitution and deal for every variant.
-function unfamiliar(deck: Deck, seed: string): Deck {
-  if (!process.env.PERTURB) return deck
+const perturb = process.env.PERTURB
+if (perturb && !['1', 'both', 'corp', 'runner'].includes(perturb))
+  throw Error('Expected PERTURB=1, both, corp or runner')
+type Swap = { side: Side; out: string; in: string; copies: number }
+// Each side draws its own replacements, so changing one side or both
+// selects the same three playsets for that side. Keep type, agenda points
+// and icebreaker status. Economy, breaker subtype and strategy can change.
+function unfamiliar(deck: Deck, seed: string, swaps: Swap[]): Deck {
+  if (!perturb || (perturb !== '1' && perturb !== 'both' && perturb !== deck.side)) return deck
   const digest = createHash('sha256')
     .update(seed + deck.side)
     .digest()
@@ -96,6 +101,7 @@ function unfamiliar(deck: Deck, seed: string): Deck {
       d.cards[replacement.id] = qty
       delete d.cards[id]
       if (!validate(d).length) {
+        swaps.push({ side: deck.side, out: id, in: replacement.id, copies: qty })
         done++
         break
       }
@@ -108,6 +114,7 @@ function unfamiliar(deck: Deck, seed: string): Deck {
 }
 function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck) {
   if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
+  if (name === 'income-pivot') return incomePivot(v, memory, opposingDeck)
   if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
   // Retain public scouting while withholding the list on just this seat.
   if (name === 'closed') return choose(v, 'hard', memory)
@@ -129,8 +136,9 @@ for (const c of corp)
   for (const r of runner)
     for (let i = shard; i < repetitions; i += shards) {
       const seed = [prefix, c, r, i].join('/')
-      const leftDeck = unfamiliar(library[c], seed),
-        rightDeck = unfamiliar(library[r], seed)
+      const swaps: Swap[] = []
+      const leftDeck = unfamiliar(library[c], seed, swaps),
+        rightDeck = unfamiliar(library[r], seed, swaps)
       for (const variant of styles) {
         const [left, right] = variant.split(',')
         const g = new Match(seed, leftDeck, rightDeck)
@@ -214,6 +222,7 @@ for (const c of corp)
                     i,
                     seed,
                     variant,
+                    swaps: swaps.length ? swaps : undefined,
                     winner: g.winner,
                     review: review?.finish(g),
                     steps,
