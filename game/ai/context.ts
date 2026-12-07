@@ -31,7 +31,7 @@ function indexFaces(v: View) {
 
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
-export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>, opponentList?: OpponentList) {
+export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>, opponentList?: OpponentList, practice = !!opponentList) {
   // A root keeps its opaque handle while it stays installed. Restore just
   // its identity in this seat's working copy, retaining today's counters.
   if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {
@@ -57,7 +57,10 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // increments the round when the Corp starts, before the Runner's turn.
   const turn = v.turn - Number(v.side === 'runner' && v.active === 'corp')
   const depth = turn % 2 ? Math.floor(tier) : Math.ceil(tier)
-  const opponent = depth === 2 ? scout(v, m.shown, tier === 2 ? opponentList : undefined) : undefined
+  // Hints and the skill observer also rank seat views. They do not
+  // inherit the practice bot's planning or its opponent list.
+  const skirmish = practice && !v.mission && !v.heist
+  const opponent = depth === 2 ? scout(v, m.shown, skirmish && tier === 2 ? opponentList : undefined) : undefined
   let faces: Map<string, Face> | undefined
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined
@@ -65,7 +68,8 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
     v,
     m,
     opponent,
-    strategy: corpStrategy(v, depth, opponent, m.corpStyle),
+    skirmish,
+    strategy: corpStrategy(v, depth, opponent, m.corpStyle, skirmish && tier >= 0),
     easy: depth <= 0,
     hard: depth === 2,
     intro: Math.max(0, -tier),

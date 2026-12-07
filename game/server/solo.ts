@@ -20,8 +20,14 @@ import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, typ
 
 // Count maps belong to the bot call only. Never add them to a seat view,
 // replay frame, human hint or adaptive skill observation.
-export function practiceOpponentList(m: Pick<Match, 'level' | 'chapter' | 'lesson' | 'puzzle' | 'heist' | 'seats' | 'room'>, side: Side) {
-  if (m.room || m.seats[side].owner !== 'AI' || m.level !== levels.indexOf('hard') || m.chapter || m.lesson || m.puzzle || m.heist) return
+type PracticeMatch = Pick<Match, 'level' | 'chapter' | 'lesson' | 'puzzle' | 'heist' | 'seats' | 'room'>
+
+export function skirmishBot(m: PracticeMatch, side: Side) {
+  return !m.room && m.seats[side].owner === 'AI' && !m.chapter && !m.lesson && !m.puzzle && !m.heist
+}
+
+export function practiceOpponentList(m: PracticeMatch, side: Side) {
+  if (!skirmishBot(m, side) || m.level !== levels.indexOf('hard')) return
   return m.seats[rival(side)].deck?.cards
 }
 

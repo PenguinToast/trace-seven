@@ -85,7 +85,7 @@ const plays = new Set(['play', 'run', 'credit', 'draw', 'advance', 'ability', 's
 export function observePlayer(state: Adaptation, view: View, key: string, ordinary = true) {
   const action = view.actions.find(a => a.key === key)
   if (!action || view.decision !== view.side) return
-  const x = observeDecision(view, 'hard', state.observer)
+  const x = observeDecision(view, 'hard', state.observer, undefined, false)
   if (ordinary && view.phase === 'action' && !view.run && plays.has(action.kind))
     state.pending += evidence(state, view, action)
   rememberAction(x, action, state.observer)

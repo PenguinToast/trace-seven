@@ -5,7 +5,7 @@ import { observeDecision, type Memory } from '../../ai/memory.ts'
 import { ambushBuffer, centralRisk, tagDamage } from '../../ai/runner/targets.ts'
 import { library } from '../../lists.ts'
 import { adaptiveLevel } from '../../protocol.ts'
-import { practiceOpponentList } from '../../server/solo.ts'
+import { practiceOpponentList, skirmishBot } from '../../server/solo.ts'
 import { add, fixture, put } from '../rulings/rigCases.ts'
 
 test('Only the fixed Hard practice opponent gets the other registered list, separate from observations', () => {
@@ -18,6 +18,9 @@ test('Only the fixed Hard practice opponent gets the other registered list, sepa
   }
   assert.equal(practiceOpponentList(match, 'runner'), match.seats.corp.deck.cards)
   assert.equal(practiceOpponentList(match, 'corp'), undefined)
+  assert.equal(skirmishBot({ ...match, level: adaptiveLevel }, 'runner'), true)
+  for (const other of [{ chapter: 1 }, { lesson: 'firstRun' as const }, { puzzle: 'p' }, { room: 'r' }])
+    assert.equal(skirmishBot({ ...match, ...other }, 'runner'), false)
   for (const other of [{ level: 0 }, { level: 1 }, { level: adaptiveLevel }, { chapter: 1 }, { puzzle: 'p' }, { room: 'r' }])
     assert.equal(practiceOpponentList({ ...match, ...other }, 'runner'), undefined)
   const g = fixture('nbn_reality_plus')

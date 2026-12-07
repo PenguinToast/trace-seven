@@ -100,7 +100,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     case 'trash-resource':
       // The resource and the Runner's identity can both charge cards.
       // Don't turn a tag into a forced agenda discard.
-      if (x.opponent?.list && a.trashFromHQ && v.corp.hand.filter(t => !isAgenda(t)).length < a.trashFromHQ)
+      if (x.strategy.conserve && a.trashFromHQ && v.corp.hand.filter(t => !isAgenda(t)).length < a.trashFromHQ)
         return skip
       return plan(hard && money > 5 ? 5.2 : 0, 'Remove the Runner’s income while they are tagged.')
     case 'play': {

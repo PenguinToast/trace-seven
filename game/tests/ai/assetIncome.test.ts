@@ -38,7 +38,7 @@ test('A funded third advance refunds the fourth click instead of cashing out an 
 })
 
 test('Optional start draws share the space left in HQ after reserving the mandatory draw', () => {
-  function openTurn(hand: number, ...assets: string[]) {
+  function openTurn(level: 'easy' | 'medium' | 'hard', hand: number, ...assets: string[]) {
     const g = fixture()
     g.active = 'corp'
     for (let i = 0; i < hand; i++) add(g, 'hedge_fund')
@@ -50,13 +50,15 @@ test('Optional start draws share the space left in HQ after reserving the mandat
       g['current'] = d
       const v = g.project('corp')
       g['current'] = previous
-      const key = choose(v, 'hard', m, { sure_gamble: 3 })
+      const key = choose(v, level, m, level === 'hard' ? { sure_gamble: 3 } : undefined)
       return v.actions.findIndex(a => a.key === key)
     })
     return g.corp.hand.length
   }
-  assert.equal(openTurn(3, 'federal_fundraising', 'csr_campaign'), 5)
-  assert.equal(openTurn(4, 'federal_fundraising'), 5)
-  assert.equal(openTurn(4, 'csr_campaign'), 5)
-  assert.equal(openTurn(2, 'federal_fundraising', 'csr_campaign'), 5)
+  for (const level of ['easy', 'medium', 'hard'] as const) {
+    assert.equal(openTurn(level, 3, 'federal_fundraising', 'csr_campaign'), 5)
+    assert.equal(openTurn(level, 4, 'federal_fundraising'), 5)
+    assert.equal(openTurn(level, 4, 'csr_campaign'), 5)
+    assert.equal(openTurn(level, 2, 'federal_fundraising', 'csr_campaign'), 5)
+  }
 })

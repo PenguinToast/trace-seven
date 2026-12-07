@@ -114,7 +114,7 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     // Pay one click to install from HQ. The agenda being scored cannot
     // also supply a counter, and faceup Archives cards cannot be recycled.
     const inHand = corp.hand.includes(p)
-    if (inHand && !x.opponent?.list) return
+    if (inHand && !x.strategy.planFromDeck) return
     const spare = corp.hand.filter(q => q.uid !== agenda.uid && isAgenda(q)).length +
       corp.discard.filter(q => q.uid !== agenda.uid && q.facedown && isAgenda(q)).length
     return tool(Number(inHand), Math.min(capacity, spare))
@@ -156,7 +156,7 @@ function advanceRefund(x: Context, f: Face): Tool | undefined {
   const { v, m } = x
   const { clicks, credits } = v.corp
   const taken = m.wageActions?.advance ?? 0
-  if (!x.opponent?.list || !m.wageActions || v.phase !== 'action' || left(f) !== clicks + 1 ||
+  if (!x.strategy.planFromDeck || !m.wageActions || v.phase !== 'action' || left(f) !== clicks + 1 ||
       credits < left(f) || !v.actions.some(a => a.kind === 'advance' && a.card === f.uid)) return
   for (const t of x.roots) {
     const trigger = cardHints[t.id!]?.repeatClick

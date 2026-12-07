@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { choose, type Memory } from '../../ai.ts'
+import { choose, type Difficulty, type Memory } from '../../ai.ts'
 import { fixture, put, rez, add, play, next, run, use } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
@@ -11,7 +11,7 @@ import { HeistRules } from '../../heist/rules.ts'
 
 // Drive real options from the rules engine, including choices that do
 // not have a "fully break" shortcut. The policy sees only its own view.
-function policy(g: Match, deck: string | Record<string, number>, memory: Memory = {}) {
+function policy(g: Match, deck: string | Record<string, number>, memory: Memory = {}, level: Difficulty = 'hard') {
   return (d: Decision) => {
     if (d.side === 'corp') return next(d)
     const previous = g['current']
@@ -22,7 +22,7 @@ function policy(g: Match, deck: string | Record<string, number>, memory: Memory 
     view.prompt = undefined
     for (const a of view.actions) a.label = 'Choose'
     view.decklist = typeof deck === 'string' ? library[deck].cards : deck
-    const key = choose(view, 'hard', memory)
+    const key = choose(view, level, memory)
     return view.actions.findIndex((o) => o.key === key)
   }
 }
@@ -479,6 +479,38 @@ test('Mercury spends one Malandragem counter before paying four credits or remov
   assert.equal(bypass.counters.power, 1)
 })
 
+test('Medium prices the trash fee before running a known asset', () => {
+  const g = fixture()
+  const asset = rez(g, 'wage_workers', 'new')
+  for (let i = 0; i < 4; i++) add(g, 'unity')
+  const decide = policy(g, 'spar-shaper', {}, 'medium')
+  g.runner.credits = 3
+  assert.notEqual(action(g, decide).server, asset.server)
+  g.runner.credits = 4
+  const breach = action(g, decide)
+  assert.equal(breach.server, asset.server)
+  play(breach.exec!(), decide)
+  assert.ok(g.corp.discard.includes(asset))
+})
+
+test('Medium Skirmish budgets a known steal fee after paying for ice', () => {
+  const g = fixture()
+  const prize = put(g, 'bellona', 'new')
+  prize.faceup = true
+  rez(g, 'ablative_barrier', prize.server)
+  put(g, 'cleaver')
+  for (let i = 0; i < 4; i++) add(g, 'unity')
+  const decide = policy(g, 'spar-shaper', {}, 'medium')
+  g.runner.credits = 5
+  assert.notEqual(action(g, decide).server, prize.server)
+  g.runner.credits = 6
+  const breach = action(g, decide)
+  assert.equal(breach.server, prize.server)
+  play(breach.exec!(), decide)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.credits, 0)
+})
+
 test('After Adrian Seis limits access, Mercury can return for the still-hidden agenda', () => {
   const g = fixture('au_co_the_gold_standard_in_clones', 'mercury_chrome_libertador')
   const agenda = put(g, 'regenesis', 'new')
@@ -505,6 +537,7 @@ test('After Adrian Seis limits access, Mercury can return for the still-hidden a
   g.runner.credits = 3
   assert.notEqual(retry({}).server, server)
   g.runner.credits = 4
+  assert.equal(action(g, policy(g, 'sidechannel', structuredClone(memory), 'medium')).server, server)
   const second = action(g, decide)
   assert.equal(second.server, server)
   play(second.exec!(), decide)

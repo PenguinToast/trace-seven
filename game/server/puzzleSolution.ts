@@ -45,7 +45,7 @@ export function puzzleSolution(id: string): Tape {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
       facts.push({ kind: 'private', actor: side })
       decisionMessages.push(msg(side === 'corp' ? 'corp decision' : 'runner decision'))
-      game.apply(side, choose(game.project(side), 'hard', memory))
+      game.apply(side, choose(game.project(side), 'hard', memory, undefined, false))
     }
     views.push(seat())
   }

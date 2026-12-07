@@ -3,7 +3,8 @@ import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
 
-function turn(g: ReturnType<typeof fixture>, credits: number, clicks = 3, list: Record<string, number> = { sure_gamble: 3 }) {
+function turn(g: ReturnType<typeof fixture>, credits: number, clicks = 3, list: Record<string, number> = { sure_gamble: 3 },
+  level: 'easy' | 'medium' | 'hard' | number = 'hard', skirmish = true) {
   g.active = 'corp'
   g.corp.clicks = clicks
   g.corp.credits = credits
@@ -15,7 +16,7 @@ function turn(g: ReturnType<typeof fixture>, credits: number, clicks = 3, list: 
     g['current'] = d
     const v = g.project('corp')
     g['current'] = previous
-    const key = choose(v, 'hard', memory, list)
+    const key = choose(v, level, memory, level === 'hard' ? list : undefined, skirmish)
     const i = v.actions.findIndex(a => a.key === key)
     const action = v.actions[i]
     actions.push(action.kind + ' ' + (action.id || action.server || action.mode || ''))
@@ -129,4 +130,15 @@ test('Mitosis saves the spare ice when an existing remote can already score on t
   assert.equal(target.counters.advancement, 2)
   assert.equal(spare.zone, 'hand')
   assert.equal(op.zone, 'hand')
+})
+
+test('Medium and Adaptive can recover a winning agenda without seeing the opposing list', () => {
+  for (const [level, skirmish] of [['medium', true], [1.5, true], [2, true], ['easy', true], ['medium', false]] as const) {
+    const g = fixture()
+    const target = add(g, 'elivagar_bifurcation', 'discard')
+    add(g, 'kakurenbo')
+    g.corp.points = 6
+    turn(g, 2, 3, undefined, level, skirmish)
+    assert.equal(target.zone, skirmish && level !== 'easy' ? 'scored' : 'discard')
+  }
 })
