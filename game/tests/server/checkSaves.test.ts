@@ -3,8 +3,8 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { checkSaves } from '../../server/checkSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { decode, type Step } from '../../server/recording.ts'
-import { encode } from './legacyRecording.ts'
+import { archiveStep } from '../../server/boardStorage.ts'
+import { legacyOffer } from './legacyRecording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
@@ -31,17 +31,18 @@ test('save preflight checks active branches, counts changed offers and leaves ev
 
   // A changed offer can be reissued after an upgrade. The same discrepancy
   // in a current build is a malformed save.
-  for (const state of ['current', 'rewound', 'timing', 'previous']) {
+  for (const state of ['current', 'rewound', 'timing', 'previous', 'compatible']) {
     const game = await create()
-    if (state === 'previous') game.version = 'previous'
+    if (state === 'previous' || state === 'compatible') game.version = 'previous'
     if (state === 'rewound') game.revision++
     if (state === 'timing') game.pendingTiming = { side: 'runner', settings: { manualFunding: true } }
     await store.save(game)
-    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=0', [game.id])
-    const { frame, menu, digest } = decode(rows[0])
-    assert.ok(menu)
-    menu[0] = 'retired option'
-    await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [game.id, encode(frame, menu, digest, game.version)])
+    const offer = await legacyOffer(db, game.id, 0)
+    // Only the order of semantic answers changed. Identical button text
+    // must not authorize a different action at the same wire index.
+    if (state !== 'compatible') offer.menu.reverse()
+    const frame = archiveStep({ ...offer, build: game.version }, { kind: 'opening' }, 0).bytes
+    await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [game.id, frame])
   }
 
   await store.move(await create(), 'corp', 'concede')
@@ -50,6 +51,6 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const saved = async () => (await db.query(`SELECT m.data, s.*, d.* FROM matches m
     JOIN steps s USING(id) LEFT JOIN decisions d USING(id,rev) ORDER BY m.id,s.rev`)).rows
   const before = await saved()
-  assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 1, blocked: 4 })
+  assert.deepEqual(await checkSaves(db), { unchanged: 2, refreshed: 1, blocked: 4 })
   assert.deepEqual(await saved(), before)
 })

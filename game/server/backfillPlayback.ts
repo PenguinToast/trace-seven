@@ -1,14 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import type pg from 'pg'
+import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import type { Side } from '../types.ts'
 import {
-  archiveBase, checkpointInterval, decodeUnpacked, encodeArchive, encodeLiveFromCompact, expandArchive,
-  isStored, readStored, storageVersion, unpack, type ArchiveBase,
+  archiveStep, checkpointInterval, decodeUnpacked, expandArchive,
+  isStored, offerFingerprint, readStored, unpack, type ArchiveBase,
 } from './boardStorage.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
+import { promoteDecision } from './promoteReplays.ts'
 import type { Recording } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
@@ -16,9 +18,10 @@ type Row = {
   rev: number; parent: number; side: Side | null; key: string | null; frame: Buffer
   label: string | null; version: string; decision: string | null
 }
-type Match = { id: string; version: string; head: number; finished: boolean }
+type Change = Pick<Row, 'rev' | 'frame' | 'key'> & { clearLabel: boolean }
+type Match = { id: string; version: string; head: number }
 const totals = () => ({ scanned: 0, needsBackfill: 0, updated: 0, busy: 0, invalid: 0,
-  unpromoted: 0, legacy: 0, masked: 0, plannedByteChange: 0 })
+  legacy: 0, masked: 0, plannedByteChange: 0 })
 
 // Release the read snapshot before doing any CPU-intensive work. A single
 // match is the unit of conversion, including all retained report branches.
@@ -26,8 +29,7 @@ async function snapshot(db: pg.Client, id: string) {
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
     const { rows: [match] } = await db.query<Match>(`
-      SELECT id,xmin::text AS version,(data::json->>'head')::int AS head,
-        data::json->>'winner' IS NOT NULL AS finished FROM matches WHERE id=$1`, [id])
+      SELECT id,xmin::text AS version,(data::json->>'head')::int AS head FROM matches WHERE id=$1`, [id])
     const { rows } = await db.query<Row>(`
       SELECT s.rev,s.parent,s.side,s.key,s.frame,d.label,s.xmin::text AS version,d.xmin::text AS decision
       FROM steps s LEFT JOIN decisions d USING (id,rev)
@@ -44,19 +46,17 @@ function sameJSON(a: unknown, b: unknown) {
   return isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)))
 }
 
-function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
+async function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
   const original = new Map(rows.map(row => [row.rev, row]))
   if (!original.has(match.head)) throw Error('Missing recording head')
-  const changes = new Map<number, Buffer>()
+  const changes = new Map<number, Change>()
   // Keep the original offer for the next move, even after its corresponding
   // board has been archived. Forks may still need the older, untouched bytes.
   let lastOffer: { rev: number; record: Recording } | undefined
   function offer(rev: number) {
     if (lastOffer?.rev === rev) return lastOffer.record
     const row = original.get(rev)
-    if (!row) return
-    const saved = isStored(row.frame) ? readStored(row.frame) : unpack(row)
-    if (!('boards' in saved)) return decodeUnpacked(saved)
+    if (row && !isStored(row.frame)) return decodeUnpacked(unpack(row), true)
   }
 
   // Only the preceding archive is kept expanded. When a fork jumps back to
@@ -67,8 +67,7 @@ function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
     if (last?.rev === rev) return last
     const row = original.get(rev)
     if (!row || limit <= 0) throw Error('Missing archive base')
-    const saved = readStored(changes.get(rev) ?? row.frame)
-    if (!('boards' in saved)) return
+    const saved = readStored(changes.get(rev)?.frame ?? row.frame)
     return expandArchive(saved, rev, saved.depth ? previous(row.parent, limit - 1) : undefined)
   }
 
@@ -76,41 +75,42 @@ function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
     const { rev, parent } = row
     if (rev < 0 || (rev ? parent < 0 || parent >= rev || !original.has(parent) : parent !== -1))
       throw Error('Invalid recording ancestry')
-    const source = isStored(row.frame) ? readStored(row.frame) : unpack(row)
-    if (source.formatVersion === undefined) {
-      stats.unpromoted++
-      return new Map<number, Buffer>()
-    }
-    const playback = source.formatVersion === storageVersion ? source.playback : historicalMove(offer(parent), row)
+    const stored = isStored(row.frame) ? readStored(row.frame) : undefined
+    // Promote captions and private input metadata in memory. Both the
+    // decision and the move must see the original parent, even on a fork.
+    const { nextKey, clearLabel } = stored ? { nextKey: row.key, clearLabel: false }
+      : await promoteDecision(row, () => original.get(parent)?.frame)
+    const playback = stored?.playback ?? historicalMove(offer(parent), {
+      rev, side: row.side, key: nextKey, label: clearLabel ? null : row.label,
+    })
     if (!validPlaybackMove(playback) || (playback.kind === 'opening' ? rev !== 0 : !rev || playback.actor !== row.side))
       throw Error('Invalid recorded move')
     if (playback.kind === 'legacy') stats.legacy++
     if (playback.kind === 'private') stats.masked++
-    if ('boards' in source) {
-      last = expandArchive(source, rev, source.depth ? previous(parent) : undefined)
+    if (stored) {
+      last = expandArchive(stored, rev, stored.depth ? previous(parent) : undefined)
       continue
     }
-    if (!match.finished && rev === match.head) {
-      if (source.formatVersion !== storageVersion) {
-        const bytes = encodeLiveFromCompact(source, playback)
-        if (!sameJSON(readStored(bytes), { ...source, formatVersion: storageVersion, playback }))
-          throw Error('Changed live offer')
-        changes.set(rev, bytes)
-      }
-      lastOffer = { rev, record: decodeUnpacked(source) }
-      continue
-    }
-    const record = decodeUnpacked(source)
+    // Even a live head becomes immutable. Hash the original offer so recovery
+    // can detect stale keys without keeping the menu or any prompt text.
+    const source = unpack(row)
+    const record = decodeUnpacked(source, true)
+    // The archive drops controls. Check required captions on text-only
+    // offers too, before discarding the only copy of their action labels.
+    if (source.formatVersion === undefined && !isDeepStrictEqual(restoreFrame(compactFrame(record.frame)), record.frame))
+      throw Error('Changed recorded captions')
     lastOffer = { rev, record }
     const base = previous(parent)
-    const bytes = encodeArchive(record, playback, base)
+    const { bytes, base: expected } = archiveStep(record, playback, rev, base)
     const saved = readStored(bytes)
-    if (!('boards' in saved) || !sameJSON(saved.playback, playback) || saved.build !== record.build ||
-        saved.digest !== record.digest || saved.reversible !== record.frame.reversible)
+    const { frame, menu } = record
+    const offerHash = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
+    if (!sameJSON(saved.playback, playback) || saved.build !== record.build || saved.offer !== offerHash ||
+        saved.digest !== record.digest || saved.reversible !== frame.reversible)
       throw Error('Changed recovery metadata')
     last = expandArchive(saved, rev, base)
-    if (!sameJSON(last, archiveBase(record, rev, last.depth))) throw Error('Changed archived board')
-    changes.set(rev, bytes)
+    if (!sameJSON(last, expected)) throw Error('Changed archived board')
+    changes.set(rev, { rev, frame: bytes, key: nextKey, clearLabel })
   }
   return changes
 }
@@ -119,7 +119,7 @@ function plan(match: Match, rows: Row[], stats: ReturnType<typeof totals>) {
 // then compare the original row versions, including key, parent, report flag
 // and indexed label, before writing any dependent patch. An interrupted
 // batch rolls back the entire match. Other games can still be upgraded.
-async function applyMatch(db: pg.Client, match: Match, rows: Row[], changes: Map<number, Buffer>) {
+async function applyMatch(db: pg.Client, match: Match, rows: Row[], changes: Map<number, Change>) {
   const { id } = match
   await db.query('BEGIN')
   try {
@@ -139,14 +139,24 @@ async function applyMatch(db: pg.Client, match: Match, rows: Row[], changes: Map
       await db.query('ROLLBACK')
       return false
     }
-    const frames = [...changes]
-    for (let offset = 0; offset < frames.length; offset += 64) {
-      const batch = frames.slice(offset, offset + 64)
-      const updated = await db.query<{ rev: number; frame: Buffer }>(`
-        UPDATE steps s SET frame=b.frame FROM unnest($2::int[], $3::bytea[]) AS b(rev,frame)
-        WHERE s.id=$1 AND s.rev=b.rev RETURNING s.rev,s.frame`, [id, batch.map(([rev]) => rev), batch.map(([, frame]) => frame)])
-      if (updated.rowCount !== batch.length || updated.rows.some(row => !row.frame.equals(changes.get(row.rev)!)))
-        throw Error('Stored recording differs from its verified replacement')
+    const planned = [...changes.values()]
+    for (let offset = 0; offset < planned.length; offset += 64) {
+      const batch = planned.slice(offset, offset + 64)
+      const updated = await db.query<Pick<Row, 'rev' | 'frame' | 'key'>>(`
+        UPDATE steps s SET frame=b.frame,key=b.key
+        FROM unnest($2::int[], $3::bytea[], $4::text[]) AS b(rev,frame,key)
+        WHERE s.id=$1 AND s.rev=b.rev RETURNING s.rev,s.frame,s.key`,
+        [id, batch.map(c => c.rev), batch.map(c => c.frame), batch.map(c => c.key)])
+      if (updated.rowCount !== batch.length || updated.rows.some(row => {
+        const expected = changes.get(row.rev)!
+        return row.key !== expected.key || !row.frame.equals(expected.frame)
+      })) throw Error('Stored recording differs from its verified replacement')
+      const clear = batch.filter(c => c.clearLabel).map(c => c.rev)
+      if (clear.length) {
+        const result = await db.query(`
+          UPDATE decisions SET label=NULL WHERE id=$1 AND rev=ANY($2::int[]) AND label IS NOT NULL`, [id, clear])
+        if (result.rowCount !== clear.length) throw Error('Failed to clear redundant decision labels')
+      }
     }
     await db.query('COMMIT')
     return true
@@ -175,7 +185,7 @@ export async function backfillPlayback(db: pg.Client, { apply = false } = {}) {
         stats.scanned += rows.length
         let changes
         try {
-          changes = plan(match, rows, stats)
+          changes = await plan(match, rows, stats)
         } catch {
           // Never log a payload, private caption, or parser error.
           stats.invalid++
@@ -183,7 +193,13 @@ export async function backfillPlayback(db: pg.Client, { apply = false } = {}) {
         }
         if (!changes.size) continue
         stats.needsBackfill += changes.size
-        for (const row of rows) stats.plannedByteChange += (changes.get(row.rev)?.length ?? row.frame.length) - row.frame.length
+        for (const row of rows) {
+          const change = changes.get(row.rev)
+          if (!change) continue
+          stats.plannedByteChange += change.frame.length - row.frame.length +
+            Buffer.byteLength(change.key ?? '') - Buffer.byteLength(row.key ?? '') -
+            (change.clearLabel ? Buffer.byteLength(row.label!) : 0)
+        }
         if (apply) {
           if (await applyMatch(db, match, rows, changes)) stats.updated += changes.size
           else stats.busy += changes.size
@@ -196,7 +212,7 @@ export async function backfillPlayback(db: pg.Client, { apply = false } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await runRecordingMaintenance('playback', async (db, apply) => {
     const stats = await backfillPlayback(db, { apply })
-    if (stats.busy || stats.invalid || stats.unpromoted) process.exitCode = 1
+    if (stats.busy || stats.invalid) process.exitCode = 1
     return stats
   })
 }

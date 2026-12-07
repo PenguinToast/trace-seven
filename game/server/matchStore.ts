@@ -19,7 +19,7 @@ import {
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { decodeUnpacked, encodeArchive, encodeLive, isStored, readRecordings, readStored, sealHead, type ArchiveBase } from './boardStorage.ts'
+import { archiveStep, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
 import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
 import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -119,10 +119,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
-  // Bind the last sealed board to the verified engine instance. Rollback
+  // Bind the last recorded board to the verified engine instance. Rollback
   // and branch changes evict that instance along with its cached base.
   const bases = new WeakMap<Game, ArchiveBase>()
-  const heads = new WeakMap<Match, Head & { digest?: string; build?: string }>()
+  const heads = new WeakMap<Match, Head & { digest?: string; build?: string; projected?: boolean }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -167,9 +167,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   async function append(m: Match, f: Frame, menu: string[], digest: string | undefined, fact: PlaybackMove, side?: Side, move?: Move, cached?: ArchiveBase) {
     const parent = m.head
     const legacy = await needsLegacyWriter(db)
-    const base = legacy ? undefined : await sealHead(db, m.id, parent, cached)
+    const previous = legacy || parent < 0 ? undefined :
+      cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent)
     const record = { frame: f, menu, digest, build: version }
-    const bytes = legacy ? encodeV2(record) : m.winner ? encodeArchive(record, fact, base) : encodeLive(record, fact)
+    const archived = legacy ? undefined : archiveStep(record, fact, m.revision, previous)
+    const bytes = archived?.bytes ?? encodeV2(record)
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
@@ -185,7 +187,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     ])
     heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version })
     await save(m)
-    return base
+    return archived?.base
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
   // keeping each perspective, the original recording and any prior raid loot.
@@ -212,14 +214,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (cached?.rev === m.head) return cached
     const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
-    const stored = isStored(rows[0].frame) && readStored(rows[0].frame)
-    const archived = stored && 'boards' in stored
+    const archived = isStored(rows[0].frame)
     if (archived && !m.winner) {
-      // After a rewind the target stays immutable for any reported fork.
-      // Recreate its live controls only after verifying the engine state.
+      // Only a verified engine can supply live controls. Divergent saves
+      // still have an inspectable, read-only board and can be rewound.
+      const stored = readStored(rows[0].frame)
       try {
-        const game = await restore({ ...m })
-        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build }
+        const game = await restore({ ...m }, rows[0])
+        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build, projected: true }
         heads.set(m, current)
         return current
       } catch (error) {
@@ -228,7 +230,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     }
     const { frame, digest, build } = archived
       ? (await readRecordings(db, m.id, [rev])).get(rev)!
-      : stored ? decodeUnpacked(stored) : decode(rows[0])
+      : decode(rows[0])
     const current = { rev, parent, side, frame, digest, build }
     heads.set(m, current)
     return current
@@ -236,8 +238,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   // A resumed or rewound game can point to a frame written before new
   // action hints existed. Rebuild the live view with the verified menu
   // order. Leave the recording and the stored version untouched.
-  const needsProjection = (m: Match, board: { build?: string }) =>
-    m.version !== version || board.build !== version || m.head !== m.revision
+  const needsProjection = (m: Match, board: { build?: string; projected?: boolean }) =>
+    !board.projected && (m.version !== version || board.build !== version || m.head !== m.revision)
   async function displayHead(m: Match) {
     const prev = await head(m)
     if (m.winner || !needsProjection(m, prev)) return prev
@@ -305,9 +307,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       throw error
     }
   }
-  async function resumeCached(m: Match) {
+  async function resumeCached(m: Match, load: Parameters<typeof restoreGame>[2]) {
     const cached = live.get(m.id)
-    if (!cached || cached.branch !== m.branch || cached.head > m.head || m.version !== version) return
+    if (!cached || cached.branch !== m.branch || cached.head > m.head) return
+    // An older build normally requires full verification. A v3 projection
+    // already verified this exact head within the current request.
+    if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     if (cached.head === m.head) return cached.game
     // Opposing WebSockets often land on different replicas. Fetch only the
@@ -322,14 +327,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // it first and replay from the opening if the saved head disagrees.
     release(m.id)
     try {
-      return await restoreGame(m, rows, revisions => frames(m, revisions), { checkpoint: cached.game })
+      return await restoreGame(m, rows, load, { checkpoint: cached.game })
     } catch (error) {
       if (!(error instanceof Invalid)) throw error
     }
   }
-  async function restore(m: Match) {
-    const game = await resumeCached(m) ??
-      await restoreGame(m, await timeline(m), revisions => frames(m, revisions), { rulesRelease })
+  async function restore(m: Match, head?: Step) {
+    const load = async (revisions: number[]) => head && revisions.length === 1 && revisions[0] === head.rev
+      ? new Map([[head.rev, head]]) : frames(m, revisions)
+    const game = await resumeCached(m, load) ??
+      await restoreGame(m, await timeline(m), load, { rulesRelease })
     // Persist only when the move or accepted rewind commits.
     m.version = version
     m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)
@@ -373,7 +380,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // An approval or an opponent's takeback cannot restore the right to
     // undo an earlier decision after seeing their response.
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
-    const priorHead = m.head
     m.head = to
     delete m.pendingTiming
     delete m.nextAction
@@ -401,7 +407,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // on the new branch without changing the historical recovery digest.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
-    await sealHead(db, m.id, priorHead, undefined, true)
     await preserveDecisionCaptions(db, m.id, to)
     await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
       WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])

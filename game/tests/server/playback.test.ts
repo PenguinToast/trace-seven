@@ -11,10 +11,11 @@ import { checkpointInterval, readRecordings, readStored, storageVersion } from '
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView } from '../../server/model.ts'
-import type { Step } from '../../server/recording.ts'
-import { encode } from './legacyRecording.ts'
+import { deal, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import type { Frame } from '../../types.ts'
+import { encode } from './legacyRecording.ts'
+import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
 
 const persisted = (value: unknown) => JSON.parse(JSON.stringify(value))
@@ -23,6 +24,7 @@ const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepare
 async function fixture(t: TestContext) {
   const { db } = await testDB(t)
   await db.query(gameSchema + accountSchema + bugReportSchema + adminSchema)
+  await trackStepWrites(db)
   const store = matchStore(db)
   const game = await store.create({
     corp: { owner: 'P', name: 'North', ready: true, deck: decks['starter-corp'] },
@@ -31,61 +33,74 @@ async function fixture(t: TestContext) {
   return { db, store, game }
 }
 
-test('archived boards preserve every perspective across checkpoints, restarts and a reported fork', async t => {
+test('each position is written once and preserves every perspective across checkpoints, restarts and a reported fork', async t => {
   let { db, store, game } = await fixture(t)
   await db.query('CREATE TEMP TABLE legacy_steps (LIKE steps)')
   const memory = { corp: {}, runner: {} }
   const positions: Frame[] = []
-  // Keep an independent oracle from the live engine. A replay read through
-  // the same delta decoder would also reproduce any bugs in that decoder.
+  // Play a second engine in lockstep. Its full v2 snapshots include the
+  // menu and never pass through the v3 writer or decoder.
+  const oracle = deal(game)
+  let checkpoints = 0
   for (let i = 0; ; i++) {
-    const { frame } = await store.head(game)
+    const frame = oracle.frame(false)
     positions.push(frame)
-    const { rows: [row, parent] } = await db.query<Step>(
-      'SELECT * FROM steps WHERE id=$1 ORDER BY rev DESC LIMIT 2', [game.id])
-    assert.equal(row.rev, game.head)
-    if (i) assert.ok('boards' in readStored(parent.frame), 'a move must archive the previous offer immediately')
+    const { rows: [row] } = await db.query<Step & { data: string }>(
+      'SELECT s.*,m.data FROM steps s JOIN matches m USING(id) WHERE s.id=$1 AND s.rev=$2', [game.id, game.head])
+    // Check each pending position immediately, before another move or
+    // finalization could replace a temporary full frame.
     const saved = readStored(row.frame)
-    if (!game.winner) assert.ok('frame' in saved && saved.menu?.length, 'the unfinished head has its recovery menu')
-    const legacy = encode(frame, 'frame' in saved ? saved.menu! : [], saved.digest, saved.build)
+    assert.equal(saved.formatVersion, storageVersion)
+    assert.ok('boards' in saved && !('frame' in saved))
+    assert.doesNotMatch(JSON.stringify(saved), liveFields)
+    for (const value of [row.data, row.key ?? ''])
+      assert.doesNotMatch(value, /"(?:frame|boards|menu|actions|prompt|promptMessage)"\s*:/)
+    for (const board of Object.values(saved.boards)) assert.ok(!('reason' in board))
+    assert.equal(saved.depth, i % checkpointInterval)
+    if (!saved.depth) checkpoints++
+    else {
+      assert.equal(saved.base, row.parent)
+      assert.ok(!('side' in saved.boards.corp) && !('side' in saved.boards.runner), 'a change must omit unchanged board fields')
+    }
+    const digest = oracle.recoveryDigest()
+    assert.equal(saved.digest, digest)
+    const legacy = encode(frame, oracle.menu(), digest)
     await db.query(`INSERT INTO legacy_steps(id,rev,parent,side,key,frame)
       SELECT id,rev,parent,side,key,$3 FROM steps WHERE id=$1 AND rev=$2`, [game.id, game.head, legacy])
     if (game.winner) break
-    if (i === 37) {
+    if (i === checkpointInterval - 1 || i === checkpointInterval + 1) {
       store = matchStore(db)
       game = await store.get('matches', game.id)
       assert.deepEqual(persisted((await store.displayHead(game)).frame), persisted(frame))
     }
     const actor = frame.corp.decision
     const key = i === 80 ? 'concede' : choose(frame[actor], 'hard', memory[actor])
+    oracle.record(actor, key)
     await store.write(() => store.move(game, actor, key))
   }
 
   const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [game.id])
   assert.equal(rows.length, positions.length)
-  let checkpoints = 0
-  for (const row of rows) {
-    const saved = readStored(row.frame)
-    assert.equal(saved.formatVersion, storageVersion)
-    assert.ok('boards' in saved && !('frame' in saved))
-    assert.doesNotMatch(JSON.stringify(saved), liveFields)
-    for (const board of Object.values(saved.boards)) assert.ok(!('reason' in board))
-    assert.ok(saved.depth >= 0 && saved.depth < checkpointInterval)
-    if (!saved.depth) checkpoints++
-    else assert.equal(saved.base, row.parent)
-  }
-  assert.ok(checkpoints > 2 && checkpoints < rows.length / 4)
+  assert.ok(checkpoints >= 2 && checkpoints < rows.length / 4)
 
-  // Include the private recovery inputs in both totals. Measure PostgreSQL's
-  // stored columns after compression and TOAST, not the JSON or HTTP payload.
+  // Row events include transient writes invisible to a final size check.
+  // Measure logical bytes sent to steps separately from retained TOAST sizes.
+  const { rows: writes } = await db.query<{ op: string; rev: number; bytes: number }>(
+    'SELECT op,rev,bytes FROM step_writes WHERE id=$1 ORDER BY rev', [game.id])
+  assert.deepEqual(writes, rows.map(({ rev, frame, key }) => ({
+    op: 'INSERT', rev, bytes: frame.byteLength + Buffer.byteLength(key ?? ''),
+  })), 'ordinary play must insert one final payload per revision, without rewriting any step')
+  const written = writes.reduce((sum, row) => sum + row.bytes, 0)
   const { rows: [bytes] } = await db.query(`SELECT count(*)::int AS positions,
       bool_and(s.key IS NOT DISTINCT FROM l.key) AS unchanged,
+      sum(octet_length(l.frame) + coalesce(octet_length(l.key), 0))::int AS legacy_written,
       sum(pg_column_size(s.frame) + coalesce(pg_column_size(s.key), 0))::int AS archived,
       sum(pg_column_size(l.frame) + coalesce(pg_column_size(l.key), 0))::int AS legacy
     FROM steps s JOIN legacy_steps l USING(id,rev) WHERE s.id=$1`, [game.id])
-  t.diagnostic(JSON.stringify({ ...bytes, checkpoints }))
+  t.diagnostic(JSON.stringify({ ...bytes, written, checkpoints }))
   assert.equal(bytes.positions, positions.length)
   assert.ok(bytes.unchanged)
+  assert.ok(written < bytes.legacy_written / 2, 'replay writes repeat too much data')
   assert.ok(bytes.archived < bytes.legacy / 2, 'stored history repeats too much data')
 
   store = matchStore(db)
@@ -146,7 +161,7 @@ test('archived boards preserve every perspective across checkpoints, restarts an
   await assert.rejects(readRecordings(db, match, [1]), /incomplete/)
 })
 
-test('rewinding a reported live position retires the abandoned offer without losing its board', async t => {
+test('rewinding a reported live position preserves its original payload without rewriting it', async t => {
   const { db, store, game } = await fixture(t)
   const keep = (await store.head(game)).frame.corp.actions.find(a => a.kind === 'keep')!
   await store.write(() => store.move(game, 'corp', keep.key))
@@ -156,7 +171,9 @@ test('rewinding a reported live position retires the abandoned offer without los
     position: { match, branch, step, perspective: 'corp' },
   }))
   const before = await adminReplay(db, { match, report }, true)
+  await db.query('TRUNCATE step_writes')
   await store.write(() => store.requestRewind(game, 'corp', 0))
+  assert.equal((await db.query('SELECT * FROM step_writes')).rowCount, 0)
   const { rows: [row] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, step])
   const saved = readStored(row.frame)
   assert.ok('boards' in saved)

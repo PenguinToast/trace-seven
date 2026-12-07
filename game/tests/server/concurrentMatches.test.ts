@@ -6,8 +6,9 @@ import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
-import { deal, decode, restoreGame } from '../../server/recording.ts'
-import { encode } from './legacyRecording.ts'
+import { archiveStep, readStored } from '../../server/boardStorage.ts'
+import { deal, restoreGame } from '../../server/recording.ts'
+import { encode, legacyOffer } from './legacyRecording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -117,9 +118,10 @@ test('alternating replicas replay the missing inputs and recover safely from for
   assert.equal(await move(b), 4) // another fingerprint always verifies the whole branch
   const current = await b.get('matches', id)
   const { rows: [step] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [id, current.head])
-  const { frame, menu } = decode(step)
-  const wrongDigest = deal(current).recoveryDigest()
-  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, encode(frame, menu!, wrongDigest)])
+  const offer = await legacyOffer(db, id, current.head)
+  const digest = deal(current).recoveryDigest()
+  const corrupt = archiveStep({ ...offer, digest }, readStored(step.frame).playback, current.head).bytes
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, corrupt])
   await assert.rejects(move(a), /Could not reproduce this save/)
   assert.equal((await a.get('matches', id)).head, current.head)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, step.frame])
@@ -159,10 +161,10 @@ test('a new visual cue on a saved board survives a build change without affectin
   await db.query(gameSchema)
   const first = matchStore(db)
   const m = await first.write(() => first.create(seats(), 'Fresh art', { seed: 'compat-01' }))
-  const { frame, menu, digest } = decode((await db.query('SELECT * FROM steps WHERE id=$1', [m.id])).rows[0])
+  const { frame, menu, digest } = await legacyOffer(db, m.id, 0)
   assert.ok(digest)
   Object.assign(frame.corp, { animationCue: 'dealComplete' })
-  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, encode(frame, menu!, digest)])
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, encode(frame, menu, digest)])
   m.version = 'earlier-engine'
   await first.save(m)
 
@@ -233,7 +235,7 @@ test('a new build verifies every parent digest, loads only the head frame and ca
   })
   await restore()
   assert.deepEqual(loaded, [last.rev])
-  path[2] = { ...last, key: JSON.stringify({ ...JSON.parse(last.key), parentDigest: decode(last).digest }) }
+  path[2] = { ...last, key: JSON.stringify({ ...JSON.parse(last.key), parentDigest: readStored(last.frame).digest }) }
   await assert.rejects(restore(), /revision 1/)
   const cold = matchStore(db)
   const reopened = await cold.get('matches', m.id)
@@ -247,12 +249,11 @@ test('a changed offer with verified state gets fresh keys across replicas, off-t
   await db.query(gameSchema)
   const writer = matchStore(db)
   const m = await writer.write(() => writer.create(seats(), 'New choices', { room: 'table', seed: 'offer' }))
-  const { rows: [opening] } = await db.query('SELECT * FROM steps WHERE id=$1', [m.id])
-  const { frame, menu, digest } = decode(opening)
+  const { frame, menu, digest } = await legacyOffer(db, m.id, 0)
   // The old deal offered only Mulligan. The very same key now means Keep.
   const oldKey = frame.corp.actions[0].key
   frame.corp.actions = [{ ...frame.corp.actions[1], key: oldKey }]
-  const oldBoard = encode(frame, [menu![1]], digest!, 'earlier-engine')
+  const oldBoard = archiveStep({ frame, menu: [menu[1]], digest, build: 'earlier-engine' }, { kind: 'opening' }, 0).bytes
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, oldBoard])
   m.version = 'earlier-engine'
   await writer.save(m)
@@ -324,14 +325,14 @@ test('an updated access price requires a fresh answer even when Trash has the sa
     frame = (await store.head(m)).frame
   }
   const { rows: [head] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
-  const saved = decode(head)
+  const saved = await legacyOffer(db, m.id, m.head)
   const old = saved.frame.runner.actions.find(a => a.access === 'trash')!
   const price = old.creditCost!
   old.creditCost = price - 1
   m.version = 'older-price'
   await store.save(m)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2',
-    [m.id, m.head, encode(saved.frame, saved.menu!, saved.digest, m.version)])
+    [m.id, m.head, archiveStep({ ...saved, build: m.version }, readStored(head.frame).playback, m.head).bytes])
 
   const fresh = (await store.displayHead(m)).frame.runner
   const trash = fresh.actions.find(a => a.access === 'trash')!
