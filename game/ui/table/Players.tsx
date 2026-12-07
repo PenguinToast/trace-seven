@@ -31,7 +31,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
-  const { title } = useLanguage()
+  const { t, title } = useLanguage()
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
@@ -53,16 +53,16 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       disabled={!available}
       data-preview={faceArt(identity)}
       data-limit-note={abilityLimitNote(identity)}
-      data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
-      aria-label={identityName(title(identity)) + ' · ' + tooltip}
-      title={tooltip}
+      data-action-note={ability.used && identity.turnLimits ? undefined : t(tooltip)}
+      aria-label={identityName(title(identity)) + ' · ' + t(tooltip)}
+      title={t(tooltip)}
       onClick={e => {
         if (e.detail > 1) return
         if (direct && !e.shiftKey && !e.ctrlKey) pressed(direct.key)
         else select(identity)
       }}
     >
-      <span>{richText(message)}</span>
+      <span>{richText(t(message))}</span>
       {ability.used ? <Glyph name="check" /> : review ? <Glyph name="launch" /> :
         (ability.clickCost > 0 || !!ability.creditCost) && (
           <span className="identityCost">
@@ -97,12 +97,12 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     return (
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
-        {intro ? <div className="introSeat">{s} · {player ? 'You' : 'Opponent'}</div> : <div className="seatHead">
+        {intro ? <div className="introSeat">{t(s === 'corp' ? 'Corp' : 'Runner')} · {player ? t('You') : t('Opponent')}</div> : <div className="seatHead">
           <IdentityMasthead side={s} identity={p.identity} match={match} prepared={controls.preparedCard === p.identity.uid}
             choice={controls.links.groups.get(p.identity.uid)?.note} hasActionRow={showAbility || !!passiveRow}
             active={active} ready={ready} expanded={expanded} toggle={() => expand(!expanded)} select={select} />
           {showAbility && <IdentityAbility controls={controls} player={p} />}
-          {passiveRow && <div className="identityAbilityStatus">{passiveRow}</div>}
+          {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} />
         <SeatResources side={s} controls={controls} />
@@ -119,7 +119,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
       {pilot(them)}
       {intro ? null : b.puzzle ? (
-        <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
+        <div className="clock"><small>{t('Puzzle')}</small><strong>{t('One turn')}</strong></div>
       ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
         <OpenHand controls={controls} />
       ) : v.mission ? (

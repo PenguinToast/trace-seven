@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { canDraft } from '../heist/drafts.ts'
 import { SiteScene } from './art/SiteScene.tsx'
@@ -18,7 +19,7 @@ import { finaleBudget } from '../heist/response.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
 import { network, serverName } from '../heist/contacts.ts'
 import { boardRaid, prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
-import { CardLink, HeistCard, lootSwap, title } from './heistCards.tsx'
+import { CardLink, HeistCard, lootSwap, useHeistText } from './heistCards.tsx'
 import { signaturesFor } from '../heist/roster.ts'
 import { RunnerPicker } from './heistLoadout.tsx'
 import { FinaleIntel } from './heistIntel.tsx'
@@ -32,68 +33,71 @@ export function Crew({ h, c, runner, signature, level }: {
   h: Heist; c: Collection; runner: (r: RunnerKey) => void
   signature: () => void; level: (s: Security) => void
 }) {
+  const { t, kitName } = useHeistText()
   const cardArt = useCardArt()
   const playable = maxSecurity(c)
   const next = c.unlocked.length === signatures.length && challenge(c, h)
   const multiple = signaturesFor(c, h.runner ?? 'criminal').length > 1
   const kit = <>
     <span className="loadoutArt" style={{backgroundImage: 'url(' + cardArt(cards[h.signature].art) + ')'}} />
-    <span><small>Signature</small><strong key={h.signature}>{title(h.signature)}</strong></span>
+    <span><small>{t('Signature')}</small><strong key={h.signature}>{kitName(h.signature)}</strong></span>
   </>
   const first = trainingRaid(h)
   return <div className="raidCrew" data-first={first || undefined}>
     <RunnerPicker h={h} runner={runner} collection={c} />
-    <button className="heistSide" data-heist-slot="signature" aria-label={multiple ? 'Choose signature' : 'Your signature · ' + title(h.signature)}
+    <button className="heistSide" data-heist-slot="signature" aria-label={multiple ? t('Choose signature') : t('Your signature') + ' · ' + kitName(h.signature)}
       aria-haspopup="dialog" onClick={signature}>
       {kit}<Glyph name={multiple ? 'swap' : 'info'} />
     </button>
-    {!first && (playable > 1 ? <label className="raidLevel"><small>Security</small>
+    {!first && (playable > 1 ? <label className="raidLevel"><small>{t('Security')}</small>
       <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
-        {['First breach', 'Extra ice', 'Response', 'Commander'].map((t, i) =>
+        {['First breach', 'Extra ice', 'Response', 'Commander'].map((description, i) =>
           <option key={i} value={i + 1} disabled={playable < i + 1}>
-            {levels[i]} · {t}{playable < i + 1 && ' (locked)'}
+            {levels[i]} · {t(description)}{playable < i + 1 && ' ' + t('(locked)')}
           </option>)}
       </Select>
-    </label> : <div className="raidOpponent raidFixedLevel"><span><small>Security</small>First breach</span></div>)}
+    </label> : <div className="raidOpponent raidFixedLevel"><span><small>{t('Security')}</small>{t('First breach')}</span></div>)}
     {!first && <div className="raidOpponent">
-      <Glyph name="corp" /><span><small>Corp · {finaleBudget(h)}₡ in finale</small>Revealed on entry</span>
+      <Glyph name="corp" /><span><small>{t('Corp ·')} {finaleBudget(h)}{t('₡ in finale')}</small>{t('Revealed on entry')}</span>
     </div>}
     {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
-      {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} Corp factions cleared on {levels[h.security - 1]} <Glyph name="swap" />
+      {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} {t('Corp factions cleared on')} {levels[h.security - 1]} <Glyph name="swap" />
     </button>}
   </div>
 }
 
 function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) {
+  const { t, kitName } = useHeistText()
   const art = useCardArt()
   const { result, system, job } = site
   const owned = result === 'stolen', closed = result === 'off'
   const detail = !result ? 'Skipped' : result === 'lost' ? 'Job lost' :
-    (result === 'scored' ? 'Corp scored · ' : '') + title(site.loot)
+    (result === 'scored' ? t('Corp scored') + ' · ' : '') + kitName(site.loot)
   return <div className="raidEffect"
     data-preview={closed || (site.audit && owned) ? undefined : art(cards[systemId(system, owned ? 'hardware' : 'upgrade')].art)}
     data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
     <span className="raidStamp" style={{backgroundImage: `url("${sitePainting(job)}")`}}>
       <Glyph name={systemIcons[system]} />
     </span>
-    <span><strong>{site.audit && owned ? payloadText(payload) : systems[system].name}</strong>
-      <small>{owned ? 'Stolen' : closed ? 'Offline' : 'Corp'}</small>
-      <span>{missionName(site)} · {detail}</span>
+    <span><strong>{site.audit && owned ? payloadText(payload, t) : t(systems[system].name)}</strong>
+      <small>{t(owned ? 'Stolen' : closed ? 'Offline' : 'Corp')}</small>
+      <span>{t(missionName(site))} · {t(detail)}</span>
     </span>
   </div>
 }
 
 export function Network({ h, summary, compact }: { h: Heist; summary?: boolean; compact?: boolean }) {
+  const { t } = useLanguage()
   const active = headquartersSites(h).filter(s => summary ? h.job === 'hq' || s.result : s.result !== 'off')
   if (summary) return <div className="raidNetwork">{active.map(s => <Outcome key={s.job} site={s} payload={h.payload} />)}</div>
   return <div className="raidNetwork">
     {active.map(({ system, result, audit }) => {
       const owned = result === 'stolen'
-      if (audit && owned) return <div className="raidWatch" key={system}><Glyph name="check" />{payloadText(h.payload)}</div>
+      if (audit && owned) return <div className="raidWatch" key={system}><Glyph name="check" />{payloadText(h.payload, t)}</div>
       const id = systemId(system, owned ? 'hardware' : 'upgrade')
       const index = active.filter(s => s.result !== 'stolen').findIndex(s => s.system === system)
       return <div className="raidSystem" key={system} data-side={owned ? 'runner' : 'corp'}>
-        <HeistCard id={id} note={owned ? 'Installed · Hardware' : serverName(corpLanes[index]) + ' · Upgrade'}
+        <HeistCard id={id} note={owned ? 'Installed · Hardware' : t(serverName(corpLanes[index])) + ' · ' + t('Upgrade')}
           tip={compact ? (owned ? shortPower[system] : shortThreat[system]) : (owned ? systems[system].boon : systems[system].threat)} />
       </div>
     })}
@@ -101,82 +105,87 @@ export function Network({ h, summary, compact }: { h: Heist; summary?: boolean; 
 }
 
 function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
+  const { t, kitName } = useHeistText()
   const guards = h.dossier?.ice && relayGuards(h.dossier.ice)
   const loan = borrow && (prepKit(h).rig[0] ?? raidBreaker(h))
   if (!guards && !borrow) return null
   return <section className="relayLoan">
-    {borrow && <label>{(h.edition ?? 0) >= 13 ? 'Breaker in hand · pay to install' : 'Borrow a breaker'}
+    {borrow && <label>{t((h.edition ?? 0) >= 13 ? 'Breaker in hand · pay to install' : 'Borrow a breaker')}
       <Select value={loan} onChange={e => borrow(e.target.value)}>
         {runnerFor(h).breakers.map((id, i) => <option key={id} value={id}>
-          {title(id)} · {['Barrier', 'Code gate', 'Sentry'][i]}
+          {kitName(id)} · {t(['Barrier', 'Code gate', 'Sentry'][i])}
         </option>)}
       </Select>
     </label>}
-    {guards && <span>HQ · {guards.hq} / R&amp;D · {guards.rd}</span>}
+    {guards && <span>{t('HQ ·')} {t(guards.hq)} / R&amp;D · {t(guards.rd)}</span>}
   </section>
 }
 
 function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactNode }) {
+  const language = useHeistText()
+  const { t } = language
   const [details, show] = useState(false)
   const system = systems[site.system]
   return <>
     <div className="raidTarget">
       <SiteScene job={site.job} />
-      <small>{missionName(site)}</small>
-      <h2>Breach in order</h2>
+      <small>{t(missionName(site))}</small>
+      <h2>{t('Breach in order')}</h2>
       <div className="warehousePath">
-        <span><Glyph name="archives" /><b>Archives</b>Corp’s discard pile</span>
+        <span><Glyph name="archives" /><b>{t('Archives')}</b>{t('Corp’s discard pile')}</span>
         <Glyph name="arrow" />
-        <span><Glyph name="hq" /><b>HQ</b>Corp’s hand</span>
+        <span><Glyph name="hq" /><b>{t('HQ')}</b>{t('Corp’s hand')}</span>
       </div>
     </div>
     <div className="raidSteps">
-      <p className="warehouseGoal">Run each server to reach its cards. Separate turns count.</p>
+      <p className="warehouseGoal">{t('Run each server to reach its cards. Separate turns count.')}</p>
       <div className="raidRewards">
-        <HeistCard h={h} id={site.loot} unlock={site.loot} note="Loot on win" />
+        <HeistCard h={h} id={site.loot} unlock={site.loot} note={t('Loot on win')} />
       </div>
-      <p className="warehouseLoss">At {raidCorpGoal} Corp points, the raid ends without loot. A flatline ends the heist.</p>
-      <button className="raidMore" aria-label="Warehouse details · Optional bonus & starting hand" aria-haspopup="dialog" onClick={() => show(true)}>
-        <Glyph name="info" /> Optional bonus &amp; starting hand <Glyph name="chevron" />
+      <p className="warehouseLoss">{t('At {n} Corp points, the raid ends without loot. A flatline ends the heist.').replace('{n}', String(raidCorpGoal))}</p>
+      <button className="raidMore" aria-label={t("Warehouse details · Optional bonus & starting hand")} aria-haspopup="dialog" onClick={() => show(true)}>
+        <Glyph name="info" /> {t('Optional bonus & starting hand')} <Glyph name="chevron" />
       </button>
     </div>
-    {details && <Modal label="Warehouse details" close={() => show(false)}>
+    {details && <Modal label={t("Warehouse details")} close={() => show(false)}>
       <section className="warehouseDetails">
-        <small>Warehouse · Optional bonus</small>
-        <h2>Cash or hardware?</h2>
-        <p>A win without {system.name} gives you <b>+{safeExitCredits}₡ in the finale</b>.</p>
+        <small>{t('Warehouse · Optional bonus')}</small>
+        <h2>{t('Cash or hardware?')}</h2>
+        <p>{t('A win without')} {t(system.name)} {t('gives you')} <b>+{safeExitCredits}{t('₡ in the finale')}</b>.</p>
         <div className="raidSystem">
           <HeistCard id={prizeId(site)} note="Server 1 · Agenda" tip={system.boon} />
         </div>
-        <p>If stolen before the raid ends, {system.name} starts installed in later games instead.</p>
-        <p>{lootSwap(h, site.loot)}</p>
+        <p>{t('If stolen before the raid ends,')} {t(system.name)} {t('starts installed in later games instead.')}</p>
+        <p>{lootSwap(h, site.loot, language)}</p>
         {opening}
-        <p>HQ breaches reveal the finale plan. R&amp;D breaches reveal the main ice type.</p>
+        <p>{t('HQ breaches reveal the finale plan. R&D breaches reveal the main ice type.')}</p>
       </section>
     </Modal>}
   </>
 }
 
 function Objective({ h, active }: { h: Heist; active: boolean }) {
+  const { t } = useLanguage()
   const site = raid(h)!
   const { job } = site
   return <div className="raidTarget" inert={!active}>
     {active && <SiteScene job={job} />}
-    <small>{missionName(site)}{urgentAudit(h, site) && ' · Urgent'}{site.contract && ' · ' + network[site.contract].name}
-      <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job)}</span>
+    <small>{t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].name}
+      <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job, t)}</span>
     </small>
-    <h2>{missionGoal(site)}</h2>
-    {job === 'switchyard' && <span>Any order. Two ice guard Server 1.</span>}
-    {job === 'skyhook' && <span>Any number of turns. Two ice guard Server 1.</span>}
-    {job === 'sluice' && <span>Server 1 has two ice. Server 2 has one.</span>}
-    {job === 'vault' && <span>Two ice guard Server 1. Servers 2 and 3 have one each.</span>}
-    {job === 'evidence' && site.audit && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements.' : 'The project starts in Server 1.'}</span>}
+    <h2>{t(missionGoal(site))}</h2>
+    {job === 'switchyard' && <span>{t('Any order. Two ice guard Server 1.')}</span>}
+    {job === 'skyhook' && <span>{t('Any number of turns. Two ice guard Server 1.')}</span>}
+    {job === 'sluice' && <span>{t('Server 1 has two ice. Server 2 has one.')}</span>}
+    {job === 'vault' && <span>{t('Two ice guard Server 1. Servers 2 and 3 have one each.')}</span>}
+    {job === 'evidence' && site.audit && <span>{t(urgentAudit(h, site) ? 'Server 1 starts with 2 advancements.' : 'The project starts in Server 1.')}</span>}
   </div>
 }
 
 function RaidTerms({ h, active, collection, borrow }: {
   h: Heist; active: boolean; collection: Collection; borrow?: (id: string) => void
 }) {
+  const { t, kitName } = useHeistText()
   const site = raid(h)!
   const { system, job } = site
   const random = pinnedOpening(h)
@@ -190,25 +199,25 @@ function RaidTerms({ h, active, collection, borrow }: {
   return <div className="raidTerms" inert={!active}>
     {job === 'relay' && <Relay h={h} borrow={borrow} />}
     {!random && site.contract && ['courier', 'technician'].includes(site.contract) &&
-      <span className="raidWatch">Your contact puts the bonus breaker in hand. Pay to install it.</span>}
-    {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard.</span>}
-    {patch && <span className="raidWatch">Ghost Probe · Active while {title(patch)} is installed.</span>}
+      <span className="raidWatch">{t('Your contact puts the bonus breaker in hand. Pay to install it.')}</span>}
+    {site.contract === 'dockworker' && <span className="raidWatch">{t('HQ and Archives start with the same guard.')}</span>}
+    {patch && <span className="raidWatch">{t('Ghost Probe · Active while')} {kitName(patch)} {t('is installed.')}</span>}
     <div className="raidRewards">
       <HeistCard h={h} id={site.loot} unlock={site.loot} note={fresh ? 'Loot · New' : 'Loot · Owned'} />
       {site.audit ? <div className="raidEffect" data-side="runner">
         <Glyph name="archives" />
-        <span><strong>Optional · Audit project</strong>
-          <span>{bonusText(site)} {payloadText(undefined)}.</span></span>
+        <span><strong>{t('Optional · Audit project')}</strong>
+          <span>{bonusText(site, t)} {payloadText(undefined, t)}.</span></span>
       </div> : <div className="raidSystem" data-side="runner">
-        <HeistCard id={prizeId(site)} note={'Optional · ' + serverName(lane) + (remote ? ' · Steal' : ' · Trash') + ' for hardware'}
+        <HeistCard id={prizeId(site)} note={t('Optional') + ' · ' + t(serverName(lane)) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')}
           tip={boon} />
       </div>}
     </div>
-    {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
-    <p className="raidPayout">Win without {site.audit ? 'the project' : name} · <b>+{safeExitCredits}₡ in the finale</b></p>
-    {guard && <span className="guardCost">On theft · {guard}</span>}
-    {canDraft(h) ? <p className="raidCarry">Win · Site loot or a trial kit</p> :
-      !random && <p className="raidCarry">Loot starts in hand next job.</p>}
+    {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={t('Rezzed') + ' ' + t(wall.type)} /> : t('Guard') + ' · ' + t('Rezzed') + ' ' + t(wall.type)}</span>}
+    <p className="raidPayout">{t('Win without')} {t(site.audit ? 'the project' : name)} · <b>+{safeExitCredits}{t('₡ in the finale')}</b></p>
+    {guard && <span className="guardCost">{t('On theft ·')} {t(guard)}</span>}
+    {canDraft(h) ? <p className="raidCarry">{t('Win · Site loot or a trial kit')}</p> :
+      !random && <p className="raidCarry">{t('Loot starts in hand next job.')}</p>}
   </div>
 }
 
@@ -216,6 +225,7 @@ export function Briefing({ h, choices, collection, target, choose, borrow, intel
   h: Heist; choices: Site[]; collection: Collection; target?: Prep; choose?: (p: Prep) => void; borrow?: (id: string) => void
   intel: ReactNode; opening: ReactNode; invite?: ReactNode
 }) {
+  const { t } = useLanguage()
   const [reading, read] = useState(false)
   const site = raid(h)!
   const first = trainingRaid(h) && boardRaid(h) && h.job === 'warehouse'
@@ -226,7 +236,7 @@ export function Briefing({ h, choices, collection, target, choose, borrow, intel
   // one owns a moving scene, and the map and scroll panes stay mounted.
   const plans = choices.map(({ job }) => job === h.job ? h : { ...h, job, first: h.stage === 1 ? job : h.first })
   return <div className="raidLayout" data-first={first || undefined}>
-    <section className="raidMenu" aria-label="New Angeles">
+    <section className="raidMenu" aria-label={t('New Angeles')}>
       {invite}
       <RaidMap h={h} choices={choices} collection={collection} target={target} choose={choose} />
       <div className="mapEdge">
@@ -236,15 +246,15 @@ export function Briefing({ h, choices, collection, target, choose, borrow, intel
           </div>)}
         </div>
         <Response h={h} />
-        {perfect && <span className="raidWatch">Perfect heist · {previous.length}/{count} raid bonuses secured.</span>}
+        {perfect && <span className="raidWatch">{t('Perfect heist ·')} {previous.length}/{count} {t('raid bonuses secured.')}</span>}
         {previous.length ? <FinaleIntel h={h} open={() => read(true)} /> : !first &&
           <div className="mapScout">
-            <Readout className="heistTipLink" label="Scout HQ" help="An HQ breach reveals the Corp’s plan for the finale.">
-              <Glyph name="hq" /> HQ reveals finale plan</Readout>
-            <Readout className="heistTipLink" label="Scout R&D" help="An R&D breach reveals which ice type makes up 11 of the 15 defenses in the finale.">
-              <Glyph name="rd" /> R&amp;D reveals main ice</Readout>
+            <Readout className="heistTipLink" label={t('Scout HQ')} help="An HQ breach reveals the Corp’s plan for the finale.">
+              <Glyph name="hq" /> {t('HQ reveals finale plan')}</Readout>
+            <Readout className="heistTipLink" label={t('Scout R&D')} help="An R&D breach reveals which ice type makes up 11 of the 15 defenses in the finale.">
+              <Glyph name="rd" /> {t('R&D reveals main ice')}</Readout>
           </div>}
-        {reading && <Modal label="Finale intel" close={() => read(false)}>{intel}</Modal>}
+        {reading && <Modal label={t('Finale intel')} close={() => read(false)}>{intel}</Modal>}
       </div>
     </section>
     {first ? <section className="raidPreview">

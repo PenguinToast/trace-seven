@@ -1,9 +1,8 @@
 import { Fragment, memo, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { richText } from '../richText.tsx'
 import type { Emphasis } from './printedEmphasis.ts'
-import { keywordText } from '../table/keywordText.tsx'
+import { canonicalKeywords, keywordText } from '../table/keywordText.tsx'
 import { SystemRules } from './SystemRules.tsx'
 import { systemPrintingForId } from './systemArt.ts'
 import type { Term } from '../table/lessonTerms.ts'
@@ -15,22 +14,22 @@ declare const CARD_EMPHASIS: Emphasis
 export const PrintedRules = memo(function PrintedRules({ id, face, rules, english }: {
   id: string; face?: number; rules: string; english?: boolean
 }) {
-  const { card } = useLanguage()
+  const { card, t } = useLanguage()
   const print = systemPrintingForId(id)
   if (print) return <SystemRules print={print} />
   // The ranges and glossary refer to English only. Keep symbols and
   // paragraph boundaries in translations without applying English offsets.
   const original = cards[id]
-  if (!english && !face && original) {
-    const translated = card(original).text
-    if (translated !== original.text) return translated.split('\n').map((line, i) =>
-      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{richText(line)}</p>)
+  if (!english && original) {
+    const translated = face ? t(rules) : card(original).text
+    if (translated !== (face ? rules : original.text)) return translated.split('\n').map((line, i) =>
+      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{keywordText(line)}</p>)
   }
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0
   return rules.split('\n').map((line, i) => {
     const seen = new Set<Term>()
-    const excerpt = (from: number, to: number) => keywordText(rules.slice(from, to), seen)
+    const excerpt = (from: number, to: number) => canonicalKeywords(rules.slice(from, to), seen)
     const end = start + line.length
     const content: ReactNode[] = []
     let pos = start

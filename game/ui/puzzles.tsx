@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { winCondition } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
@@ -16,7 +17,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import {
-  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzlePageSize, puzzleProgress, statuses, utcDay,
+  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleGoal, puzzlePageSize, puzzleProgress, statuses, utcDay,
   type Filters, type PuzzleVisit,
 } from './puzzleLibrary.ts'
 import { Select } from './Select.tsx'
@@ -24,7 +25,6 @@ import { Details, Modal, two } from './shared.tsx'
 import { openReplay, type ReplayFile } from './table/replayFile.ts'
 import './puzzles.css'
 
-const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 export function usePuzzleDay(active = true) {
   const [day, change] = useState(() => utcDay())
   useEffect(() => {
@@ -41,9 +41,10 @@ export function usePuzzleDay(active = true) {
 }
 
 function Level({ p }: { p: Puzzle }) {
+  const { t } = useLanguage()
   return <span className="puzzleLevel">
     <span aria-hidden="true">{[1, 2, 3, 4].map(n => <i key={n} data-lit={n <= p.difficulty} />)}</span>
-    {levels[p.difficulty - 1]}
+    {t(levels[p.difficulty - 1])}
   </span>
 }
 
@@ -54,12 +55,15 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
   offline: boolean
 }) {
   const cardArt = useCardArt()
+  const language = useLanguage()
+  const { t, locale } = language
+  const date = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }), [locale])
   const day = usePuzzleDay()
   const daily = dailyThree(day)
   const [filters, filter] = useState(visit?.filters ?? allPuzzles)
   const [requested, request] = useState(visit?.page ?? 0)
   const progress = puzzleProgress(games, day)
-  const entries = matchingPuzzles(filters, progress)
+  const entries = matchingPuzzles(filters, progress, language)
   const page = clampPage(requested, entries.length, puzzlePageSize)
   const start = page * puzzlePageSize
   const filtered = Object.values(filters).some(Boolean)
@@ -82,7 +86,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
       summary?.scrollIntoView({ block: 'start' })
     })
   }
-  const controls = <Pagination label="Puzzle pages" total={entries.length} page={page}
+  const controls = <Pagination label={t("Puzzle pages")} total={entries.length} page={page}
     size={puzzlePageSize} select={select} />
   // If solving the puzzle removes it from the filtered list, the next
   // entry takes its place. At the end, use the last remaining entry.
@@ -118,76 +122,76 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
         <div className="puzzleScene">
           <SceneFrame src={homeArt.puzzles.painting} preview={homeArt.puzzles.tile}><PuzzleHand /></SceneFrame>
         </div>
-        <h1>Puzzles</h1>
-        <p>One turn. Unlimited retries.</p>
+        <h1>{t('Puzzles')}</h1>
+        <p>{t('One turn. Unlimited retries.')}</p>
         <div className="puzzleTotal">
-          <span><b>{total}</b> / {puzzles.length} solved</span>
+          <span><b>{total}</b> / {puzzles.length} {t('solved')}</span>
           <span aria-hidden="true"><i style={{ transform: 'scaleX(' + total / puzzles.length + ')' }} /></span>
         </div>
       </div>
-      <section className="puzzleDaily" aria-label="Daily three">
+      <section className="puzzleDaily" aria-label={t("Daily three")}>
         <header>
-          <h2>Daily three</h2>
-          <small>{date.format(day * dayMs)} UTC</small>
-          <strong>{count === 3 ? <><Glyph name="check" /> Complete</> : count + ' / 3'}</strong>
+          <h2>{t('Daily three')}</h2>
+          <small>{date.format(day * dayMs)} {t('UTC')}</small>
+          <strong>{count === 3 ? <><Glyph name="check" /> {t('Complete')}</> : count + ' / 3'}</strong>
         </header>
         {daily.map((p, i) => {
           const done = progress.today.has(p.id)
           return <button key={p.id} className={p.side} disabled={offline} onClick={() => open(p, i, day)}
             ref={visit?.daily !== undefined && visit.slot === i ? opener : undefined}>
-            <span className="dailyNode" data-done={done} aria-label={done ? 'Solved today' : undefined}>
+            <span className="dailyNode" data-done={done} aria-label={done ? t('Solved today') : undefined}>
               {done ? <Glyph name="check" /> : two(i + 1)}
             </span>
-            <Icon name={p.side} /><span className="puzzleSideName">{sideName(p.side)}</span>
-            <strong>{p.title}</strong>
+            <Icon name={p.side} /><span className="puzzleSideName">{t(sideName(p.side))}</span>
+            <strong>{t(p.title)}</strong>
             <Level p={p} />
             <Glyph name="chevron" />
           </button>
         })}
       </section>
     </header>
-    <section ref={browse} className="puzzleBrowse" aria-label="Puzzle library">
+    <section ref={browse} className="puzzleBrowse" aria-label={t("Puzzle library")}>
       <div className="puzzleTools">
-        <ChoiceGroup value={filters.side} role="group" aria-label="Puzzle side">
+        <ChoiceGroup value={filters.side} role="group" aria-label={t("Puzzle side")}>
           {(['', 'runner', 'corp'] as const).map(side => {
             const group = side ? puzzles.filter(p => p.side === side) : puzzles
             return <button key={side} className={side} aria-pressed={filters.side === side}
               onClick={() => set({ ...filters, side })}>
-              {side && <Glyph name={side} />}{side ? sideName(side) : 'All'}
+              {side && <Glyph name={side} />}{t(side ? sideName(side) : 'All')}
               <span>{side ? group.filter(p => progress.done.has(p.id)).length + '/' : ''}{group.length}</span>
             </button>
           })}
         </ChoiceGroup>
         <div className="puzzleFind">
           <Glyph name="search" />
-          <input type="search" aria-label="Find a puzzle or card" placeholder="Puzzle or card name"
+          <input type="search" aria-label={t("Find a puzzle or card")} placeholder={t("Puzzle or card name")}
             value={filters.query} onChange={e => set({ ...filters, query: e.target.value })} />
         </div>
         <div className="puzzleFilters">
-          <Select aria-label="Difficulty" value={filters.level} onChange={e => set({ ...filters, level: +e.target.value })}>
-            <option value={0}>All levels</option>
-            {levels.map((level, i) => <option key={level} value={i + 1}>{level}</option>)}
+          <Select aria-label={t("Difficulty")} value={filters.level} onChange={e => set({ ...filters, level: +e.target.value })}>
+            <option value={0}>{t('All levels')}</option>
+            {levels.map((level, i) => <option key={level} value={i + 1}>{t(level)}</option>)}
           </Select>
-          <Select aria-label="Goal" value={filters.goal} onChange={e => set({ ...filters, goal: e.target.value as Filters['goal'] })}>
-            <option value="">All goals</option>
-            {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+          <Select aria-label={t("Goal")} value={filters.goal} onChange={e => set({ ...filters, goal: e.target.value as Filters['goal'] })}>
+            <option value="">{t('All goals')}</option>
+            {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}
           </Select>
-          <Select aria-label="Progress" value={filters.status} onChange={e => set({ ...filters, status: e.target.value as Filters['status'] })}>
-            <option value="">Progress</option>
-            {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          <Select aria-label={t("Progress")} value={filters.status} onChange={e => set({ ...filters, status: e.target.value as Filters['status'] })}>
+            <option value="">{t('Progress')}</option>
+            {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
           </Select>
         </div>
         <button className="puzzleShuffle" onClick={shuffle} disabled={offline || !entries.length}
           ref={slot === 'shuffle' && entries.length ? opener : undefined}
-          title="Play a random puzzle from this list, preferring unsolved ones" aria-label="Surprise me"><Glyph name="shuffle" /><span>Surprise me</span></button>
+          title={t("Play a random puzzle from this list, preferring unsolved ones")} aria-label={t("Surprise me")}><Glyph name="shuffle" /><span>{t('Surprise me')}</span></button>
       </div>
       {filtered && <div className="puzzleCount">
-        <span role="status">{entries.length === 1 ? '1 puzzle' : entries.length + ' puzzles'}</span>
+        <span role="status">{entries.length === 1 ? t('1 puzzle') : t('{n} puzzles').replace('{n}', String(entries.length))}</span>
         <button className="bare" onClick={() => set(allPuzzles)} ref={slot !== undefined && !entries.length ? opener : undefined}>
-          Clear filters <Glyph name="close" />
+          {t('Clear filters')} <Glyph name="close" />
         </button>
       </div>}
-      {!entries.length && <p className="puzzleEmpty">No puzzles match. Try a different card or clear the filters.</p>}
+      {!entries.length && <p className="puzzleEmpty">{t('No puzzles match. Try a different card or clear the filters.')}</p>}
       {controls}
       <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
         {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
@@ -199,14 +203,14 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
             <span className="puzzleArt"><img alt="" loading="lazy" src={cardArt(cards[p.art].art)} /></span>
             <span className="puzzleCopy">
               <span className="puzzleMeta">
-                <span><Glyph name={p.side} /> {sideName(p.side)}</span>
+                <span><Glyph name={p.side} /> {t(sideName(p.side))}</span>
                 <Level p={p} />
               </span>
-              <strong>{p.title}</strong>
-              <span>{p.goal}</span>
-              <span className="puzzleCost"><span><Glyph name="click" /> {p.clicks} {p.clicks === 1 ? 'click' : 'clicks'}</span>
+              <strong>{t(p.title)}</strong>
+              <span>{puzzleGoal(p, language)}</span>
+              <span className="puzzleCost"><span><Glyph name="click" /> {p.clicks} {t(p.clicks === 1 ? 'click' : 'clicks')}</span>
                 {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
-                  {status === 'live' ? 'Resume' : statuses[status]}</b>}
+                  {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
                 <Glyph name="arrow" />
               </span>
             </span>
@@ -214,7 +218,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
         })}
       </div>
       {controls}
-      {games.some(g => g.puzzle && g.guestExpiresAt) && <p className="puzzleExpiry">Guest attempts and solves expire 30 days after the last move.</p>}
+      {games.some(g => g.puzzle && g.guestExpiresAt) && <p className="puzzleExpiry">{t('Guest attempts and solves expire 30 days after the last move.')}</p>}
     </section>
   </main>
 }
@@ -240,6 +244,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   press: (key: string) => void
 }) {
   const { position: p, library, next, review, daily, revealed, reveal } = puzzle
+  const { t, card } = useLanguage()
   const { brief: b, view } = snap
   const [open, setOpen] = useState(false)
   const [loading, load] = useState(false)
@@ -278,8 +283,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const [info, inspect] = useState('')
   const mention = useMemo(() => {
     const { corp, runner } = puzzleDecks(p)
-    return cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect)
-  }, [p])
+    const render = cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect, card)
+    return (text: string) => render(t(text))
+  }, [p, card, t])
   const won = b.winner === b.side
   const steps = p.solution
   const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
@@ -291,74 +297,74 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     press('reset-puzzle')
   }
   return (
-    <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} data-solved={won && !daily?.previous || undefined} aria-label="Puzzle goal">
-      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? 'Daily three · ' + daily.index + ' of 3' : b.winner ? p.title : 'This turn'}</div>
+    <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} data-solved={won && !daily?.previous || undefined} aria-label={t('Puzzle goal')}>
+      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : t(b.winner ? p.title : 'This turn')}</div>
       {b.winner && (
         <div className="puzzleResult">
-          <h2 role="status">{daily?.previous ? 'Solved before today' : won
-            ? <><Glyph name="check" /> {daily?.count === 3 ? 'Daily three complete' : 'Puzzle solved'}</> : fail}</h2>
-          <button className="bare compactLog" aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={log}>
+          <h2 role="status">{daily?.previous ? t('Solved before today') : won
+            ? <><Glyph name="check" /> {t(daily?.count === 3 ? 'Daily three complete' : 'Puzzle solved')}</> : t(fail)}</h2>
+          <button className="bare compactLog" aria-label={t('Match log')} title={t('Match log')} aria-haspopup="dialog" onClick={log}>
             <Icon name="log" />
           </button>
         </div>
       )}
       <strong>{mention(p.goal)}</strong>
-      {daily?.previous ? <p>Restart to solve it again for today’s three. Your library credit stays.</p>
+      {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>
         : won ? <p>{mention(p.insight)}</p> : !b.winner && (
-        <p className="puzzleIntel"><small>Starting position</small>{mention(p.intel)}</p>
+        <p className="puzzleIntel"><small>{t('Starting position')}</small>{mention(p.intel)}</p>
       )}
       <div className="puzzleActions">
         <button ref={puzzle.hintsButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {won ? 'Solution' : <><span className="compactIntel">Intel &amp; </span>Hints</>}
+          {won ? t('Solution') : <><span className="compactIntel">{t('Intel &')} </span>{t('Hints')}</>}
         </button>
-        <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>Step back</button>
-        <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>Restart</button>
+        <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
+        <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
       </div>
       {b.winner && (
         <div className="puzzleAfter">
-          {won && !daily?.previous && next && <button className="primary" disabled={disabled} onClick={next}>{daily ? 'Next daily puzzle' : 'Next puzzle'} <Icon name="arrow" /></button>}
-          <button disabled={disabled} onClick={review}>Review moves</button>
-          <button onClick={library}>{won && puzzle.complete ? 'All puzzles solved' : 'All puzzles'}</button>
+          {won && !daily?.previous && next && <button className="primary" disabled={disabled} onClick={next}>{t(daily ? 'Next daily puzzle' : 'Next puzzle')} <Icon name="arrow" /></button>}
+          <button disabled={disabled} onClick={review}>{t('Review moves')}</button>
+          <button onClick={library}>{t(won && puzzle.complete ? 'All puzzles solved' : 'All puzzles')}</button>
         </div>
       )}
       {info && (
-        <Modal close={() => inspect('')} wide label={cards[info].title}>
+        <Modal close={() => inspect('')} wide label={card(cards[info]).title}>
           <Details card={cards[info]} />
         </Modal>
       )}
       {open && (
-        <Modal label={p.title} close={close}>
+        <Modal label={t(p.title)} close={close}>
           <div className={'puzzleNotes ' + p.side}>
-            <small>{daily && 'Daily three · ' + daily.index + '/3 · '}{p.side} · {levels[p.difficulty - 1]}</small>
-            <h2>{p.title}</h2>
+            <small>{daily && t('Daily three') + ' · ' + daily.index + '/3 · '}{t(sideName(p.side))} · {t(levels[p.difficulty - 1])}</small>
+            <h2>{t(p.title)}</h2>
             <strong>{mention(p.goal)}</strong>
-            <p><small>Starting position</small>{mention(p.intel)}</p>
+            <p><small>{t('Starting position')}</small>{mention(p.intel)}</p>
             <div ref={notes} aria-live="polite">
               {shown > 0 ? (
                 <section key="solution">
-                  <small>One solution</small>
+                  <small>{t('One solution')}</small>
                   {steps.length === 1 ? <p>{mention(steps[0])}</p> :
                     <ol>{steps.slice(0, shown).map((step, i) => <li key={i}>{mention(step)}</li>)}</ol>}
                 </section>
               ) : p.hints.slice(0, revealed).map((h, i) => (
-                <section key={i}><small>Hint {i + 1}</small><p>{mention(h)}</p></section>
+                <section key={i}><small>{t('Hint')} {i + 1}</small><p>{mention(h)}</p></section>
               ))}
             </div>
             {shown < steps.length && (
               <div className="puzzleActions">
-                {revealed < p.hints.length ? <button onClick={() => reveal(revealed + 1)}>Show hint {revealed + 1}</button>
+                {revealed < p.hints.length ? <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
                   : steps.length > 1 && <button onClick={() => reveal(revealed + 1)}>
-                    Show step {shown + 1} of {steps.length}
+                    {t('Show step {n} of {total}').replace('{n}', String(shown + 1)).replace('{total}', String(steps.length))}
                   </button>}
                 {(!shown || shown + 1 < steps.length) &&
-                  <button onClick={() => reveal(p.hints.length + steps.length)}>Reveal solution</button>}
+                  <button onClick={() => reveal(p.hints.length + steps.length)}>{t('Reveal solution')}</button>}
               </div>
             )}
             <div className="puzzleActions puzzleWatch">
-              <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {loading ? 'Loading…' : 'Watch solution'}</button>
-              <button onClick={close}>Back to board</button>
+              <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>
+              <button onClick={close}>{t('Back to board')}</button>
             </div>
-            {error && <p ref={alert} role="alert">{error}</p>}
+            {error && <p ref={alert} role="alert">{t(error)}</p>}
           </div>
         </Modal>
       )}

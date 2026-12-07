@@ -6,7 +6,9 @@ Trace Seven is an unofficial, local-first Netrunner game for one or two players.
 
 Tap a translated card image in the inspector to enlarge it. The deck workshop accepts printed English names and the selected language’s names in searches and imported lists. Exported lists keep English names for compatibility. The match log also finds cards by either name. Some translations are available only on the printed image. If the name beside it is in English, use that name for search and import.
 
-The main menus, deck tools, lobby, match history and common table controls use the selected language. Untranslated material falls back to English, including some card names, rules, actions and log entries. Lessons, story dialogue, voices and rulings are in English. Some translated editions predate rules updates. Use the English rules in the inspector to check current wording.
+The language setting also covers campaign subtitles and choices, lessons, the field guide, deck advice, puzzles, Heist, play prompts and the match log. Voices stay in English. You can read the subtitles with the voice volume off. Player names, chat and your own deck notes stay as written.
+
+Open a card to read its rules in your language. **Trace Seven translation** marks wording supplied by the game. The game uses Null Signal Games’ translated printings and text where available. Some printings predate rules changes. Expand **English** to compare a card or ruling with its original text. Some card titles, uncommon effects and older log entries may still appear in English.
 
 Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
 
@@ -608,6 +610,10 @@ Card text, illustrations, frames and proper names remain the property of their r
 ### Card translations
 
 The [language preference and messages](ui/i18n/language.tsx) and [printed card resolver](ui/i18n/cards.ts) run in the browser. Add interface messages in the [locale order](ui/i18n/messages.ts). Keep card IDs, commands, recordings, user text and saved games independent of the display language. [Artwork selection](ui/cards/artwork.ts) applies after the game determines which cards a player can see. An explicitly equipped style takes precedence over a translated stock face.
+
+The browser loads one [language file](data/languages) on demand for longer text and gameplay messages. Edit the JSON directly. Use the full English text as the key, including line breaks, and keep the same placeholders in the translation. Numbered arguments such as `{0}` and `{1}` can change order. Named arguments such as `{card}` and `{server}` keep log entries linked to the visible cards and servers supplied by the game. Preserve costs, quantities and symbols such as `[credit]` and `[subroutine]`. Render text through the [message formatter](ui/i18n/prose.ts) after the server has selected what the player can see. A missing translation falls back to the source message.
+
+Trace Seven’s translations are unofficial. Some secondary text, including rulings, used offline machine translation and may need corrections. The verification status in the inspector applies to the source ruling. Changes to these files do not require new voice recordings or a translation service.
 
 [Null Signal Games’ card data](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/translations) supplies searchable names and the few translated rules available as text. Run `python3 data/translations.py` from `game/` to regenerate [the lookup](data/translations.json) from the local archive. It omits unchanged fields. The installer and browser need no translation service.
 

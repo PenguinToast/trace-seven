@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { rewindBlock, type Brief, type ReplayLink, type Tape } from '../../protocol.ts'
@@ -14,11 +15,12 @@ type Options = { game: Brief; move?: number; view?: Tape['perspective'] }
 export function ShareReplay({ game, move, view, disabled, pause, label }: Options & {
   disabled: boolean; pause?: () => void; label?: boolean
 }) {
+  const { t } = useLanguage()
   const [open, show] = useState(false)
   return <>
-    <button className="shareReplay" aria-label="Share replay" aria-haspopup="dialog"
-      title="Share replay" disabled={disabled} onClick={() => { pause?.(); show(true) }}>
-      <Glyph name="share" />{label && 'Share replay'}
+    <button className="shareReplay" aria-label={t('Share replay')} aria-haspopup="dialog"
+      title={t('Share replay')} disabled={disabled} onClick={() => { pause?.(); show(true) }}>
+      <Glyph name="share" />{label && t('Share replay')}
     </button>
     {open && createPortal(<Sharing key={game.id + ':' + game.branch} {...{ game, move, view }}
       close={() => show(false)} />, document.body)}
@@ -26,6 +28,7 @@ export function ShareReplay({ game, move, view, disabled, pause, label }: Option
 }
 
 function Sharing({ game, move = 0, view, close }: Options & { close: () => void }) {
+  const { t } = useLanguage()
   const { id: match, branch } = game
   const chooseView = !game.room && game.shared
   const [link, setLink] = useState<ReplayLink | null>()
@@ -87,32 +90,32 @@ function Sharing({ game, move = 0, view, close }: Options & { close: () => void 
     }
   }
 
-  return <Modal label="Share replay" close={close}>
+  return <Modal label={t('Share replay')} close={close}>
     <div className="replaySharing">
-      <h2>Share replay</h2>
-      {link === undefined && !error && <p role="status">Checking link…</p>}
+      <h2>{t('Share replay')}</h2>
+      {link === undefined && !error && <p role="status">{t('Checking link…')}</p>}
       {link !== undefined && <>
         {chooseView && <Perspectives value={perspective} choose={choose} disabled={busy} />}
-        <p>{perspective === 'omni' ? 'Both hands, facedown cards and deck order are visible.'
-          : <>The link shows the <strong>{sideName(perspective)} view</strong>, including private cards and decisions.</>}
+        <p>{perspective === 'omni' ? t('Both hands, facedown cards and deck order are visible.')
+          : <>{t('The link shows the')} <strong>{sideName(perspective)} {t('view')}</strong>{t(', including private cards and decisions.')}</>}
           {game.room && ' Your opponent’s private view and table chat stay out of the link.'}</p>
         <label><input type="checkbox" checked={guests} disabled={busy} onChange={e => allow(e.target.checked)} />
-          Allow guests to watch</label>
-        <p className="shareScope">{guests ? 'Anyone with the link' : 'Any signed-in player with the link'} can watch and download the entire replay.
+          {t('Allow guests to watch')}</label>
+        <p className="shareScope">{guests ? t('Anyone with the link') : t('Any signed-in player with the link')} {t('can watch and download the entire replay.')}
           {until && ' Access ends ' + new Date(until).toLocaleDateString() + '.'}</p>
         {move > 0 && <label><input type="checkbox" checked={moment} onChange={e => startHere(e.target.checked)} />
-          Start at move {move}</label>}
-        {game.room && !link && !rewindBlock(game) && <p>Creating a link permanently closes rewind for both players.</p>}
-        {changed && <p>Replacing this link disables all earlier links you made for this replay, including links to other moves.</p>}
+          {t('Start at move')} {move}</label>}
+        {game.room && !link && !rewindBlock(game) && <p>{t('Creating a link permanently closes rewind for both players.')}</p>}
+        {changed && <p>{t('Replacing this link disables all earlier links you made for this replay, including links to other moves.')}</p>}
         {url ? <div className="replayAddress">
-          <input ref={address} aria-label="Replay link" readOnly value={url} onFocus={selectAddress} onClick={selectAddress} />
+          <input ref={address} aria-label={t('Replay link')} readOnly value={url} onFocus={selectAddress} onClick={selectAddress} />
           <button className="primary" disabled={busy} onClick={copy}>
-            <Glyph name={copied === url ? 'check' : 'copy'} />{copied === url ? 'Copied' : 'Copy link'}
+            <Glyph name={copied === url ? 'check' : 'copy'} />{copied === url ? t('Copied') : t('Copy link')}
           </button>
         </div> : <button className="primary" disabled={busy} onClick={() => save()}>
-          {link ? 'Replace link' : 'Create link'}
+          {link ? t('Replace link') : t('Create link')}
         </button>}
-        {link && <button className="bare" disabled={busy} onClick={() => save(true)}>Revoke link</button>}
+        {link && <button className="bare" disabled={busy} onClick={() => save(true)}>{t('Revoke link')}</button>}
       </>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}

@@ -4,7 +4,6 @@ import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
-import { keywordText } from './keywordText.tsx'
 import { LessonText } from './LessonText.tsx'
 import './cardReading.css'
 
@@ -26,7 +25,7 @@ function Excerpt({ note, art, rules }: { note: Note; art: string; rules: string 
   if (!excerpt) return null
   if (excerpt === 'zoom') return <PrintZoom art={art} box={note.boxes[0]} />
   const quote = excerpt === 'all' ? rules : 'line' in excerpt ? rules.split('\n')[excerpt.line] : excerpt.quote
-  return <span className="readingExcerpt">{keywordText(quote)}</span>
+  return <span className="readingExcerpt"><LessonText>{quote}</LessonText></span>
 }
 
 export function readingNote(lesson: Reading): Note {
@@ -62,7 +61,7 @@ export function MarkedArt({ cardId, note, targets, children }: {
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {
-  const { card: localize } = useLanguage()
+  const { card: localize, t } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[lesson.card]
   const art = fullArt(cardArt(card.art))
@@ -80,18 +79,18 @@ export function CardReading({ lesson }: { lesson: Reading }) {
           </g>
         )
       }>
-        <Excerpt note={note} art={art} rules={card.text} />
+        <Excerpt note={note} art={art} rules={localize(card).text} />
       </MarkedArt>
       <div className="readingCopy">
         <h2>{localize(card).title}</h2>
-        <div className="readingParts" role="group" aria-label="Parts of the card">
+        <div className="readingParts" role="group" aria-label={t('Parts of the card')}>
           {parts.map(([key, part]) =>
-            <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{part.label}</button>
+            <button key={key} aria-pressed={key === current} onClick={() => select(key)}>{t(part.label)}</button>
           )}
         </div>
         {/* Reserve space for the longest note so the card and buttons stay put. */}
         <div className="readingHelp">
-          {parts.map(([key, part]) => <div key={key} aria-hidden="true">{part.help}</div>)}
+          {parts.map(([key, part]) => <div key={key} aria-hidden="true">{t(part.help)}</div>)}
           <div aria-live="polite"><LessonText key={current}>{note.help}</LessonText></div>
         </div>
       </div>

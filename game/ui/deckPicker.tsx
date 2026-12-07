@@ -48,18 +48,19 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
-  const mention = cardMentions(Object.keys(d.cards), set)
+  const mention = cardMentions(Object.keys(d.cards), set, card)
+  const preset = guideKey && library[guideKey]
   return (
     <div className={'deck-list ' + d.side}>
       {tier && <small>{t(sparringLabels[tier])} · {faction(d)}</small>}
-      <h2>{d.name}</h2>
-      {d.plan && <p>{mention(d.plan)}</p>}
+      <h2>{preset ? t(d.name) : d.name}</h2>
+      {d.plan && <p>{mention(preset && d.plan === preset.plan ? t(d.plan) : d.plan)}</p>}
       {guide && (
         <div className="deck-guide">
           <small>{t('Opening hand')}</small>
-          <p>{mention(guide.opening)}</p>
+          <p>{mention(t(guide.opening))}</p>
           <small>{t('Keep in mind')}</small>
-          <p>{mention(guide.watch)}</p>
+          <p>{mention(t(guide.watch))}</p>
         </div>
       )}
       <small>
@@ -85,15 +86,16 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
 export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; compact?: boolean }) {
   const { t } = useLanguage()
   const [open, set] = useState(false)
+  const name = library[id] ? t(deck.name) : deck.name
   const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + deckStats(deck).size + ' ' + t('cards')
   return (
     <>
       <button className="bare deck-inspect" onClick={() => set(true)} aria-haspopup="dialog"
-        aria-label={compact ? action + ' · ' + deck.name : undefined} title={compact ? action : undefined}>
+        aria-label={compact ? action + ' · ' + name : undefined} title={compact ? action : undefined}>
         {compact ? <Glyph name="guide" /> : <>{action} <Glyph name="launch" /></>}
       </button>
       {open && (
-        <Modal label={deck.name} close={() => set(false)}>
+        <Modal label={name} close={() => set(false)}>
           <DeckList deck={deck} guideKey={id} />
         </Modal>
       )}
@@ -112,8 +114,8 @@ export function Level({ value, change }: { value: number; change: (n: number) =>
       <strong id={id}>{t('Opponent skill')}</strong>
       <span role="status">
         {value === adaptiveLevel
-          ? <Readout className="bare skillHelp" label="How Adaptive works"
-              aria-label="Adjusts to your moves. How Adaptive works"
+          ? <Readout className="bare skillHelp" label={t('How Adaptive works')}
+              aria-label={t('Adjusts to your moves. How Adaptive works')}
               help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
               {t('Adjusts to your moves')} <Glyph name="info" />
             </Readout>

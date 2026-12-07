@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { duckForSpeech } from '../audio.ts'
 import { Icon } from '../icons.tsx'
@@ -25,6 +26,7 @@ export function Replays({ level, children }: { level: number; children: ReactNod
   return <Selection value={{ id, choose, level }}>{children}</Selection>
 }
 export function Listen({ line, name }: { line: Line; name: string }) {
+  const { t } = useLanguage()
   const selected = useContext(Selection)
   const id = useId()
   if (!selected) return null
@@ -34,8 +36,8 @@ export function Listen({ line, name }: { line: Line; name: string }) {
     <div className="speech">
       <button
         className="speechPlay"
-        aria-label={`Listen to ${name} · ${line.text}`}
-        title="Listen to this line"
+        aria-label={t('Listen to {name}').replace('{name}', name) + ' · ' + t(line.text)}
+        title={t('Listen to this line')}
         onClick={() => selected.choose(id)}
       >
         <Icon name="play" />
@@ -59,6 +61,8 @@ export function Speech({
   next?: () => void
   focus?: boolean
 }) {
+  const { t } = useLanguage()
+  // Subtitles change with the reader’s language. Audio always uses the original take.
   const file = voiceKey(line)
   // The conversation covers the essential details in each document. Count
   // the time it stays visible during playback toward the reading interval.
@@ -151,15 +155,15 @@ export function Speech({
         <button
           type="button"
           className="speechAuto"
-          title="Advance after each voice line until the end of this scene"
-          aria-label="Auto-advance this scene"
+          title={t('Advance after each voice line until the end of this scene')}
+          aria-label={t('Auto-advance this scene')}
           aria-pressed={auto}
           onClick={() => {
             if (!auto && (state === 'pause' || state === 'blocked')) setState('play')
             setAuto(!auto)
           }}
         >
-          Auto
+          {t('Auto')}
         </button>
       )}
       <button
@@ -167,8 +171,8 @@ export function Speech({
         className="speechPlay"
         autoFocus={focus}
         data-state={state}
-        aria-label={label}
-        title={label}
+        aria-label={t(label)}
+        title={t(label)}
         onClick={() => {
           if (state === 'missing') player.current!.load()
           setState(state === 'play' ? 'pause' : 'play')

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
 import './readout.css'
@@ -55,6 +56,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
 // Inside an action, a passive span supports hover and hold. A sibling
 // help button offers the same definitions by keyboard or a single tap.
 export function Readout({ icon, label, help, open, passive, preferAbove, children, ...button }: Props) {
+  const { t } = useLanguage()
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   const tracking = useRef<AbortController | undefined>(undefined)
@@ -78,7 +80,7 @@ export function Readout({ icon, label, help, open, passive, preferAbove, childre
   }
   const Anchor = passive ? 'span' : 'button'
   return <>
-    <Anchor type={passive ? undefined : 'button'} aria-label={label} popoverTarget={passive ? undefined : id}
+    <Anchor type={passive ? undefined : 'button'} aria-label={t(label)} popoverTarget={passive ? undefined : id}
       aria-haspopup={open && button['aria-pressed'] === undefined ? 'dialog' : undefined} {...button}
       aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
       onPointerLeave={e => {
@@ -131,7 +133,7 @@ export function Readout({ icon, label, help, open, passive, preferAbove, childre
           open()
         }
       }}>
-      {children}
+      {typeof children === 'string' ? t(children) : children}
     </Anchor>
     <span className="statTip" role="tooltip" ref={tip} id={id} popover="auto"
       onClick={e => e.stopPropagation()}
@@ -154,8 +156,8 @@ export function Readout({ icon, label, help, open, passive, preferAbove, childre
       onToggle={e => {
         if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
       }}>
-      <strong>{icon && <Icon name={icon} />}{label}</strong>
-      <span id={id + '-help'}>{help}</span>
+      <strong>{icon && <Icon name={icon} />}{t(label)}</strong>
+      <span id={id + '-help'}>{typeof help === 'string' ? t(help) : help}</span>
     </span>
   </>
 }

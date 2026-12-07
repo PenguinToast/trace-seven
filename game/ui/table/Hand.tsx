@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
 import { BoardCard } from './BoardCard.tsx'
@@ -5,6 +6,7 @@ import { handEdges } from './focus.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 export function Hand({ controls }: { controls: BoardControls }) {
+  const { t } = useLanguage()
   const { v } = controls
   const cards = v[v.side].hand
   const row = useRef<HTMLDivElement>(null)
@@ -33,13 +35,13 @@ export function Hand({ controls }: { controls: BoardControls }) {
   }
   return (
     <div className="hand" ref={row} style={{ '--hand-count': cards.length } as CSSProperties}>
-      <button className="bare handArrow" aria-label="Scroll hand left" onClick={() => page(-1)}>
+      <button className="bare handArrow" aria-label={t('Scroll hand left')} onClick={() => page(-1)}>
         <Glyph name="previous" />
       </button>
       <div ref={fan}>
         {cards.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={v.side} />)}
       </div>
-      <button className="bare handArrow" aria-label="Scroll hand right" onClick={() => page(1)}>
+      <button className="bare handArrow" aria-label={t('Scroll hand right')} onClick={() => page(1)}>
         <Glyph name="chevron" />
       </button>
     </div>

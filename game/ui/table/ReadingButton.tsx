@@ -25,17 +25,17 @@ export const examples: Reading[] = [
 // Keep the explanation independent of the selected card and the pending
 // move. Reading Conduit while targeting R&D must leave R&D selected.
 export function ReadingButton({ lesson, named, preview }: { lesson: Reading; named?: boolean; preview?: boolean }) {
-  const { card } = useLanguage()
+  const { card, t } = useLanguage()
   const [show, setShow] = useState(false)
   const title = card(cards[lesson.card]).title
-  const label = 'Explain ' + title
+  const label = t('Explain {name}').replace('{name}', title)
   return <>
     <button className={preview ? 'readingPreview bare' : 'explainCard'} aria-label={label}
-      aria-haspopup="dialog" title={preview ? 'Explore this card' : undefined} onClick={() => setShow(true)}>
+      aria-haspopup="dialog" title={preview ? t('Explore this card') : undefined} onClick={() => setShow(true)}>
       {preview ? <>
         <MarkedArt cardId={lesson.card} note={readingNote(lesson)} />
         <Glyph name="launch" />
-      </> : <><Glyph name="guide" />{named ? title : 'Explain'}</>}
+      </> : <><Glyph name="guide" />{named ? title : t('Explain')}</>}
     </button>
     {show && createPortal(
       <Modal wide label={label} close={() => setShow(false)}>
@@ -48,6 +48,7 @@ export function ReadingButton({ lesson, named, preview }: { lesson: Reading; nam
 // Show the printed location and the rule in readable type beside the next
 // real move. Expanding the card is for exploring other parts, never required.
 export function LessonReading({ lesson, children }: { lesson?: Reading; children: ReactNode }) {
+  const { t } = useLanguage()
   const cardArt = useCardArt()
   const text = <p className="lessonText" id="lesson-instruction">{children}</p>
   if (!lesson) return text
@@ -58,7 +59,7 @@ export function LessonReading({ lesson, children }: { lesson?: Reading; children
       <div className="printedCue">
         {lesson.part === 'points' && <PrintZoom art={fullArt(cardArt(cards[lesson.card].art))}
           box={note.boxes[0]} value={String(cards[lesson.card].points)} />}
-        {richText(note.cue ?? note.label)}
+        {richText(t(note.cue ?? note.label))}
       </div>
       {text}
     </div>

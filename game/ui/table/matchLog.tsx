@@ -6,13 +6,13 @@ import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
 import { rpc } from '../client.ts'
-import { logCaption } from '../i18n/log.ts'
+import { localizedLog } from '../i18n/log.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
 import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
-import { Details, Icon, Modal, richText, text } from '../shared.tsx'
+import { Details, Icon, Modal, richText as renderPart, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
@@ -20,7 +20,7 @@ import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
 import './matchLog.css'
 
-type Entry = { raw: string; event: LogEvent; count: number }
+type Entry = { raw: string; event: LogEvent; display: LogPart[]; count: number }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -37,7 +37,7 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(lines: string[], partial = false, heist?: Heist): Group[] {
+function groupsOf(language: ReturnType<typeof useLanguage>, lines: string[], partial: boolean, heist?: Heist): Group[] {
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
@@ -55,7 +55,7 @@ function groupsOf(lines: string[], partial = false, heist?: Heist): Group[] {
           const id = part.kind === 'text' && systems.get(part.text)
           return id ? { kind: 'card', text: part.text, id } : part
         })
-        group.entries.push({ raw, event, count: 1 })
+        group.entries.push({ raw, event, display: localizedLog(event.parts, language), count: 1 })
       }
     }
   }
@@ -94,8 +94,7 @@ const Entries = memo(function Entries({
   compact?: boolean
   showTurn?: (turn: number) => void
 }) {
-  const language = useLanguage()
-  const { title, t, locale } = language
+  const { title, t, locale } = useLanguage()
   const art = useLogArt()
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
@@ -104,16 +103,16 @@ const Entries = memo(function Entries({
           {side && <Icon name={side} />}
           {turn ? t('Turn') + ' ' + turn + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
           {showTurn && turn > 0 && (
-            <button className="bare" onClick={() => showTurn(turn)} aria-label={'Show all of turn ' + turn}>
+            <button className="bare" onClick={() => showTurn(turn)} aria-label={t('Show all of turn ' + turn)}>
               {t('Full turn')} <Glyph name="launch" />
             </button>
           )}
         </h3>
       )}
       <ol>
-        {entries.map(({ event, count }, i) => (
+        {entries.map(({ event, display, count }, i) => (
           <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
-            {event.parts.map((p, j) => {
+            {display.map((p, j) => {
               if (p.kind === 'card' && p.id) {
                 const system = systemPrintingForId(p.id)
                 return (
@@ -138,17 +137,16 @@ const Entries = memo(function Entries({
                   </button>
                 )
               }
-              const label = logCaption(event.parts, j, language)
               return p.kind === 'text' ? (
-                richText(label)
+                renderPart(p.text)
               ) : (
                 <span key={j} data-type={p.kind}>
-                  {richText(label)}
+                  {renderPart(p.text)}
                 </span>
               )
             })}
             {count > 1 && (
-              <span className="eventRepeat" aria-label={count + ' times'}>
+              <span className="eventRepeat" aria-label={t(count + ' times')}>
                 ×{count}
               </span>
             )}
@@ -162,7 +160,8 @@ const Entries = memo(function Entries({
 const replayBatch = 32
 
 export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: Playback; open: () => void }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
@@ -174,10 +173,10 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(view.log.slice(-12), true, heist), more: false }
+    if (!replay) return { groups: groupsOf(language, view.log.slice(-12), true, heist), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows)
-    return { groups: groupsOf(tail.lines, true, heist), more: tail.more }
-  }, [view.log, replay?.tape.views, replay?.index, rows, heist])
+    return { groups: groupsOf(language, tail.lines, true, heist), more: tail.more }
+  }, [view.log, replay?.tape.views, replay?.index, rows, heist, language])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
@@ -253,6 +252,7 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
 }
 
 export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
+  const { t: tr } = useLanguage()
   const language = useLanguage()
   const { t, title, card } = language
   const { lines, partial, failed, retry } = useEvents(snap, replay)
@@ -264,7 +264,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(lines, partial, snap.brief.heist), [lines, partial, snap.brief.heist])
+  const groups = useMemo(() => groupsOf(language, lines, partial, snap.brief.heist), [language, lines, partial, snap.brief.heist])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
@@ -277,10 +277,10 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ event }) =>
+          ({ event, display }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(event.parts.map(p => p.text).join(''))).includes(term) ||
-              fold(text(event.parts.map((_, j) => logCaption(event.parts, j, language)).join(''))).includes(term) ||
+              fold(text(display.map(p => p.text).join(''))).includes(term) ||
               event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),
       }))
@@ -339,7 +339,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
+                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? tr('Puzzle') : tr('Setup')}
                 </option>
               ))}
             </Select>
@@ -347,7 +347,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
           <button
             aria-pressed={only}
             onClick={() => highlight(!only)}
-            title="Show scores, damage, tags and results"
+            title={tr("Show scores, damage, tags and results")}
           >
             <Glyph name="diamond" /> {t('Highlights')}
           </button>
@@ -356,10 +356,10 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
           <div className="eventStatus" role="status">
             {failed ? (
               <>
-                Recent events only. <button onClick={retry}>Retry</button>
+                {tr('Recent events only.')} <button onClick={retry}>{tr('Retry')}</button>
               </>
             ) : (
-              'Loading earlier turns…'
+              t('Loading earlier turns…')
             )}
           </div>
         )}
@@ -370,7 +370,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               ref={stream}
               tabIndex={0}
               role="region"
-              aria-label="Match events in play order"
+              aria-label={tr("Match events in play order")}
               onScroll={({ currentTarget: el }) =>
                 setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 48)
               }

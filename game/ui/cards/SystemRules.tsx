@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { systemId, type SystemPrinting } from '../../heist/physical.ts'
 import { safeExitCredits } from '../../heist/rules.ts'
 import { systems } from '../../heist/systems.ts'
@@ -35,9 +36,10 @@ function outcomes({ form, card, system }: SystemPrinting) {
 }
 
 export function SystemRules({ print }: { print: SystemPrinting }) {
+  const { t } = useLanguage()
   return <div className="systemRules">
     {outcomes(print).map(({ title, note, text, side }) => <div key={side} data-result={side}>
-      <span><b>{title}</b><span>{note}</span></span>
+      <span><b>{t(title)}</b><span>{t(note)}</span></span>
       {keywordText(text)}
     </div>)}
   </div>
@@ -45,7 +47,7 @@ export function SystemRules({ print }: { print: SystemPrinting }) {
 
 // The delegated hover and long-press preview is outside React. Build only
 // inert text there so a held card can't trigger a keyword or board action.
-export function systemPreview(print: SystemPrinting) {
+export function systemPreview(print: SystemPrinting, t: (s: string) => string) {
   const notes = document.createElement('div')
   notes.className = 'systemNotes'
   const rows = document.createElement('div')
@@ -56,10 +58,10 @@ export function systemPreview(print: SystemPrinting) {
     const heading = document.createElement('span')
     const label = document.createElement('b')
     const tag = document.createElement('span')
-    label.textContent = title
-    tag.textContent = note
+    label.textContent = t(title)
+    tag.textContent = t(note)
     heading.append(label, tag)
-    row.append(heading, text)
+    row.append(heading, t(text))
     rows.append(row)
   }
   notes.append(rows)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseLog } from '../../ui/table/logText.ts'
+import { localizedLog } from '../../ui/i18n/log.ts'
+import { parseLog, type LogPart } from '../../ui/table/logText.ts'
 
 const linked = (line: string) =>
   parseLog(line)
@@ -52,4 +53,28 @@ test('Tag highlights link only disclosed sources and distinguish a Corp cost fro
   const legacy = parseLog('Runner removes 1 tag')
   assert.equal(legacy.tagChange, 'loss')
   assert.equal(legacy.parts.map((p) => p.text).join(''), 'Runner loses 1 tag')
+})
+
+test('Translations may reorder public log targets and costs without changing their links or exposing hidden cards', () => {
+  const phrases: Record<string, string> = {
+    'Corp rezzes {card} for {credits}': 'Die Corp zahlt {credits} für {card}',
+    '{n} credits': '{n} Credits',
+    'Corp installs ice protecting {server}': 'Die Corp schützt {server} mit Ice',
+    'Server {n}': 'Server {n}',
+    'Runner reveals {card}': '{card} aufgedeckt',
+  }
+  const language = { locale: 'de', t: (s: string) => phrases[s] ?? s, title: (p: LogPart) => p.text }
+  const original = parseLog('Corp rezzes Palisade for 3 credits').parts
+  const rendered = localizedLog(original, language)
+  assert.equal(rendered.map(p => p.text).join(''), 'Die Corp zahlt 3 Credits für Palisade')
+  assert.equal(rendered[1].kind, 'credits')
+  assert.equal(rendered.at(-1)?.id, 'palisade')
+  assert.equal(original.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 credits')
+  const hidden = localizedLog(parseLog('Corp installs ice protecting Server 4').parts, language)
+  assert.equal(hidden.map(p => p.text).join(''), 'Die Corp schützt Server 4 mit Ice')
+  assert(!hidden.some(p => p.id))
+  const list = localizedLog(parseLog('Runner reveals Daeg, First Net-Cat, Cleaver').parts, language)
+  assert.deepEqual(list.filter(p => p.id).map(p => p.id), ['daeg_first_net_cat', 'cleaver'])
+  phrases['Corp rezzes {card} for {credits}'] = '{card} {card}'
+  assert.deepEqual(localizedLog(original, language), original)
 })

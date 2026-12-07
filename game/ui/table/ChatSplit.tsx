@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Glyph } from '../icons.tsx'
 import { useStored } from '../storage.ts'
@@ -13,6 +14,7 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   expand: (open: boolean) => void
   children: ReactNode
 }) {
+  const { t } = useLanguage()
   const [space, measure] = useState(0)
   const [saved, save] = useStored('matchLogShare', initial)
   // Remember an explicit collapse separately from the split. A short desk
@@ -80,15 +82,15 @@ export function ChatSplit({ dock, expanded, expand, children }: {
   return <div className="chatRail" style={{ height: size }}
     data-dragging={drag !== undefined || undefined} data-log-hidden={!log || undefined}
     data-chat-hidden={drag === 100 || undefined}>
-    {!log && <button className="bare expandLog" title="Expand match log" aria-label="Expand match log" onClick={() => {
+    {!log && <button className="bare expandLog" title={t('Expand match log')} aria-label={t('Expand match log')} onClick={() => {
       handle.current?.focus({ preventScroll: true })
       collapse(false)
       if (!split) expand(false)
     }}><Glyph name="chevron" /></button>}
-    <div className="chatGrip" ref={handle} role="separator" tabIndex={0} aria-label="Resize match log and chat"
+    <div className="chatGrip" ref={handle} role="separator" tabIndex={0} aria-label={t('Resize match log and chat')}
       aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(log)}
       aria-valuetext={!log ? 'Match log collapsed' : log === 100 ? 'Chat collapsed' : Math.round(log) + '% match log'}
-      title="Drag to resize · Drag to an edge to collapse · Escape to cancel · Double-click to reset"
+      title={t('Drag to resize · Drag to an edge to collapse · Escape to cancel · Double-click to reset')}
       onDoubleClick={reset}
       onPointerDown={e => {
         if (!e.isPrimary || e.button !== 0 || start.current) return

@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { Component, useEffect, useLayoutEffect, useState } from 'react'
 import { replaySignIn, type Brief, type ReplayResponse, type Snapshot } from '../protocol.ts'
 import { Frame, PlayNavigation, SignInPrompt, type SessionFrame } from './Frame.tsx'
@@ -11,6 +12,7 @@ import { useReplayAddress } from './useReplayAddress.ts'
 type Props = { frame: SessionFrame; file: ReplayFile }
 
 export function SharedReplayScreen({ frame, match, accessKey }: { frame: SessionFrame; match: string; accessKey: string }) {
+  const { t: tr } = useLanguage()
   const [file, ready] = useState<ReplayFile>()
   const [error, report] = useState('')
   const [retry, again] = useState(0)
@@ -29,15 +31,15 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
   }, [online, file, match, accessKey, retry])
   if (file) return <ReplayFileScreen frame={frame} file={file} />
   const home = () => frame.nav.go('home')
-  return <Frame {...frame} title="Shared replay" back={home}>
+  return <Frame {...frame} title={tr("Shared replay")} back={home}>
     {error === replaySignIn ? <main className="onlineGate"><SignInPrompt account={frame.account} reason="replay" /></main>
       : <main className="sheet">
         {error ? <>
-          <h2>Can’t open this replay</h2>
+          <h2>{tr('Can’t open this replay')}</h2>
           <p role="alert">{error}</p>
-          {accessKey && <button onClick={() => again(n => n + 1)} disabled={!online}>Try again</button>}
-          <button onClick={home}>Home</button>
-        </> : <p role="status">{online ? 'Loading shared replay…' : 'Connecting…'}</p>}
+          {accessKey && <button onClick={() => again(n => n + 1)} disabled={!online}>{tr('Try again')}</button>}
+          <button onClick={home}>{tr('Home')}</button>
+        </> : <p role="status">{online ? tr('Loading shared replay…') : tr('Connecting…')}</p>}
       </main>}
   </Frame>
 }
@@ -84,6 +86,14 @@ function Player({ frame, file }: Props) {
 }
 
 // Even a structurally valid recording can contain inconsistent positions.
+function ReplayFailure({ back, destination }: { back: () => void; destination: string }) {
+  const { t } = useLanguage()
+  return <main className="sheet">
+    <p role="alert">{t('This version of Trace Seven can’t display a position in this replay.')}</p>
+    <button onClick={back}>{t(destination)}</button>
+  </main>
+}
+
 export class ReplayFileScreen extends Component<Props> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
@@ -93,10 +103,7 @@ export class ReplayFileScreen extends Component<Props> {
     const { frame } = this.props
     const { title, destination, back } = fileNavigation(frame)
     return <Frame {...frame} title={title} back={back}>
-      <main className="sheet">
-        <p role="alert">This version of Trace Seven can’t display a position in this replay.</p>
-        <button onClick={back}>{destination}</button>
-      </main>
+      <ReplayFailure back={back} destination={destination} />
     </Frame>
   }
 }

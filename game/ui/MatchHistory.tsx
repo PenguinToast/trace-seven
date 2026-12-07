@@ -197,7 +197,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     turn.current = false
     nav.browseArchive({ query, status: next, page: 0, top: position().top })
   }
-  const pages = loaded && <Pagination label="Match history pages" size={matchPageSize}
+  const pages = loaded && <Pagination label={t('Match history pages')} size={matchPageSize}
     total={loaded.results.counts[loaded.filter.status]} page={loaded.results.page}
     disabled={disabled} select={page => {
       turn.current = true

@@ -1,3 +1,6 @@
+import { useLanguage } from '../i18n/language.tsx'
+import { localizedLog } from '../i18n/log.ts'
+import { parseLog } from './logText.ts'
 import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -58,6 +61,9 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
   close: () => void
   file: ReplayFile
 }) {
+  const { t: tr } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const groups = useMemo(() => [...new Set(moves.map(m => m.group))], [moves])
   const [group, pick] = useState(moves[index].group)
   const [points, showPoints] = useState(false)
@@ -68,25 +74,25 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
     el.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
   }, [group, points])
   const jump = (i: number) => { close(); seek(i) }
-  return <Modal label="Replay moves" close={close}>
+  return <Modal label={tr("Replay moves")} close={close}>
     <div className="replayMoves">
-      <h2>Replay moves</h2>
+      <h2>{tr('Replay moves')}</h2>
       {moves.length > 1 && <div className="moveFilter">
-        <button onClick={() => jump(0)}>Start</button>
-        <button onClick={() => jump(moves.length - 1)}>End</button>
+        <button onClick={() => jump(0)}>{tr('Start')}</button>
+        <button onClick={() => jump(moves.length - 1)}>{tr('End')}</button>
         {groups.length > 1 ? (
-          <Select aria-label="Show moves by turn" value={points ? '' : group} onChange={e => {
+          <Select aria-label={tr("Show moves by turn")} value={points ? '' : group} onChange={e => {
             pick(e.target.value)
             showPoints(false)
           }}>
-            {points && <option value="" disabled>All turns</option>}
-            {groups.map(g => <option key={g}>{g}</option>)}
+            {points && <option value="" disabled>{tr('All turns')}</option>}
+            {groups.map(g => <option key={g} value={g}>{t(g)}</option>)}
           </Select>
-        ) : <span>{group}</span>}
+        ) : <span>{t(group)}</span>}
         {moves.some(m => m.score) && (
-          <button aria-pressed={points} title="Show agenda point changes across all turns"
+          <button aria-pressed={points} title={tr("Show agenda point changes across all turns")}
             onClick={() => showPoints(!points)}>
-            <Glyph name="points" /> Points
+            <Glyph name="points" /> {tr('Points')}
           </button>
         )}
       </div>}
@@ -95,16 +101,16 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
           <button key={m.index} onClick={() => jump(m.index)} aria-current={m.index === index ? 'step' : undefined}>
             <span>{m.index}</span>
             <span>
-              {m.actor && <small className={m.actor}>{points && groups.length > 1 && m.group + ' · '}{sideName(m.actor)}</small>}
-              {richText(m.label)}
+              {m.actor && <small className={m.actor}>{points && groups.length > 1 && t(m.group) + ' · '}{t(sideName(m.actor))}</small>}
+              {richText(tr(language.locale === 'en' ? m.label : localizedLog(parseLog(m.label).parts, language).map(p => p.text).join('')))}
             </span>
-            {m.score && <small className={m.score} aria-label={sideName(m.score) + ' ' + agendaPoints(m.change)}>
+            {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + t(agendaPoints(m.change))}>
               {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />
             </small>}
           </button>)}
       </div>
       <details>
-        <summary>Export replay</summary>
+        <summary>{tr('Export replay')}</summary>
         <ReplayDownloads {...file} />
       </details>
     </div>

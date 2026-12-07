@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { Glyph } from './icons.tsx'
 import { mediaUrl } from '../mediaUrl.ts'
@@ -17,6 +18,7 @@ function mobileBrowser() {
 }
 
 export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean; canRegister: boolean }) {
+  const { t } = useLanguage()
   const title = useRef<HTMLHeadingElement>(null)
   const [platform, show] = useState<ReturnType<typeof mobileBrowser>>()
   useEffect(() => {
@@ -36,24 +38,24 @@ export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean
   if (!platform) return null
 
   const ios = platform === 'ios'
-  return <Modal close={dismiss} label="Add Trace Seven to your home screen">
+  return <Modal close={dismiss} label={t('Add Trace Seven to your home screen')}>
     <section className="homeScreenTip">
       <header>
         <img src={mediaUrl('/apple-touch-icon.png')} width="48" height="48" alt="" />
-        <div><small>Trace Seven</small><h2 ref={title} tabIndex={-1}>More room to play</h2></div>
+        <div><small>Trace Seven</small><h2 ref={title} tabIndex={-1}>{t('More room to play')}</h2></div>
       </header>
-      <p>Add Trace Seven to your home screen to play without browser bars.</p>
+      <p>{t('Add Trace Seven to your home screen to play without browser bars.')}</p>
       {ios ? <ol>
-        <li>Tap <b><Glyph name="share" /> Share</b> in Safari’s toolbar or page menu.</li>
-        <li>Scroll to <b>Add to Home Screen</b>. If it’s missing, tap <b>Edit Actions</b>.</li>
-        <li>Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.</li>
+        <li>{t('Tap')} <b><Glyph name="share" /> {t('Share')}</b> {t('in Safari’s toolbar or page menu.')}</li>
+        <li>{t('Scroll to')} <b>{t('Add to Home Screen')}</b>{t('. If it’s missing, tap')} <b>{t('Edit Actions')}</b>.</li>
+        <li>{t('Turn on')} <b>{t('Open as Web App')}</b> {t('if shown, then tap')} <b>{t('Add')}</b>.</li>
       </ol> : <ol className="android">
-        <li>In Chrome, tap <b><Glyph name="more" /> More</b> beside the address bar.</li>
-        <li>Choose <b>Install and create shortcut</b> or <b>Add to Home screen</b>.</li>
-        <li>Tap <b>Install</b> and follow the prompts.</li>
+        <li>{t('In Chrome, tap')} <b><Glyph name="more" /> {t('More')}</b> {t('beside the address bar.')}</li>
+        <li>{t('Choose')} <b>{t('Install and create shortcut')}</b> {t('or')} <b>{t('Add to Home screen')}</b>.</li>
+        <li>{t('Tap')} <b>{t('Install')}</b> {t('and follow the prompts.')}</li>
       </ol>}
-      {ios && guestGames && <p>Guest games may stay in Safari.{canRegister && ' Create an account here first to bring them along.'}</p>}
-      <button className="primary" onClick={dismiss}>Continue in browser</button>
+      {ios && guestGames && <p>{t('Guest games may stay in Safari.')}{canRegister && ' Create an account here first to bring them along.'}</p>}
+      <button className="primary" onClick={dismiss}>{t('Continue in browser')}</button>
     </section>
   </Modal>
 }

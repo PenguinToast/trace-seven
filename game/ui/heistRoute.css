@@ -369,6 +369,7 @@ button.raidNextRunner {
 }
 .raidMore > svg:last-child { margin-left: auto; }
 .raidSteps .raidMore:hover { color: #fff; }
+.warehouseDetails { overflow-wrap: anywhere; }
 .warehouseDetails p { text-wrap: pretty; }
 .warehouseDetails b { color: #ffda8e; }
 .warehouseDetails .raidSystem .heistArt { width: 66px; }

@@ -27,14 +27,14 @@ export function Budget({ deck, errors }: { deck: Deck; errors: string[] }) {
     {open && <Modal close={() => show(false)} label={label}>
       <h2>{label}</h2>
       {errors.length ? <>
-        <p>Save this deck as a draft anytime. To play it in {formats[deck.format]}, fix the following.</p>
+        <p>{t('Save this deck as a draft anytime. To play it in')} {formats[deck.format]}{t(', fix the following.')}</p>
         <ul className="issues">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-      </> : <p>This deck is ready to play in {formats[deck.format]}.</p>}
-      {fixed ? <p>Both decks are preset. Choose a constructed format to edit the cards.</p> : <>
-        <p>Your identity requires at least {minimum} cards and {limit === null ? 'has unlimited influence' : 'allows ' + limit + ' influence'}.
-          {' '}Each colored dot beside an out-of-faction card costs one influence per copy.</p>
-        {corp && <p>At {Math.max(size, minimum)} cards, your deck needs {required} or {required + 1} agenda points.
-          {' '}The requirement rises by two points every five cards.</p>}
+      </> : <p>{t('This deck is ready to play in')} {formats[deck.format]}.</p>}
+      {fixed ? <p>{t('Both decks are preset. Choose a constructed format to edit the cards.')}</p> : <>
+        <p>{t('Your identity requires at least')} {minimum} {t('cards and')} {limit === null ? t('has unlimited influence') : 'allows ' + limit + ' influence'}.
+          {' '}{t('Each colored dot beside an out-of-faction card costs one influence per copy.')}</p>
+        {corp && <p>{t('At')} {Math.max(size, minimum)} {t('cards, your deck needs')} {required} {t('or')} {required + 1} {t('agenda points.')}
+          {' '}{t('The requirement rises by two points every five cards.')}</p>}
       </>}
     </Modal>}
   </>

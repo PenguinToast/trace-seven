@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { ReactNode } from 'react'
 import type { Action, Funding } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -12,12 +13,13 @@ type Source = Funding['sources'][number]
 export function FundingPanel({ payment, board, actions, log }: {
   payment: Funding; board: BoardControls; actions: Action[]; log: ReactNode
 }) {
+  const { t, caption } = useLanguage()
   const faceArt = useFaceArt()
   const { v, control, pressed, disabled, preview, open } = board
   const { reason, sources, cost, restriction } = payment
   const places = cardLocations(v)
-  const name = (s: Source) => s.kind === 'pool' ? 'Pool' : s.kind === 'run' ? 'Run credits'
-    : (s.uid && fundingName(v, s.uid, places)) || 'Card'
+  const name = (s: Source) => s.kind === 'pool' ? t('Pool') : s.kind === 'run' ? t('Run credits')
+    : caption((s.uid && fundingName(v, s.uid, places)) || 'Card', s.uid ? places.get(s.uid)?.face.id : undefined)
   const at = sources.findIndex(s => s.assigned == null)
   if (at < 0) return null
   const source = sources[at]
@@ -44,41 +46,41 @@ export function FundingPanel({ payment, board, actions, log }: {
     return <button key={a.key} {...control(a)} onClick={() => pressed(a.key)}
       data-empties={!!empties.length || undefined}
       aria-description={empties.length ? 'Empties ' + empties.join(', ') : undefined}
-      aria-label={text(title + (a.mode ? ' from ' : ' ') + label + ' · ' + outcome)}>
-      <b>{richText(title)}</b><span>{richText(outcome)}</span>
+      aria-label={text(t(title) + (a.mode ? ' · ' : ' ') + label + ' · ' + t(outcome))}>
+      <b>{richText(t(title))}</b><span>{richText(t(outcome))}</span>
     </button>
   }
   const many = actions.length > 9
-  return <section className="fundingPanel" aria-label="Choose credit sources">
-    <header><b>{reason}</b><span>{richText(ready ? remaining + '₡ left' : 'Pay ' + cost + '₡')}</span>{log}</header>
+  return <section className="fundingPanel" aria-label={t('Choose credit sources')}>
+    <header><b>{caption(reason)}</b><span>{richText(t(ready ? remaining + '₡ left' : 'Pay ' + cost + '₡'))}</span>{log}</header>
     <div className="fundingMeter" aria-hidden><i style={{ width: (ready / cost * 100) + '%' }} /></div>
     <div key={at} className="fundingSource" aria-live="polite">
       {source.uid && v.focus
         ? <button className="bare" {...preview.link(undefined, source.uid)} data-preview={faceArt(v.focus)}
-            aria-label={'Inspect ' + label} onClick={() => open('detail')}>{label} <Glyph name="info" /></button>
+            aria-label={t('Inspect') + ' ' + label} onClick={() => open('detail')}>{label} <Glyph name="info" /></button>
         : <b>{label}</b>}
-      <span>{richText([source.total + '₡ available', note, min && 'Use at least ' + min + '₡'].filter(Boolean).join(' · '))}</span>
+      <span>{richText(t([source.total + '₡ available', note, min && 'Use at least ' + min + '₡'].filter(Boolean).join(' · ')))}</span>
     </div>
     {actions.length > 0 && <fieldset disabled={disabled}>
       <div className="fundingOffers">
         {(many ? [actions[0], actions[actions.length - 1]] : actions).map(spend)}
       </div>
-      {many && <details key={board.decisionId}><summary>Other amounts</summary>
+      {many && <details key={board.decisionId}><summary>{t('Other amounts')}</summary>
         <div className="fundingOffers">{actions.slice(1, -1).map(spend)}</div>
       </details>}
     </fieldset>}
-    {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? 'Stealth credits only' : 'Credit pool locked'}</b>}
+    {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</b>}
     {sources.length > 2 && <div className="fundingLine">
-      <b>{richText(ready + ' of ' + cost + '₡ assigned')}</b>
-      <span>{ready ? richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))
+      <b>{richText(t(ready + ' of ' + cost + '₡ assigned'))}</b>
+      <span>{ready ? richText(t(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · ')))
         : (sources.length - at) + ' sources left'}</span>
     </div>}
     <div className="fundingLine">
-      <b>{next.length === 1 ? 'Rest from' : 'Next'}</b>
-      <span>{richText(next.map(s => {
+      <b>{next.length === 1 ? t('Rest from') : t('Next')}</b>
+      <span>{richText(t(next.map(s => {
         const warn = s.trashOnEmpty && s.total <= remaining ? ' · trashed when empty' : ''
         return name(s) + ' (' + s.total + '₡' + warn + ')'
-      }).join(' · '))}</span>
+      }).join(' · ')))}</span>
     </div>
   </section>
 }

@@ -153,16 +153,16 @@ export function glossaryEntry(label: string) {
 
 // Search the same names and inflections that open definitions on cards.
 // An exact alias (e.g. "breakers") should lead to its entry only once.
-export function findTerms(query: string) {
+export function findTerms(query: string, t?: Translate) {
   const name = normalize(query)
   if (!name) return []
   const hits = new Map<Term, number>()
-  for (const [form, term] of forms) {
+  for (const [form, term] of t ? glossary(t).aliases : forms) {
     const alias = normalize(form)
     const rank = alias === name ? 0 : alias.startsWith(name) ? 1 : alias.includes(' ' + name) ? 2 : 3
     if (rank < (hits.get(term) ?? 3)) hits.set(term, rank)
   }
-  return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || a.label.localeCompare(b.label))
+  return [...hits.keys()].sort((a, b) => hits.get(a)! - hits.get(b)! || (t ? t(a.label).localeCompare(t(b.label)) : a.label.localeCompare(b.label)))
 }
 
 export function subtypeEntry(subtype: string) {
@@ -180,9 +180,32 @@ const keyword = new RegExp('\\b(?:' + words + ')\\b', 'i')
 const names = Object.values(cards).map(c => c.title).filter(name => keyword.test(name))
 const pattern = new RegExp('\\b(?:' + alternatives(names) + '|' + words + ')\\b', 'gi')
 
+type Translate = (s: string) => string
+const dictionaries = new WeakMap<Translate, { aliases: Map<string, Term>; pattern: RegExp }>()
+
+// Keep the original term object so links, subroutine explanations and
+// duplicate suppression agree even if the translated word is different.
+function glossary(t: Translate) {
+  const cached = dictionaries.get(t)
+  if (cached) return cached
+  const aliases = new Map(forms)
+  for (const [form, term] of forms) {
+    for (const label of [t(form), t(term.label)]) {
+      if (label) aliases.set(label.toLowerCase(), term)
+    }
+  }
+  // Han and kana need no spaces between a keyword and the surrounding text.
+  const word = '[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}\\p{M}]'
+  const phrases = alternatives([...names, ...aliases.keys()])
+  const dictionary = { aliases, pattern: new RegExp('(?<!' + word + ')(?:' + phrases + ')(?!' + word + ')', 'giu') }
+  dictionaries.set(t, dictionary)
+  return dictionary
+}
+
 // Each paragraph keeps its original text and offers help once per concept.
 // Share the set across inline emphasis spans. Keep quantities with symbols.
-export function lessonTerms(text: string, seen = new Set<Term>()): Part[] {
+export function lessonTerms(text: string, seen = new Set<Term>(), t?: Translate): Part[] {
+  const matchers = t ? glossary(t) : { aliases: forms, pattern }
   const parts: Part[] = []
   for (const part of symbolParts(text) ?? [text]) {
     if (typeof part !== 'string') {
@@ -192,8 +215,8 @@ export function lessonTerms(text: string, seen = new Set<Term>()): Part[] {
       continue
     }
     let start = 0
-    for (const match of part.matchAll(pattern)) {
-      const term = forms.get(match[0].toLowerCase())
+    for (const match of part.matchAll(matchers.pattern)) {
+      const term = matchers.aliases.get(match[0].toLowerCase())
       if (!term || seen.has(term)) continue
       if (match.index > start) parts.push({ text: part.slice(start, match.index) })
       parts.push({ text: match[0], term })

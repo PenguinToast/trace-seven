@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Face, View } from '../../types.ts'
@@ -16,6 +17,7 @@ const label = (e: TriggerEntry) => [e.name, e.place].filter(Boolean).join(' · '
 export function TurnOrder({ board, entries, order }: {
   board: BoardControls; entries: TriggerEntry[]; order: Order
 }) {
+  const { t } = useLanguage()
   const faceArt = useFaceArt()
   const [editing, edit] = useState(false)
   const sources = new Map(entries.map(e => [e.face.uid, e]))
@@ -32,23 +34,23 @@ export function TurnOrder({ board, entries, order }: {
     edit(false)
     board.pressed(orderKeys[0], false, { orderKeys })
   }
-  return <section className="turnOrder" aria-label="Turn start order">
+  return <section className="turnOrder" aria-label={t('Turn start order')}>
     <div>
       {repeat && <button className="primary" onClick={() => resolve(rows)}>
-        <Glyph name="retry" /> Repeat last order
+        <Glyph name="retry" /> {t('Repeat last order')}
       </button>}
       <button aria-haspopup="dialog" onClick={() => edit(true)}>
-        <Glyph name="edit" /> {changes ? 'Review order' : 'Edit order'}
+        <Glyph name="edit" /> {changes ? t('Review order') : t('Edit order')}
       </button>
     </div>
-    {changes && <span>{changes}</span>}
+    {changes && <span>{t(changes)}</span>}
     {repeat && <div className="orderPreview">
       {rows.slice(0, 3).map((row, i) => <span key={row.face.uid} data-preview={faceArt(row.face)}
         {...board.preview.link(undefined, row.face.uid)}>
         {!!i && <Glyph name="chevron" />}
         {rows.some(e => e !== row && e.name === row.name) ? label(row) : row.name}
       </span>)}
-      {rows.length > 3 && <span>+{rows.length - 3} more</span>}
+      {rows.length > 3 && <span>+{rows.length - 3} {t('more')}</span>}
     </div>}
     {editing && <OrderEditor initial={rows} order={order} changes={changes}
       resolve={resolve} close={() => edit(false)} />}
@@ -68,6 +70,7 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
   initial: TriggerEntry[]; order: Order; changes: string
   resolve: (rows: TriggerEntry[]) => void; close: () => void
 }) {
+  const { t } = useLanguage()
   const faceArt = useFaceArt()
   const [rows, setRows] = useState(initial)
   const [inspect, setInspect] = useState<Face>()
@@ -99,16 +102,16 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
         { duration: 170, easing: 'ease-out' }).id = 'boardMotion'
     }
   }, [rows])
-  return <Modal close={close} label="Turn start order">
+  return <Modal close={close} label={t('Turn start order')}>
     <div className="orderEditor">
-      <h2>Turn start order</h2>
+      <h2>{t('Turn start order')}</h2>
       <div className="orderHint">
-        <span aria-hidden={!!drag}>Drag numbers or use arrows. Earlier effects can change later ones.
-          {changes && <strong> {changes}</strong>}
+        <span aria-hidden={!!drag}>{t('Drag numbers or use arrows. Earlier effects can change later ones.')}
+          {changes && <strong> {t(changes)}</strong>}
         </span>
-        <span aria-hidden={!drag}>{dragHint}</span>
+        <span aria-hidden={!drag}>{t(dragHint)}</span>
       </div>
-      <ol ref={list} {...guards} aria-label="Resolve from top to bottom">
+      <ol ref={list} {...guards} aria-label={t('Resolve from top to bottom')}>
         {rows.map((entry, i) => {
           const { face, name, detail, place } = entry
           const badge = !changes ? '' : order.added.includes(face.uid) ? 'New' :
@@ -119,18 +122,18 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
               {i + 1}<Glyph name="handle" />
             </span>
             <button className="bare" data-preview={faceArt(face)}
-              aria-label={'Inspect ' + label(entry)} aria-description={detail}
+              aria-label={t('Inspect') + ' ' + label(entry)} aria-description={detail}
               onClick={() => setInspect(face)}>
               <span className="reactionOption">
                 <strong>{name} {place && <em>· {place} </em>}
-                  {badge && <mark>{badge}</mark>} <Glyph name="info" /></strong>
+                  {badge && <mark>{t(badge)}</mark>} <Glyph name="info" /></strong>
                 <span>{richText(detail)}</span>
               </span>
             </button>
             {(['up', 'down'] as const).map(direction => {
               const to = direction === 'up' ? i - 1 : i + 1
               return <button className="bare" key={direction} aria-disabled={to < 0 || to >= rows.length}
-                aria-label={'Move ' + label(entry) + ' ' + direction + ' from position ' + (i + 1)}
+                aria-label={t('Move') + ' ' + label(entry) + ' · #' + (i + 1) + ' → #' + (to + 1)}
                 onClick={e => move(i, to, e.detail ? undefined : e.currentTarget)}
                 onKeyDown={e => {
                   const to = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: rows.length - 1 }[e.key]
@@ -143,8 +146,8 @@ function OrderEditor({ initial, order, changes, resolve, close }: {
         })}
       </ol>
       <div className="orderActions">
-        <span>Only the order carries over. You’ll still make each choice.</span>
-        <button className="primary" onClick={() => resolve(rows)}>Resolve {rows.length} in order</button>
+        <span>{t('Only the order carries over. You’ll still make each choice.')}</span>
+        <button className="primary" onClick={() => resolve(rows)}>{t('Resolve')} {rows.length} {t('in order')}</button>
       </div>
     </div>
     {inspect && <Modal close={() => setInspect(undefined)} wide>

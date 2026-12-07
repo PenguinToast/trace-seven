@@ -5,6 +5,7 @@ dialog.wide[open]:has(> div > .cardReading) {
 }
 .cardReading {
   --ink: #ffe194;
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: min(47%, var(--reading-space) * 5 / 7) minmax(0, 1fr);
   align-items: center;
@@ -72,6 +73,7 @@ dialog.wide[open]:has(> div > .cardReading) {
 }
 .readingCopy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .readingCopy h2 {
@@ -87,6 +89,7 @@ dialog.wide[open]:has(> div > .cardReading) {
 .readingParts button {
   --c: var(--ink);
   flex: auto;
+  min-width: 0;
   font: 1.06rem cond;
   padding: 4px 6px;
   border-radius: 5px;

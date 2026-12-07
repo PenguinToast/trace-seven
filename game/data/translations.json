@@ -270,9 +270,6 @@
     "33024": {
       "title": "Equipant-se"
     },
-    "33025": {
-      "title": "{i}Endurance{/i}"
-    },
     "33026": {
       "title": "Hiperbàric"
     },
@@ -798,9 +795,6 @@
     "33024": {
       "title": "Auftakeln"
     },
-    "33025": {
-      "title": "{i}Endurance{/i}"
-    },
     "33026": {
       "title": "Hyperbar"
     },
@@ -1290,7 +1284,7 @@
       "title": "Armar"
     },
     "33025": {
-      "title": "{i}Resistencia{/i}"
+      "title": "Resistencia"
     },
     "33026": {
       "title": "Hiperbárico"
@@ -2082,9 +2076,6 @@
     },
     "33024": {
       "title": "S'équiper"
-    },
-    "33025": {
-      "title": "{i}Endurance{/i}"
     },
     "33026": {
       "title": "Hyperbare"
@@ -4361,7 +4352,7 @@
       "title": "준비태세"
     },
     "33025": {
-      "title": "{i}인듀어런스호{/i}"
+      "title": "인듀어런스호"
     },
     "33026": {
       "title": "고압"
@@ -4781,9 +4772,6 @@
     },
     "33024": {
       "title": "Osprzętowanie"
-    },
-    "33025": {
-      "title": "{i}Endurance{/i}"
     },
     "33026": {
       "title": "Dzwon nurkowy"
@@ -5323,9 +5311,6 @@
     },
     "33024": {
       "title": "Equipando-se"
-    },
-    "33025": {
-      "title": "{i}Endurance{/i}"
     },
     "33026": {
       "title": "Hiperbárico"

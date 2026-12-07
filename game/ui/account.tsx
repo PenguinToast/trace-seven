@@ -289,7 +289,7 @@ export function AccountButton({
             {entry && !('token' in entry) && user ? (
               <>
                 <p role="status">{notice}</p>
-                <button onClick={dismissEntry}>Continue as {user}</button>
+                <button onClick={dismissEntry}>{t('Continue as')} {user}</button>
               </>
             ) : form === 'profile' ? (
               profile && <ProfilePanel options={options} profile={profile} sync={sync} busy={busy} choose={choose} submit={submit} />

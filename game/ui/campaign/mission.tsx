@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import type { ReactNode } from 'react'
 import type { Chapter } from '../../story/index.ts'
@@ -5,7 +6,7 @@ import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g, receiptRoute } from '../../story/setup.ts'
 import { ObjectiveRoute } from '../table/ObjectiveRoute.tsx'
 import { Glyph } from '../icons.tsx'
-import { LessonText } from '../table/LessonText.tsx'
+import { LessonText, useLessonNames } from '../table/LessonText.tsx'
 
 const milestones: Record<MissionId, string> = {
   theft: 'First points stolen',
@@ -32,18 +33,20 @@ export function milestone(mission: MissionId, reason?: string) {
 }
 
 export const protagonist = (chapter: Chapter) => chapter.side === 'runner' ? 'Iara' : 'Célia'
-export const pointOfView = (chapter: Chapter) =>
-  protagonist(chapter) + (chapter.side === 'runner' ? ' · Runner' : ' · Corp')
+export const pointOfView = (chapter: Chapter, t: (s: string) => string) =>
+  protagonist(chapter) + ' · ' + t(chapter.side === 'runner' ? 'Runner' : 'Corp')
 
 export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?: boolean }) {
+  const { t } = useLanguage()
   const Heading = journal ? 'h3' : 'h2'
   return (
     <div className="mission-story">
       <small>
-        {!journal && 'Playing '}{pointOfView(chapter)} vs. {chapter.opponent}
+        {t(journal ? '{player} vs. {opponent}' : 'Playing {player} vs. {opponent}')
+          .replace('{player}', pointOfView(chapter, t)).replace('{opponent}', t(chapter.opponent))}
       </small>
-      <Heading>{chapter.objective}</Heading>
-      {chapter.stakes && <p>{chapter.stakes}</p>}
+      <Heading>{t(chapter.objective)}</Heading>
+      {chapter.stakes && <p>{t(chapter.stakes)}</p>}
     </div>
   )
 }
@@ -103,50 +106,56 @@ export function Orders({
   points: number
   lesson?: boolean
 }) {
+  const { t } = useLanguage()
   if (chapter.fullGame)
     return (
       <div className="orders">
-        <p>Full game · <LessonText>{(chapter.side === 'runner' ? 'Steal' : 'Score') + ' ' + points + ' agenda points before your opponent.'}</LessonText></p>
+        <p>{t('Full game')} · <LessonText>{t(chapter.side === 'runner'
+          ? 'Steal {n} agenda points before your opponent.'
+          : 'Score {n} agenda points before your opponent.').replace('{n}', String(points))}</LessonText></p>
         <span>
-          <LessonText>The Corp also wins if the Runner flatlines. The Runner wins if the Corp must draw from an empty R&amp;D.</LessonText>
+          <LessonText>{t('The Corp also wins if the Runner flatlines. The Runner wins if the Corp must draw from an empty R&D.')}</LessonText>
         </span>
       </div>
     )
   return (
     <div className="orders">
       <p><LessonText>{describeGoal(chapter.mission, lesson)}</LessonText></p>
-      <span>{lesson ? 'This goal can end the lesson before either player reaches' : 'Win this way or by the usual rules, such as reaching'} {points} <LessonText>agenda points</LessonText>.</span>
+      <span><LessonText>{t(lesson
+        ? 'This goal can end the lesson before either player reaches {n} agenda points.'
+        : 'Win this way or by the usual rules, such as reaching {n} agenda points.').replace('{n}', String(points))}</LessonText></span>
     </div>
   )
 }
 
 export function FullGame({ turn, details, chapter }: { turn: number; details: () => void; chapter: Chapter }) {
+  const { t } = useLanguage()
   return (
-    <button className="objectiveTrack" onClick={details} aria-haspopup="dialog" title={chapter.objective}>
+    <button className="objectiveTrack" onClick={details} aria-haspopup="dialog" title={t(chapter.objective)}>
       <span className="objectiveHead">
-        <span><Glyph name="diamond" /> Full game</span>
-        <span>{turn ? 'Turn ' + turn : 'Setup'}</span>
+        <span><Glyph name="diamond" /> {t('Full game')}</span>
+        <span>{turn ? t('Turn') + ' ' + turn : t('Setup')}</span>
       </span>
       <span className="objectiveBody">
-        <strong>{chapter.title}</strong>
+        <strong>{t(chapter.title)}</strong>
       </span>
     </button>
   )
 }
 
 type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
-function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean): { title: ReactNode; checks: Check[] } {
+function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean, t: (s: string) => string): { title: ReactNode; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
-    text,
+    text: t(text),
     checked: !!done,
     state: done ? 'met' : undefined,
   })
   const count = (text: string, n: number, to: number): Check => ({
-    text: n + '/' + to + ' ' + text,
+    text: n + '/' + to + ' ' + t(text),
     state: n >= to ? 'met' : undefined,
   })
   const risk = (n: number): Check => ({
-    text: n + '/' + g.breaches + ' breaches',
+    text: n + '/' + g.breaches + ' ' + t('breaches'),
     state: n ? 'danger' : undefined,
   })
   switch (id) {
@@ -168,7 +177,7 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
         checks: [
           count('points', a, g.license),
           flag('HQ', b),
-          { text: c === 1 ? '1 tag' : c + ' tags', state: c ? 'danger' : 'met' },
+          { text: c + ' ' + t(c === 1 ? 'tag' : 'tags'), state: c ? 'danger' : 'met' },
         ],
       }
     case 'line':
@@ -213,7 +222,9 @@ export function Tracker({
   turn: number
   details: () => void
 }) {
-  const { title, checks } = progress(mission, campaign)
+  const { t } = useLanguage()
+  const names = useLessonNames()
+  const { title, checks } = progress(mission, campaign, t)
   const limit = mission.id === 'seal' ? g.sealTurns : mission.id === 'renew' ? g.renewTurns : undefined
   return (
     <button
@@ -221,21 +232,21 @@ export function Tracker({
       data-show-progress={lesson && checks.length === 1 || undefined}
       onClick={details}
       aria-haspopup="dialog"
-      title={describeGoal(mission.id, lesson)}
+      title={names(t(describeGoal(mission.id, lesson)))}
     >
       <span className="objectiveHead">
-        <span><Glyph name="diamond" /> {lesson ? 'Lesson goal' : 'Objective'}</span>
+        <span><Glyph name="diamond" /> {t(lesson ? 'Lesson goal' : 'Objective')}</span>
         <span className={limit && turn >= limit - 1 ? 'danger' : ''}>
-          {turn ? 'Turn ' + turn + (limit ? '/' + limit : '') : 'Setup'}
+          {turn ? t('Turn') + ' ' + turn + (limit ? '/' + limit : '') : t('Setup')}
         </span>
       </span>
       <span className="objectiveBody" aria-live="polite" aria-atomic="true">
-        {typeof title === 'string' ? <strong>{title}</strong> : title}
+        {typeof title === 'string' ? <strong>{t(title)}</strong> : title}
         {checks.length > 0 && <span className="checks">
           {checks.map(({ text, checked, state }) => (
             <span key={text + (state ?? '')} className={state}>
               {checked !== undefined && (
-                <span role="img" aria-label={checked ? 'Complete' : 'Incomplete'}>
+                <span role="img" aria-label={t(checked ? 'Complete' : 'Incomplete')}>
                   <Glyph name={checked ? 'check' : 'outlineDiamond'} />{' '}
                 </span>
               )}

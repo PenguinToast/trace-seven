@@ -22,6 +22,7 @@ button.bare.printCard {
 .printSwitch { grid-template-columns: 1fr 1fr; width: 100%; }
 .printForms { grid-template-columns: repeat(4, 1fr); }
 .printForms button, .printSwitch button {
+  overflow-wrap: anywhere;
   font: 1.06rem cond;
   letter-spacing: 0;
   padding: 6px 3px;

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { raid } from '../../heist/model.ts'
@@ -9,7 +10,8 @@ import { portraits, sceneArt, sitePainting } from '../art/sources.ts'
 import { goals } from '../heistCards.tsx'
 import { missionGoal, missionName } from '../heistContracts.tsx'
 import { levels } from '../heistSymbols.ts'
-import { boundaryHeading, heistStage, identityArt, identityLabel } from './boundaryArt.ts'
+import { identityName } from '../cards/names.ts'
+import { boundaryHeading, heistStage, identityArt } from './boundaryArt.ts'
 import type { Boundary } from './matchBoundary.ts'
 import { startOpeningMotion } from './openingMotion.ts'
 import { playerSeat } from './playerSeat.ts'
@@ -18,18 +20,19 @@ import './matchOpening.css'
 type Props = { snap: Snapshot; chapter?: Chapter; boundary: Boundary }
 
 function usePortrait({ snap, chapter }: Props, side: Side) {
+  const { t, title } = useLanguage()
   const cardArt = useCardArt()
-  const { role, name, self } = playerSeat({ snap, chapter }, side)
+  const { role, name, self } = playerSeat({ snap, chapter }, side, t)
   const face = snap.view[side].identity
   const h = snap.brief.heist
-  const id = identityLabel(face)
+  const id = identityName(title(face))
   let art = identityArt(face, cardArt)
   let hero = id
   let credit = role + ' · ' + name
   let crop: 'identity' | 'radio' | 'desk' | 'portrait' | 'landscape' = 'identity'
   if (chapter) {
-    hero = self ? protagonist(chapter) : chapter.opponent
-    credit = role + (self ? ' · You' : '')
+    hero = self ? protagonist(chapter) : t(chapter.opponent)
+    credit = role + (self ? ' · ' + t('You') : '')
     // Use the same portraits as the seat. Keep a generic opponent's
     // actual identity illustration when the story supplies no character.
     const actor = self ? (side === 'runner' ? 'Iara' : 'Celia') : chapter.opponentPortrait
@@ -45,8 +48,8 @@ function usePortrait({ snap, chapter }: Props, side: Side) {
     }
   } else if (h && side === 'corp') {
     art = sitePainting('headquarters')
-    hero = 'Headquarters'
-    credit = id + ' · Security ' + levels[h.security - 1]
+    hero = t('Headquarters')
+    credit = id + ' · ' + t('Security') + ' ' + levels[h.security - 1]
     crop = 'landscape'
   }
   return { hero, credit, crop, art }
@@ -76,13 +79,14 @@ function goalLine({ snap, chapter }: Props) {
 }
 
 export function MatchOpening(context: Props) {
+  const { t, caption } = useLanguage()
   const { snap, chapter, boundary: { style, ms, skip } } = context
   const { brief: b } = snap
   const root = useRef<HTMLDivElement>(null)
   const site = b.heist && raid(b.heist)
-  const heading = boundaryHeading(b, chapter)
-  const first = b.heist && b.heist.job !== 'hq' ? 'Runner' : 'Corp'
-  const goal = goalLine(context)
+  const heading = caption(boundaryHeading(b, chapter))
+  const first = t(b.heist && b.heist.job !== 'hq' ? 'Runner goes first' : 'Corp goes first')
+  const goal = t(goalLine(context))
   const cut = style === 'crosscut'
   useLayoutEffect(() => {
     const el = root.current!
@@ -116,18 +120,18 @@ export function MatchOpening(context: Props) {
       <CutSide side="runner" context={context} />
       <CutSide side="corp" context={context} />
       <div className="cutSeam" />
-      <div className="cutVersus" aria-hidden="true"><span>VS</span></div>
+      <div className="cutVersus" aria-hidden="true"><span>{t('VS')}</span></div>
       <div className="cutContext"><small>{heading}</small></div>
       <div className="cutGoal">
-        <div><small>Goal</small><span>{goal}</span></div>
-        <span>{first} goes first</span>
+        <div><small>{t('Goal')}</small><span>{goal}</span></div>
+        <span>{first}</span>
       </div>
       <div className="cutShield" aria-hidden="true" onClick={skip} />
     </div> : <div className="openingSignal">
-      <small>{heistStage(b.heist!)} · Security {levels[b.heist!.security - 1]}</small>
-      <strong>{site ? missionName(site) : heading}</strong>
-      <span>{goal} {first} goes first.</span>
+      <small>{t(heistStage(b.heist!))} {t('· Security')} {levels[b.heist!.security - 1]}</small>
+      <strong>{site ? t(missionName(site)) : heading}</strong>
+      <span>{goal} {first}.</span>
     </div>}
-    <button type="button" className="skipOpening" aria-label="Skip opening animation" onClick={skip}>Skip</button>
+    <button type="button" className="skipOpening" aria-label={t('Skip opening animation')} onClick={skip}>{t('Skip')}</button>
   </div>
 }

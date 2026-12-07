@@ -45,6 +45,7 @@ export function DeckInspector({ side, snap, controls }: {
   snap: Snapshot
   controls: BoardControls
 }) {
+  const { t: tr } = useLanguage()
   const { v, open, inspect } = controls
   const name = side === 'corp' ? 'R&D' : 'Stack'
   const size = v[side].deck
@@ -60,16 +61,16 @@ export function DeckInspector({ side, snap, controls }: {
       {!own && size > 0 && <Sleeve side={side} back={snap.cardBacks?.[side]} />}
       <div>
         <h2 className="inventoryHeading">{name}
-          <span>{size} {size === 1 ? 'card' : 'cards'} left</span>
+          <span>{size} {size === 1 ? tr('card') : tr('cards')} {tr('left')}</span>
         </h2>
         <div className="inventorySummary">
-          {size > 0 && <p>{counts ? 'From the decklist · Draw order hidden'
-            : own ? 'The visible cards don’t account for the whole deck here.'
-            : 'Only the owner can see which cards remain.'}</p>}
+          {size > 0 && <p>{counts ? tr('From the decklist · Draw order hidden')
+            : own ? tr('The visible cards don’t account for the whole deck here.')
+            : tr('Only the owner can see which cards remain.')}</p>}
           {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {
             close()
             inspect({ title: 'Installed at R&D', faces: installed })
-          }}>Inspect ice &amp; root · {installed.length} <Glyph name="launch" /></button>}
+          }}>{tr('Inspect ice & root ·')} {installed.length} <Glyph name="launch" /></button>}
         </div>
       </div>
     </div>

@@ -3,21 +3,26 @@ import translations from '../../data/translations.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
 import type { Locale } from './messages.ts'
 
-export type LocalizedCard = Card & { alias?: string }
+export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.
-export function cardLanguage(locale: Locale) {
+export function cardLanguage(locale: Locale, t: (text: string) => string = text => text) {
   const fields = printings[locale]
   const cache = new WeakMap<Card, LocalizedCard>()
   function card(c: Card): LocalizedCard {
     const row = fields?.[c.code]
-    if (!row) return c
+    if (locale === 'en') return c
     const cached = cache.get(c)
     if (cached) return cached
-    const result = { ...c, ...row }
+    // Prefer the publisher’s text to a game translation. Never invent
+    // replacement names for NSG cards with an untranslated title.
+    const text = row?.text ?? t(c.text)
+    const title = row?.title ?? (c.set === 'heist' ? t(c.title) : c.title)
+    if (!row && title === c.title && text === c.text) return c
+    const result = { ...c, ...row, title, text, gameTranslation: !row?.text && text !== c.text }
     cache.set(c, result)
     return result
   }
@@ -37,6 +42,12 @@ export function cardLanguage(locale: Locale) {
 // Unrecognized effects, including their costs and warnings, remain verbatim.
 export function actionCaption(value: string, id: string | undefined, t: (s: string) => string, localize: (c: Card) => Card) {
   const c = id && cards[id]
+  if (c && value === c.title) return localize(c).title
+  // Some prompts are translated as a whole, including both clauses.
+  if (value.includes(' · ') && !(c && value.includes(c.title))) {
+    const whole = t(value)
+    if (whole !== value) return whole
+  }
   return value.split(' · ').map(part => {
     if (c && part === c.title) return localize(c).title
     const clicks = /^(\d+)\s+clicks?$/.exec(part)
@@ -55,7 +66,8 @@ export function actionCaption(value: string, id: string | undefined, t: (s: stri
       if (target && c && target === c.title) return t(verb) + ' ' + localize(c).title + (cost ?? '')
       if (!target || /^[0-9X]+₡$/.test(target)) return t(verb) + part.slice(verb.length)
     }
-    if (/^Run (HQ|R&D|Archives|Server \d+)$/.test(part)) return t('Run') + part.slice(3)
-    return t(part)
+    if (/^Run (HQ|R&D|Archives|Server \d+)$/.test(part)) return t('Run') + ' ' + t(part.slice(4))
+    const translated = t(part)
+    return translated !== part && c && translated.includes(c.title) ? translated.replaceAll(c.title, () => localize(c).title) : translated
   }).join(' · ')
 }

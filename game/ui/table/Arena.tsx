@@ -58,9 +58,9 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
-          const installHint = install?.hint
-          const runHint = dest?.runTargets ? 'Run ' + s.label + ' · ' + text(dest.label)
-            : dest?.pickPurpose === 'run' ? 'Run ' + s.label : undefined
+          const installHint = install && t(install.hint)
+          const runHint = dest?.runTargets ? t('Run') + ' ' + t(s.label) + ' · ' + text(caption(dest.label, dest.id))
+            : dest?.pickPurpose === 'run' ? t('Run') + ' ' + t(s.label) : undefined
           const destination = dest && { action: dest, site: s.id, runHint }
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
@@ -68,7 +68,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const group = controls.links.groups.get('server:' + s.id)
           const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
           const count = s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length
-          const contents = (central?.zone ?? 'Root') + ' · ' + count + (count === 1 ? ' card' : ' cards')
+          const contents = t(central?.zone ?? 'Root') + ' · ' + count + ' ' + t(count === 1 ? 'card' : 'cards')
           // Ice is stored from the root out. At the Corp seat the Runner
           // enters from above, so the outermost ice is first on screen.
           const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
@@ -127,17 +127,17 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
-                    ? runHint ?? (dest.kind === 'choice' ? 'Select ' : '') + text(dest.label)
+                    ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(caption(dest.label, dest.id))
                     : available
-                    ? 'Open Archives, ' + menu.piles.corp.size + ' available'
-                    : t('Inspect') + ' ' + s.label
+                    ? t('Open Archives, ' + menu.piles.corp.size + ' available')
+                    : t('Inspect') + ' ' + t(s.label)
                 }
-                aria-description={[installHint, group?.note, status?.label, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, group && t(group.note), status && t(status.label), contents, s.ice.length + ' ' + t('ice'), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
                 {missionTarget && <i className="objectivePin" aria-hidden="true" />}
-                <span>{s.label}</span>
-                <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
-                {status?.role && <span className="runStamp" aria-hidden="true">{status.label}</span>}
+                <span>{t(s.label)}</span>
+                <small title={showDeck && !dest ? t('Inspect cards left in R&D') : contents}>{count}</small>
+                {status?.role && <span className="runStamp" aria-hidden="true">{t(status.label)}</span>}
                 {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest, t)}</span>}
               </button>
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
@@ -201,9 +201,9 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
 type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: string }
 
 function PlayTarget({ action: a }: { action: Action }) {
-  const { caption } = useLanguage()
+  const { caption, t } = useLanguage()
   return <span className="playDrop" data-drop={a.key}>
-    <span>{richText(caption(a.label, a.id))}{a.iceHosts?.length ? ' · Choose ice' : ''}</span>
+    <span>{richText(caption(a.label, a.id))}{a.iceHosts?.length ? ' · ' + t('Choose ice') : ''}</span>
   </span>
 }
 

@@ -54,21 +54,21 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
-    return <div className="siteEdge installActions" title={install.hint}>
+    return <div className="siteEdge installActions" title={t(install.hint)}>
       <span className="siteVerb" aria-hidden="true">{shortInstall ? t('Install') : caption(install.label, dest.id)}</span>
       {install.secondary && (
         <button
           className="manageInstall"
-          aria-label={install.secondary + ' · ' + name}
-          aria-description={install.manage}
-          title={install.manage}
+          aria-label={t(install.secondary) + ' · ' + t(name)}
+          aria-description={install.manage && t(install.manage)}
+          title={install.manage && t(install.manage)}
           data-drop={controls.drag && controls.drag === dest.card ? dest.key : undefined}
           aria-haspopup="dialog"
           onClick={e => {
             e.stopPropagation()
             if (e.detail <= 1 || installFollowup(e.detail, dest, controls.chosen)) chooseInstall(dest)
           }}
-        >{compact ? 'Trash installed…' : install.secondary}</button>
+        >{compact ? t('Trash installed…') : t(install.secondary)}</button>
       )}
     </div>
   }
@@ -77,12 +77,12 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
   return <div className="siteEdge" aria-hidden="true">
     {dest ? <span className="siteVerb">{destinationLabel(dest, t, compact)}</span>
       : pile ? <span className="siteVerb discardCue">
-          {zone?.discard === 'corp' ? 'Choosing' : (
-            <span>{v.phase === 'choice' ? t('Choose') : 'Plays'} <Glyph name="launch" /></span>
+          {zone?.discard === 'corp' ? t('Choosing') : (
+            <span>{v.phase === 'choice' ? t('Choose') : t('Plays')} <Glyph name="launch" /></span>
           )}
         </span>
       : <span className="siteVerb runningTab">
-          <span>{status?.role === 'success' && <Glyph name="check" />}{status?.label}</span>
+          <span>{status?.role === 'success' && <Glyph name="check" />}{status && t(status.label)}</span>
         </span>}
   </div>
 }

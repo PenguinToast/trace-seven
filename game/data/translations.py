@@ -34,7 +34,7 @@ with tarfile.open(source) as archive:
 
 
 def clean(value):
-    return re.sub('<[^>]*>', '', (value or '').replace('<li>', '\n• ')).strip()
+    return re.sub(r'<[^>]*>|\{/?i\}', '', (value or '').replace('<li>', '\n• ')).strip()
 
 
 # Match the actual print-and-play faces in translatedArtSources.json.

@@ -158,7 +158,7 @@ export function CardChooser({
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
     return normalize([text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
-      zone, card?.type, card && t(card.type), ...(card?.subtypes || [])].join(' ')).includes(needle)
+      zone, zone && t(zone), card?.type, card && t(card.type), ...(card?.subtypes.flatMap(s => [s, t(s)]) || [])].join(' ')).includes(needle)
   })
   const results = held ? rows.filter(item => item !== held.item) : rows
   const count = results.reduce((total, item) => total + item.copies.length, 0)
@@ -178,11 +178,11 @@ export function CardChooser({
             </IdentitySignature>
           )}
           {source?.id && source.uid !== signature?.uid && (
-            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={t('Inspect') + ' ' + title(source)} aria-description={pile?.title}
+            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={t('Inspect') + ' ' + title(source)} aria-description={pile && t(pile.title)}
               data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
               {title(source)} <Glyph name="info" />
               {pile && <span className="changeDestination" data-destination={source.otherZone}>
-                <Glyph name={pile.icon} /> {pile.title}
+                <Glyph name={pile.icon} /> {t(pile.title)}
               </span>}
             </button>
           )}
@@ -195,12 +195,12 @@ export function CardChooser({
             </button>
             <IceStats ice={ice} />
           </div>}
-          {view.pickHint && <div className="pickHint">{richText(view.pickHint)}</div>}
+          {view.pickHint && <div className="pickHint">{richText(t(view.pickHint))}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
-            {count !== results.length && (results.length + (results.length === 1 ? ' choice · ' : ' choices · '))}
-            {count} {t(count === 1 ? 'card' : 'cards')}{flipChoices && ' revealed'}
-            {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
+            {count !== results.length && (results.length + ' ' + t(results.length === 1 ? 'choice' : 'choices') + ' · ')}
+            {count} {t(count === 1 ? 'card' : 'cards')}{flipChoices && ' ' + t('revealed')}
+            {items.some(({ a }) => a.installCost != null) && richText(t(' · ' + view[view.side].credits + '₡ in pool'))}
           </small>}
           {feedback}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
@@ -211,7 +211,7 @@ export function CardChooser({
           )}
         </div>
         {!flipChoices && revealed.length > 0 && <div className="pickRevealed">
-          <small>Revealed · {revealed.length}</small>
+          <small>{t('Revealed ·')} {revealed.length}</small>
           <div>{revealed.map((id, i) => {
             const face = { id, uid: 'reveal-' + i }
             const art = faceArt(face)
@@ -250,7 +250,7 @@ export function CardChooser({
                 <button className="pickCard" data-action={chosen ? undefined : a.key} data-preview={art} disabled={disabled || chosen}
                   aria-keyshortcuts={binding} data-keycap={binding && shortcuts?.hints ? keyLabel(binding) : undefined}
                   aria-pressed={group ? picked : undefined} aria-disabled={chosen || blocked || undefined}
-                  data-action-note={install?.hint} aria-description={install?.hint}
+                  data-action-note={install?.hint && t(install.hint)} aria-description={install?.hint && t(install.hint)}
                   aria-haspopup={install?.dialog ? 'dialog' : undefined}
                   onContextMenu={e => inspectMenu(e, () => inspect(face))}
                   onClick={e => {
@@ -270,17 +270,17 @@ export function CardChooser({
                     : flipChoices && face.id ? revealedFace(face.id, art)
                     : <img src={art} alt="" loading="lazy" width="58" height="81" />}
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
-                  {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? 'Top' : '#' + a.deckPosition}</span>}
+                  {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? t('Top') : '#' + a.deckPosition}</span>}
                   <span>
                     <strong>{richText(caption(a.label, face.id))}{copies.length > 1 && (
-                      <span className="pickCopies" role="img" aria-label={copies.length + ' copies'}>×{copies.length}</span>
+                      <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
                     )}</strong>
-                    {!steps && <small>{[note, (installing && c && programRole(c.id)) || (c && t(c.type)), matches].filter(Boolean).join(' · ')}</small>}
+                    {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).map(s => t(String(s))).join(' · ')}</small>}
                     {move && !steps && !checkOnly && <b data-trash={destructive || undefined}>
                       {picked && !table && <Glyph name="check" />} {richText(caption(move, face.id))}
                     </b>}
-                    {a.installCost != null && a.poolAfter != null && <small>{richText(a.poolAfter + '₡ left in pool')}</small>}
-                    {!install && !!a.replaces?.length && <b>Replaces a card</b>}
+                    {a.installCost != null && a.poolAfter != null && <small>{richText(t(a.poolAfter + '₡ left in pool'))}</small>}
+                    {!install && !!a.replaces?.length && <b>{t('Replaces a card')}</b>}
                   </span>
                 </button>
                 {art && <button className="bare pickInfo" aria-label={t('Inspect') + ' ' + title(face)}

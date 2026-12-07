@@ -17,13 +17,14 @@ import { Readout } from './Readout.tsx'
 import './tableTalk.css'
 
 function RewindReceipt({ receipt, side }: { receipt: Receipt; side: Side }) {
+  const { t } = useLanguage()
   const { by, count, turn } = receipt
   const who = by === side ? 'You' : by === 'corp' ? 'Corp' : 'Runner'
   return (
     <span className={'rewindReceipt ' + by}>
       <Glyph name="undo" />
-      <strong>{who} rewound {count} {count === 1 ? 'decision' : 'decisions'}</strong>
-      <span>{turn ? 'Turn ' + turn : 'Setup'}</span>
+      <strong>{t(who + ' rewound ' + count + (count === 1 ? ' decision' : ' decisions'))}</strong>
+      <span>{turn ? t('Turn ' + turn) : t('Setup')}</span>
     </span>
   )
 }
@@ -70,6 +71,7 @@ function ChatPreview({ recent, shared, inline, dismiss, reply }: {
   dismiss: (n: number) => void
   reply: (focus: boolean) => void
 }) {
+  const { t } = useLanguage()
   const replyButton = useFieldOpener(reply)
   const [held, hold] = useState(false)
   const preview = useRef<HTMLDivElement>(null)
@@ -104,8 +106,8 @@ function ChatPreview({ recent, shared, inline, dismiss, reply }: {
           <p dir="auto">{m.text}</p>
         </Fragment>)}
       </div>
-      <button aria-haspopup={inline ? undefined : 'dialog'} {...replyButton}>Reply</button>
-      <button className="bare" aria-label="Dismiss message preview" onClick={() => dismiss(n)}>
+      <button aria-haspopup={inline ? undefined : 'dialog'} {...replyButton}>{t('Reply')}</button>
+      <button className="bare" aria-label={t('Dismiss message preview')} onClick={() => dismiss(n)}>
         <Icon name="close" />
       </button>
     </div>
@@ -244,13 +246,13 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
   const opponent = b.side === 'corp' ? 'Runner' : 'Corp'
-  const title = r
+  const title = t(r
     ? r.by === b.side
       ? 'Rewind requested'
       : opponent + ' requests a rewind'
     : page === 'history'
     ? 'Rewind match'
-    : 'Table chat'
+    : 'Table chat')
   const conversation = (panel || page === 'chat') && (
     <>
       <Conversation snap={snap} docked={!!panel} offline={offline} opponentOnline={opponentOnline}
@@ -270,20 +272,20 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
           autoComplete="off"
           enterKeyHint="send"
           maxLength={500}
-          aria-label="Table message"
-          placeholder={snap.allowSpectatorChat ? 'Message everyone' : 'Message the ' + opponent}
+          aria-label={t('Table message')}
+          placeholder={snap.allowSpectatorChat ? t('Message everyone') : t('Message the ' + opponent)}
           value={draft}
           onFocus={() => { if (panel) open('chat') }}
           onChange={(e) => { edit(e.currentTarget.value); report('') }}
         />
-        <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
+        <button disabled={!draft.trim() || disabled || b.rematched}>{t('Send')}</button>
       </form>
       {!r && !panel && (
         <div className="chatFoot">
-          <span>{b.rematched ? 'Chat closed for the rematch.' : snap.allowSpectatorChat
-            ? 'Keep hidden cards secret.' : 'Only the two players can read this chat.'}</span>
+          <span>{b.rematched ? t('Chat closed for the rematch.') : snap.allowSpectatorChat
+            ? t('Keep hidden cards secret.') : t('Only the two players can read this chat.')}</span>
           {canRewind && b.revision > 0 && (
-            <button className="bare" disabled={disabled} onClick={openHistory}>Rewind…</button>
+            <button className="bare" disabled={disabled} onClick={openHistory}>{t('Rewind…')}</button>
           )}
         </div>
       )}
@@ -293,15 +295,15 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     <button ref={chatButton} aria-label={t('Chat')} aria-haspopup={dock ? undefined : 'dialog'}
       aria-expanded={dock ? !!panel : undefined} aria-controls={panel ? id : undefined}
       className={'chatButton' + (dock ? ' bare' : '') + (unread.length ? ' incoming' : '')}
-      aria-description={unread.length ? unread.length + ' unread' : undefined}
-      title={unread.at(-1)?.text ?? (dock ? panel ? 'Collapse chat' : 'Expand chat' : undefined)}
+      aria-description={unread.length ? t(unread.length + ' unread') : undefined}
+      title={unread.at(-1)?.text ?? (dock ? panel ? t('Collapse chat') : t('Expand chat') : undefined)}
       {...(panel ? { onClick: collapseChat } : openChat)}>
       <Glyph name="chat" /><span>{t('Chat')}</span>
       {!!unread.length && <b className="unreadBadge" aria-live="polite"><span key={unread.length}>{unread.length}</span></b>}
       {dock && <>
         <span className={'chatWith' + (snap.allowSpectatorChat ? ' audience' : '')}
-          title={snap.allowSpectatorChat ? 'Keep hidden cards secret.' : undefined}>
-          {!panel && draft ? 'Draft' : t(snap.allowSpectatorChat ? 'Players and spectators' : 'Players only')}
+          title={snap.allowSpectatorChat ? t('Keep hidden cards secret.') : undefined}>
+          {!panel && draft ? t('Draft') : t(snap.allowSpectatorChat ? 'Players and spectators' : 'Players only')}
         </span>
         <Glyph name="chevron" />
       </>}
@@ -310,11 +312,11 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   return (
     <>
       {!r && canRewind && (b.winner
-        ? <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>Rewind</button>
-        : <div className="toolPair historyTools" role="group" aria-label="Take back moves">
+        ? <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>{t('Rewind')}</button>
+        : <div className="toolPair historyTools" role="group" aria-label={t('Take back moves')}>
             <button disabled={offline || (!undo && !b.revision)} aria-disabled={undo?.busy || undefined}
               onClick={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}
-              aria-haspopup={undo ? undefined : 'dialog'} title={undo ? 'Undo your last decision immediately' : 'Rewind · Choose an earlier decision'}>
+              aria-haspopup={undo ? undefined : 'dialog'} title={undo ? t('Undo your last decision immediately') : t('Rewind · Choose an earlier decision')}>
               <Glyph name={guided && notice ? 'check' : undo ? 'undo' : 'archive'} />{t(undo ? 'Undo' : 'Rewind')}
             </button>
             {undo && <Readout className="toolArrow" label={t('Rewind')} help="Choose an earlier decision to return to."
@@ -340,8 +342,8 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
             {toggle}
             {panel && <div className="chatBody" id={id}>
               {conversation}
-              {offline && <small role="status">Reconnecting…</small>}
-              {error && <p role="alert">{error}</p>}
+              {offline && <small role="status">{t('Reconnecting…')}</small>}
+              {error && <p role="alert">{t(error)}</p>}
             </div>}
           </section>
         </ChatSplit>,
@@ -357,11 +359,11 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
       )}
       {r ? (
         <button aria-haspopup="dialog" className="incoming tableNote" onClick={() => open('chat')}>
-          {b.winner ? 'Review rewind' : 'Paused · Review rewind'}
+          {b.winner ? t('Review rewind') : t('Paused · Review rewind')}
         </button>
       ) : notice && (
         <small role="status" className="tableNote">
-          {notice}
+          {t(notice)}
         </small>
       )}
       {!panel && page &&
@@ -372,7 +374,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
               {!r && snap.lastRewind && <div className="lastRewind" role="status">
                 <RewindReceipt receipt={snap.lastRewind} side={b.side} />
               </div>}
-              {(page === 'history' || r) && (blocked ? <p role="status">{blocked}</p> : (
+              {(page === 'history' || r) && (blocked ? <p role="status">{t(blocked)}</p> : (
                 <RewindControls
                   key={[b.id, b.branch, b.revision, proposal].join('/')}
                   brief={b}
@@ -384,7 +386,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
                 />
               ))}
               {conversation}
-              {error && <p role="alert">{error}</p>}
+              {error && <p role="alert">{t(error)}</p>}
             </div>
           </Modal>,
           document.body,

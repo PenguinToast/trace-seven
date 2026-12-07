@@ -30,7 +30,7 @@ export function TriggerQueue({ board, actions, face, label }: {
   face: (a: Action) => Face
   label: (a: Action) => string
 }) {
-  const { title: display } = useLanguage()
+  const { title: display, caption, t } = useLanguage()
   const faceArt = useFaceArt()
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
@@ -44,7 +44,7 @@ export function TriggerQueue({ board, actions, face, label }: {
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
     const detail = amount ? '+' + amount + '₡' + (held ? ' · ' + (held - amount) + '₡ left' : '') : orderDescription(a, f)
-    return { a, face: f, name: identityName(display(f)), detail, place }
+    return { a, face: f, name: identityName(display(f)), detail: t(detail), place: caption(place, a.id) }
   })
   function renderGroup(group: TriggerEntry[]) {
     const { name, a } = group[0]
@@ -59,14 +59,14 @@ export function TriggerQueue({ board, actions, face, label }: {
           const source = [name, place].filter(Boolean).join(' · ')
           return <div key={a.card} className="candidate" {...preview.link(undefined, a.card)}>
             <button {...control(a)} data-kind={a.kind} data-preview={faceArt(face)}
-              aria-label={text('Resolve ' + source)} aria-description={text(effect)}
+              aria-label={text(t('Resolve') + ' ' + source)} aria-description={text(effect)}
               onClick={() => pressed(a.key)}>
               <span className="reactionOption">
                 <strong>{many ? place || name : name}{!many && place && <em> · {place}</em>}</strong>
                 {effect && (!many || a.triggerIncome) && <span>{richText(effect)}</span>}
               </span>
             </button>
-            <button aria-label={'Inspect ' + source} title={'Inspect ' + source} onClick={() => select(face)}>
+            <button aria-label={t('Inspect') + ' ' + source} title={t('Inspect') + ' ' + source} onClick={() => select(face)}>
               <Glyph name="info" />
             </button>
           </div>
@@ -80,13 +80,13 @@ export function TriggerQueue({ board, actions, face, label }: {
   const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
   return <div className="triggerQueue">
     {v.reaction?.order && <TurnOrder key={board.decisionId} entries={entries} order={v.reaction.order} board={board} />}
-    {combine && <section aria-label="Credit payouts" className="triggerPayouts">
+    {combine && <section aria-label={t('Credit payouts')} className="triggerPayouts">
       <div>
         <button data-collect onClick={() => pressed(payouts[0].a.key, false, { pickKeys: payouts.map(e => e.a.key) })}>
-          {richText('Collect ' + total + '₡')} · {payouts.length} payouts
+          {richText(t('Collect ' + total + '₡'))} · {payouts.length} {t('payouts')}
         </button>
         <button data-hint={!show && payouts.some(e => control(e.a)['data-hint']) || undefined} aria-expanded={show} onClick={() => setShow(!show)}>
-          {show ? 'Hide' : 'Pick one'} <Glyph name="chevron" />
+          {show ? t('Hide') : t('Pick one')} <Glyph name="chevron" />
         </button>
       </div>
       {show ? income.map(renderGroup) :

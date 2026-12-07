@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { Tape } from '../../protocol.ts'
 import { sideName } from '../playerName.ts'
 
@@ -8,15 +9,16 @@ export function Perspectives({ value, choose, disabled, bothSides = true }: {
   disabled: boolean
   bothSides?: boolean
 }) {
-  return <div className="perspectives" role="group" aria-label="Perspective">
+  const { t } = useLanguage()
+  return <div className="perspectives" role="group" aria-label={t('Perspective')}>
     {(['corp', 'runner', 'omni'] as const).map(view => {
       const both = view === 'omni'
       if (both && !bothSides) return null
       const name = both ? 'Both' : sideName(view)
       return <button key={view} className={view} disabled={disabled} aria-pressed={value === view}
-        aria-label={both ? 'Both sides' : name + ' view'}
-        title={both ? 'Show both hands and deck order' : 'See what the ' + name + ' can see'}
-        onClick={() => { if (view !== value) choose(view) }}>{name}</button>
+        aria-label={both ? t('Both sides') : t(name + ' view')}
+        title={both ? t('Show both hands and deck order') : t('See what the ' + name + ' can see')}
+        onClick={() => { if (view !== value) choose(view) }}>{t(name)}</button>
     })}
   </div>
 }

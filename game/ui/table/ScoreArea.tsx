@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Side } from '../../types.ts'
 import { ScorePips } from '../icons.tsx'
@@ -41,6 +42,7 @@ export function useScoreSpace({ v, actions, chosen }: BoardControls) {
 type Props = { side: Side; controls: BoardControls; scores: ReturnType<typeof useScoreSpace> }
 
 export function ScoreArea({ side, controls, scores }: Props) {
+  const { t } = useLanguage()
   const p = controls.v[side]
   const pile = scores.piles[side]
   const rows = pile.filter((f) => scores.visible.has(f))
@@ -61,7 +63,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
         open={() => controls.inspect({ title: label, faces: pile })}
       >
         <ScorePips points={p.points} goal={p.goal} />
-        {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}
+        {hasPlay ? <b>{t('Ready')}</b> : more > 0 && rows.length > 0 ? <b>{more} {t('more')}</b> : null}
       </Readout>
       {!!rows.length && (
         <div className="scoreTray" role="group" aria-label={label}>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import type { AbilityStatus, Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -20,8 +21,9 @@ export function abilityLimitNote({ turnLimits, runLimits }: Face) {
 }
 
 export function AbilityLimitDetails({ face }: { face: Face }) {
+  const { t } = useLanguage()
   const note = abilityLimitNote(face)
-  return note ? <span className="ability-limit-detail">{note}</span> : null
+  return note ? <span className="ability-limit-detail">{t(note)}</span> : null
 }
 
 export function AbilityNotches({ face }: { face: Face }) {

@@ -18,33 +18,33 @@ export function OpenHand({ controls, compact }: { controls: BoardControls; compa
   const { v, inspect } = controls
   const opponent = rival(v.side)
   const faces = v[opponent].hand
-  const name = capitalize(opponent) + ' hand'
+  const name = t(capitalize(opponent) + ' hand')
   const agendas = faces.filter(isAgenda).length
   const summary = opponent === 'corp'
-    ? agendas + (agendas === 1 ? ' agenda' : ' agendas')
-    : faces.length + (faces.length === 1 ? ' card' : ' cards')
+    ? t(agendas + (agendas === 1 ? ' agenda' : ' agendas'))
+    : t(faces.length + (faces.length === 1 ? ' card' : ' cards'))
   const heading = name + ' · ' + summary
   const peek = (detail?: Face) => inspect({ title: heading, faces, detail, side: opponent })
   const button = (
     <button className={compact ? 'peekHand bare' : 'bare'} aria-haspopup="dialog" onClick={() => peek()}
-      aria-label={'View ' + heading}>
+      aria-label={t('View') + ' ' + heading}>
       {compact ? name : heading}<Glyph name="launch" />
     </button>
   )
   if (compact) return button
   const shown = faces.length <= 6 ? faces : faces.slice(0, 5)
-  return <section className="openHand" aria-label="Open hand">
+  return <section className="openHand" aria-label={t('Open hand')}>
     {button}
     <div>
       {shown.map(f => (
         <button key={f.uid} className="bare" data-uid={f.uid} data-preview={faceArt(f)}
-          aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', agenda' : '')}
+          aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(f) + (isAgenda(f) ? ', ' + t('agenda') : '')}
           onClick={() => peek(f)}>
           <img src={faceArt(f)} alt="" />
           <AgendaValue face={f} />
         </button>
       ))}
-      {faces.length > shown.length && <button className="bare" aria-label={'View all ' + faces.length + ' cards'}
+      {faces.length > shown.length && <button className="bare" aria-label={t('View all ' + faces.length + ' cards')}
         aria-haspopup="dialog" onClick={() => peek()}>+{faces.length - shown.length}</button>}
     </div>
   </section>

@@ -131,7 +131,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
       <div className="exchangeResult" aria-live="polite">
         {problem ? <p role="alert">{separator < 0 ? t(problem) : t(problem.slice(0, separator)) + problem.slice(separator)}</p>
           : result.deck ? <Summary deck={result.deck} />
-          : result.endpoint ? <p>Import will request this {result.endpoint.includes('/decklist/') ? 'published list' : 'shared deck'} from NetrunnerDB.</p>
+          : result.endpoint ? <p>{t('Import will request this')} {result.endpoint.includes('/decklist/') ? t('published list') : t('shared deck')} {t('from NetrunnerDB.')}</p>
           : <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
       </div>
       <footer>
@@ -177,7 +177,7 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
         onFocus={e => e.target.select()} />
       <div className="exchangeFiles">
         <button onClick={() => download(deck, 'txt')}><Glyph name="download" /> {t('Text')}</button>
-        <button onClick={() => download(deck, 'o8d')}><Glyph name="download" /> OCTGN</button>
+        <button onClick={() => download(deck, 'o8d')}><Glyph name="download" /> {t('OCTGN')}</button>
         <span>{t('OCTGN keeps exact card IDs.')}</span>
       </div>
       <p aria-live="polite">{t(copy === 'manual'

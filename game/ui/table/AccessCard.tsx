@@ -145,12 +145,12 @@ export function AccessTicks({ access }: { access: Access }) {
 }
 
 export function AccessReceipt({ result }: { result: NonNullable<View['priorAccess']> }) {
-  const { card: localize } = useLanguage()
+  const { t, card: localize } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[result.id]
   return <div className="accessReceipt" role="status" data-preview={cardArt(card.art)}>
     <img alt="" src={cardArt(card.art)} />
-    <div><b>{result.index} · {localize(card).title}</b><span>{richText(result.summary)}</span></div>
+    <div><b>{result.index} · {localize(card).title}</b><span>{richText(t(result.summary))}</span></div>
   </div>
 }
 
@@ -177,8 +177,8 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
   const title = name(face)
   const art = faceArt(face)!
   const info = card.points != null
-    ? card.points + (card.points === 1 ? ' printed point' : ' printed points')
-    : card.subtypes.join(' · ')
+    ? card.points + ' ' + t(card.points === 1 ? 'printed point' : 'printed points')
+    : card.subtypes.map(t).join(' · ')
   const kind = t(card.type) + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>
@@ -187,11 +187,11 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
         style={{ '--illustration': 'url(' + fullArt(art) + ')' } as CSSProperties}>
         <span className="scanImage" aria-hidden="true" />
         <span className="scanLight" aria-hidden="true" />
-        {access?.repeat && <span className="sameTitle">Same title</span>}
+        {access?.repeat && <span className="sameTitle">{t('Same title')}</span>}
         <span className="accessKind">{card.points != null && <><Glyph name="points" /> </>}{kind}</span>
         <span className="accessTitle">{title} <i aria-hidden="true"><Glyph name="launch" /></i></span>
       </button>
-      {text && <div className="accessRules printedRules" tabIndex={0} role="region" aria-label={title + ' card text'}>
+      {text && <div className="accessRules printedRules" tabIndex={0} role="region" aria-label={title + ' · ' + t('Card text')}>
         <PrintedRules id={card.id} face={face.face} rules={text} />
       </div>}
     </div>

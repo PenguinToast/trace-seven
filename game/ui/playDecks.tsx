@@ -21,16 +21,19 @@ import './playDecks.css'
 export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }: {
   id: string; deck: Deck; opponent?: boolean; action?: ReactNode; browsing?: boolean; query?: string
 }) {
-  const { t, card: localize } = useLanguage()
+  const { t, card: localize, locale } = useLanguage()
   const [detail, inspect] = useState('')
   const card = cards[deck.identity]
-  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect), [deck.cards])
-  const summary = useMemo(() => deckSummary(deck), [deck])
+  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, localize), [deck.cards, localize])
+  const summary = useMemo(() => {
+    const text = deckSummary(deck, locale === 'en' ? undefined : t)
+    return library[id]?.plan && deck.plan === library[id].plan ? t(text) : text
+  }, [deck, id, locale, t])
   return <div className="deckPreview" data-faction={card.faction}>
     <div className="deckTitle">
       <IdentityArt card={card} inspect={() => inspect(card.id)} />
       <div>
-        <h3>{deck.name}</h3>
+        <h3>{library[id] ? t(deck.name) : deck.name}</h3>
         <span className="ws-faction">{faction(deck)}</span> · {identityName(localize(card).title)}
       </div>
       {action}
@@ -45,7 +48,7 @@ export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }
       {mention(summary)}
       {opponent && sparring[id] && <details>
         <summary>{t('How to face this deck')}</summary>
-        {mention(sparring[id].counter)}
+        {mention(t(sparring[id].counter))}
       </details>}
     </div>
     <div className="deckExtras">
@@ -73,7 +76,8 @@ function indexDecks(lists: Library, t: (key: string) => string) {
   return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
     .map(([id, deck]) => {
       const group = deckGroup(id)
-      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], deck.plan].join(' '))
+      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], deck.plan,
+        library[id] && t(deck.name), library[id] && deck.plan && t(deck.plan)].join(' '))
       return { id, deck, group, words }
     })
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
@@ -103,7 +107,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
     <div className={'deckBrowse ' + side}>
       <div className="deckBrowseHead">
         <h2>{title}</h2>
-        <span>{t(sideName(side))}{format && ' · ' + formats[format] + ' legal'}</span>
+        <span>{t(sideName(side))}{format && ' · ' + formats[format] + ' ' + t('legal')}</span>
         {workshop && <button className="bare" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
       <div className="ws-search">
@@ -131,7 +135,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
         <span role="status">{hits.length} {t(hits.length === 1 ? 'deck' : 'decks')}</span>
       </ChoiceGroup>
       <div className="deckResults" ref={results}>
-        {!!drafts && <p>{drafts} saved {drafts === 1 ? 'deck needs' : 'decks need'} edits in the workshop.</p>}
+        {!!drafts && <p>{drafts} {t('saved')} {drafts === 1 ? t('deck needs') : t('decks need')} {t('edits in the workshop.')}</p>}
         {!hits.length && <div className="ws-empty">
           <h3>{t(index.length ? 'No matching decks' : 'No playable decks')}</h3>
           {!!index.length && <button onClick={() => { filter(''); search('') }}>{t('Show all decks')}</button>}
@@ -140,13 +144,13 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           {visible.map(({ id, deck }) => <article key={id} data-current={id === selected || undefined}>
             <DeckPreview deck={deck} id={id} opponent={opponent} browsing query={query}
               action={<button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
-                aria-label={t('Use') + ' ' + deck.name} onClick={() => use(id)}>
+                aria-label={t('Use') + ' ' + (library[id] ? t(deck.name) : deck.name)} onClick={() => use(id)}>
                 {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
               </button>} />
           </article>)}
         </div>
       </div>
-      <Pagination label="Deck selection pages" {...pagination} />
+      <Pagination label={t('Deck selection pages')} {...pagination} />
     </div>
   </Modal>, document.body)
 }

@@ -85,7 +85,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const hint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const actionHint = hint && caption(hint, f.id)
   const name = title(f)
-  const copy = copyNumber ? 'Copy #' + copyNumber : undefined
+  const copy = copyNumber ? t('Copy #' + copyNumber) : undefined
   const group = controls.links.groups.get(f.uid)
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
@@ -117,7 +117,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           : undefined
       }
     >
-      {quote && <span aria-hidden="true" className="rigDropLabel">{richText('Host · ' + quote.cost + '₡')}</span>}
+      {quote && <span aria-hidden="true" className="rigDropLabel">{richText(t('Host · ' + quote.cost + '₡'))}</span>}
       <button
         data-uid={f.uid}
         data-prepared={(!inZone && controls.preparedCard === f.uid) || undefined}
@@ -127,7 +127,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].flatMap(s => s ? [t(s)] : []).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
@@ -179,7 +179,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
         {fromPile && <span className="pileTitle">{name}</span>}
-        {kept && <span className="cardChip keptCard" aria-hidden="true">Stays</span>}
+        {kept && <span className="cardChip keptCard" aria-hidden="true">{t('Stays')}</span>}
         {copyNumber && hostCaption === undefined && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{name}</strong>}
@@ -203,7 +203,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         <button
           className="peek"
           aria-label={t('Inspect') + ' ' + name + (copy ? ' · ' + copy : '')}
-          title={picked ? 'Read card' : intent?.partial ? 'Review selected breaks' : 'Inspect without playing'}
+          title={picked ? t('Read card') : intent?.partial ? t('Review selected breaks') : t('Inspect without playing')}
           onClick={(e) => {
             e.stopPropagation()
             showOptions()

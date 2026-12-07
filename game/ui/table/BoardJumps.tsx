@@ -37,7 +37,7 @@ export function TurnJump({ row, hasHand, canRun }: {
   }, [row, hasHand, canRun])
   if (!jump) return <small>{t('Your turn')}</small>
   const run = jump === 'run'
-  return <button className="bare runnerJump" aria-label={run ? 'Show servers to run' : 'Show hand'}
+  return <button className="bare runnerJump" aria-label={run ? t('Show servers to run') : t('Show hand')}
     onClick={e => {
       const target = row.current?.parentElement?.querySelector<HTMLElement>(
         run ? '.sitename[data-action]' : '.hand .face',
@@ -58,9 +58,9 @@ export function BoardJumps({ side, close }: { side: Side; close?: () => void }) 
   const zones = side === 'corp' ? [rig, servers] : [servers, rig]
   zones.push([side === 'corp' ? 'HQ' : 'Grip', '.hand, .discardHand'])
   return (
-    <div className="boardJumps" role="group" aria-label="Jump to board area">
+    <div className="boardJumps" role="group" aria-label={t('Jump to board area')}>
       {zones.map(([name, selector]) => (
-        <button key={name} aria-label={'Show ' + name} onClick={() => {
+        <button key={name} aria-label={t('Show ' + name)} onClick={() => {
           const area = document.querySelector<HTMLElement>('.arena')?.querySelector(selector)
           close?.()
           requestAnimationFrame(() => area?.scrollIntoView({ block: 'center', inline: 'nearest' }))

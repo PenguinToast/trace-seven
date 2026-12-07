@@ -6,9 +6,13 @@ import type { Term } from '../table/lessonTerms.ts'
 import { nameKey, nameMatcher } from './names.ts'
 
 // Match full titles only among the cards in this guide or puzzle.
-export function cardMentions(ids: string[], pick: (id: string) => void) {
+export function cardMentions(ids: string[], pick: (id: string) => void, localize?: (card: Card) => Card) {
   if (!ids.length) return keywordText
   const byTitle = new Map(ids.map((id) => [nameKey(cards[id].title), cards[id]]))
+  if (localize) for (const id of ids) {
+    const card = cards[id]
+    byTitle.set(nameKey(localize(card).title), card)
+  }
   const split = nameMatcher(byTitle)
   return (text: string) => {
     const seen = new Set<Term>()

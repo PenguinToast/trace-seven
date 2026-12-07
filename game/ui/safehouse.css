@@ -57,7 +57,7 @@
   .safeTools { flex-wrap: nowrap; padding-block: 4px; }
   .safeTools button { flex: none; min-height: 36px; }
 }
-.heistPath { display: flex; align-items: center; list-style: none; margin: 10px 0; padding: 0; gap: clamp(5px, 1.2vw, 11px); }
+.heistPath { display: flex; flex-wrap: wrap; align-items: center; list-style: none; margin: 10px 0; padding: 0; gap: clamp(5px, 1.2vw, 11px); }
 .heistPath li {
   display: flex; align-items: center; white-space: nowrap; gap: 5px;
   color: #b4c4d1; font: 1rem cond;
@@ -128,7 +128,7 @@
 @media (max-width: 710px) {
   .safeTools button.safeProgress { flex: 1; }
   .safeTools:has(button.safeProgress) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .safeTools:has(button.safeProgress) button { margin: 0; font: 1rem cond; padding-inline: 2px; }
+  .safeTools:has(button.safeProgress) button { white-space: normal; overflow-wrap: anywhere; margin: 0; font: 1rem cond; padding-inline: 2px; }
   .safeTools:has(button.safeProgress) :is(button > span, svg) { display: none; }
   .safeTools .safeProgress { font-size: .9rem; }
 }

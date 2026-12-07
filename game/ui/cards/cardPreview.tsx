@@ -8,7 +8,7 @@ import { systemPreview } from './SystemRules.tsx'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
-function updateSummary(preview: HTMLElement, source: HTMLElement) {
+function updateSummary(preview: HTMLElement, source: HTMLElement, t: (s: string) => string) {
   preview.querySelector('.tokenSummary')?.remove()
   const summary = document.createElement('div')
   summary.className = 'tokenSummary'
@@ -19,19 +19,19 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
     item.dataset.stat = token.dataset.stat
     const icon = token.querySelector('svg')
     if (icon) item.append(icon.cloneNode(true))
-    item.append(token.dataset.description!)
+    item.append(t(token.dataset.description!))
     summary.append(item)
   }
   if (source.dataset.limitNote) {
     const limits = document.createElement('span')
     limits.className = 'ability-limit-detail'
-    limits.textContent = source.dataset.limitNote
+    limits.textContent = t(source.dataset.limitNote)
     summary.append(limits)
   }
   if (source.dataset.actionNote) {
     const note = document.createElement('span')
     note.className = 'previewAction'
-    note.textContent = source.dataset.actionNote
+    note.textContent = t(source.dataset.actionNote)
     summary.append(note)
   }
   if (summary.childElementCount) (preview.querySelector('.systemNotes') ?? preview).append(summary)
@@ -188,7 +188,7 @@ export function CardPreview() {
       const el = source
       if (!preview || !el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
       if (records.some(record => el.contains(record.target))) {
-        updateSummary(preview, el)
+        updateSummary(preview, el, t)
         if (!preview.childElementCount) return clear()
         if (!dialog) place(preview, el)
       }
@@ -210,13 +210,13 @@ export function CardPreview() {
           img.src = fullArt(el.hasAttribute('data-printing') ? thumb : cardArt(thumb))
           preview.append(img)
           const print = systemPrintingForArt(thumb)
-          if (print) preview.append(systemPreview(print))
+          if (print) preview.append(systemPreview(print, t))
         } else if (touch) {
           const label = document.createElement('h3')
           label.textContent = t(el.dataset.choice ? 'Active choices' : 'Facedown')
           preview.append(label)
         }
-        updateSummary(preview, el)
+        updateSummary(preview, el, t)
         if (!preview.childElementCount) return clear()
         if (touch) {
           consumed = true

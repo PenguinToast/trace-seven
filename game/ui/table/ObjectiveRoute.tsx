@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { serverName } from '../../heist/contacts.ts'
 import type { BreachStop } from '../../heist/timing.ts'
 import { Glyph } from '../icons.tsx'
@@ -9,11 +10,12 @@ export function ObjectiveRoute({ stops, progress, verb = 'Breach' }: {
   progress: number
   verb?: string
 }) {
-  const names = stops.map(id => id === 'remote' ? 'a remote' : serverName(id))
-  const next = names.slice(progress).join(', then ')
+  const { t } = useLanguage()
+  const names = stops.map(id => t(id === 'remote' ? 'a remote' : serverName(id)))
+  const next = names.slice(progress).join(' → ')
   return <span className="objectiveRoute" role="img"
-    aria-label={progress + ' of ' + names.length + ' complete. ' + (next ? verb + ' ' + next : 'Objective met')}>
-    {verb}
+    aria-label={progress + '/' + names.length + ' · ' + (next ? t(verb) + ' ' + next : t('Objective met'))}>
+    {t(verb)}
     {names.map((name, i) => <span key={i} className="routeStep"
       data-step={i < progress ? 'done' : i === progress ? 'current' : 'later'}>
       {i > 0 && <span className="routeLink" />}

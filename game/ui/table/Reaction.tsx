@@ -51,16 +51,17 @@ export function orderDescription(action: Action, face: Face) {
 }
 
 export function ReactionOption({ label, description, identity }: { label: string; description: string; identity: boolean }) {
+  const { t } = useLanguage()
   return <span className="reactionOption">
     <strong>{identity ? identityName(label) : label}</strong>
-    <span>{richText(description)}</span>
+    <span>{richText(t(description))}</span>
   </span>
 }
 
 // The same path continues inside a picker. Omit the active source when
 // its existing inspection button already names it.
 export function ReactionPath({ view, named }: { view: View; named?: string }) {
-  const { card } = useLanguage()
+  const { t, card } = useLanguage()
   const path = view.reaction
   if (!path) return null
   const { parent, source, pending } = path
@@ -71,15 +72,15 @@ export function ReactionPath({ view, named }: { view: View; named?: string }) {
   for (const id of pending ?? []) counts.set(id, (counts.get(id) ?? 0) + 1)
   return <div key={source} className="reactionPath" role="status">
     {(parent || active) && <span>
-      {parent && !active && 'During · '}
+      {parent && !active && t('During ·') + ' '}
       {parent && ref(parent)}
       {parent && active && <Glyph name="arrow" />}
-      {!parent && 'Resolving · '}
+      {!parent && t('Resolving ·') + ' '}
       {active && ref(active)}
     </span>}
-    {pending?.length === 1 && <span>Pending · {ref(pending[0])}</span>}
+    {pending?.length === 1 && <span>{t('Pending ·')} {ref(pending[0])}</span>}
     {pending && pending.length > 1 && <details>
-      <summary>{pending.length} pending</summary>
+      <summary>{pending.length} {t('pending')}</summary>
       {[...counts].map(([id, n]) => <div key={id}>{ref(id)}{n > 1 && ' ×' + n}</div>)}
     </details>}
   </div>
@@ -98,7 +99,7 @@ export function triggerPlaces(v: View) {
 
 // Keep the active decision separate from the plan for the cards after it.
 export function QueuedOrder({ board }: { board: BoardControls }) {
-  const { title } = useLanguage()
+  const { t, title } = useLanguage()
   const { v, disabled, pressed } = board
   const queued = v.reaction?.queued
   if (!queued?.length) return null
@@ -107,17 +108,17 @@ export function QueuedOrder({ board }: { board: BoardControls }) {
   const list = queued.map(({ id, uid }) =>
     <b key={uid} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
       {identityName(title(locations.get(uid)?.face ?? { id }))}
-      {places.has(uid) && ' · ' + places.get(uid)}
+      {places.has(uid) && ' · ' + t(places.get(uid)!)}
     </b>)
   return <div className="reactionPath orderRemaining">
-    {list.length === 1 ? <span>Next · {list[0]}</span> :
+    {list.length === 1 ? <span>{t('Next ·')} {list[0]}</span> :
       <details key={queued[0].uid}>
-        <summary>Next · {list[0]} +{list.length - 1}</summary>
+        <summary>{t('Next ·')} {list[0]} +{list.length - 1}</summary>
         {list.slice(1).map((ref, i) => <div key={ref.key}>{i + 2}. {ref}</div>)}
       </details>}
     <button className="bare" disabled={disabled} onClick={() => pressed('cancel-order')}
-      title="Stop following this order after the current ability">
-      Stop order{board.selection?.keys.length ? ' & reset picks' : ''}
+      title={t('Stop following this order after the current ability')}>
+      {t('Stop order')}{board.selection?.keys.length ? ' ' + t('& reset picks') : ''}
     </button>
   </div>
 }

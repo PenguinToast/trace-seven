@@ -26,7 +26,7 @@ export function hostedStatus(face: Face) {
 }
 
 export function HostButton({ face, controls, inline }: { face: Face; controls: BoardControls; inline?: boolean }) {
-  const { title } = useLanguage()
+  const { t: tr, title } = useLanguage()
   const faceArt = useFaceArt()
   const rows = hostedRows(face)
   if (!rows.length) return null
@@ -52,21 +52,21 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
     : rows.length === 1 ? [title(front), hostedStatus(front), ...counters.map(s => s.description)].filter(Boolean).join(' · ')
     : [front, ...rows.map(r => r.face).filter(child => child !== front)].slice(0, 3).map(child => {
       const counter = cardStats(child, { hosted: true }).find(s => s.count !== undefined)
-      return title(child) + (counter ? ' (' + counter.description + ')' : '')
+      return title(child) + (counter ? ' (' + tr(counter.description) + ')' : '')
     }).join(' · ') + (rows.length > 3 ? ' …' : '')
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
-    aria-label={'View ' + count + ' on ' + title(face)}
-    aria-description={[note, limitNote].filter(Boolean).join(' · ')}
+    aria-label={tr('View ' + count + ' on ' + title(face))}
+    aria-description={tr([note, limitNote].filter(Boolean).join(' · '))}
     data-limit-note={limitNote}
     data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}
     data-action-note={note + ' · View ' + count}
     onClick={e => {
       e.stopPropagation()
-      controls.inspect({ title: 'Hosted on ' + title(face), host: face, faces: rows.map(row => row.face) })
+      controls.inspect({ title: tr('Hosted on ' + title(face)), host: face, faces: rows.map(row => row.face) })
     }}>
-    {inline ? <><StatGlyph kind="hosted" /><span>{count}<small>{note}</small></span></> : <>
+    {inline ? <><StatGlyph kind="hosted" /><span>{tr(count)}<small>{tr(note)}</small></span></> : <>
       {rearArt && <span className="hostArt hostRear" aria-hidden="true">
         <img src={rearArt} alt="" draggable={false} />
       </span>}
@@ -81,7 +81,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
           {faceup === undefined ? rows.length : faceup + '/' + rows.length}
         </span> : stat ?
         <span className="hostBadge" data-stat={stat.kind}><StatGlyph kind={stat.kind} />{stat.count}</span>
-        : front.hostedState === 'held' && <span className="hostBadge held">Held</span>}
+        : front.hostedState === 'held' && <span className="hostBadge held">{tr('Held')}</span>}
     </>}
   </button>
 }

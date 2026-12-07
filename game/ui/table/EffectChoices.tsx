@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { richText, text } from '../shared.tsx'
@@ -23,11 +24,12 @@ export function effectSlots(progress: Progress | undefined, actions: Action[]): 
 }
 
 export function EffectStep({ progress, optional }: { progress: Progress; optional: boolean }) {
+  const { t } = useLanguage()
   const { step, limit } = progress
   return <span role="status">
-    {limit === undefined ? 'First effect'
+    {t(limit === undefined ? 'First effect'
       : limit === 1 ? 'Your decision'
-      : 'Effect ' + step + ' of ' + (optional ? 'up to ' : '') + limit}
+      : 'Effect ' + step + ' of ' + (optional ? 'up to ' : '') + limit)}
   </span>
 }
 
@@ -37,27 +39,30 @@ export function effectHint(row?: Row) {
 }
 
 export function EffectLabel({ row, label }: { row: Row; label: string }) {
+  const { t } = useLanguage()
   return <span className="modeLabel">
-    {richText(label)}
+    {richText(t(label))}
     {row.taken > 0 && <b className="modeTaken" key={row.taken}>
       <Glyph name="check" />{row.taken > 1 && row.taken + ' times'}
     </b>}
-    {row.warning && <span className="modeWarning">{row.warning}</span>}
+    {row.warning && <span className="modeWarning">{t(row.warning)}</span>}
   </span>
 }
 
 export function WarnedPlay({ action, install }: { action: Action; install: boolean }) {
   const clicks = action.clickCost ?? 1
   const price = (action.creditCost ?? 'X') + '₡ · ' + clicks + (clicks === 1 ? ' click' : ' clicks')
+  const { t } = useLanguage()
   return <span className="modeLabel">
-    <strong>{action.playWarning}</strong>
-    <span>{install ? 'Install' : 'Play'} anyway · {richText(price)}</span>
-    {action.poolAfter !== undefined && <span>{richText(action.poolAfter + '₡ after payment')}</span>}
+    <strong>{action.playWarning && t(action.playWarning)}</strong>
+    <span>{install ? t('Install') : t('Play')} {t('anyway ·')} {richText(t(price))}</span>
+    {action.poolAfter !== undefined && <span>{richText(t(action.poolAfter + '₡ after payment'))}</span>}
   </span>
 }
 
 export function ResolvedEffect({ row }: { row: Row }) {
-  return <button type="button" className="modeResolved" disabled aria-label={text(row.label) + ' · Resolved'}>
-    <EffectLabel row={row} label={row.label} />
+  const { t } = useLanguage()
+  return <button type="button" className="modeResolved" disabled aria-label={text(t(row.label)) + ' · ' + t('Resolved')}>
+    <EffectLabel row={row} label={t(row.label)} />
   </button>
 }

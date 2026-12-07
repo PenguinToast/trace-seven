@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { rewindBlock, rival, type Brief, type RoomInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
@@ -15,6 +16,7 @@ export function ResultOffers({ b, disabled, nav, room }: {
   nav: Navigation
   room?: RoomInfo
 }) {
+  const { t } = useLanguage()
   const [dialog, open] = useState<'rematch' | 'share'>()
   const other = rival(b.side)
   const shareOffered = !!b.opponent?.share
@@ -53,66 +55,65 @@ export function ResultOffers({ b, disabled, nav, room }: {
   const incoming = matchOffered && !b.rematched
   const seat = b.swapSides ? 'Switch to ' + sideName(nextSide) : 'Play ' + sideName(nextSide) + ' again'
   return (
-    <section className="resultOffers" aria-label="Multiplayer options">
+    <section className="resultOffers" aria-label={t('Multiplayer options')}>
       <div className="replayAccess" aria-live="polite">
-        <span>{b.shared ? 'Full replay shared with opponent · Rewind closed' :
-          b.grantedView === b.side ? 'Your view shared with opponent · Rewind closed' :
-          b.grantedView === other ? 'Opponent’s view shared · Rewind closed' :
-          b.share ? 'Replay sharing requested' : legacyOffer ? 'Opponent offered a full replay' : 'Replay · Your view only'}</span>
+        <span>{b.shared ? t('Full replay shared with opponent · Rewind closed') :
+          b.grantedView === b.side ? t('Your view shared with opponent · Rewind closed') :
+          b.grantedView === other ? t('Opponent’s view shared · Rewind closed') :
+          b.share ? t('Replay sharing requested') : legacyOffer ? t('Opponent offered a full replay') : t('Replay · Your view only')}</span>
         {b.shared || b.grantedView === b.side ? <Glyph name="check" /> : b.share ? (
-          <button className="bare" disabled={disabled} onClick={() => dismiss('share', b.side)}>Withdraw</button>
+          <button className="bare" disabled={disabled} onClick={() => dismiss('share', b.side)}>{t('Withdraw')}</button>
         ) : (
           <button className="bare" disabled={disabled} aria-haspopup="dialog" onClick={() => open('share')}>
-            {legacyOffer ? 'Review offer' : 'Share my view'}
+            {legacyOffer ? t('Review offer') : t('Share my view')}
           </button>
         )}
       </div>
       <div aria-live="polite">
-        {b.rematched && !b.shared && !b.grantedView && <p className="rematchStatus">Rematch accepted · Rewind closed</p>}
+        {b.rematched && !b.shared && !b.grantedView && <p className="rematchStatus">{t('Rematch accepted · Rewind closed')}</p>}
         {!b.rematched && (incoming || b.rematch) && (
           <p className="rematchStatus">
-            <b>{incoming ? 'Rematch offered' : 'Waiting for opponent'} · {seat}</b>
-            {incoming && <span>Accept to reopen your room{rewindOpen && ' and close rewind'}.</span>}
+            <b>{incoming ? t('Rematch offered') : t('Waiting for opponent')} · {seat}</b>
+            {incoming && <span>{t('Accept to reopen your room')}{rewindOpen && ' and close rewind'}.</span>}
           </p>
         )}
       </div>
       <div className="resultFooter">
         {b.rematched ? (
-          roomId && <button className="primary" onClick={() => nav.room(roomId)}>Return to room</button>
+          roomId && <button className="primary" onClick={() => nav.room(roomId)}>{t('Return to room')}</button>
         ) : incoming ? (
           <>
-            <button className="primary" disabled={disabled} onClick={() => vote(rematch, true)}>Accept rematch</button>
-            <button disabled={disabled} onClick={() => dismiss(rematch, other)}>Decline</button>
+            <button className="primary" disabled={disabled} onClick={() => vote(rematch, true)}>{t('Accept rematch')}</button>
+            <button disabled={disabled} onClick={() => dismiss(rematch, other)}>{t('Decline')}</button>
           </>
         ) : b.rematch ? (
-          <button disabled={disabled} onClick={() => dismiss(rematch, b.side)}>Withdraw rematch</button>
+          <button disabled={disabled} onClick={() => dismiss(rematch, b.side)}>{t('Withdraw rematch')}</button>
         ) : (
-          <button className="primary" disabled={disabled} aria-haspopup="dialog" onClick={() => open('rematch')}>Rematch</button>
+          <button className="primary" disabled={disabled} aria-haspopup="dialog" onClick={() => open('rematch')}>{t('Rematch')}</button>
         )}
-        <button className="bare" onClick={() => nav.go('lobby')}>Lobby</button>
+        <button className="bare" onClick={() => nav.go('lobby')}>{t('Lobby')}</button>
       </div>
       {dialog === 'rematch' && (
-        <Modal label="Offer rematch" close={() => open(undefined)}>
-          <h2>Offer a rematch</h2>
-          <p>If your opponent accepts, you both return to your room.{rewindOpen && ' Rewind will close for this match.'}</p>
+        <Modal label={t('Offer rematch')} close={() => open(undefined)}>
+          <h2>{t('Offer a rematch')}</h2>
+          <p>{t('If your opponent accepts, you both return to your room.')}{rewindOpen && ' Rewind will close for this match.'}</p>
           <div className="offerChoices">
             <button className={b.side} onClick={() => vote('rematch', false)}>
-              <Glyph name={b.side} /> Play {sideName(b.side)} again
+              <Glyph name={b.side} /> {t('Play')} {sideName(b.side)} {t('again')}
             </button>
             <button className={other} onClick={() => vote('swapRematch', false)}>
-              <Glyph name={other} /> Switch to {sideName(other)}
+              <Glyph name={other} /> {t('Switch to')} {sideName(other)}
             </button>
           </div>
         </Modal>
       )}
       {dialog === 'share' && (
-        <Modal label="Share my view" close={() => open(undefined)}>
-          <h2>Share your view with your opponent?</h2>
-          <p>Your opponent can see and download your private cards and decisions for this match.
-            When you both share, you can also see both deck orders. Sharing is permanent{rewindOpen && ' and closes rewind'}.</p>
+        <Modal label={t('Share my view')} close={() => open(undefined)}>
+          <h2>{t('Share your view with your opponent?')}</h2>
+          <p>{t('Your opponent can see and download your private cards and decisions for this match. When you both share, you can also see both deck orders. Sharing is permanent')}{rewindOpen && ' and closes rewind'}.</p>
           <div className="offerChoices">
-            {legacyOffer && <button onClick={() => dismiss('share', other)}>Decline</button>}
-            <button className="primary" onClick={() => vote('share', shareOffered)}>Share my view</button>
+            {legacyOffer && <button onClick={() => dismiss('share', other)}>{t('Decline')}</button>}
+            <button className="primary" onClick={() => vote('share', shareOffered)}>{t('Share my view')}</button>
           </div>
         </Modal>
       )}

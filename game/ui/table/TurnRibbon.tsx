@@ -28,14 +28,14 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     const a = menu.targets.get(s.id)
     return a?.pickPurpose === 'run' || (a?.card === source.uid && a.runTargets?.includes(s.id))
   })
-  const prompt = !targets.length ? 'Runner choosing a server' : targets.length <= 2
-    ? 'Run ' + targets.map(s => s.label).join(' or ')
-    : targets.length === v.servers.length ? 'Run any server' : 'Choose a server'
+  const prompt = !targets.length ? t('Runner choosing a server') : targets.length <= 2
+    ? t('Run') + ' ' + targets.map(s => t(s.label)).join(' ' + t('or') + ' ')
+    : t(targets.length === v.servers.length ? 'Run any server' : 'Choose a server')
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
-          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
+          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote && t(limitNote)} aria-haspopup="dialog">
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>
@@ -45,7 +45,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
         {v.run ? <span>{keywordText(stage)}</span> :
           <span className="relayTargets">
             <span>{prompt}</span>
-            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {s.label}</span>)}
+            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {t(s.label)}</span>)}
           </span>}
       </span>
       {reminder && <span className="relayEffect">{keywordText(reminder)}</span>}
@@ -62,8 +62,8 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
   const { v, chosen, menu } = controls
   if (handOnly) return <div className={'divider ' + v.side}><small>{t('Your hand')}</small></div>
   const turn = v.phase === 'mulligan' ? t('Opening hands')
-    : v.phase === 'start-window' || v.phase === 'end-window' ? stage
-    : t(capitalize(v.active) + ' turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
+    : v.phase === 'start-window' || v.phase === 'end-window' ? t(stage)
+    : t(capitalize(v.active) + ' turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + t(stage))
   // A local selection can preview the run before payment. Only the
   // public projection supplies the source once the card is played.
   const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&

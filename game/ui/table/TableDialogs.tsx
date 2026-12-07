@@ -35,36 +35,31 @@ const runStart = windows.indexOf('initiation')
 const windowGroups = { Turn: windows.slice(0, runStart), Run: windows.slice(runStart) }
 
 function TimingDialog({ match, controls }: Props) {
+  const { t } = useLanguage()
   const { waiting } = match
   const { busy } = controls
   const { v, open, pressed } = controls.board
   return (
-    <Modal label="Paid ability windows" close={() => open('')}>
-      <small>Private settings · this match</small>
+    <Modal label={t('Paid ability windows')} close={() => open('')}>
+      <small>{t('Private settings · this match')}</small>
       <h2><LessonText>Paid ability windows</LessonText></h2>
       <p>
-        Smart waits until a play is likely to matter, such as before an <LessonText>encounter or access</LessonText>.
-        To stop once at your next chance to act, select <b>Pause next</b>.
-        When another player is choosing, your changes take effect after their current choice.
+        {t('Smart waits until a play is likely to matter, such as before an')} <LessonText>encounter or access</LessonText>{t('. To stop once at your next chance to act, select')} <b>{t('Pause next')}</b>{t('. When another player is choosing, your changes take effect after their current choice.')}
       </p>
       <p>
-        If able pauses for any legal play. Always pauses even with no plays. Pass skips the window,
-        including <LessonText>rezzing, scoring and breaking ice</LessonText>.
+        {t('If able pauses for any legal play. Always pauses even with no plays. Pass skips the window, including')} <LessonText>rezzing, scoring and breaking ice</LessonText>.
       </p>
       <details>
-        <summary>What does Smart skip?</summary>
+        <summary>{t('What does Smart skip?')}</summary>
         <p>
-          <LessonText>Strength boosts and stack setup</LessonText> rarely need their own stop. Select a card at an open window
-          to see its other plays. Smart remembers passes between opposing clicks until your plays
-          change. During a full break it skips repeats of effects you decline.
+          <LessonText>Strength boosts and stack setup</LessonText> {t('rarely need their own stop. Select a card at an open window to see its other plays. Smart remembers passes between opposing clicks until your plays change. During a full break it skips repeats of effects you decline.')}
         </p>
         <p>
           <LessonText>Facedown ice and cards in the attacked root get a Corp stop even when nothing can be rezzed.
           For an early rez or a special combo, set that window to If able before the run.</LessonText>
         </p>
         <p>
-          Smart orders simultaneous abilities when the order can’t affect play. You still choose
-          targets and optional effects. Turn on Stop at all windows to choose every order yourself.
+          {t('Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.')}
         </p>
       </details>
       <label>
@@ -74,32 +69,32 @@ function TimingDialog({ match, controls }: Props) {
           disabled={busy || waiting}
           onChange={() => pressed('windows')}
         />{' '}
-        Stop at all windows
+        {t('Stop at all windows')}
       </label>
-      {v.manualWindows && <p>Turn this off to use your saved settings below.</p>}
+      {v.manualWindows && <p>{t('Turn this off to use your saved settings below.')}</p>}
       {Object.entries(windowGroups).map(([group, ids]) =>
         <fieldset key={group} className="timingGroup" disabled={busy || waiting || v.manualWindows}>
-          <legend>{group} windows</legend>
+          <legend>{t(group + ' windows')}</legend>
           {ids.map(id => {
             const mode = v.stops?.[id] ?? 'smart'
             return <label key={id} className="timingOption" data-mode={mode}>
-              <span>{stops[id]}</span>
-              <Select aria-label={stops[id]} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
-                <option value="smart">Smart</option>
-                <option value="able">If able</option>
-                <option value="always">Always</option>
-                <option value="pass">Pass</option>
+              <span>{t(stops[id])}</span>
+              <Select aria-label={t(stops[id])} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
+                <option value="smart">{t('Smart')}</option>
+                <option value="able">{t('If able')}</option>
+                <option value="always">{t('Always')}</option>
+                <option value="pass">{t('Pass')}</option>
               </Select>
             </label>
           })}
         </fieldset>
       )}
       <p>
-        Both players must pass in succession to close a window. A <LessonText>click action</LessonText> closes the combined menu.
-        <LessonText> Interrupts, access decisions and jack out</LessonText> have separate prompts.
+        {t('Both players must pass in succession to close a window. A')} <LessonText>click action</LessonText> {t('closes the combined menu.')}
+        <LessonText> Interrupts, access decisions and jack out</LessonText> {t('have separate prompts.')}
       </p>
       <button className="primary" onClick={() => open('')}>
-        Return to table
+        {t('Return to table')}
       </button>
     </Modal>
   )
@@ -114,7 +109,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   const stacking = (
     <label>
       <input type="checkbox" checked={controls.board.stackCopies} onChange={e => setStackCopies(e.target.checked)} />
-      Stack matching rig cards and undefended faceup remotes
+      {t('Stack matching rig cards and undefended faceup remotes')}
     </label>
   )
   const { tutorial, setTutorial, coaching, scripted } = controls.lesson
@@ -140,9 +135,9 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
         )}
         <button aria-haspopup="dialog" onClick={() => open('shortcuts')}><Glyph name="settings" /> {t('Keyboard shortcuts')}</button>
         {keyboard.live && keyboard.enabled && (
-          <button className="keyToggle" aria-label="Show keyboard shortcuts" aria-pressed={keyboard.hints}
+          <button className="keyToggle" aria-label={t('Show keyboard shortcuts')} aria-pressed={keyboard.hints}
             aria-keyshortcuts={hintsKey} onClick={() => { keyboard.toggle(); close() }}>
-            {hintsKey ? <kbd>{keyLabel(hintsKey)}</kbd> : <Glyph name="grid" />} {keyboard.hints ? 'Hide keys' : 'Show keys'}
+            {hintsKey ? <kbd>{keyLabel(hintsKey)}</kbd> : <Glyph name="grid" />} {t(keyboard.hints ? 'Hide keys' : 'Show keys')}
           </button>
         )}
       </div>
@@ -155,51 +150,48 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
             setQuick(!quick)
           }}
         />
-        One-click plays, abilities, rez, advance, score and full breaks
+        {t('One-click plays, abilities, rez, advance, score and full breaks')}
       </label>
       {stacking}
       {!v.stops && (
-        <p>This saved match uses the previous rules. New matches include individual timing controls.</p>
+        <p>{t('This saved match uses the previous rules. New matches include individual timing controls.')}</p>
       )}
       {scripted && (
         <p>
-          While the lesson guides your moves, it also decides when to pause and how to pay.
-          Choose Free play to make your own moves and change these settings.
+          {t('While the lesson guides your moves, it also decides when to pause and how to pay. Choose Free play to make your own moves and change these settings.')}
         </p>
       )}
       {command && !v.winner && !scripted && (
         <label>
           <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} />
-          <span>Choose credit sources manually<br />
-            <small>Automatic payments use {v.side === 'runner' ? 'run credits, then the run event and other eligible cards' : 'eligible cards'} before your pool.</small>
+          <span>{t('Choose credit sources manually')}<br />
+            <small>{t('Automatic payments use')} {v.side === 'runner' ? t('run credits, then the run event and other eligible cards') : t('eligible cards')} {t('before your pool.')}</small>
           </span>
         </label>
       )}
       {command && !v.winner && !scripted && !v.stops && (
         <label>
-          <input type="checkbox" checked={!!v.manualWindows} onChange={() => pressed('windows')} /> Stop
-          at all windows
+          <input type="checkbox" checked={!!v.manualWindows} onChange={() => pressed('windows')} /> {t('Stop at all windows')}
         </label>
       )}
       {coaching && (
         <label>
           <input type="checkbox" checked={tutorial} onChange={() => setTutorial(!tutorial)} />
-          {b.runId === 'lessons' ? 'Show free play tips' : 'Show campaign tips'}
+          {t(b.runId === 'lessons' ? 'Show free play tips' : 'Show campaign tips')}
         </label>
       )}
       {b.chapter && b.runId !== 'lessons' && !v.mission && !b.fullGame && (
         <p>
-          This match started before story objectives were introduced. The usual Netrunner win conditions
-          apply.
+          {t('This match started before story objectives were introduced. The usual Netrunner win conditions apply.')}
         </p>
       )}
       {command && !v.winner && (
         <div className="row matchExit">
           <button disabled={!!snap.rewind} onClick={() => open('exit')}>
-            {b.heist ? 'Concede heist' : 'Concede'}
+            {t(b.heist ? 'Concede heist' : 'Concede')}
           </button>
           {b.heist && match.navigation?.afterAbandon &&
-            <button disabled={!!match.waiting} onClick={() => open('abandon')}>Abandon heist</button>}
+            <button disabled={!!match.waiting} onClick={() => open('abandon')}>{t('Abandon heist')}</button>}
         </div>
       )}
     </Modal>
@@ -207,7 +199,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
 }
 
 export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
-  const { title } = useLanguage()
+  const { title, t, caption } = useLanguage()
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
@@ -231,22 +223,21 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       {popup === 'changes' && <RecentChanges changes={changes} close={() => open('')} />}
       {popup === 'free' && (
         <Modal close={() => open('')}>
-          <h2>Take over now?</h2>
+          <h2>{t('Take over now?')}</h2>
           <p>
-            The step-by-step guidance ends here. You keep this board and choose your own moves.
-            Your opponent starts choosing their moves too.
-            {snap.openHands && ' Their hand will be hidden.'}
+            {t('The step-by-step guidance ends here. You keep this board and choose your own moves. Your opponent starts choosing their moves too.')}
+            {snap.openHands && ' ' + t('Their hand will be hidden.')}
           </p>
           {v.mission ? (
             <Orders chapter={{ mission: v.mission.id }} points={v[b.side].goal} lesson={!!lesson} />
           ) : (
-            <p>Play to {v[b.side].goal} agenda points. The Corp can also win by dealing more damage than the Runner has cards in hand.</p>
+            <p>{t('Play to')} {v[b.side].goal} {t('agenda points. The Corp can also win by dealing more damage than the Runner has cards in hand.')}</p>
           )}
           <button className="primary" onClick={() => pressed('free-play')}>
-            Take over
+            {t('Take over')}
           </button>
           <button className="bare" onClick={() => open('')}>
-            Stay in lesson
+            {t('Stay in lesson')}
           </button>
         </Modal>
       )}
@@ -270,8 +261,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} />
       )}
       {zone && (
-        <Modal label={zone.title} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
-          <h2>{zone.title}</h2>
+        <Modal label={caption(zone.title)} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
+          <h2>{caption(zone.title)}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
           {zone.links ? (
@@ -281,11 +272,11 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
             <HostInspector host={zone.host} controls={controls.board} />
           ) : eligible?.size ? (
             <>
-              <p>{v.prompt ? richText(v.prompt) : 'Available cards'}</p>
+              <p>{v.prompt ? richText(caption(v.prompt)) : t('Available cards')}</p>
               <div className="pile eligible">{[...eligible].map(card)}</div>
               {v[zone.discard!].discard.length > eligible.size && (
                 <>
-                  <p>Other discards</p>
+                  <p>{t('Other discards')}</p>
                   <div className="pile">
                     {v[zone.discard!].discard.filter((f) => !eligible.has(f)).map(card)}
                   </div>
@@ -314,14 +305,14 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {!replace?.serverInstall && !!replace?.replaces?.length && actions.includes(replace) && (
         <Modal close={() => setReplace(undefined)}>
-          <h2>Replace installed card?</h2>
+          <h2>{t('Replace installed card?')}</h2>
           <p>
-            Installing {(replace.id && title({ id: replace.id })) || (focus && title(focus)) || 'this card'} will trash {replace.replaces!.join(', ')}.
+            {t('Installing')} {(replace.id && title({ id: replace.id })) || (focus && title(focus)) || t('this card')} {t('will trash')} {replace.replaces!.join(', ')}.
           </p>
           <div className="row">
-            <button onClick={() => setReplace(undefined)}>Cancel</button>
+            <button onClick={() => setReplace(undefined)}>{t('Cancel')}</button>
             <button className="primary" onClick={() => pressed(replace.key, true)}>
-              Replace and install
+              {t('Replace and install')}
             </button>
           </div>
         </Modal>
@@ -345,43 +336,43 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}
       {popup === 'exit' && (
         <Modal close={() => open('')}>
-          <h2>{b.heist ? 'End this heist?' : 'Concede this match?'}</h2>
-          <p>This records a loss{b.heist && ' and ends the whole heist'}.
+          <h2>{t(b.heist ? 'End this heist?' : 'Concede this match?')}</h2>
+          <p>{t('This records a loss')}{b.heist && ' and ends the whole heist'}.
             {b.heist && b.heist.loot.length > 0 && (b.heist.sites?.some(s => s.trial === s.loot)
               ? ' Trials expire at debrief. You can still keep one new kit if you took site loot.'
               : ' If you found new signatures, you can still keep one.')}
             {b.heist && snap.botError ? ' Your replay will be saved.' : ' Use the back arrow to leave and resume later.'}
           </p>
-          <button onClick={() => pressed('concede')}>{b.heist ? 'Concede heist' : 'Concede match'}</button>
+          <button onClick={() => pressed('concede')}>{t(b.heist ? 'Concede heist' : 'Concede match')}</button>
         </Modal>
       )}
       {popup === 'timing' && <TimingDialog match={match} controls={controls} />}
-      {popup === 'mission' && b.heist && <Modal close={() => open('')} label="Heist objective">
+      {popup === 'mission' && b.heist && <Modal close={() => open('')} label={t('Heist objective')}>
         <HeistObjective heist={b.heist} view={v} />
-        <button className="primary" onClick={() => open('')}>Return to table</button>
+        <button className="primary" onClick={() => open('')}>{t('Return to table')}</button>
       </Modal>}
       {popup === 'mission' && (v.mission || (b.fullGame && chapter)) && (
         <Modal close={() => open('')}>
           <small className="chapter-label">
-            {lesson ? 'Lesson goal' : 'Chapter ' + two(b.chapter!) + ' · ' + (chapter?.title ?? b.title)}
+            {lesson ? t('Lesson goal') : t('Chapter') + ' ' + two(b.chapter!) + ' · ' + t(chapter?.title ?? b.title)}
           </small>
           {chapter && b.runId !== 'lessons' ? (
             <MissionStory chapter={chapter} />
           ) : (
-            <h2>{lesson?.name ?? 'The Last Address'}</h2>
+            <h2>{t(lesson?.name ?? 'The Last Address')}</h2>
           )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} lesson={!!lesson} />
-          {chapter && <p><b>Chapter deck</b> · <LessonText>{chapter.strategy}</LessonText></p>}
-          {!chapter && !lesson && <p>This saved match from the previous campaign is available in free play.</p>}
-          {!!v.mission?.targets.length && <p>A gold diamond on a server shows where to work on this goal.</p>}
+          {chapter && <p><b>{t('Chapter deck')}</b> · <LessonText>{chapter.strategy}</LessonText></p>}
+          {!chapter && !lesson && <p>{t('This saved match from the previous campaign is available in free play.')}</p>}
+          {!!v.mission?.targets.length && <p>{t('A gold diamond on a server shows where to work on this goal.')}</p>}
           {chapter && b.runId !== 'lessons' && (
             <details className="match-recap">
-              <summary>Story so far</summary>
-              <p>{chapter.recap}</p>
+              <summary>{t('Story so far')}</summary>
+              <p>{t(chapter.recap)}</p>
             </details>
           )}
           <button className="primary" onClick={() => open('')}>
-            Return to table
+            {t('Return to table')}
           </button>
         </Modal>
       )}

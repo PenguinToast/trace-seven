@@ -108,7 +108,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
         {warning ? <span className="ws-warning">{warning}</span> :
           <span className="ws-stats">
             {card.cost != null && <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span>}
-            {card.points != null && <span title="Advancements / points">{card.advancement} / {card.points}<Glyph name="points" /></span>}
+            {card.points != null && <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>}
             {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(prettify).join(' / ')}</span>}
             {influence > 0 && <span className="ws-faction" title={perCopy}>
               {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' ' + t('influence')}

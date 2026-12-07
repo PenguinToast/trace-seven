@@ -127,7 +127,7 @@
 @container lesson-header (max-width: 310px) {
   .task .row .lessonSource.bare {
     span { display: none; }
-    &::before { content: 'Read'; }
+    &::before { content: attr(data-read); }
   }
   .task .row:has(.peekHand) .lessonStep { display: none; }
 }
@@ -490,8 +490,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
     &.corp .arena { grid-template-rows: auto 1fr auto; }
     &.runner .arena { grid-template-rows: 1fr auto auto auto; }
     .money::before, .clicks::before { font: 1rem cond; color: var(--dim); margin-right: .5em; }
-    .money::before { content: 'Credits'; }
-    .clicks::before { content: 'Clicks'; }
+    .money::before, .clicks::before { content: attr(data-label); }
   }
 }
 

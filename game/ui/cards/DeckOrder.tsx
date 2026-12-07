@@ -65,11 +65,11 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   })
   return <>
     <div className="orderHint pickHint" role="status">
-      <span aria-hidden={!!armed || !!drag}>Tap two cards to swap. Drag a number to move.</span>
-      <span aria-hidden={!drag}>{dragHint}</span>
-      {armed && <span>Choose a card to swap with #{keys.indexOf(armed) + offset + 1}.</span>}
+      <span aria-hidden={!!armed || !!drag}>{t('Tap two cards to swap. Drag a number to move.')}</span>
+      <span aria-hidden={!drag}>{t(dragHint)}</span>
+      {armed && <span>{t('Choose a card to swap with #')}{keys.indexOf(armed) + offset + 1}.</span>}
     </div>
-    <ol className="deckOrder pickList" ref={list} {...guards} aria-label="New order from top">
+    <ol className="deckOrder pickList" ref={list} {...guards} aria-label={t('New order from top')}>
       {shown.map(({ a, face }, i) => {
         const n = offset + i + 1
         const card = cards[face.id!]
@@ -77,7 +77,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
         return <li key={a.key} data-armed={a.key === armed || undefined}
           data-top={n === 1 || undefined} data-drag={i === drag?.to || undefined}>
           <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}
-            aria-pressed={a.key === armed} aria-label={'Swap ' + name + ' at position ' + n}
+            aria-pressed={a.key === armed} aria-label={t('Swap') + ' ' + name + ' · #' + n}
             onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={e => {
               const button = e.currentTarget
@@ -86,14 +86,14 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               if (!e.detail) requestAnimationFrame(() => button.focus())
             }}>
             <img src={cardArt(card.art)} alt="" draggable={false} />
-            <span>{name}<small>{a.deckPosition && a.deckPosition !== n ? 'was #' + a.deckPosition : t(card.type)}</small></span>
+            <span>{name}<small>{a.deckPosition && a.deckPosition !== n ? t('was #') + a.deckPosition : t(card.type)}</small></span>
           </button>
           <span className="orderNumber" onPointerDown={e => {
             if (!e.isPrimary || e.button !== 0 || disabled || drag) return
             arm(undefined)
             grab(e, i)
-          }}>{n === 1 ? 'Top' : n}<Glyph name="handle" /></span>
-          <button className="bare pickInfo" aria-label={t('Inspect') + ' ' + name + ' at position ' + n}
+          }}>{n === 1 ? t('Top') : n}<Glyph name="handle" /></span>
+          <button className="bare pickInfo" aria-label={t('Inspect') + ' ' + name + ' · #' + n}
             onContextMenu={e => inspectMenu(e, () => inspect(face))}
             onClick={() => inspect(face)}><Glyph name="info" /></button>
           <div className="orderArrows">
@@ -101,7 +101,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
               const to = i + (j ? 1 : -1)
               return <button key={direction} className="bare" disabled={disabled}
                 aria-disabled={to < 0 || to >= rows.length}
-                aria-label={'Move ' + name + (j ? ' later' : ' earlier') + ' from position ' + n}
+                aria-label={t('Move') + ' ' + name + ' · #' + n + ' → #' + (to + offset + 1)}
                 onClick={e => {
                   const button = e.currentTarget
                   move(a.key, to)

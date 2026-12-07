@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/language.tsx'
 import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { ChatEvent, ChatLine } from '../protocol.ts'
 import { sideName } from './playerName.ts'
@@ -23,10 +24,11 @@ export function useChatTimeline(id: string | undefined, lines: ChatLine[]) {
 }
 
 export function ChatEventLine({ event }: { event: ChatEvent }) {
+  const { t } = useLanguage()
   const role = event.side && sideName(event.side)
   const action = event.joined ? 'joined as ' + (role ?? 'a spectator') : role ? 'left the ' + role + ' seat' : 'left'
   return <div className="chatEvent" data-joined={event.joined}>
-    <span><bdi>@{event.name}</bdi> {action}.</span>
+    <span><bdi>@{event.name}</bdi> {t(action + '.')}</span>
   </div>
 }
 
@@ -41,6 +43,7 @@ type Props = {
 }
 
 export function ChatLog({ label, latest, activity, own, unread, read, children }: Props) {
+  const { t } = useLanguage()
   const log = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const lastTop = useRef(0)
@@ -90,6 +93,6 @@ export function ChatLog({ label, latest, activity, own, unread, read, children }
       }}>
       {children}
     </div>
-    {!!unread && <button className="chatJump" onClick={jump}>{unread} new <Icon name="down" /></button>}
+    {!!unread && <button className="chatJump" onClick={jump}>{t(unread + ' new')} <Icon name="down" /></button>}
   </div>
 }

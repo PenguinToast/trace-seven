@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { getChapter, chapterCount, storyVersion } from '../../story/index.ts'
@@ -68,6 +69,7 @@ export function Campaign({
   go: (s: 'deck') => void
   voiceLevel: number
 }) {
+  const { t } = useLanguage()
   const { number, flags, phase } = save
   const [journal, read] = useState(0)
   const [review, setReview] = useState('')
@@ -92,33 +94,33 @@ export function Campaign({
       <Scene shot={scene.art} speaker={scene.reading || phase === 'response' ? scene.cue.speaker : ''} />
       <header>
         <small>
-          {scene.time} · <span>{scene.location}</span>
+          {t(scene.time)} · <span>{t(scene.location)}</span>
         </small>
         <h2>
-          {two(number)}　{chapter.title}
+          {two(number)}　{t(chapter.title)}
         </h2>
         <div className="chapter-nav">
-          {scene.reading && <span>Playing {pointOfView(chapter)}</span>}
+          {scene.reading && <span>{t('Playing {name}').replace('{name}', pointOfView(chapter, t))}</span>}
           <button aria-haspopup="dialog" onClick={() => read(number)}>
-            Recap &amp; journal
+            {t('Recap & journal')}
           </button>
         </div>
       </header>
       {phase === 'end' ? (
         <article className="narrow panel">
-          <small>End of campaign</small>
-          <h1>Second Shift</h1>
-          <p>São Paulo · {flags.tape === 'commission' ? 'New shift commissioned' : 'Production ended'}</p>
-          <p>Card designs by Null Signal Games. Original story and game for this edition.</p>
+          <small>{t('End of campaign')}</small>
+          <h1>{t('Second Shift')}</h1>
+          <p>{t('São Paulo ·')} {t(flags.tape === 'commission' ? 'New shift commissioned' : 'Production ended')}</p>
+          <p>{t('Card designs by Null Signal Games. Original story and game for this edition.')}</p>
           <button className="primary" onClick={() => read(chapterCount)}>
-            Revisit the story
+            {t('Revisit the story')}
           </button>
-          <button onClick={() => setRestart(true)}>Start a new story</button>
+          <button onClick={() => setRestart(true)}>{t('Start a new story')}</button>
         </article>
       ) : checking || error ? (
         <article className="narrow panel briefing" role="status">
-          {error ? <><p>{error}</p><button onClick={retry}>Retry</button></>
-            : <p>{online ? 'Checking chapter progress…' : 'Reconnecting…'}</p>}
+          {error ? <><p>{t(error)}</p><button onClick={retry}>{t('Retry')}</button></>
+            : <p>{t(online ? 'Checking chapter progress…' : 'Reconnecting…')}</p>}
         </article>
       ) : phase === 'brief' ? (
         <Briefing {...{ chapter, save, attempt, all, solo, go, watch, update, voiceLevel }}
@@ -129,19 +131,19 @@ export function Campaign({
         />
       ) : phase === 'choice' && choice ? (
         <article className="narrow panel">
-          <h2>{choice.prompt}</h2>
+          <h2>{t(choice.prompt)}</h2>
           {choice.options.map((o) => (
             <div className="choice" key={o.value} data-voice={o.portrait}>
               <button
                 onClick={() => write({ phase: 'response', flags: { ...flags, [choice.key]: o.value } })}
               >
                 {o.portrait && <i className="portrait" aria-hidden="true" />}
-                <strong>{o.label}</strong>
-                <span>{o.note}</span>
+                <strong>{t(o.label)}</strong>
+                <span>{t(o.note)}</span>
               </button>
               {o.deck && (
                 <button className="bare" onClick={() => setReview(o.deck!)}>
-                  Preview {decks[o.deck].name} <Glyph name="launch" />
+                  {t('Preview {name}').replace('{name}', t(decks[o.deck].name))} <Glyph name="launch" />
                 </button>
               )}
             </div>
@@ -168,9 +170,9 @@ export function Campaign({
       )}
       {restart && (
         <Modal close={() => setRestart(false)}>
-          <h2>Start again?</h2>
+          <h2>{t('Start again?')}</h2>
           <p>
-            This resets the chapter journal and story choices. Your match history and decks remain available.
+            {t('This resets the chapter journal and story choices. Your match history and decks remain available.')}
           </p>
           <button
             onClick={() => {
@@ -179,7 +181,7 @@ export function Campaign({
               read(0)
             }}
           >
-            Restart
+            {t('Restart')}
           </button>
         </Modal>
       )}
