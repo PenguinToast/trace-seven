@@ -180,7 +180,7 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
     assert.equal(saved.build, build)
     assert.equal(saved.digest, digest)
     assert.ok(!('frame' in saved || 'menu' in saved))
-    assert.equal(saved.depth, step.rev ? 1 : 0)
+    assert.equal(saved.base, step.rev ? 0 : undefined)
   }
   const expected = after.filter(row => row.frame.length).map(row => ({
     rev: row.rev, op: 'UPDATE', bytes: row.frame.length + Buffer.byteLength(row.key ?? ''),
@@ -303,7 +303,7 @@ test('a live game can advance across deployment before its old decisions are bac
   const before = await steps()
   assert.deepEqual(before.map(s => isStored(s.frame)), [false, false, true, true])
   const checkpoint = readStored(before[2].frame)
-  assert.ok('boards' in checkpoint && checkpoint.depth === 0)
+  assert.ok('boards' in checkpoint && checkpoint.base === undefined)
   assert.equal((await promoteReplays(db, { apply: true })).updated, 0)
   await trackStepWrites(db)
   const result = await backfillPlayback(db, { apply: true })
@@ -368,7 +368,7 @@ test('backfill verifies every branch and commits a whole match or none, even acr
     assert.ok(isStored(row.frame))
     const saved = readStored(row.frame)
     assert.ok('boards' in saved)
-    assert.equal(saved.depth, row.rev === 66 ? 1 : row.rev % checkpointInterval)
+    assert.equal(saved.base, row.rev % checkpointInterval ? row.parent : undefined)
     assert.ok(!('menu' in saved))
   }
   assert.deepEqual(readStored(after[65].frame).playback, {

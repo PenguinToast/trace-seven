@@ -90,9 +90,9 @@ export async function restoreGame(
   } catch {
     throw mismatch(path[0].rev)
   }
-  // The checkpoint or opening deal is already applied. Each subsequent
-  // semantic move carries the digest of the position it was made from.
-  for (let i = 1; i < path.length; i++) {
+  // A warm engine receives just the missing moves. A cold path includes
+  // the opening deal, already applied by deal() above.
+  for (let i = checkpoint ? 0 : 1; i < path.length; i++) {
     const d = path[i]
     let move: Move
     try {
@@ -101,7 +101,7 @@ export async function restoreGame(
     } catch {
       throw mismatch(d.rev)
     }
-    if ((verifyAll || older) && game.recoveryDigest() !== move.parentDigest) throw mismatch(path[i - 1].rev)
+    if ((verifyAll || older) && game.recoveryDigest() !== move.parentDigest) throw mismatch(d.parent)
     try {
       game.resume(d.side, move.input)
     } catch {

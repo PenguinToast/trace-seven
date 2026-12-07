@@ -17,9 +17,11 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 [The writer](server/matchStore.ts) inserts the final [v3 payload](server/boardStorage.ts) once at each decision boundary, including the opening deal and any position waiting for input. An automatic sequence can resolve inside one step. Accepting the next move leaves the previous row untouched. The engine holds the live menu in memory. Each nonterminal position records a 128-bit fingerprint of the acting seat, ordered private choices, prompt and actions including keys, prices and targets. It excludes duplicate message fields and the default decline hint. A completed position needs no fingerprint.
 
-Each branch starts from a checkpoint or its recorded parent. A checkpoint holds the board facts and visible events for each available perspective. At most 31 successive positions store just the changes from their actual parent. Corp, Runner, omniscient and spectator changes stay separate. A legacy boundary or a change in available perspectives starts a new checkpoint. Menus, prompt wording, selected controls and response settings are absent even at checkpoints.
+A replay starts with the opening board and records each move and the changes to each viewer’s board. Corp, Runner, omniscient and spectator changes stay separate. Database checkpoints speed up random access. They never add a move or appear in a download. Menus, prompt wording, selected controls and response settings are absent even at checkpoints.
 
-The writer keeps the last recorded board with the verified engine. After a restart or a move on another replica it can read the exact recorded parent in at most 32 rows. This matters when an update has changed the engine’s projections. A seek has the same bound. Sequential playback carries the preceding board across query batches. Neither operation runs historical rules.
+**Replica handoffs** · Each replica keeps the recorded board alongside its verified engine. The latest row carries both the private input and the recorded board change. When a peer is one move behind, it uses that row to advance both without a second lookup. If it misses several moves, it checks the parent links and fetches the missing inputs. An append that needs older board changes follows the branch back to the cached board or the nearest independent board. A cold engine still needs the private input history to resume. The server never substitutes a new build’s projection for a recorded parent.
+
+**Checkpoint policy** · The current writer stores an independent board at the deal, after a legacy boundary or perspective change, and every 32 positions otherwise. A cold seek in these recordings reads at most 32 board rows. Readers and the migration follow actual parent links until an independent board. They need no interval or stored depth. A different interval, even just the opening board, works without a format change. Sequential playback carries the preceding board across query batches without running the rules.
 
 AI recovery checkpoints are separate. If the checkpoint is identical to the parent's, `decisions.memory_rev` points directly to the full checkpoint on that branch. A waiting player can change timing and funding preferences without another board. The server keeps the latest values privately until the next input or rewind. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision. The viewer animates adjacent positions using events and board changes. Exact timing, gestures and intermediate boards inside automatic sequences are absent.
 
@@ -164,7 +166,7 @@ The server checks the 32 MiB limit before compression. [The browser](ui/table/re
 
 ## Decision
 
-Keep recorded outcomes, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images. The server reconstructs database positions from bounded checkpoint chains. The browser expands a downloaded sequence once before seeking.
+Keep recorded outcomes, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images. The server reconstructs database positions from the closest recorded board and its changes. The browser expands a downloaded sequence once before seeking.
 
 If an operation paid out five credits in the recording and now pays four, the replay still shows the five-credit gain and recorded balance. Inspecting the card shows today's wording. That mismatch is acceptable. Never simulate a past move to reconcile the two.
 
@@ -184,7 +186,7 @@ If paging is introduced, follow the active parent path and filter for the author
 
 ### PostgreSQL storage
 
-We replayed a 289-position game between the Hard AIs using starter decks and seed `playback-size` in disposable PostgreSQL databases. A trigger counted every write to `steps` and summed the logical bytes of `frame` and `key` on each new row version. The last column uses `pg_column_size` on the retained values.
+Before removing the stored depth field, we replayed a 289-position game between the Hard AIs using starter decks and seed `playback-size` in disposable PostgreSQL databases. A trigger counted every write to `steps` and summed the logical bytes of `frame` and `key` on each new row version. The last column uses `pg_column_size` on the retained values.
 
 | Writer | Inserts | Updates | Bytes written | Bytes retained |
 | --- | ---: | ---: | ---: | ---: |
@@ -192,6 +194,8 @@ We replayed a 289-position game between the Hard AIs using starter decks and see
 | Direct v3, one insert per position | 289 | 0 | 341,335 | 343,461 |
 
 Direct writes reduced logical payload traffic by 76% in this game. The [CI fixture](tests/server/playback.test.ts) inspects each position before the next move, counts row events and requires both written and retained bytes to be less than half those of a full v2 recording including private inputs. These measurements exclude other columns and tables, indexes, WAL and physical disk overhead.
+
+With two PostgreSQL clients alternating 64 writes and reading each peer update, the old handoff path fetched 1,055 extra board rows in 63 recursive queries. Advancing the cached board on receipt eliminated all 63 queries. The writer and the receiving replica each read one head row per move in this test. These counts cover `steps` reads, excluding other match and session data.
 
 We also encoded the same 289 positions at different checkpoint intervals and timed 96 individual seeks per interval in a warm local database. These numbers describe this workload only.
 

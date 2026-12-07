@@ -19,7 +19,7 @@ import {
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { archiveStep, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
+import { archiveStep, expandArchive, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
 import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
 import { preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -168,7 +168,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const parent = m.head
     const legacy = await needsLegacyWriter(db)
     const previous = legacy || parent < 0 ? undefined :
-      cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent)
+      cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
     const record = { frame: f, menu, digest, build: version }
     const archived = legacy ? undefined : archiveStep(record, fact, m.revision, previous)
     const bytes = archived?.bytes ?? encodeV2(record)
@@ -221,6 +221,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const stored = readStored(rows[0].frame)
       try {
         const game = await restore({ ...m }, rows[0])
+        // Keep the recorded projection in step with the verified engine.
+        // The peer's row already has the delta. Never derive its base from
+        // a fresh projection, which may differ after a rules update.
+        const base = bases.get(game)
+        if (base?.rev !== rev && (stored.base === undefined || stored.base === parent && base?.rev === parent))
+          bases.set(game, expandArchive(stored, rev, base))
         const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build, projected: true }
         heads.set(m, current)
         return current
@@ -307,7 +313,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       throw error
     }
   }
-  async function resumeCached(m: Match, load: Parameters<typeof restoreGame>[2]) {
+  async function resumeCached(m: Match, load: Parameters<typeof restoreGame>[2], head?: Step) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head) return
     // An older build normally requires full verification. A v3 projection
@@ -315,14 +321,18 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     if (cached.head === m.head) return cached.game
-    // Opposing WebSockets often land on different replicas. Fetch only the
-    // intervening moves and confirm this exact cached board is an ancestor.
-    const { rows } = await db.query<Omit<Step, 'frame'>>(
-      'SELECT rev,parent,side,key FROM steps WHERE id=$1 AND rev BETWEEN $2 AND $3 ORDER BY rev',
-      [m.id, cached.head, m.head],
-    )
-    if (rows[0]?.rev !== cached.head || rows.at(-1)?.rev !== m.head ||
-        rows.slice(1).some((row, i) => row.parent !== rows[i].rev || !row.key?.startsWith('{'))) return
+    // A peer normally sends us one new move. The head already contains
+    // that input. Fetch only skipped inputs and verify the complete link
+    // back to this engine, even if a rewind left gaps in the revisions.
+    const through = head?.parent ?? m.head
+    if (through < cached.head) return
+    const rows = through === cached.head ? [] : (await db.query<Omit<Step, 'frame'>>(
+      'SELECT rev,parent,side,key FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev',
+      [m.id, cached.head, through],
+    )).rows
+    if (head) rows.push(head)
+    if (rows.at(-1)?.rev !== m.head ||
+        rows.some((row, i) => row.parent !== (i ? rows[i - 1].rev : cached.head) || !row.key?.startsWith('{'))) return
     // A failed attempt can leave the coroutine partially advanced. Evict
     // it first and replay from the opening if the saved head disagrees.
     release(m.id)
@@ -335,7 +345,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   async function restore(m: Match, head?: Step) {
     const load = async (revisions: number[]) => head && revisions.length === 1 && revisions[0] === head.rev
       ? new Map([[head.rev, head]]) : frames(m, revisions)
-    const game = await resumeCached(m, load) ??
+    const game = await resumeCached(m, load, head) ??
       await restoreGame(m, await timeline(m), load, { rulesRelease })
     // Persist only when the move or accepted rewind commits.
     m.version = version
