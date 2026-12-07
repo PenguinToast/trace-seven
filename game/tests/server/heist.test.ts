@@ -7,7 +7,7 @@ import { mastery } from '../../heist/roster.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { report } from '../../heist/setup.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
-import { archiveBase, decode, readRecordings, readStored } from '../../server/boardStorage.ts'
+import { readStored } from '../../server/boardStorage.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
 import { brief, type Match } from '../../server/model.ts'
@@ -343,19 +343,11 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   assert.equal(finished.undo, false)
   assert.equal(finished.botError, undefined)
   const after = await steps()
-  const head = before.at(-1), sealed = after.at(-2)
-  assert.deepEqual(after.slice(0, -2), before.slice(0, -1))
-  assert.deepEqual({ ...sealed, frame: head.frame }, head)
-  assert.ok('frame' in readStored(head.frame))
-  const stored = readStored(sealed.frame)
-  assert.ok('boards' in stored && !('frame' in stored) && !('menu' in stored))
-  const original = decode(head)
-  const archived = (await readRecordings(db, match, [head.rev])).get(head.rev)!
-  assert.deepEqual(archiveBase(archived, head.rev), archiveBase(original, head.rev))
-  assert.equal(archived.frame.reversible, original.frame.reversible)
-  assert.equal(archived.build, original.build)
-  assert.equal(archived.digest, original.digest)
-  assert.deepEqual(archived.playback, original.playback)
+  assert.deepEqual(after.slice(0, -1), before)
+  for (const row of after) {
+    const stored = readStored(row.frame)
+    assert.ok('boards' in stored && !('frame' in stored) && !('menu' in stored))
+  }
   const tape = await owner.send('replay', { match, perspective: 'runner' })
   assert.equal(tape.version, old.version)
   assert.equal(tape.decisions.at(-1), 'runner · Concede')

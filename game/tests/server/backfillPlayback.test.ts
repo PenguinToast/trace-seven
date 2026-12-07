@@ -3,16 +3,17 @@ import test, { type TestContext } from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
-import { cardName, labeled, msg } from '../../engine/messages.ts'
+import { cardName, english, labeled, msg } from '../../engine/messages.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
-import { checkpointInterval, isStored, readStored } from '../../server/boardStorage.ts'
+import { checkpointInterval, isStored, offerFingerprint, readStored } from '../../server/boardStorage.ts'
 import { historicalMove } from '../../server/historicalMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
 import { decode, type Step } from '../../server/recording.ts'
 import { registerRecordingReader } from '../../server/recordingRollout.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { encode, storeV2Head } from './legacyRecording.ts'
+import { encode, getV2Head, legacyOffer, storeV2Head } from './legacyRecording.ts'
+import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
 
 async function archive(t: TestContext) {
@@ -24,13 +25,7 @@ async function archive(t: TestContext) {
     runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   }, 'Playback history', { level: 1, seed: 'playback-archive' })
   const steps = async () => (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [game.id])).rows
-  // Capture the pending offer while it is still live. A v2 writer kept that
-  // entire snapshot forever, even after the next decision had been made.
-  const historical = async () => {
-    const step = (await steps()).find(row => row.rev === game.head)!
-    const { frame, menu, digest, build } = decode(step)
-    return encode(frame, menu!, digest, build)
-  }
+  const historical = () => getV2Head(db, game.id, game.head)
   return { db, url, store, game, steps, historical }
 }
 
@@ -67,8 +62,8 @@ test('a rolling upgrade keeps writing v2 until every older replica has drained',
 })
 
 test('historical multi-picks use semantic order and only the recorded actor’s proven menu', async t => {
-  const { steps } = await archive(t)
-  const previous = decode((await steps())[0])
+  const { historical } = await archive(t)
+  const previous = decode({ frame: await historical() })
   previous.menu = ['hidden-first', 'hidden-second']
   const view = previous.frame.corp
   view.decision = 'corp'
@@ -120,8 +115,7 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
   await store.move(game, 'corp', keep.key)
   const original = await steps()
   assert.deepEqual(original.map(s => !!s.frame.length), [true, true, false, true])
-  const head = deflateSync(JSON.stringify({ ...JSON.parse(inflateSync(await historical()).toString()),
-    futureRecovery: { revision: game.head } }))
+  const head = await historical()
   await db.query('UPDATE steps SET frame=CASE rev WHEN 0 THEN $2::bytea WHEN 1 THEN $3::bytea ELSE $4::bytea END WHERE id=$1 AND rev<>2',
     [game.id, opening, fork, head])
   const before = await steps()
@@ -151,7 +145,8 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
     const parent = deflateSync(' ' + inflateSync(before[0].frame).toString())
     for (const update of [
       () => writer.query('UPDATE matches SET data=data WHERE id=$1', [game.id]),
-      () => writer.query("UPDATE decisions SET label='Older label' WHERE id=$1 AND rev=$2", [game.id, game.head]),
+      () => writer.query('UPDATE decisions SET label=$3 WHERE id=$1 AND rev=$2',
+        [game.id, game.head, english(JSON.parse(before.at(-1)!.key).labelMessage)]),
       () => writer.query('UPDATE steps SET reported=true WHERE id=$1 AND rev=0', [game.id]),
       () => writer.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [game.id, parent]),
     ]) {
@@ -168,6 +163,8 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
   }
 
   const ready = await steps()
+  await trackStepWrites(db)
+  const writes = async () => (await db.query('SELECT rev,op,bytes FROM step_writes ORDER BY rev')).rows
   const result = await backfillPlayback(db, { apply: true })
   assert.equal(result.updated, 3)
   const after = await steps()
@@ -178,23 +175,29 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
     if (!step.frame.length) continue
     const saved = readStored(step.frame)
     assert.deepEqual(saved.playback, readStored(original[i].frame).playback)
-    if (step.rev === game.head) {
-      assert.ok('frame' in saved)
-      assert.deepEqual(decode(step).menu, decode(ready[i]).menu)
-      assert.deepEqual('futureRecovery' in saved && saved.futureRecovery, { revision: game.head })
-    } else {
-      assert.ok('boards' in saved && !('menu' in saved))
-      assert.equal(saved.depth, step.rev)
-    }
+    const { frame, menu, build, digest } = decode(ready[i])
+    assert.equal(saved.offer, offerFingerprint(frame[frame.corp.decision], menu!))
+    assert.equal(saved.build, build)
+    assert.equal(saved.digest, digest)
+    assert.ok(!('frame' in saved || 'menu' in saved))
+    assert.equal(saved.depth, step.rev ? 1 : 0)
   }
+  const expected = after.filter(row => row.frame.length).map(row => ({
+    rev: row.rev, op: 'UPDATE', bytes: row.frame.length + Buffer.byteLength(row.key ?? ''),
+  }))
+  assert.deepEqual(await writes(), expected)
   assert.equal((await backfillPlayback(db, { apply: true })).needsBackfill, 0)
   assert.deepEqual(await steps(), after)
+  assert.deepEqual(await writes(), expected)
   const fresh = matchStore(db)
   const active = await fresh.get('matches', game.id)
   const runner = (await fresh.head(active)).frame.runner.actions.find(a => a.kind === 'keep')!
   await fresh.move(active, 'runner', runner.key)
   assert.ok(active.head > game.head)
-  assert.ok('boards' in readStored((await steps()).find(s => s.rev === game.head)!.frame))
+  assert.deepEqual((await steps()).slice(0, -1), after)
+  const appended = await writes()
+  assert.deepEqual(appended.slice(0, -1), expected)
+  assert.equal(appended.at(-1)!.op, 'INSERT')
   await fresh.requestRewind(active, 'corp', 0)
   const resumed = matchStore(db)
   const restored = await resumed.get('matches', game.id)
@@ -203,12 +206,98 @@ test('backfill preserves recovery, pinned forks and pruned rows, and skips locke
   assert.equal((await resumed.head(restored)).frame.runner.decision, 'runner')
 })
 
+test('text-only positions and indexed decisions go straight to the final payload in one write', async t => {
+  const { db, game, store, steps } = await archive(t)
+  const oldFrame = async () => {
+    const record = await legacyOffer(db, game.id, game.head)
+    return deflateSync(JSON.stringify(record, (k, value) =>
+      k.endsWith('Message') || k === 'logMessages' ? undefined : value), { level: 1 })
+  }
+  const opening = await oldFrame()
+  const keep = (await store.head(game)).frame.corp.actions.find(action => action.kind === 'keep')!
+  await store.move(game, 'corp', keep.key)
+  const latest = await oldFrame()
+  const { labelMessage, ...input } = JSON.parse((await steps())[1].key)
+  const label = english(labelMessage)
+  // Preserve the private input's original bytes, including unknown fields.
+  const key = '{ "retained": 1.00, ' + JSON.stringify(input).slice(1)
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [game.id, opening])
+  await db.query('UPDATE steps SET frame=$2, key=$3, reported=true WHERE id=$1 AND rev=1', [game.id, latest, key])
+  await db.query('UPDATE decisions SET label=$2 WHERE id=$1 AND rev=1', [game.id, label])
+  const indexed = async () => (await db.query('SELECT label FROM decisions WHERE id=$1 AND rev=1', [game.id])).rows[0].label
+  const damaged = JSON.parse(inflateSync(latest).toString())
+  delete damaged.frame.runner.actions[0].label
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=1', [game.id, deflateSync(JSON.stringify(damaged))])
+  const corrupt = await steps()
+  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  assert.equal(await indexed(), label)
+  assert.deepEqual(await steps(), corrupt)
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=1', [game.id, latest])
+  const before = await steps()
+  const actions = (await store.head(game)).frame.runner.actions
+  await trackStepWrites(db)
+  const writes = async () => (await db.query('SELECT rev,op,bytes FROM step_writes ORDER BY rev')).rows
+  const preview = await backfillPlayback(db)
+  assert.equal(preview.needsBackfill, 2)
+  assert.equal(preview.invalid + preview.updated, 0)
+  assert.equal(await indexed(), label)
+  assert.deepEqual(await writes(), [])
+  const result = await backfillPlayback(db, { apply: true })
+  assert.equal(result.updated, 2)
+  const after = await steps()
+  assert.equal(await indexed(), null)
+  assert.equal(english(JSON.parse(after[1].key).labelMessage), label)
+  assert.ok(after[1].key.startsWith(key.slice(0, -1) + ',"labelMessage":'))
+  assert.equal(readStored(after[1].frame).playback.kind, 'keep')
+  assert.equal(readStored(after[1].frame).base, 0)
+  const bytes = (row: Step) => row.frame.length + Buffer.byteLength(row.key ?? '')
+  const delta = bytes(after[0]) + bytes(after[1]) - bytes(before[0]) - bytes(before[1]) - Buffer.byteLength(label)
+  assert.equal(preview.plannedByteChange, delta)
+  assert.equal(result.plannedByteChange, delta)
+  const expected = after.map(row => ({ rev: row.rev, op: 'UPDATE', bytes: bytes(row) }))
+  assert.deepEqual(await writes(), expected)
+  const again = await backfillPlayback(db, { apply: true })
+  assert.equal(again.invalid + again.needsBackfill + again.updated, 0)
+  assert.deepEqual(await writes(), expected)
+  const fresh = matchStore(db)
+  const resumed = await fresh.get('matches', game.id)
+  assert.deepEqual((await fresh.displayHead(resumed)).frame.runner.actions, actions)
+  await fresh.move(resumed, 'runner', actions.find(action => action.kind === 'keep')!.key)
+  assert.deepEqual((await steps()).slice(0, -1), after)
+})
+
+test('upgrading an older pending offer rejects its stale price even when menu identities match', async t => {
+  const { db, game, store, steps, historical } = await archive(t)
+  const { frame, menu, digest } = decode({ frame: await historical() })
+  const keep = frame.corp.actions.find(action => action.kind === 'keep')!
+  keep.creditCost = 3
+  game.version = 'earlier-engine'
+  await store.save(game)
+  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [game.id, encode(frame, menu!, digest, game.version)])
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, 1)
+  const converted = await steps()
+  const saved = readStored(converted[0].frame)
+  assert.equal(saved.offer, offerFingerprint(frame.corp, menu!))
+  assert.ok(!('menu' in saved || 'frame' in saved))
+  const fresh = matchStore(db)
+  const get = () => fresh.get('matches', game.id)
+  const actions = (await fresh.displayHead(await get())).frame.corp.actions
+  assert.ok(actions.every(action => action.key !== keep.key))
+  await assert.rejects(fresh.write(async () => fresh.move(await get(), 'corp', keep.key)), /choose again/)
+  assert.deepEqual(await steps(), converted)
+  const current = actions.find(action => action.kind === 'keep')!
+  await fresh.write(async () => fresh.move(await get(), 'corp', current.key))
+  assert.deepEqual((await steps())[0], converted[0])
+})
+
 test('a live game can advance across deployment before its old decisions are backfilled', async t => {
   const { db, game, store, steps } = await archive(t)
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   const keep = (await store.head(game)).frame.corp.actions.find(a => a.kind === 'keep')!
   await store.move(game, 'corp', keep.key)
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   await store.move(game, 'runner', 'hold')
   await store.move(game, 'runner', 'hold')
   const before = await steps()
@@ -216,8 +305,10 @@ test('a live game can advance across deployment before its old decisions are bac
   const checkpoint = readStored(before[2].frame)
   assert.ok('boards' in checkpoint && checkpoint.depth === 0)
   assert.equal((await promoteReplays(db, { apply: true })).updated, 0)
+  await trackStepWrites(db)
   const result = await backfillPlayback(db, { apply: true })
   assert.equal(result.updated, 2)
+  assert.deepEqual((await db.query('SELECT rev FROM step_writes ORDER BY rev')).rows, [{ rev: 0 }, { rev: 1 }])
   const after = await steps()
   assert.equal(readStored(after[1].frame).playback.kind, 'keep')
   assert.deepEqual(after.slice(2), before.slice(2))
@@ -241,7 +332,7 @@ test('backfill verifies every branch and commits a whole match or none, even acr
   await db.query("INSERT INTO decisions(id,rev,label) VALUES ($1,65,'Captured actor-only label')", [game.id])
   const set = (frame: Buffer) => db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=66', [game.id, frame])
   await set(deflateSync('{"frame": {}}'))
-  assert.equal((await backfillPlayback(db, { apply: true })).unpromoted, 1)
+  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
   await db.query("UPDATE steps SET frame=''::bytea WHERE id=$1 AND rev=64", [game.id])
   const pruned = await steps()
   assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)

@@ -9,15 +9,17 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
-| `steps.frame` | One recorded move, build, digest when available and reversibility. Archived positions store a checkpoint or changes for each available perspective. Only a live offer has a full frame and menu. | Playback, inspection, rewind and verification |
+| `steps.frame` | One recorded move, build, digest when available and reversibility. A checkpoint or changes for each available perspective, plus a private offer fingerprint for unfinished positions. | Playback, inspection, rewind and verification |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the structured decision in the move, turn, phase and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
 | Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
 
-[The writer](server/matchStore.ts) records the outcome at each decision boundary. An automatic sequence can resolve inside one step. Each new live position stores the full current offer so reconnecting players can submit the exact choices they saw. In the transaction that accepts the next input, the writer replaces that offer with a [menu-free archive](server/boardStorage.ts). A terminal position goes straight into the archive. A rolled-back move leaves the original offer intact.
+[The writer](server/matchStore.ts) inserts the final [v3 payload](server/boardStorage.ts) once at each decision boundary, including the opening deal and any position waiting for input. An automatic sequence can resolve inside one step. Accepting the next move leaves the previous row untouched. The engine holds the live menu in memory. Each nonterminal position records a 128-bit fingerprint of the acting seat, ordered private choices, prompt and actions including keys, prices and targets. It excludes duplicate message fields and the default decline hint. A completed position needs no fingerprint.
 
-Each archive starts with a checkpoint and stores up to 15 changes before the next checkpoint. Changes follow the actual parent revision on the same branch. Corp, Runner, omniscient and spectator projections have separate changes. A change in available perspectives or a legacy boundary starts a new checkpoint. The archive stores board facts and visible events, omitting action menus, prompt wording, selected controls and response settings. A seek reads at most 16 archive rows. Sequential playback carries the preceding board across query batches. Neither operation runs historical rules.
+Each branch starts from a checkpoint or its recorded parent. A checkpoint holds the board facts and visible events for each available perspective. At most 31 successive positions store just the changes from their actual parent. Corp, Runner, omniscient and spectator changes stay separate. A legacy boundary or a change in available perspectives starts a new checkpoint. Menus, prompt wording, selected controls and response settings are absent even at checkpoints.
+
+The writer keeps the last recorded board with the verified engine. After a restart or a move on another replica it can read the exact recorded parent in at most 32 rows. This matters when an update has changed the engine’s projections. A seek has the same bound. Sequential playback carries the preceding board across query batches. Neither operation runs historical rules.
 
 AI recovery checkpoints are separate. If the checkpoint is identical to the parent's, `decisions.memory_rev` points directly to the full checkpoint on that branch. A waiting player can change timing and funding preferences without another board. The server keeps the latest values privately until the next input or rewind. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision. The viewer animates adjacent positions using events and board changes. Exact timing, gestures and intermediate boards inside automatic sequences are absent.
 
@@ -57,7 +59,7 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 Schema 4 keeps one private SHA-256 digest per decision. It covers the board, hidden zones, random cursor and a running hash of the answers actually consumed by the rules. For example, two different bids or two different orders of the same discards may leave identical boards until the next prompt. The [engine](engine/match.ts) records the semantic selections as the generator advances, including forced selections, automatic ordering, plans that bypass a prompt and random draws. It keeps a constant-size hash in memory. The existing semantic move log remains the only input transcript.
 
-Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Engine recovery reads just the head payload for its final check. A same-build restart replays the inputs and verifies the last digest. After a rewind, the target remains archived so an existing report can still follow its original branch. The server verifies the private state, regenerates the live controls and issues fresh keys if the build changed.
+Each move carries the digest of its parent. A [build change](version.ts) checks the full active branch using the semantic inputs and these digests. Engine recovery reads just the head payload for its final check. A same-build restart replays the inputs and verifies the last digest. After a rewind, the target remains archived so an existing report can still follow its original branch. The server verifies the private state and regenerates the live controls before accepting input.
 
 Live recovery requires a schema 4 digest at every position, including rewind targets. Presentation changes such as adding a response button never enter that digest. A request a player actually made does. Closed Heist raids can still play back their recorded views without a digest.
 
@@ -66,8 +68,8 @@ The one-time converters have been retired. A converted input may specify an orig
 ### An update while someone is choosing
 
 1. Replay accepted inputs and verify the resulting state. An illegal move, changed timing route or divergent digest stops recovery at that revision. Keep the recording intact and leave any rewind subject to the usual disclosure and consent rules.
-2. If the pending buttons only moved, map them back into the published order. A click from the original tab still means the same thing.
-3. If a verified older board now offers different choices, wording or prices, present the new question with fresh keys. Reject stale clicks, including bundled selections. This takes back zero moves and adds no artificial step. The original recording keeps the old offer. The writer stamp belongs to each board because an off-turn setting or a rewind can update the match version without replacing the board.
+2. Compare the regenerated offer against its fingerprint. A match preserves the published keys across restarts and builds. A mismatch on the same build stops recovery.
+3. On an older verified board, any changed choice, order, wording or price causes the engine to issue fresh keys. Reject stale clicks, including bundled selections. This takes back zero moves and adds no artificial step. Each position keeps its original build ID because an off-turn setting or rewind can update the match version without replacing the board. Until conversion, the v2 reader can also restore a saved menu’s original order.
 
 Play continues under the installed rules. Replaying the same choices cannot prove that changed code will compute the same future effect. A silent change to a value held only in a generator can escape verification until its consequence appears. Preserving every old behavior would require retaining and running historical rules. The current design keeps one rules engine and tests changes across the prompts they affect. Finished playback always uses the original authorized views.
 
@@ -120,9 +122,9 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 ## Upgrading stored recordings
 
-### 1. Promote pre-v2 frames and historical messages
+The [backfill](server/backfillPlayback.ts) converts pre-v2 and v2 snapshots directly to v3 in one pass. It promotes captions in memory and writes the new frame and any updated decision metadata together. Skip the standalone v2 promotion command when upgrading to v3.
 
-This first pass brings legacy snapshots to version 2 and skips version 3 rows. The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
+The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
 The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
 
@@ -132,27 +134,9 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 **Rollback** · After the first v3 write, only deploy builds with a v3 reader and writer. An older binary cannot decode these rows. Returning to it requires restoring a compatible backup and loses later play. Older browsers can still use the compatibility replies. Private engine recovery stays at schema 4.
 
-To persist the upgrade, use the current release with schema migration 10 or later and an explicit `DATABASE_URL`. After verifying a backup, run the [migration](server/promoteReplays.ts) from the game directory.
+Wait for all older replicas to drain. Apply refuses to run while an older session holds the shared lease. Before conversion, [the historical adapter](server/historicalMove.ts) can recover moves on read from the recorded actor’s original offer and private input. It never guesses from another seat’s view.
 
-```sh
-bun --no-env-file --no-install server/promoteReplays.ts --dry-run
-bun --no-env-file --no-install server/promoteReplays.ts --apply
-bun --no-env-file --no-install server/promoteReplays.ts --dry-run
-```
-
-The command visits retained frames on every branch, including reported positions. It upgrades text-only frames, removes redundant captions, and checks previously compacted frames and moves for recognized historical wording. It verifies the regenerated board before writing. The menu, build, digest, AI checkpoints, revision links and private input bytes stay intact. Each supported move keeps one structured caption. The same database statement clears its redundant `decisions.label` after checking the original frame, move and label. `decisionMessages` counts added or upgraded move messages and `redundantLabels` counts labels eligible for removal.
-
-For older grouped Trash and Advance decisions, the migration looks up the acting seat’s menu at the parent revision. It translates the selection only when the saved picks identify each option uniquely and their labels reproduce the entire original caption in order. A change to that parent frame before the write causes the migration to skip the decision for a later pass.
-
-Cleared payloads stay cleared. Retired move formats keep their sole indexed caption and count toward `retiredMoves`. When a rewind or the compactor discards an unreported move, its caption alone survives in the index. The server masks the opponent’s choices before building the requested replay.
-
-The command commits short batches and skips busy matches. A rerun after interruption is safe. Exit 1 with `busy` or `invalid` means some frames need another pass or investigation. A clean final dry run shows zero `needsPromotion`, `busy` and `invalid`. `plannedByteChange` estimates the change in compressed frames, moves and indexed labels before database overhead. Adding structured messages to older text-only frames can increase their size. The separate `unknownMessages` count includes repetitions across projections and rolling logs. No private text appears in the report.
-
-### 2. Convert stored boards after deployment
-
-Wait for all older replicas to drain. The apply command refuses to run while an older session holds the shared lease. Before conversion, [the historical adapter](server/historicalMove.ts) can still recover moves on read from the recorded actor’s original offer and private input. It never guesses from another seat’s view.
-
-With the same verified backup, schema and explicit `DATABASE_URL` as above, finish step 1 first. Run [the backfill](server/backfillPlayback.ts) from the deployed game directory. Review the dry run before applying.
+Use the deployed game directory with schema migration 10 or later, an explicit `DATABASE_URL` and a verified backup. Review the dry run before applying.
 
 ```sh
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
@@ -160,11 +144,11 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The job reads one match at a time, including retained report branches. It derives moves before discarding the original offers, verifies each reconstructed board and preserves the exact outstanding offer of an unfinished game. Pruned steps stay empty. It leaves recovery inputs, AI memory, decision labels and branch links untouched. `legacy` counts moves that retain a historical caption. `masked` counts decisions without a safe description. Both remain playable.
+The job reads a consistent snapshot of one match, including reported branches. It uses each original parent offer to reconstruct the move before discarding controls. It verifies the reconstructed boards, reversibility, build, recovery digest and offer fingerprint, including at a live head. Pruned steps stay empty. Each retained legacy step receives one update. Existing v3 steps receive none. A supported decision keeps one structured caption, and the transaction clears its redundant indexed label. Retired inputs keep their sole indexed caption. Private answer bytes, AI memory and parent links survive.
 
-Planning runs outside the transaction after a consistent read. The job takes the recording maintenance lock for apply. It locks the match and checks the match, retained step and decision row versions again before writing. Changes are sent in groups of 64 inside one transaction per match. Busy or changed matches are skipped in full. Restart the same command after interruption. `plannedByteChange` measures the change in compressed frame bytes before PostgreSQL storage overhead.
+Planning runs outside the transaction after the snapshot. Apply takes the recording maintenance lock, locks the match and checks the match, retained step and decision row versions again. It writes batches of 64 in a single transaction per match. A busy or changed match is skipped in full. Restart the command after interruption. `plannedByteChange` counts compressed frames, keys and cleared labels before database overhead. `legacy` counts moves that retain a historical caption and `masked` counts decisions without a safe description. Both remain playable.
 
-A clean final dry run has zero `needsBackfill`, `busy`, `invalid` and `unpromoted`. Retry busy matches, run step 1 for unpromoted frames and investigate invalid data. After every database passes and every deployment and rollback build writes v3, remove the rollout bridge, v1/v2 database reader, historical adapter, backfill and promotion commands together. Keep the preference check used by report cursors. Old browser RPCs, imported files, bookmarks and migrated `legacy` moves have independent lifetimes.
+A clean final dry run has zero `needsBackfill`, `busy` and `invalid`. Retry busy matches and investigate invalid data. After every database passes and every deployment and rollback build writes v3, remove the rollout bridge, v1/v2 database reader, historical adapter, backfill and promotion commands together. Keep the preference check used by report cursors. Old browser RPCs, imported files, bookmarks and migrated `legacy` moves have independent lifetimes.
 
 ## Compression
 
@@ -200,15 +184,27 @@ If paging is introduced, follow the active parent path and filter for the author
 
 ### PostgreSQL storage
 
-In a disposable PostgreSQL database, a 289-position game between the Hard AIs using starter decks and seed `playback-size` used the following bytes, measured with `sum(pg_column_size(...))` over all retained steps. We captured v2 snapshots while each offer was live, then ran the migration on those snapshots. All three migrated perspectives matched playback before conversion. The next dry run found zero outstanding rows.
+We replayed a 289-position game between the Hard AIs using starter decks and seed `playback-size` in disposable PostgreSQL databases. A trigger counted every write to `steps` and summed the logical bytes of `frame` and `key` on each new row version. The last column uses `pg_column_size` on the retained values.
 
-| Recording | Board and move payloads | Private inputs | Combined |
-| --- | ---: | ---: | ---: |
-| v2 | 937,342 | 114,995 | 1,052,337 |
-| v3 after conversion | 240,830 | 114,995 | 355,825 |
-| v3 written during play | 240,669 | 114,995 | 355,664 |
+| Writer | Inserts | Updates | Bytes written | Bytes retained |
+| --- | ---: | ---: | ---: | ---: |
+| Interim v3, replacing each live offer | 289 | 288 | 1,410,260 | 355,970 |
+| Direct v3, one insert per position | 289 | 0 | 341,335 | 343,461 |
 
-That is about 66% less for these two columns. The [PostgreSQL CI fixture](tests/server/playback.test.ts) checks a shorter game against the v2 writer and requires a reduction of more than half, including inputs. These figures exclude indexes, other columns, WAL and old row versions. While a game is live, PostgreSQL still writes a pending offer and later replaces it. Vacuum makes freed space reusable. Files on disk may remain the same size.
+Direct writes reduced logical payload traffic by 76% in this game. The [CI fixture](tests/server/playback.test.ts) inspects each position before the next move, counts row events and requires both written and retained bytes to be less than half those of a full v2 recording including private inputs. These measurements exclude other columns and tables, indexes, WAL and physical disk overhead.
+
+We also encoded the same 289 positions at different checkpoint intervals and timed 96 individual seeks per interval in a warm local database. These numbers describe this workload only.
+
+| Positions per checkpoint | Retained kB | 95th percentile seek |
+| ---: | ---: | ---: |
+| 8 | 404 | 1.51 ms |
+| 16 | 364 | 1.73 ms |
+| 32 | 344 | 2.29 ms |
+| 64 | 333 | 2.90 ms |
+| 128 | 328 | 4.93 ms |
+| Opening only | 324 | 9.98 ms |
+
+Using 32 positions saves about 6% over 16. Moving to 64 saves another 3% and doubles the worst-case row count for a seek or cold append. Keeping only the opening board would let that cost grow with the whole match.
 
 ### Portable file sizes
 

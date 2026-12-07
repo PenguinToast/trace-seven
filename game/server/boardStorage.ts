@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client } from 'pg'
-import { packBoard, playbackBoard, boardFields } from '../engine/playback.ts'
+import { packBoard, boardFields } from '../engine/playback.ts'
 import { applyBoard, boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { compactFrame, restoreFrame, restoreView } from '../engine/recordedMessages.ts'
+import { type compactFrame, restoreFrame, restoreView } from '../engine/recordedMessages.ts'
 import { promoteFrame } from '../engine/promoteReplay.ts'
 import { winLabels } from '../outcomes.ts'
 import { compactReplayVersion } from '../protocol.ts'
@@ -14,22 +15,25 @@ import { check } from './validation.ts'
 // Distinct from both the recovery schema and the downloadable file format.
 // The short prefix lets PostgreSQL stop at a checkpoint without inflating it.
 export const storageVersion = 3
-export const checkpointInterval = 16
+// Bound cold seeks and cross-replica appends. See the measurements in REPLAY.md.
+export const checkpointInterval = 32
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const delta = Buffer.from([...signature, 1])
 const independent = Buffer.from([...signature, 0])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
 export type ArchiveBase = { rev: number; depth: number; boards: Boards }
-type Metadata = {
+export type Archived = {
   formatVersion: typeof storageVersion
   digest?: string
   build?: string
   playback: PlaybackMove
+  offer?: string
+  boards: Boards
+  depth: number
+  base?: number
+  reversible: boolean
 }
-export type Archived = Metadata & { boards: Boards; depth: number; base?: number; reversible: boolean }
-type Live = Metadata & { frame: ReturnType<typeof compactFrame>; menu?: string[] }
-export type Stored = Archived | Live
 type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
@@ -38,25 +42,32 @@ export function isStored(bytes: Uint8Array) {
   return signature.every((b, i) => bytes[i] === b)
 }
 
-function compress(value: Stored) {
-  const header = 'boards' in value && value.depth ? delta : independent
+function compress(value: Archived) {
+  const header = value.depth ? delta : independent
   return Buffer.concat([header, deflateSync(JSON.stringify(value), { level: 6 })])
 }
 
-export function readStored(bytes: Uint8Array): Stored {
+export function readStored(bytes: Uint8Array): Archived {
   check(isStored(bytes), broken)
-  const value: Stored = JSON.parse(inflateSync(bytes.subarray(signature.length + 1)).toString())
+  const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length + 1)).toString())
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
-  if ('boards' in value) {
-    check(Number.isInteger(value.depth) && value.depth >= 0 && value.depth < checkpointInterval &&
-      bytes[signature.length] === (value.depth ? 1 : 0) && (value.depth ? Number.isSafeInteger(value.base) : value.base === undefined) &&
-      value.boards?.corp && value.boards.runner && typeof value.reversible === 'boolean', broken)
-  } else check(bytes[signature.length] === 0 && value.frame, broken)
+  check(Number.isInteger(value.depth) && value.depth >= 0 && value.depth < checkpointInterval &&
+    bytes[signature.length] === (value.depth ? 1 : 0) && (value.depth ? Number.isSafeInteger(value.base) : value.base === undefined) &&
+    value.boards?.corp && value.boards.runner && typeof value.reversible === 'boolean' &&
+    (value.offer === undefined || typeof value.offer === 'string' && /^[\w-]{22}$/.test(value.offer)), broken)
   return value
 }
 
-export function encodeLive({ frame, menu, digest, build }: Recording, playback: PlaybackMove) {
-  return compress({ formatVersion: storageVersion, frame: compactFrame(frame), menu, digest, build, playback })
+// A build can change the price or order of an unchosen option without
+// changing the private game state. Bind the ordered semantic identities to
+// what the actor saw. Ignore object key order and redundant message data.
+export function offerFingerprint(view: View, menu: string[]) {
+  const offer = JSON.stringify([view.decision, menu, view.prompt, view.actions], (key, value) => {
+    if (key === 'message' || key.endsWith('Message') || key === 'defaultDecline') return
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
+  })
+  return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')
 }
 
 function mapBoards<T extends { corp: unknown; runner: unknown; omni?: unknown; spectator?: unknown }>(
@@ -67,24 +78,21 @@ function mapBoards<T extends { corp: unknown; runner: unknown; omni?: unknown; s
   return result
 }
 
-export function archiveBase({ frame }: Recording, rev: number, depth = 0): ArchiveBase {
-  return { rev, depth, boards: mapBoards(frame, view => packBoard(view)) }
-}
-
-function archive(boards: Boards, playback: PlaybackMove, reversible: boolean,
-    digest: string | undefined, build: string | undefined, previous?: ArchiveBase): Archived {
-  // Restart the chain on a perspective change. A new or missing spectator
-  // projection must never inherit cards from a different view.
+// Return the same detached projection used to compute the patch. The next
+// move on this engine can use it without rereading or rewriting the row.
+export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase) {
+  const { frame, menu, digest, build } = record
+  const boards = mapBoards(frame, view => packBoard(view))
+  // Restart at a legacy boundary or a change of available perspectives.
+  // Never inherit hidden information from a different view.
   const patch = previous && previous.depth + 1 < checkpointInterval &&
     seats.every(seat => !!boards[seat] === !!previous.boards[seat])
-  return { formatVersion: storageVersion, digest, build, playback, reversible,
-    ...(patch ? { depth: previous.depth + 1, base: previous.rev,
-      boards: mapBoards(boards, (board, seat) => boardDelta(previous.boards[seat], board)) } : { depth: 0, boards }) }
-}
-
-export function encodeArchive(record: Recording, playback: PlaybackMove, previous?: ArchiveBase) {
-  const { boards } = archiveBase(record, 0)
-  return compress(archive(boards, playback, record.frame.reversible, record.digest, record.build, previous))
+  const depth = patch ? previous.depth + 1 : 0
+  const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
+  const bytes = compress({ formatVersion: storageVersion, digest, build, playback, offer, reversible: frame.reversible,
+    depth, base: patch ? previous.rev : undefined,
+    boards: patch ? mapBoards(boards, (board, seat) => boardDelta(previous.boards[seat], board)) : boards })
+  return { bytes, base: { rev, depth, boards } }
 }
 
 export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
@@ -95,14 +103,9 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
     applyBoard(depth ? previous!.boards[seat] : undefined, patch, boardFields)) }
 }
 
-// Before v3 every step was an independent full frame. The only new
-// independent frame with an offer is the outstanding live position.
+// Legacy snapshots are self-contained, including the original pending offer.
 export function unpack({ frame }: Pick<Step, 'frame'>) {
-  if (isStored(frame)) {
-    const value = readStored(frame)
-    check('frame' in value, broken)
-    return value
-  }
+  check(!isStored(frame), broken)
   const value = JSON.parse(inflateSync(frame).toString()) as
     | (Recording & { formatVersion?: undefined })
     | (Omit<Recording, 'frame'> & { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> })
@@ -112,18 +115,13 @@ export function unpack({ frame }: Pick<Step, 'frame'>) {
   return value
 }
 
-export function encodeLiveFromCompact(value: ReturnType<typeof unpack>, playback: PlaybackMove) {
-  check(value.formatVersion === compactReplayVersion, broken)
-  return compress({ ...value, formatVersion: storageVersion, playback })
-}
-
 export function decode(row: Pick<Step, 'frame'>): Recording {
   return decodeUnpacked(unpack(row))
 }
 
-export function decodeUnpacked(value: ReturnType<typeof unpack>): Recording {
+export function decodeUnpacked(value: ReturnType<typeof unpack>, verify = false): Recording {
   const frame = value.formatVersion === undefined ? value.frame : restoreFrame(value.frame)
-  if (value.formatVersion !== storageVersion) promoteFrame(frame)
+  promoteFrame(frame, verify)
   return { ...value, frame }
 }
 
@@ -163,14 +161,14 @@ async function readBatch(db: Client, id: string, revisions: number[], basesOnly 
   const records = new Map<number, Recording>()
   for (const row of rows.values()) {
     check(row.frame.length, missing)
-    const saved = isStored(row.frame) && readStored(row.frame)
-    if (saved && 'boards' in saved) {
+    if (isStored(row.frame)) {
+      const saved = readStored(row.frame)
       check(!saved.depth || saved.base === row.parent, broken)
       const base = expandArchive(saved, row.rev, bases.get(row.parent))
       bases.set(row.rev, base)
       if (!basesOnly && requested.has(row.rev)) records.set(row.rev, recording(saved, base))
     } else if (!basesOnly && requested.has(row.rev)) {
-      records.set(row.rev, saved ? decodeUnpacked(saved) : decode(row))
+      records.set(row.rev, decode(row))
     }
   }
   check(revisions.every(rev => rows.has(rev)), missing)
@@ -181,24 +179,8 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
   return (await readBatch(db, id, revisions)).records
 }
 
-// Seal the pending offer in the same transaction as its successor. No
-// recovery input or label is needed to compute an archive. Legacy rows
-// stay intact until their children have been interpreted by the backfill.
-export async function sealHead(db: Client, id: string, rev: number, cached?: ArchiveBase, reportedOnly = false) {
-  if (rev < 0) return
-  const { rows: [row] } = await db.query<Row>(
-    'SELECT rev,parent,frame FROM steps WHERE id=$1 AND rev=$2 AND (NOT $3 OR reported)', [id, rev, reportedOnly])
-  if (!row && reportedOnly) return
-  check(row?.frame.length, missing)
-  if (!isStored(row.frame)) return
-  const saved = readStored(row.frame)
-  if ('boards' in saved) return (await readBatch(db, id, [rev], true)).bases.get(rev)
-  const previous = row.parent < 0 ? undefined : cached?.rev === row.parent ? cached :
-    (await readBatch(db, id, [row.parent], true)).bases.get(row.parent)
-  const boards = mapBoards(saved.frame, view => playbackBoard(view as View))
-  const archived = archive(boards, saved.playback, saved.frame.reversible, saved.digest, saved.build, previous)
-  const result = await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2 AND frame=$4',
-    [id, rev, compress(archived), row.frame])
-  check(result.rowCount === 1, broken)
-  return { rev, depth: archived.depth, boards }
+// On a cold writer, recover the exact recorded parent. Re-projecting the
+// current engine could apply a delta to a different board after an update.
+export async function readArchiveBase(db: Client, id: string, rev: number) {
+  return (await readBatch(db, id, [rev], true)).bases.get(rev)
 }

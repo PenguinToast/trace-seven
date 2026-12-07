@@ -53,7 +53,10 @@ function replaceLabelMessage(key: string, replacement: string) {
   return key.slice(0, start) + replacement + key.slice(end)
 }
 
-async function recoverSelection(db: pg.Client, row: Row, move: Move, original: Message) {
+type DecisionRow = Pick<Row, 'rev' | 'parent' | 'side' | 'key' | 'label'>
+type LoadParent = () => Buffer | undefined | Promise<Buffer | undefined>
+
+async function recoverSelection(loadParent: LoadParent, row: DecisionRow, move: Move, original: Message) {
   const { side, parent } = row
   const input = move.input
   if ((side !== 'corp' && side !== 'runner') || parent < 0 || parent >= row.rev ||
@@ -61,10 +64,9 @@ async function recoverSelection(db: pg.Client, row: Row, move: Move, original: M
       input.picks[0] !== input.choice || new Set(input.picks).size !== input.picks.length) return
   const generation = /^\d+\./.exec(move.key)?.[0]
   if (!generation) return
-  const { rows: [source] } = await db.query<{ frame: Buffer }>(
-    'SELECT frame FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0', [row.id, parent])
-  if (!source || isStored(source.frame)) return
-  const recording = JSON.parse(inflateSync(source.frame).toString())
+  const frame = await loadParent()
+  if (!frame || isStored(frame)) return
+  const recording = JSON.parse(inflateSync(frame).toString())
   const compact = recording.formatVersion === compactReplayVersion
   if (recording.formatVersion !== undefined && !compact) return
   if (move.parentDigest !== undefined && move.parentDigest !== recording.digest) return
@@ -96,7 +98,31 @@ async function recoverSelection(db: pg.Client, row: Row, move: Move, original: M
   if (keys[0] !== move.key) return
   const message = actionMessage(view, move.key, { pickKeys: keys })
   if (message.key === '@join' && validMessage(message, english(original)) && fullyStructured(message))
-    return { message, frame: source.frame }
+    return { message, frame }
+}
+
+// Shared by standalone caption promotion and the one-pass board migration.
+// Only read the original parent when resolving an ambiguous group selection.
+export async function promoteDecision(row: DecisionRow, loadParent: LoadParent,
+    serialize: (value: Message) => string = JSON.stringify) {
+  const { key, label } = row
+  const move = key && readMove(key)
+  if (!move || (move.labelMessage === undefined && label === null))
+    return { nextKey: key, clearLabel: false, retired: !!key && !move }
+  const saved = move.labelMessage
+  if (saved !== undefined && (!validMessageData(saved) || label !== null && !validMessage(saved, label)))
+    throw Error('Inconsistent recorded decision')
+  const mapped = replayCaption(label ?? english(saved!), saved)
+  const selected = unresolvedSelection(mapped) || mapped.key === '@legacy'
+    ? await recoverSelection(loadParent, row, move, mapped) : undefined
+  const message = selected?.message ?? mapped
+  const json = serialize(message)
+  let nextKey = key
+  if (saved === undefined) {
+    const at = key.lastIndexOf('}')
+    nextKey = key.slice(0, at) + ',"labelMessage":' + json + key.slice(at)
+  } else if (message !== saved) nextKey = replaceLabelMessage(key, json)
+  return { nextKey, clearLabel: label !== null, parentFrame: selected?.frame, retired: false }
 }
 
 // Use the same lock order as rewind and retention. A frame cleared after
@@ -165,33 +191,13 @@ export async function promoteReplays(db: pg.Client, { apply }: { apply: boolean 
             const check = JSON.parse(inflateSync(updated).toString())
             if (!isDeepStrictEqual(restoreFrame(check.frame), frame)) throw Error('Changed recorded board')
           } else serialize(value)
-          let nextKey = row.key
-          let clearLabel = false
-          let parentFrame: Buffer | undefined
-          if (row.key) {
-            const move = readMove(row.key)
-            if (!move) stats.retiredMoves++
-            else if (move.labelMessage !== undefined || row.label !== null) {
-              const saved = move.labelMessage
-              if (saved !== undefined && (!validMessageData(saved) || row.label !== null && !validMessage(saved, row.label)))
-                throw Error('Inconsistent recorded decision')
-              const mapped = replayCaption(row.label ?? english(saved!), saved)
-              const selected = unresolvedSelection(mapped) || mapped.key === '@legacy'
-                ? await recoverSelection(db, row, move, mapped) : undefined
-              const message = selected?.message ?? mapped
-              parentFrame = selected?.frame
-              const json = serialize(message)
-              if (saved === undefined) {
-                const at = row.key.lastIndexOf('}')
-                nextKey = row.key.slice(0, at) + ',"labelMessage":' + json + row.key.slice(at)
-                stats.decisionMessages++
-              } else if (message !== saved) {
-                nextKey = replaceLabelMessage(row.key, json)
-                stats.decisionMessages++
-              }
-              clearLabel = row.label !== null
-            }
-          }
+          const { nextKey, clearLabel, parentFrame, retired } = await promoteDecision(row, async () => {
+            const { rows: [source] } = await db.query<{ frame: Buffer }>(
+              'SELECT frame FROM steps WHERE id=$1 AND rev=$2 AND octet_length(frame)>0', [row.id, row.parent])
+            return source?.frame
+          }, serialize)
+          if (retired) stats.retiredMoves++
+          if (nextKey !== row.key) stats.decisionMessages++
           if (updated === row.frame && nextKey === row.key && !clearLabel) continue
           if (clearLabel) stats.redundantLabels++
           stats.needsPromotion++

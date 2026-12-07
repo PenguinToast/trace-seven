@@ -1,6 +1,5 @@
-import { isDeepStrictEqual } from 'node:util'
 import { Match as Game } from '../engine.ts'
-import { decode, decodeUnpacked, isStored, readStored } from './boardStorage.ts'
+import { decode, isStored, offerFingerprint, readStored } from './boardStorage.ts'
 export { decode, unpack } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { ReplayInput } from '../engine/replay.ts'
@@ -43,7 +42,7 @@ export class IncompatibleHeist extends Invalid {
 // A rewind or an off-turn setting can change the match version without
 // replacing this board. Only its producing build can establish that an
 // offer is old.
-function restoreOffer(game: Game, { frame, build, menu }: Recording) {
+function restoreLegacyOffer(game: Game, { frame, build, menu }: Recording) {
   check(menu && typeof build === 'string' && build.length)
   const seat = game.actingSeat
   const saved = frame[seat]
@@ -60,13 +59,7 @@ function restoreOffer(game: Game, { frame, build, menu }: Recording) {
     // A cost or target in the question can change even when all of
     // the answers retain their semantic IDs.
     const current = game.project(seat, false)
-    // An older board may have different display metadata for the same
-    // canonical offer. Keep the wire keys when the choices are unchanged.
-    // Reconstructed labels have a different property order. Compare the
-    // JSON values while preserving array order, prices and targets.
-    const offer = (actions: typeof saved.actions) => JSON.parse(JSON.stringify(actions, (key, value) =>
-      key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ? undefined : value))
-    if (saved.prompt === current.prompt && isDeepStrictEqual(offer(saved.actions), offer(current.actions))) return
+    if (offerFingerprint(saved, menu) === offerFingerprint(current, menu)) return
   }
   check(canReissue)
   game.reissueMenu(version)
@@ -115,21 +108,24 @@ export async function restoreGame(
       throw mismatch(d.rev)
     }
   }
-  // Only the head has no outgoing move. Its original menu also protects
-  // players who still have the previous build's offer open in another tab.
+  // A head can be the original position, a rewind target or a migrated
+  // offer. No historical board chain is needed to verify the engine.
   const head = (await load([m.head])).get(m.head)
   try {
     check(head)
-    const stored = isStored(head.frame) && readStored(head.frame)
-    if (stored && 'boards' in stored) {
-      // A rewind has no outstanding offer. Verify its private state and
-      // reissue keys on a build change before showing the regenerated menu.
+    if (isStored(head.frame)) {
+      const stored = readStored(head.frame)
       check(stored.digest === game.recoveryDigest())
-      if (stored.build !== version) game.reissueMenu(version)
+      if (!game.winner && stored.offer !== offerFingerprint(game.project(game.actingSeat, false), game.menu())) {
+        // Never let a stale key select a different option, even if only
+        // their order changed. Same-build drift is a recovery failure.
+        check(stored.build !== version)
+        game.reissueMenu(version)
+      }
     } else {
-      const saved = stored ? decodeUnpacked(stored) : decode(head)
+      const saved = decode(head)
       check(saved.digest === game.recoveryDigest())
-      restoreOffer(game, saved)
+      restoreLegacyOffer(game, saved)
     }
   } catch {
     throw mismatch(m.head)

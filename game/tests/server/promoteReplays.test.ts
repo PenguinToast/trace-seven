@@ -24,8 +24,10 @@ async function oldGame(db: pg.Client, seed: string) {
     runner: { owner: 'AI', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   }, 'Historical recording', { level: 1, seed })
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   await store.move(game, 'corp', 'hold')
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   return { store, game }
 }
 
@@ -116,6 +118,7 @@ test('promotion keeps recovery inputs, pinned branches and each seat’s own log
   await store.requestRewind(game, 'corp', 0)
   await store.move(game, 'corp', 'funding')
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   game.version = 'earlier-engine'
   await store.save(game)
 

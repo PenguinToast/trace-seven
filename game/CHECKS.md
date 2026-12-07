@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## PostgreSQL replay writes · December 7, 2026
+
+- **Normal play** · The [CI game](tests/server/playback.test.ts) recorded 82 inserts, zero updates or deletes and three checkpoints. Frames and private inputs totaled 92,225 logical bytes written and 92,869 bytes retained, compared with 252,415 and 252,747 for v2. Each pending position was checked before the next move. Playback, logs, cold restarts, rewinds and reported branches passed.
+- **Checkpoint interval** · Compared [six checkpoint schedules](REPLAY.md#postgresql-storage) on a 289-position game. Writing directly with a checkpoint every 32 positions removed 288 rewrites and reduced logical payload writes by 76% compared with the interim v3 writer. The trigger measures row payloads only, excluding WAL.
+- **Migration** · Ran the Bun command on 289 mixed pre-v2 and v2 positions in disposable PostgreSQL. The first apply updated each position once. Corp, Runner and Both playback matched. The next dry run found nothing left and a second apply wrote nothing. [CI](tests/server/backfillPlayback.test.ts) also checks interrupted batches, stale offers, live recovery, pinned branches and indexed captions.
+- **Validation** · All 2,163 tests, TypeScript, 473 campaign clips, all 12 language packs and the production build passed. An earlier guest-auth socket error did not recur in three focused runs or either full rerun. Verified the local server’s health, HTML, bundles, languages and WebSocket release on port 4310. No UI changes or production migration.
+
 ## PostgreSQL replay storage · December 6, 2026
 
 - **Storage** · The [CI game](tests/server/playback.test.ts) used six checkpoints over 82 positions. PostgreSQL reported 95,233 bytes for frames and private inputs together, down from 252,561. The test requires more than 50% savings and checks each archived payload for live menus and prompts. All three perspectives and their logs matched the original live boards across a restart, rewind and reported fork.

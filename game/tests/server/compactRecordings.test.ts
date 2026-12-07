@@ -22,6 +22,7 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
     FROM steps s LEFT JOIN decisions d USING (id,rev) WHERE s.id=$1 ORDER BY s.rev`, [game.id])).rows
 
   await storeV2Head(db, game.id, game.head)
+  store.release(game.id)
   game.memory = { seen: { palisade: 1 } }
   await store.move(game, 'corp', 'hold')
   await store.move(game, 'corp', 'hold')
