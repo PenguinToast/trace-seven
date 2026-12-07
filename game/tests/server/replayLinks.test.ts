@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { heistEdition } from '../../heist/model.ts'
-import { compactReplayVersion, replaySignIn } from '../../protocol.ts'
+import { compactReplayVersion, playbackVersion, replaySignIn } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { openReplay } from '../../ui/table/replayFile.ts'
+import { expandReplay, openReplay } from '../../ui/table/replayFile.ts'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: decks['starter-runner'], level: 0 }
@@ -22,6 +22,9 @@ test('replay links grant one seat only, independently of opponent sharing and ta
   const create = { ...target, key: null, guests: false, perspective: 'corp' }
   await assert.rejects(corp.send('setReplayLink', create), /Complete the match/)
   await corp.send('chat', { match, text: 'For the seats only' })
+  await move(corp, 'funding')
+  await move(corp, 'keep')
+  await move(runner, 'keep')
   await move(corp, 'concede')
   assert.equal(await corp.send('replayLink', target), null)
   await assert.rejects(viewer.send('setReplayLink', create), /unavailable/)
@@ -40,6 +43,22 @@ test('replay links grant one seat only, independently of opponent sharing and ta
   const response = await viewer.send('linkedReplay', { ...read, compression: 'gzip', perspective: 'omni', formatVersion: compactReplayVersion })
   assert.deepEqual((await openReplay(response)).tape, own)
   assert(!JSON.stringify(own).includes('For the seats only'))
+  const request = { ...read, formatVersion: playbackVersion, perspective: 'omni' }
+  const current = await viewer.send('linkedReplay', request)
+  assert.deepEqual(current, await corp.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion }))
+  assert.equal(current.perspective, 'corp')
+  assert.equal(current.steps.length, 4)
+  assert.deepEqual(current.steps[2].move, { kind: 'private', actor: 'runner' })
+  assert(!JSON.stringify(current).includes('For the seats only'))
+  // A legacy bookmark for changing a timing setting maps to the last
+  // visible position. Neither the cursor nor the setting enters the file.
+  const old = await openReplay(await viewer.send('linkedReplay', { ...request, legacyMove: 1, compression: 'gzip' }))
+  assert.equal(old.bookmark, 0)
+  assert.deepEqual(JSON.parse(await expandReplay(old.gzip!)), current)
+  assert.deepEqual(await viewer.send('linkedReplay', { ...request, legacyMove: 3 }), { replay: current, bookmark: 2 })
+  assert.deepEqual(await corp.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion, legacyMove: 999 }),
+    { replay: current, bookmark: 3 })
+  await assert.rejects(guest.send('linkedReplay', { ...request, legacyMove: 3 }), { message: replaySignIn })
   await assert.rejects(guest.send('linkedReplay', read), { message: replaySignIn })
   await assert.rejects(guest.send('linkedReplay', { match, key: 'wrong' }), /unavailable/)
   for (const op of ['watch', 'replay', 'replayLink', 'setReplayLink', 'log', 'spectate'])

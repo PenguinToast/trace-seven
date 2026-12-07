@@ -140,7 +140,7 @@ function* splitDiscount(g: Match, p: Piece, site: Site, total: number): Flow<num
     const selected = yield* g.choose(
       'corp',
       msg('Divide the install and rez discount'),
-      choices.map((i) => ({ value: i, ...labeled(msg('{0} off install · {1} off rez', i, total - i)) })),
+      choices.map((i) => ({ value: i, mode: i, ...labeled(msg('{0} off install · {1} off rez', i, total - i)) })),
       p,
     )
     discount = choices[selected]

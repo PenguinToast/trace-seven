@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
 
@@ -9,6 +10,15 @@ test('Every demonstration plays legal moves to a win and only shows the solving 
     assert.equal(tape.views[0].winner, undefined, p.id)
     assert.equal(tape.views.at(-1)?.winner, p.side, p.id)
     assert.equal(tape.decisions.length, tape.views.length)
+    const recording = playbackTape(tape)
+    const restored = restorePlayback(JSON.parse(JSON.stringify(recording)))
+    assert.equal(restored.views.at(-1)?.winner, p.side, p.id)
+    assert.equal(restored.views.length, tape.views.length, p.id)
+    for (const { move } of recording.steps) {
+      assert.notEqual(move.kind, 'legacy', p.id)
+      if (move.kind !== 'opening' && move.actor !== p.side)
+        assert.deepEqual(move, { kind: 'private', actor: move.actor }, p.id)
+    }
     for (const [i, v] of tape.views.entries()) {
       assert.equal(v.side, p.side)
       if (v.decision && v.decision !== p.side && !v.winner) {

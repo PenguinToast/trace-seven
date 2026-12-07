@@ -6,7 +6,7 @@ import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { campaignId, compactReplayVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { campaignId, compactReplayVersion, playbackVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 
@@ -197,13 +197,24 @@ test(
     assert(Buffer.byteLength(JSON.stringify(response)) < Buffer.byteLength(JSON.stringify(recorded)))
     const { tape, gzip } = await openReplay(response)
     assert.deepEqual(tape, recorded)
-    const compact = JSON.parse(gunzipSync(Buffer.from(await gzip!.arrayBuffer())).toString())
+    assert.equal(gzip, undefined)
+    const compact = JSON.parse(gunzipSync(Buffer.from(response.data, 'base64')).toString())
     assert.equal(compact.formatVersion, compactReplayVersion)
     assert(!('decisions' in compact))
     assert.deepEqual(compact.decisionMessages, recorded.decisionMessages)
     assert(compact.views.every((v: any) => !('log' in v) && !('prompt' in v) &&
       v.actions.every((a: any) => !('label' in a)) && v.logMessages.every((l: any) => !('raw' in l))))
     assert.deepEqual(await a.send('replay', { match, perspective: 'corp', formatVersion: compactReplayVersion }), compact)
+    const playback = { match, perspective: 'corp', formatVersion: playbackVersion }
+    const current = await a.send('replay', playback)
+    const file = await openReplay(await a.send('replay', { ...playback, compression: 'gzip' }))
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await file.gzip!.arrayBuffer())).toString()), current)
+    assert.equal(current.formatVersion, playbackVersion)
+    assert.deepEqual(file.tape.views.map(v => v.log), recorded.views.map((v: Snapshot['view']) => v.log))
+    assert(!('views' in current || 'decisions' in current || 'decisionMessages' in current))
+    assert.doesNotMatch(JSON.stringify(current), /"(actions|promptMessage|wireKey|pause|stops|menu|route|deckOrder|input|manualWindows)":/)
+    assert(current.steps.some(({ move }: any) => move.actor === 'runner' && move.kind === 'private'))
+    await assert.rejects(stranger.send('replay', playback))
     const older = await a.send('replay', { match, perspective: 'corp', compression: 'gzip' })
     assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(older.data, 'base64')).toString()), recorded)
     assert.deepEqual(await log(a), collectLog(recorded.views))

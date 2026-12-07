@@ -10,9 +10,9 @@ import { Modal } from '../shared.tsx'
 import { Perspectives } from './Perspectives.tsx'
 import './shareReplay.css'
 
-type Options = { game: Brief; move?: number; view?: Tape['perspective'] }
+type Options = { game: Brief; move?: number; legacy?: boolean; view?: Tape['perspective'] }
 
-export function ShareReplay({ game, move, view, disabled, pause, label }: Options & {
+export function ShareReplay({ game, move, legacy, view, disabled, pause, label }: Options & {
   disabled: boolean; pause?: () => void; label?: boolean
 }) {
   const { t } = useLanguage()
@@ -22,12 +22,12 @@ export function ShareReplay({ game, move, view, disabled, pause, label }: Option
       title={t('Share replay')} disabled={disabled} onClick={() => { pause?.(); show(true) }}>
       <Glyph name="share" />{label && t('Share replay')}
     </button>
-    {open && createPortal(<Sharing key={game.id + ':' + game.branch} {...{ game, move, view }}
+    {open && createPortal(<Sharing key={game.id + ':' + game.branch} {...{ game, move, legacy, view }}
       close={() => show(false)} />, document.body)}
   </>
 }
 
-function Sharing({ game, move = 0, view, close }: Options & { close: () => void }) {
+function Sharing({ game, move = 0, legacy, view, close }: Options & { close: () => void }) {
   const { t, locale } = useLanguage()
   const { id: match, branch } = game
   const chooseView = !game.room && game.shared
@@ -55,7 +55,7 @@ function Sharing({ game, move = 0, view, close }: Options & { close: () => void 
   }, [match, branch])
 
   const changed = link && (link.guests !== guests || link.perspective !== perspective)
-  const url = link && !changed ? location.origin + sharedReplayPath(match, link.key, moment ? move : 0) : ''
+  const url = link && !changed ? location.origin + sharedReplayPath(match, link.key, moment ? move : 0, legacy) : ''
   async function save(revoke = false) {
     wait(true)
     report('')

@@ -4,6 +4,7 @@ import { Match as Game } from '../engine.ts'
 import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { compactReplayVersion } from '../protocol.ts'
 import { promoteFrame } from '../engine/promoteReplay.ts'
+import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
@@ -13,23 +14,34 @@ import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
 export type Step = { rev: number; parent: number; side: Side; key: string; frame: Uint8Array }
+export type FrameRow = Pick<Step, 'rev' | 'frame'>
 export type Move = { labelMessage?: import('../engine/messages.ts').Message; key: string; input: ReplayInput; parentDigest?: string }
-type Recording = { frame: Frame; menu?: string[]; digest?: string; build?: string }
+export type Recording = { playback?: PlaybackMove; frame: Frame; menu?: string[]; digest?: string; build?: string }
 
 // Keep engine metadata outside the views. The small move, stored
 // in steps.key, lets a restart under the same rules skip inflating older frames.
-export function encode(frame: Frame, menu: string[], digest?: string, build = version) {
-  return deflateSync(JSON.stringify({ formatVersion: compactReplayVersion, frame: compactFrame(frame), menu, digest, build }), { level: 6 })
+export function encode(frame: Frame, menu: string[], digest?: string, build = version, playback?: PlaybackMove) {
+  return deflateSync(JSON.stringify({ formatVersion: compactReplayVersion, frame: compactFrame(frame), menu, digest, build, playback }), { level: 6 })
 }
-export function decode(s: Step): Recording {
+// Only read shared board fields until decode() has restored the private
+// captions. An untrusted download uses the separate file schema.
+type StoredRecording = Omit<Recording, 'frame'> & (
+  | { formatVersion?: undefined; frame: Frame }
+  | { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> }
+)
+export function unpack(s: Pick<Step, 'frame'>): StoredRecording {
   const value = JSON.parse(inflateSync(s.frame).toString())
   check(value?.frame, 'Missing recorded board')
   if (value.formatVersion !== undefined) {
     check(value.formatVersion === compactReplayVersion, 'This replay format version is unsupported. Try a newer version of Trace Seven.')
-    restoreFrame(value.frame)
   }
-  promoteFrame(value.frame)
   return value
+}
+export function decode(s: Pick<Step, 'frame'>): Recording {
+  const value = unpack(s)
+  const frame = value.formatVersion === compactReplayVersion ? restoreFrame(value.frame) : value.frame
+  promoteFrame(frame)
+  return { ...value, frame }
 }
 export function moveFrom(key: string): Move {
   check(typeof key === 'string', 'Missing saved decision')
@@ -92,7 +104,7 @@ type RestoreOptions = { checkpoint?: Game; verifyAll?: boolean; rulesRelease?: n
 export async function restoreGame(
   m: Match,
   path: Omit<Step, 'frame'>[],
-  load: (revisions: number[]) => Promise<Map<number, Step>>,
+  load: (revisions: number[]) => Promise<Map<number, FrameRow>>,
   { checkpoint, verifyAll = false, rulesRelease = releaseNumber }: RestoreOptions = {},
 ) {
   // A previous replica might reproduce the entire branch but then

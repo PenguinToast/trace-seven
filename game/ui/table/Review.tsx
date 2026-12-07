@@ -46,7 +46,7 @@ function usePlayback(b: Brief, initial: Selection) {
 export function useFileReview(b: Brief, file: ReplayFile, closeReview: () => void, route: Route) {
   const move = route.page === 'shared' ? route.move :
     route.page === 'admin' ? route.adminTable?.move ?? file.tape.reportedMove : undefined
-  const index = Math.min(move ?? 0, file.tape.views.length - 1)
+  const index = Math.min(file.bookmark ?? move ?? 0, file.tape.views.length - 1)
   const { player } = usePlayback(b, { ...file, index, segment: 0, forward: false })
   return { ...player, loading: false, active: true, closeReview, replay: undefined, source: route.page }
 }
@@ -88,14 +88,14 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     const serial = ++request.current
     load(true)
     try {
-      const { tape, gzip } = await fetchReplay(b, perspective)
+      const { tape, gzip, bookmark } = await fetchReplay(b, perspective, entry?.legacy ? entry.move : undefined)
       if (serial !== request.current) return
       markReviewed()
       if (perspective !== 'omni') player.flip(perspective)
       select(current => {
         const last = tape.views.length - 1
         const index = entry?.previous ? Math.max(0, last - 1)
-          : Math.min(last, entry?.move ?? (typeof current === 'object' ? current.index : 0))
+          : Math.min(last, bookmark ?? entry?.move ?? (typeof current === 'object' ? current.index : 0))
         return { tape, gzip, index, segment: serial, forward: false }
       })
     } catch (error) {
@@ -199,7 +199,7 @@ export function ReviewControls({ b, online, review, log, references }: {
   return <div className="scrub" role="group" aria-label={tr("Match review")}>
     <div className="replayCaption">
       <small className={move.actor}>{solution ? tr('Solution') : group}{actor && <span>{actor}</span>}</small>
-      {replay && <ShareReplay game={b} move={index} view={tape.perspective}
+      {replay && <ShareReplay game={b} move={index} view={tape.perspective} legacy={!tape.moves}
         disabled={!online || loading} pause={() => play(false)} />}
       {reported !== undefined && <button className="reportJump" aria-label={tr("Jump to reported move")}
         title={tr('Jump to reported move') + ' · ' + reported} onClick={() => step(reported)}><Glyph name="bug" /></button>}

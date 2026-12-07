@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { playbackVersion } from '../../protocol.ts'
 import { adminReplay, adminSnapshot } from '../../server/adminPlayback.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { compactRecordings } from '../../server/compactRecordings.ts'
@@ -45,6 +46,9 @@ test('a reported private replay keeps its exact branch and cursor through rewind
   const earlier = await adminReplay(db, { match, report: opening })
   assert.equal(earlier.reportedMove, 0)
   assert.equal(earlier.views.length, 1)
+  await assert.rejects(store.write(() => submitBugReport(db, seats.corp.owner, {
+    ...issue, page: 'replay', position: { match, branch: 0, step: 1, move: 1, perspective: 'corp', formatVersion: playbackVersion },
+  })), /unavailable/)
   await store.move(m, 'corp', 'hold')
   assert.ok(m.head > 1)
   await store.move(m, 'runner', 'concede')
@@ -56,6 +60,21 @@ test('a reported private replay keeps its exact branch and cursor through rewind
   assert.equal(tape.perspective, 'omni')
   assert.equal(tape.views.length, 3)
   assert.equal(tape.views[2].winner, 'corp')
+
+  // The same cursor in the old format pointed to the timing toggle.
+  // In v3 it points to the Runner's concession, even across a branch gap.
+  assert.equal((await adminReplay(db, { match, report }, true)).reportedMove, 0)
+  const file = (move: number) => store.write(() => submitBugReport(db, seats.corp.owner, {
+    ...issue, page: 'replay', position: {
+      match, branch: m.branch, step: m.head, move, perspective: 'corp', formatVersion: playbackVersion,
+    },
+  }))
+  await assert.rejects(file(2), /unavailable/)
+  const current = await file(1)
+  const resolved = await adminReplay(db, { match, report: current }, true)
+  assert.equal(resolved.reportedMove, 1)
+  assert.equal(resolved.steps[1].move.kind, 'concede')
+  assert.equal((await adminReplay(db, { match, report: current })).reportedMove, 2)
   await assert.rejects(store.replay(m, 'corp', 'omni'), /share/)
   assert.equal(m.replayRevealed, undefined)
 
@@ -64,6 +83,7 @@ test('a reported private replay keeps its exact branch and cursor through rewind
   await store.move(m, 'corp', 'concede')
   await compactRecordings(db, { apply: true })
   assert.deepEqual(await adminReplay(db, { match, report }), tape)
+  assert.deepEqual(await adminReplay(db, { match, report: current }, true), resolved)
   assert.equal((await adminReplay(db, { match })).views.at(-1)!.winner, 'runner')
   assert.equal((await store.replay(m, 'corp', 'corp')).views.length, 2)
   await assert.rejects(adminReplay(db, { match, report: 'wrong' }), /no position/)

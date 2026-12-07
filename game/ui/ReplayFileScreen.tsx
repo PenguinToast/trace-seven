@@ -17,17 +17,19 @@ export function SharedReplayScreen({ frame, match, accessKey }: { frame: Session
   const [error, report] = useState('')
   const [retry, again] = useState(0)
   const { online } = frame.conn
+  const { route } = frame.nav
+  const legacyMove = route.page === 'shared' && route.legacy ? route.move : undefined
   useEffect(() => {
     if (!online || file) return
     if (!accessKey) return report('This link is incomplete. Ask the player to copy the full replay link.')
     let active = true
     report('')
-    rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, ...replayOptions }).then(openReplay).then(
+    rpc<ReplayResponse>('linkedReplay', { match, key: accessKey, legacyMove, ...replayOptions }).then(openReplay).then(
       result => { if (active) ready(result) },
       e => { if (active) report(e.message) },
     )
     return () => { active = false }
-  }, [online, file, match, accessKey, retry])
+  }, [online, file, match, accessKey, legacyMove, retry])
   if (file) return <ReplayFileScreen frame={frame} file={file} />
   const home = () => frame.nav.go('home')
   return <Frame {...frame} title={tr("Shared replay")} back={home}>

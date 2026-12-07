@@ -377,7 +377,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
-      send(ws, { id: p.id, value })
+      send(ws, { id: p.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } })
       outcome = 'ok'
       return
     }

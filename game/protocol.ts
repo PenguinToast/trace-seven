@@ -1,3 +1,4 @@
+import type { PlaybackMove } from './engine/playbackMove.ts'
 import type { MovePlan, View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
@@ -31,9 +32,23 @@ export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(
 export type TableBacks = Record<Side, CardBack>
 // Expanded playback model and compatibility replies for older clients.
 export const replayFormatVersion = 1
-// New downloads and opt-in RPCs store structured captions only.
+// Legacy compressed snapshots and the private recovery envelope.
 export const compactReplayVersion = 2
+// Playback is a sequence of visible outcomes, independent of the live
+// command protocol. A position is always paired with its incoming move.
+export const playbackVersion = 3
+export type PlaybackTape = {
+  formatVersion: typeof playbackVersion
+  version: string
+  perspective: Side | 'omni'
+  branch: number
+  cardBacks?: TableBacks
+  reportedMove?: number
+  steps: { board: unknown; move: PlaybackMove }[]
+}
 export type Tape = {
+  // Populated in memory for v3 playback. Never sent to older clients.
+  moves?: PlaybackMove[]
   /** Cursor on the saved branch when opened from an admin report. */
   reportedMove?: number
   formatVersion: typeof replayFormatVersion
@@ -46,12 +61,14 @@ export type Tape = {
   branch: number
   cardBacks?: TableBacks
 }
-export type CompactTape = Omit<Tape, 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
+export type CompactTape = Omit<Tape, 'moves' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
   formatVersion: typeof compactReplayVersion
   decisionMessages: import('./engine/messages.ts').Message[]
   views: unknown[]
 }
-export type ReplayResponse = Tape | CompactTape | { encoding: 'gzip'; data: string }
+type ReplayPayload = Tape | CompactTape | PlaybackTape | { encoding: 'gzip'; data: string }
+// A resolved pre-v3 URL is request metadata, never part of a download.
+export type ReplayResponse = ReplayPayload | { replay: ReplayPayload; bookmark: number }
 export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }
 export const replaySignIn = 'Sign in to watch this replay.'
 export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
@@ -251,5 +268,9 @@ export type BugReport = {
   build?: string
   width: number
   height: number
-  position?: { match: string; branch: number; step: number; perspective: Side | 'omni'; move?: number }
+  position?: {
+    match: string; branch: number; step: number; perspective: Side | 'omni'; move?: number
+    // Earlier playback counted every saved revision, including timing preferences.
+    formatVersion?: typeof playbackVersion
+  }
 }

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
+import type { Side } from '../types.ts'
 import { choiceValue, type Decision, type Option, type Run } from './api.ts'
 
-// These identities are persisted, so changes to the tuple require a replay
-// version change. Include the rule's mode or target for otherwise identical
-// actions. Failing on ambiguity is safer than guessing from text or position.
+// Changes to this tuple require a recovery version change. Include the
+// rule's mode or target for otherwise identical actions. Fail on ambiguity
+// instead of guessing from text or position.
 export function semanticId(d: Decision, option: Option) {
   return JSON.stringify([
     d.side,
@@ -42,4 +43,29 @@ export function offerKey(r: Run | undefined, d: Decision) {
   return createHash('sha256').update(JSON.stringify([
     d.side, d.phase, d.window, r?.server, r?.position, r?.ice?.uid, r?.ice?.rezzed, menu,
   ])).digest('base64url')
+}
+
+// Some rules offered a public mode before the live Action had a mode field.
+// Decode only these closed-domain choices. The rest of the tuple can include
+// unseen card copies, payment accounts, trigger targets or nested answers.
+const publicModes = new Set([
+  'action', 'advance', 'archives', 'bottom', 'click', 'connection', 'credits', 'damage', 'deck',
+  'decline', 'discard', 'draw', 'draw-1', 'draw-2', 'draw-gain', 'end', 'event', 'gain', 'gain-click',
+  'gain-draw', 'grip', 'hand', 'hardware', 'hq', 'lose-click', 'net', 'none', 'pay', 'program',
+  'publicity', 'rd', 'remove', 'remove-tag', 'remove-tags', 'remove-virus', 'resolve', 'resource',
+  'score', 'shuffle', 'skip', 'spend', 'stack', 'tag', 'tags', 'take', 'take-tag', 'top', 'trash', 'unmatched',
+  'untag', 'virtual',
+])
+
+export function publicMode(value: unknown): string | undefined {
+  if (typeof value === 'string' && publicModes.has(value)) return value
+}
+
+// Historical records may have only the old recovery tuple.
+export function publicChoice(identity: string, actor: Side): string | undefined {
+  if (typeof identity !== 'string' || identity.length > 2048 || !identity.startsWith('[')) return
+  let fields: unknown
+  try { fields = JSON.parse(identity) } catch { return }
+  if (!Array.isArray(fields) || fields.length !== 11 || fields[0] !== actor || fields[4] !== 'choice') return
+  return publicMode(fields[10])
 }

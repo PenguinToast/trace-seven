@@ -15,11 +15,12 @@ import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, rewindContext,
+  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
 import { preserveDecisionCaptions } from './decisionCaptions.ts'
+import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { actionMessage, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
@@ -38,7 +39,7 @@ export type MatchOptions = Partial<Pick<Match,
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: GameplayTelemetry) {
-  const { frames, timeline, matchLog, history, replay } = matchHistory(db)
+  const { frames, timeline, matchLog, history, replay, playback } = matchHistory(db)
   const archive = matchArchive(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
@@ -127,7 +128,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
-  async function add(m: Match, game: Game, side?: Side, move?: Move) {
+  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, move?: Move) {
     const f = game.frame(!!m.room)
     summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
@@ -153,11 +154,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    await append(m, f, game.menu(), game.recoveryDigest(), side, move)
+    await append(m, f, game.menu(), game.recoveryDigest(), fact, side, move)
     cache(m, game)
     return f
   }
-  async function append(m: Match, f: Frame, menu: string[], digest?: string, side?: Side, move?: Move) {
+  async function append(m: Match, f: Frame, menu: string[], digest: string | undefined, fact: PlaybackMove, side?: Side, move?: Move) {
     const parent = m.head
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
@@ -170,7 +171,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       parent,
       side || null,
       move ? JSON.stringify(move) : null,
-      encode(f, menu, digest),
+      encode(f, menu, digest, version, fact),
     ])
     heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version })
     await save(m)
@@ -190,7 +191,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       omni: frame.omni && end(frame.omni) }
     summarize(m, finished.runner)
     m.revision++
-    await append(m, finished, [], undefined, 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
+    await append(m, finished, [], undefined, playedMove(frame.runner, 'concede'), 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
     release(m.id)
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
@@ -337,7 +338,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
     await initializeAdaptive(m, db)
     const game = deal(m)
-    const frame = await add(m, game)
+    const frame = await add(m, game, { kind: 'opening' })
     observations?.push(metrics => metrics.started(m, frame.corp))
     return m
   }
@@ -529,7 +530,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         'Keep at least one of each breaker named in this lesson',
       )
       if (m.pendingTiming) m.pendingTiming = game.applyTiming(m.pendingTiming)
+      const mode = game.playbackMode(s, key)
       const input = game.record(s, key, plan)
+      const playbackMove = playedMove(privateBoard(before, s), key, plan, s, mode)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
         ? game.afterClickPass(queued.side, queued.quote, queued.plan) : undefined
@@ -564,7 +567,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       ])
       // A rewind can change the parent. Bind the move to the verified branch.
       check(parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
-      const frame = await add(m, game, s, { key, input, parentDigest: parent.digest, labelMessage })
+      const frame = await add(m, game, playbackMove, s, { key, input, parentDigest: parent.digest, labelMessage })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.
@@ -614,6 +617,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   return {
     get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms, spectatorRoom,
     head, displayHead, read, write, create, move, release,
-    matchLog, history, replay, requestRewind, answerRewind, botErrors,
+    matchLog, history, replay, playback, requestRewind, answerRewind, botErrors,
   }
 }

@@ -8,13 +8,14 @@ import { invitedRoom, watchLink, watchPath } from './lobby/invite.ts'
 import type { ReplayFile } from './table/replayFile.ts'
 
 export type ArchivePosition = { query: string; status: number; page: number; asOf?: number; top: number }
-export type ReplayStart = { move: number; perspective?: Tape['perspective']; previous?: boolean }
-export type AdminTable = { match: string; mode: 'live' | 'replay'; report?: string; move?: number }
+type Position = { move: number; legacy?: boolean }
+export type ReplayStart = Position & { perspective?: Tape['perspective']; previous?: boolean }
+export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
 export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
   | { page: Menu; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
-  | { page: 'shared'; match: string; key: string; move: number }
+  | (Position & { page: 'shared'; match: string; key: string })
   | { page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean; fromHistory?: boolean
       replay?: ReplayStart; viewing?: Omit<WatchTarget, 'match'> }
 )
@@ -23,6 +24,15 @@ export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
 // depends on a prior visit, and no recording gets copied into history.state.
 export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean
   adminRow?: string; fromDashboard?: boolean; adminAsOf?: number; userList?: AdminRequest }
+
+// A pre-v3 move counted timing-only decisions. Keep it distinct until
+// the server resolves the bookmark against the authorized replay branch.
+function position(params: URLSearchParams): Position | undefined {
+  const legacy = !params.has('step')
+  const raw = params.get(legacy ? 'move' : 'step')
+  if (!raw || !/^\d{1,9}$/.test(raw)) return
+  return legacy ? { move: Number(raw), legacy } : { move: Number(raw) }
+}
 
 // Keep report references and searches out of HTTP logs. No fragment grants access.
 function readAdmin(hash: URLSearchParams, asOf?: number): Route {
@@ -35,13 +45,12 @@ function readAdmin(hash: URLSearchParams, asOf?: number): Route {
   if (asOf !== undefined) admin.asOf = asOf
   if (section === 'reports' && hash.has('closed')) admin.closed = true
   if ((section === 'live' || section === 'replays') && user && /^[a-f0-9]{64}$/.test(user)) admin.user = user
-  const live = hash.get('live'), replay = hash.get('replay'), report = hash.get('report'), move = hash.get('move')
+  const live = hash.get('live'), replay = hash.get('replay'), report = hash.get('report')
   let adminTable: AdminTable | undefined
   if (validPathId(live)) adminTable = { mode: 'live', match: live }
   else if (validPathId(replay)) {
-    adminTable = { mode: 'replay', match: replay }
+    adminTable = { mode: 'replay', match: replay, ...position(hash) }
     if (validPathId(report)) adminTable.report = report
-    if (move && /^\d{1,9}$/.test(move)) adminTable.move = Number(move)
   }
   return { page: 'admin', admin, adminTable }
 }
@@ -56,7 +65,7 @@ function adminUrl(filter = inbox, table?: AdminTable) {
   if (table) {
     hash.set(table.mode, table.match)
     if (table.report) hash.set('report', table.report)
-    if (table.move !== undefined) hash.set('move', String(table.move))
+    if (table.move !== undefined) hash.set(table.legacy ? 'move' : 'step', String(table.move))
   }
   return pagePath({ page: 'admin' }) + (hash.size ? '#' + hash : '')
 }
@@ -69,11 +78,10 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   const path = parsePath(url.pathname) ?? { page: 'home' }
   const hash = new URLSearchParams(url.hash.slice(1))
   if (path.page === 'admin') return readAdmin(hash, state?.adminAsOf)
-  const raw = url.searchParams.get('move')
-  const move = raw && /^\d{1,9}$/.test(raw) ? Number(raw) : 0
+  const cursor = position(url.searchParams) ?? { move: 0 }
   if (path.page === 'shared') {
     const key = hash.get('key')
-    return { ...path, key: validPathId(key) ? key : '', move }
+    return { ...path, key: validPathId(key) ? key : '', ...cursor }
   }
   const watch = watchLink(url)
   if (watch) return spectatorRoute(watch)
@@ -84,7 +92,7 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
     const view = url.searchParams.get('view')
     const perspective = view === 'corp' || view === 'runner' || view === 'omni' ? view : undefined
     return { page: 'table', match: path.match, fromBriefing: !!state?.fromBriefing, fromHistory: state?.fromHistory,
-      archive, puzzles: state?.puzzles, replay: path.replay ? { move, perspective } : undefined }
+      archive, puzzles: state?.puzzles, replay: path.replay ? { ...cursor, perspective } : undefined }
   }
   if (path.page === 'puzzles' && state?.puzzles) return { ...path, puzzles: state.puzzles }
   const room = hash.get('room')
@@ -93,20 +101,20 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   return path.page === 'archive' ? { ...path, archive } : path
 }
 
-export function sharedReplayPath(match: string, key: string, move = 0) {
-  return pagePath({ page: 'shared', match }) + (move ? '?move=' + move : '') + (key ? '#key=' + key : '')
+export function sharedReplayPath(match: string, key: string, move = 0, legacy = false) {
+  return pagePath({ page: 'shared', match }) + (move ? (legacy ? '?move=' : '?step=') + move : '') + (key ? '#key=' + key : '')
 }
 
 export function routeUrl(route: Route): string {
   if (route.page === 'admin') return adminUrl(route.admin, route.adminTable)
   if (route.page === 'file') return pagePath({ page: 'archive' })
-  if (route.page === 'shared') return sharedReplayPath(route.match, route.key, route.move)
+  if (route.page === 'shared') return sharedReplayPath(route.match, route.key, route.move, route.legacy)
   if (route.page === 'table') {
     const { match, viewing, replay } = route
     if (viewing) return watchPath({ match, ...viewing })
     const path = pagePath({ page: 'table', match, replay: !!replay })
     const query = new URLSearchParams()
-    if (replay?.move) query.set('move', String(replay.move))
+    if (replay?.move) query.set(replay.legacy ? 'move' : 'step', String(replay.move))
     if (replay?.perspective) query.set('view', replay.perspective)
     return path + (query.size ? '?' + query : '')
   }

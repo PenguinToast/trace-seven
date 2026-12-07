@@ -60,7 +60,7 @@ function AdminViewer({ frame, table }: { frame: SessionFrame; table: AdminTable 
       else fail('The full-information board is unavailable.')
     }, e => fail(e.message))
     let active = true
-    rpc<ReplayResponse>('adminReplay', { match, report, ...replayOptions }).then(openReplay).then(
+    rpc<ReplayResponse>('adminReplay', { match, report, legacyMove: table.legacy ? table.move : undefined, ...replayOptions }).then(openReplay).then(
       f => { if (active) setFile(f) },
       e => { if (active) fail(e.message) },
     )

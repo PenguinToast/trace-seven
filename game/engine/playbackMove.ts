@@ -1,0 +1,399 @@
+import { cards } from '../catalog.ts'
+import type { Action, Face, MovePlan, Side, View } from '../types.ts'
+import { breakCost } from './breakPlan.ts'
+import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
+import { cardName, english, joinMessages, msg, named, validMessageData, type Message } from './messages.ts'
+import { parseStop } from './timing.ts'
+
+// The format describes the chosen play. All identifiers come from the
+// acting seat's projection, never from a recovery option or its wire key.
+// A face-down target can be identified by its public slot, not its print.
+type CardRef = { id: string; uid?: string } | { server: string; zone: 'ice' | 'root'; position: number } | { hidden: true }
+type Guard<T = unknown> = (value: unknown) => value is T
+type Fields = Record<string, Guard>
+type Value<G> = G extends Guard<infer T> ? T : never
+type Fact<F extends Fields> =
+  { [K in keyof F as undefined extends Value<F[K]> ? never : K]: Value<F[K]> } &
+  { [K in keyof F as undefined extends Value<F[K]> ? K : never]?: Value<F[K]> }
+
+function oneOf<const T extends readonly string[]>(...values: T): Guard<T[number]> {
+  return (x): x is T[number] => typeof x === 'string' && values.includes(x)
+}
+function optional<T>(guard: Guard<T>): Guard<T | undefined> {
+  return (x): x is T | undefined => x === undefined || guard(x)
+}
+function list<T>(guard: Guard<T>): Guard<T[]> {
+  return (x): x is T[] => Array.isArray(x) && x.length > 0 && x.length <= 512 && x.every(guard)
+}
+function exact(x: unknown, fields: Fields) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return false
+  const row = x as Record<string, unknown>
+  return Object.keys(row).every(k => Object.hasOwn(fields, k)) &&
+    Object.entries(fields).every(([key, guard]) => guard(row[key]))
+}
+const count: Guard<number> = (x): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0 && x <= 1_000_000
+const uid: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(x) && !(x in Object.prototype)
+const print: Guard<string> = (x): x is string => typeof x === 'string' && Object.hasOwn(cards, x)
+const server: Guard<string> = (x): x is string => typeof x === 'string' && /^(hq|rd|archives|remote[1-9]\d{0,5}|new)$/.test(x)
+const ref: Guard<CardRef> = (x): x is CardRef => exact(x, { id: print, uid: optional(uid) }) ||
+  exact(x, { server, zone: oneOf('ice', 'root'), position: count }) ||
+  exact(x, { hidden: (flag): flag is true => flag === true })
+const actor = oneOf('corp', 'runner')
+const source = optional(ref)
+const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'install', 'replace', 'trash', 'discard',
+  'recover', 'order', 'run', 'targetServer', 'mode', 'jackOut', 'fireSub', 'playOperation', 'moveUpgrade',
+  'advance', 'removeAdvancement', 'derez', 'recycle', 'returnToDeck', 'draw', 'forfeit', 'psiBid',
+  'preventDamage', 'removeTags', 'recoverAgenda', 'purge'))
+const mode: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(x) && !(x in Object.prototype)
+const cost = { credits: optional(count), clicks: optional(count) }
+const cardAction = { actor, card: ref, ...cost }
+const targets = list(ref)
+const message: Guard<Message> = (x): x is Message => validMessageData(x) && english(x).length <= 8192
+const strength: Guard<typeof stealthChanges[number]> = (x): x is typeof stealthChanges[number] => stealthChanges.some(n => n === x)
+
+// These allowlists serve as both the on-disk union and the file reader.
+// Unknown fields are rejected, including on individual targets and costs.
+const facts = {
+  opening: {}, private: { actor }, legacy: { actor, message }, preference: { actor },
+  concede: { actor }, respond: { actor }, 'cancel-order': { actor },
+  keep: { actor }, mulligan: { actor }, 'end-turn': { actor }, pass: { actor }, 'jack-out': { actor },
+  credit: { actor }, draw: { actor }, purge: { actor }, 'remove-tag': { actor },
+  run: { actor, server, ...cost }, approach: { actor, server, ice: optional(ref) },
+  play: cardAction, rez: cardAction, score: cardAction, advance: cardAction, expend: cardAction,
+  trash: { ...cardAction, source }, steal: cardAction, leave: { actor, card: ref },
+  install: { ...cardAction, server: optional(server), removed: optional(targets) },
+  ability: { actor, source, target: optional(ref), mode: optional(mode), index: optional(count), ...cost },
+  subtypes: { actor, source, types: list(oneOf(...iceKinds)) },
+  'stealth-pump': { actor, source, change: strength },
+  'counter-pump': { actor, source, counter: oneOf(...pumpCounters) },
+  break: { actor, breaker: source, ice: ref, subroutines: list(count), ...cost },
+  subroutine: { actor, ice: ref, index: count, effect: oneOf('break', 'fire') },
+  order: { actor, targets, deck: (x): x is boolean => typeof x === 'boolean' },
+  collect: { actor, targets, credits: count },
+  discard: { actor, targets, endTurn: (x): x is boolean => typeof x === 'boolean' },
+  select: { actor, targets, purpose, source },
+  bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
+  pay: { actor, account: oneOf('card', 'run', 'pool'), source, credits: count },
+  choice: { actor, purpose, source, server: optional(server), mode: optional(mode), amount: optional(count),
+    answer: optional((x): x is boolean => typeof x === 'boolean'), ...cost },
+} satisfies Record<string, Fields>
+
+export type PlaybackMove = {
+  [K in keyof typeof facts]: { kind: K } & Fact<(typeof facts)[K]>
+}[keyof typeof facts]
+
+export function validPlaybackMove(value: unknown): value is PlaybackMove {
+  if (!value || typeof value !== 'object' || !('kind' in value) || typeof value.kind !== 'string' ||
+      !Object.hasOwn(facts, value.kind)) return false
+  return exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })
+}
+
+function visible(view: View, key?: string, id?: string): CardRef {
+  if (key) {
+    const find = (card: Face): Face | undefined => card.uid === key ? card : card.hosted?.map(find).find(Boolean)
+    for (const site of view.servers) for (const zone of ['ice', 'root'] as const) {
+      for (const [i, face] of site[zone].entries()) {
+        const card = find(face)
+        if (card?.id) return { id: card.id, uid: card.uid }
+        if (face.uid === key) return { server: site.id, zone, position: i + 1 }
+      }
+    }
+    for (const p of [view.corp, view.runner]) {
+      for (const card of [p.identity, ...p.hand, ...p.scored, ...p.discard, ...p.other]) {
+        const found = find(card)
+        if (found?.id) return { id: found.id, uid: found.uid }
+      }
+    }
+    for (const card of view.rig) {
+      const found = find(card)
+      if (found?.id) return { id: found.id, uid: found.uid }
+    }
+  }
+  // A search result or private access may reveal a print without making its
+  // physical copy trackable. Never persist a handle merely supplied by a plan.
+  return id ? { id } : { hidden: true }
+}
+
+export function isPlaybackPreference(key: string): boolean {
+  return key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
+}
+
+export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: Side = view.side, choice?: string): PlaybackMove {
+  if (key === 'concede' || key === 'cancel-order') return { kind: key, actor }
+  if (key === 'respond' || key.startsWith('respond/')) return { kind: 'respond', actor }
+  if (isPlaybackPreference(key)) return { kind: 'preference', actor }
+  const option = (k: string) => {
+    const action = view.actions.find(a => a.key === k)
+    if (!action) throw Error('Missing recorded action')
+    return action
+  }
+  const a = option(key)
+  const target = (item: Action) => visible(view, item.card, item.id)
+  const source = view.focus ? visible(view, view.focus.uid, view.focus.id) : undefined
+  if (plan.discards) return { kind: 'discard', actor, endTurn: a.kind === 'end-turn',
+    targets: plan.discards.map(id => visible(view, id)) }
+  if (plan.orderKeys) return { kind: 'order', actor, deck: false, targets: plan.orderKeys.map(k => target(option(k))) }
+  if (plan.pickKeys) {
+    const chosen = plan.pickKeys.map(option)
+    const targets = chosen.map(target)
+    if (a.triggerIncome) return { kind: 'collect', actor, targets, credits: chosen.reduce((n, x) => n + (x.triggerIncome ?? 0), 0) }
+    if (view.pickProgress?.orderedPrints) return { kind: 'order', actor, targets, deck: true }
+    return { kind: 'select', actor, targets, purpose: a.pickPurpose, source }
+  }
+  const quote = { credits: a.creditCost ?? a.installCost, clicks: a.clickCost }
+  const card = target(a)
+  switch (a.message?.kind) {
+    case 'iceType': return { kind: 'subtypes', actor, source, types: [a.message.type] }
+    case 'iceTypes': return { kind: 'subtypes', actor, source, types: [...a.message.types] }
+    case 'stealth': return { kind: 'stealth-pump', actor, source: card, change: a.message.change }
+    case 'counterPump': return { kind: 'counter-pump', actor, source: card, counter: a.message.type }
+  }
+  if (plan.breakPlan && a.breakQuote) {
+    const { ice, subs } = plan.breakPlan
+    return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs], ...breakCost(a.breakQuote, subs.length) }
+  }
+  if (a.dynamic === 'auto-pump-and-break' && view.run?.ice) {
+    const ice = view.servers.flatMap(s => s.ice).find(f => f.uid === view.run!.ice)
+    const subs = ice?.subs?.flatMap((sub, index) => !sub.fired && !sub.broken ? [index] : [])
+    if (ice && subs?.length) return { kind: 'break', actor, breaker: card, ice: visible(view, ice.uid), subroutines: subs,
+      credits: quote.credits ?? 0, clicks: quote.clicks ?? 0 }
+  }
+  const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server
+  if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
+      a.kind === 'play' && a.id && !['event', 'operation'].includes(cards[a.id]?.type)) {
+    return { kind: 'install', actor, card: a.card || a.id ? card : source ?? card, server: destination,
+      removed: plan.trashInstalled?.length ? plan.trashInstalled.map(id => visible(view, id)) : undefined, ...quote }
+  }
+  if (a.subIndex !== undefined || a.pickPurpose === 'fireSub' && typeof a.mode === 'number')
+    return { kind: 'subroutine', actor, ice: a.pickPurpose === 'fireSub' && view.focus?.id && cards[view.focus.id]?.type === 'ice'
+      ? source! : view.run?.ice ? visible(view, view.run.ice) : source ?? card,
+      index: a.subIndex ?? Number(a.mode), effect: a.pickPurpose === 'fireSub' ? 'fire' : 'break' }
+  if (a.access === 'trash' && a.accessSource)
+    return { kind: 'trash', actor, card: source ?? card, source: visible(view, a.accessUid, a.accessSource), ...quote }
+  if (a.access && a.access !== 'ability') return a.access === 'leave'
+    ? { kind: 'leave', actor, card: source ?? card }
+    : { kind: a.access, actor, card: source ?? card, ...quote }
+  if (a.access === 'ability') return { kind: 'ability', actor,
+    source: visible(view, a.accessUid, a.accessSource), target: source, ...quote }
+  if (typeof a.mode === 'number') {
+    const contest = view.psiBid ? 'psi' : view.traceBid ? 'trace' : undefined
+    if (contest) return { kind: 'bid', actor, contest, credits: a.mode, source }
+    const account = view.funding?.sources.find(s => s.assigned === undefined)
+    if (account) return { kind: 'pay', actor, account: account.kind, credits: a.mode,
+      source: account.kind === 'card' ? visible(view, account.uid) : undefined }
+  }
+  switch (a.kind) {
+    case 'keep': case 'mulligan': case 'end-turn': case 'jack-out':
+    case 'credit': case 'draw': case 'purge': case 'remove-tag':
+      return { kind: a.kind, actor }
+    case 'continue': {
+      if (view.phase !== 'movement' || view.window || !view.run) return { kind: 'pass', actor }
+      const { server, position } = view.run
+      const next = view.servers.find(s => s.id === server)?.ice[position - 2]
+      return { kind: 'approach', actor, server, ice: next && visible(view, next.uid) }
+    }
+    case 'run': return { kind: 'run', actor, server: a.server!, ...quote }
+    case 'play': case 'rez': case 'score': case 'advance': case 'expend':
+      return { kind: a.kind, actor, card, ...quote }
+    case 'trash-resource': return { kind: 'trash', actor, card, ...quote }
+    case 'ability': case 'runner-ability': case 'dynamic-ability':
+      return { kind: 'ability', actor, source: card, index: a.abilityIndex, target: a.target ? visible(view, a.target) : undefined,
+        mode: a.abilityMode ?? (a.dynamic === 'pump' ? 'pump' : a.breakCount ? 'break' : undefined), ...quote }
+  }
+  if (a.kind === 'select' || a.cardPick || a.kind === 'choice' && (a.card || a.id)) return { kind: 'select', actor, source, targets: [card], purpose: a.pickPurpose }
+  if (a.pickPurpose === 'run' && server(a.mode)) return { kind: 'run', actor, server: a.mode, ...quote }
+  const value = typeof a.mode === 'string' && /^\d{1,6}$/.test(a.mode) ? Number(a.mode) : a.mode ?? choice
+  return { kind: 'choice', actor, source, purpose: a.pickPurpose, answer: a.answer,
+    server: destination ?? (server(value) ? value : a.pickPurpose === 'access' ? view.run?.server : undefined),
+    mode: mode(value) && !server(value) ? value : undefined, amount: count(value) ? value : undefined, ...quote }
+}
+
+function destination(id: string): Message {
+  switch (id) {
+    case 'hq': return msg('HQ')
+    case 'rd': return msg('R&D')
+    case 'archives': return msg('Archives')
+    case 'new': return msg('New remote')
+    default: return named('Server {n}', { n: Number(id.slice(6)) })
+  }
+}
+function name(card: CardRef): Message {
+  if ('id' in card) return cardName(cards[card.id].title)
+  if ('server' in card) return joinMessages([destination(card.server),
+    msg(card.zone === 'ice' ? 'ice {0}' : 'root {0}', card.position)])
+  return msg('Facedown card')
+}
+function parts(...items: (Message | undefined)[]) {
+  return joinMessages(items.filter((item): item is Message => !!item))
+}
+function selection(purpose: Action['pickPurpose'], cards: Message): Message {
+  switch (purpose) {
+    case 'access': return msg('Access {0}', cards)
+    case 'trash': return msg('Trash {0}', cards)
+    case 'discard': return msg('Discard {0}', cards)
+    case 'advance': return msg('Advance {0}', cards)
+    case 'install': return msg('Install {0}', cards)
+    case 'forfeit': return msg('Forfeit {0}', cards)
+    case 'recycle': return msg('Shuffle {0}', cards)
+    case 'playOperation': return msg('Play {0}', cards)
+    case 'recover': case 'recoverAgenda': return parts(msg('Recover'), cards)
+    case 'derez': return parts(msg('Derez'), cards)
+    case 'host': case 'hostOnIce': return parts(msg('Host'), cards)
+    case 'markIce': return parts(msg('Mark'), cards)
+    case 'moveUpgrade': return parts(msg('Move'), cards)
+    case 'order': return parts(msg('Order'), cards)
+    default: return msg('Select {0}', cards)
+  }
+}
+function verb(mode?: string) {
+  switch (mode) {
+    case 'pump': return msg('Strength')
+    case 'threat-pump': return msg('+{0} strength', 9)
+    case 'power': return named('{n} power counter', { n: 1 })
+    case 'paid': return msg('Break subroutines')
+    case 'weaken': return msg('Take 1 tag to give the ice −2 strength')
+    case 'return-resource': return msg('Spend 5 power · gain 6 and return a resource')
+    case 'extra-clicks': return msg('Spend 1 click and trash to gain 2 clicks and remove 1 tag')
+    case 'charge': return msg('Charge')
+    case 'gain': return msg('Gain')
+    case 'remove-tag': return msg('Remove a tag')
+    case 'draw': return msg('Draw')
+    case 'trash': return msg('Trash')
+    case 'install': return msg('Install')
+    case 'run': return msg('Run')
+    case 'decline': return msg('Decline')
+    case 'skip': return msg('Continue without running')
+    case 'sell': return msg('Audit sold')
+    case 'publish': return msg('Audit published')
+    case 'extract': return msg('Take the safe exit')
+    case 'theft': return msg('Steal')
+    case 'push': return msg('Continue')
+    case 'done': return msg('Done')
+    case 'jack-out': return msg('Jack out')
+    case 'break': return msg('Break subroutines')
+    case 'hardware': return msg('hardware')
+    case 'program': return msg('program')
+    case 'resource': return msg('resource')
+    case 'event': return msg('event')
+    case 'agenda': return msg('agenda')
+    case 'asset': return msg('asset')
+    case 'ice': return msg('ice')
+    case 'operation': return msg('operation')
+    case 'upgrade': return msg('upgrade')
+    case 'identity': return msg('identity')
+    case 'deck': case 'stack': return msg('Stack')
+    case 'grip': case 'hand': return msg('Grip')
+    case 'discard': return msg('Heap')
+    case 'top': return msg('Top')
+    case 'bottom': return msg('Bottom')
+    case 'none': return msg('None')
+    case 'end': return msg('End the run')
+    case 'take-tag': return msg('Take 1 tag')
+    case 'tags': return msg('Take 2 tags')
+    case 'take': return msg('Remove tags · take up to 5₡ each')
+    case 'tag': return msg('Give 1 tag')
+    case 'untag': case 'remove-1-tag': return msg('Remove 1 tag')
+    case 'remove-tags': return msg('Remove tags')
+    case 'pay': return msg('Pay')
+    case 'spend': case 'click': return msg('Spend')
+    case 'action': return msg('Take a different action')
+    case 'advance': return msg('Advance')
+    case 'return': return msg('Return Wall to Wall to HQ')
+    case 'remove-virus': return msg('Remove all virus counters from 1 card')
+    case 'remove': return msg('Remove Malandragem from game')
+    case 'stay': return msg('Stay on Archives')
+    case 'score': return msg('Add to score area · −1 point')
+    case 'connection': return msg('Connection')
+    case 'virtual': return msg('Virtual')
+    case 'shuffle': return msg('Shuffle')
+    case 'draw-1': case 'draw-1-card': return msg('Draw {0} card', 1)
+    case 'draw-2': case 'draw-2-cards': return msg('Draw {0} cards', 2)
+    case 'gain-1-credit': return msg('Gain 1 credit')
+    case 'gain-2-credits': return msg('Gain {0}₡', 2)
+    case 'gain-4-credits': return msg('Gain {0}₡', 4)
+    case 'gain-1-click': return msg('Gain 1 click')
+    case 'gain-draw': return msg('Gain {0}₡, then draw {1} cards', 3, 3)
+    case 'draw-gain': return msg('Draw {0} cards, then gain {1}₡', 3, 3)
+    case 'draw-and-shuffle': return msg('Draw 1, then shuffle 1 from HQ into R&D')
+    case 'install-ice-for-free': return msg('Install ice from HQ for free')
+    case 'place-1-advancement-counter': return msg('Place 1 advancement')
+    case 'install-a-program-from-the-stack': return msg('Install a program from the stack')
+    case 'charge-an-installed-card': return msg('Charge · add 1 power counter')
+    case 'install-at-a-1-credit-discount': return msg('Install from your grip for 1₡ less')
+    case 'get-4-credits-for-trashing': return msg('4₡ for trash costs this run')
+    case 'install-a-resource': return msg('Install a resource from the heap for 2₡ less')
+    case 'install-a-program': return msg('Install a program from the heap')
+    case 'gain-4-credits-draw-2-return-1-to-r-d': return msg('Gain 4₡, draw 2, then put 1 on top of R&D')
+    case 'install-a-non-agenda': return msg('Install a non-agenda from HQ')
+    case 'gain-click': return msg('Gain 10₡ · Runner gets 1 extra click')
+    case 'lose-click': return msg('Gain 6₡ · Runner gets 1 fewer click')
+    case 'unmatched': return msg('No match · No access')
+    case 'publicity': return msg('Bad publicity')
+    case 'damage': case 'net': case 'deal-net-damage-per-tag-up-to-3': return msg('Damage')
+    case 'resolve': return msg('Resolve')
+    case 'credits': return msg('Credits')
+    case 'host': return msg('Host')
+  }
+}
+
+// The renderer is the only place where a play acquires wording. Credit
+// quotes are choices, not proof of payment (an interrupt may change one).
+export function moveMessage(move: PlaybackMove): Message {
+  const price = 'credits' in move && move.credits !== undefined ? msg('{0}₡', move.credits) : undefined
+  const clicks = 'clicks' in move && move.clicks
+    ? named(move.clicks === 1 ? '{n} click' : '{n} clicks', { n: move.clicks }) : undefined
+  const from = 'source' in move && move.source ? name(move.source) : undefined
+  switch (move.kind) {
+    case 'opening': return msg('Opening deal')
+    case 'private': return msg(move.actor === 'corp' ? 'corp decision' : 'runner decision')
+    case 'legacy': return move.message
+    case 'preference': return msg('Change window preference')
+    case 'concede': return msg('Concede')
+    case 'respond': return msg('Respond between clicks')
+    case 'cancel-order': return msg('Stop planned order')
+    case 'keep': return msg('Keep hand')
+    case 'mulligan': return msg('Redraw hand')
+    case 'credit': return msg('Gain 1 credit')
+    case 'draw': return msg('Draw')
+    case 'end-turn': return msg('End turn')
+    case 'pass': return msg('Pass priority')
+    case 'approach': return msg('Approach {0}', move.ice ? name(move.ice) : destination(move.server))
+    case 'jack-out': return msg('Jack out')
+    case 'purge': return msg('Purge virus counters · 3 clicks')
+    case 'remove-tag': return msg('Remove a tag')
+    case 'run': return parts(msg('Run {0}', destination(move.server)), price, clicks)
+    case 'play': return parts(msg('Play {0}', name(move.card)), price, clicks)
+    case 'rez': return parts(msg('Rez {0}', name(move.card)), price)
+    case 'score': return msg('Score {0}', name(move.card))
+    case 'advance': return parts(msg('Advance {0}', name(move.card)), price)
+    case 'trash': return parts(from, msg('Trash {0}', name(move.card)), price)
+    case 'steal': return parts(msg('Steal {0}', name(move.card)), price)
+    case 'leave': return parts(msg('Leave card'), name(move.card))
+    case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
+    case 'install': return parts(msg('Install {0}', name(move.card)), move.server ? destination(move.server) : undefined,
+      move.removed && msg('Trash {0}', joinMessages(move.removed.map(name), ', ')), price, clicks)
+    case 'ability': return parts(from, verb(move.mode) ?? msg('Ability'),
+      move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
+    case 'subtypes': return parts(from, joinMessages(move.types.map(type => msg(type)), ' + '))
+    case 'stealth-pump': return parts(from, choiceAsMessage({ kind: 'stealth', change: move.change }))
+    case 'counter-pump': return parts(from, choiceAsMessage({ kind: 'counterPump', type: move.counter }))
+    case 'break': {
+      const rows = joinMessages(move.subroutines.map(index => msg('#{0}', index + 1)), ', ')
+      return parts(move.breaker && name(move.breaker), name(move.ice), msg('Break {0}', rows), price, clicks)
+    }
+    case 'subroutine': return parts(name(move.ice), msg(move.effect === 'fire' ? 'Resolve {0}' : 'Break {0}', msg('#{0}', move.index + 1)))
+    case 'order': return parts(msg(move.deck ? 'R&D order' : 'Resolve in order'), joinMessages(move.targets.map(name), ' → '))
+    case 'collect': return parts(msg('Collect {0}₡', move.credits), joinMessages(move.targets.map(name), ', '))
+    case 'discard': return parts(move.endTurn ? msg('End turn') : undefined, msg('Discard {0}', joinMessages(move.targets.map(name), ', ')))
+    case 'select': return parts(from, selection(move.purpose, joinMessages(move.targets.map(name), ', ')))
+    case 'bid': return parts(from, msg(move.contest === 'psi' ? 'Psi game' : move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
+    case 'pay': return msg('{0}₡ from {1}', move.credits, from ?? msg(move.account === 'run' ? 'Run credits' : 'Credit pool'))
+    case 'choice': {
+      if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
+      const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')
+      const value = move.amount === undefined ? undefined : msg('{0}', move.amount)
+      const target = move.server ? destination(move.server) : undefined
+      return parts(from, answer ?? value ?? target ?? verb(move.mode) ?? msg('Decision'), price, clicks)
+    }
+  }
+}

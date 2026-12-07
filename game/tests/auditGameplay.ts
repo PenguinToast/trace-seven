@@ -8,6 +8,7 @@ import type { Message } from '../engine/messages.ts'
 
 if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { Match } = await import('../engine.ts')
+  const { playedMove, validPlaybackMove, moveMessage } = await import('../engine/playbackMove.ts')
   const { promoteView } = await import('../engine/promoteReplay.ts')
   const { validMessage } = await import('../engine/legacyMessages.ts')
   const { summarizeChanges } = await import('../ui/table/changeSummary.ts')
@@ -42,6 +43,11 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
     // A freshly produced view must already be complete and round-trip
     // through the exact validator used for imported recordings.
     assert.equal(promoteView(view, true, check), false, 'Live view needed legacy promotion')
+    for (const action of view.actions) {
+      const fact = playedMove(view, action.key)
+      assert.ok(validPlaybackMove(fact) && fact.kind !== 'legacy', 'Invalid replay move: ' + JSON.stringify(fact))
+      check(moveMessage(fact))
+    }
     const seats = previous.get(this) ?? new Map<string, View>()
     const before = seats.get(args[0])
     seats.set(args[0], view)
