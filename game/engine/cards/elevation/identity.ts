@@ -27,6 +27,8 @@ const gainPower = orderAs('fixed', function* (g, p) {
   increase(p)
 })
 
+const cloneFilter = { look: 3, keep: 2 }
+
 function untaianOrder(g: Game) {
   if (g.corp.hand.length > 3 || !g.corp.credits || !g.installed(C).some(t => !t.rezzed)) return 'unavailable'
   return 'assignment'
@@ -137,6 +139,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   au_co_the_gold_standard_in_clones: {
+    ai: { optionalStartFilter: cloneFilter },
     oncePerTrash: true,
     when: {
       damage: (g) => !!g.flags.damageByCorp,
@@ -150,7 +153,7 @@ export const identityCards: Record<string, Definition> = {
         if (yield* g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw')) {
           increase(p, 'power', -2)
           g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
-          const top = g.corp.deck.slice(0, 3)
+          const top = g.corp.deck.slice(0, cloneFilter.look)
           look(g, p, top)
           const t = yield* g.pick(C, msg('Trash 1 and add the rest to HQ'), top, false, p, { purpose: 'trash', fromTop: top })
           if (t) {

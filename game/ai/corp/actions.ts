@@ -22,7 +22,7 @@ import {
   scoringPosition,
   type ScoringPosition,
 } from './scoring.ts'
-import { acceleration, damage, economy, playOperation, agendasInArchives, tags } from './tactics.ts'
+import { acceleration, damage, economy, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 // Score one menu at a time. Mission objectives can override ordinary
@@ -55,6 +55,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
   const reserve = hard ? 14 : 9
   switch (a.kind) {
     case 'credit': {
+      if (setupDamage(x, 'credit')) return plan(78, 'Take credits to finish a damage sequence before the Runner can draw.')
       // If one basic credit unlocks a transaction, fund it while a click
       // remains to play it. Do not take that click from a live score.
       if (hard && x.strategy.shared && !installed && v.corp.clicks >= 2 &&
@@ -69,6 +70,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       return plan(score, 'Ice only protects your agenda if you can pay its rez cost.')
     }
     case 'draw':
+      if (setupDamage(x, 'draw')) return plan(12, 'Find a damage operation while the Runner is tagged.')
       return draw(x, position, reserve)
     case 'score':
       return plan(40, 'This agenda is ready. Scoring it costs no click.')

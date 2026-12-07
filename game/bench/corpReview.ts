@@ -8,6 +8,7 @@ import type { Action, View } from '../types.ts'
 export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
   let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
+  let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
   // Read each resolved change once, including effects triggered by Runner
   // actions and the final move. Do not count hosted credits as payouts.
   function action(v: View, a: Action, g: Match) {
@@ -23,7 +24,14 @@ export function corpReview() {
     }
     if (a.kind === 'remove-tag') basicClears++
     if (v.side !== 'corp') return
-    if (a.kind === 'credit') basicCredits++
+    if (a.kind === 'credit') {
+      basicCredits++
+      if (v.corp.credits >= 10 && v.corp.hand.some(isAgenda)) bankedCredits++
+    }
+    if (a.kind === 'score') {
+      scores++
+      if (v.servers.some(s => s.root.some(f => f.uid === a.card && f.installedThisTurn))) fastScores++
+    }
     if (a.answer && a.pickPurpose === 'draw') drawsAccepted++
     const type = a.id && cards[a.id]?.type
     if (a.kind === 'play' && a.server) {
@@ -35,6 +43,8 @@ export function corpReview() {
         v.actions.some(t => t.kind === 'rez' && t.card === v.run?.ice)) declined++
   }
   function endTurn(g: Match) {
+    const occupied = g.servers.filter(s => s.id.startsWith('remote') && s.root.length && s.ice.length)
+    peakProtected = Math.max(peakProtected, occupied.length)
     const n = g.corp.hand.filter(f => f.card.type === 'agenda').length
     if (n >= 2 && 2 * n >= g.corp.hand.length) flooded++
     if (n && !g.servers.some(s => s.root.some(f => f.card.type === 'agenda'))) waiting++
@@ -46,6 +56,7 @@ export function corpReview() {
     return {
       placed, rezzed, installed, declined, flooded, waiting,
       tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
+      scores, fastScores, peakProtected, bankedCredits,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,

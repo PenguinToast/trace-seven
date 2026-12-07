@@ -1,6 +1,6 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { has, isAgenda, plan, skip, spec } from '../shared.ts'
+import { has, isAgenda, plan, spec } from '../shared.ts'
 import { serverDefense } from './defense.ts'
 
 // Regenesis can only recover a facedown agenda, and only if nothing
@@ -30,9 +30,6 @@ export function regenesisChoice(x: Context, a: Action, f?: Face) {
   const { v } = x
   if (v.focus?.id === 'regenesis' && f && isAgenda(f))
     return plan(10 + (spec(f).points ?? 0), 'Recover the highest-value agenda from Archives.')
-  if (v.focus?.id === 'au_co_the_gold_standard_in_clones' && a.answer &&
-      (preserveArchives(x) || v.corp.deck <= 4))
-    return skip
   if (!f || !isAgenda(f) || !v.corp.hand.includes(f)) return
   if ((a.kind === 'discard' || (v.active === 'runner' && a.pickPurpose === 'trash')) && canFeedRegenesis(x)) {
     // A two-card payment selects the first card before either goes to Archives.

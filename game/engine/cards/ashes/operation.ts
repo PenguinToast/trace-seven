@@ -34,6 +34,7 @@ const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.last
 
 export const operationCards: Record<string, Definition> = {
   fully_operational: {
+    ai: { protectedRemotePayoff: 'economy' },
     play: function* (g, p) {
       const options = {
         'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },

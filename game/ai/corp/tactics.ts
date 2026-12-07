@@ -1,6 +1,8 @@
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
 import { protectedRemotes, recoverable } from './scoring.ts'
 
@@ -10,17 +12,44 @@ export const acceleration = 'Keep a way to score without leaving the agenda expo
 
 export const tags = (x: Context) => x.v.runner.tags ?? 0
 export const agendasInArchives = (x: Context) => x.v.corp.discard.some(isAgenda)
-const tagDamage = (x: Context) => Math.min(3, tags(x))
-const canFollow = (x: Context, id: string, credits: number, clicks: number) =>
-  has(x.v.corp.hand, id) && credits >= (cards[id].cost ?? 0) && clicks >= 1
-export function canFlatlineWithMindscaping(x: Context, paid: boolean) {
-  const c = x.v.corp
-  return (
-    !!tags(x) &&
-    (tagDamage(x) > x.v.runner.hand.length ||
-      (canFollow(x, 'end_of_the_line', c.credits - (paid ? 0 : 2), c.clicks - (paid ? 0 : 1)) &&
-        tagDamage(x) + 4 > x.v.runner.hand.length))
-  )
+
+function tagDamage(id: string, count: number) {
+  const effect = cardHints[id]?.tagDamage
+  if (!count || !effect || effect.onScore) return 0
+  return effect.perTag ? Math.min(effect.max, count) : effect.max
+}
+
+// Check both orders of a two-operation finish as each play is offered.
+// Mindscaping can use the last tag before a second operation spends it.
+export function lethalTagDamage(x: Context, first: Face, timing: 'now' | 'paid' | 'fund') {
+  const { corp: c, runner: r } = x.v
+  const id = first.id!
+  const count = tags(x)
+  const hit = tagDamage(id, count)
+  if (!hit) return false
+  const credits = c.credits - (timing === 'paid' ? 0 : (spec(first).cost ?? 0))
+  const clicks = c.clicks - (timing === 'paid' ? 0 : 1)
+  // In the funding check each unused click can buy one credit.
+  const affordable = (cost: number, spare: number) => spare >= 0 && (timing === 'fund'
+    ? credits < cost && credits + spare >= cost
+    : credits >= cost)
+  if (hit > r.hand.length) return affordable(0, clicks)
+  const left = count - (cardHints[id]?.tagDamage?.spendsTag ? 1 : 0)
+  return left > 0 && clicks > 0 && c.hand.some(f =>
+    f.uid !== first.uid && hit + tagDamage(f.id!, left) > r.hand.length && affordable(spec(f).cost ?? 0, clicks - 1))
+}
+
+// A basic draw must leave a click to play the hit. Spare clicks can
+// supply its missing credits. Never assume a particular card is on top.
+export function setupDamage(x: Context, action: 'credit' | 'draw') {
+  const { corp: c, runner: r } = x.v
+  const count = tags(x)
+  if (!x.hard || !x.strategy.shared || !count || c.clicks < 2) return false
+  if (action === 'credit') return c.hand.some(f => lethalTagDamage(x, f, 'fund'))
+  if (c.deck <= 2) return false
+  const pool = remainingDeck(x.v)
+  return !!pool && Object.keys(pool).some(id => pool[id] > 0 && tagDamage(id, count) > r.hand.length &&
+    (cards[id].cost ?? 0) <= c.credits + c.clicks - 2)
 }
 
 // Score the operation once higher-priority agendas and mission objectives
@@ -32,14 +61,13 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const style = m.corpStyle
   const grip = r.hand.length
   const money = c.credits
+  if (cardHints[id]?.tagDamage && lethalTagDamage(x, f, 'now'))
+    return plan(tagDamage(id, tags(x)) > grip ? 80 : 79, damage)
   switch (id) {
     case 'end_of_the_line':
-      if (tags(x) >= 2 && c.clicks >= 2 && money >= 6 && grip < 8 &&
-          c.hand.some(t => t.id === id && t.uid !== f.uid))
-        return plan(80, 'Spend two tags on two copies of End of the Line before the Runner can draw.')
-      return plan(grip < 4 ? 80 : 10, damage)
+      return plan(10, damage)
     case 'mindscaping':
-      return canFlatlineWithMindscaping(x, false) ? plan(79, damage) : plan(9, economy)
+      return plan(9, economy)
     case 'measured_response':
       return plan(r.credits < 8 && grip < 4 ? 80 : 12, damage)
     case 'backroom_machinations':
@@ -65,7 +93,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'distributed_tracing':
       return plan(style?.punish ? 10 : 2, damage)
     case 'hypoxia':
-      return plan(grip === 0 ? 80 : 11, damage)
+      return plan(11, damage)
     case 'napd_cordon':
     case 'next_activation_command':
     case 'argus_crackdown':

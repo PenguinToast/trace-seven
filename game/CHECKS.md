@@ -31,6 +31,39 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Kikai and Crunchums · December 7, 2026
+
+[Reproduce these simulations](AI.md#damage-recycling-and-protected-remotes). Both Corp policies played the same deals against the Hard Runner from `da38428f`, using starting decklists and seat-visible observations. Each targeted sample covers 15 Runner lists. The original deals informed the changes. Fresh pairs and the separate league used different seeds. Gained and lost count flips in opposite directions.
+
+| Sample | Deals | Earlier Corp wins | New Corp wins | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Kikai original | 240 | 82 | 104 | 36 | 14 |
+| Kikai fresh pairs | 480 | 171 | 225 | 86 | 32 |
+| Kikai fresh league | 240 | 86 | 106 | 36 | 16 |
+| Crunchums original | 240 | 152 | 154 | 10 | 8 |
+| Crunchums fresh pairs | 480 | 310 | 313 | 13 | 10 |
+| Crunchums fresh league | 240 | 145 | 151 | 12 | 6 |
+| Four alternate Corp builds | 720 | 384 | 417 | 65 | 32 |
+| Kikai with both lists changed | 240 | 94 | 99 | 30 | 25 |
+| Crunchums with both lists changed | 240 | 131 | 132 | 9 | 8 |
+| All 18 stock Corps | 1,080 | 570 | 584 | 22 | 8 |
+
+### Kikai
+
+- On the original deals, flatline wins rose from 65 to 79 and points wins from 17 to 25. R&D exhaustion losses fell from 27 to 11 and remote losses from 51 to 35. HQ losses rose from 31 to 33 and R&D steals from 22 to 31. Archives losses moved from 27 to 26. Basic credit clicks with ten credits and an agenda in HQ actually rose from 526 to 550 in losses. The draw changes leave more turns to play, and converting spare cash remains a problem.
+- In `asset-holdout-nrdb92328-nightshift-7`, the Corp formerly opened with Mindscaping. It now installs False Lead, installs and rezzes Moon Pool, recycles two See How They Run from HQ, advances once and scores on turn one. It wins by flatline on turn three. Reverting the opening decision alone loses. The same move on turn seven in `docklands-4` cost a win relative to installing Bladderwort.
+- In `spar-shaper-1`, the Corp had two credits after rezzing Cohort on turn 15. It kept End of the Line, took a credit and dealt four damage to a three-card grip. The previous policy traded away the operation. On the fresh pairs, reverting only the first changed decision erased 55 of 86 gains and recovered 16 of 32 losses. Other choices can still affect the outcome.
+
+### Crunchums and transfer
+
+- Of 456 scores in the original wins, 377 came on the install turn. Of 88 losses, 62 ended at HQ or R&D. On turn two of `asset-holdout-nrdb99046-docklands-1`, installing Drafter over Spin Doctor before Fully Operational gave a third payout, leaving seven credits instead of five. Reversing the first change lost the game. In `spar-shaper-1` the extra draw and Spin Doctor filled HQ with agendas. Two were stolen on turn six and a third behind one ice on turn seven.
+- In the separate league, same-turn scores rose from 401 to 417. On fresh pairs, reversing the first change erased ten of 13 gains and recovered six of ten losses. The net gain is small. A blanket rule against a second empty iced remote gained ten on the original sample and lost 11 on 720 fresh deals. Always favoring Méliès in a tie also gave mixed results. Neither rule shipped.
+- Swapping False Lead for Sting gained 17 wins, Cohort for Reaper Function gained eight, Tiered Subscription for Nico Campaign gained six and Spin Doctor for Regolith Mining License gained two. With three playsets changed on each side, gains were smaller. Outside the two target Corps, the stock league gained ten wins across Advanced Jinteki, Advanced Weyland and Blackout. These are simulations against one fixed pilot. Human tournament performance remains unmeasured.
+
+### Validation
+
+All 2,189 game and server tests passed, along with TypeScript, 473 campaign clips, 12 language packs and the production build. The first Chromium pass timed out waiting for the lobby at 375 × 667. A full rerun passed all 68 emulated configurations in Chromium and WebKit, including every Duo layout, short landscape, safe areas, hinges and mixed inputs. Checked opening, reading, scrolling, rotating and dismissing the release notes as a guest and a signed-in player, rotating through the translations. No physical device checks.
+
 ## ZomZraft and asset-heavy Corps · December 7, 2026
 
 [Reproduction commands](AI.md#asset-income-and-tag-pressure) · These are matched Hard Skirmish simulations. Each candidate faces the earlier Hard Runner on the same lists and shuffle. The comparison starts at `c0ce536f`. Each policy gets the opposing starting list, its own seat view and its own memory.
