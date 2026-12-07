@@ -37,9 +37,11 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 const cafeDiscount = (g: Game, p: Piece) => once(g, p) && own(g, p)
   ? g.rig.filter(t => t.card.unique && g.subtype(t, 'connection')).length : 0
 
-const companion = (allowed: Definition['creditFor'], excess: Effect): Definition => ({
+const companionLimit = 3
+const companion = (allowed: Definition['creditFor'], excess: Effect, ai?: Definition['ai']): Definition => ({
+  ai,
   creditFor: allowed,
-  when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= 3 },
+  when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= companionLimit },
   on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
 })
 
@@ -82,6 +84,7 @@ export const resourceCards: Record<string, Definition> = {
     function* (g, p) {
       return yield* takaPayUpkeepConfirm({ g, p })
     },
+    { upkeepTag: { threshold: companionLimit, atStart: 1 } },
   ),
   baklan_bochkin: {
     runLimits: [runLimit('Power on first encounter', encountersThisRun)],

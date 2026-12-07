@@ -15,7 +15,7 @@ function turn(credits: number, tags: number, grip: number, hand: string[], click
   return pilot(g, [...hand, ...(draw ? [draw] : [])])
 }
 
-function pilot(g: ReturnType<typeof fixture>, cards: string[]) {
+function pilot(g: ReturnType<typeof fixture>, cards: string[], opponent: Record<string, number> = { sure_gamble: 3 }) {
   const memory: Memory = {}
   const actions: string[] = []
   const drive = () => play(g['actionPhase']('corp', g.corp), d => {
@@ -26,7 +26,7 @@ function pilot(g: ReturnType<typeof fixture>, cards: string[]) {
     g['current'] = previous
     v.decklist = { hedge_fund: 8 }
     for (const id of cards) v.decklist[id] = (v.decklist[id] ?? 0) + 1
-    const key = choose(v, 'hard', memory, { sure_gamble: 3 })
+    const key = choose(v, 'hard', memory, opponent)
     const i = v.actions.findIndex(a => a.key === key)
     const a = v.actions[i]
     if (v.phase === 'action') actions.push(a.id ?? a.kind)
@@ -109,4 +109,67 @@ test('Hard breaks a fast-score tie with the agenda and asset damage it can affor
     assert.equal(hit.zone === 'scored', credits === 6)
     assert.equal(result.winner === 'corp', credits === 6)
   }
+})
+
+test('A surviving hit can lower the scoring requirement and put agenda damage in range', () => {
+  function line(credits: number, clicks: number) {
+    const g = fixture()
+    g.active = 'corp'
+    g.corp.clicks = clicks
+    g.corp.credits = credits
+    g.runner.tags = 1
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    const asset = put(g, 'phat_gioan_baotixita', 'new')
+    asset.counters.power = 1
+    const hand = ['end_of_the_line', 'blood_in_the_water']
+    for (const id of hand) add(g, id)
+    return pilot(g, [...hand, asset.id])
+  }
+  const win = line(5, 3)
+  assert.deepEqual(win.actions.slice(0, 2), ['end_of_the_line', 'blood_in_the_water'])
+  assert.equal(win.winner, 'corp')
+  assert.notEqual(line(4, 3).actions[0], 'end_of_the_line')
+  assert.notEqual(line(5, 2).actions[0], 'end_of_the_line')
+})
+
+test('Only a charged late tag with a follow-up justifies spending the last tag through a refill', () => {
+  function first(credits: number, copies: number, scarring = 0, discarded = 0, plasticity = false) {
+    const g = fixture()
+    g.active = 'corp'
+    g.corp.clicks = 1
+    g.corp.credits = 6
+    g.runner.tags = 1
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    if (credits >= 0) put(g, 'trickster_taka').counters.credit = credits
+    if (plasticity) put(g, 'verbal_plasticity')
+    for (let i = 0; i < discarded; i++) add(g, 'steelskin_scarring', 'discard').faceup = true
+    const hand = Array<string>(copies).fill('end_of_the_line')
+    for (const id of hand) add(g, id)
+    return pilot(g, hand, { trickster_taka: 3, steelskin_scarring: scarring, verbal_plasticity: 2 }).actions[0]
+  }
+  assert.equal(first(2, 2), 'end_of_the_line')
+  assert.notEqual(first(-1, 2), 'end_of_the_line')
+  assert.notEqual(first(1, 2), 'end_of_the_line')
+  assert.notEqual(first(2, 1), 'end_of_the_line')
+  assert.notEqual(first(2, 2, 3), 'end_of_the_line')
+  assert.equal(first(2, 2, 3, 3), 'end_of_the_line')
+  assert.notEqual(first(2, 2, 1, 0, true), 'end_of_the_line')
+})
+
+test('A legal terminal follow-up can force more clears and draws than the Runner has clicks', () => {
+  function first(live: boolean, credits: number) {
+    const g = fixture()
+    g.active = 'corp'
+    g.corp.clicks = 2
+    g.corp.credits = credits
+    g.runner.tags = 1
+    if (live) g.flags.lastTrash = 1
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    const hand = ['end_of_the_line', 'end_of_the_line', 'oppo_research']
+    for (const id of hand) add(g, id)
+    return pilot(g, hand).actions
+  }
+  assert.deepEqual(first(true, 6).slice(0, 2), ['end_of_the_line', 'oppo_research'])
+  assert.notEqual(first(false, 6)[0], 'end_of_the_line')
+  assert.notEqual(first(true, 5)[0], 'end_of_the_line')
 })

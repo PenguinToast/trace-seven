@@ -3,8 +3,8 @@ import { cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
-import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
-import { protectedRemotes, recoverable } from './scoring.ts'
+import { has, isAgenda, left, plan, type Plan, skip, spec, threat, upkeepTag } from '../shared.ts'
+import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
 export const damage = 'Exploit a window to deal damage before the Runner can recover.'
@@ -39,7 +39,10 @@ export function lethalTagDamage(x: Context, first: Face, timing: 'now' | 'paid' 
     return count > 0 && c.hand.some(t => t.uid !== f.uid && !used.includes(t.uid) &&
       finish(t, count, grip - hit, bank, clicks, [...used, f.uid]))
   }
-  return finish(first, tags(x), r.hand.length, c.credits, c.clicks, [])
+  if (finish(first, tags(x), r.hand.length, c.credits, c.clicks, [])) return true
+  const hit = tagDamage(first.id!, tags(x))
+  return x.hard && x.strategy.shared && timing !== 'fund' && hit > 0 && hit <= r.hand.length &&
+    winsAfterHit(x, first, hit, timing === 'paid')
 }
 
 // A terminal play has to come last. Use an otherwise low-value click
@@ -48,11 +51,57 @@ export function fundTags(x: Context) {
   const { corp: c, actions } = x.v
   if (!x.hard || !x.strategy.shared || c.clicks < 2 || threat(x.v) < 3) return false
   return actions.some(a => {
-    const extra = a.kind === 'play' && a.id && cardHints[a.id]?.extraTagCost
+    const extra = a.kind === 'play' && a.id && cardHints[a.id]?.terminalTags?.cost
     if (!extra) return false
     const gap = extra - (a.poolAfter ?? c.credits - (a.creditCost ?? cards[a.id!].cost ?? 0))
     return gap > 0 && gap <= c.clicks - (a.clickCost ?? 1)
   })
+}
+
+// A tag during a run can be cleared. End-of-turn upkeep comes after
+// the Runner's last basic action, though they may still spend the credits.
+function pressureAfterHit(x: Context, f: Face, hit: number) {
+  const { corp: c, runner: r, rig, actions } = x.v
+  const bank = c.credits - (spec(f).cost ?? 0)
+  const grip = r.hand.length - hit
+  if (!x.opponent?.list || grip > 1 || bank < 0) return false
+  const upkeep = rig.some(upkeepTag)
+  // Count only an offered tag play we can pay for after this hit.
+  let forced = 0, reserve = bank
+  for (const a of actions) {
+    const tags = a.kind === 'play' && a.id && cardHints[a.id]?.terminalTags
+    if (!tags || c.clicks < 1 + (a.clickCost ?? 1)) continue
+    const left = bank - (a.creditCost ?? cards[a.id!].cost ?? 0)
+    if (left < 0) continue
+    const boost = threat(x.v) >= 3 && left >= tags.cost
+    const count = tags.base + (boost ? tags.extra : 0)
+    if (count > forced) {
+      forced = count
+      reserve = left - (boost ? tags.cost : 0)
+    }
+  }
+  if (!upkeep && !forced) return false
+  // Estimate automatic refills from the unseen pool. A listed card may
+  // already be in the heap. Never inspect individual cards in the grip.
+  let refill = 0
+  for (const t of rig)
+    if (!t.suppressed && !t.facedown) refill += cardHints[t.id!]?.extraBasicDraw ?? 0
+  for (const id in x.opponent.list) {
+    const draw = cardHints[id]?.drawOnGripTrash
+    if (draw) refill += draw * hit * x.opponent.possible(id) / (r.deck + r.hand.length)
+  }
+  // Two spare clicks next turn can fund a single follow-up. Count the
+  // grip it actually threatens, not the size of the hit we just spent.
+  let follow = 0
+  for (const t of c.hand)
+    if (t.uid !== f.uid && (spec(t).cost ?? 0) <= reserve + 2)
+      follow = Math.max(follow, tagDamage(t.id!, 1))
+  const expectedGrip = grip + Math.min(refill, r.deck)
+  if (upkeep && follow - expectedGrip >= 2) return true
+  // Don't trade a tag for a few draws. Require pressure beyond four
+  // basic clicks, plus either a second hit or a late tag after clearing.
+  const rebuild = (follow || hit) - expectedGrip
+  return (upkeep || follow > 0) && forced >= 2 && rebuild > 0 && rebuild + forced > 4
 }
 
 // A basic draw must leave a click to play the hit. Spare clicks can
@@ -83,7 +132,11 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   // Spending the last tag on a surviving Runner costs both the payoff
   // and the pressure to clear it. Keep it for a later damage window.
   if (hard && x.strategy.shared && tags(x) === 1 && cardHints[id]?.tagDamage?.spendsTag &&
-      tagDamage(id, 1) <= grip) return skip
+      tagDamage(id, 1) <= grip) {
+    if (pressureAfterHit(x, f, tagDamage(id, 1)))
+      return plan(10, 'Force the Runner to rebuild while another tag is likely.')
+    return skip
+  }
   switch (id) {
     case 'end_of_the_line':
       return plan(10, damage)

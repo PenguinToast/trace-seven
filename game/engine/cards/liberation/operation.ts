@@ -20,7 +20,7 @@ import {
 } from '../shared/events.ts'
 
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
-const extraTagCost = 5
+const terminalTags = { base: 2, extra: 2, cost: 5 }
 const mindscapingCap = 3
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
@@ -56,10 +56,10 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   oppo_research: {
-    ai: { extraTagCost },
+    ai: { terminalTags },
     canPlay: interfered,
     play: function* (g, p) {
-      return yield* follow(g.tag(2), oppoResearchPlayAfterTag, { g, p })
+      return yield* follow(g.tag(terminalTags.base), oppoResearchPlayAfterTag, { g, p })
     },
   },
   your_digital_life: {
@@ -126,7 +126,7 @@ const mindscapingAfterDraw = after({ card: 'mindscaping', do: 'trigger-agenda-op
 
 const oppoResearchPlayAfterTag = after({ card: 'oppo_research', do: 'offer-additional-tags' },
   function* ({ g, p }: CardContext): Flow {
-    return yield* payAtThreat(g, p, extraTagCost, 'giveTags')
+    return yield* payAtThreat(g, p, terminalTags.cost, 'giveTags')
   })
 
 const pivotPlayAfterSearch = after({ card: 'pivot', do: 'offer-hq-play-or-install-at-threat' },
@@ -224,7 +224,7 @@ const mindscapingAfterEmit = after({ card: 'mindscaping', do: 'return-hq-card-to
     return yield* mindscapingTarget({ g })
   })
 
-const giveAdditionalTags = result({ card: 'oppo_research', do: 'give-tags', amount: 2 })
+const giveAdditionalTags = result({ card: 'oppo_research', do: 'give-tags', amount: terminalTags.extra })
 
 const pivotPlayTarget = ask({ card: 'pivot', choose: 'play-or-install-from-hq' },
   ({ g }: { g: Game }) => g.pick(

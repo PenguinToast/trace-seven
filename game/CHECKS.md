@@ -54,6 +54,38 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## When to spend the last tag · December 7, 2026
+
+### What happened in Kikai’s losses
+
+The [previous comparison](#kikais-flatline-plan--december-7-2026) recorded 33 lost wins in 2,880 Kikai deals. In 30, the first difference was holding End of the Line. Three involved funding extra tags instead. In the 30 older winning lines, only two Runners still had a tag at the next Corp action, and just one took another End that turn.
+
+Isolating the final-tag rule against `5d554de2` gave 191 Kikai deals with a surviving End hit. Firing produced 426 basic Runner draws against 48 when holding. It also removed the need for 142 basic clears and displaced 190 basic credit clicks. Basic runs fell only from 126 to 83. Across those deals, taking the hit gained 30 wins and gave up 40. Preserve the last tag by default.
+
+In a separate replay analysis of 804 hit positions from the changed games across four tag decks and 760 from the expanded Runner pool, charged Trickster Taka was the strongest signal. With at least two hosted credits, 99 of 106 Runners were tagged at the next Corp action, 65 with fewer than four cards. With Taka listed but no ready copy, only 10 of 141 carried a tag. With Eru installed, 24 of 82 did. These groups can overlap and the sample is conditional on firing. A tag at turn end leaves no basic click to clear it, but the Runner might still spend the credits or let the companion go.
+
+### Two recovered games
+
+The updated pilot won 1,303 of the same 2,880 deals, up from 1,301 with no wins lost. Both gains came from Mitosis Kikai. The unmodified Kikai list stayed at 650 of 1,440. These examples explain the decisions and do not establish a general win-rate gain.
+
+- In `damage-confirm-mix/bench-mitosis-nrdb92328/adv-criminal/1`, the Corp drew three times on turn 12 and lost through Archives. The new line cuts the grip from five to one, installs and advances Blood in the Water, then scores and spends Phật’s counter for the flatline.
+- In `damage-confirm-mix/bench-mitosis-nrdb92328/nrdb98898/29`, the Corp replaced two resource trashes with End and a credit before Oppo Research. The Runner cleared both tags and passed with two cards. Arruaceiras Crew gave another tag on the following turn and the second End won on turn five.
+
+### Fresh comparisons
+
+Run `league.ts evaluate` with `BASELINE` pointing at `5d554de2`’s `game/ai.ts`, policies `baseline,baseline new,baseline`, `CORP=nrdb92328,bench-mitosis-nrdb92328,adv-weyland,blackout`, and `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1`. The first two rows use 12 repetitions per matchup with all 29 Runners. The third uses 48 with `RUNNER=sidechannel,adv-anarch-trickster_taka,adv-criminal-trickster_taka,snowmelt-trickster_taka,spar-anarch-trickster_taka,sidechannel-friend_of_a_friend`. The same frozen Hard Runner pilots both sides of each comparison.
+
+| Prefix | Deals | Corp wins before → after | Gained / lost | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| `pressure-open` | 1,392 | 838 → 838 | 1 / 1 | 515 → 515 |
+| `pressure-both` with `PERTURB=both` | 1,392 | 857 → 858 | 1 / 0 | 461 → 462 |
+| `pressure-late` with Taka lists | 1,152 | 789 → 797 | 9 / 1 | 514 → 524 |
+| Total | 3,936 | 2,484 → 2,493 | 11 / 2 | 1,490 → 1,501 |
+
+The Kikai pair gained six wins and lost one in 1,968 deals. Across all four Corps the original 15 Runner lists and their perturbations had zero winner changes in the first two rows. Eight of nine net gains came from the deliberately enriched late-tag sample. Even a correct tag forecast can fail. In `pressure-open/blackout/sidechannel-friend_of_a_friend/1`, the Runner took four basic draws and survived with five tags and four cards. In `pressure-late/nrdb92328/spar-anarch-trickster_taka/37`, Kikai faced two tags and a two-card grip but lacked a second End in HQ.
+
+The build passed `npm run check`, the staged-media build, 2,262 tests and 70 release-dialog checks. Chromium and WebKit covered desktop, tablet, phone and short landscape. Chromium also covered all iPhone Duo layouts, safe areas and mixed touch and mouse inputs. Checks covered translated title and bullets, fit and scrolling, rotation, opening and closing, and keyboard focus return. Mobile devices were emulated. Physical devices were not tested.
+
 ## Kikai’s flatline plan · December 7, 2026
 
 ### Scoring enables damage

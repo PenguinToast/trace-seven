@@ -33,6 +33,8 @@ const coreCost: Effect = function* (g, p) {
   yield* g.damage(coreDamage, 'core', p, true)
 }
 
+const drawOnGripTrash = 2
+
 export const eventCards: Record<string, Definition> = {
   chastushka: {
     breachPreview: { from: 'hq' },
@@ -52,9 +54,10 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   steelskin_scarring: {
+    ai: { drawOnGripTrash },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, 3),
-    trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: 2 }),
+    trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: drawOnGripTrash }),
   },
   carpe_diem: {
     play: function* (g, p) {

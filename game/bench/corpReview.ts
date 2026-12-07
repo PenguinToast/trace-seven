@@ -1,5 +1,6 @@
 import { cards } from '../catalog.ts'
-import { isAgenda, remote } from '../ai/shared.ts'
+import { cardHints } from '../registry.ts'
+import { isAgenda, remote, upkeepTag } from '../ai/shared.ts'
 import type { Match } from '../engine.ts'
 import type { Action, View } from '../types.ts'
 
@@ -9,6 +10,12 @@ export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
   let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
   let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
+  // Pair the first surviving final-tag hit with the next Corp action.
+  // A tag taken and cleared during the intervening turn isn't a follow-up.
+  let lastTagHit: {
+    turn: number; id: string; grip: number; upkeep: boolean; draws: number; clears: number
+    next?: { tags: number; grip: number; inHQ: boolean }
+  } | undefined
   const offeredOperations = new Set<string>(), playedOperations = new Set<string>()
   // Read each resolved change once, including effects triggered by Runner
   // actions and the final move. Do not count hosted credits as payouts.
@@ -24,10 +31,25 @@ export function corpReview() {
         assetIncome += change.amount
     }
     if (a.kind === 'remove-tag') basicClears++
+    if (lastTagHit && v.side === 'runner' && v.turn === lastTagHit.turn) {
+      if (a.kind === 'draw') lastTagHit.draws++
+      if (a.kind === 'remove-tag') lastTagHit.clears++
+    }
     if (v.side !== 'corp') return
     // Ordinary operation plays only. Count each title once per game,
     // even if the same card remains in HQ for several action menus.
     if (v.phase === 'action' && v.active === 'corp') {
+      if (lastTagHit && !lastTagHit.next && v.turn > lastTagHit.turn) {
+        lastTagHit.next = {
+          tags: v.runner.tags ?? 0, grip: v.runner.hand.length,
+          inHQ: v.corp.hand.some(t => t.id === lastTagHit?.id),
+        }
+      }
+      if (!lastTagHit && v.runner.tags === 1 && a.kind === 'play' && a.id) {
+        const hit = cardHints[a.id]?.tagDamage
+        if (hit?.spendsTag && v.runner.hand.length >= hit.max)
+          lastTagHit = { turn: v.turn, id: a.id, grip: v.runner.hand.length, upkeep: v.rig.some(upkeepTag), draws: 0, clears: 0 }
+      }
       for (const t of v.actions)
         if (t.kind === 'play' && t.id && cards[t.id]?.type === 'operation') offeredOperations.add(t.id)
       if (a.kind === 'play' && a.id && cards[a.id]?.type === 'operation') playedOperations.add(a.id)
@@ -66,7 +88,7 @@ export function corpReview() {
       tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
       scores, fastScores, peakProtected, bankedCredits,
       offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
-      flatline: v.flatline,
+      flatline: v.flatline, lastTagHit,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,

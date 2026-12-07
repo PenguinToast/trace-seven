@@ -327,6 +327,35 @@ export function lethalScore(x: Context, f: Face, budget: number) {
   return damage > r.hand.length
 }
 
+// Damage can lower a variable advancement requirement or put a scoring
+// trigger in range. Reprice the score after spending the tag, card and click.
+export function winsAfterHit(x: Context, op: Face, hit: number, paid: boolean) {
+  const { corp: c, runner: r } = x.v
+  const clicks = c.clicks - Number(!paid)
+  const credits = c.credits - (paid ? 0 : spec(op).cost ?? 0)
+  if (clicks < 0 || credits < 0) return false
+  const spent = Number(!!cardHints[op.id!]?.tagDamage?.spendsTag)
+  const runner = { ...r, tags: (r.tags ?? 0) - spent, hand: r.hand.slice(hit) }
+  const installed = x.roots.find(isAgenda)
+  const site = installed ? x.v.servers.find(s => s.root.includes(installed))! : defaultServer
+  const corp = { ...c, credits, clicks, hand: c.hand.filter(f => f.uid !== op.uid) }
+  const after = { ...x, v: { ...x.v, phase: 'action' as const, corp, runner } }
+  return (installed ? [installed] : corp.hand).some(f => {
+    if (!isAgenda(f)) return false
+    const rule = cardHints[f.id!]?.advancement
+    const cheaper = rule === 'grip'
+    const pointsWin = c.points + scoringPoints(after, f) >= c.goal
+    // Don't spend an operation before a point win that needs no damage.
+    if (pointsWin && !cheaper) return false
+    const target = cheaper ? { ...f, advancement: Math.max(0, (f.advancement ?? r.hand.length) - hit) }
+      : rule === 'discountPerTag' && spent ? { ...f, advancement: (f.advancement ?? 0) + spent } : f
+    const line = findScoringLine(after, site, target, !installed)
+    if (!line) return false
+    const budget = credits - line.cost - Math.max(0, left(target) - line.amount)
+    return pointsWin || lethalScore(after, target, budget)
+  })
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
