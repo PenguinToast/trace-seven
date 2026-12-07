@@ -192,7 +192,7 @@ Use `advancedInstall` for an operation that installs a card with counters. Share
 
 For operations added directly to the Corp score area, use `scoreAsAgenda` for the points gained on play.
 
-Use `recycleArchives` for an asset that removes itself to shuffle cards from Archives into R&D. Share the capacity with the effect. An asset that advances with facedown agendas uses `recycleAdvance` instead.
+Use `recycleArchives` for an asset that removes itself to shuffle cards from Archives into R&D. Share `count` and the compulsory `drawOnRez` with the effect. Use `trashThenRecycle` for the number of cards a scoring effect can shuffle back after trashing from HQ. Use `recycleAdvance` for the number of facedown agendas an asset can convert to advancement counters. Keeping these effects distinct lets the pilot decide which cards can still contribute to a score after a discard.
 
 Use `iceRezModifier` for a signed change from a visible rig card, run source or active upgrade on this server. Set `subtype` when the modifier applies to only one ice type. Mark a purge on the attacked ice's first rez with `purgeOnRez`. `bypassIce` gives the maximum strength for a power counter and the threat threshold for removal.
 

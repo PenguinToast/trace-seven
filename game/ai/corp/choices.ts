@@ -8,6 +8,7 @@ import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
+import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
@@ -31,17 +32,19 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (recovery) return recovery
   if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
     return retributionTarget(x, f)
-  if (x.hard && x.strategy.planFromDeck && a.pickPurpose === 'discard' && f && isAgenda(f) &&
+  if (x.hard && x.strategy.planFromDeck && a.discardCount && f &&
       !has(x.roots, 'regenesis')) {
     const capacity = x.roots.reduce((n, t) =>
-      t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives ?? 0) : n, 0)
+      t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
     // Turn-end discards stay in HQ until the complete group is chosen.
     // Count the commitments already missing from this menu.
     const c = x.v.corp
     const agendas = c.hand.filter(isAgenda)
-    const picked = agendas.filter(t => !x.v.actions.some(o => o.card === t.uid)).length
-    if (capacity && agendas.length - picked > 1 && picked + c.discard.filter(isAgenda).length < capacity)
-      return plan(24 + left(f), 'Keep a short agenda and recycle surplus agendas from Archives.')
+    const available = agendas.filter(t => x.v.actions.some(o => o.card === t.uid))
+    const picked = agendas.length - available.length
+    if (capacity && costsScore(x, f, 'discard')) return skip
+    if (capacity && isAgenda(f) && available.length > 1 && picked + c.discard.filter(isAgenda).length < capacity)
+      return plan(24 + left(f), 'Keep a scoring target and recycle surplus agendas from Archives.')
   }
   if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
@@ -61,7 +64,7 @@ function keep(x: Context, t: Face) {
   if (spec(t).unique && has(x.roots, id)) return 0
   if (['end_of_the_line', 'oppo_research', 'nanomanagement', 'the_holo_man'].includes(id)) return 8
   if (spec(t).subtypes.includes('transaction') || corpTraits.income.has(id)) return 6
-  if (id === 'spin_doctor') return 7
+  if (cardHints[id]?.recycleArchives) return 7
   return spec(t).type === 'ice' ? 4 : 2
 }
 
@@ -270,7 +273,9 @@ function handChoice(x: Context, a: Action, f?: Face) {
       if (x.hard && v.run?.server === 'hq')
         return hqRescue(x, recycle).includes(f) ? plan(16, protect) : skip
       const picked = c.hand.filter(t => isAgenda(t) && v.pickProgress?.picked.includes(t.uid)).length
-      if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= recycle) return skip
+      const target = x.roots.find(isAgenda)
+      const limit = x.hard && x.strategy.planFromDeck ? Math.min(recycle, target ? left(target) : 0) : recycle
+      if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= limit) return skip
     }
     return plan(isAgenda(f) ? 16 : -2, 'Recycling agendas gives immediate advancement counters.')
   }
@@ -278,6 +283,7 @@ function handChoice(x: Context, a: Action, f?: Face) {
     return plan(recoveryPriority(x, f), 'Retrieve the card most useful for your next score.')
   if (a.pickPurpose === 'recycle' && f?.id) {
     if (source === 'sleipnir' && c.hand.includes(f)) return skip
+    if (x.hard && x.strategy.planFromDeck && c.hand.includes(f) && costsScore(x, f, 'shuffleHQ')) return skip
     if (isAgenda(f)) return plan(20, protect)
     if (c.discard.includes(f)) return plan(keep(x, f), funds)
     return plan(12 - keep(x, f), funds)
@@ -382,12 +388,14 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     const attacked = x.server(v.run?.server)
     return attacked && useVoid(x, attacked) ? plan(15, protect) : skip
   }
-  if (x.hard && source === 'longevity_serum' && a.pickPurpose === 'trash' && f?.id) {
-    // Only three cards can return from Archives. Keep a scoring target,
-    // bury surplus agendas and leave the defenses in hand.
+  const capacity = cardHints[source ?? '']?.trashThenRecycle
+  if (x.hard && capacity && a.pickPurpose === 'trash' && f?.id) {
+    // Keep a scoring target and leave room for agendas already in Archives.
     const agendas = c.hand.filter(isAgenda)
-    const committed = agendas.filter(t => v.pickProgress?.picked.includes(t.uid)).length
-    if (isAgenda(f) && agendas.length - committed > 1 && c.discard.filter(isAgenda).length + committed < 3)
+    const available = agendas.filter(t => !v.pickProgress?.picked.includes(t.uid))
+    const committed = agendas.length - available.length
+    if (x.strategy.planFromDeck && costsScore(x, f, 'deck')) return skip
+    if (isAgenda(f) && agendas.length - committed > 1 && c.discard.filter(isAgenda).length + committed < capacity)
       return plan(6 - (spec(f).points ?? 0), protect)
     return skip
   }

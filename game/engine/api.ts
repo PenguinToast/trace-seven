@@ -331,8 +331,10 @@ export type CardHints = {
   outsideHQBonus?: { counters: number; credits: number }
   /** Remove this asset to recycle up to this many facedown agendas, advancing once per agenda. */
   recycleAdvance?: number
-  /** Remove this asset to shuffle up to this many cards from Archives into R&D. */
-  recycleArchives?: number
+  /** A clickless Archives rescue with a mandatory draw on rez. */
+  recycleArchives?: { count: number; drawOnRez: number }
+  /** On scoring, trash cards from HQ before recycling up to this many from Archives. */
+  trashThenRecycle?: number
   /** Variable advancement based on the Runner's visible state. */
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */

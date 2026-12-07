@@ -6,7 +6,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
-const recycleArchives = 2
+const recycleArchives = { count: 2, drawOnRez: 2 }
 const urtica = { base: 2, cost: 0, installedOnly: true, perAdvancement: true } as const
 
 export const assetCards: Record<string, Definition> = {
@@ -34,7 +34,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { recycleArchives },
     smartRez: ctx => {
       const { game: g, window } = ctx
-      if (window !== 'approach-server' || g.corp.deck.length < 2) return false
+      if (window !== 'approach-server' || g.corp.deck.length < recycleArchives.drawOnRez) return false
       const targets = corpTiming.threatenedPiles(g)
       return targets.includes('rd') || targets.includes('archives') || corpTiming.approachShortfall(ctx, 'cards')
     },
@@ -47,7 +47,7 @@ export const assetCards: Record<string, Definition> = {
     },
 
     rez: function* (g) {
-      yield* g.draw('corp', 2)
+      yield* g.draw('corp', recycleArchives.drawOnRez)
     },
     abilities: (g, p, side) =>
       side === 'corp'
@@ -102,4 +102,4 @@ const clearinghouseOnTurnStartAfterTrash = after('clearinghouse', 'on-turn-start
     yield* g.damage(n, 'meat', p)
   })
 
-const spinRecycle = shuffleIntoRD('spin_doctor', 'discard', () => ({ count: recycleArchives, optional: true }))
+const spinRecycle = shuffleIntoRD('spin_doctor', 'discard', () => ({ count: recycleArchives.count, optional: true }))

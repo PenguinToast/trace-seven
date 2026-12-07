@@ -102,7 +102,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   }
   if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
   if (s.ice.length && !x.strategy.expandRemotes && !trap(f) &&
-      (id !== 'spin_doctor' || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
+      (!cardHints[id]?.recycleArchives || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
   if (s.ice.length && x.strategy.expandRemotes && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.strategy.expandRemotes)
@@ -110,7 +110,9 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
       'Complete a defended remote to strengthen your operations.')
   if (trap(f))
     return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
-  if (id === 'spin_doctor') return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)
+  // A larger hand limit makes the draw safer, but does not make a
+  // four-card hand short on options. Leave room for income installs.
+  if (cardHints[id]?.recycleArchives) return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)
   if (id === 'working_prototype') return plan(12, economy)
   if (id === 'b_1001' && !has(x.roots, id)) return plan(8, damage)
   if (x.m.corpStyle?.swarm && corpTraits.swarmAssets.has(id))

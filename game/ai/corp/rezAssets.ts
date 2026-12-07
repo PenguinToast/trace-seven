@@ -7,6 +7,7 @@ import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { rezPrice } from './defense.ts'
 import { actionType } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
+import { neededInArchives } from './recycling.ts'
 import { preserveArchives } from './regenesis.ts'
 import { stealRisk, stoppedByUpgrade } from './rezUpgrades.ts'
 import { canConcealAgenda, plausibleDecoy, scoringPosition, type ScoringPosition } from './scoring.ts'
@@ -90,20 +91,21 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
   const beforeRun = own && v.window === 'end-window'
   const breach = v.window === 'approach-server' && !stoppedByUpgrade(x)
   const site = x.server(v.run?.server)
+  const rescue = cardHints[f.id!]?.recycleArchives
+  if (rescue) {
+    const { count, drawOnRez } = rescue
+    if (c.deck < drawOnRez || (c.deck === drawOnRez && !c.discard.length)) return skip
+    if (breach && ((site?.id === 'archives' && agendasInArchives(x)) || threatened(x, f)))
+      return plan(16, 'Draw and recycle cards before the Runner can access them.')
+    if (!action || !c.clicks || decoy(x, f)) return skip
+    if (c.hand.length + drawOnRez <= c.handSize)
+      return plan(9, 'Refill HQ while you still have clicks to play the cards.')
+    if (x.hard && x.strategy.planFromDeck && !position.installed &&
+        c.hand.filter(isAgenda).length > count && c.deck > drawOnRez + 4 && !agendasInArchives(x))
+      return plan(7.5, 'Draw for options and recycle excess agendas at discard.')
+    return skip
+  }
   switch (f.id) {
-    case 'spin_doctor': {
-      // Two compulsory draws. With exactly two cards left, recycle
-      // immediately so the next mandatory draw doesn't lose the game.
-      if (c.deck < 2 || (c.deck === 2 && !c.discard.length)) return skip
-      if (breach && ((site?.id === 'archives' && agendasInArchives(x)) || threatened(x, f)))
-        return plan(16, 'Draw and recycle cards before the Runner can access them.')
-      if (action && c.clicks && x.hard && x.strategy.planFromDeck && !position.installed &&
-          c.hand.length > c.handSize - 2 && c.hand.filter(isAgenda).length >= 3 &&
-          c.deck > 6 && !agendasInArchives(x) && !decoy(x, f))
-        return plan(7.5, 'Draw for options and recycle excess agendas at discard.')
-      return action && c.clicks && !decoy(x, f) && c.hand.length <= c.handSize - 2
-        ? plan(9, 'Refill HQ while you still have clicks to play the cards.') : skip
-    }
     case 'front_company':
       return beforeRun ? plan(6, 'Force the first run onto a central server.') : skip
     case 'tiered_subscription':
@@ -167,11 +169,13 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
 export function assetAbility(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   const { v } = x
   const c = v.corp
+  if (cardHints[f.id!]?.recycleArchives) {
+    if (c.deck && v.run?.server !== 'archives' && !threatened(x, f) &&
+        (preserveArchives(x) || neededInArchives(x))) return skip
+    return c.discard.length && (agendasInArchives(x) || c.deck <= 4 || threatened(x, f))
+      ? plan(17, 'Shuffle accessible cards back into R&D.') : skip
+  }
   switch (f.id) {
-    case 'spin_doctor':
-      if (preserveArchives(x) && c.deck && v.run?.server !== 'archives') return skip
-      return c.discard.length && (agendasInArchives(x) || c.deck <= 4 || threatened(x, f))
-        ? plan(17, 'Shuffle accessible cards back into R&D.') : skip
     case 'cybersand_harvester':
       return counters(f, 'credit') && (threatened(x, f) || (c.credits < 3 && counters(f, 'credit') >= 4))
         ? plan(15, 'Cash out the credits stored on the harvester.') : skip

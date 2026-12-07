@@ -67,3 +67,132 @@ test('Moon Pool counts extra HQ accesses and leaves enough room to recover a fac
   assert.equal(prize.zone, 'deck')
   assert.equal(next.zone, 'hand')
 })
+
+test('Spin Doctor keeps a winning Moon Pool target over a shorter one-point agenda', () => {
+  const g = fixture()
+  g.active = 'corp'
+  for (let i = 0; i < 2; i++) g.addToScore(add(g, 'offworld_office'), 'corp')
+  g.check()
+  rez(g, 'spin_doctor', 'new')
+  rez(g, 'moon_pool', 'new')
+  g.corp.credits = 2
+  const win = add(g, 'offworld_office')
+  const short = add(g, 'false_lead')
+  const long = add(g, 'send_a_message')
+  // Together with the Doctor's two draws, this leaves two mandatory discards.
+  for (let i = 0; i < 2; i++) add(g, 'hedge_fund')
+  play(g['endTurn']('corp', g.corp), d => decision(g, d))
+  assert.equal(win.zone, 'hand')
+  assert.equal(short.zone, 'discard')
+  assert.equal(long.zone, 'discard')
+  g.active = 'corp'
+  g.corp.clicks = 3
+  assert.throws(() => play(g['actionPhase']('corp', g.corp), d => decision(g, d)), () => g.winner === 'corp')
+  assert.equal(win.zone, 'scored')
+})
+
+test('Regenesis seeds a facedown prize at turn end only with protection for Archives', () => {
+  for (const protectedByDoctor of [false, true]) {
+    const g = fixture()
+    g.active = 'corp'
+    put(g, 'regenesis', 'new')
+    if (protectedByDoctor) rez(g, 'spin_doctor', 'new')
+    const prize = add(g, 'send_a_message')
+    while (g.corp.hand.length < 6) add(g, 'hedge_fund')
+    play(g['endTurn']('corp', g.corp), d => decision(g, d))
+    assert.equal(prize.zone, protectedByDoctor ? 'discard' : 'hand')
+    if (!protectedByDoctor) continue
+    assert.ok(!prize.faceup)
+    g.active = 'runner'
+    run(g, undefined, 'archives')
+    window(g, 'approach-server')
+    assert.equal(prize.zone, 'deck')
+  }
+})
+
+test('Moon Pool protects Archives without also recycling the only scoring target in HQ', () => {
+  const g = fixture()
+  put(g, 'moon_pool', 'new')
+  const prize = add(g, 'send_a_message', 'discard')
+  const next = add(g, 'longevity_serum')
+  run(g, undefined, 'archives')
+  window(g, 'approach-server')
+  assert.equal(prize.zone, 'deck')
+  assert.equal(next.zone, 'hand')
+})
+
+test('Moon Pool uses a facedown agenda for the last counter and keeps the next agenda in HQ', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 0
+  put(g, 'moon_pool', 'new')
+  const target = put(g, 'false_lead', 'new')
+  target.counters.advancement = 2
+  const spare = add(g, 'send_a_message', 'discard')
+  const next = add(g, 'longevity_serum')
+  window(g, 'response')
+  assert.equal(spare.zone, 'deck')
+  assert.equal(target.zone, 'scored')
+  assert.equal(next.zone, 'hand')
+})
+
+test('Sprint trades HQ safety for a winning score only when it can keep the whole line', () => {
+  for (const winning of [false, true]) {
+    const g = fixture()
+    g.active = 'corp'
+    if (winning) {
+      for (let i = 0; i < 2; i++) g.addToScore(add(g, 'offworld_office'), 'corp')
+      g.addToScore(add(g, 'false_lead'), 'corp')
+      g.check()
+    }
+    const agenda = add(g, 'false_lead')
+    const tool = add(g, 'nanomanagement')
+    play(g.play(add(g, 'sprint')), d => decision(g, d))
+    assert.equal(agenda.zone, winning ? 'hand' : 'deck')
+    if (winning) assert.equal(tool.zone, 'hand')
+    assert.equal(g.corp.hand.length, 3)
+  }
+})
+
+// Smart timing may skip this window unless another ability opens it.
+// Exercise the actual choice between shuffling now and waiting.
+function offerDoctor(g: ReturnType<typeof fixture>, uid: string) {
+  g.applyTiming({ side: 'corp', settings: { stops: { 'end-window': 'able' } } })
+  let offered = false
+  play(g.window('end-window'), d => {
+    if (d.side === 'corp' && d.options.some(a => a.kind === 'ability' && a.card === uid)) offered = true
+    return decision(g, d)
+  })
+  assert.ok(offered)
+}
+
+test('Spin Doctor keeps a Kakurenbo target in Archives only when it can be scored immediately', () => {
+  for (const short of [false, true]) {
+    const g = fixture()
+    g.active = 'corp'
+    const doctor = rez(g, 'spin_doctor', 'new')
+    add(g, 'kakurenbo')
+    const prize = add(g, short ? 'elivagar_bifurcation' : 'send_a_message', 'discard')
+    prize.faceup = true
+    g.corp.clicks = 0
+    offerDoctor(g, doctor.uid)
+    assert.equal(prize.zone, short ? 'discard' : 'deck')
+  }
+})
+
+test('Spin Doctor leaves usable advancement fuel in Archives until the Runner attacks it', () => {
+  const g = fixture()
+  g.active = 'corp'
+  const doctor = rez(g, 'spin_doctor', 'new')
+  put(g, 'moon_pool', 'new')
+  add(g, 'false_lead')
+  const spare = add(g, 'send_a_message', 'discard')
+  g.corp.clicks = 0
+  offerDoctor(g, doctor.uid)
+  assert.equal(spare.zone, 'discard')
+  assert.equal(doctor.zone, 'installed')
+  g.active = 'runner'
+  run(g, undefined, 'archives')
+  window(g, 'approach-server')
+  assert.equal(spare.zone, 'deck')
+})

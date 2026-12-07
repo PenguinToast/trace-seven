@@ -39,6 +39,47 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Keeping scoring routes · December 7, 2026
+
+### The nine Corp regressions
+
+These nine lists were selected for losing wins in the [previous comparison](#fresh-comparison). The original columns use the same 180 deals per list and the Hard Runner from `e0156a0c`. The repeat uses 360 new deals per list against the Hard Runner from `d9d022df`. Each sample splits evenly between unchanged lists and three legal playset substitutions per side. The repeat compares the pre-remote Corp, the pilot with remote and hand changes, and the revised recycling policy.
+
+| Corp | Original before | Remote only | With recovery | Repeat before | With recovery | Revised |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Income NBN | 102 | 95 | 96 | 197 | 206 | 206 |
+| Income Undertow | 67 | 66 | 63 | 136 | 145 | 147 |
+| Kakurenbo Jinteki | 83 | 84 | 82 | 154 | 157 | 158 |
+| Mitosis Kikai | 86 | 86 | 79 | 161 | 154 | 155 |
+| Mitosis Jinteki | 100 | 99 | 99 | 209 | 214 | 214 |
+| Mitosis Weyland | 121 | 120 | 120 | 212 | 210 | 210 |
+| Built to Last | 91 | 89 | 89 | 163 | 165 | 165 |
+| Doubleblind | 87 | 86 | 85 | 148 | 163 | 163 |
+| Sparring HB | 94 | 94 | 93 | 179 | 181 | 181 |
+| Total | 831 | 819 | 806 | 1,559 | 1,595 | 1,599 |
+
+Remote changes gained 19 wins and lost 31 on the original nine. In 25 losses the first difference was a remote install. Through the following Corp turn, only the previous pilot scored in five games, only the remote pilot in one, both in five and neither in 20. Some windows slipped away. Allowing the first income remote to count unfunded ice cost seven wins in a separate paired trial, so the funded defense rule stays.
+
+Adding hand recovery gained 33 and lost 46. In games that first diverged on an early Spin Doctor rez the split was 14 gained and 25 lost, versus 19 and 21 for discards. The same early rez gained 40 net wins on the other 29 lists. A first difference can change every subsequent draw and decision. Seven of the nine improved on the repeat before this revision. Kikai and Weyland still trail the earlier pilot.
+
+### Which cards to keep
+
+In `regress-changed/bench-mitosis-nrdb92328/sidechannel/5`, Spin Doctor used to shuffle away two copies of Send a Message. Waiting let Moon Pool convert them into counters to score False Lead on turn nine. In `route-original/bench-kakurenbo-nrdb92328/nrdb99237/4`, Moon Pool protected Archives without trashing Longevity Serum. The Corp scored it on the next turn. [Engine tests](tests/ai/handRecovery.test.ts) also exercise a forced Archives rescue, protected Regenesis, an immediate Kakurenbo target, simultaneous choices and the accelerator needed after Sprint.
+
+The revised pilot recovered one win on the original 1,620 deals. On the 3,240 repeat deals (`regress-control` and `regress-changed`, 12 per pairing) it gained five wins and lost one. The broader trial used 38 × 15 lists and six new deals per pairing in each condition, with the same `d9d022df` Runner in both arms.
+
+| New deals | Previous Corp wins | Revised | Gained / lost |
+| --- | ---: | ---: | ---: |
+| `route-original` | 1,685 | 1,688 | 4 / 1 |
+| `route-remix` | 1,855 | 1,855 | 1 / 1 |
+| Total | 3,540 | 3,543 | 5 / 2 |
+
+The 32 games with changed results or audit metrics first diverged on 10 discards, seven Moon Pool choices, six Spin Doctor activations, five Longevity Serum choices and four Sprint shuffles. The two lost wins involved feeding Regenesis against Docklands and delaying Spin Doctor against Sparring Shaper. Neither loss demonstrates that a different choice would be better on average.
+
+There were nine more scores, but only seven winners changed in 6,840 games. This is too little evidence for a general win-rate claim. The broader experimental policy lost 16 net wins in a separate 6,840-deal trial. It also promoted early Spin Doctor installs in decks with higher hand limits and kept nonwinning scores through direct HQ shuffles. Both changes were dropped.
+
+Checked the translated What’s new dialog in Chromium and WebKit across the responsive matrix, including short landscape phones, simulated safe areas, every iPhone Duo layout and mixed touch and mouse input. Checked opening, scrolling, rotation, dismissal, keyboard focus and reopening. Device coverage used emulation.
+
 ## Remote defense and HQ recovery · December 7, 2026
 
 ### Why the first layer failed
