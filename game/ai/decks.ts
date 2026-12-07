@@ -3,7 +3,10 @@ import { relayGuards, warehouseGuards } from '../heist/plans.ts'
 import { cashEvents, corpTraits, engineCards } from './traits.ts'
 import { esa, padma } from './runner/core.ts'
 import { cards } from '../catalog.ts'
+import { cardHints } from '../registry.ts'
 import type { View } from '../types.ts'
+
+const centralPayoffs = Object.keys(cardHints).filter(id => cardHints[id]?.allCentrals)
 
 // A deck can pursue several plans. Never infer its contents from the
 // opponent's list or the ordering of an unseen stack.
@@ -18,7 +21,7 @@ export function runnerStyle(v: View) {
     stealth: owns('afterimage', 'corsair', 'mu_safecracker', 'penrose'),
     sabotage: id === esa || owns('chastushka', 'marrow'),
     events: owns('debbie_downtown_moreira', 'swift', 'sang_kancil', 'aniccam'),
-    deepDive: owns('deep_dive', 'chain_reaction'),
+    deepDive: centralPayoffs.some(id => !!pool[id]),
     rd:
       owns('conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id === padma,
   }
@@ -121,7 +124,9 @@ export function corpStyle(v: View): CorpStyle {
     ice: ice / size,
     attrition: !fortress && ice / size >= 0.3 && engines / size < 0.08,
     fast: fast > 0,
-    horizontal: horizontal >= 2,
+    // An ice-heavy list can use remote payoffs opportunistically without
+    // spreading its ice across more sites than it can keep occupied.
+    horizontal: horizontal >= 2 && assets * 2 >= ice,
     punish: punish >= 2,
     lethal: lethal / size >= 0.065,
   }

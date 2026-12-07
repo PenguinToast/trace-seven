@@ -1,5 +1,6 @@
 import { cards } from '../catalog.ts'
 import type { Action, View } from '../types.ts'
+import type { Observations } from './opponent.ts'
 import { context, type Context } from './context.ts'
 import { corpStyle, type CorpStyle } from './decks.ts'
 import { observe } from './remoteBelief.ts'
@@ -14,6 +15,7 @@ import { wageKey } from './corp/rezAssets.ts'
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export interface Memory {
   seen?: Record<string, number>
+  shown?: Observations
   // For ablations in offline self-play only.
   beliefWeight?: number
   turn?: number
@@ -100,6 +102,7 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
   const x = context(view, difficulty, m)
+  if (x.opponent) m.shown = x.opponent.seen
   if (view.side === 'runner') observeRun(x, m)
   return x
 }

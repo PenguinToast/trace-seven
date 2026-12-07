@@ -2332,6 +2332,9 @@ export class Match implements Game {
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
       ...(this.failedDraw ? { failedDraw: this.failedDraw } : {}),
       ...(includeDeck && viewer === side ? { decklist: this.lists[viewer] } : {}),
+      ...(viewer === 'runner' && this.active === 'runner' && !this.heist && {
+        centralRuns: centralIds.filter(id => this.flags['success:' + id]),
+      }),
       turn: this.turn,
       active: this.active,
       decision: d.side,

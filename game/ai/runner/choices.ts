@@ -283,7 +283,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
-  if (v.heist?.centralRuns && a.pickVerb === 'Access' && f && cards[id]?.type === 'agenda') {
+  if ((v.heist?.centralRuns || (x.hard && f?.otherZone === 'aside')) &&
+      a.pickVerb === 'Access' && f && cards[id]?.type === 'agenda') {
     // Deep Dive sets these cards aside, so R&D root upgrades do not apply.
     const value = exposedAgenda(x, { id: 'rd', label: 'R&D', ice: [], root: [] }, f, {
       hand: r.hand.length, clicks: r.clicks - Number(v.actions.some(t => t.mode === 'decline')),

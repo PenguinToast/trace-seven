@@ -1,5 +1,6 @@
 import { engineCards, runnerTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
@@ -157,6 +158,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     if (id === 'alarm_clock' && v.decklist?.wake_implant_v2a_jrj)
       return plan(6.5, 'Use the free HQ run to charge Wake Implant.')
   }
+  if (cardHints[id]?.allCentrals) return plan(20, 'Use the three successful central runs this turn.')
   switch (id) {
     case 'marrow':
       if (hard && r.identity.id === esa)
@@ -182,9 +184,6 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     case 'strike_fund':
     case 'carpe_diem':
       return plan(8.6, moneyReason)
-    case 'deep_dive':
-    case 'chain_reaction':
-      return plan(20, 'Use the three successful central runs this turn.')
     case 'running_hot':
       return plan(x.runnerStyle().sabotage && r.hand.length > 2 ? 9 : 2, 'Exchange damage for extra actions.')
     case 'ashen_epilogue':

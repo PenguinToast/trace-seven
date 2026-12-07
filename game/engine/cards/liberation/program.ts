@@ -22,10 +22,12 @@ import { poolAfter } from '../../payments.ts'
 // can put ice in range after the encounter has begun (CR 9.6.5d).
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
+const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
 const cupellationAccess = { cards: 2, cost: 1 }
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
+    ai: { discount: audrey },
     pumpTarget: (g, p) => p.counters.virus > 0,
     // A private benefit affects the ordering of options only. It must never signal a pause.
     pumpBenefit: (g) => g.runner.hand.some((t) => t.id === 'strike_fund' || t.id === 'steelskin_scarring'),
@@ -38,7 +40,7 @@ export const programCards: Record<string, Definition> = {
     abilities: alternatives(
       customBreak(
         '',
-        2,
+        audrey.amount,
         (g, p) => p.counters.virus > 0,
         named('{n} virus counter', { n: 1 }),
         function* (g, p) {
@@ -57,7 +59,7 @@ export const programCards: Record<string, Definition> = {
                   const q = yield* g.pick('runner', msg('Trash a card from the grip'), g.runner.hand, false, p, { purpose: 'trash' })
                   if (q) {
                     yield* g.trash(q)
-                    g.boost(p, 3)
+                    g.boost(p, audrey.gripPump)
                   }
                 },
               },

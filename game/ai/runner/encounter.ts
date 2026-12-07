@@ -38,12 +38,16 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       const credits = optionsBudget(v)
       const quote = planBreak(x, blocker, site, x.m.runCard, pool, { credits })
       if (rule && quote.cost <= credits) {
+        if (rule.gripPump && a.dynamic === 'pump') {
+          if (!quote.used[f.uid] || strength(f) >= strength(blocker)) return skip
+          return plan(18, 'Reach the strength required to use this breaker.')
+        }
         if (quote.used[f.uid]) return rule.kind === 'weaken'
           ? plan(21, 'Lower the ice’s strength first to save credits on the break.')
           : plan(20, 'Stop the dangerous subroutines using the available counters or credits.')
         if (rule.kind === 'break' || !has(v.rig, 'arruaceiras_crew')) return skip
       }
-      if (!blocker.subs?.some(t => t.broken) && pool.some(t => t.rule.afterBreak && quote.used[t.uid])) {
+      if (!blocker.subs?.some(t => t.broken) && pool.tools.some(t => t.rule.afterBreak && quote.used[t.uid])) {
         if (a.dynamic === 'auto-pump-and-break') return skip
         if (partialBreak(a, f, blocker) && (classes[id] || a.kind === 'runner-ability'))
           return plan(18 - (a.creditCost ?? 0) * 0.1, 'Stop the dangerous subroutines using the available counters or credits.')
@@ -120,7 +124,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   const lower = 'Lower the ice’s strength to remove it or activate a breaker.'
   if (id === 'arruaceiras_crew' && a.abilityMode === 'trash') return plan(24, lower)
   if (id === 'arruaceiras_crew') {
-    const reduction = breakPool(x).reduce((n, t) =>
+    const reduction = breakPool(x).tools.reduce((n, t) =>
       n + (t.rule.kind === 'weaken' && !t.rule.onEncounter ? t.uses * t.rule.amount : 0), 0)
     if (strength(ice) <= 2 + reduction || x.runnerStyle().tags) return plan(19, lower)
   }
@@ -141,7 +145,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
       return plan(5, protection)
     }
     const costly = id === 'revolver' && a.abilityMode === 'trash'
-    const free = a.creditCost === 0 || cardHints[id]?.discount?.kind === 'break'
+    const free = a.creditCost === 0 || (cardHints[id]?.discount?.kind === 'break' && !cardHints[id]?.discount?.gripPump)
     const count = Math.min(a.breakCount, unbroken.length, 5)
     return plan((free ? 17 : costly ? 1 : 8) + count * 0.21 - 0.08 * (a.creditCost ?? 0), protection)
   }

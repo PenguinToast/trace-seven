@@ -1,5 +1,6 @@
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
@@ -30,19 +31,25 @@ function extraAccesses(x: Context, via: string) {
 // for the turn-end trigger, or turn the sweep into a Deep Dive.
 function sweep(x: Context, s: Server, via: string) {
   const { v } = x
-  const done = v.heist?.centralRuns
+  const ordinary = x.hard && !v.heist && !v.mission && x.runnerStyle().deepDive
+  const done = ordinary ? v.centralRuns ?? ['hq', 'rd', 'archives'].filter(id => x.m.reached?.[id]) : v.heist?.centralRuns
   if (!done || remote(s) || done.includes(s.id)) return
   const r = v.runner, spare = runClicks(v, via) - (2 - done.length)
-  const score = (spare >= 0 && has(v.rig, 'jeitinho')) || (spare >= 1 && has(r.hand, 'jeitinho'))
-  const dive = spare >= 1 && has(r.hand, 'deep_dive')
-  if (!score && !dive) return
+  const score = !ordinary && ((spare >= 0 && has(v.rig, 'jeitinho')) || (spare >= 1 && has(r.hand, 'jeitinho')))
+  const payoff = spare >= 1 && r.hand.find(f => {
+    const effect = cardHints[f.id!]?.allCentrals
+    if (effect === 'access') return true
+    return ordinary && effect === 'trash' && v.servers.reduce((n, site) => n + site.root.length + site.ice.length, 0) >= 2
+  })
+  if (!score && !payoff) return
+  const dive = !!payoff && cardHints[payoff.id!]?.allCentrals === 'access'
   if (score && r.scored.filter(f => f.id === 'jeitinho').length === 2)
     return plan(26, 'Complete all three centrals to win with your third Jeitinho.')
   const full = done.length === 2 ? 17 : (s.id === 'archives' ? 7 : 9) + Number(dive)
   // Before spending a whole turn on this, price the remaining centrals.
   // Hosted run credits can cover only this server. Leave cash for Deep Dive.
   let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) -
-    (dive ? 2 : Number(!has(v.rig, 'jeitinho')))
+    (payoff ? (cards[payoff.id!].cost ?? 0) : Number(!has(v.rig, 'jeitinho')))
   if (via === 'clean_getaway') budget += 6
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
   const pool = breakPool(x)
@@ -57,10 +64,16 @@ function sweep(x: Context, s: Server, via: string) {
       else {
         const quote = planBreak(x, ice, site, event, pool)
         toll += quote.cost
-        spend(pool, quote.used)
+        spend(pool, quote.used, quote.grip)
       }
     }
     budget -= Math.max(0, toll - (event ? runFunding(v, site, event) : 0))
+  }
+  if (ordinary) {
+    // Start on a productive central. Commit to an empty Archives only
+    // once the other two runs have succeeded and the payoff is funded.
+    if (budget < (dive ? magistrateCost(x) : 0) || (s.id === 'archives' && done.length < 2)) return
+    return plan([2, 5, 14][done.length], 'Use the three successful central runs this turn.')
   }
   // A first Jeitinho alone is worth zero points. Preserve room for
   // economy and exposed agendas until a second payoff comes into reach.
@@ -240,6 +253,10 @@ function targetValue(x: Context, s: Server, via: string) {
       }
     }
   }
+  if (!v.heist && sequence) {
+    reward += sequence.score
+    reason = sequence.reason
+  }
   // At low cash prefer charging Coalescence. Padma charges at run start,
   // early enough to fund the first encounter.
   const charge = s.id === 'rd' && !count && canRecharge(x) &&
@@ -269,7 +286,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const { v, hard, easy } = x
   const { runner: r, corp: c } = v
   const { event } = target
-  const grip = target.grip + target.shield
+  let grip = target.grip + target.shield
   let { reward, risk } = target
   const priceToPlay =
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
@@ -281,7 +298,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     clicks = runClicks(v, via),
     damage = 0
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
-  const pool = breakPool(x)
+  const pool = breakPool(x, target.grip)
   if (bypass === 2) clicks--
   for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
     const ice = s.ice[i]
@@ -292,7 +309,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
         if (bankhar && grip - damage < 3) return
         if (hard) {
           if (grip - damage < 3 && available >= 3 && c.hand.length && r.deck &&
-              (spec(c.identity)?.faction === 'jinteki' || v.servers.some(t => has(t.ice, 'anemone'))))
+              (x.opponent ? x.opponent.threat('anemone')
+                : spec(c.identity)?.faction === 'jinteki' || v.servers.some(t => has(t.ice, 'anemone'))))
             risk += grip - damage < 2 ? 14 : 6
           // The starting guard on Lab R&D is a code gate. Adding a fracter
           // to this rig can't improve our chance of matching that class.
@@ -346,7 +364,12 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       risk += alternative.risk
       clicks -= alternative.clicks
       damage += alternative.damage
-    } else if (passage === quote.cost) spend(pool, quote.used)
+    } else if (passage === quote.cost) {
+      spend(pool, quote.used, quote.grip)
+      grip -= quote.grip
+    }
+    // Damage prevention cannot pay a breaker’s grip cost.
+    pool.grip = Math.max(0, grip - Math.max(target.shield, damage))
     cost += passage
   }
   if (has(s.root, 'manegarm_skunkworks')) {
@@ -368,7 +391,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       damage && spec(c.identity)?.faction === 'jinteki' && r.deck && grip - damage + clicks < 2)
     return
   const spent = entry + Math.max(0, cost - funding)
-  return { spent, cost, clicks, damage, reward, risk, runCredits: Math.max(0, funding - cost) }
+  return { spent, cost, clicks, damage, grip: grip - target.shield, reward, risk, runCredits: Math.max(0, funding - cost) }
 }
 
 export function run(x: Context, s: Server, via = ''): Plan {
@@ -378,15 +401,15 @@ export function run(x: Context, s: Server, via = ''): Plan {
   if (!route) return skip
   const { v, hard, easy } = x
   const { runner: r, corp: c } = v
-  const { grip, repeat, extra, unknown } = target
-  const { spent, cost, clicks, damage } = route
+  const { repeat, extra, unknown } = target
+  const { spent, cost, clicks, damage, grip } = route
   const successDamage = hard && !x.m.success
     ? v.servers.reduce((sum, other) => sum + (other.id === s.id ? 0 :
         other.root.filter(f => f.id === 'sacrifice_zone_expansion' && counters(f) > 0).length), 0)
     : 0
   // This meat damage can fire before any access. Net shields cannot pay it.
   if (successDamage > grip - Math.max(0, damage - target.shield)) return skip
-  const buffer = target.atAccess - damage - successDamage
+  const buffer = target.atAccess - (target.grip - grip) - damage - successDamage
   let { reward, risk } = route
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is

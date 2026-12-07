@@ -1,7 +1,8 @@
 import { breakPool, spend } from '../breakDiscounts.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, planBreak } from '../encounters.ts'
+import { classes, heapSwapCost, iceEffects, planBreak } from '../encounters.ts'
 import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -65,9 +66,9 @@ export function serverDefense(x: Context, s: Server, budget: number) {
     const ice = s.ice[i]
     const fee = ice.rezzed ? 0 : (spec(ice).cost ?? 0)
     if (budget - paid < fee) continue
-    const { cost, used } = planBreak(x, ice, s, '', pool, { rezBudget: budget - paid - fee })
+    const { cost, used, grip } = planBreak(x, ice, s, '', pool, { rezBudget: budget - paid - fee })
     const value = iceThreat(x, ice, s, cost)
-    spend(pool, used)
+    spend(pool, used, grip)
     // Even a free passage can consume a tool needed farther in.
     if (!value && !Object.keys(used).length) continue
     paid += fee
@@ -105,3 +106,41 @@ export function serverDefense(x: Context, s: Server, budget: number) {
   return { tax, paid, stop }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
+
+// A fresh installation can change which layer deserves a limited break.
+// Compare complete routes with the same bank before committing this click.
+export function addedDefense(x: Context, s: Server, ice: Face, budget: number) {
+  const alone = iceThreat(x, ice, s)
+  if (!x.hard || !x.strategy.shared || alone || !s.ice.length ||
+      budget < s.ice.length + (spec(ice).cost ?? 0) || !breakPool(x).tools.some(t => !t.target)) return alone
+  if (protection(x, s, budget)) return alone
+  const after = { ...s, ice: [...s.ice, ice] }
+  return protection(x, after, budget - s.ice.length)
+}
+
+// For an agenda that must stay installed through the Runner's turn,
+// consider a public heap breaker brought back with Simulchip. Quote the
+// whole route after the trade, so one chip cannot install two answers.
+export function scoringDefense(x: Context, s: Server, budget: number) {
+  let guard = serverDefense(x, s, budget)
+  const { rig, runner } = x.v
+  if (!x.hard || !x.strategy.shared || !guard.tax) return guard
+  const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
+  if (!chip) return guard
+  const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
+  if (!spare) return guard
+  const available = (runner.maxMemory ?? 4) - (runner.memory ?? 0) + (spec(spare).memory ?? 0)
+  for (const card of runner.discard) {
+    if (!card.id || !classes[card.id] || (spec(card).memory ?? 0) > available) continue
+    const install = heapSwapCost(chip.id!, card)
+    const breaker = { id: card.id, uid: card.uid }
+    const next = {
+      ...x,
+      v: { ...x.v, rig: rig.filter(t => t !== spare && t !== chip).concat(breaker) },
+      breakers: [...x.breakers, breaker],
+    }
+    const alt = serverDefense(next, s, budget)
+    if (!alt.stop && (guard.stop || alt.tax + install < guard.tax)) guard = { ...alt, tax: alt.tax + install }
+  }
+  return guard
+}

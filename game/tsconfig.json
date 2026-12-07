@@ -24,6 +24,7 @@
     "ui",
     "ai",
     "bench/paired.ts",
+    "bench/archetypes.ts",
     "story",
     "heist",
     "puzzles",

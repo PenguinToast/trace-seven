@@ -14,7 +14,17 @@ The Runner tracks which installed cards it actually accessed. If a successful ru
 
 Both Hard pilots [budget break discounts](ai/breakDiscounts.ts) over the known ice. [Card definitions](engine/cards/README.md#public-estimates-for-bots-and-hints) supply the amount, payment, timing and target. The policy compares each breaker’s pump and break costs after applying combinations of tools. It can save Leech or Devil Charm for a more expensive pump, or reserve an Endurance activation for the next layer. Botulus only helps on its host and Boomerang on its marked ice. A paid break or a free Botulus break can unlock Poison Vial.
 
-The Runner checks affordability again on reaching the ice and can change plans if credits ran short. Each instance has its own budget. A tie favors fewer activations. Unknown ice gets no assumed discount. This estimates the cost of fully breaking known threats. Taking a subroutine, installing a program mid-run and accepting a tag to remove ice remain separate tactical choices.
+The Runner checks affordability again on reaching the ice and can change plans if credits ran short. Audrey v2 needs both virus counters and cards from the grip to cover a strength gap. A reduction like Leech can save a card. At equal credit cost the planner prefers to keep more cards, then use fewer activations. Unknown ice gets no assumed discount. This estimates the cost of fully breaking known threats. Taking a subroutine and accepting a tag to remove ice remain separate tactical choices.
+
+The Corp checks whether two layers that appear free individually would exhaust a shared tool, allowing for installation and rez costs. Before leaving an agenda out through the Runner’s turn it can also price one visible Simulchip trade. It looks for a spare program, enough memory and a breaker in the heap, then prices the new route including installation. It cannot see a breaker waiting in the grip.
+
+### Adapting to a deck
+
+In ordinary Hard games the [opponent estimate](ai/opponent.ts) remembers the largest number of copies of each card seen together. A card seen twice in HQ may be the same copy. Two copies seen together in HQ and Archives prove two imports. Subtracting the minimum observed influence from the identity’s limit gives an **upper bound** on remaining influence. Known copies that disappeared into hidden zones might still be available. The estimate also applies copy and faction limits. It makes no influence deduction from a missing limit and skips missions and Heists.
+
+The Corp gives more weight to defending a central after seeing a multiaccess event that could recur. Only the current run and visible bonuses enter the breach calculation. The Runner can remember imported damage cards and traps, recognize tag payoffs and keep enough cards or clicks to survive. Spare influence alone does not predict a particular import. These are specific threat estimates, with no attempt to reconstruct the opponent’s list or assign odds to all legal decks.
+
+The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
 ### Comparing Hard policies across decks
 
@@ -35,6 +45,21 @@ BASELINE="$control/game/ai.ts" EXTRA_DISCOUNTS=1 RUNNER='bench-endurance bench-p
 Each JSON line includes wins gained and lost, the seed and first differing move for each changed deal, and opportunity counts on the baseline path. The candidate sees each menu with its own memory updated from the actual move. On any disagreement a separate game determines the candidate outcome. Identical play needs no second run. Counts overlap. `discountAvailable` counts action menus with a charged or one-shot tool and `discountPlanned` requires a known layer where the planner would use one. `offers` breaks down live encounter menus by card. A changed decision on a menu containing a card can have another cause. Compare each seat separately because they can use the same deal.
 
 For the [original Leech comparison](CHECKS.md#hard-ai-replay-review--december-6-2026), use the evaluator and candidate from `18e9056` against `872447e`, with `CARD=leech`, 20 samples and prefix `architect-leech`. The original full-library comparison used that same candidate against `49176e6`.
+
+### Testing deck and opponent adaptation
+
+Run from `game/`. [The archetype benchmark](bench/archetypes.ts) pairs eight decks per side, including four validated variations that keep the base identity. By default it disables one side’s deck-style flags at a time. `CONTROL=scouting` instead disables the new opponent estimates on one side. Both controls retain ordinary tactical play. The report tracks whether signature cards reached hand, were playable and were played, plus basic Archives attempts and steals from set-aside cards. Each of those counts except run attempts is per game.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive 55567e9 game ':!game/public' | tar -x -C "$previous"
+./with-bun bun bench/archetypes.ts 10 style-holdout
+CONTROL=scouting ./with-bun bun bench/archetypes.ts 10 read-holdout
+BASELINE="$previous/game/ai.ts" SEAT=runner RUNNER='dive chain' ./with-bun bun bench/archetypes.ts 30 central-fresh
+BASELINE="$previous/game/ai.ts" SEAT=corp CORP='horizontal hypoxia nrdb99046' ./with-bun bun bench/archetypes.ts 30 alternate-fresh
+```
+
+For [loss review](CHECKS.md#hard-ai-loss-review-and-deck-adaptation--december-6-2026), use `BASELINE="$previous/game/ai.ts"` in the paired commands above. Set `OPPONENT_POLICY="$control/game/ai.ts"` to keep the original targeted opponent, or `OPPONENT_POLICY="$old/game/ai.ts"` for the original stock games. Without that override the opponent uses the baseline. The evaluator checks observed copy counts against the actual list after ranking. The `reads` totals count games where the candidate saw each signal along the baseline path.
 
 ## Offline engine search
 

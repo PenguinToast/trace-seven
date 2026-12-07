@@ -25,6 +25,7 @@ const tailgateAccess = 2
 
 export const eventCards: Record<string, Definition> = {
   chain_reaction: {
+    ai: { allCentrals: 'trash' },
     canPlay: allCentrals,
     play: function* (g) {
       const targets = yield* selectCards(g, R, msg('Trash 2 installed Corp cards'), g.installed(C), 2, {

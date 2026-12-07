@@ -38,6 +38,7 @@ const keiko: Effect = orderAs('fixed', function* (g, p) {
   p.marks.used = g.serial
 })
 
+const heapSwapDiscount = 3
 const devilCharm = { kind: 'weaken', amount: 6, onEncounter: true } as const
 const boomerang = { kind: 'break', amount: 2, target: 'marked' } as const
 
@@ -319,6 +320,7 @@ export const hardwareCards: Record<string, Definition> = {
     on: { trash: oneCard },
   },
   simulchip: {
+    ai: { heapSwapDiscount },
     responseInstall: g => ({
       targets: [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
       costWaived: !!g.flags.trashedProgram,
@@ -327,7 +329,7 @@ export const hardwareCards: Record<string, Definition> = {
 
     abilities: paid(
       (g, p) => joinMessages([msg(g.flags.trashedProgram ? 'Trash {0}' : 'Trash {0} and a program', cardName(p.card.title)),
-        msg('Install from heap for {0}₡ less', 3)]),
+        msg('Install from heap for {0}₡ less', heapSwapDiscount)]),
       function* (g, p) {
         if (!g.flags.trashedProgram) {
           const q = yield* g.pick('runner', msg('Trash a program with Simulchip'), g.rig.filter(program), false, p, {
@@ -340,12 +342,12 @@ export const hardwareCards: Record<string, Definition> = {
         const q = yield* g.pick(
           'runner',
           msg('Install from your heap for 3₡ less'),
-          g.runner.discard.filter((q) => program(q) && g.canInstall(q, 3)),
+          g.runner.discard.filter((q) => program(q) && g.canInstall(q, heapSwapDiscount)),
           false,
           p,
-          { installDiscount: 3 },
+          { installDiscount: heapSwapDiscount },
         )
-        if (q) yield* g.install(q, undefined, 3)
+        if (q) yield* g.install(q, undefined, heapSwapDiscount)
       },
       (g) => !!g.flags.trashedProgram || g.rig.some(program),
       'Install',

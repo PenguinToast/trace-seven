@@ -2,7 +2,8 @@
 // Optional CORP, RUNNER and SEATS filters take comma- or space-separated keys.
 // CARD restricts play to pairings containing that card or identity.
 // EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
-// Each JSON line compares Hard against the same baseline opponent on the same deals.
+// OPPONENT_POLICY can keep a historical opponent fixed when comparing two newer pilots.
+// Each JSON line compares Hard against the same opponent on the same deals.
 import { resolve } from 'node:path'
 import { choose, type Context, type Difficulty, type Memory } from '../ai.ts'
 import { exposedIncome } from '../ai/corp/install.ts'
@@ -23,7 +24,9 @@ const samples = Number(process.argv[2] ?? 1), prefix = process.argv[3] ?? 'paire
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('Expected positive samples per pairing')
 if (!process.env.BASELINE) throw Error('Set BASELINE to the earlier ai.ts')
 const baseline: typeof choose = (await import(resolve(process.env.BASELINE))).choose
-if (typeof baseline !== 'function') throw Error('Expected a policy exporting choose')
+const fixed: typeof choose = process.env.OPPONENT_POLICY
+  ? (await import(resolve(process.env.OPPONENT_POLICY))).choose : baseline
+if (typeof baseline !== 'function' || typeof fixed !== 'function') throw Error('Expected a policy exporting choose')
 
 function select<T extends string>(name: string, choices: readonly T[], fallback = choices) {
   if (!process.env[name]) return fallback
@@ -98,7 +101,7 @@ function opportunities(x: Context, played: Action) {
     if (card && exposedIncome(x, x.server(played.server) ?? defaultServer, card)) groups.push('exposedIncome')
   }
   const pool = breakPool(x)
-  if (pool.length) {
+  if (pool.tools.length) {
     groups.push('discountAvailable')
     const charged = v.rig.filter(f => f.id === 'leech' && f.counters?.virus)
     if (charged.length) groups.push('charged')
@@ -115,12 +118,14 @@ function opportunities(x: Context, played: Action) {
 
 function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
   const coverage = counters()
+  const reads = { imports: 0, belowFour: 0, exhausted: 0, tagPlan: 0, centralEvents: 0 }
   const changes = []
   const offers: Record<string, ReturnType<typeof tally>> = {}
   let improved = 0, worsened = 0, bothWon = 0, bothLost = 0
   for (let i = 0; i < samples; i++) {
     const seed = [prefix, c, r, i].join('-')
     const seen = new Set<Category>(), changed = new Set<Category>()
+    const signals = new Set<keyof typeof reads>()
     const offered = new Set<string>(), reconsidered = new Set<string>()
     let first: { seed: string; step: number; turn: number; groups: Category[]; before: string; after: string } | undefined
     // Measure the candidate on every baseline menu. Update its separate
@@ -131,13 +136,25 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
       for (let step = 1; !game.winner; step++) {
         if (step > 4000) throw Error(`Stall ${seed} ${seat} vs ${opponent} candidate=${candidate}`)
         const side = game.actingSeat, v = game.project(side)
-        const policy = candidate && side === seat ? choose : baseline
+        const policy = side !== seat ? fixed : candidate ? choose : baseline
         const key = policy(v, side === seat ? 'hard' : opponent, memory[side])
         if (!candidate && side === seat) {
           const x = observeDecision(v, 'hard', shadow)
           const actual = v.actions.find(a => a.key === key)!
           const proposed = rank(x)!.action
           const groups = opportunities(x, actual)
+          // Audit the observer after ranking. Neither pilot gets an opponent list.
+          if (x.opponent) {
+            const { seen, spent, remaining, tagPlan, centralPressure } = x.opponent
+            const deck = library[side === 'corp' ? r : c]
+            for (const id in seen) if (seen[id] > (deck.cards[id] ?? 0))
+              throw Error('Counted too many copies of ' + id + ' on ' + seed + ' at ' + step)
+            if (spent) signals.add('imports')
+            if (remaining < 4) signals.add('belowFour')
+            if (!remaining) signals.add('exhausted')
+            if (tagPlan) signals.add('tagPlan')
+            if (side === 'corp' && (centralPressure('rd') || centralPressure('hq'))) signals.add('centralEvents')
+          }
           if (groups.includes('discountEncounter')) {
             const ids = new Set(v.actions.map(a => a.id))
             if (v.focus?.id && cardHints[v.focus.id]?.discount?.onEncounter) ids.add(v.focus.id)
@@ -174,6 +191,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     // If every action matched, deterministic play follows the same line.
     const after = first ? play(true) === seat : before
     if (first) changes.push({ ...first, beforeWin: before, afterWin: after })
+    for (const signal of signals) reads[signal]++
     for (const id of offered) offers[id].deals++
     for (const id of reconsidered) offers[id].changedDeals++
     for (const k of seen) coverage[k].deals++
@@ -184,7 +202,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     else bothLost++
   }
   return { c, r, seat, opponent, prefix, samples, bothWon, bothLost, improved, worsened,
-    net: improved - worsened, coverage, offers, changes }
+    net: improved - worsened, coverage, reads, offers, changes }
 }
 
 // Keep detailed JSONL on stdout and a compact per-seat report on stderr.

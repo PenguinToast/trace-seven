@@ -11,7 +11,7 @@ import { HeistRules } from '../../heist/rules.ts'
 
 // Drive real options from the rules engine, including choices that do
 // not have a "fully break" shortcut. The policy sees only its own view.
-function policy(g: Match, deck: string, memory: Memory = {}) {
+function policy(g: Match, deck: string | Record<string, number>, memory: Memory = {}) {
   return (d: Decision) => {
     if (d.side === 'corp') return next(d)
     const previous = g['current']
@@ -21,7 +21,7 @@ function policy(g: Match, deck: string, memory: Memory = {}) {
     // These outcome checks exercise the same decisions after UI copy changes.
     view.prompt = undefined
     for (const a of view.actions) a.label = 'Choose'
-    view.decklist = library[deck].cards
+    view.decklist = typeof deck === 'string' ? library[deck].cards : deck
     const key = choose(view, 'hard', memory)
     return view.actions.findIndex((o) => o.key === key)
   }
@@ -829,4 +829,43 @@ test('Contest a live income asset when its trash is affordable, and skip the was
   assert.equal(strike.server, campaign.server)
   play(strike.exec!(), decide)
   assert.ok(g.corp.discard.includes(campaign))
+})
+
+test('Hard finishes the three centrals before using Deep Dive to steal from the set-aside cards', () => {
+  const g = fixture()
+  add(g, 'hedge_fund')
+  const prize = add(g, 'offworld_office', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  add(g, 'deep_dive')
+  add(g, 'deep_dive')
+  add(g, 'deep_dive')
+  g.runner.credits = 2
+  const decide = policy(g, { deep_dive: 3 })
+  for (let i = 0; i < 3; i++) {
+    const attempt = action(g, decide)
+    assert.equal(attempt.kind, 'run')
+    if (i === 2) assert.equal(attempt.server, 'archives')
+    play(attempt.exec!(), decide)
+    assert.equal(g.project('runner').centralRuns?.length, i + 1)
+  }
+  assert.deepEqual(g.project('runner').centralRuns, ['hq', 'rd', 'archives'])
+  assert.equal(g.project('corp').centralRuns, undefined)
+  const payoff = action(g, decide)
+  assert.equal(payoff.id, 'deep_dive')
+  play(payoff.exec!(), decide)
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('A known blocker on another central keeps Hard from probing empty Archives for a combo', () => {
+  for (const id of ['deep_dive', 'chain_reaction']) {
+    const g = fixture()
+    rez(g, 'maskirovka', 'rd')
+    rez(g, 'maskirovka', 'hq')
+    add(g, 'hedge_fund')
+    add(g, id)
+    add(g, 'sure_gamble')
+    add(g, 'sure_gamble')
+    g.runner.credits = 4
+    assert.equal(action(g, policy(g, { [id]: 1, sure_gamble: 2 })).kind, 'credit')
+  }
 })

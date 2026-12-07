@@ -1,0 +1,77 @@
+import { cards, copyLimit, factionLocked } from '../catalog.ts'
+import { cardHints } from '../registry.ts'
+import type { Face, View } from '../types.ts'
+import { corpTraits } from './traits.ts'
+
+export type Observations = Record<string, number>
+
+// A copy can move between piles, return to a hidden zone and acquire a new
+// handle. Keep the largest simultaneous count for each print, never a sum
+// over decisions. Accessing the same HQ card again proves nothing new.
+export function scout(v: View, prior: Observations = {}) {
+  const side = v.side === 'corp' ? 'runner' : 'corp'
+  const identity = cards[v[side].identity.id!]
+  if (!identity || v.heist || v.mission) return
+  const board: Observations = {}, visible: Observations = {}
+  const counted = new Set<string>()
+  function add(f: Face, hand = false) {
+    if (f.id && cards[f.id]?.side === side && !counted.has(f.uid)) {
+      counted.add(f.uid)
+      visible[f.id] = (visible[f.id] ?? 0) + 1
+      if (!hand) board[f.id] = (board[f.id] ?? 0) + 1
+    }
+    for (const t of f.hosted ?? []) add(t)
+  }
+  for (const f of v.rig) add(f)
+  for (const s of v.servers) {
+    for (const f of s.ice) add(f)
+    for (const f of s.root) add(f)
+  }
+  for (const p of [v.corp, v.runner]) {
+    for (const f of p.discard) add(f)
+    for (const f of p.scored) add(f)
+    for (const f of p.other) add(f)
+  }
+  // Previously accessed HQ cards can be faceup during the same breach.
+  for (const f of v[side].hand) if (f.id) add(f, true)
+  if (v.phase === 'access' && v.focus?.id) add(v.focus, true)
+  if (v.runSource && cards[v.runSource.id]?.side === side && cards[v.runSource.id]?.type === 'event')
+    visible[v.runSource.id] ??= 1
+
+  let seen = prior
+  for (const id in visible) if (visible[id] > (prior[id] ?? 0)) {
+    if (seen === prior) seen = { ...prior }
+    seen[id] = visible[id]
+  }
+  let spent = 0
+  const imports = (id: string) => cards[id].faction !== identity.faction ? cards[id].influence ?? 0 : 0
+  for (const id in seen) spent += imports(id) * seen[id]
+  // The limit bounds the remaining influence from above. A missing limit
+  // (including singleton identities) supplies no influence restriction.
+  const remaining = identity.limit === null || spent > identity.limit ? Infinity : identity.limit - spent
+  function possible(id: string) {
+    const card = cards[id]
+    if (card.side !== side || factionLocked(identity, card)) return 0
+    const unavailable = board[id] ?? 0
+    const extra = imports(id) ? Math.floor(remaining / imports(id)) : Infinity
+    return Math.max(0, Math.min(copyLimit(identity, card), (seen[id] ?? 0) + extra) - unavailable)
+  }
+  // Legal room for a splash isn't evidence of one. Require a relevant
+  // reveal or a faction prior before spending clicks to play around it.
+  function threat(id: string, evidence = false) {
+    return (cards[id].faction === identity.faction || !!seen[id] || evidence) && possible(id) > 0
+  }
+  function centralPressure(server: 'hq' | 'rd') {
+    for (const id in seen) {
+      const access = cardHints[id]?.access
+      if (access?.server === server && cards[id].type === 'event' && possible(id)) return true
+    }
+    return false
+  }
+  // Conditional bonuses on generic economy are weak evidence alone.
+  const tagPlan = side === 'corp' && Object.keys(seen).some(id =>
+    id === 'oppo_research' || (corpTraits.tagPayoff.has(id) && !corpTraits.income.has(id)))
+  return { seen, spent, remaining, possible, threat, centralPressure, tagPlan }
+}
+
+export type Opponent = ReturnType<typeof scout>

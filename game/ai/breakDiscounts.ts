@@ -2,33 +2,34 @@ import type { BreakDiscount } from '../engine/api.ts'
 import { cardHints } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters } from './shared.ts'
+import { counters, strength } from './shared.ts'
 
-type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string }
-export type BreakPool = Tool[]
+type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
+export type BreakPool = { tools: Tool[]; grip: number }
 export type Spend = Record<string, number>
 
 // One inventory per route. Keep copies separate so a host, mark or
 // one-shot applies only to the instance that can actually pay for it.
-export function breakPool(x: Context): BreakPool {
-  const tools: BreakPool = []
+export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool {
+  const tools: Tool[] = []
   function add(f: Face, host?: Face) {
     const rule = cardHints[f.id!]?.discount
-    if (!rule || f.suppressed) return
+    if (!rule || f.suppressed || (rule.gripPump && !x.hard)) return
     const target = rule.target === 'marked'
       ? x.v.choices?.find(c => c.source === f.uid)?.card ?? x.m.marks?.[f.uid]
       : host?.uid
     if (rule.target && !target) return
     const uses = rule.counter ? Math.floor(counters(f, rule.counter) / (rule.cost ?? 1)) : 1
-    if (uses) tools.push({ uid: f.uid, rule, uses, target })
+    if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
   }
   for (const f of x.v.rig) add(f)
   for (const s of x.v.servers) for (const ice of s.ice) for (const f of ice.hosted ?? []) add(f, ice)
-  return tools
+  return { tools, grip: Math.max(0, grip) }
 }
 
-export function spend(pool: BreakPool, used?: Spend) {
-  if (used) for (const tool of pool) tool.uses -= used[tool.uid] ?? 0
+export function spend(pool: BreakPool, used?: Spend, grip = 0) {
+  pool.grip -= grip
+  if (used) for (const tool of pool.tools) tool.uses -= used[tool.uid] ?? 0
 }
 
 export type Layer = {
@@ -38,12 +39,12 @@ export type Layer = {
   canWeakenOnEncounter: boolean
   price: (subs: number, reduction: number) => number
 }
-export type Quote = { cost: number; used: Spend }
+export type Quote = { cost: number; used: Spend; grip: number }
 
 function options(pool: BreakPool, layer: Layer): Quote[] {
   const { ice, strength, subs, price } = layer
   const used: Spend = {}, choices: Quote[] = []
-  const eligible = pool.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
+  const eligible = pool.tools.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
     (!t.rule.onEncounter || layer.canWeakenOnEncounter) &&
     (t.rule.kind !== 'break' || !cardHints[ice.id!]?.fracterOnly))
   // Count unconditional breaks first so a hosted break can unlock
@@ -54,11 +55,17 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
     if (i === eligible.length) {
       // Poison Vial can follow a paid or free break, never open an encounter.
       const left = Math.max(conditional && !broken && !free ? 1 : 0, subs - free - conditional)
+      // Strength lasts for the encounter, so each breaker pays for its
+      // pumps once even when it spends multiple counters on this ice.
+      let grip = 0
+      for (const t of eligible) if (t.rule.gripPump && used[t.uid])
+        grip += Math.ceil(Math.max(0, strength - reduction - t.strength) / t.rule.gripPump)
+      if (grip > pool.grip) return
       const cost = left ? price(left, reduction) : 0
       // Enumeration tries zero first. Discard allocations that spend
       // a superset of the same resources for no additional saving.
-      if (!choices.some(c => c.cost <= cost && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
-        choices.push({ cost, used: { ...used } })
+      if (!choices.some(c => c.cost <= cost && c.grip <= grip && Object.keys(c.used).every(k => c.used[k] <= (used[k] ?? 0))))
+        choices.push({ cost, grip, used: { ...used } })
       return
     }
     const { uid, rule, uses } = eligible[i]
@@ -77,31 +84,35 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
 }
 
 // Select the cheapest sequence across known layers. Equal prices favor
-// conserving activations. Only the current layer's allocation is committed.
+// preserving the grip, then conserving activations. Only the current layer's allocation is committed.
 export function allocate(pool: BreakPool, layers: Layer[], credits: number): Quote {
   const menus = layers.map(layer => options(pool, layer))
   // Once committed to a run, saving the tool for later only helps if
   // we can get through this encounter on the credits we have left.
   const affordable = menus[0].filter(c => c.cost <= credits)
   if (affordable.length) menus[0] = affordable
-  const memo = new Map<string, { cost: number; actions: number; choice: Quote }>()
-  function solve(i: number, balances: number[]) {
-    const key = i + ':' + balances.join(',')
+  type Route = { cost: number; grip: number; actions: number; choice: Quote }
+  const memo = new Map<string, Route>()
+  function solve(i: number, balances: number[], cards: number) {
+    const key = i + ':' + cards + ':' + balances.join(',')
     const cached = memo.get(key)
     if (cached) return cached
-    let best: { cost: number; actions: number; choice: Quote } | undefined
+    let best: Route | undefined
     for (const choice of menus[i]) {
-      const next = balances.map((n, k) => n - (choice.used[pool[k].uid] ?? 0))
+      if (choice.grip > cards) continue
+      const next = balances.map((n, k) => n - (choice.used[pool.tools[k].uid] ?? 0))
       if (next.some(n => n < 0)) continue
-      const inner = i + 1 < menus.length ? solve(i + 1, next) : undefined
+      const inner = i + 1 < menus.length ? solve(i + 1, next, cards - choice.grip) : undefined
       const cost = choice.cost + (inner?.cost ?? 0)
+      const grip = choice.grip + (inner?.grip ?? 0)
       const actions = Object.values(choice.used).reduce((a, b) => a + b, inner?.actions ?? 0)
       if (!best || cost < best.cost || (cost === best.cost &&
-          (Number.isFinite(cost) ? actions < best.actions : choice.cost < best.choice.cost)))
-        best = { cost, actions, choice }
+          (Number.isFinite(cost) ? grip < best.grip || (grip === best.grip && actions < best.actions)
+            : choice.cost < best.choice.cost)))
+        best = { cost, grip, actions, choice }
     }
     memo.set(key, best!)
     return best!
   }
-  return solve(0, pool.map(t => t.uses)).choice
+  return solve(0, pool.tools.map(t => t.uses), pool.grip).choice
 }

@@ -105,6 +105,9 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   // Non-credit or variable abilities need seat-visible estimates below.
   // An unknown rate must never turn into a free break.
   let { cost = Infinity, batch = 0, boost = 0, fee = Infinity } = breakerRates[id] ?? {}
+  const rule = cardHints[id]?.discount
+  if (rule?.gripPump && rule.counter)
+    return counters(b, rule.counter) * rule.amount >= n && Math.ceil(diff / rule.gripPump) <= v.runner.hand.length ? 0 : Infinity
   switch (id) {
     case 'boi_tata':
       cost = 2
@@ -120,8 +123,6 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       if ((fresh ? 7 : emblems + 1) < n) return Infinity
       batch = 1
       break
-    case 'audrey_v2':
-      return virus * 2 >= n && Math.ceil(diff / 3) <= v.runner.hand.length ? 0 : Infinity
     case 'hantu':
       return diff <= 2 * (fresh ? 2 : virus) ? n : Infinity
     case 'propeller':
@@ -200,11 +201,15 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   return pump + Math.ceil(n / batch) * cost
 }
-function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduction = 0) {
+function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduction = 0, allocating = false) {
   if (!ice.id) return Infinity
   if (!n) return 0
   let cheapest = ice.id === 'n_pot' ? 3 * n : Infinity
-  for (const b of x.breakers) cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via, reduction))
+  for (const b of x.breakers) {
+    // The allocator already accounts for the breaker's counters and grip.
+    if (allocating && cardHints[b.id!]?.discount?.gripPump) continue
+    cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via, reduction))
+  }
   return cheapest
 }
 
@@ -218,8 +223,8 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
   const n = needed(x, ice, s)
   if (!cardHints[ice.id!]?.fracterOnly) {
     let free = 0
-    for (const { rule, uses, target } of breakPool(x)) {
-      if (rule.kind === 'break' && !rule.afterBreak && (!target || target === ice.uid))
+    for (const { rule, uses, target } of breakPool(x).tools) {
+      if (rule.kind === 'break' && !rule.gripPump && !rule.afterBreak && (!target || target === ice.uid))
         free += rule.amount * uses
     }
     if (free >= n) return 0
@@ -231,16 +236,16 @@ export function planBreak(
   x: Context, ice: Face, s: Server, via = '', pool = breakPool(x),
   { rezBudget = Infinity, credits = Infinity }: { rezBudget?: number; credits?: number } = {},
 ): Quote {
-  if (!pool.length) return { cost: paidCost(x, ice, needed(x, ice, s), s, via), used: {} }
-  if (!x.hard) return { cost: price(x, ice, s, via), used: {} }
-  if (!ice.id) return { cost: Infinity, used: {} }
+  if (!pool.tools.length) return { cost: paidCost(x, ice, needed(x, ice, s), s, via), grip: 0, used: {} }
+  if (!x.hard) return { cost: price(x, ice, s, via), grip: 0, used: {} }
+  if (!ice.id) return { cost: Infinity, grip: 0, used: {} }
   const layers: Layer[] = []
   function add(f: Face) {
     layers.push({
       ice: f, strength: iceStrength(x.v, f, s), subs: needed(x, f, s),
       canWeakenOnEncounter: f.uid !== x.v.run?.ice || x.v.phase !== 'encounter-ice' ||
         !!cardHints[x.v.focus?.id ?? '']?.discount?.onEncounter,
-      price: (n, reduction) => paidCost(x, f, n, s, via, reduction),
+      price: (n, reduction) => paidCost(x, f, n, s, via, reduction, true),
     })
   }
   add(ice)
@@ -290,11 +295,15 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
   return setup + breakCost(x, { id, uid: '' }, ice, s)
 }
 
+export function heapSwapCost(source: string, program: Face) {
+  return Math.max(0, (spec(program).cost ?? 0) - (cardHints[source]?.heapSwapDiscount ?? 0))
+}
+
 export function simulchipCost(x: Context, ice: Face, s?: Server) {
   let best = Infinity
   for (const f of x.v.runner.discard) {
     if (!f.id || spec(f)?.type !== 'program') continue
-    const setup = Math.max(0, (spec(f).cost ?? 0) - 3)
+    const setup = heapSwapCost('simulchip', f)
     best = Math.min(best, encounterInstallCost(x, f.id, ice, s, setup))
   }
   return best
@@ -318,14 +327,14 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     // Chisel resolves as the encounter starts. Paid abilities are too late.
     let left = strength(ice)
     const used: Spend = {}
-    for (const t of pool) {
+    for (const t of pool.tools) {
       if (left <= 0 || t.rule.kind !== 'weaken' || !t.rule.onEncounter || !t.uses) continue
       used[t.uid] = 1
       left -= t.rule.amount
     }
     if (chisel && left <= 0) return { cost: 0, clicks: 0, risk: 0.25, damage: 0, used }
     if (crew) {
-      for (const t of pool) {
+      for (const t of pool.tools) {
         if (left <= 2 || t.rule.kind !== 'weaken' || t.rule.onEncounter) continue
         const n = Math.min(t.uses, Math.ceil((left - 2) / t.rule.amount))
         used[t.uid] = n
@@ -345,7 +354,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   // A marked tool can stop the most dangerous subs even if the Runner
   // cannot afford the rest. Include any remaining tax or live stop.
   const partial = x.hard && !cardHints[ice.id]?.fracterOnly &&
-    pool.find(t => t.uses && t.rule.target === 'marked' && t.target === ice.uid)
+    pool.tools.find(t => t.uses && t.rule.target === 'marked' && t.target === ice.uid)
   const effects = partial
     ? [...iceEffects(ice, s)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
     : iceEffects(ice, s)

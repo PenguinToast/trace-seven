@@ -1,3 +1,4 @@
+import type { Opponent } from '../opponent.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { has, spec } from '../shared.ts'
@@ -5,7 +6,7 @@ import { has, spec } from '../shared.ts'
 // Select the rules once per decision. New tactics belong to ordinary play
 // (Skirmish and open heist jobs). Story objectives, introductory bots, the
 // timed Relay keep their own policies. All heist editions use the same AI.
-export function corpStrategy(v: View, depth: number) {
+export function corpStrategy(v: View, depth: number, opponent?: Opponent) {
   const h = v.heist
   const shared = depth > 0 && !v.mission && h?.job !== 'relay'
   const finale = shared && h?.job === 'hq'
@@ -40,8 +41,10 @@ export function corpStrategy(v: View, depth: number) {
     hqIncome: has(v.rig, 'red_team') ||
       v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && (f.counters?.power ?? 0) < 3) ||
       (finale && !!h?.systems?.runner.includes('switchboard') && !h.systems.used.includes('switchboard')),
-    multiHQ: has(v.rig, 'docklands_pass') || hq > 1 || (finale && !!h?.systems?.runner.includes('switchboard')),
-    multiRD: has(v.rig, 'conduit') || rd > 1 || (finale && !!h?.systems?.runner.includes('index')) ||
+    // Prior run events suggest where to add ice. Keep actual breach odds
+    // tied to the visible rig and the event declared on this run.
+    multiHQ: (hard && !!opponent?.centralPressure('hq')) || has(v.rig, 'docklands_pass') || hq > 1 || (finale && !!h?.systems?.runner.includes('switchboard')),
+    multiRD: (hard && !!opponent?.centralPressure('rd')) || has(v.rig, 'conduit') || rd > 1 || (finale && !!h?.systems?.runner.includes('index')) ||
       v.rig.some(f => (f.id === 'devadatta_drone' || f.id === 'wake_implant_v2a_jrj') && !!f.counters?.power),
   }
 }
