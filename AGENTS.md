@@ -11,3 +11,14 @@ After the relevant checks pass, commit completed changes. Keep Git security hook
 On macOS, run `git config --global --bool --get traceseven.manualPush` before pushing. If it returns `true`, stop after committing and leave publication to the user unless they explicitly request a push.
 
 On Windows, on Macs with the setting unset or false, and on all other systems, push the current branch to `origin` without asking.
+
+## Production access on the Mac laptop only
+
+Use these instructions only on the Mac laptop with both `~/.local/bin/trace7-kubectl` and `~/.local/bin/trace7-psql` installed. On the desktop, use its existing access instructions.
+
+Both helpers open a temporary SSH tunnel through `penguintoast-mini` to reach the firewalled DigitalOcean API. They use context `do-sfo3-trace7` and namespace `trace7` without changing the default Kubernetes context. Keep the cluster-admin kubeconfig at `~/.kube/trace7-prod.yaml` private. Never print or commit it.
+
+- List pods with `trace7-kubectl get pods`.
+- Run a command in the game container with `trace7-kubectl exec deploy/trace7 -c game -- bun --version`. Replace `bun --version` with the desired command.
+- Query production with `trace7-psql -c 'SELECT current_database(), current_user;'` or run `trace7-psql` interactively. It connects to the `trace7` database as `trace7_owner` through `trace7-postgres-0`. Sessions default to read-only.
+- For an explicitly requested production migration, run `trace7-psql --write < migration.sql` with the reviewed SQL file. The `--write` flag must come first.
