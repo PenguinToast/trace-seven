@@ -10675,6 +10675,8 @@
   "Replay translations": "リプレイの翻訳",
   "Read prompts and match logs in your language, including card names and costs.": "選択時の案内や対戦ログに、カード名やコストも含めて選択した言語で表示されます。",
   "Open older replays to see translated moves and choices.": "以前のリプレイでも、行動や選択肢の翻訳を確認できます。",
+  "Breaking through ice": "アイスを突破",
+  "On Hard, both sides consider how the Runner can combine Leech, Endurance and other tools to get through multiple layers of ice.": "上級では、ランナーが「Leech」や「Endurance」などをどう組み合わせて複数のアイスを突破できるか、両陣営が考えます。",
   "Hard AI and replays": "上級AIとリプレイ",
   "New replay format": "新しいリプレイ形式",
   "Open an older replay and export it again to save it in the new format.": "以前のリプレイを開いて再度エクスポートすると、新しい形式で保存できます。",

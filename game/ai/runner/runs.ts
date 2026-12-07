@@ -1,10 +1,11 @@
+import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
 import { goal } from '../../story/setup.ts'
 import type { Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
-import { classes, iceEffects, leechCounters, openIce, planBreak } from '../encounters.ts'
+import { classes, iceEffects, openIce, planBreak } from '../encounters.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge } from './core.ts'
 import {
@@ -44,7 +45,7 @@ function sweep(x: Context, s: Server, via: string) {
     (dive ? 2 : Number(!has(v.rig, 'jeitinho')))
   if (via === 'clean_getaway') budget += 6
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
-  let leech = leechCounters(x)
+  const pool = breakPool(x)
   for (const site of v.servers) {
     if (remote(site) || done.includes(site.id)) continue
     const event = site.id === s.id ? via : ''
@@ -54,9 +55,9 @@ function sweep(x: Context, s: Server, via: string) {
       const ice = site.ice[i]
       if (!ice.rezzed) toll += 2
       else {
-        const quote = planBreak(x, ice, site, event, leech)
+        const quote = planBreak(x, ice, site, event, pool)
         toll += quote.cost
-        leech -= quote.spent
+        spend(pool, quote.used)
       }
     }
     budget -= Math.max(0, toll - (event ? runFunding(v, site, event) : 0))
@@ -280,7 +281,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     clicks = runClicks(v, via),
     damage = 0
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
-  let leech = leechCounters(x)
+  const pool = breakPool(x)
   if (bypass === 2) clicks--
   for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
     const ice = s.ice[i]
@@ -306,7 +307,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       if (via === 'tread_lightly' && c.credits > 0) reward += 0.65
       continue
     }
-    const quote = planBreak(x, ice, s, via, leech)
+    const quote = planBreak(x, ice, s, via, pool)
     let passage = quote.cost
     if (bankhar && passage > budget - cost) {
       const hits = iceEffects(ice, s).length
@@ -338,14 +339,14 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       risk += 1
     }
     if (!Number.isFinite(passage) || passage > budget - cost) {
-      const alternative = openIce(x, ice, s, clicks, budget - cost, leech)
+      const alternative = openIce(x, ice, s, clicks, budget - cost, pool)
       if (!alternative) return
       passage = alternative.cost
-      leech -= alternative.spent ?? 0
+      spend(pool, alternative.used)
       risk += alternative.risk
       clicks -= alternative.clicks
       damage += alternative.damage
-    } else if (passage === quote.cost) leech -= quote.spent
+    } else if (passage === quote.cost) spend(pool, quote.used)
     cost += passage
   }
   if (has(s.root, 'manegarm_skunkworks')) {

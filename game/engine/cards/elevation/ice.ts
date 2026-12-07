@@ -136,6 +136,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   semak_samun: {
+    ai: { fracterOnly: true },
     maxPrintedBreak: (g, p, t) => (is(t, 'fracter') ? Infinity : 0),
     subs: [
       risk({ end: 'unless', damage: 3 }, function* (g, p) {

@@ -31,9 +31,27 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hard AI break planning · December 6, 2026
+
+[Run these comparisons](AI.md#comparing-hard-policies-across-decks) with one Hard seat changing at a time and a fixed Hard opponent. The full comparison uses the pre-review policy at `49176e6`. The discount rows compare with `18e9056`, which already planned Leech. Moving estimates into the card definitions alone changed zero of 66,812 decisions over 272 pairings in both seats.
+
+| Hard seat | Compared changes | Deals | Changed play | Wins gained | Wins lost | Net wins |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | All changes, stock decks | 1,632 | 677 | 99 | 88 | +11 |
+| Runner | All changes, stock decks | 1,632 | 188 | 15 | 20 | −5 |
+| Corp | Expanded discounts, stock decks | 1,632 | 37 | 7 | 7 | 0 |
+| Runner | Expanded discounts, stock decks | 1,632 | 144 | 12 | 13 | −1 |
+| Corp | Expanded discounts, two added decks | 720 | 85 | 7 | 15 | −8 |
+| Runner | Expanded discounts, two added decks | 720 | 178 | 31 | 14 | +17 |
+
+- **Exposure** · On the stock baseline the Runner had live opportunities to use Leech in 162 games, Botulus in 248, Boomerang in 56 and Devil Charm in 181. The added decks reached Endurance in 152 of 360 games and Poison Vial in 27 of 360. The Runner changed a choice on those menus in 55 and 17 games respectively. Other tools can appear in the same game. The added lists test particular interactions and have a different matchup distribution.
+- **Regression review** · On the full comparison, the first change came with agendas in at least half of HQ in 43 Corp wins gained and 43 lost. Replacing a basic credit with a draw preceded 13 gains and 11 losses. In the discount-only stock comparison, switching from a break to discarding a card for strength preceded three Runner gains and four losses. The planner still approximates non-credit costs and partial breaks. The first difference alone cannot establish the cause of a loss. Neither seat showed a clear overall win-rate improvement.
+- **Correctness** · Compared the cheapest route with exhaustive allocation in 2,500 synthetic two-layer positions. All matched, including 2,046 with a finite solution. Native tests cover saving a charge, using it when the outer break is unaffordable, a paid or hosted break unlocking Poison Vial, duplicate ice with different marks and host restrictions, and saving Devil Charm for a higher pump cost.
+- **Build and browser** · All 2,086 tests passed, along with TypeScript, audio, all 12 languages and the production build. Checked the translated and guest release dialog on all 68 emulated Chromium and WebKit configurations, including short landscape, every Duo layout, safe areas and mixed input. Opening, text fit, scrolling, rotation where applicable and dismissal passed. No physical devices were tested. Verified health, manifest version, JavaScript, CSS and the live release message on port 4310.
+
 ## Hard AI replay review · December 6, 2026
 
-Nine completed Hard practice games included eight Corp games and one Runner game. An unfinished Runner game was excluded from the outcomes. The six Corp losses gave up 35 of 49 Runner points through HQ, with five final steals there. Those five games all used Precision Design. Some recordings included rewinds. This is a small, matchup-heavy sample.
+The following results cover the initial fixes through `18e9056`. Nine completed Hard practice games included eight Corp games and one Runner game. An unfinished Runner game was excluded from the outcomes. The six Corp losses gave up 35 of 49 Runner points through HQ, with five final steals there. Those five games all used Precision Design. Some recordings included rewinds. This is a small, matchup-heavy sample.
 
 - **Checks** · TypeScript, language checks, campaign audio and the production build passed. All 2,078 tests passed with three workers after two parallel server tests exhausted the database connection pool. The build was repeated after the final translation edits.
 - **Release dialog** · Verified the English guest and translated signed-in views across 68 emulated browser configurations. Checked opening, dismissal, text fit and scrolling in Chromium and WebKit, including every Duo size, short landscape phones, display overrides and both mixed-input modes. No physical-device coverage.

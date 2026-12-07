@@ -293,6 +293,7 @@ export type BreakDiscount = {
 export type CardHints = {
   access?: AccessHint
   discount?: BreakDiscount
+  fracterOnly?: true
   deferredIncome?: true
   stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }
 }
