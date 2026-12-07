@@ -32,7 +32,13 @@ function cover(x: Context, target: Face, ice: Face, s: Server): Plan {
 export function coverDeferredScore(x: Context, s: Server, f: Face) {
   if (!x.strategy.planFromDeck || s.ice.length || spec(f).type !== 'ice') return
   const target = s.root.find(isAgenda)
-  if (target && deferredScore(x, target)) return cover(x, target, f, s)
+  if (!target || !deferredScore(x, target)) return
+  const guard = cover(x, target, f, s)
+  if (guard !== skip || !x.opponent?.list || (spec(f).cost ?? 0) > x.v.corp.credits) return guard
+  // A draw during resolution can unlock a breaker. Once committed, still
+  // charge for the run if no complete stop remains.
+  const { tax } = scoringDefense(x, { ...s, ice: [f] }, x.v.corp.credits)
+  return tax > 0 ? plan(17 + Math.min(10, tax) / 10, 'Make the Runner pay to reach the exposed agenda.') : skip
 }
 
 function destination(x: Context, route: Route, f: Face, s: Server): Plan {
@@ -43,9 +49,21 @@ function destination(x: Context, route: Route, f: Face, s: Server): Plan {
     // Ordinary installs already leave a short agenda within three basic
     // advances. Spend the double only if the second install also matters.
     if (left(f) <= 3 && !c.hand.some(t => cardHints[t.id!]?.accessDamage?.perAdvancement)) return skip
-    if (s.id !== 'new' || c.clicks < 1 || !c.hand.some(t =>
-      spec(t).type === 'ice' && cover(x, target, t, s) !== skip)) return skip
-    return plan(12 + (spec(f).points ?? 0), 'Install with counters and save a click to protect the agenda.')
+    if (s.id !== 'new' || c.clicks < 1) return skip
+    let ice: Face | undefined, best = 0
+    for (const t of c.hand) {
+      if (spec(t).type !== 'ice') continue
+      const guard = cover(x, target, t, s)
+      if (guard.score > best) {
+        best = guard.score
+        ice = t
+      }
+    }
+    if (!ice) return skip
+    return {
+      ...plan(12 + (spec(f).points ?? 0), 'Install with counters and save a click to protect the agenda.'),
+      install: { agenda: f, cover: ice },
+    }
   }
   // A short agenda may score even after the last click. Otherwise require
   // a real scoring window in an existing remote.
@@ -60,7 +78,10 @@ function destination(x: Context, route: Route, f: Face, s: Server): Plan {
   const room = corpInstall(x, s, target)
   if (room === skip) return skip
   const rescue = c.discard.includes(f) ? 2 : cardHints[f.id!]?.outsideHQBonus ? 1 : 0
-  return plan(room.score + rescue, 'Recover an agenda with counters and finish it in the scoring window.')
+  return {
+    ...plan(room.score + rescue, 'Recover an agenda with counters and finish it in the scoring window.'),
+    install: { agenda: f },
+  }
 }
 
 function value(x: Context, route: Route, f: Face) {

@@ -320,13 +320,15 @@ export function arissanaCost(x: Context, ice: Face, s?: Server) {
   return best
 }
 
-export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)) {
+// Both pilots can see installed removal and its available strength reductions.
+export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool: BreakPool = breakPool(x)) {
   const { v } = x
+  if (cardHints[ice.id!]?.untrashable) return
   const chisel = ice.hosted?.some(f => f.id === 'chisel')
-  const crew = has(v.rig, 'arruaceiras_crew') && budget >= 2
+  const crew = v.rig.some(t => !t.suppressed && t.id === 'arruaceiras_crew') && budget >= 2
   if (chisel || crew) {
     // Chisel resolves as the encounter starts. Paid abilities are too late.
-    let left = strength(ice)
+    let left = iceStrength(v, ice, s)
     const used: Spend = {}
     for (const t of pool.tools) {
       if (left <= 0 || t.rule.kind !== 'weaken' || !t.rule.onEncounter || !t.uses) continue
@@ -344,6 +346,14 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
       if (left <= 2) return { cost: 2, clicks: 0, risk: 0.3, damage: 0, used }
     }
   }
+}
+
+type Passage = { cost: number; clicks: number; risk: number; damage: number; used?: Spend }
+
+export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
+  const { v } = x
+  const removal = removeIce(x, ice, s, budget, pool)
+  if (removal) return removal
   let install = arissanaCost(x, ice, s)
   if (has(v.rig, 'self_modifying_code'))
     install = Math.min(install, encounterInstallCost(x, 'self_modifying_code', ice, s, 0))

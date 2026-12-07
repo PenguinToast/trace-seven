@@ -179,6 +179,10 @@ Use `optionalStartFilter` for an optional look that keeps some cards and trashes
 
 Use `advancedInstall` for an operation that installs a card with counters. Share the counter count and any new-remote limit with the effect. The Archives route may seed its target by trashing from HQ. The HQ route creates separate remotes and records a turn choice for each card that cannot score or rez this turn. Put `outsideHQBonus` on an agenda whose optional reveal grants credits and counters on install from another zone. The planner checks the source even when the card started the action in HQ. Legal installs, costs and score restrictions still come from the engine.
 
+For operations added directly to the Corp score area, use `scoreAsAgenda` for the points gained on play.
+
+Mark unconditional ice trash immunity with `untrashable` alongside the rules modifier. Both pilots use it when pricing visible ice removal.
+
 Use `discount.gripPump` for strength gained per card trashed from the grip, as on Audrey v2. The planner budgets those cards alongside the tool’s counters. Use `heapSwapDiscount` for the install discount on a program trade from the heap, as on Simulchip. An event that rewards successful runs on all three centrals can declare `allCentrals` as `'access'` (Deep Dive) or `'trash'` (Chain Reaction). The policy decides whether the remaining runs and the event fit this turn.
 
 For an event that starts a multiaccess run, set `access.when` to `'source'` and specify the target central if fixed. Use `coreDamage`, `discountPerIce` and `requiresUntagged` inside that hint to describe the price or restriction. These facts help the Runner plan the run and the Corp judge whether a registered or previously seen event is plausible. A damage operation that needs a tag can declare `tagDamage: { max }` for a fixed hit or `tagDamage: { max, perTag: true }` for one damage per tag up to the cap. Share the numeric constants with the rule.

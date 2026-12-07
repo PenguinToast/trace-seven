@@ -88,17 +88,22 @@ export function recoverable(x: Context, f: Face, paid = false) {
   const { v } = x
   const cost = paid ? 0 : spec(f)?.points
   const tags = v.runner.tags ?? 0
-  if (cost == null || cost > tags || cost > v.corp.credits || x.roots.some(isAgenda)) return false
+  if (cost == null || cost > tags || cost > v.corp.credits || x.roots.some(isAgenda)) return
   const remaining = tags - cost
   const corp = { ...v.corp, credits: v.corp.credits - cost }
   const runner = { ...v.runner, tags: remaining }
   const forecast = { ...x, v: { ...v, corp, runner } }
   const base = spec(f).advancement
   const requirement = base != null && cardHints[f.id!]?.advancement === 'discountPerTag' ? base - remaining : base
-  if (requirement == null) return false
+  if (requirement == null) return
   const target = { ...f, advancement: requirement - Number(remaining > 0), counters: undefined }
-  return [defaultServer, ...v.servers.filter(s => s.root.some(t => t.id === 'the_holo_man'))]
-    .some(s => !!findScoringLine(forecast, s, target, true))
+  for (const server of [defaultServer, ...v.servers.filter(s => s.root.some(t => t.id === 'the_holo_man'))]) {
+    const line = findScoringLine(forecast, server, target, true)
+    if (!line) continue
+    const steps = Math.max(0, left(target) - line.amount)
+    const refund = steps && !line.amount ? incomeOnAdvance(x) : 0
+    return { agenda: f, reclaim: { cost: cost + line.cost + steps - refund, tool: line.uid } }
+  }
 }
 
 type ScoringTarget = { agenda: Face; server: Server; install: boolean; fromHQ: boolean; needed: number }
@@ -294,12 +299,16 @@ function relieveHQ(x: Context, f: Face, tax: number, reserve: number) {
   return !central.stop && central.tax <= r.credits + 2 && central.tax < tax
 }
 
+export function scoringPoints(x: Context, f: Face) {
+  const bonus = f.id === 'kingmaking' && x.v.corp.hand.some(t => isAgenda(t) && spec(t).points === 1)
+  return (spec(f).points ?? 0) + Number(bonus)
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
   if (findScoringLine(x, s, f, true)) {
-    const bonus = f.id === 'kingmaking' && c.hand.some(t => isAgenda(t) && spec(t).points === 1)
-    const points = (spec(f).points ?? 0) + Number(bonus)
+    const points = scoringPoints(x, f)
     return plan(27 + points + (points + c.points >= c.goal ? 12 : 0), 'Install, advance and score in one turn.')
   }
   if (!s.ice.length && !s.root.length) {

@@ -6,7 +6,7 @@ import { rival } from './protocol.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
-import { scoringLists } from './bench/scoringLists.ts'
+import { recoveryLists, scoringLists } from './bench/scoringLists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
 import { choose, type Memory } from './ai.ts'
@@ -15,7 +15,10 @@ import { choose as old } from './bench/previous.ts'
 import { features, observe, type Observed } from './ai/remoteBelief.ts'
 import type { Side, View } from './types.ts'
 
-const library = { ...presets, ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}) }
+const recovery = process.env.RECOVERY === 'enriched' ? recoveryLists() : undefined
+const library = recovery
+  ? { ...recovery.corps, ...recovery.runners }
+  : { ...presets, ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}) }
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'
 const repetitions = Number(n)

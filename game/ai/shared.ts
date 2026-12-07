@@ -3,7 +3,12 @@ import { cardHints } from '../registry.ts'
 import { central } from '../engine/state.ts'
 import type { Action, Face, Server, View } from '../types.ts'
 
-export type Plan = { score: number; reason: string }
+export type Plan = {
+  score: number
+  reason: string
+  // An operation can commit cards other than the one named by the action.
+  install?: { agenda: Face; cover?: Face; reclaim?: { cost: number; tool: string } }
+}
 export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']

@@ -18,7 +18,8 @@ export function distinctPlay(x: Context, a: Action, ordinary: Plan) {
     return ordinary
   const type = actionType(a)
   if (!type || taken.includes(type) || ordinary.score <= 0) return ordinary
-  return plan(ordinary.score + 2, ordinary.reason + ' Keep the first three actions different for Mirrormorph.')
+  return { ...ordinary, score: ordinary.score + 2,
+    reason: ordinary.reason + ' Keep the first three actions different for Mirrormorph.' }
 }
 
 // The third action gives an extra advance only if none of the first

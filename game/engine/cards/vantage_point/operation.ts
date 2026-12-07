@@ -89,6 +89,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   myoshu: {
+    ai: { scoreAsAgenda: 2 },
     canPlay: (g) => !!g.flags.scoredOlder,
     play: function* (g, p) {
       g.addToScore(p)

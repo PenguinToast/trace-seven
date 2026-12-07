@@ -143,7 +143,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [trashOrEnd('program'), trashOrEnd('resource'), end],
   },
-  kessleroid: { subs: [end, end], mod: { cannotTrash: (g, p, t) => Number(t === p) } },
+  kessleroid: { ai: { untrashable: true }, subs: [end, end], mod: { cannotTrash: (g, p, t) => Number(t === p) } },
   syailendra: {
     advanceable: true,
     encounter: when((g, p) => adv(p) >= 3, advance),

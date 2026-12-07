@@ -5,11 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'skirmish-and-run-recovery'
+const notesId = 'hard-scoring-windows'
 const notes: ReleaseNotes = {
-  title: 'Skirmish practice',
+  title: 'Scoring windows',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
+    'On Hard, the Corp checks whether scoring an agenda would leave HQ, R&D or Archives open to a winning steal.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
     'Replay files take up less space and skip changes to timing settings.',
