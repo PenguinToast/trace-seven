@@ -9,6 +9,16 @@ import type { View, Action, Side, ResourceChange } from './types.ts'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { ArchiveBase } from './server/boardStorage.ts'
+import type { Match as SavedMatch } from './server/model.ts'
+
+// Exercise the same compiler, compressed deltas and cold restore as the
+// server, with the uninterrupted native generators as an independent oracle.
+const cold = process.env.CHECK_CONTINUATIONS ? {
+  ...await import('./server/rules.ts'),
+  ...await import('./server/boardStorage.ts'),
+  ...await import('./server/recording.ts'),
+} : undefined
 
 // Optional differential check against a trusted local copy of game/.
 // Both engines receive exactly the same decks, preferences and moves.
@@ -188,6 +198,16 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
+    let recovered = cold && restore(cold.Game)
+    let base: ArchiveBase | undefined
+    const match: SavedMatch = {
+      id: seed, title: seed, seed, version: 'fuzz', at: 0, head: 0, revision: 0, branch: 0,
+      shares: [], votes: [], memory: {},
+      seats: {
+        corp: { owner: 'c', name: 'Corp', ready: true, deck: corp },
+        runner: { owner: 'r', name: 'Runner', ready: true, deck: runner },
+      },
+    }
     const digests = i % 20 === 0 ? [m.recoveryDigest()] : undefined
     const totals = { corp: balance(m, 'corp'), runner: balance(m, 'runner') }
     const before = reference && restore(reference)
@@ -234,7 +254,23 @@ for (let i = first; i < first + count; i++) {
       const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
+      if (cold && recovered) {
+        const rev = history.length
+        const move = rev ? { kind: 'private' as const, actor: history[rev - 1].side } : { kind: 'opening' as const }
+        const { bytes } = cold.archiveStep({ frame: recovered.frame(), menu: recovered.menu() }, move, rev, base, recovered)
+        base = cold.expandArchive(cold.readStored(bytes), rev, base)
+        const resumed = cold.restorePosition(base, match)
+        // Only the legacy oracle digest uses the running answer hash.
+        resumed.copyLegacyAnswers(recovered)
+        recovered = resumed
+        assert.deepEqual(JSON.parse(JSON.stringify(m.frame())), JSON.parse(JSON.stringify(recovered.frame())))
+        assert.equal(m.recoveryDigest(), recovered.recoveryDigest(), 'Private state diverged on restore')
+      }
       const input = m.record(v.side, a.key)
+      if (recovered) {
+        assert.deepEqual(recovered.record(v.side, a.key), input)
+        assert.equal(m.recoveryDigest(), recovered.recoveryDigest(), 'Private state diverged after the next answer')
+      }
       history.push({ side: v.side, action: a, input })
       digests?.push(m.recoveryDigest())
       checkResources(m, totals)

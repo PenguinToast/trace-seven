@@ -7,12 +7,13 @@ import { english } from '../../engine/messages.ts'
 import { compactRecordings } from '../../server/compactRecordings.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { storeV2Head } from './legacyRecording.ts'
+import { legacyWriter } from './legacyRecording.ts'
 import { testDB } from './testServer.ts'
 
 test('compaction preserves both seat replays and resumes from a direct checkpoint on the retained branch', async t => {
-  const { db } = await testDB(t)
+  const { db, url } = await testDB(t)
   await db.query(gameSchema)
+  const drain = await legacyWriter(t, db, url)
   const store = matchStore(db)
   const game = await store.create({
     corp: { owner: 'player', name: 'Corp', ready: true, deck: decks['starter-corp'] },
@@ -21,7 +22,7 @@ test('compaction preserves both seat replays and resumes from a direct checkpoin
   const saved = async () => (await db.query(`SELECT s.rev,s.parent,s.key,s.frame,d.label,d.memory,d.memory_rev
     FROM steps s LEFT JOIN decisions d USING (id,rev) WHERE s.id=$1 ORDER BY s.rev`, [game.id])).rows
 
-  await storeV2Head(db, game.id, game.head)
+  await drain()
   store.release(game.id)
   game.memory = { seen: { palisade: 1 } }
   await store.move(game, 'corp', 'hold')

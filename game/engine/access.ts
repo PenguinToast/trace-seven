@@ -1,3 +1,4 @@
+import { ask, offer } from './ask.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, type Decision, type Flow, type Piece, type Option } from './api.ts'
@@ -153,34 +154,36 @@ export function* breachCards(g: Match, server: string): Flow {
     if (visible.length + Number(!!hidden.length) > 1) {
       // Root cards have public board slots even while unrezzed. Central
       // contents have neither a known identity nor a selectable slot.
-      const options: Option[] = visible.map((p) => ({
-        kind: 'choice',
-        cardPick: true,
-        pickPurpose: 'access',
-        card: p.uid,
-        ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
-        ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
-          pickVerb: archivesStealHint(g, p),
-        }),
-        ...(isVisible('runner', p) ? { ...labeled(cardName(title(p))), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
-      }))
-      if (hidden.length)
-        options.push({
+      const menu = (): Decision => {
+        const options: Option[] = visible.map((p) => ({
           kind: 'choice',
+          cardPick: true,
           pickPurpose: 'access',
-          ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
-          [choiceValue]: 'central/' + server,
-        })
-      const decision: Decision = {
-        side: 'runner', phase: 'choice', options, priorAccess,
-        ...promptFields(joinMessages([serverName(site.label), total
-          ? msg('Choose access {0} of {1}', accessed + 1, total) : msg('Choose access {0}', accessed + 1)])),
-        ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(title(limited))) : automaticHint),
+          card: p.uid,
+          ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
+          ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
+            pickVerb: archivesStealHint(g, p),
+          }),
+          ...(isVisible('runner', p) ? { ...labeled(cardName(title(p))), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
+        }))
+        if (hidden.length)
+          options.push({
+            kind: 'choice',
+            pickPurpose: 'access',
+            ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
+            [choiceValue]: 'central/' + server,
+          })
+        return {
+          side: 'runner', phase: 'choice', options, priorAccess,
+          ...promptFields(joinMessages([serverName(site.label), total
+            ? msg('Choose access {0} of {1}', accessed + 1, total) : msg('Choose access {0}', accessed + 1)])),
+          ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(title(limited))) : automaticHint),
+        }
       }
       // Record each choice against the original menu. Older recordings
       // that stopped to ask for an order still reopen that exact question.
-      const selected = independent ? g.effectOrder('runner', () => 0, () => decision) : undefined
-      i = selected ?? (yield decision)
+      const selected = independent ? g.effectOrder('runner', () => 0, menu) : undefined
+      i = selected ?? (yield* ask(menu))
     }
     let p = visible[i]
     if (!p) {
@@ -356,28 +359,52 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
   }
 }
 
-export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<Message> {
+function accessChoices(g: Match, p: Piece) {
   const notes: Message[] = []
   const options = stealOptions(g, p, notes)
   offerAccessAbilities(g, p, options, notes)
-  if (p.zone === 'discard' && p.faceup && options.length === 1 && !options[0].exec && !g.manualTiming('runner')) {
-    if (p.card.type === 'agenda') g.report(
-      { kind: 'run', side: 'runner', blockedSteal: p.id },
-      L.source(title(p), L.join(notes, ' ')),
-      'runner',
-    )
-    return notes.length ? joinMessages(notes, ' ') : msg('Left in Archives')
-  }
+  return { options, notes }
+}
+
+function automaticAccess(g: Match, p: Piece) {
+  if (p.zone !== 'discard' || !p.faceup || g.manualTiming('runner')) return
+  const { options, notes } = accessChoices(g, p)
+  if (options.length !== 1 || options[0].exec) return
+  if (p.card.type === 'agenda') g.report(
+    { kind: 'run', side: 'runner', blockedSteal: p.id },
+    L.source(title(p), L.join(notes, ' ')),
+    'runner',
+  )
+  return notes.length ? joinMessages(notes, ' ') : msg('Left in Archives')
+}
+
+function accessMenu(g: Match, p: Piece, step?: BreachStep): Decision {
+  const { options, notes } = accessChoices(g, p)
   const hints = step?.automaticHint ? [...notes, step.automaticHint] : notes
-  const i = yield {
+  return {
     phase: 'access', side: 'runner', ...promptFields(msg('Access · {0}', cardName(title(p)))), focus: p, options, priorAccess: step?.priorAccess,
     ...hintFields(hints.length ? joinMessages(hints, ' ') : undefined),
   }
-  const chosen = options[i]
+}
+
+// Payment and trash reactions can suspend again. Keep just the selected
+// instruction and its quote, never the list of alternative abilities.
+function selectedAccess({ decision, index }: { decision: Decision; index: number }) {
+  const chosen = decision.options[index]
+  return {
+    exec: chosen.exec, creditCost: chosen.creditCost, tool: chosen[sourcePiece],
+    steal: chosen[choiceValue] === 'steal', canSteal: decision.options.some(o => o.access === 'steal'),
+  }
+}
+
+export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<Message> {
+  const automatic = automaticAccess(g, p)
+  if (automatic) return automatic
+  const chosen = selectedAccess(yield* offer(() => accessMenu(g, p, step)))
   if (!chosen.exec) {
     if (p.card.type === 'agenda') {
-      if (!options.some(o => o.access === 'steal')) {
-        const reason = joinMessages(notes, ' ')
+      if (!chosen.canSteal) {
+        const reason = joinMessages(accessChoices(g, p).notes, ' ')
         g.logSelection('runner', L.source(title(p), reason))
         return reason
       }
@@ -392,16 +419,16 @@ export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<Mes
     ? joinMessages([result, msg('paid {0}₡', chosen.creditCost)]) : result
   // Keep the originating effect's attribution when paying an imposed fee.
   // Other access abilities and the ordinary trash are Runner instructions.
-  if (chosen[choiceValue] === 'steal') {
+  if (chosen.steal) {
     yield* chosen.exec()
     return receipt(msg('Stolen'))
   }
   const from = p.zone
-  yield* g.controlled('runner', chosen.exec, chosen[sourcePiece] ?? p)
+  yield* g.controlled('runner', chosen.exec, chosen.tool ?? p)
   if (from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
     yield* g.emit('accessTrash', p)
-    const tool = chosen[sourcePiece]
+    const tool = chosen.tool
     return receipt(tool ? msg('Trashed with {0}', cardName(title(tool))) : msg('Trashed to Archives'))
   }
   if (p.host?.owner === 'runner') return receipt(msg('Hosted on {0}', cardName(title(p.host))))

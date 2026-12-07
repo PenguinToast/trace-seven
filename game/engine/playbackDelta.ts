@@ -4,6 +4,18 @@ export type Board = Record<string, unknown>
 const record = (value: unknown): value is Board => !!value && typeof value === 'object' && !Array.isArray(value)
 const player = (key: string) => key === 'corp' || key === 'runner'
 
+// Restoring a field through a delta can change its property order. An
+// unchanged event must remain eligible for window reuse across migrations.
+// Packed live views may still contain undefined fields, omitted on disk.
+export function sameJSON(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameJSON(v, b[i]))
+  if (!record(a) || !record(b)) return false
+  for (const key of Object.keys(a)) if (!sameJSON(a[key], Object.hasOwn(b, key) ? b[key] : undefined)) return false
+  for (const key of Object.keys(b)) if (b[key] !== undefined && !Object.hasOwn(a, key)) return false
+  return true
+}
+
 // A server can change without invalidating the other servers. If one
 // appears, disappears or changes order, replace the entire array instead.
 function sites(old: unknown[], next: unknown[]): Board | undefined {
@@ -22,10 +34,9 @@ function sites(old: unknown[], next: unknown[]): Board | undefined {
 // the overlap as old recordings can predate offsets or change shape.
 function eventOverlap(old: unknown[], next: unknown[]) {
   if (!next.length) return 0
-  const first = JSON.stringify(next[0])
-  const start = old.findIndex(e => JSON.stringify(e) === first)
+  const start = old.findIndex(e => sameJSON(e, next[0]))
   const keep = old.length - start
-  return start >= 0 && keep <= next.length && JSON.stringify(old.slice(start)) === JSON.stringify(next.slice(0, keep)) ? keep : 0
+  return start >= 0 && keep <= next.length && sameJSON(old.slice(start), next.slice(0, keep)) ? keep : 0
 }
 
 function changes(before: Board, now: Board, root: boolean): Board {
@@ -54,10 +65,10 @@ function changes(before: Board, now: Board, root: boolean): Board {
         ? now.logCount - before.logCount : value.length - old.length
       let keep = value.length - added
       if (added < 0 || keep < 0 || keep > old.length ||
-          JSON.stringify(old.slice(old.length - keep)) !== JSON.stringify(value.slice(0, keep))) keep = 0
+          !sameJSON(old.slice(old.length - keep), value.slice(0, keep))) keep = 0
       if (old.length > keep) patch.logDrop = old.length - keep
       if (value.length > keep) patch.logMessages = value.slice(keep)
-    } else if (JSON.stringify(old) !== JSON.stringify(value)) patch[key] = value ?? null
+    } else if (!sameJSON(old, value)) patch[key] = value ?? null
   }
   return patch
 }

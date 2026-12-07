@@ -1,3 +1,4 @@
+import type { Message } from '../engine/messages.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
@@ -19,9 +20,10 @@ import {
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { archiveBase, archiveStep, expandArchive, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
+import { archiveStep, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
 import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
-import { preserveDecisionCaptions } from './decisionCaptions.ts'
+import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
+import { playbackBoard } from '../engine/playback.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { actionMessage, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
@@ -122,7 +124,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   // Bind the last recorded board to the verified engine instance. Rollback
   // and branch changes evict that instance along with its cached base.
   const bases = new WeakMap<Game, ArchiveBase>()
-  const heads = new WeakMap<Match, Head & { digest?: string; build?: string; projected?: boolean }>()
+  const heads = new WeakMap<Match, Head & { archived: boolean; digest?: string; build?: string; projected?: boolean }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -133,7 +135,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
-  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, move?: Move) {
+  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, move?: Move, caption?: Message) {
     const f = game.frame(!!m.room)
     summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
@@ -159,18 +161,21 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    const base = await append(m, f, game.menu(), game.recoveryDigest(), fact, side, move, bases.get(game))
+    const base = await append(m, f, game.menu(), fact, side, move, game, caption)
     if (base) bases.set(game, base)
     cache(m, game)
     return f
   }
-  async function append(m: Match, f: Frame, menu: string[], digest: string | undefined, fact: PlaybackMove, side?: Side, move?: Move, cached?: ArchiveBase) {
+  async function append(m: Match, f: Frame, menu: string[], fact: PlaybackMove, side?: Side, move?: Move, game?: Game, caption?: Message) {
     const parent = m.head
-    const legacy = await needsLegacyWriter(db)
+    const cached = game && bases.get(game)
+    const legacy = parent < 0 ? await needsLegacyWriter(db) : game ? !cached : !isStored(
+      (await db.query<Step>('SELECT frame FROM steps WHERE id=$1 AND rev=$2', [m.id, parent])).rows[0].frame)
+    const digest = legacy ? game?.recoveryDigest() : undefined
     const previous = legacy || parent < 0 ? undefined :
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
-    const record = { frame: f, menu, digest, build: version }
-    const archived = legacy ? undefined : archiveStep(record, fact, m.revision, previous)
+    const record = { frame: f, menu, digest, build: version, caption }
+    const archived = legacy ? undefined : archiveStep(record, fact, m.revision, previous, game)
     const bytes = archived?.bytes ?? encodeV2(record)
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
@@ -182,10 +187,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.head,
       parent,
       side || null,
-      move ? JSON.stringify(move) : null,
+      legacy && move ? JSON.stringify(move) : null,
       bytes,
     ])
-    heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version })
+    heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version, archived: !legacy })
     await save(m)
     return archived?.base
   }
@@ -204,14 +209,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       omni: frame.omni && end(frame.omni) }
     summarize(m, finished.runner)
     m.revision++
-    await append(m, finished, [], undefined, playedMove(frame.runner, 'concede'), 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
+    await append(m, finished, [], playedMove(frame.runner, 'concede'), 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
     release(m.id)
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
   async function head(m: Match) {
     const cached = heads.get(m)
-    if (cached?.rev === m.head) return cached
+    // A legacy head can be replaced in place by the maintenance transaction.
+    // Re-read until the match is on the immutable writer, even if a caller
+    // holds the same Match object and revision across commands.
+    if (cached?.rev === m.head && cached.archived) return cached
     const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
     const archived = isStored(rows[0].frame)
@@ -221,7 +229,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const stored = readStored(rows[0].frame)
       try {
         const game = await restore({ ...m }, rows[0])
-        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: stored.digest, build: stored.build, projected: true }
+        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: undefined, build: stored.build, projected: true, archived }
         heads.set(m, current)
         return current
       } catch (error) {
@@ -231,7 +239,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const { frame, digest, build } = archived
       ? (await readRecordings(db, m.id, [rev])).get(rev)!
       : decode(rows[0])
-    const current = { rev, parent, side, frame, digest, build }
+    const current = { rev, parent, side, frame, digest, build, archived }
     heads.set(m, current)
     return current
   }
@@ -249,7 +257,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     } catch (error) {
       if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
       // A divergent match is still inspectable and can be rewound.
-      if (error instanceof Invalid) return prev
+      if (error instanceof Invalid) {
+        const inspect = (view: View): View => ({ ...playbackBoard(view), log: view.log, actions: [] })
+        const { corp, runner, omni, spectator, reversible } = prev.frame
+        return { ...prev, frame: { corp: inspect(corp), runner: inspect(runner), reversible,
+          omni: omni && inspect(omni), spectator: spectator && inspect(spectator) } }
+      }
       throw error
     }
   }
@@ -307,7 +320,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       throw error
     }
   }
-  // The private inputs and board changes follow the same branch. Fetch
+  // Each row carries one position delta. Fetch
   // each missing row once, excluding both the cached prefix and the head
   // already loaded for display. A one-move handoff needs no query here.
   async function recover(m: Match, head?: Step, cached?: { head: number; game: Game }) {
@@ -326,19 +339,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const last = path.at(-1)
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
-    const game = await restoreGame(m, path, async () => new Map([[last.rev, last]]),
-      { rulesRelease, checkpoint: cached?.game })
-
-    // Rebuild from the recorded projections. A verified engine may display
-    // different facts after an update. Discard each parent as we advance.
-    let base = bases.get(game)
-    for (let i = 0; i < path.length; i++) {
-      const step = path[i]
-      if (isStored(step.frame)) base = expandArchive(readStored(step.frame), step.rev, base)
-      else if (step === last || isStored(path[i + 1].frame)) base = archiveBase(decode(step).frame, step.rev)
-    }
-    if (base) bases.set(game, base)
-    return game
+    const rows = new Map(path.map(step => [step.rev, step]))
+    return restoreGame(m, path, async () => rows, {
+      rulesRelease, checkpoint: cached?.game, base: cached && bases.get(cached.game),
+      remember: (game, base) => bases.set(game, base),
+    })
   }
   async function resumeCached(m: Match, head?: Step) {
     const cached = live.get(m.id)
@@ -347,6 +352,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // already verified this exact head within the current request.
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
+    // A backfill can replace a legacy chain without advancing the head.
+    if (head && isStored(head.frame) !== bases.has(cached.game)) return
     if (cached.head === m.head) return cached.game
     // A failed attempt can leave the coroutine partially advanced. Evict
     // it first and replay from the opening if the saved head disagrees.
@@ -587,7 +594,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       )
       if (m.pendingTiming) m.pendingTiming = game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
-      const input = game.record(s, key, plan)
+      // Only a pre-migration match still needs the exact timing transcript.
+      // The live writer saves the resulting position at the next boundary.
+      const input = bases.has(game) ? undefined : game.record(s, key, plan)
+      if (!input) game.apply(s, key, plan)
       const playbackMove = playedMove(privateBoard(before, s), key, plan, s, mode)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
@@ -596,7 +606,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       if (cancelPlan || (!preference && next !== 'waiting'))
         delete m.nextAction
       if (m.pendingTiming) {
-        input.timing = m.pendingTiming
+        if (input) input.timing = m.pendingTiming
         delete m.pendingTiming
       }
       trackAdaptive(m, before, key, plan, game.active, game.winCondition)
@@ -622,9 +632,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         m.head,
       ])
       // A rewind can change the parent. Bind the move to the verified branch.
-      check(parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
-      const frame = await add(m, game, playbackMove, s, { key, input, parentDigest: parent.digest, labelMessage })
-      observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
+      check(bases.has(game) || parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
+      const legacy = input && { key, input, parentDigest: parent.digest, labelMessage }
+      const frame = await add(m, game, playbackMove, s, legacy, extraCaption(playbackMove, { input: plan, labelMessage }))
+      observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.
         const { runServer, iceHost, rigHost } = queued.plan
@@ -645,12 +656,13 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (canRewindFree(m, s, to)) return rewind(m, to, s, back)
     check(!m.heist, 'You can only rewind your own moves since the last reveal or Corp decision.')
     if (m.room) {
-      const frame = (await readRecordings(db, m.id, [to])).get(to)!.frame
+      const records = await readRecordings(db, m.id, [to, target.rev])
+      const frame = records.get(to)!.frame
       const before = frame.corp
       const server = before.servers.find((site) => site.id === before.run?.server)
       delete m.nextAction
       m.rewind = {
-        by: s, to, count: back, proposal: id(), point: historyPoint(target, frame),
+        by: s, to, count: back, proposal: id(), point: historyPoint(target, frame, records.get(target.rev)!),
         ...rewindContext(back, server?.label, before.corp.credits, before.runner.credits),
       }
       m.revision++

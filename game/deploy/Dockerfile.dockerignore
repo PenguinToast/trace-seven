@@ -11,11 +11,13 @@
 !game/ai/**/*.ts
 !game/heist/**/*.ts
 !game/engine/**/*.ts
+!game/engine/compile.mjs
 !game/server/**/*.ts
 !game/server/overdriveGlyphs.json
 !game/puzzles/**/*.ts
 !game/story/**/*.ts
 !game/tests/**/*.ts
+!game/tests/checkContinuations.mjs
 !game/tests/rulings/*.json
 !game/ui/**/*.ts
 !game/ui/**/*.tsx

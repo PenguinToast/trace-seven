@@ -1,3 +1,4 @@
+import { ask } from './ask.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
@@ -194,14 +195,14 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
     yield* g.window('movement')
     if (r.ended) break
     if (r.flags.redirected) continue
-    const jack = yield {
+    const jack = yield* ask(() => ({
       side: 'runner',
       phase: 'movement',
       options: [
         action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
         action('jack-out', msg('Jack out')),
       ],
-    }
+    }))
     if (jack) {
       yield* g.jackOut()
       if (r.ended) break

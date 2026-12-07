@@ -3,12 +3,13 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
-import { Match as Engine } from '../../engine.ts'
+import { Game as Engine } from '../../server/rules.ts'
+import { deflateSync } from 'node:zlib'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
 import { archiveStep, readArchiveBase, readStored } from '../../server/boardStorage.ts'
-import { deal, restoreGame } from '../../server/recording.ts'
-import { encode, legacyOffer } from './legacyRecording.ts'
+import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
+import { encode, legacyOffer, legacyWriter } from './legacyRecording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -68,35 +69,34 @@ test('independent workers claim one seat and resume the latest engine after alte
   }
 })
 
-test('alternating replicas replay the missing inputs and recover safely from forks and rollback', async t => {
+test('alternating replicas apply only state deltas and recover safely from forks and rollback', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const a = matchStore(db), b = matchStore(db)
   const { id } = await a.write(() => a.create(seats(), 'Forks', { seed: 'cross-pod' }))
-  const resume = t.mock.method(Engine.prototype, 'resume')
+  const resume = t.mock.method(Engine.prototype, 'resume', () => assert.fail('v3 invoked legacy input replay'))
   const move = async (store: typeof a, key = 'hold', fail = false) => {
-    const before = resume.mock.callCount()
     await store.write(async () => {
       const m = await store.get('matches', id)
       await store.move(m, 'corp', key)
       if (fail) throw Error('Cancel command')
     })
-    return resume.mock.callCount() - before
+    assert.equal(resume.mock.callCount(), 0)
   }
-  assert.equal(await move(a), 0)
-  assert.equal(await move(a), 0)
-  assert.equal(await move(b), 2) // cold start reads both previous moves
-  assert.equal(await move(a), 1) // A was at revision 2, B played revision 3
-  assert.equal(await move(b), 1) // B was at revision 3, A played revision 4
+  await move(a)
+  await move(a)
+  await move(b) // cold start reads both previous moves
+  await move(a) // A was at revision 2, B played revision 3
+  await move(b) // B was at revision 3, A played revision 4
   await assert.rejects(move(a, 'hold', true), /Cancel command/)
   assert.equal((await a.get('matches', id)).head, 5)
-  assert.equal(await move(a), 5) // rolled-back mutations evict the engine
+  await move(a) // rolled-back mutations evict the engine
 
   await b.write(async () => {
     const m = await b.get('matches', id)
     await b.requestRewind(m, 'corp', 2)
   })
-  assert.equal(await move(a), 2) // no old-branch checkpoint may be reused
+  await move(a) // no old-branch checkpoint may be reused
   const fork = await a.get('matches', id)
   assert.equal(fork.branch, 1)
   assert.equal(fork.head, 8)
@@ -111,22 +111,20 @@ test('alternating replicas replay the missing inputs and recover safely from for
   })
   await move(a)
   // The old cached head (9) is in the revision range but is not an ancestor.
-  assert.equal(await move(b), 3)
+  await move(b)
   const updated = await b.get('matches', id)
   updated.version = 'previous-rules'
   await b.save(updated)
-  assert.equal(await move(b), 4) // another fingerprint always verifies the whole branch
+  await move(b) // validate the position under the new build
   const current = await b.get('matches', id)
   const { rows: [step] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [id, current.head])
-  const offer = await legacyOffer(db, id, current.head)
-  const digest = deal(current).recoveryDigest()
-  const parent = await readArchiveBase(db, id, step.parent)
-  const corrupt = archiveStep({ ...offer, digest }, readStored(step.frame).playback, current.head, parent).bytes
+  const stored = readStored(step.frame)
+  const corrupt = Buffer.concat([step.frame.subarray(0, 3), deflateSync(JSON.stringify({ ...stored, hash: 'x'.repeat(43) }))])
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, corrupt])
-  await assert.rejects(move(a), /Could not reproduce this save/)
+  await assert.rejects(move(a), /Could not reproduce this save|incomplete/)
   assert.equal((await a.get('matches', id)).head, current.head)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, step.frame])
-  assert.equal(await move(a), 5) // discard the checkpoint that failed verification
+  await move(a) // discard the checkpoint that failed verification
 })
 
 test('an older release cannot downgrade a newer match whose history it could replay', async t => {
@@ -216,33 +214,30 @@ test('identical opening boards with different random cursors cannot accept a mul
   }
 })
 
-test('a new build verifies every parent digest, loads only the head frame and can rewind', async t => {
+test('a cold update and rewind use recorded state even after the original deal changes', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const writer = matchStore(db)
-  const m = await writer.create(seats(), 'Digest checks', { seed: 'digest-checks' })
+  const m = await writer.create(seats(), 'State checks', { seed: 'state-checks' })
   await writer.move(m, 'corp', 'hold')
   await writer.move(m, 'corp', 'hold')
+  const expected = (await writer.head(m)).frame
   m.version = 'previous'
+  m.setup = { corp: { credits: 4321 } }
   await writer.save(m)
-  const read = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
-  const path = await read()
-  const openingDigest = deal(m).recoveryDigest(), last = path.at(-1)!
-  assert.equal(JSON.parse(path[1].key).parentDigest, openingDigest)
-  const loaded: number[] = []
-  const restore = () => restoreGame(m, path, async revisions => {
-    loaded.push(...revisions)
-    return new Map([[last.rev, last]])
-  })
-  await restore()
-  assert.deepEqual(loaded, [last.rev])
-  path[2] = { ...last, key: JSON.stringify({ ...JSON.parse(last.key), parentDigest: readStored(last.frame).digest }) }
-  await assert.rejects(restore(), /revision 1/)
+  const path = (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
+  assert.ok(path.every(row => row.key === null))
+  const load = async () => new Map(path.map(row => [row.rev, row]))
+  const game = await restoreGame(m, path, load)
+  assert.deepEqual(JSON.parse(JSON.stringify(game.frame(false))), JSON.parse(JSON.stringify(expected)))
   const cold = matchStore(db)
   const reopened = await cold.get('matches', m.id)
   await cold.requestRewind(reopened, 'corp', 0)
   await cold.move(reopened, 'corp', 'hold')
-  assert.equal(JSON.parse((await read()).at(-1)!.key).parentDigest, openingDigest)
+  assert.equal((await cold.head(reopened)).frame.corp.corp.credits, expected.corp.corp.credits)
+  const fork = (await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, reopened.head])).rows[0]
+  assert.equal(fork.key, null)
+  assert.equal(readStored(fork.frame).base, 0)
 })
 
 test('a changed offer with verified state gets fresh keys across replicas, off-turn settings and rewinds', async t => {
@@ -254,7 +249,7 @@ test('a changed offer with verified state gets fresh keys across replicas, off-t
   // The old deal offered only Mulligan. The very same key now means Keep.
   const oldKey = frame.corp.actions[0].key
   frame.corp.actions = [{ ...frame.corp.actions[1], key: oldKey }]
-  const oldBoard = archiveStep({ frame, menu: [menu[1]], digest, build: 'earlier-engine' }, { kind: 'opening' }, 0).bytes
+  const oldBoard = archiveStep({ frame, menu: [menu[1]], digest, build: 'earlier-engine' }, { kind: 'opening' }, 0, undefined, deal(m)).bytes
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [m.id, oldBoard])
   m.version = 'earlier-engine'
   await writer.save(m)
@@ -287,9 +282,10 @@ test('a changed offer with verified state gets fresh keys across replicas, off-t
   assert.equal((await get(writer)).branch, 1)
 })
 
-test('a cold restart catches reordered pending discards even when the remaining choices and board agree', async t => {
-  const { db } = await testDB(t)
+test('legacy recovery rejects reordered pending discards even when the remaining choices agree', async t => {
+  const { db, url } = await testDB(t)
   await db.query(gameSchema)
+  await legacyWriter(t, db, url)
   const writer = matchStore(db)
   const m = await writer.write(() => writer.create(seats(), 'Discards', { seed: 'discard-order' }))
   for (const kind of ['keep', 'keep', 'draw', 'draw', 'draw', 'end-turn', 'select', 'select']) {
@@ -326,7 +322,8 @@ test('an updated access price requires a fresh answer even when Trash has the sa
     frame = (await store.head(m)).frame
   }
   const { rows: [head] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
-  const saved = await legacyOffer(db, m.id, m.head)
+  const position = restorePosition(await readArchiveBase(db, m.id, m.head), m)
+  const saved = { frame: position.frame(false), menu: position.menu() }
   const old = saved.frame.runner.actions.find(a => a.access === 'trash')!
   const price = old.creditCost!
   old.creditCost = price - 1
@@ -334,7 +331,7 @@ test('an updated access price requires a fresh answer even when Trash has the sa
   await store.save(m)
   const parent = await readArchiveBase(db, m.id, head.parent)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2',
-    [m.id, m.head, archiveStep({ ...saved, build: m.version }, readStored(head.frame).playback, m.head, parent).bytes])
+    [m.id, m.head, archiveStep({ ...saved, build: m.version }, readStored(head.frame).playback, m.head, parent, position).bytes])
 
   const fresh = (await store.displayHead(m)).frame.runner
   const trash = fresh.actions.find(a => a.access === 'trash')!

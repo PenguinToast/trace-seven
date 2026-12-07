@@ -7,7 +7,7 @@ import { mastery } from '../../heist/roster.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { report } from '../../heist/setup.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
-import { readStored } from '../../server/boardStorage.ts'
+import { readStored, archiveStep, readArchiveBase } from '../../server/boardStorage.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
 import { brief, type Match } from '../../server/model.ts'
@@ -321,9 +321,16 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   await game.move(owner, 'credit')
   const old = await store.get('matches', match)
   const steps = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match])).rows
+  // An old raid with an unsupported effect is still watchable, but has
+  // no playable continuation. Changing today's setup cannot simulate this.
+  const latest = (await steps()).at(-1)
+  const base = await readArchiveBase(db, match, latest.parent)
+  const saved = readStored(latest.frame)
+  const { frame } = await store.head(old)
+  const retired = archiveStep({ frame, build: 'earlier-engine' }, saved.playback, old.head, base)
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, old.head, retired.bytes])
   const before = await steps()
   old.version = 'earlier-engine'
-  old.setup!.corp!.credits = 1
   // A server behind a rollout must still defer to the newer release.
   await store.save({ ...old, rulesRelease: Number.MAX_SAFE_INTEGER })
   await assert.rejects(game.move(owner, 'concede'), /newer game release/)
@@ -346,7 +353,7 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   assert.deepEqual(after.slice(0, -1), before)
   for (const row of after) {
     const stored = readStored(row.frame)
-    assert.ok('boards' in stored && !('frame' in stored) && !('menu' in stored))
+    assert.ok('delta' in stored && !('frame' in stored) && !('menu' in stored))
   }
   const tape = await owner.send('replay', { match, perspective: 'runner' })
   assert.equal(tape.version, old.version)

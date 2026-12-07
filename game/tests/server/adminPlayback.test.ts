@@ -3,12 +3,14 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { playbackVersion } from '../../protocol.ts'
 import { adminReplay, adminSnapshot } from '../../server/adminPlayback.ts'
+import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { compactRecordings } from '../../server/compactRecordings.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
+import { legacyWriter } from './legacyRecording.ts'
 import { testDB } from './testServer.ts'
 
 const seats = {
@@ -16,6 +18,30 @@ const seats = {
   runner: { owner: 'owner-r', name: 'South', ready: true, deck: decks['starter-runner'] },
 }
 const issue = { description: 'Unexpected board', width: 390, height: 844 }
+
+test('a portable bug report skips the same private timing changes before and after backfill', async t => {
+  const { db, url } = await testDB(t)
+  await db.query(gameSchema + accountSchema + bugReportSchema + adminSchema)
+  const drain = await legacyWriter(t, db, url)
+  const store = matchStore(db)
+  const m = await store.create(seats, 'Private', { room: 'room' })
+  await store.move(m, 'corp', 'hold')
+  await store.move(m, 'runner', 'concede')
+  const file = () => store.write(() => submitBugReport(db, seats.corp.owner, {
+    ...issue, page: 'replay', position: {
+      match: m.id, branch: m.branch, step: m.head, move: 1, perspective: 'corp', formatVersion: playbackVersion,
+    },
+  }))
+  const historical = await file()
+  await drain()
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, 3)
+  for (const report of [historical, await file()]) {
+    assert.equal((await adminReplay(db, { match: m.id, report })).reportedMove, 2)
+    const replay = await adminReplay(db, { match: m.id, report }, true)
+    assert.equal(replay.reportedMove, 1)
+    assert.equal(replay.steps[1].move.kind, 'concede')
+  }
+})
 
 test('a reported private replay keeps its exact branch and cursor through rewind and compaction until expiry', async t => {
   const { db } = await testDB(t)

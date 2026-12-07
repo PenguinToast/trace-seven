@@ -1,3 +1,4 @@
+import { InvalidBreak } from './errors.ts'
 import { cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
@@ -63,7 +64,7 @@ export function outsidePumps(g: Game, all: boolean) {
   return options
 }
 
-export class InvalidBreak extends Error {}
+export { InvalidBreak }
 
 // Validate before resuming a suspended generator. The wire carries no prices.
 // Keep our own copy of the targets across optional reactions and payments.

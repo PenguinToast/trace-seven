@@ -1,6 +1,7 @@
+import { InvalidDiscard } from './errors.ts'
 import type { Decision, Option, Piece } from './api.ts'
 
-export class InvalidDiscard extends Error {}
+export { InvalidDiscard }
 
 // Validate the whole choice before the generator leaves the action window or
 // picks a single card. A saved midway discard can offer only the unpicked IDs.

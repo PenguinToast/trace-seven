@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
+import { isStored, readStored } from './boardStorage.ts'
 import { recordedPreference } from './historicalMove.ts'
 import { bugTextLimit, canViewReplay, guestExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
@@ -11,20 +12,31 @@ function index(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
 }
 
-type Position = { rev: number; parent: number; retained: boolean; control: string | null }
+type Position = { rev: number; parent: number; retained: boolean }
 
-// The recovery input stores preference changes as controls. Consult only
-// these small records, never a translated caption or a decompressed board.
-function playbackPosition(path: Position[], move: number) {
-  for (const position of path) {
-    // A pruned prefix no longer reveals which revisions were controls.
-    if (!position.retained) return
-    if (position.control) {
-      try {
-        if (recordedPreference(JSON.parse(position.control))) continue
-      } catch { /* Retired inputs remain ordinary playback steps. */ }
+// Only portable playback omits timing settings. Read the move on the
+// captured branch in bounded batches, without materializing any boards.
+async function playbackPosition(db: Client, match: string, path: Position[], move: number) {
+  if (!path[0]?.retained || path[0].rev !== 0 || move >= path.length) return
+  if (!move) return path[0]
+  for (let offset = 1; offset < path.length; offset += 64) {
+    const batch = path.slice(offset, offset + 64)
+    const { rows } = await db.query<{ rev: number; frame: Buffer | null; control: string | null }>(
+      `SELECT rev,CASE WHEN key IS NULL THEN frame END AS frame,
+        CASE WHEN key LIKE '%"control"%' THEN key END AS control
+        FROM steps WHERE id=$1 AND rev=ANY($2::int[]) ORDER BY rev`, [match, batch.map(p => p.rev)])
+    for (const [i, position] of batch.entries()) {
+      // A pruned prefix no longer reveals which revisions were controls.
+      if (!position.retained || rows[i]?.rev !== position.rev) return
+      const { frame, control } = rows[i]
+      if (frame && isStored(frame) && readStored(frame).playback.kind === 'preference') continue
+      if (control) {
+        try {
+          if (recordedPreference(JSON.parse(control))) continue
+        } catch { /* Retired inputs remain ordinary playback steps. */ }
+      }
+      if (--move === 0) return position
     }
-    if (move-- === 0) return position
   }
 }
 
@@ -46,15 +58,14 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
   check(perspective === side || (page === 'replay' && canViewReplay(brief(m, side), perspective)), unavailable)
 
   // The player may have opened the form before a rewind. Follow the
-  // captured head, including an abandoned branch, without loading frames.
+  // captured head, including an abandoned branch, before reading moves.
   const steps = await db.query<Position>(
-    `SELECT rev,parent,octet_length(frame)>0 AS retained,
-      CASE WHEN $3 AND key LIKE '%"control"%' THEN key END AS control
-      FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
-    [match, step, formatVersion === playbackVersion],
+    `SELECT rev,parent,octet_length(frame)>0 AS retained FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
+    [match, step],
   )
   const path = branchPath(steps.rows, step)
-  const target = move === undefined ? path.at(-1) : formatVersion === playbackVersion ? playbackPosition(path, move) : path[move]
+  const target = move === undefined ? path.at(-1) :
+    formatVersion === playbackVersion ? await playbackPosition(db, match, path, move) : path[move]
   check(target, unavailable)
   const revision = target.rev
   // A later rewind normally drops the abandoned frames. Keep this

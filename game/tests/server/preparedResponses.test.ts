@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import test, { type TestContext } from 'node:test'
 import { library } from '../../lists.ts'
 import type { Tape } from '../../protocol.ts'
+import { readArchiveBase } from '../../server/boardStorage.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Side, View } from '../../types.ts'
 import { localServer, nextRevision, session } from './testServer.ts'
@@ -92,8 +93,10 @@ test('preparing a rez is private across devices, restarts and opposing decisions
   assert.ok(changed.view.prepared)
   assert.equal(changed.view.prepared, changed.view.prepare?.actions.find(a => a.card === rez.card)?.key)
   const { rows } = await db.query('SELECT key FROM steps WHERE id=$1 AND rev=$2', [match, changed.step])
-  assert.equal(JSON.parse(rows[0].key).input.timing.preparation.side, 'corp')
-  assert.doesNotMatch(rows[0].key, /prepare\//)
+  assert.equal(rows[0].key, null)
+  const { state } = await readArchiveBase(db, match, changed.step!)
+  assert.equal(state.engine?.root.prepared.side, 'corp')
+  assert.doesNotMatch(JSON.stringify(state), /prepare\//)
   noPlan((await watch(runner)).view)
   await assert.rejects(corp.send('move', plan), /board changed/)
   await move(runner, 'continue')

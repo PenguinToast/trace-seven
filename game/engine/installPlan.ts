@@ -1,3 +1,5 @@
+import { InvalidInstall } from './errors.ts'
+import { ask } from './ask.ts'
 import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
 import { promptFields, type Decision, type Flow, type Game, type Option, type Piece, type Site } from './api.ts'
@@ -6,7 +8,7 @@ import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
 import { creditSources, poolAfter } from './payments.ts'
 
-export class InvalidInstall extends Error {}
+export { InvalidInstall }
 
 type InstallPlan = { incoming: string; site: Site; replacing: Piece[] }
 export type InstallState = {
@@ -195,6 +197,10 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
   return { incoming, site, replacing }
 }
 
+function freeDestination(option: Option) {
+  return !option.serverInstall && option.installCost === 0
+}
+
 export function* installDestination(
   g: Game,
   p: Piece,
@@ -203,17 +209,19 @@ export function* installDestination(
   discount = 0,
   split = false,
 ): Flow<string> {
-  const options = sites.map((site) => {
-    const a = action('choice', serverName(site.label), undefined, undefined, site.id)
-    a.pickPurpose = 'install'
-    quoteInstall(g, a, p, discount, site.id, split)
-    return a
-  })
-  const menu = { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
+  const menu = (): Decision => {
+    const options = sites.map((site) => {
+      const a = action('choice', serverName(site.label), undefined, undefined, site.id)
+      a.pickPurpose = 'install'
+      quoteInstall(g, a, p, discount, site.id, split)
+      return a
+    })
+    return { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
+  }
   // Even the sole legal destination can offer a choice to trash old cards.
-  const direct = options.length === 1 && !options[0].serverInstall && options[0].installCost === 0
-    ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
-  return sites[direct ?? (yield menu)].id
+  const direct = sites.length === 1 && freeDestination(menu().options[0])
+    ? g.effectOrder(p.owner, () => 0, menu) : undefined
+  return sites[direct ?? (yield* ask(menu))].id
 }
 
 export function canInstall(g: Match, p: Piece, discount = 0) {

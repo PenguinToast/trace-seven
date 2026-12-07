@@ -1,9 +1,10 @@
+import { ask } from '../../ask.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Action, Side } from '../../../types.ts'
-import type { Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
+import type { Decision, Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
 import { promptFields, choiceValue, choosePrints, orderAs, registry } from '../../api.ts'
 
 export const C = 'corp'
@@ -203,42 +204,46 @@ export function* modes(
   choices: Record<string, { label: string; labelMessage: Message; effect: Effect; warning?: () => Message | undefined }>,
   { first, optional, repeatAfterFirst }: { first?: Message; optional?: boolean; repeatAfterFirst?: () => number } = {},
 ): Flow {
-  const entries = Object.entries(choices)
+  const modes = Object.keys(choices)
   const taken = new Map<string, number>()
-  let limit = Math.min(count, entries.length)
+  let limit = Math.min(count, modes.length)
   for (let step = 1; step <= limit; step++) {
     // Draws, installs and their reactions can change the next selection's
     // targets. Recompute warnings without changing legal options or IDs.
-    const rows = entries.map(([mode, { label, labelMessage, warning }]) => {
-      const warningMessage = taken.has(mode) && !repeatAfterFirst ? undefined : warning?.()
-      return { mode, label, labelMessage, taken: taken.get(mode) ?? 0, warningMessage,
-        warning: warningMessage && english(warningMessage) }
-    })
-    const available = rows.filter(row => repeatAfterFirst || !row.taken)
-    const options = available.map(({ mode, label, labelMessage }) => ({
-      kind: 'choice' as const, pickPurpose: 'mode' as const, label, labelMessage, mode, [choiceValue]: mode,
-    }))
-    if (optional) options.push({
-      kind: 'choice', pickPurpose: 'mode', ...labeled(msg(step === 1 ? 'Skip all' : 'Done')), mode: 'done', [choiceValue]: 'done',
-    })
-    const prompt = step === 1
-      ? first ?? (limit === 1 ? msg('Choose one effect') : msg('Choose what happens first'))
-      : repeatAfterFirst ? msg('Repeat or switch effects')
-      : options.length === 1 ? msg('Resolve the last effect') : msg('Choose a different effect')
-    const menu = {
-      side: p.owner, phase: 'choice', ...promptFields(prompt), focus: p, options,
-      effectChoices: { step, limit: repeatAfterFirst && step === 1 ? undefined : limit, rows },
+    const available = modes.filter(mode => repeatAfterFirst || !taken.has(mode))
+    const menu = (): Decision => {
+      const rows = modes.map(mode => {
+        const { label, labelMessage, warning } = choices[mode]
+        const warningMessage = taken.has(mode) && !repeatAfterFirst ? undefined : warning?.()
+        return { mode, label, labelMessage, taken: taken.get(mode) ?? 0, warningMessage,
+          warning: warningMessage && english(warningMessage) }
+      })
+      const options = available.map(mode => ({
+        kind: 'choice' as const, pickPurpose: 'mode' as const, mode, [choiceValue]: mode,
+        label: choices[mode].label, labelMessage: choices[mode].labelMessage,
+      }))
+      if (optional) options.push({
+        kind: 'choice', pickPurpose: 'mode', ...labeled(msg(step === 1 ? 'Skip all' : 'Done')), mode: 'done', [choiceValue]: 'done',
+      })
+      const prompt = step === 1
+        ? first ?? (limit === 1 ? msg('Choose one effect') : msg('Choose what happens first'))
+        : repeatAfterFirst ? msg('Repeat or switch effects')
+        : options.length === 1 ? msg('Resolve the last effect') : msg('Choose a different effect')
+      return {
+        side: p.owner, phase: 'choice', ...promptFields(prompt), focus: p, options,
+        effectChoices: { step, limit: repeatAfterFirst && step === 1 ? undefined : limit, rows },
+      }
     }
     // No remaining order to decide. Smart advances to the effect itself,
     // preserving optional targets, manual stops and recorded order choices.
-    const forced = step > 1 && !optional && options.length === 1
-    const next = forced ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
-    if (next !== undefined) g.logSelection(p.owner, L.source(p.card.title, options[next].labelMessage))
-    const selected = next ?? (yield menu)
+    const forced = step > 1 && !optional && available.length === 1
+    const next = forced ? g.effectOrder(p.owner, () => 0, menu) : undefined
+    const selected = next ?? (yield* ask(menu))
     if (selected === available.length) break
-    const row = available[selected]
-    taken.set(row.mode, row.taken + 1)
-    yield* choices[row.mode].effect(g, p)
+    const mode = available[selected]
+    if (next !== undefined) g.logSelection(p.owner, L.source(p.card.title, choices[mode].labelMessage))
+    taken.set(mode, (taken.get(mode) ?? 0) + 1)
+    yield* choices[mode].effect(g, p)
     if (repeatAfterFirst && step === 1) limit += repeatAfterFirst()
   }
 }

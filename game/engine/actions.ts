@@ -49,11 +49,12 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   const add = (o: Option, cost = 1) => {
     if (cost > pl.clicks) return
     if (cost !== 1) o.clickCost = cost
+    const resolve = o.exec!
     options.push({
       ...o,
       exec: function* () {
         g.changeClicks(side, -cost, undefined, 'included')
-        yield* o.exec!()
+        yield* resolve()
       },
     })
   }

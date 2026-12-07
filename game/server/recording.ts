@@ -1,5 +1,7 @@
-import { Match as Game } from '../engine.ts'
-import { decode, isStored, offerFingerprint, readStored } from './boardStorage.ts'
+import type { Match as Game } from '../engine.ts'
+import { Game as LiveGame } from './rules.ts'
+import { restoreEngine } from './engineState.ts'
+import { decode, expandArchive, isStored, offerFingerprint, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 export { decode, unpack } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { ReplayInput } from '../engine/replay.ts'
@@ -10,12 +12,12 @@ import { releaseNumber, version } from '../version.ts'
 import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
-export type Step = { rev: number; parent: number; side: Side; key: string; frame: Uint8Array }
+export type Step = { rev: number; parent: number; side: Side; key: string | null; frame: Uint8Array }
 export type FrameRow = Pick<Step, 'rev' | 'frame'>
 export type Move = { labelMessage?: import('../engine/messages.ts').Message; key: string; input: ReplayInput; parentDigest?: string }
-export type Recording = { playback?: PlaybackMove; frame: Frame; menu?: string[]; digest?: string; build?: string }
+export type Recording = { caption?: import('../engine/messages.ts').Message; playback?: PlaybackMove; frame: Frame; menu?: string[]; digest?: string; build?: string }
 
-export function moveFrom(key: string): Move {
+export function moveFrom(key: string | null): Move {
   check(typeof key === 'string', 'Missing saved decision')
   const move = JSON.parse(key)
   check(typeof move?.key === 'string' && move.input, 'Invalid saved decision')
@@ -30,7 +32,7 @@ export function deal(m: Match) {
   // Rooms validate both decks against the announced format. A solo or
   // prepared opponent's deck label need not describe a public restriction.
   const format = m.room && corp.format === runner.format ? corp.format : undefined
-  return new Game(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format)
+  return new LiveGame(m.seed, corp, runner, scenario, puzzle, !!m.room && m.spectators, format)
 }
 
 export class IncompatibleHeist extends Invalid {
@@ -65,13 +67,24 @@ function restoreLegacyOffer(game: Game, { frame, build, menu }: Recording) {
   game.reissueMenu(version)
 }
 
-type RestoreOptions = { checkpoint?: Game; verifyAll?: boolean; rulesRelease?: number }
+export function restorePosition(base: ArchiveBase, m: Match): Game {
+  if (!base.state.engine) throw Error('Missing playable state')
+  return restoreEngine(base.state.engine, base.boards, m)
+}
+
+type RestoreOptions = {
+  checkpoint?: Game
+  base?: ArchiveBase
+  remember?: (game: Game, base: ArchiveBase) => void
+  verifyAll?: boolean
+  rulesRelease?: number
+}
 
 export async function restoreGame(
   m: Match,
   path: Omit<Step, 'frame'>[],
   load: (revisions: number[]) => Promise<Map<number, FrameRow>>,
-  { checkpoint, verifyAll = false, rulesRelease = releaseNumber }: RestoreOptions = {},
+  { checkpoint, base, remember, verifyAll = false, rulesRelease = releaseNumber }: RestoreOptions = {},
 ) {
   // A previous replica might reproduce the entire branch but then
   // apply a different rule to the next click during a rolling update.
@@ -84,6 +97,38 @@ export async function restoreGame(
   const mismatch = (rev: number) => older && m.heist
     ? new IncompatibleHeist(rev) : new Invalid(failure + ' First mismatch at revision ' + rev + '.')
   check((checkpoint !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
+  // A v3 suffix needs no historical rules, menus, input keys or deal.
+  // Fold immutable records into the cached parent, then open just the
+  // pending prompt. A failed or foreign position never becomes a live game.
+  const head = (await load([m.head])).get(m.head)
+  check(head, failure)
+  if (isStored(head.frame)) {
+    const rows = path.length > 1 ? await load(path.slice(0, -1).map(d => d.rev)) : undefined
+    let stored: ReturnType<typeof readStored> | undefined
+    for (const d of path) {
+      try {
+        const row = d.rev === m.head ? head : rows?.get(d.rev)
+        check(row && d.parent === (base?.rev ?? -1))
+        const saved = readStored(row.frame)
+        base = expandArchive(saved, d.rev, base)
+        if (d.rev === m.head) stored = saved
+        else if (verifyAll) verifyPosition(base, saved)
+      } catch { throw mismatch(d.rev) }
+    }
+    try {
+      check(base && base.rev === m.head && stored)
+      // The destination verifies its hash when its boards are materialized.
+      const game = restorePosition(base, m)
+      if (stored.offer !== offerFingerprint(game.project(game.actingSeat, false), game.menu())) {
+        check(stored.build !== version)
+        game.reissueMenu(version)
+      }
+      remember?.(game, base)
+      return game
+    } catch { throw mismatch(m.head) }
+  }
+  // Temporary pre-v3 reader. Legacy matches keep their writer until the
+  // one-time migration can verify and convert the entire branch atomically.
   let game: Game
   try {
     game = checkpoint ?? deal(m)
@@ -108,27 +153,10 @@ export async function restoreGame(
       throw mismatch(d.rev)
     }
   }
-  // A head can be the original position, a rewind target or a migrated
-  // offer. No historical board chain is needed to verify the engine.
-  const head = (await load([m.head])).get(m.head)
   try {
-    check(head)
-    if (isStored(head.frame)) {
-      const stored = readStored(head.frame)
-      check(stored.digest === game.recoveryDigest())
-      if (!game.winner && stored.offer !== offerFingerprint(game.project(game.actingSeat, false), game.menu())) {
-        // Never let a stale key select a different option, even if only
-        // their order changed. Same-build drift is a recovery failure.
-        check(stored.build !== version)
-        game.reissueMenu(version)
-      }
-    } else {
-      const saved = decode(head)
-      check(saved.digest === game.recoveryDigest())
-      restoreLegacyOffer(game, saved)
-    }
-  } catch {
-    throw mismatch(m.head)
-  }
+    const saved = decode(head)
+    check(saved.digest === game.recoveryDigest())
+    restoreLegacyOffer(game, saved)
+  } catch { throw mismatch(m.head) }
   return game
 }
