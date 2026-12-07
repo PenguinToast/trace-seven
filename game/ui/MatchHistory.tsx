@@ -55,7 +55,7 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
         catch (error) { report((error as Error).message) }
         finally { load(false) }
       }} />
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
   </>
 }
 
@@ -229,7 +229,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       </div>
     </div>}
     {!online ? <p role="status">{t('Connecting to your saved games…')}</p>
-      : error ? <p role="alert">{error} <button onClick={() => nav.browseArchive(position())}>{t('Try again')}</button></p>
+      : error ? <p role="alert">{t(error)} <button onClick={() => nav.browseArchive(position())}>{t('Try again')}</button></p>
       : !current && waiting && <p className="archiveLoading" role="status">{t('Loading matches…')}</p>}
     {empty && online && <div className="archiveEmpty">
       <p>{t('No matches saved yet.')}</p>

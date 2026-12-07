@@ -73,6 +73,8 @@ const player = shape({
   memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
   playedDouble: opt(bool), playedRunEvent: opt(bool),
 } satisfies Fields<Player>)
+// Imported tapes already contain a canonical label. Strip live message
+// metadata and resolve it from that label just like an older recording.
 const action = shape({
   key: text, kind: token, label: text, id: opt(card), card: opt(token), server: opt(token), target: opt(token),
   dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
@@ -92,7 +94,7 @@ const action = shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
   })),
-} satisfies Fields<Omit<Action, 'keepTurnPass'>>)
+} satisfies Fields<Omit<Action, 'keepTurnPass' | 'message'>>)
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text }
 const damage = { type: damageType, amount: count, source: opt(card) }

@@ -36,9 +36,9 @@ export function HostInspector({ host, controls }: { host: Face; controls: BoardC
     const copy = copies.get(face.uid)
     const name = title(face) + (copy ? ' #' + copy : '')
     return <button className="primary hostAction" {...control(ability)} disabled={disabled}
-      aria-label={name + ' · ' + text(caption(ability.label, face.id))}
+      aria-label={name + ' · ' + text(caption(ability.label, face.id, ability.message))}
       onClick={e => { if (e.detail < 2) pressed(ability.key) }}>
-      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{abilityCaption(caption(ability.label, face.id))}
+      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{abilityCaption(caption(ability.label, face.id, ability.message))}
     </button>
   }
   return (

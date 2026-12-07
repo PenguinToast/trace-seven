@@ -1,3 +1,4 @@
+import { gameplayClause } from './gameplay.ts'
 import type { Translate } from './messages.ts'
 import { namedCard, parseLog, type LogPart } from '../table/logText.ts'
 
@@ -85,8 +86,9 @@ function clause(parts: LogPart[], language: Labels): LogPart[] {
   }
   // A log template is an exact key. Feeding a partial match through the
   // prose formatter can translate only the first sentence of an effect.
-  const translated = (slots.size === 1 && /^\{\w+\}$/.test(template)) || language.known?.(template) === false
-    ? template : t(template)
+  const translated = gameplayClause(template, t) ??
+    ((slots.size === 1 && /^\{\w+\}$/.test(template)) || language.known?.(template) === false
+      ? template : t(template))
   if (translated === template && /[a-z]/i.test(template.replace(/\{\w+\}/g, ''))) {
     // Replays and automatic choices also record ordinary action labels.
     // Give the formatter the whole label before trying isolated fragments.

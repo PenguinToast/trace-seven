@@ -17,16 +17,17 @@ const icons = /(\{(?:launch|info|click|diamond|replay|chevrons|check|pause)\})/
 // Only the current view can provide a target for a board highlight.
 export const LessonText = memo(function LessonText({ children, values, ...props }: Props & { values?: MessageValues }) {
   const { t } = useLanguage()
-  return <LessonContent {...props} localizeNames>{t(children, values)}</LessonContent>
+  return <LessonContent {...props} localizeNames source={children}>{t(children, values)}</LessonContent>
 })
 
 // Replays already have a localized caption with public card and server slots.
-export const LessonContent = memo(function LessonContent({ children: text, references, namesOnly, localizeNames }: Props & { localizeNames?: boolean }) {
-  const { title, t, locale, names } = useLanguage()
+export const LessonContent = memo(function LessonContent({ children: text, references, namesOnly, localizeNames, source }: Props & { localizeNames?: boolean; source?: string }) {
+  const language = useLanguage()
+  const { title, t, names } = language
   const seen = new Set<Term>()
   const render = (part: string) => part.split(icons).map((chunk, i) =>
     <Fragment key={i}>{i % 2 ? <Glyph name={chunk.slice(1, -1) as IconName} />
-      : namesOnly ? richText(chunk) : displayKeywords(chunk, seen, locale === 'en' ? undefined : t)}</Fragment>)
+      : namesOnly ? richText(chunk) : displayKeywords(chunk, seen, language, source)}</Fragment>)
   const parts = references?.split(text) ?? [{ text }]
   return parts.map(({ text: part, ref }, i) => {
     if (!ref) return <Fragment key={i}>{render(localizeNames ? names(part) : part)}</Fragment>

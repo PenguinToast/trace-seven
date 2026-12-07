@@ -1,3 +1,4 @@
+import { choiceLabel, gainedTypes, lycianKinds, lycianSets } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
@@ -60,8 +61,6 @@ const sorocaban = (type: string): Effect =>
       yield* g.trash(q)
     }
   })
-
-const iceTypes = ['barrier', 'sentry', 'code gate']
 
 const multi = (t: string, fx: Effect) => when((g, p) => g.subtype(p, t), fx)
 
@@ -176,22 +175,23 @@ export const iceCards: Record<string, Definition> = {
     demandsRunnerClicks: (g, p) => g.subtype(p, 'code gate'),
     rezMarkPrefix: 'gained:',
     choice: (_g, p) => {
-      const types = iceTypes.filter(t => p.marks['gained:' + t])
+      const types = lycianKinds.filter(t => p.marks['gained:' + t])
       if (types.length) return { value: types.join(' + '), effect: 'Gains these subtypes until derezzed.' }
     },
     rez: function* (g, p) {
-      const sets = Array.from({ length: 7 }, (_, i) => iceTypes.filter((_, j) => (1 + i) & (1 << j)))
       const types =
-        sets[
+        lycianSets[
           yield* g.choose(
             'corp',
             'Choose ice subtypes',
-            sets.map((t) => ({ value: [...t].sort().join('/'), label: t.join(' + ') })),
+            lycianSets.map(types => ({
+              value: types.toSorted().join('/'), ...choiceLabel({ kind: 'iceTypes', types }),
+            })),
             p,
           )
         ]
-      g.log(p.card.title + ' gains ' + types.join(', '))
-      for (const name of iceTypes) p.marks['gained:' + name] = Number(types.includes(name))
+      g.log(gainedTypes(p.card.title, types, false))
+      for (const name of lycianKinds) p.marks['gained:' + name] = Number(types.includes(name))
     },
     on: {
       turnEnd: function* (g, p) {

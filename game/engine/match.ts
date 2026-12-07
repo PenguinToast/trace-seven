@@ -543,6 +543,7 @@ export class Match implements Game {
         // Only opt in for seat-visible domain values. Composite identities
         // (payment accounts, hidden copies) always stay in [choiceValue].
         const option: Option = { kind: 'choice', label, [choiceValue]: value }
+        if (choice.message) option.message = choice.message
         if (publicPurpose) option.pickPurpose = publicPurpose
         if (mode !== undefined || publicPurpose) option.mode = mode ?? value
         if (creditCost !== undefined) option.creditCost = creditCost

@@ -48,14 +48,15 @@ export function ScoreArea({ side, controls, scores }: Props) {
   const rows = pile.filter((f) => scores.visible.has(f))
   const more = pile.length - rows.length
   const hasPlay = pile.some((f) => !scores.visible.has(f) && scores.ready.has(f.uid))
-  const label = (side === 'corp' ? 'Corp' : 'Runner') + ' score area'
-  const hint = 'Open ' + label + (hasPlay ? ' · Play available' : '')
+  const label = side === 'corp' ? 'Corp score area' : 'Runner score area'
+  const hint = t(side === 'corp' ? 'Open Corp score area' : 'Open Runner score area') +
+    (hasPlay ? ' ' + t('· Play available') : '')
   return (
     <>
       <Readout
         icon="points"
         className={'track bare' + (hasPlay ? ' scoreReady' : '')}
-        aria-label={hint + ' · ' + p.points + ' of ' + p.goal + ' agenda points'}
+        aria-label={t('{0} · {1} of {2} agenda points', { 0: hint, 1: p.points, 2: p.goal })}
         label={p.points + ' of ' + p.goal + ' agenda points'}
         help={'The ' + (side === 'corp' ? 'Corp scores' : 'Runner steals') +
           ' agendas. Reach ' + p.goal + ' points to win. Open to read cards or use abilities.' +
@@ -66,7 +67,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
         {hasPlay ? <b>{t('Ready')}</b> : more > 0 && rows.length > 0 ? <b>{more} {t('more')}</b> : null}
       </Readout>
       {!!rows.length && (
-        <div className="scoreTray" role="group" aria-label={label}>
+        <div className="scoreTray" role="group" aria-label={t(label)}>
           {rows.map((f) => (
             <BoardCard key={f.uid} face={f} controls={controls} scoreRow />
           ))}

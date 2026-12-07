@@ -72,7 +72,7 @@ function list(parts: LogPart[], text: string) {
 // Restrict links to known card slots. E.g. "End the run." is an instruction,
 // and a capitalized verb like "Shred" may also be a card name.
 const object =
-  /^((?:Corp|Runner) (?:plays|uses|scores|steals|trashes|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|saved|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Bypassed |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Runner declines to pay to steal |Prevented encounter ability on |Spent \d+ credits? from |\d+ from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
+  /^((?:Corp|Runner) (?:plays|uses|scores|steals|trashes|adds|installs|rezzes|derezzes|forfeits|names|advances|swaps|saved|places \d+ advancement counters? on|spends a counter on) |Trash with |Access |Encounter |Bypassed |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Runner declines to pay to steal |Prevented encounter ability on |Spent \d+ credits? from |\d+ from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ| to the score area)?$/
 const subject =
   /^(.+?)( breaks \d+ subroutines?| moves to .+| shuffles .+| shuffled .+| redirects the run to .+| requires .+| gains .+| derezzed| ends the run|’s subroutines can’t end the run this encounter| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
 const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])

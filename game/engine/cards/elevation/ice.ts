@@ -1,3 +1,4 @@
+import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
@@ -37,7 +38,7 @@ const advance: Effect = function* (g, p) {
 
 const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
 
-const trashOrEnd = (type: string): Effect =>
+const trashOrEnd = (type: TrashType): Effect =>
   risk({ trash: true, end: 'run' }, function* (g, p) {
     if (!eligible(g, type).length) {
       if (
@@ -46,7 +47,7 @@ const trashOrEnd = (type: string): Effect =>
           p.card.title,
           [
             { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
-            { value: 'trash', label: 'Trash 1 installed ' + type + ' · No target' },
+            { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },
           ],
           p,
           'mode',

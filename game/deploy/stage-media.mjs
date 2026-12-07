@@ -7,18 +7,15 @@ import { pathToFileURL } from 'node:url'
 import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
 import { systemArt } from '../server/systemArt.ts'
 import { mediaPaths } from './media-paths.mjs'
-import { rulesMedia } from './rules-media.mjs'
 
-export async function stageMedia(output, rules) {
-  const { symbols } = rules ?? await rulesMedia()
-  const paths = mediaPaths(symbols)
+export async function stageMedia(output) {
+  const paths = mediaPaths()
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
   const assets = []
   for (const path of [...paths].sort()) {
     const drawing = systemArt.get(path)
     let bytes
-    if (symbols.has(path)) bytes = symbols.get(path)
-    else if (drawing) bytes = Buffer.from(drawing)
+    if (drawing) bytes = Buffer.from(drawing)
     else {
       const file = checkoutMediaPath(path)
       if (await realpath(file) !== file) throw Error('Invalid media source path ' + path)

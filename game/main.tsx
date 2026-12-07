@@ -31,11 +31,12 @@ import './ui/style.css'
 
 function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account)
-  const profile = useProfile(account, conn)
+  const language = useLanguage()
+  const profile = useProfile(account, conn, language)
   const nav = useNavigation(conn, profile.cardBack)
   const { cardStyles, heist } = profile
   const { animateArt } = useMotionPreferences()
-  const { locale } = useLanguage()
+  const { locale } = language
   const artwork = useMemo(() => artworkFor(cardStyles.equipped, animateArt, locale), [cardStyles.equipped, animateArt, locale])
   useEffect(() => {
     if (!heist.attempts) return
@@ -75,7 +76,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       : route.page === 'table' && nav.privateMatch === route.match && !snap ? 'match'
       : 'room' in route && route.room ? 'invite'
       : route.page === 'lobby' ? 'multiplayer' : undefined
-    if (reason) return <Frame {...frame} title={reason === 'match' ? 'Private match' : destinations.lobby}>
+    if (reason) return <Frame {...frame} title={route.page === 'table' ? t(reason === 'match' ? 'Private match' : destinations.lobby) : destinations.lobby}>
       <main className="onlineGate"><SignInPrompt account={account} reason={reason} /></main>
     </Frame>
   }
@@ -88,9 +89,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
   if (route.page === 'table') {
     const { match } = route
-    if (!snap) return <Frame {...frame} title="Restoring table">
+    if (!snap) return <Frame {...frame} title={t('Restoring table')}>
       <main className="onlineGate" role="status">
-        {conn.online ? 'Restoring the table…' : 'Reconnecting to the game…'}
+        {t(conn.online ? 'Restoring the table…' : 'Reconnecting to the game…')}
       </main>
     </Frame>
     if (snap.spectator) return <WatchScreen key={match} frame={frame} snap={snap} />

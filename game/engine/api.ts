@@ -132,7 +132,7 @@ export const choiceValue = Symbol('choiceValue')
 export type RuleChoice = string | ({
   value: string | number
   label: string
-} & Pick<Action, 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>)
+} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>)
 export type Option = Omit<Action, 'key'> & {
   exec?: () => Flow
   breakSelected?: (subs: number[]) => Flow

@@ -633,10 +633,6 @@ export const shell = messages({
     'Trace Seven 是非官方的 Netrunner 游戏。卡牌设计与插画归各自的创作者所有。规则与卡牌数据来自 Null Signal Games 和 NetrunnerDB。',
     'Trace Seven 是非官方的 Netrunner 遊戲。卡牌設計與插畫歸各自的創作者所有。規則與卡牌資料來自 Null Signal Games 和 NetrunnerDB。',
   ],
-  'Comprehensive rules': [
-    'Regles completes', 'Umfassende Regeln', 'Reglas completas', 'Règles complètes', 'Regolamento completo',
-    '総合ルール', '종합 규칙', 'Pełne zasady', 'Regras completas', 'Полные правила', '综合规则', '綜合規則',
-  ],
 
   // Guest account access
   'Email address': [

@@ -272,7 +272,7 @@ export function CardChooser({
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
                   {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? t('Top') : '#' + a.deckPosition}</span>}
                   <span>
-                    <strong>{richText(caption(a.label, face.id))}{copies.length > 1 && (
+                    <strong>{richText(caption(a.label, face.id, a.message))}{copies.length > 1 && (
                       <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
                     )}</strong>
                     {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).map(s => t(String(s))).join(' · ')}</small>}

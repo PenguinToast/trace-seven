@@ -26,7 +26,7 @@ export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }
   const { t, card: localize, names, locale } = language
   const [detail, inspect] = useState('')
   const card = cards[deck.identity]
-  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, localize, t), [deck.cards, localize, t])
+  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, language])
   const summary = useMemo(() => {
     const text = deckSummary(deck, locale === 'en' ? undefined : t)
     return deck.plan?.trim() ? deckPlan(text, language) : text

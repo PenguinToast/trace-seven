@@ -2,7 +2,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { normalize } from '../../searchText.ts'
-import { findTerms, type Term as Definition } from './lessonTerms.ts'
+import { definitionText, findTerms, type Term as Definition } from './lessonTerms.ts'
 import { IceExample } from './IceExample.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import type { MissionId } from '../../types.ts'
@@ -67,21 +67,23 @@ const topics = {
 }
 
 function DefinitionRow({ term }: { term: Definition }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   return <div className="guideDefinition">
     <h3>{t(term.label)}</h3>
-    <p>{t(term.help)}</p>
+    <p>{definitionText(term, language)}</p>
   </div>
 }
 
 export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
-  const { t, card } = useLanguage()
+  const language = useLanguage()
+  const { t, card } = language
   const [query, search] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const pages = useRef<HTMLElement>(null)
   const previousTop = useRef(0)
   const words = normalize(query)
-  const terms = findTerms(words, t)
+  const terms = findTerms(words, language)
   const parts = words.split(' ')
   const matches = new Set(Object.values(topics).filter(page => {
     if (!words) return true
@@ -122,7 +124,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           item.scrollIntoView({ block: 'nearest' })
       }}>
         <div role="status" className="guideCount">
-          {words && (count ? t(count === 1 ? '{n} result' : '{n} results', { n: count }) : t('No matches. Try a shorter term or browse the complete rules.'))}
+          {words && (count ? t(count === 1 ? '{n} result' : '{n} results', { n: count }) : t('No matches. Try a shorter term.'))}
         </div>
         {terms[0] && <DefinitionRow term={terms[0]} />}
         <div hidden={!matches.has(topics.win)}>
@@ -145,7 +147,6 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
         </div>
         <Topics goal={goal} show={matches} />
         {terms.slice(1).map(term => <DefinitionRow term={term} key={term.label} />)}
-        <p><a href="/rules" target="_blank">{t('Browse the complete rules')} <Glyph name="launch" /></a></p>
       </section>
     </>
   )

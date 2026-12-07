@@ -223,7 +223,7 @@ function projectLocation(raid: HeistView, t: Translate) {
   const loc = raid.project
   if (loc === 'remote1') {
     const n = raid.projectAdvancement
-    return t('Server 1') + (n ? ' · ' + n + ' ' + t(n === 1 ? 'advancement' : 'advancements') : '')
+    return t('Server {0}', { 0: 1 }) + (n ? ' · ' + n + ' ' + t(n === 1 ? 'advancement' : 'advancements') : '')
   }
   return t(loc === 'archives' ? 'Archives' : loc === 'stolen' ? 'Stolen' :
     loc === 'scored' ? 'Corp scored' : 'Unknown')

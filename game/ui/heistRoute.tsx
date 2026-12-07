@@ -117,7 +117,7 @@ function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
         </option>)}
       </Select>
     </label>}
-    {guards && <span>{t('HQ ·')} {t(guards.hq)} / R&amp;D · {t(guards.rd)}</span>}
+    {guards && <span>{t('HQ ·')} {t(guards.hq)} / {t('R&D')} · {t(guards.rd)}</span>}
   </section>
 }
 

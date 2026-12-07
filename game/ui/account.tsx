@@ -288,7 +288,7 @@ export function AccountButton({
             )}
             {entry && !('token' in entry) && user ? (
               <>
-                <p role="status">{notice}</p>
+                <p role="status">{t(notice)}</p>
                 <button onClick={dismissEntry}>{t('Continue as')} {user}</button>
               </>
             ) : form === 'profile' ? (
@@ -299,7 +299,7 @@ export function AccountButton({
                 notice={notice || (proof && !proofAddress && !error ? 'Checking the verification link…' : '')}
                 proofAddress={proofAddress} awaitingProof={!!proof && !proofAddress} />
             )}
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert">{t(error)}</p>}
           </div>
         </AccountPanel>
       )}

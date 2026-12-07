@@ -10,7 +10,7 @@ import { fullArt } from '../ui/cards/cardArt.ts'
 // The media export and browser build can run in different containers.
 // Both must agree on the public inventory without walking the source tree
 // or loading any of the private paintings used to draw Heist card faces.
-export function mediaPaths(symbols) {
+export function mediaPaths() {
   const paths = new Set([
     '/rain.svg', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png', '/trace-192.png', '/trace-512.png',
     '/trace-maskable.png', '/back-orbit.webp', '/back-koi.webp', '/credit.ttf', '/barlow-Barlow-Medium.ttf',
@@ -21,7 +21,6 @@ export function mediaPaths(symbols) {
     ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths,
     ...styleArtPaths,
-    ...symbols.keys(),
   ])
   for (const card of Object.values(cards)) {
     for (const face of [card, ...card.faces]) {

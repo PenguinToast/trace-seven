@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { language } from '../../ui/i18n/translator.ts'
+import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import { library } from '../../lists.ts'
 import { fresh } from '../../ui/campaign/save.ts'
 import type { Library } from '../../ui/deckPicker.tsx'
@@ -46,6 +48,21 @@ test('Deleting a deck while another device edits it requires a choice in either 
     assert.deepEqual(keepRemote.data.custom, remote.data.custom)
     assert.deepEqual(keepLocal.data.custom, { ...data.custom, runner })
   }
+})
+
+test('Conflict summaries localize the saved cards and story without changing deck names or save data', () => {
+  const zh = language('zh-Hant', zhPack)
+  const campaign = fresh()
+  const base = { user: 'player', version: 1, data: { custom: { corp }, campaign } }
+  const edited = { ...corp, name: 'Opening · Hedge Fund' }
+  const data = { custom: { corp: edited }, campaign: { ...campaign, line: 2 } }
+  const remote = { ...base, version: 2, data: { custom: {}, campaign: { ...campaign, line: 5 } } }
+  const result = reconcile({ base, data }, remote, true, zh)
+  assert.equal(result.conflicts[0].local, [edited.name, zh.name('Haas-Bioroid: Precision Design'), zh.t('Standard')].join(' · '))
+  assert.equal(result.conflicts[0].remote, zh.t('Deleted') + ' · ' + corp.name)
+  assert.equal(result.conflicts[1].local, '第1章 · 開場 · 第3句臺詞')
+  assert.equal(result.conflicts[1].remote, '第1章 · 開場 · 第6句臺詞')
+  assert.deepEqual(result.data, data)
 })
 
 test('Card back conflicts can be resolved without losing either device’s other edits', () => {

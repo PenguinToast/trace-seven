@@ -6,15 +6,16 @@ import { inspectMenu } from '../cards/inspectMenu.ts'
 import { Details, Modal } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
 import { missingKeeps } from '../../story/keep.ts'
-import { discardAdvice } from './discardAdvice.ts'
-import { keywordText } from './keywordText.tsx'
+import { breakerAdvice, discardAdvice, lessonAdvice } from './discardAdvice.ts'
+import { displayKeywords } from './keywordText.tsx'
 import { useFaceArt, here } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './turnDiscard.css'
 
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
-  const { title, t, caption } = useLanguage()
+  const language = useLanguage()
+  const { title, t, caption } = language
   const faceArt = useFaceArt()
   const { v, pressed, disabled } = controls
   const { end, count, choices, coachingDeck, required } = controls.discard!
@@ -25,13 +26,8 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const locked = hand.length - available.size
   const [marked, mark] = useState<string[]>(() => keep ? [] : [...available])
   const missing = required ? missingKeeps(hand, marked, required) : []
-  const advice = required
-    ? {
-        warning: !!missing.length,
-        text: 'Keep one ' + (missing.length ? missing : required).map(id => title({ id })).join(' and one ') +
-          (missing.length === 1 ? '. Unmark a copy.' : '.'),
-      }
-    : discardAdvice(v, coachingDeck, available, count, marked)
+  const advice = required ? undefined : discardAdvice(v, coachingDeck, available, count, marked)
+  const hint = required ? lessonAdvice(required, missing, language) : advice && breakerAdvice(advice.lost, language)
   const [detail, inspect] = useState<Face>()
   const left = count - marked.length
   const ready = !left && !missing.length
@@ -64,8 +60,8 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
           <span aria-live="polite">{caption(label)}</span>
         </button>
       </div>
-      {advice && <div className="discardAdvice" role="status" data-warning={advice.warning || undefined}>
-        {keywordText(advice.text)}
+      {hint && <div className="discardAdvice" role="status" data-warning={!!missing.length || advice?.warning || undefined}>
+        {displayKeywords(hint, undefined, language)}
       </div>}
       <div className="discardScroll">
         <div className="discardSpread" style={{ '--hand-count': hand.length } as CSSProperties}>

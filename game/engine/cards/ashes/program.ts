@@ -1,3 +1,4 @@
+import { choiceLabel, gainedTypes, iceKinds } from '../../gameplayMessages.ts'
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -76,20 +77,6 @@ const swapTargets = (g: Game, p: Piece) => {
   return [...ice(g).filter((q) => q !== p), ...hosted]
 }
 
-const iceKinds = [
-  'barrier',
-  'code gate',
-  'sentry',
-  'bioroid',
-  'ap',
-  'destroyer',
-  'observer',
-  'harmonic',
-  'mythic',
-  'trap',
-  'tracer',
-]
-
 export const programCards: Record<string, Definition> = {
   chisel: {
     hostIce: true,
@@ -161,12 +148,12 @@ export const programCards: Record<string, Definition> = {
         const r = g.run!
         const target = r.ice!
         const i = yield* g.choose('runner', 'Which subtype should ' + target.card.title + ' gain for this encounter?',
-          iceKinds.map(value => ({ value, label: g.subtype(target, value) ? value + ' · already present' : value })), p)
+          iceKinds.map(type => ({ value: type, ...choiceLabel({ kind: 'iceType', type, present: g.subtype(target, type) }) })), p)
         r.boosts['type:' + iceKinds[i] + ':' + r.ice!.uid] = 1
         const encounter = r.boosts
         runChoice(g, p, { card: target, value: iceKinds[i], effect: 'This ice gains ' + iceKinds[i] + ' for this encounter.' },
           r => r.boosts === encounter)
-        g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter · ' + p.card.title + ' · 1 virus counter')
+        g.log(gainedTypes(target.card.title, [iceKinds[i]], true) + ' · ' + p.card.title + ' · 1 virus counter')
       },
       (g, p) => g.run?.phase === 'encounter-ice' && once(g, p) && p.counters.virus > 0,
       'Add type',

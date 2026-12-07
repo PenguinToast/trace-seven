@@ -14,7 +14,8 @@ declare const CARD_EMPHASIS: Emphasis
 export const PrintedRules = memo(function PrintedRules({ id, face, rules, english }: {
   id: string; face?: number; rules: string; english?: boolean
 }) {
-  const { card, t } = useLanguage()
+  const language = useLanguage()
+  const { card, t } = language
   const print = systemPrintingForId(id)
   if (print) return <SystemRules print={print} />
   // The ranges and glossary refer to English only. Keep symbols and
@@ -23,8 +24,10 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
   if (!english && original) {
     const local = card(original)
     const translated = face ? local.faces[face - 1]?.text ?? t(rules) : local.text
-    if (translated !== (face ? rules : original.text)) return translated.split('\n').map((line, i) =>
-      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{displayKeywords(line, undefined, t)}</p>)
+    const source = face ? original.faces[face - 1]?.text ?? rules : original.text
+    const lines = source.split('\n')
+    if (translated !== source) return translated.split('\n').map((line, i) =>
+      <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{displayKeywords(line, undefined, language, lines[i])}</p>)
   }
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0

@@ -2,7 +2,7 @@
 
 Before deployment, pass --pre-cutover and a candidate's combined static manifest
 (including /game.js and /game.css). After deployment, pass the embedded media
-manifest or combined manifest to also verify actual HTML, SRI, rules and icons.
+manifest or combined manifest to also verify actual HTML, SRI and icons.
 No credentials, player data, historical URLs or Worker-specific headers are used.
 """
 
@@ -38,8 +38,6 @@ def group(path):
         return "printed card"
     if path.startswith("/translations/"):
         return "translated card"
-    if path.startswith("/rules-symbols/"):
-        return "rules symbol"
     if path.startswith("/voice/"):
         return "voice"
     # A small preview can load even when its painting or the layer behind
@@ -103,7 +101,7 @@ def check_site(origin, assets, *, pre_cutover=False):
     selected = samples(media)
     if not {"jpg", "webp", "png", "svg", "ico", "ttf", "txt", "mp3"} <= {ext for _, ext in selected}:
         raise ValueError("The release manifest is missing an expected game media type")
-    if not {"printed card", "rules symbol", "voice", "Heist face"} <= {kind for kind, _ in selected}:
+    if not {"printed card", "voice", "Heist face"} <= {kind for kind, _ in selected}:
         raise ValueError("The release manifest is missing an expected game media family")
     with Site(origin) as site:
         check_bundles(site, bundles or None, pre_cutover=pre_cutover)
@@ -136,11 +134,6 @@ def check_site(origin, assets, *, pre_cutover=False):
             icons = json.loads(manifest)["icons"]
             if not icons or any(icon["src"] not in routes for icon in icons):
                 raise ValueError("Installed-app icons must use immutable URLs from the live media manifest")
-            _, rules = site.fetch("/rules", limit=4 * 1024 * 1024)
-            symbols = {canonical(a) for a in media if group(a["path"]) == "rules symbol"}
-            used = set(re.findall(rb'src="(/static/[a-f0-9]{64}\.svg)"', rules))
-            if b"data:image/" in rules.lower() or {p.decode("ascii") for p in used} != symbols:
-                raise ValueError("Online rules must load all symbols from the live media manifest")
     return len(selected)
 
 

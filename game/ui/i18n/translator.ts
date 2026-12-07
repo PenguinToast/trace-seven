@@ -1,3 +1,5 @@
+import { choiceText, type ChoiceMessage } from '../../engine/gameplayMessages.ts'
+import { recordedChoice } from './gameplay.ts'
 import { translator, type Locale } from './messages.ts'
 import { actionCaption, cardLanguage } from './cards.ts'
 import { proseTranslator, type Catalog } from './prose.ts'
@@ -14,8 +16,13 @@ const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: c
 export function language(locale: Locale, catalog?: Catalog) {
   const base = translator(locale, rows)
   const { title, card, name, names } = cardLanguage(locale, (text, values) => t(text, values))
-  const t: typeof base = catalog ? proseTranslator(catalog, base, name) : base
-  const known = (key: string) => Object.hasOwn(rows, key) || !!catalog && Object.hasOwn(catalog, key)
+  const prose = catalog ? proseTranslator(catalog, base, name) : base
+  const t: typeof base = (text, values) => {
+    const choice = recordedChoice(text)
+    return choice && locale !== 'en' ? choiceText(choice, prose, name) : prose(text, values)
+  }
+  const known = (key: string) => Object.hasOwn(rows, key) || !!catalog && Object.hasOwn(catalog, key) ||
+    !!recordedChoice(key)
   // A short phrase can have several meanings. Look up the unambiguous
   // phrase, keeping the original text in English and while a pack loads.
   const phrase = (english: string, meaning?: string) => {
@@ -27,7 +34,13 @@ export function language(locale: Locale, catalog?: Catalog) {
   // player names or captions a second time.
   const { quantity, symbol } = quantities(locale, t, phrase)
   const text = (display: string) => expandSymbols(display, symbol)
-  const caption = (value: string, id?: string) => locale === 'en' ? value : actionCaption(value, id, t, card, names, known)
+  const caption = (value: string, id?: string, message?: ChoiceMessage) => {
+    if (locale === 'en') return value
+    // A condensed or annotated board label may differ from the original
+    // action. Never lose the added price, warning or copy number.
+    if (message && value === choiceText(message)) return choiceText(message, prose, name)
+    return actionCaption(value, id, t, card, names, known)
+  }
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>

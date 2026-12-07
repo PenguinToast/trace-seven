@@ -11,6 +11,9 @@ test('Deck diagnostics distinguish card titles from commands and pasted input', 
   const title = zh.name('Take a Dive')!
   assert.equal(deckIssue('Take a Dive is ineligible for Standard.', zh),
     zh.t('{0} is ineligible for {1}.', { 0: title, 1: zh.t('Standard') }))
+  assert.equal(deckIssue('Take a Dive is unavailable in this version.', zh),
+    zh.t('{0} is unavailable in this version.', { 0: title }))
+  assert.equal(deckIssue('Unknown card back', zh), zh.t('Unknown card back'))
   assert.ok(importProblem('Check the quantity for Take a Dive.', zh).includes(title))
   assert.equal(importProblem('Unknown card · Take a Dive', zh), zh.t('Unknown card') + ' · Take a Dive')
 })

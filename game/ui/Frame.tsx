@@ -1,5 +1,6 @@
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { deckIssue } from './workshop/messages.ts'
 import { ReportButton, ReportForm } from './BugReport.tsx'
 import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
 import type { BugReport, Snapshot } from '../protocol.ts'
@@ -151,7 +152,8 @@ export function Frame({
   opponentOffline?: boolean
   back?: () => void
 }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const { route, popup, open, go, games, startLesson } = nav
   const page = route.page === 'file' || route.page === 'shared' || (route.page === 'admin' && route.adminTable && shown)
     ? 'table' : route.page
@@ -198,7 +200,7 @@ export function Frame({
       )}
       {conn.error && (
         <button className="error" role="alert" title={t('Dismiss error')} onClick={() => conn.report('')}>
-          {conn.error} <Glyph name="close" />
+          {conn.error.split(' • ').map(message => deckIssue(message, language)).join(' • ')} <Glyph name="close" />
         </button>
       )}
     </div>

@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseList, exportList } from '../../ui/deckText.ts'
+import { AmbiguousCard, parseList, exportList } from '../../ui/deckText.ts'
 import { library, skirmishOpponents } from '../../lists.ts'
 import { cards, validate, type Card } from '../../catalog.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { language } from '../../ui/i18n/translator.ts'
+import { importProblem } from '../../ui/workshop/messages.ts'
+import german from '../../data/languages/de.json' with { type: 'json' }
 
 test('Localized decklists merge English and translated copies, reject ambiguous aliases and export canonical titles', () => {
   const identity = cards.rene_loup_arcemont_party_animal
@@ -19,7 +22,23 @@ test('Localized decklists merge English and translated copies, reject ambiguous 
   const reprints = [identity.title, '1x Scommessa Sicura', '1x Azzardo sicuro', '1x Sure Gamble']
   assert.deepEqual(parseList(reprints.join('\n'), 'open', '', italian).cards, { sure_gamble: 3 })
   const ambiguous = (card: Card) => card.id === 'conduit' || card.id === 'cleaver' ? { ...card, title: 'Écho perdu' } : card
-  assert.throws(() => parseList(identity.title + '\n1x Echo perdu', 'standard', '', ambiguous), /Unknown card/)
+  assert.throws(() => parseList(identity.title + '\n1x Echo perdu', 'standard', '', ambiguous), AmbiguousCard)
+})
+
+test('A printing code resolves a shared card name without overriding a conflicting title', () => {
+  const de = language('de', german)
+  const deck = (line: string) => parseList('Haas-Bioroid: Precision Design\n' + line, 'standard', '', de.card)
+  assert.throws(() => deck('1x Gesamtbild'), (e: unknown) => {
+    assert.ok(e instanceof AmbiguousCard)
+    const message = importProblem(e, de)
+    assert.match(message, /Druckcode/)
+    assert.match(message, /Gesamtbild \(35065\) — Operation · Elevation/)
+    assert.match(message, /Gesamtbild \(26045\) — Operation · Downfall/)
+    return true
+  })
+  assert.deepEqual(deck('1x Gesamtbild (35065)\n2x Gesamtbild (26045)').cards, { bigger_picture: 1, complete_image: 2 })
+  assert.throws(() => deck('1x Gesamtbild (30075)'), AmbiguousCard)
+  assert.throws(() => deck('1x Hedge Fund (35065)'), /Unknown card/)
 })
 
 test('NetrunnerDB clipboard text preserves the name, grouped rows and collector numbers', () => {

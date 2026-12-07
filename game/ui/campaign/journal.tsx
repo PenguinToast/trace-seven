@@ -88,7 +88,7 @@ export function Journal({
             <div key={key} data-voice={key}>
               <i className="portrait" aria-hidden="true" />
               <div>
-                <h3>{person.name}</h3>
+                <h3>{t(person.name)}</h3>
                 <p>{t(person.bio)}</p>
               </div>
             </div>

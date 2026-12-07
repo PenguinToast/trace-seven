@@ -17,7 +17,7 @@ export function ReportButton({ open }: { open: () => void }) {
 function positionLabel(position: NonNullable<BugReport['position']>, view: View) {
   const seat = position.perspective === 'omni' ? 'Both sides' : sideName(position.perspective)
   const when = view.winner ? 'Final board' : view.turn ? 'Turn ' + view.turn : 'Opening hands'
-  return [seat, when, position.move === undefined ? 'Step ' + position.step : 'Replay move ' + position.move].join(' · ')
+  return [seat, when, position.move === undefined ? 'Step ' + position.step : 'Replay move ' + position.move]
 }
 
 export function ReportForm({ page, position, shown, online, close }: {
@@ -66,13 +66,13 @@ export function ReportForm({ page, position, shown, online, close }: {
     </label>
     {label && <label className="linkPosition">
       <input type="checkbox" checked={link} disabled={sending} onChange={e => attach(e.target.checked)} />
-      <span>{t('Link this match position')}<span>{label}</span></span>
+      <span>{t('Link this match position')}<span>{label.map(part => t(part)).join(' · ')}</span></span>
     </label>}
     <p className="reportNote">{t('The server operator receives your report, page name, build and window size privately.')}
       {link && ' ' + t('They can look up the saved match, including hidden cards.')}
       {context.page === 'file' && ' ' + t('Your replay file stays on this device.')}
     </p>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{t(error)}</p>}
     {!online && <p role="status">{t('Reconnecting. Keep this form open to send your report.')}</p>}
     <div className="reportActions">
       {description.length > bugTextLimit - 300 && <small>{description.length} / {bugTextLimit}</small>}

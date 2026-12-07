@@ -1,3 +1,4 @@
+import { gameplayFragment } from './gameplay.ts'
 import { formatMessage, type Translate } from './messages.ts'
 
 export type Catalog = Record<string, string>
@@ -69,17 +70,22 @@ export function proseTranslator(catalog: Catalog, base: Translate, name?: (value
     if (!Object.hasOwn(catalog, key) || invalid.has(key)) return
     return catalog[key].replace(/^\[subroutine\]\s*/, '')
   }
+  const literal: Translate = (key, values) => formatMessage(lookup(key), values)
   function argument(text: string) {
+    const fragment = gameplayFragment(text, literal)
+    if (fragment) return fragment
     const exact = lookup(text)
     if (exact !== text || Object.hasOwn(catalog, text)) return exact
     const server = /^Server (\d+)$/.exec(text)
     if (server && Object.hasOwn(catalog, 'Server {0}')) return formatMessage(lookup('Server {0}'), { 0: server[1] })
     if (/^ [A-Z]/.test(text)) return ' ' + part(text.slice(1))
-    if (/^\d+ (?:cards?|credits?|clicks?|(?:power|advancement|virus) counters?)$/.test(text))
+    if (/^\d+ (?:cards?|(?:stealth )?credits?|clicks?|(?:power|advancement|virus|agenda) counters?)$/.test(text))
       return part(text)
     return name?.(text) ?? text
   }
   function part(text: string): string {
+    const fragment = gameplayFragment(text, literal)
+    if (fragment) return fragment
     const value = lookup(text)
     if (!text || value !== text || Object.hasOwn(catalog, text) || text.includes('{')) return value
     if (text.startsWith('↳ ')) return '↳ ' + part(text.slice(2))
