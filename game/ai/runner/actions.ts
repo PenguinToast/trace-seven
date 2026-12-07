@@ -87,12 +87,27 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     if (a.kind === 'play' && id === 'airbladex_jsrf_ed')
       return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
   }
-  if (r.tags && hand < 4 && (hard || facingBangun(v)) && tagPunishment(v) && clicksToClear(r.tags, money) === r.clicks) {
+  if (r.tags && (hard || facingBangun(v)) && tagPunishment(x)) {
+    const clear = clicksToClear(r.tags, money)
     const why = 'Use the last safe window to clear your tags before the Corp can play End of the Line.'
-    if (a.kind === 'remove-tag') return plan(11, why)
-    if (money < 2) {
-      if (a.kind === 'credit') return plan(8.5, why)
-      if (a.kind === 'ability' && (id === 'telework_contract' || id === 'pennyshaver')) return plan(9, why)
+    // Keep a four-card buffer when there's no time to clear every tag.
+    // A second hit takes a second operation, tag, click and payment.
+    const repeat = x.opponent && r.tags >= 2 && x.opponent.possible('end_of_the_line') >= 2 &&
+      v.corp.credits >= 5 && v.corp.hand.length >= 1
+    if (clear === r.clicks && (hand < 4 || repeat)) {
+      if (a.kind === 'remove-tag') return plan(15, why)
+      if (money < 2) {
+        if (a.kind === 'credit') return plan(13, why)
+        if (a.kind === 'ability' && (id === 'telework_contract' || id === 'pennyshaver')) return plan(14, why)
+      }
+    }
+    if (x.opponent && clear > r.clicks) {
+      if (repeat && money >= 2 && a.kind === 'remove-tag' && hand >= 4) return plan(15, why)
+      const drawEvent = a.kind === 'play' && (id === 'vrcation' || id === 'steelskin_scarring')
+      if (hand < 4 && r.deck && hand < r.handSize && (drawEvent || a.kind === 'draw'))
+        return plan(drawEvent ? 15 : 13, 'Refill your grip to survive meat damage on the Corp turn.')
+      if (r.clicks === 1 && hand === 4 && a.kind === 'play' && !drawEvent && spec(f)?.type !== 'event')
+        return plan(-1, 'Save this card to survive meat damage on the Corp turn.')
     }
   }
   if (m.success && hard) {
@@ -137,7 +152,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     }
     case 'remove-tag': {
       const style = x.runnerStyle()
-      if (hard && v.heist?.job === 'hq' && v.heist.plan === 'paywall' && !tagPunishment(v) &&
+      if (hard && v.heist?.job === 'hq' && v.heist.plan === 'paywall' && !tagPunishment(x) &&
           v.corp.points < v.corp.goal - 1 && !v.rig.some(f => spec(f)?.type === 'resource' && f.id !== 'cacophony'))
         return plan(money >= 7 ? 4 : 1.2, 'With no exposed resources, save credits for stealing an agenda.')
       if (style.tags && r.clicks > 1 && hand >= 3 && !m.success)

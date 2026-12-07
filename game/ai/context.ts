@@ -1,3 +1,4 @@
+import { scout } from './opponent.ts'
 import { corpStrategy } from './corp/strategy.ts'
 import { levels } from '../protocol.ts'
 import type { Face, Server, View } from '../types.ts'
@@ -56,13 +57,15 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // increments the round when the Corp starts, before the Runner's turn.
   const turn = v.turn - Number(v.side === 'runner' && v.active === 'corp')
   const depth = turn % 2 ? Math.floor(tier) : Math.ceil(tier)
+  const opponent = depth === 2 ? scout(v, m.shown) : undefined
   let faces: Map<string, Face> | undefined
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined
   return {
     v,
     m,
-    strategy: corpStrategy(v, depth),
+    opponent,
+    strategy: corpStrategy(v, depth, opponent),
     easy: depth <= 0,
     hard: depth === 2,
     intro: Math.max(0, -tier),

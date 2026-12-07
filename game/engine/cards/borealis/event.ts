@@ -84,6 +84,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   deep_dive: {
+    ai: { allCentrals: 'access' },
     canPlay: allCentrals,
     play: function* (g, p) {
       yield* setAsideAccess(g, 8, p)

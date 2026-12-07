@@ -1,7 +1,7 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { iceThreat, protection, trap } from './defense.ts'
+import { addedDefense, iceThreat, protection, trap } from './defense.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
 
@@ -139,7 +139,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   )
     return skip
   const duplicate = s.ice.some((i) => i.id === id)
-  const coverage = missionThreat ?? iceThreat(x, f, s)
+  const coverage = missionThreat ?? addedDefense(x, s, f, budget)
   // Compare the chance of a steal after this ice leaves HQ. Give
   // extra weight to a breach that can end the game on the spot.
   const risk = remote(s) ? undefined : x.strategy.breach(s, f)

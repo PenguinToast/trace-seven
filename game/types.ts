@@ -501,6 +501,8 @@ export type View = {
   heist?: import('./heist/rules.ts').HeistView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.
   decklist?: Record<string, number>
+  // Successful centrals this turn, including a run without an access menu.
+  centralRuns?: string[]
   turn: number
   active: Side
   decision: Side

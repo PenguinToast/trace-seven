@@ -1,5 +1,6 @@
 import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
@@ -103,10 +104,10 @@ export function runBonus(x: Context, s: Server, id: string) {
   const { v, m } = x,
     r = v.runner
   if (
-    !v.heist?.centralRuns && x.runnerStyle().deepDive &&
+    (!x.hard || v.heist || v.mission) && !v.heist?.centralRuns && x.runnerStyle().deepDive &&
     !remote(s) &&
     !m.reached?.[s.id] &&
-    (has(r.hand, 'deep_dive') || has(r.hand, 'chain_reaction'))
+    r.hand.some(f => cardHints[f.id!]?.allCentrals)
   ) {
     const needed = ['rd', 'hq', 'archives'].filter((k) => !m.reached?.[k]).length
     if (r.clicks > needed) return s.id === 'archives' ? 7 : 4
@@ -183,7 +184,8 @@ export function ambushBuffer(x: Context, s?: Server) {
   const known = s.root.find((f) => f.id === 'urtica_cipher')
   if (known) return 2 + counters(known)
   if (facingBangun(x.v) && s.root.some(f => isAgenda(f) && !f.facedown)) return 2
-  if (spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
+  if (x.opponent ? !x.opponent.threat('urtica_cipher')
+    : spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
   if (s.root.some((f) => isAgenda(f) || spec(f)?.type === 'asset' || x.m.agendas?.includes(f.uid))) return 0
   // With an empty stack there may never be a safer check. Don't concede
   // match point to an unchecked, advanced card just because it could be bait.
@@ -204,13 +206,17 @@ export function ambushBuffer(x: Context, s?: Server) {
 export function responseRisk(x: Context, grip: number, credits: number, level = threat(x.v)) {
   return (
     x.hard && grip < 4 && credits < 8 && level >= 4 &&
-    (spec(x.v.corp.identity)?.faction === 'weyland_consortium' || has(x.v.corp.discard, 'measured_response'))
+    (x.opponent ? x.opponent.threat('measured_response')
+      : spec(x.v.corp.identity)?.faction === 'weyland_consortium' || has(x.v.corp.discard, 'measured_response'))
   )
 }
 
-export const tagPunishment = (v: View) =>
-  spec(v.corp.identity)?.faction === 'weyland_consortium' || has(v.corp.discard, 'end_of_the_line') ||
-  has(v.corp.discard, 'oppo_research') || v.corp.identity.id === 'au_co_the_gold_standard_in_clones'
+export function tagPunishment({ v, opponent }: Context) {
+  const identity = v.corp.identity.id === 'au_co_the_gold_standard_in_clones'
+  if (opponent) return opponent.threat('end_of_the_line', identity || opponent.tagPlan)
+  return identity || spec(v.corp.identity)?.faction === 'weyland_consortium' ||
+    has(v.corp.discard, 'end_of_the_line') || has(v.corp.discard, 'oppo_research')
+}
 
 export function scoreDamage(x: Context) {
   let damage = 0
@@ -304,7 +310,7 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const safeBank = Math.max(0, reserve - (canClear ? tags * 2 : 0)) + spare
   if (tags && !canClear) {
     // A possible kill is worth risking if the Corp can otherwise score out.
-    bonus -= safeGrip < 4 && tagPunishment(v) ? (deniesWin ? 8 : 24) : 3
+    bonus -= safeGrip < 4 && tagPunishment(x) ? (deniesWin ? 8 : 24) : 3
   }
   if (responseRisk(x, safeGrip, safeBank, Math.max(total, c.points))) bonus -= 5
   return plan(bonus, deniesWin ? 'Deny the Corp the points it needs to win.' : 'Steal the visible agenda.')

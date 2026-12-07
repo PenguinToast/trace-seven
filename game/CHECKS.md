@@ -31,6 +31,53 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hard AI loss review and deck adaptation · December 6, 2026
+
+Replayed all 22 targeted Corp reversals from the [expanded discount comparison](#hard-ai-break-planning--december-6-2026). The 15 losses ended with seven steals from R&D, four from HQ and four from remotes. Five first differences replaced central ice with economy. Four started remotes facing Endurance. Only one of seven losses against the Poison Vial list involved spending a Vial counter after play diverged.
+
+Forcing the old first move and returning control to the new pilot recovered eight losses but erased five of seven gains. Only three losses reversed in both directions when swapping that move between pilots. Across all 187 Corp and 35 Runner stock reversals, agenda-heavy HQ was also ambiguous. It featured at the first disagreement in 43 of 88 Corp losses and 43 of 99 gains.
+
+Two specific failures reproduced. On `extra-discounts-mirror-bench-endurance-2` the Corp priced a route at five credits. The Runner spent one using Endurance and fetching Euler with Simulchip. Accounting for that route recovered the game. In a stock game against Pharos, combining Leech and Audrey v2 saved a card and four credits, avoiding a flatline to Measured Response.
+
+### Matched results
+
+[Reproduction commands](AI.md#testing-deck-and-opponent-adaptation) compare one Hard seat against `55567e9` on the same deals with a fixed Hard opponent. The original stock opponent was `49176e6`, the fresh stock opponent was `55567e9` and both targeted samples used `18e9056`. The targeted decks were Arissana with Endurance and MuslihaT with Poison Vial.
+
+| Deals and seed prefix | Seat | Deals | Wins before → after | Gained / lost |
+| --- | --- | ---: | ---: | ---: |
+| Targeted · extra-discounts | Corp | 720 | 345 → 343 | 26 / 28 |
+| Targeted · extra-discounts | Runner | 720 | 384 → 384 | 11 / 11 |
+| Targeted · architect-counterplay | Corp | 720 | 327 → 332 | 30 / 25 |
+| Targeted · architect-counterplay | Runner | 720 | 397 → 392 | 4 / 9 |
+| Stock · architect-wide | Corp | 1,632 | 854 → 856 | 36 / 34 |
+| Stock · architect-wide | Runner | 1,632 | 784 → 785 | 30 / 29 |
+| Stock · architect-transfer | Corp | 1,632 | 860 → 862 | 36 / 34 |
+| Stock · architect-transfer | Runner | 1,632 | 772 → 792 | 41 / 21 |
+
+On the original targeted deals the Corp recovered 4 of the 15 earlier losses and retained all 7 gains. The Runner recovered 1 of 14 and retained 30 of 31. Other games also changed winners. On stock deals the Corp recovered 10 of 88 and retained 93 of 99, while the Runner recovered 6 of 20 and retained 11 of 15. The targeted sets show no consistent net improvement.
+
+### Piloting different decks
+
+Each row compares the full changes with `55567e9` against eight fixed opposing lists, 30 deals each. The variants keep the same identities as their base decks. In a separate test, enabling the previous deck-style flags raised wins for the asset-heavy list from 13 to 51 out of 80 but reduced wins for the lean HB variant from 31 to 24. Hard now checks the asset supply before spreading out.
+
+| Pilot | Wins out of 240, before → after | Games playing the payoff, before → after |
+| --- | ---: | ---: |
+| Lean HB with remote payoffs | 61 → 102 | 202 → 205 |
+| Asset-heavy Worlds HB | 167 → 168 | 236 → 236 |
+| NBN with Hypoxia | 124 → 121 | 144 → 140 |
+| Shaper with Deep Dive | 112 → 133 | 38 → 120 |
+| Anarch with Chain Reaction | 133 → 152 | 31 → 77 |
+
+Games stealing a set-aside agenda rose from 1 to 99 with Deep Dive. Basic Archives runs fell from 1,399 to 437 with Deep Dive and from 1,320 to 353 with Chain Reaction. The Runner can count a silent success and budget all three runs plus the event.
+
+### Reading the opponent
+
+On the 1,632 fresh stock deals, visible imports left fewer than four possible influence in 300 games for the Corp observer and 168 for the Runner. The Corp recognized a possible repeat multiaccess event in 324 games and the Runner saw evidence of a tag plan in 476. The evaluator found no overcounts against actual deck copies.
+
+With only the new opponent estimates toggled on 640 deals across all 64 pairings, the Corp changed play in 45 games (7 gains, 11 losses) and the Runner in 69 (6 gains, 9 losses). A separate 816-deal stock comparison also gave small declines of one and four wins respectively. Evidence of adaptation is stronger than evidence of a win-rate benefit. A trial prioritizing Archives after seeing a three-central event cost eight wins against Deep Dive and sixteen against Chain Reaction on 240 deals each. That rule was dropped.
+
+**Validation** · TypeScript, campaign audio, all 12 language packs, production build and 2,097 tests passed. In 68 emulated Chromium and WebKit configurations, checked the English and translated release dialog, scrolling, rotation and dismissal, and opening, stepping through, browsing and exporting a Runner replay after an empty Archives run. JSON and compressed imports preserved the successful central. Coverage includes all Duo sizes, short landscape phones, overrides and mixed input. No physical devices were tested.
+
 ## Hard AI break planning · December 6, 2026
 
 [Run these comparisons](AI.md#comparing-hard-policies-across-decks) with one Hard seat changing at a time and a fixed Hard opponent. The full comparison uses the pre-review policy at `49176e6`. The discount rows compare with `18e9056`, which already planned Leech. Moving estimates into the card definitions alone changed zero of 66,812 decisions over 272 pairings in both seats.

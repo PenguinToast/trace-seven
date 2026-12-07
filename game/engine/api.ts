@@ -289,10 +289,15 @@ export type BreakDiscount = {
   target?: 'host' | 'marked'
   afterBreak?: true
   onEncounter?: true
+  /** Strength gained per card trashed from the grip. */
+  gripPump?: number
 }
 export type CardHints = {
   access?: AccessHint
+  allCentrals?: 'access' | 'trash'
   discount?: BreakDiscount
+  /** Trade a program for one in the heap at this install discount. */
+  heapSwapDiscount?: number
   fracterOnly?: true
   deferredIncome?: true
   stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }

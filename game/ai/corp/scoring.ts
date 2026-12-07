@@ -2,7 +2,7 @@ import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { serverDefense, rezPrice } from './defense.ts'
+import { scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -271,7 +271,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   if (now > c.clicks - Number(x.v.phase !== 'choice')) return skip
   const income = now ? incomeOnAdvance(x) : 0
   const reserve = Math.max(0, c.credits - now + income)
-  const guard = serverDefense(x, s, reserve)
+  const guard = scoringDefense(x, s, reserve)
   if (!s.ice.length || guard.tax < 1.3) return skip
   const mission = x.v.mission?.id
   const late = mission === 'seal' && x.v.turn >= goal.sealTurns - 3

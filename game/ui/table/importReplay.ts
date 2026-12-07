@@ -180,6 +180,7 @@ const view = shape({
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
   actions: list(action, 4096), log: expanded(list(text, 1024)), logMessages: opt(list(object, 1024)), logCount: opt(count), events: opt(list(byKind(events), 2048)),
   responses: opt(list(action, 4096)), responding: opt(side),
+  centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   decklist: opt(dictionary(card, count)), prompt: opt(text), promptMessage: opt(object), focus: opt(face), traceBid: opt(shape(trace)),
   pickGroup: opt(shape({ commit: caption, commitMessage: opt(object), distinct: opt(bool),
     remainder: opt(text), remainderMessage: opt(object) })),

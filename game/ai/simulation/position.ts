@@ -195,7 +195,7 @@ export function sample(x: Context, info: Information, index: number) {
   if (stack.length !== r.deck) return
   const flags: Record<string, number> = {}
   for (const k of h?.systems?.used ?? []) flags['system:' + k] = 1
-  for (const s of h?.centralRuns ?? []) flags['success:' + s] = 1
+  for (const s of h?.centralRuns ?? v.centralRuns ?? []) flags['success:' + s] = 1
   if (h?.systems?.expressServer) flags['breach:' + h.systems.expressServer] = 1
   for (const s of h?.systems?.repeatTargets ?? []) flags['breach:' + s] = 1
   if (h?.systems?.corp.includes('afterimage')) flags.runs = Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0)
