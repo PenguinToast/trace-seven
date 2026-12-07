@@ -44,6 +44,15 @@ test('a lesson links full names and server numbers only where the seat can see t
   ]
   assert.deepEqual(mentions('runner'), publicNames)
   assert.deepEqual(mentions('corp'), [...publicNames, ['Tomorrow’s Headline', agenda.uid]])
+  const fr = boardReferences(g.project('runner'), undefined, false, {
+    t: s => s.replace('Server', 'Serveur'),
+    title: f => f.id === g.runner.identity.id ? 'Le Catalyseur' : 'Carte cachée',
+  })
+  assert.equal(fr.find('Le Catalyseur')?.copies[0].uid, g.runner.identity.uid)
+  assert(!fr.find('Carte cachée')?.copies.some(c => c.uid === agenda.uid))
+  const localized = fr.split('Serveur 1 ou serveur 10 ? Piratez le serveur 1.')
+  assert.deepEqual(localized.flatMap(p => p.ref ? [p.text] : []), ['Serveur 1', 'serveur 1'])
+  assert.equal(fr.find('serveur 1'), fr.find('Server 1'))
 })
 
 test('localized instructions can touch a board name without matching inside other words or server numbers', () => {

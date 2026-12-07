@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
-import { identityName, richText, text, two } from '../shared.tsx'
+import { identityName, richText, two } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { suppressionNote } from '../cards/cardStats.ts'
 import { abilityLimitNote } from '../cards/AbilityLimits.tsx'
@@ -31,7 +31,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
-  const { t, title } = useLanguage()
+  const { t, title, text } = useLanguage()
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
@@ -45,17 +45,18 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   const direct = quick && offers.length === 1 && available ? eligible[0] : undefined
   const review = available && !direct
   const message = ability.used ? 'Used this turn' : review ? 'Review ability' : ability.caption
-  const tooltip = identity.suppressed ? suppressionNote(identity.suppressed) : ability.used ? message : review ? 'Review identity abilities' :
-    text(identityMove(ability, direct)) + (available ? '' : ' · Unavailable now')
+  const hint = identity.suppressed ? suppressionNote(identity.suppressed) : ability.used ? message : review ? 'Review identity abilities' :
+    identityMove(ability, direct) + (available ? '' : ' · Unavailable now')
+  const tooltip = text(t(hint))
   return (
     <button className="identityAbility" data-used={ability.used || undefined}
       {...control(direct)}
       disabled={!available}
       data-preview={faceArt(identity)}
       data-limit-note={abilityLimitNote(identity)}
-      data-action-note={ability.used && identity.turnLimits ? undefined : t(tooltip)}
-      aria-label={identityName(title(identity)) + ' · ' + t(tooltip)}
-      title={t(tooltip)}
+      data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
+      aria-label={identityName(title(identity)) + ' · ' + tooltip}
+      title={tooltip}
       onClick={e => {
         if (e.detail > 1) return
         if (direct && !e.shiftKey && !e.ctrlKey) pressed(direct.key)

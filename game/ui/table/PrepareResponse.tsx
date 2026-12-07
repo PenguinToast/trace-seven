@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { richText, text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
@@ -17,7 +17,7 @@ type Props = {
 }
 
 export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
-  const { t, caption } = useLanguage()
+  const { t, caption, text } = useLanguage()
   const { preparing: open, setPreparing: expand } = keyboard
   const button = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)

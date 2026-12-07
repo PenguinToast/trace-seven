@@ -126,8 +126,8 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
     {login && !registration && !user && <p>{t('New account registration is closed.')}</p>}
     {request && <p>{t('We’ll email you a link. Open it in this browser to bring your guest progress to your new account.')}</p>}
     {form === 'sent' && <p>{t('Look for a Trace Seven verification link at')} <strong>{address}</strong>.
-      {needsGoogleEmailVerification && address === verifiedEmail ? ' Open it in this browser to finish Google sign-in.' :
-        !user && ' If you already have an account, sign in with that address.'}</p>}
+      {needsGoogleEmailVerification && address === verifiedEmail ? ' ' + t('Open it in this browser to finish Google sign-in.') :
+        !user && ' ' + t('If you already have an account, sign in with that address.')}</p>}
     {(register || email && !emailRegistered && !googleChallenge) &&
       <p>{t('Your remaining guest games, decks and campaign from this browser move to your new account.')}</p>}
     {email && <p>{googleChallenge ? t('We’ll send a verification link to') : t('Continue as')} <strong>{verifiedEmail}</strong>.</p>}

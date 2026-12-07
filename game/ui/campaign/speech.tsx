@@ -26,7 +26,7 @@ export function Replays({ level, children }: { level: number; children: ReactNod
   return <Selection value={{ id, choose, level }}>{children}</Selection>
 }
 export function Listen({ line, name }: { line: Line; name: string }) {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   const selected = useContext(Selection)
   const id = useId()
   if (!selected) return null
@@ -36,7 +36,7 @@ export function Listen({ line, name }: { line: Line; name: string }) {
     <div className="speech">
       <button
         className="speechPlay"
-        aria-label={t('Listen to {name}', { name }) + ' · ' + t(line.text)}
+        aria-label={t('Listen to {name}', { name }) + ' · ' + phrase(line.text, line.meaning)}
         title={t('Listen to this line')}
         onClick={() => selected.choose(id)}
       >

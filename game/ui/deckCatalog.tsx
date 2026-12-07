@@ -16,7 +16,7 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
   openCard: (selection: CardSelection) => void
 }) {
   const { deck } = actions
-  const { t, card: localize } = useLanguage()
+  const { t, card: localize, quantity } = useLanguage()
   const byTitle = useTitleOrder()
   const pool = useMemo(() => Object.values(cards).sort(byTitle), [byTitle])
   const [query, find] = useState('')
@@ -152,7 +152,7 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
         </button>
       )}</div>}
       <div className="ws-count">
-        <span aria-live="polite" aria-atomic="true">{matches.length} {t(matches.length === 1 ? 'card' : 'cards')}
+        <span aria-live="polite" aria-atomic="true">{quantity(matches.length, 'card')}
           {!filters.all && <span> · {t(prettify(deck.side))} · {formats[deck.format]}</span>}
         </span>
         <label className="ws-sort">{t('Sort')}

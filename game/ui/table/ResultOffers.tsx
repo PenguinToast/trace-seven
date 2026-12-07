@@ -53,7 +53,8 @@ export function ResultOffers({ b, disabled, nav, room }: {
     return boardCommand(b, 'dismissOffer', { offer, by })
   }
   const incoming = matchOffered && !b.rematched
-  const seat = b.swapSides ? 'Switch to ' + sideName(nextSide) : 'Play ' + sideName(nextSide) + ' again'
+  const sameSide = t('Play {0} again', { 0: t(sideName(b.side)) })
+  const switchSides = t('Switch to ' + sideName(other))
   return (
     <section className="resultOffers" aria-label={t('Multiplayer options')}>
       <div className="replayAccess" aria-live="polite">
@@ -73,8 +74,8 @@ export function ResultOffers({ b, disabled, nav, room }: {
         {b.rematched && !b.shared && !b.grantedView && <p className="rematchStatus">{t('Rematch accepted · Rewind closed')}</p>}
         {!b.rematched && (incoming || b.rematch) && (
           <p className="rematchStatus">
-            <b>{incoming ? t('Rematch offered') : t('Waiting for opponent')} · {seat}</b>
-            {incoming && <span>{t('Accept to reopen your room')}{rewindOpen && ' and close rewind'}.</span>}
+            <b>{incoming ? t('Rematch offered') : t('Waiting for opponent')} · {b.swapSides ? switchSides : sameSide}</b>
+            {incoming && <span>{t(rewindOpen ? 'Accept to reopen your room and close rewind.' : 'Accept to reopen your room.')}</span>}
           </p>
         )}
       </div>
@@ -96,13 +97,13 @@ export function ResultOffers({ b, disabled, nav, room }: {
       {dialog === 'rematch' && (
         <Modal label={t('Offer rematch')} close={() => open(undefined)}>
           <h2>{t('Offer a rematch')}</h2>
-          <p>{t('If your opponent accepts, you both return to your room.')}{rewindOpen && ' Rewind will close for this match.'}</p>
+          <p>{t('If your opponent accepts, you both return to your room.')}{rewindOpen && ' ' + t('Rewind will close for this match.')}</p>
           <div className="offerChoices">
             <button className={b.side} onClick={() => vote('rematch', false)}>
-              <Glyph name={b.side} /> {t('Play')} {sideName(b.side)} {t('again')}
+              <Glyph name={b.side} /> {sameSide}
             </button>
             <button className={other} onClick={() => vote('swapRematch', false)}>
-              <Glyph name={other} /> {t('Switch to')} {sideName(other)}
+              <Glyph name={other} /> {switchSides}
             </button>
           </div>
         </Modal>
@@ -110,7 +111,8 @@ export function ResultOffers({ b, disabled, nav, room }: {
       {dialog === 'share' && (
         <Modal label={t('Share my view')} close={() => open(undefined)}>
           <h2>{t('Share your view with your opponent?')}</h2>
-          <p>{t('Your opponent can see and download your private cards and decisions for this match. When you both share, you can also see both deck orders. Sharing is permanent')}{rewindOpen && ' and closes rewind'}.</p>
+          <p>{t('Your opponent can see and download your private cards and decisions for this match. When you both share, you can also see both deck orders.')}
+            {' '}{t(rewindOpen ? 'Sharing is permanent and closes rewind.' : 'Sharing is permanent.')}</p>
           <div className="offerChoices">
             {legacyOffer && <button onClick={() => dismiss('share', other)}>{t('Decline')}</button>}
             <button className="primary" onClick={() => vote('share', shareOffered)}>{t('Share my view')}</button>

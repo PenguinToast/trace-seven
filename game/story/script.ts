@@ -45,6 +45,8 @@ export const cast = {
 export type Line = {
   speaker: '' | keyof typeof cast
   text: string
+  // Disambiguate a short reply for translators without changing the spoken cue.
+  meaning?: string
   art?: Art
   location?: string
   time?: string

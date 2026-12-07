@@ -5,7 +5,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { winCondition } from '../../outcomes.ts'
 import { useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
-import { Details, Modal, text } from '../shared.tsx'
+import { Details, Modal } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import type { MissionView, View } from '../../types.ts'
 import type { Exercise } from '../../story/course.ts'
@@ -190,7 +190,7 @@ function cause(v: View, language: Language, lesson?: Exercise): Cause {
       source: 'superdeep_borehole',
       message: t('The Corp took the last bad publicity counter from this asset.'),
     }
-  return { message: text(t(v.reason ?? 'Match ended')) }
+  return { message: language.text(t(v.reason ?? 'Match ended')) }
 }
 
 export function Ending({ view, lesson }: { view: View; lesson?: Exercise }) {

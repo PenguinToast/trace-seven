@@ -59,7 +59,7 @@ type Props = {
 }
 
 export function FilterDialog({ hits, scope, query, clearQuery, f, change, count, close }: Props) {
-  const { t } = useLanguage()
+  const { t, quantity } = useLanguage()
   const [facet, browse] = useState<Facet>(facets.find(key => f[key]) ?? 'faction')
   const [text, search] = useState('')
   const needle = normalize(text).replaceAll(' ', '')
@@ -101,7 +101,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
         <div className="ws-choices" key={text} role="radiogroup" aria-label={t(prettify(facet))}>
           {choices.map(({ id, count, name }) => <label key={id} data-faction={facet === 'faction' && id || undefined}>
             <input type="radio" name={facet} checked={id === f[facet]} onChange={() => select(id)}
-              aria-label={t(name)} aria-description={count + ' ' + t(count === 1 ? 'card' : 'cards')} />
+              aria-label={t(name)} aria-description={quantity(count, 'card')} />
             <span>{t(name)}</span><b>{count}</b>
           </label>)}
           {choices.length === 1 && <p>{facet === 'subtype' ? t('No matching subtypes') : t('No matching cards')}</p>}
@@ -119,7 +119,7 @@ export function FilterDialog({ hits, scope, query, clearQuery, f, change, count,
       <footer>
         <button disabled={!text && !Object.values(f).some(Boolean)}
           onClick={() => { search(''); change(emptyFilters) }}>{t('Clear filters')}</button>
-        <button className="primary" aria-live="polite" onClick={close}>{t('Show')} {count} {t(count === 1 ? 'card' : 'cards')}</button>
+        <button className="primary" aria-live="polite" onClick={close}>{t('Show')} {quantity(count, 'card')}</button>
       </footer>
     </div>
   </Modal>

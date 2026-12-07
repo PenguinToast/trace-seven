@@ -2,12 +2,11 @@ import type { Translate } from '../i18n/messages.ts'
 import { Fragment, memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
-import { text as spoken } from '../symbols.ts'
 import { Readout } from './Readout.tsx'
 import { lessonTerms, subtypeEntry, glossaryEntry, type Term } from './lessonTerms.ts'
 
 const Keyword = memo(function Keyword({ text, term, passive, translate }: { text: string; term?: Term; passive?: boolean; translate?: boolean }) {
-  const { t } = useLanguage()
+  const { t, text: spoken } = useLanguage()
   const label = translate ? t(text) : text
   return term
     ? <Readout passive={passive} className="lessonTerm" aria-label={spoken(label)} {...term}>{richText(label)}</Readout>
@@ -45,7 +44,7 @@ export function keywordText(s: string, seen?: Set<Term>, passive = false, strike
 }
 
 export function statText(text: string, name: string) {
-  return <Keyword text={text} term={glossaryEntry(name)} translate />
+  return <Keyword text={text} term={glossaryEntry(name)} />
 }
 
 export function subtypeText(names: string[]) {

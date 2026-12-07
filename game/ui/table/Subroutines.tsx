@@ -4,7 +4,6 @@ import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { text } from '../symbols.ts'
 import { Readout } from './Readout.tsx'
 import { keywordText } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
@@ -66,7 +65,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   manual: Action[]
   disabled: boolean
 }) {
-  const { t: tr, card, caption } = useLanguage()
+  const { t: tr, card, caption, text } = useLanguage()
   const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length

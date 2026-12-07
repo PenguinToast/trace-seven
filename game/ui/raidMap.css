@@ -57,7 +57,10 @@
 .pinCallout {
   position: relative; display: grid; gap: 3px; background: var(--base); padding: 6px 12px;
   border: 1px solid color-mix(in srgb, var(--signal) 56%, transparent);
-  box-shadow: 0 3px 10px #04132066; text-align: left; white-space: nowrap;
+  box-shadow: 0 3px 10px #04132066; text-align: left;
+  /* Leave space between the beacon and the map edge for translated names. */
+  max-width: calc(var(--bank-width) - var(--beacon) / 2 - 10px);
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
 }
 [data-bank=left] .pinCallout { text-align: right; }
 .pinCallout strong { font: 1.18rem/1.02 cond; }

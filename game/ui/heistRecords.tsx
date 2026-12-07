@@ -45,7 +45,7 @@ function Career({ c }: { c: Collection }) {
   const contacts = contactIds.filter(id => recruited(c, id))
   return <>
     <header className="securityTrack">
-      <small><Glyph name="heist" /> {c.attempts} {t(c.attempts === 1 ? 'heist' : 'heists')} {t('finished')}</small>
+      <small><Glyph name="heist" /> {c.attempts === 1 ? t('1 heist finished') : t('{n} heists finished', { n: c.attempts })}</small>
       <h3>{t('Security')} {levels[tier - 1]}</h3>
       <div aria-hidden="true">{levels.map((v, i) => <span key={v} data-open={i < tier || undefined} />)}</div>
       <p>{tier === 4 ? t('Win the Security IV finale to earn Overdrive card art.') :

@@ -28,7 +28,7 @@ export function ShareReplay({ game, move, view, disabled, pause, label }: Option
 }
 
 function Sharing({ game, move = 0, view, close }: Options & { close: () => void }) {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const { id: match, branch } = game
   const chooseView = !game.room && game.shared
   const [link, setLink] = useState<ReplayLink | null>()
@@ -97,12 +97,12 @@ function Sharing({ game, move = 0, view, close }: Options & { close: () => void 
       {link !== undefined && <>
         {chooseView && <Perspectives value={perspective} choose={choose} disabled={busy} />}
         <p>{perspective === 'omni' ? t('Both hands, facedown cards and deck order are visible.')
-          : <>{t('The link shows the')} <strong>{sideName(perspective)} {t('view')}</strong>{t(', including private cards and decisions.')}</>}
-          {game.room && ' Your opponent’s private view and table chat stay out of the link.'}</p>
+          : t('The link shows the {side} view, including private cards and decisions.', { side: t(sideName(perspective)) })}
+          {game.room && ' ' + t('Your opponent’s private view and table chat stay out of the link.')}</p>
         <label><input type="checkbox" checked={guests} disabled={busy} onChange={e => allow(e.target.checked)} />
           {t('Allow guests to watch')}</label>
         <p className="shareScope">{guests ? t('Anyone with the link') : t('Any signed-in player with the link')} {t('can watch and download the entire replay.')}
-          {until && ' Access ends ' + new Date(until).toLocaleDateString() + '.'}</p>
+          {until && ' ' + t('Access ends {0}.', { 0: new Date(until).toLocaleDateString(locale) })}</p>
         {move > 0 && <label><input type="checkbox" checked={moment} onChange={e => startHere(e.target.checked)} />
           {t('Start at move')} {move}</label>}
         {game.room && !link && !rewindBlock(game) && <p>{t('Creating a link permanently closes rewind for both players.')}</p>}
@@ -117,8 +117,8 @@ function Sharing({ game, move = 0, view, close }: Options & { close: () => void 
         </button>}
         {link && <button className="bare" disabled={busy} onClick={() => save(true)}>{t('Revoke link')}</button>}
       </>}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{t(notice)}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </div>
   </Modal>
 }

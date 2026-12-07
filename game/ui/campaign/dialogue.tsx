@@ -34,7 +34,7 @@ export function Voice({
   index?: number
   next?: () => void
 }) {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   const speaker = line.speaker && cast[line.speaker]
   const text = useRef<HTMLDivElement>(null)
   // Long lines can scroll separately from the controls on a small screen.
@@ -81,7 +81,7 @@ export function Voice({
       <div className="spokenLine">
         <div ref={text} aria-live={level === undefined ? undefined : 'polite'} aria-atomic="true">
           {level !== undefined && <span className="spokenName">{byline(line, t)}</span>}
-          <p key={index}>{t(line.text)}</p>
+          <p key={index}>{phrase(line.text, line.meaning)}</p>
           {line.readout && <Readout {...line.readout} />}
         </div>
         {index !== undefined && (
@@ -104,7 +104,7 @@ export function Voice({
 
 // Keep the setup or last speaker in view without making a reader advance twice.
 function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: number }) {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   const { phase, number } = save
   if (phase === 'opening' && !line)
     return number > 1 ? (
@@ -122,7 +122,7 @@ function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: 
       aria-label={t(line ? 'Previous line' : 'After the match')}
       data-voice={last.speaker}
     >
-      <b>{byline(last, t)}</b> {t(last.text)}
+      <b>{byline(last, t)}</b> {phrase(last.text, last.meaning)}
       {last.readout && <Readout {...last.readout} />}
     </aside>
   )

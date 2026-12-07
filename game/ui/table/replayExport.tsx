@@ -21,8 +21,9 @@ export async function fetchReplay(game: Brief, perspective: Tape['perspective'])
 export function ReplayDownloads({ tape, gzip }: ReplayFile) {
   const { t } = useLanguage()
   return <>
-    <p>{t('Anyone with this file can see')} {tape.perspective === 'omni' ? t('both players’ private cards, decisions and deck order.')
-      : 'the ' + sideName(tape.perspective) + '’s private cards and decisions.'}</p>
+    <p>{tape.perspective === 'omni'
+      ? t('Anyone with this file can see both players’ private cards, decisions and deck order.')
+      : t('Anyone with this file can see the {side}’s private cards and decisions.', { side: t(sideName(tape.perspective)) })}</p>
     <div className="replayDownloads">
       {gzip && <button title={t('Compressed JSON')} onClick={() => downloadReplay(tape, gzip)}>
         <Glyph name="download" /> {t('Download .json.gz')}
@@ -33,7 +34,7 @@ export function ReplayDownloads({ tape, gzip }: ReplayFile) {
 }
 
 export function ExportReplay({ game, close }: { game: Brief; close: () => void }) {
-  const { t: tr } = useLanguage()
+  const { t: tr, locale } = useLanguage()
   const [view, choose] = useState<Tape['perspective']>(game.side)
   const [result, ready] = useState<ReplayFile | string>()
   useEffect(() => {
@@ -46,16 +47,16 @@ export function ExportReplay({ game, close }: { game: Brief; close: () => void }
   }, [view, game.id, game.branch])
   return <Modal label={tr("Export replay")} close={close}>
     <h2>{tr('Export replay')}</h2>
-    {game.replayExpiresAt !== undefined && <p className="exportDeadline">{tr('Online copy expires')} {
-      new Date(game.replayExpiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    }.</p>}
+    {game.replayExpiresAt !== undefined && <p className="exportDeadline">{tr('Online copy expires {date}.', {
+      date: new Date(game.replayExpiresAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }),
+    })}</p>}
     {canViewReplay(game, rival(game.side))
       ? <Perspectives value={view} bothSides={game.shared} disabled={false} choose={side => { ready(undefined); choose(side) }} />
-      : <span><Glyph name="lock" /> {sideName(game.side)} {tr('view ·')} {game.heist
+      : <span><Glyph name="lock" /> {tr(sideName(game.side) + ' view')} · {game.heist
         ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}</span>}
     <div className="archiveDownloads">
       {!result ? <p role="status">{tr('Preparing replay…')}</p>
-        : typeof result === 'string' ? <p role="alert">{result}</p>
+        : typeof result === 'string' ? <p role="alert">{tr(result)}</p>
         : <ReplayDownloads {...result} />}
     </div>
   </Modal>

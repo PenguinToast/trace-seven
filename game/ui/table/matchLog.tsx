@@ -270,6 +270,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
   const turn = canFilter && turns.includes(+chosenTurn) ? chosenTurn : ''
   const term = fold(text(query.trim()))
+  const localTerm = fold(language.text(query.trim()))
   const filtered = useMemo(() => {
     const result = turn ? groups.filter((g) => g.turn === +turn) : groups
     if (!term && !only) return result
@@ -280,12 +281,12 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
           ({ event, display }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(event.parts.map(p => p.text).join(''))).includes(term) ||
-              fold(text(display.map(p => p.text).join(''))).includes(term) ||
+              fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
               event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),
       }))
       .filter((g) => g.entries.length)
-  }, [groups, turn, term, only, language, card])
+  }, [groups, turn, term, localTerm, only, language, card])
   const latest = useMemo(() => {
     for (let i = filtered.length - 1; i >= 0; --i) {
       const { entries } = filtered[i]

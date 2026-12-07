@@ -75,10 +75,10 @@ function kitTitle({ id, title }: Card) {
 export type HeistText = ReturnType<typeof useHeistText>
 
 export function useHeistText() {
-  const { t, list, card } = useLanguage()
+  const { t, phrase, list, card } = useLanguage()
   const cardName = (id: string) => card(cards[id]).title
   const kitName = (id: string) => kitTitle(card(cards[id]))
-  return { t, list, card, cardName, kitName }
+  return { t, phrase, list, card, cardName, kitName }
 }
 
 // Each successful pickup replaces the next slot in the fixed-size deck.

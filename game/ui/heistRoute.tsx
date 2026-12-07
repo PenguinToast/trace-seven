@@ -151,7 +151,7 @@ function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactN
       <section className="warehouseDetails">
         <small>{t('Warehouse · Optional bonus')}</small>
         <h2>{t('Cash or hardware?')}</h2>
-        <p>{t('A win without')} {t(system.name)} {t('gives you')} <b>+{safeExitCredits}{t('₡ in the finale')}</b>.</p>
+        <p>{t('A win without {system} gives you', { system: t(system.name) })} <b>+{safeExitCredits}{t('₡ in the finale')}</b>.</p>
         <div className="raidSystem">
           <HeistCard id={prizeId(site)} note={t('Server 1 · Agenda')} tipKey={system.boon} />
         </div>

@@ -106,7 +106,7 @@ export function Debrief({ match, games, before, after, options, picked, choose }
         <p>{h.loot.some(id => !signatures.includes(currentSignature(h, id))) ? t('Trial kits expire here.') :
           h.loot.length ? t('All recovered kits are already in your collection.') : t('Your crew and records carry over.')}</p>
       </>}
-      {!h.edition && <p>{t('Your records carry over to the')} {kitName(currentSignature(h, h.signature))} {t('kit.')}</p>}
+      {!h.edition && <p>{t('Your records carry over to the {kit} kit.', { kit: kitName(currentSignature(h, h.signature)) })}</p>}
       <details className="heistReport">
         <summary>{t('Heist report')}{h.job === 'hq' && match.score && ' · ' + t('You') + ' ' + match.score.runner + ' / ' + t('Corp') + ' ' + match.score.corp}</summary>
         <HeistRecord m={match} games={games} before={before} />

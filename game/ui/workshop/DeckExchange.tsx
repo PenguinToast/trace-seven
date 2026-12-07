@@ -16,7 +16,7 @@ const message = (e: unknown) => e instanceof Error ? e.message : 'Couldn’t rea
 
 function Summary({ deck }: { deck: Deck }) {
   const cardArt = useCardArt()
-  const { t, card } = useLanguage()
+  const { t, card, quantity } = useLanguage()
   const identity = card(cards[deck.identity])
   const issues = validate(deck).length
   return <div className={'exchangeSummary ' + deck.side}>
@@ -24,8 +24,8 @@ function Summary({ deck }: { deck: Deck }) {
     <div>
       <h3>{deck.name || t('Untitled deck')}</h3>
       <span>{identity.title}</span>
-      <div>{deckStats(deck).size} {t('cards')} · {formats[deck.format]} · {issues
-        ? <span className="ws-warning">{issues} {t(issues === 1 ? 'issue' : 'issues')}</span>
+      <div>{quantity(deckStats(deck).size, 'card')} · {formats[deck.format]} · {issues
+        ? <span className="ws-warning">{quantity(issues, 'issue')}</span>
         : <b><Glyph name="check" /> {t('Legal')}</b>}</div>
     </div>
   </div>

@@ -8,7 +8,7 @@ import { keywordText } from './keywordText.tsx'
 import './psiPanel.css'
 
 export function PsiPanel({ bid, sealed }: { bid: PsiBid; sealed: boolean }) {
-  const { t, card: localize } = useLanguage()
+  const { t, phrase, card: localize } = useLanguage()
   const [detail, inspect] = useState(false)
   const card = cards[bid.id]
   return <section className="psiPanel" aria-label={t('Secret bid')}>
@@ -19,10 +19,10 @@ export function PsiPanel({ bid, sealed }: { bid: PsiBid; sealed: boolean }) {
       {keywordText('Psi game')}
     </header>
     <div className="psiStakes">
-      <span>{t('Match')}</span><span>{keywordText(bid.match)}</span>
-      <span>{t('Differ')}</span><span>{keywordText(bid.differ)}</span>
+      <span>{phrase('Match', 'Bids match')}</span><span>{keywordText(bid.match)}</span>
+      <span>{phrase('Differ', 'Bids differ')}</span><span>{keywordText(bid.differ)}</span>
     </div>
-    <div className="psiRule">{sealed && 'Corp bid sealed. '}{t('Both players pay their bids.')}</div>
+    <div className="psiRule">{sealed && t('Corp bid sealed.') + ' '}{t('Both players pay their bids.')}</div>
     {detail && <Modal close={() => inspect(false)}><Details card={card} /></Modal>}
   </section>
 }
@@ -42,7 +42,7 @@ export function PsiResult({ event, nextChoice }: {
       <span className="runner">{t('Runner')} <b>{richText(t(event.runner + '₡'))}</b></span>
     </div>
     {!nextChoice && <div className="psiEffect" data-preview={card.art}>
-      {effect.includes(card.title) ? effect : localize(card).title + ' · ' + effect}
+      {!effect.includes(card.title) && localize(card).title + ' · '}{t(effect)}
     </div>}
   </section>
 }

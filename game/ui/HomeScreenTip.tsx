@@ -54,7 +54,7 @@ export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean
         <li>{t('Choose')} <b>{t('Install and create shortcut')}</b> {t('or')} <b>{t('Add to Home screen')}</b>.</li>
         <li>{t('Tap')} <b>{t('Install')}</b> {t('and follow the prompts.')}</li>
       </ol>}
-      {ios && guestGames && <p>{t('Guest games may stay in Safari.')}{canRegister && ' Create an account here first to bring them along.'}</p>}
+      {ios && guestGames && <p>{t('Guest games may stay in Safari.')}{canRegister && ' ' + t('Create an account here first to bring them along.')}</p>}
       <button className="primary" onClick={dismiss}>{t('Continue in browser')}</button>
     </section>
   </Modal>

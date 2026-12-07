@@ -4,7 +4,7 @@ import { useMemo, type CSSProperties, type PointerEvent } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { isHoverMove } from '../device.ts'
 import { Glyph } from '../icons.tsx'
-import { Icon, richText, text } from '../shared.tsx'
+import { Icon, richText } from '../shared.tsx'
 import { board, hostDrop, installFollowup, playDrop } from './board.ts'
 import { useCardDrag } from './useCardDrag.ts'
 import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
@@ -28,7 +28,7 @@ import './duplicateStack.css'
 import './remoteStack.css'
 
 function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
-  const { t, caption } = useLanguage()
+  const { t, phrase, caption, text, quantity } = useLanguage()
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
@@ -68,7 +68,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const group = controls.links.groups.get('server:' + s.id)
           const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
           const count = s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length
-          const contents = t(central?.zone ?? 'Root') + ' · ' + count + ' ' + t(count === 1 ? 'card' : 'cards')
+          const zoneLabel = central && phrase(central.zone, archives ? 'Discard pile' : undefined)
+          const contents = (zoneLabel ?? t('Root')) + ' · ' + quantity(count, 'card')
           // Ice is stored from the root out. At the Corp seat the Runner
           // enters from above, so the outermost ice is first on screen.
           const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
@@ -150,7 +151,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                       <Icon name={central?.icon ?? 'lobby'} />
                     </span>
                     {group ? <ChoiceBadge group={group} controls={controls} /> :
-                      <small aria-hidden="true">{t(central?.zone ?? 'Empty')}</small>}
+                      <small aria-hidden="true">{zoneLabel ?? t('Empty')}</small>}
                   </div>
                 )}
               </div>

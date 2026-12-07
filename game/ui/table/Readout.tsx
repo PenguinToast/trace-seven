@@ -133,7 +133,7 @@ export function Readout({ icon, label, help, open, passive, preferAbove, childre
           open()
         }
       }}>
-      {typeof children === 'string' ? t(children) : children}
+      {children}
     </Anchor>
     <span className="statTip" role="tooltip" ref={tip} id={id} popover="auto"
       onClick={e => e.stopPropagation()}

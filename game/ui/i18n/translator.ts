@@ -1,6 +1,8 @@
 import { translator, type Locale } from './messages.ts'
 import { actionCaption, cardLanguage } from './cards.ts'
 import { proseTranslator, type Catalog } from './prose.ts'
+import { text as expandSymbols } from '../symbols.ts'
+import { quantities } from './quantities.ts'
 import { common } from './common.ts'
 import { shell } from './shell.ts'
 import { workshop } from './workshop.ts'
@@ -12,13 +14,24 @@ const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: c
 export function language(locale: Locale, catalog?: Catalog) {
   const base = translator(locale, rows)
   const t = catalog ? proseTranslator(catalog, base) : base
+  // A short phrase can have several meanings. Look up the unambiguous
+  // phrase, keeping the original text in English and while a pack loads.
+  const phrase = (english: string, meaning?: string) => {
+    if (!meaning) return t(english)
+    if (locale === 'en' || !(Object.hasOwn(rows, meaning) || catalog && Object.hasOwn(catalog, meaning))) return english
+    return t(meaning)
+  }
+  // Expand only markup in already translated text, without translating
+  // player names or captions a second time.
+  const { quantity, symbol } = quantities(locale, t, phrase)
+  const text = (display: string) => expandSymbols(display, symbol)
   const { title, card } = cardLanguage(locale, t)
   const caption = (value: string, id?: string) => locale === 'en' ? value : actionCaption(value, id, t, card)
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, card, title, caption, list }
+  return { locale, t, phrase, text, card, title, caption, list, quantity, symbol }
 }
 export type Language = ReturnType<typeof language>
 
