@@ -1,5 +1,6 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { price } from '../encounters.ts'
 import { serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { corpInstall } from './install.ts'
@@ -119,6 +120,20 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
     if (money >= 5 && spare < 4)
       return plan(7, 'Four spare cards let Anoetic Void stop two runs through the same ice.')
   }
+  // An affordable HQ breach can take several agendas at once. Draw for
+  // cover and another defense while there's still space, without relying
+  // on the next card being safe. Keep immediate scoring and strong ice first.
+  if (hard && x.strategy.shared && !installed && money >= 5 && c.deck > 6 && c.hand.length < c.handSize) {
+    const agendas = c.hand.filter(isAgenda)
+    const r = x.v.runner
+    const lethal = agendas.some(f => r.points + (spec(f).points ?? 0) >= r.goal)
+    const hq = x.server('hq')
+    if (hq && (agendas.length >= 2 || lethal) && agendas.length * 2 >= c.hand.length) {
+      const guard = serverDefense(x, hq, money)
+      if (!guard.stop && guard.tax <= r.credits && (guard.tax < 4 || x.strategy.multiHQ))
+        return plan(7.4, 'Refill HQ to find defenses and make agendas harder to steal.')
+    }
+  }
   // Once three protected remotes can power Flood, the next bottleneck
   // is an agenda. Leave the last few R&D cards and a slot in HQ intact.
   if (x.strategy.shared && x.m.corpStyle?.horizontal && !installed && !c.hand.some(isAgenda) &&
@@ -191,6 +206,21 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&
       !x.strategy.hqIncome)
     return skip
+  // A surcharge can strand the very upgrade this ice guards. Keep
+  // credits for HQ if this is the last toll and the Runner can pay it.
+  const site = x.server(v.run.server)
+  if (hard && x.strategy.shared && site && remote(site) && site.root.length === 1 &&
+      spec(site.root[0]).type === 'upgrade' && v.corp.hand.some(isAgenda) &&
+      v.actions.some(a => a.kind === 'continue')) {
+    const gate = site.root[0]
+    const fee = v.actions.find(a => a.kind === 'rez' && a.card === f.uid)?.creditCost ?? 0
+    const reserve = v.actions.find(a => a.kind === 'rez' && a.card === gate.uid)?.creditCost ?? 0
+    if (fee > (spec(f).cost ?? 0) && v.corp.credits - fee < reserve &&
+        !site.ice.slice(0, v.run.position - 1).some(t => t.rezzed)) {
+      const cost = price(x, f, site, v.runSource?.id)
+      if (cost < fee && cost + (spec(gate).trash ?? Infinity) <= v.runner.credits + (v.run.credits ?? 0)) return skip
+    }
+  }
   return plan(14, 'Rezzing the approached ice makes the Runner face its subroutines.')
 }
 

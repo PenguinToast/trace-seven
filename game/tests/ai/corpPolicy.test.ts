@@ -692,3 +692,33 @@ test('Apprentice spends the last draws on a known Holo Man score instead of recy
   assert.ok(g.corp.scored.includes(agenda))
   assert.equal(g.corp.deck.length, 1)
 })
+
+test('Draw cover for an agenda-heavy HQ facing cheap accesses, but keep the last cards in R&D', () => {
+  for (const deck of [6, 8]) {
+    const g = fixture('haas_bioroid_precision_design', 'zahya_sadeghi_versatile_smuggler')
+    put(g, 'docklands_pass')
+    rez(g, 'whitespace', 'hq')
+    for (const id of ['project_ingatan', 'send_a_message', 'offworld_office']) add(g, id)
+    g.corp.credits = 9
+    g.corp.clicks = 3
+    g.runner.credits = 11
+    g.corp.deck.length = deck
+    const action = pilot(g, {})(false)
+    assert.equal(action.kind === 'draw', deck === 8, action.label)
+  }
+})
+
+test('Guard agenda-heavy HQ before R&D when both face extra accesses', () => {
+  for (const identity of ['mercury_chrome_libertador', 'zahya_sadeghi_versatile_smuggler']) {
+    const g = fixture('epiphany_analytica_nations_undivided', identity)
+    if (identity.startsWith('zahya')) put(g, 'the_twinning').counters.power = 1
+    add(g, 'project_ingatan')
+    add(g, 'nanomanagement')
+    add(g, 'send_a_message')
+    add(g, 'palisade')
+    g.corp.credits = 5
+    g.corp.clicks = 3
+    const action = pilot(g, {})(false)
+    assert.equal(action.server, 'hq', action.label)
+  }
+})

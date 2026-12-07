@@ -285,7 +285,7 @@ export const programCards: Record<string, Definition> = {
         const question = msg('Bypass {0}?', cardName(t.card.title))
         const prompt = spend && p.counters.power === 1
           ? joinMessages([question, msg('Spending the last counter removes Malandragem from the game.')], ' ') : question
-        const i = yield* g.choose('runner', prompt, opts, p)
+        const i = yield* g.choose('runner', prompt, opts, p, 'mode')
         if (!i) return
         const spentPower = i === 1 && spend
         if (spentPower) {

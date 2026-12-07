@@ -67,6 +67,22 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
   return room
 }
 
+const deferredIncome = new Set([
+  'regolith_mining_license', 'nico_campaign', 'otto_campaign', 'refuge_campaign',
+  'public_health_portal', 'anthill_excavation_contract',
+])
+
+// On the last click even a mine cannot pay before the Runner can
+// trash it. Keep the card as cover in HQ when money is plentiful.
+export function exposedIncome(x: Context, s: Server, f: Face) {
+  const { corp: c, runner: r, rig } = x.v
+  if (!x.hard || !x.strategy.shared || x.v.phase !== 'action' || c.clicks !== 1 ||
+      c.credits < 10 || c.hand.length > c.handSize || s.ice.length || s.root.length ||
+      !deferredIncome.has(f.id!)) return false
+  return has(rig, 'gourmand') || (r.identity.id === 'rene_loup_arcemont_party_animal' &&
+    (has(rig, 'demolisher') || (has(rig, 'carnivore') && r.hand.length >= 2)))
+}
+
 function installAsset(x: Context, s: Server, f: Face): Plan {
   const { v, hard, easy } = x
   const { corp: c, runner: r } = v
@@ -102,6 +118,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   if (id === 'b_1001' && !has(x.roots, id)) return plan(8, damage)
   if (x.m.corpStyle?.swarm && corpTraits.swarmAssets.has(id))
     return plan(8, economy)
+  if (exposedIncome(x, s, f)) return skip
   return plan(
     id === 'nico_campaign' ? 7.1 : c.credits <= 8 ? 6.7 : 4.3,
     'An economy asset turns this remote into a source of credits.',

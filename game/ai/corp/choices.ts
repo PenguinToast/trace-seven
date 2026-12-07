@@ -48,6 +48,26 @@ function keep(x: Context, t: Face) {
   return spec(t).type === 'ice' ? 4 : 2
 }
 
+function recoveryPriority(x: Context, f: Face) {
+  const { corp: c, servers } = x.v
+  if (f.id === 'flood_the_market' && !has(c.hand, f.id)) return 27
+  // Archive recoveries return the card to HQ. Deck searches also use
+  // "recover" but have different costs and follow-up choices.
+  if (!x.hard || !x.strategy.shared || !c.discard.includes(f)) return keep(x, f)
+  // Preserve scoring tools (8+) while favoring a useful defense or
+  // refill over extra income. Allow for next turn's mandatory draw.
+  if (c.credits >= 10 && !has(c.hand, f.id!)) {
+    const nextDraw = Number(!c.clicks)
+    if (f.id === 'predictive_planogram' && c.deck - nextDraw >= 5 &&
+        c.hand.length + nextDraw <= c.handSize - 2) return 7.5
+    if ((spec(f).type === 'ice' || spec(f).type === 'upgrade') &&
+        servers.some(s => corpInstall(x, s, f).score >= 6)) return 7
+  }
+  // A transaction without the forced trash keeps more cover in HQ.
+  if (f.id === 'hansei_review' && c.hand.length) return 5
+  return keep(x, f)
+}
+
 function retributionTarget(x: Context, f: Face): Plan {
   const { v } = x
   const c = v.corp
@@ -227,10 +247,8 @@ function handChoice(x: Context, a: Action, f?: Face) {
   }
   if (source === 'moon_pool' && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle'))
     return plan(isAgenda(f) ? 16 : -2, 'Recycling agendas gives immediate advancement counters.')
-  if (f?.id && a.pickPurpose === 'recover') {
-    const priority = f.id === 'flood_the_market' && !has(c.hand, 'flood_the_market') ? 27 : keep(x, f)
-    return plan(priority, 'Retrieve the card most useful for your next score.')
-  }
+  if (f?.id && a.pickPurpose === 'recover')
+    return plan(recoveryPriority(x, f), 'Retrieve the card most useful for your next score.')
   if (a.pickPurpose === 'recycle' && f?.id) {
     if (source === 'sleipnir' && c.hand.includes(f)) return skip
     if (isAgenda(f)) return plan(20, protect)

@@ -463,6 +463,55 @@ test('Mercury redirects through Archives with stealth when the inner servers are
   assert.ok(g.runner.scored.includes(agenda))
 })
 
+test('Mercury spends one Malandragem counter before paying four credits or removing the program', () => {
+  const g = fixture('au_co_the_gold_standard_in_clones', 'mercury_chrome_libertador')
+  for (let i = 0; i < 2; i++) play(g.agenda(put(g, 'offworld_office', 'new'), 'corp'))
+  const agenda = put(g, 'regenesis', 'new')
+  rez(g, 'diviner', agenda.server)
+  put(g, 'sang_kancil')
+  const bypass = put(g, 'malandragem')
+  for (let i = 0; i < 4; i++) add(g, 'capybara')
+  g.runner.credits = 8
+  play(g.makeRun(agenda.server!), policy(g, 'sidechannel'))
+  assert.ok(g.runner.scored.includes(agenda))
+  assert.equal(g.runner.credits, 8)
+  assert.equal(bypass.zone, 'installed')
+  assert.equal(bypass.counters.power, 1)
+})
+
+test('After Adrian Seis limits access, Mercury can return for the still-hidden agenda', () => {
+  const g = fixture('au_co_the_gold_standard_in_clones', 'mercury_chrome_libertador')
+  const agenda = put(g, 'regenesis', 'new')
+  agenda.counters.advancement = 1
+  const server = agenda.server!
+  const adrian = rez(g, 'adrian_seis', server)
+  rez(g, 'diviner', server)
+  put(g, 'sang_kancil')
+  for (let i = 0; i < 3; i++) add(g, 'capybara')
+  g.runner.clicks = 2
+  g.runner.credits = 10
+  const memory: Memory = {}
+  const decide = policy(g, 'sidechannel', memory)
+  const first = action(g, decide)
+  assert.equal(first.server, server)
+  play(first.exec!(), d => d.side === 'corp' && d.psiBid ? 1 : decide(d))
+  assert.equal(adrian.zone, 'discard')
+  assert.equal(agenda.zone, 'installed')
+  assert.equal(g.runner.credits, 4)
+
+  const retry = (extra: Memory) => action(g, policy(g, 'sidechannel', structuredClone({ ...memory, ...extra })))
+  assert.notEqual(retry({ runs: { [server]: 2 } }).server, server)
+  assert.notEqual(retry({ checked: [agenda.uid] }).server, server)
+  g.runner.credits = 3
+  assert.notEqual(retry({}).server, server)
+  g.runner.credits = 4
+  const second = action(g, decide)
+  assert.equal(second.server, server)
+  play(second.exec!(), decide)
+  assert.ok(g.runner.scored.includes(agenda))
+  assert.equal(g.runner.credits, 0)
+})
+
 test('Pinhole Threading only teaches the Runner about the card actually accessed', () => {
   const g = fixture()
   const ignored = put(g, 'urtica_cipher', 'new')

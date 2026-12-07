@@ -111,6 +111,10 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
   }
   const cost = spec(f).cost ?? 0
+  // Don't pay to stack more ice on a vacant scoring server if we
+  // couldn't even rez the new outer layer after installing it.
+  if (hard && x.strategy.shared && v.phase === 'action' && remote(s) &&
+      s.ice.length >= 2 && !occupied && s.ice.length + cost > budget) return skip
   const redTeam = has(v.rig, 'red_team')
   if (s.id === 'archives') {
     if (!hard || s.ice.length || cost > budget) return skip
@@ -139,10 +143,11 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (x.strategy.shared && s.id === 'rd' && !s.ice.length && x.strategy.multiRD &&
       coverage >= 1.3 && cost <= budget)
     return plan(10.9 + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
-  // Leaving HQ naked for an entire turn is dangerous even with one
-  // agenda when the Runner can see the whole hand on a single visit.
-  if (x.strategy.shared && hard && s.id === 'hq' && agendas.length && c.hand.length <= 3 &&
-      (x.strategy.multiHQ || (!s.ice.length && (agendas.length > 1 || c.clicks === 1))) &&
+  // A thin hand or an agenda-heavy open HQ can give up multiple
+  // agendas before the next draw. Guard it before an equally open R&D.
+  const exposed = !s.ice.length && x.strategy.multiHQ && agendas.length * 2 >= c.hand.length
+  const thin = c.hand.length <= 3 && (x.strategy.multiHQ || (!s.ice.length && (agendas.length > 1 || c.clicks === 1)))
+  if (x.strategy.shared && hard && s.id === 'hq' && agendas.length && (exposed || thin) &&
       protection(x, s, budget) < 3 &&
       coverage >= 2 && cost <= budget - s.ice.length)
     return plan(11 + Math.min(coverage, 8) * 0.15, 'Keep a thin HQ from giving up an agenda on one cheap run.')
