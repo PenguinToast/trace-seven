@@ -16,14 +16,14 @@ import { runCosts } from './run.ts'
 
 // A basic action is the same regardless of its target. An ability belongs
 // to a specific copy and mode. Neither depends on the button's wording.
-export function actionKey(o: Option) {
+export function actionKind(o: Option) {
   if (o.dynamic === 'discard-action' || o.kind === 'ability')
-    return 'action:ability:' + JSON.stringify([o.card, o[choiceValue]])
+    return 'ability:' + JSON.stringify([o.card, o[choiceValue]])
   if (o.kind === 'play') {
     const type = o.id && cards[o.id].type
-    return 'action:' + (type === 'operation' || type === 'event' ? type : 'install')
+    return type === 'operation' || type === 'event' ? type : 'install'
   }
-  return 'action:' + o.kind
+  return o.kind
 }
 
 // Some cards offer the same paid ability during both the paid window and

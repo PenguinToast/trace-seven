@@ -544,6 +544,8 @@ export interface Game {
   readonly replayRule?: import('./replay.ts').HistoricalRule
   corp: PlayerState
   runner: PlayerState
+  /** The card responsible for the currently resolving ability, including copied effects. */
+  readonly effectSource?: Piece
   sealedBids?: { corp: number; runner?: number }
   active: Side
   turn: number

@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
+import type { Decision } from '../../engine/api.ts'
+import { answerQuestion } from '../../engine/effects.ts'
+import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
@@ -61,4 +64,49 @@ test('a private second access and a split trash payment resume with only the com
   assert.ok(!game.corp.deck.some(p => p.uid === trashed))
   assert.deepEqual(game.corp.discard.map(p => p.id), ['nico_campaign'])
   assert.equal(game.run, undefined)
+})
+
+test('Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install', () => {
+  const table: Match = {
+    id: 'source', title: 'Swap', seed: 'test', version: 'test', at: 0,
+    head: 0, revision: 0, branch: 0, shares: [], votes: [], memory: {},
+    seats: {
+      corp: { owner: 'c', name: 'Corp', ready: true, deck: {
+        ...decks['starter-corp'], identity: 'a_teia_ip_recovery', cards: { tatu_bola: 20 },
+      } },
+      runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+    },
+  }
+  let game = deal(table)
+  const ice = game.corp.hand[0]
+  for (const flow of [game.install(ice, 'new', Infinity), game.rez(ice, Infinity)]) {
+    let step = flow.next()
+    while (!step.done) step = flow.next(step.value.options.findIndex(o => o.mode === 'decline'))
+  }
+  const publicUid = ice.uid
+  game.active = 'runner'
+  game.serial++
+  game.flags = {}
+  game.run = createRun(ice.server!, { ice, phase: 'approach-ice', position: 1 })
+  let step = game.emit('passIce', ice).next()
+  let base: ArchiveBase | undefined
+  for (const [rev, source] of ['tatu_bola', 'a_teia_ip_recovery'].entries()) {
+    assert.ok(!step.done)
+    assert.equal(step.value.focus?.id, source)
+    Reflect.set(game, 'current', step.value)
+    game.transcript.endStep()
+    const move = rev ? { kind: 'private' as const, actor: 'corp' as const } : { kind: 'opening' as const }
+    const { bytes } = archiveStep({ frame: game.frame(false), menu: game.menu() }, move, rev, base, game)
+    base = expandArchive(readStored(bytes), rev, base)
+    if (!rev) assert.ok(!JSON.stringify(base.state.engine).includes('"slot":"' + publicUid + '"'))
+    game = restorePosition(base, table)
+    const current: Decision = Reflect.get(game, 'current')
+    step = answerQuestion(current, 0)
+  }
+  assert.ok(step.done)
+  assert.ok(game.corp.hand.every(p => p.uid !== publicUid))
+  for (const viewer of ['runner', 'spectator'] as const) {
+    const payout = game.resources.project(viewer)?.find(r => r.sourceId === 'tatu_bola' && r.amount === 4)
+    assert.equal(payout?.sourceUid, publicUid)
+  }
 })

@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Action and trigger recovery · December 7, 2026
+
+- Compared 60 games with `d9d022df` using seeds 1–30, 301–320 with Hard and manual funding, and 401–410 with manual timing. The previous engine, uninterrupted engine and cold restores agreed at all 16,680 decisions. Each restore also re-encoded its action, response baseline and pending effects.
+- In a disposable PostgreSQL game, the Corp’s Konjin bid wrote a 378-byte frame, down from 406 in the previous check. The private commitment supplied the historical amount and the resolution stayed unchanged. Both zero and one credit survived cold recovery. After a Runner bid of two and a jack out, the run counted once.
+- Checked nested ice, divided payments, retained Runner passes, Winchester traces and Tatu-Bola’s original public handle after a move to HQ. All 2,245 Node tests and 38 targeted production Bun tests passed in the shared checkout. The nine conversion tests passed with additional checks for the active Sprint operation. The build and `npm run check` passed.
+- All 24 local saves recovered. The read-only backfill function planned 2,388 rows with 893 playback-only positions, zero invalid rows and a 4,710,879-byte reduction. The local deployment migration registry was absent. The preview made no writes.
+
 ## Resuming pending effects · December 7, 2026
 
 - `npm run check` checked 449 decision definitions and 1,549 rule delegations, then restored and re-encoded each decision in two seeded games. TypeScript, voice and all 12 language packs passed. The browser build covered 669 cards and 864 rulings with five documented exceptions.

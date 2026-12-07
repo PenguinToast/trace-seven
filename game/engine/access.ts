@@ -78,11 +78,11 @@ type Breach = Breaching & {
   n: number; start: number; legacyOrder?: boolean; visited: Set<string>; priorAccess?: PriorAccess
 }
 
-const afterBreach = after('breach', 'start', function* (data: Breaching): Flow {
+const afterBreach = after('event', 'breach', function* (data: Breaching): Flow {
   return yield* follow(data.g.emit('accessCount'), afterCount, data)
 })
 
-const afterCount = after('breach', 'count', function* (data: Breaching): Flow {
+const afterCount = after('event', 'accessCount', function* (data: Breaching): Flow {
   const { g, site: { id: server } } = data
   const r = g.run!
   const n = 1 + r.extra + g.mod('access', undefined, 'runner')
@@ -102,7 +102,7 @@ const afterCount = after('breach', 'count', function* (data: Breaching): Flow {
   return yield* nextAccess(breach)
 })
 
-const afterFlip = after('breach', 'archivesFlipped', nextAccess)
+const afterFlip = after('event', 'archivesFlipped', nextAccess)
 function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const { g, site, n, legacyOrder, visited } = breach
   const r = g.run!, server = site.id
@@ -566,6 +566,6 @@ const afterTool = after('access', 'ability', function* ({ g, p, tool, creditCost
   return { kind: 'accessed', paid: creditCost || undefined }
 })
 
-const afterTrashEvent = after('access', 'trashEvent', function* ({ tool, creditCost }: Payment): Flow<AccessResult> {
+const afterTrashEvent = after('event', 'accessTrash', function* ({ tool, creditCost }: Payment): Flow<AccessResult> {
   return { kind: 'trashed', tool: tool?.id, paid: creditCost || undefined }
 })

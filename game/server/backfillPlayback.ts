@@ -9,7 +9,7 @@ import {
   archiveStep, decodeUnpacked, expandArchive,
   isStored, offerFingerprint, readStored, unpack, verifyPosition, type ArchiveBase,
 } from './boardStorage.ts'
-import { captureEngine } from './engineState.ts'
+import { captureEngine, outstandingRules } from './engineState.ts'
 import { extraCaption } from './decisionCaptions.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
@@ -59,7 +59,7 @@ function sameJSON(a: unknown, b: unknown) {
 function reopen(base: ArchiveBase, match: Match) {
   const game = restorePosition(base, match)
   const restored = captureEngine(game, base.boards)
-  if (!sameJSON(base.state.engine!.resolution, restored.resolution))
+  if (!sameJSON(outstandingRules(base.state.engine!), outstandingRules(restored)))
     throw Error('Changed pending obligations')
   return game
 }

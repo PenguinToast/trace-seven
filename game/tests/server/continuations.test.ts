@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { cards, decks } from '../../catalog.ts'
 import type { Decision, Flow, Piece } from '../../engine/api.ts'
 import { createRun, other } from '../../engine/state.ts'
-import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
 import { Match as Game } from '../../engine.ts'
@@ -17,6 +18,14 @@ const match: Match = {
     corp: { owner: 'c', name: 'Corp', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   },
+}
+
+function checkCommittedBid(bytes: Buffer, contest: 'psi' | 'trace', amount: number) {
+  const raw = JSON.parse(inflateSync(bytes.subarray(3)).toString())
+  assert.ok(!('credits' in raw.playback))
+  assert.deepEqual(readStored(bytes).playback, { kind: 'bid', actor: 'corp', contest, credits: amount })
+  delete raw.delta.engine
+  assert.throws(() => readStored(Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify(raw))])), /incomplete/)
 }
 
 function encounter() {
@@ -44,6 +53,60 @@ function encounter() {
   return { game, program }
 }
 
+test('a Konjin bid changes only the commitment, and the run finishes once after a cold handoff', () => {
+  const table: Match = {
+    ...match,
+    seats: {
+      corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], cards: { konjin: 20 } } },
+      runner: { ...match.seats.runner, deck: { ...decks['starter-runner'], cards: { cleaver: 20 } } },
+    },
+  }
+  let game = deal(table)
+  function take(kind: string, mode?: number) {
+    const side = game.actingSeat
+    const action = game.project(side).actions.find(a => a.kind === kind &&
+      (!a.server || a.server === 'hq') && (mode === undefined || a.mode === mode))
+    assert.ok(action, kind)
+    game.apply(side, action.key)
+  }
+  for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez']) take(kind)
+  const record = () => ({ frame: game.frame(false), menu: game.menu() })
+  const first = archiveStep(record(), { kind: 'opening' }, 0, undefined, game)
+  const initial = expandArchive(readStored(first.bytes), 0)
+  const uid = game.run!.ice!.uid
+  for (const corp of [0, 1]) {
+    game = restorePosition(initial, table)
+    take('choice', corp)
+    const move = { kind: 'bid' as const, actor: 'corp' as const, contest: 'psi' as const, credits: corp }
+    const { bytes } = archiveStep(record(), move, 1, initial, game)
+    checkCommittedBid(bytes, 'psi', corp)
+    const saved = readStored(bytes)
+    const base = expandArchive(saved, 1, initial)
+    const { root, resolution } = base.state.engine!
+    assert.deepEqual(root.currentAction, { kind: 'run' })
+    assert.equal(root.responseBaseline, undefined)
+    assert.equal(root.resolving, undefined)
+    assert.deepEqual(root.sealedBids, { corp })
+    assert.deepEqual(resolution, {
+      waiting: { rule: 'psi:bid' },
+      triggers: [{
+        ability: { event: 'encounter', from: { $source: uid } },
+        occurrence: { first: true, passing: { $ref: root.servers.$array[0].$id } },
+      }],
+    })
+    assert.doesNotMatch(JSON.stringify(saved.delta), /"resolution"|"currentAction"/)
+    game = restorePosition(base, table)
+    assert.equal(game.actingSeat, 'runner')
+    take('choice', 2)
+    assert.equal(game.corp.credits, 4 - corp)
+    assert.equal(game.runner.credits, 3)
+    take('jack-out')
+    assert.equal(game.run, undefined)
+    assert.equal(game.flags['action:run'], 1)
+    assert.equal(game.flags.actions, 1)
+  }
+})
+
 // Isolate the encounter so we can inspect its outcome before the run continues.
 test('cold recovery inside Konjin keeps the bid sealed and returns from nested ice exactly once', t => {
   t.mock.method(Game.prototype, 'resume', () => assert.fail('replayed an input'))
@@ -60,9 +123,14 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
       game.transcript.endStep()
       const frame = game.frame(false)
       const rev = seen.length
-      const move = rev ? { kind: 'private' as const, actor: decision.side } : { kind: 'opening' as const }
+      const move = rev === 0 ? { kind: 'opening' as const }
+        : rev === 1 ? { kind: 'bid' as const, actor: 'corp' as const, contest: 'psi' as const, credits: 1 }
+        : { kind: 'private' as const, actor: other(decision.side) }
       const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
-      base = expandArchive(readStored(bytes), rev, base)
+      if (rev === 1) checkCommittedBid(bytes, 'psi', 1)
+      const stored = readStored(bytes)
+      base = expandArchive(stored, rev, base)
+      verifyPosition(base, stored)
       // A deployment can rewrite how Konjin starts an encounter while
       // the Runner is bidding. The pending obligation already knows what
       // happens next. Neither entry point should be called on recovery.
@@ -70,7 +138,7 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
       const original = registry.konjin.encounter
       if (waiting) {
         const { waiting, consequences } = base.state.engine!.resolution
-        assert.deepEqual(waiting, { rule: 'psi:bid', p: { $piece: game.run!.ice!.uid }, waitingFor: 'runner' })
+        assert.deepEqual(waiting, { rule: 'psi:bid' })
         assert.equal(consequences, undefined)
         assert.deepEqual(base.state.engine!.root.sealedBids, { corp: 1 })
         registry.konjin.encounter = () => assert.fail('restarted Konjin')
@@ -133,9 +201,14 @@ test('Winchester retains its printed trash effect across cold restores at both t
     const frame = game.frame(false)
     if (rev < 2) assert.equal(frame[side].traceBid?.base, 4)
     else assert.equal(frame.corp.actions[0].card, target)
-    const move = rev ? { kind: 'private' as const, actor: other(side) } : { kind: 'opening' as const }
+    const move = rev ? { kind: 'bid' as const, actor: other(side), contest: 'trace' as const, credits: 1 }
+      : { kind: 'opening' as const }
     const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
-    base = expandArchive(readStored(bytes), rev, base)
+    if (rev === 1) checkCommittedBid(bytes, 'trace', 1)
+    const stored = readStored(bytes)
+    assert.deepEqual(stored.playback, move)
+    base = expandArchive(stored, rev, base)
+    verifyPosition(base, stored)
     if (rev < 2) {
       const { waiting } = base.state.engine!.resolution
       assert.deepEqual(waiting, {
@@ -176,4 +249,40 @@ test('resuming an offered priority window skips the deal and any new Smart timin
   for (const game of [original, restored]) game.apply('corp', pass.key)
   assert.equal(restored.actingSeat, 'runner')
   assert.deepEqual(restored.frame(false), original.frame(false))
+})
+
+test('after cold recovery, Measured Response reopens a passed draw only if damage lands', () => {
+  const table: Match = {
+    ...match,
+    seats: {
+      corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], cards: { measured_response: 20 } } },
+      runner: { ...match.seats.runner, deck: { ...decks['starter-runner'], cards: { stoneship_chart_room: 20 } } },
+    },
+  }
+  const game = deal(table)
+  game.runner.credits = 8
+  game.runner.points = game.runner.extraPoints = 4
+  game.runner.tags = 1
+  game.flags.success = 1
+  game.corp.credits = 15
+  assert.ok(game.install(game.runner.hand[0], undefined, Infinity).next().done)
+  for (const kind of ['keep', 'keep', 'continue', 'play']) {
+    const side = game.actingSeat
+    const action = game.project(side).actions.find(a => a.kind === kind)
+    assert.ok(action, kind)
+    game.apply(side, action.key)
+  }
+  const frame = game.frame(false)
+  const { bytes } = archiveStep({ frame, menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const base = expandArchive(readStored(bytes), 0)
+  const prevented = restorePosition(base, table)
+  prevented.apply('runner', frame.runner.actions[0].key)
+  assert.equal(prevented.runner.hand.length, 4)
+  assert.equal(prevented.actingSeat, 'corp')
+
+  const damaged = restorePosition(base, table)
+  damaged.apply('runner', frame.runner.actions[1].key)
+  assert.equal(damaged.runner.hand.length, 0)
+  assert.equal(damaged.actingSeat, 'runner')
+  assert.ok(damaged.project('runner').actions.some(a => a.abilityMode === 'draw'))
 })
