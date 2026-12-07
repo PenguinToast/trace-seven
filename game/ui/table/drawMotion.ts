@@ -1,4 +1,5 @@
-import { motionText } from './motionText.ts'
+import { msg } from '../../engine/messages.ts'
+import { motionCard } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, handLanding } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
@@ -107,7 +108,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
   // at the seat instead of sending a sleeve on a zero-length flight.
   if (!own && Math.hypot(src.x - count.x, src.y - count.y) < 26) {
     table.append(layer)
-    const title = pileName(draw.side, 'deck') + ' → ' + pileName(draw.side, 'hand') + ' +' + draw.count
+    const title = msg('{0} → {1} +{2}', msg(pileName(draw.side, 'deck')), msg(pileName(draw.side, 'hand')), draw.count)
     const badge = pileCaption(layer, count, title)
     badge.style.setProperty('--light', 'var(--c)')
     fx(badge, [{ opacity: 0, translate: '-50% -15%' }, { opacity: 1, translate: '-50% -50%', offset: .2 },
@@ -139,7 +140,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       if (preview) {
         const label = document.createElement('span')
         label.className = 'drawCaption'
-        label.textContent = motionText(title)
+        label.textContent = motionCard(title)
         piece.append(label)
         fx(label, [
           { opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .88 }, { opacity: 0 },

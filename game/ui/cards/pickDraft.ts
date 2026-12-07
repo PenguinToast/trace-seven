@@ -1,3 +1,4 @@
+import { english, joinMessages, msg } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
 
@@ -20,9 +21,14 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
   const full = keys.length === limit
   const canCommit = full || optional && keys.length > 0
   const refund = selected.reduce((n, item) => n + (item.a.pickGain ?? 0), 0)
-  const label = ordering ? keys.some((key, i) => original[i] !== key) ? group.commit : 'Keep order'
-    : canCommit ? group.commit + ' ' + (keys.length + fixed) + (refund && !fixed ? ' · +' + refund + '₡' : '')
-    : 'Select ' + (limit - keys.length) + (keys.length ? ' more' : '')
+  const commit = group.commitMessage ?? msg('@legacy', group.commit)
+  const labelMessage = ordering ? keys.some((key, i) => original[i] !== key) ? commit : msg('Keep order')
+    : canCommit ? joinMessages([
+      msg('{0} {1}', commit, keys.length + fixed),
+      ...(refund && !fixed ? [msg('+{0}₡', refund)] : []),
+    ])
+    : keys.length ? msg('Select {0} more', limit - keys.length) : msg('Select {0}', limit)
+  const label = english(labelMessage)
   const picked = (a: Action) => selected.includes(byKey.get(a.key)!)
   const duplicate = (a: Action) => !!group.distinct && selected.some(item => item.a.id === a.id)
   const blocked = (a: Action) => !picked(a) && (full || duplicate(a))
@@ -30,7 +36,7 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
     if (ordering || blocked(a) || !byKey.has(a.key)) return
     edit(picked(a) ? keys.filter(k => byKey.get(k) !== byKey.get(a.key)) : [...keys, a.key])
   }
-  return { group, ordering, limit, fixed, keys, selected, full, canCommit, label, picked, duplicate, blocked, toggle, edit }
+  return { group, ordering, limit, fixed, keys, selected, full, canCommit, label, labelMessage, picked, duplicate, blocked, toggle, edit }
 }
 
 export type PickDraft = NonNullable<ReturnType<typeof pickDraft>>

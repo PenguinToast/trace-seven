@@ -31,7 +31,7 @@ type Props = {
 // Portrait taps always inspect. A separate, stable button can spend the
 // ability, even when that would also spend the player's last click or credit.
 function IdentityAbility({ controls, player }: { controls: BoardControls; player: Player }) {
-  const { t, title, text } = useLanguage()
+  const { t, title, text, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, actions, chosen, breaks, disabled, quick, control, pressed, select } = controls
   const { identity, identityAbility: ability } = player
@@ -45,9 +45,9 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   const direct = quick && offers.length === 1 && available ? eligible[0] : undefined
   const review = available && !direct
   const message = ability.used ? 'Used this turn' : review ? 'Review ability' : ability.caption
-  const hint = identity.suppressed ? suppressionNote(identity.suppressed) : ability.used ? message : review ? 'Review identity abilities' :
-    identityMove(ability, direct) + (available ? '' : ' · Unavailable now')
-  const tooltip = text(t(hint))
+  const hint = identity.suppressed ? t(suppressionNote(identity.suppressed)) : ability.used ? t(message) : review ? t('Review identity abilities') :
+    identityMove(ability, direct, translate) + (available ? '' : ' ' + t('· Unavailable now'))
+  const tooltip = text(hint)
   return (
     <button className="identityAbility" data-used={ability.used || undefined}
       {...control(direct)}

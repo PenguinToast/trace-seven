@@ -1,55 +1,63 @@
+import { damage as damageMessage } from '../../engine/logMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { recordedCaption } from '../i18n/log.ts'
+import { cardName, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
+import { legacyMessage } from '../../engine/legacyMessages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventCaption, newEvents, parseTurnHeader } from '../../logEvents.ts'
+import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
 import type { Tape } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal, richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
-import { agendaPoints, isAward } from './agendaFeedback.ts'
+import { agendaPointMessage, isAward } from './agendaFeedback.ts'
 import type { ReplayFile } from './replayFile.ts'
 import { ReplayDownloads } from './replayExport.tsx'
 
-function moveLabel(before: View, view: View, actor: Side, recorded: string) {
+function moveLabel(before: View, view: View, recorded: Message): Message {
   const events = boardEvents(before, view)
   const run = events.find(e => e.kind === 'run' && e.start)
-  if (run) {
-    const caption = eventCaption(view, run)
-    if (caption) return capitalize(caption)
+  const started = run && eventMessage(view, run)
+  if (started) return started.message
+  const label = recorded.key === '@join' && recorded.args?.[1]
+  if (label && typeof label === 'object') {
+    const prompt = before.phase === 'choice' && before.promptMessage
+    const first = label.key === '@join' && label.args?.[0]
+    return prompt && JSON.stringify(first) !== JSON.stringify(prompt) ? joinMessages([prompt, label]) : label
   }
-  if (recorded !== actor + ' decision') {
-    const label = recorded.slice((actor + ' · ').length) || 'Decision'
-    return before.prompt && before.phase === 'choice' && !label.startsWith(before.prompt)
-      ? before.prompt + ' · ' + label : capitalize(label)
-  }
-  // The seat may see what the move did even when the other player's
-  // choice is private. Use only effects visible to this perspective.
+  // Only use results visible to the current perspective for private moves.
   const hit = view.flatline
   if (hit?.kind === 'damage') {
-    return [hit.source && cards[hit.source]?.title, hit.amount + ' ' + hit.type + ' damage'].filter(Boolean).join(' · ')
+    const damage = damageMessage(hit.amount, hit.type)
+    return hit.source && cards[hit.source] ? joinMessages([cardName(cards[hit.source].title), damage]) : damage
   }
   const award = events.findLast(isAward)
-  const event = (award && eventCaption(view, award)) || newEvents(before, view)[0]
-  // Don't attribute the next turn's mandatory draw to the previous seat.
-  if (event && !parseTurnHeader(event)) return capitalize(event)
-  return view.active !== before.active ? 'Turn ended' : 'Private decision'
+  const event = (award && eventMessage(view, award)) || newLogMessages(before, view)[0]
+  if (event && event.turn === undefined) return event.message
+  return msg(view.active !== before.active ? 'Turn ended' : 'Private decision')
+}
+
+export function replayCaption(move: ReturnType<typeof replayMoves>[number], language: Language) {
+  const label = language.translate(move.message)
+  return language.locale === 'en' && label ? capitalize(label) : label
 }
 
 export function replayMoves(tape: Tape, puzzle: boolean) {
   return tape.views.map((view, index) => {
     const before = tape.views[index - 1]
-    const recorded = tape.decisions[index]
-    const actor: Side | undefined = !before ? undefined : recorded.startsWith('corp ') ? 'corp' : 'runner'
-    const label = actor ? moveLabel(before, view, actor, recorded) : puzzle ? 'Starting position' : 'Opening deal'
+    const recorded = tape.decisionMessages?.[index] ?? legacyMessage(tape.decisions[index])
+    const seat = recorded.key === '@join' ? recorded.args?.[0] : recorded
+    const actor: Side | undefined = !before ? undefined : typeof seat === 'object' &&
+      (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp' : 'runner'
+    const message = actor ? moveLabel(before, view, recorded) : msg(puzzle ? 'Starting position' : 'Opening deal')
     const turn = (before ?? view).turn
-    const group = puzzle ? 'Puzzle' : !turn ? 'Setup' : 'Turn ' + turn
+    const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
     const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
     const change = score ? view[score].points - before[score].points : 0
-    return { index, group, actor, label, score, change }
+    return { index, group: english(groupMessage), groupMessage, actor, message, score, change }
   })
 }
 
@@ -61,8 +69,8 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
   file: ReplayFile
 }) {
   const language = useLanguage()
-  const { t } = language
-  const groups = useMemo(() => [...new Set(moves.map(m => m.group))], [moves])
+  const { t, translate } = language
+  const groups = useMemo(() => new Map(moves.map(m => [m.group, m.groupMessage])), [moves])
   const [group, pick] = useState(moves[index].group)
   const [points, showPoints] = useState(false)
   const list = useRef<HTMLDivElement>(null)
@@ -78,15 +86,15 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
       {moves.length > 1 && <div className="moveFilter">
         <button onClick={() => jump(0)}>{t('Start')}</button>
         <button onClick={() => jump(moves.length - 1)}>{t('End')}</button>
-        {groups.length > 1 ? (
+        {groups.size > 1 ? (
           <Select aria-label={t("Show moves by turn")} value={points ? '' : group} onChange={e => {
             pick(e.target.value)
             showPoints(false)
           }}>
             {points && <option value="" disabled>{t('All turns')}</option>}
-            {groups.map(g => <option key={g} value={g}>{t(g)}</option>)}
+            {[...groups].map(([key, label]) => <option key={key} value={key}>{translate(label)}</option>)}
           </Select>
-        ) : <span>{t(group)}</span>}
+        ) : <span>{translate(moves[index].groupMessage)}</span>}
         {moves.some(m => m.score) && (
           <button aria-pressed={points} title={t("Show agenda point changes across all turns")}
             onClick={() => showPoints(!points)}>
@@ -99,10 +107,10 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
           <button key={m.index} onClick={() => jump(m.index)} aria-current={m.index === index ? 'step' : undefined}>
             <span>{m.index}</span>
             <span>
-              {m.actor && <small className={m.actor}>{points && groups.length > 1 && t(m.group) + ' · '}{t(sideName(m.actor))}</small>}
-              {richText(recordedCaption(m.label, language))}
+              {m.actor && <small className={m.actor}>{points && groups.size > 1 && translate(m.groupMessage) + ' · '}{t(sideName(m.actor))}</small>}
+              {richText(replayCaption(m, language))}
             </span>
-            {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + t(agendaPoints(m.change))}>
+            {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + translate(agendaPointMessage(m.change))}>
               {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />
             </small>}
           </button>)}

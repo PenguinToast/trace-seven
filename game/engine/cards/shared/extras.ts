@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { english, labeled, msg, type Message } from '../../messages.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
@@ -21,7 +23,7 @@ export const count = (n: number): Effect =>
 export function* forfeit(g: Game, p: Piece) {
   g.move(p, 'other')
   p.marks.removed = 1
-  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid }, 'Corp forfeits ' + p.card.title)
+  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid }, L.line('corp', 'score', L.text('Corp forfeits {card}', { card: L.card(p.card.title) })))
   yield* g.emit('forfeit', p)
 }
 
@@ -32,7 +34,7 @@ export function preventScore(g: Game, source: Piece, card: Piece) {
   // A hidden root card gets the same reminder whether or not it's an
   // agenda. Omitting it for facedown assets would identify the agendas.
   if (card.owner === 'corp' && card.card.type !== 'ice' && (!card.rezzed && !card.faceup || card.card.type === 'agenda'))
-    turnChoice(g, source, { card, effect: 'The Corp can’t score this card this turn.' })
+    turnChoice(g, source, { card, effect: msg('The Corp can’t score this card this turn.') })
 }
 
 export const advance = (n: number, restrict = false): Effect =>
@@ -40,12 +42,14 @@ export const advance = (n: number, restrict = false): Effect =>
     const pool = restrict
       ? all(g).filter((t) => t.card.type === 'agenda' || registry[t.id].advanceable)
       : all(g)
-    const q = yield* g.pick('corp', 'Place ' + n + ' advancement counters', pool, false, p, { purpose: 'advance' })
+    const q = yield* g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' })
     if (q) {
       g.placeAdvancement(q, n, p)
-      g.log(
-        'Corp places ' + n + ' advancement on ' + (q.rezzed || q.faceup ? q.card.title : 'a facedown card'),
-      )
+      const counter = L.counter(n, 'advancement')
+      const visible = q.rezzed || q.faceup
+      const effect = visible ? L.text('Corp places {counter} on {card}', { counter, card: L.card(q.card.title) })
+        : L.text('Corp places {counter} on a facedown card', { counter })
+      g.log({ ...L.corp(effect), raw: 'Corp places ' + n + ' advancement on ' + (visible ? q.card.title : 'a facedown card') })
     }
   }
 
@@ -60,6 +64,7 @@ export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 export const paid =
   (
     label: string,
+    badge: Message,
     fn: Effect,
     when: (g: Game, p: Piece) => boolean = () => true,
     click = false,
@@ -72,12 +77,15 @@ export const paid =
       ? [
           {
             kind: 'ability',
-            label,
+            ...labeled(msg(label)),
+            pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               p.counters.agenda--
               p.marks.used = g.serial
               if (click) g.changeClicks('corp', -1, p, 'included')
-              g.log('Corp spends ' + (click ? '1 click and ' : '') + '1 agenda counter · ' + p.card.title)
+              const counter = L.counter(1, 'agenda')
+              g.log(L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
+                : L.text('Corp spends {counter}', { counter }), L.card(p.card.title)))
               yield* fn(g, p)
             },
           },
@@ -92,14 +100,14 @@ export function* free(g: Game, t: Piece) {
   yield* g.install(t, undefined, Infinity)
   yield* g.rez(t, Infinity)
   if (t.zone === 'installed' && !t.rezzed) {
-    g.log('Cannot rez')
+    g.log(L.event(L.msg('Cannot rez')))
     g.revealCards('corp', [t])
   }
 }
 
 export function* derez(g: Game, t: Piece) {
   t.rezzed = false
-  g.log('Corp derezzes ' + t.card.title)
+  g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(t.card.title) })))
   yield* g.emit('derez', t)
 }
 

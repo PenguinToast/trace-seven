@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
 import { runCosts } from '../../run.ts'
@@ -8,29 +10,30 @@ const any = () => true
 
 // Commit the caption together with the bypass, while the encountered ice
 // is still public. Reactions (e.g. Capybara) can derez it immediately.
-export function bypass(g: Game, p: Piece, cost?: string) {
+export function bypass(g: Game, p: Piece, cost?: L.Message) {
   const r = g.run!
   r.flags.bypass = 1
-  const ice = publicCard(r.ice) ? r.ice.card.title : 'ice'
-  const via = publicCard(p) || (r.source === p && r.publicSource) ? ' · ' + p.card.title : ''
-  g.report({ kind: 'run', side: 'runner', bypass: true },
-    'Bypassed ' + ice + via + (cost ? ' · ' + cost : ''))
+  const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice.card.title) }) : L.msg('Bypassed ice')
+  const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p.card.title) : undefined
+  g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost))
 }
 
 // Record the public source only once its replacement is committed. An
 // optional offer (Cataloguer) and an off-run breach are separate actions.
-export function replaceBreach(g: Game, p: Piece, target?: string, cost?: string) {
+export function replaceBreach(g: Game, p: Piece, target?: string, cost?: L.Message) {
   const r = g.run!
   r.flags.noBreach = 1
   const source = r.source === p && r.publicSource
     ? r.publicSource : publicCard(p) ? Object.freeze({ id: p.id, uid: p.uid }) : undefined
   if (!source) return
   r.replacement = Object.freeze({ server: r.server, source, ...(target && { target }) })
-  const name = (id: string) => g.servers.find(s => s.id === id)?.label ?? 'the server'
-  const effect = target ? 'Breach ' + name(target) + ' instead of ' + name(r.server)
-    : 'Replaces the breach of ' + name(r.server)
-  g.report({ kind: 'run', side: 'runner', replacement: r.replacement },
-    p.card.title + ' · ' + effect + (cost ? ' · ' + cost : ''))
+  const name = (id: string) => {
+    const site = g.servers.find(s => s.id === id)
+    return site ? L.server(site) : L.msg('the server')
+  }
+  const effect = target ? L.text('Breach {server} instead of {server2}', { server: name(target), server2: name(r.server) })
+    : L.text('Replaces the breach of {server}', { server: name(r.server) })
+  g.report({ kind: 'run', side: 'runner', replacement: r.replacement }, L.source(p.card.title, effect, cost))
 }
 
 // Only account for public costs. makeRun still offers each payment.
@@ -53,7 +56,7 @@ function routes(filter: Filter, refund = 0, budget?: number): Effect['runTargets
 }
 
 type RunChoice = {
-  prompt?: string
+  prompt?: Message
   before?: Effect
   after?: Effect
   refund?: number
@@ -72,8 +75,8 @@ export function* run(g: Game, p: Piece, filter: Filter = any, choice: RunChoice 
 function* runFromSites(g: Game, p: Piece, sites: Site[], choice: RunChoice = {}): Flow {
   if (!sites.length) return
   const i = yield* g.choose(
-    'runner', choice.prompt ?? 'Choose a server',
-    sites.map(s => ({ value: s.id, label: s.label })), p, 'run',
+    'runner', choice.prompt ?? msg('Choose a server'),
+    sites.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run',
   )
   if (choice.hosted) g.store(p, choice.hosted)
   const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
@@ -88,11 +91,11 @@ export const secondRemoteRun = orderAs(
   function* (g, p) {
     const sites = remoteTargets(g)
     if (!sites.length) return
-    const lock = g.flags.freezePool ? ' Your credit pool stays locked.' : ''
+    const question = msg('Run a remote server? {0} has {1}₡ left.', cardName(p.card.title), p.counters.credit ?? 0)
     if (!(yield* g.yes('runner', {
-      prompt: `Run a remote server? ${p.card.title} has ${p.counters.credit ?? 0}₡ left.${lock}`,
-      yes: sites.length === 1 ? 'Run ' + sites[0].label : 'Choose remote',
-      no: 'Skip second run',
+      prompt: g.flags.freezePool ? joinMessages([question, msg('Your credit pool stays locked.')], ' ') : question,
+      yes: sites.length === 1 ? msg('Run {0}', serverName(sites[0].label)) : msg('Choose remote'),
+      no: msg('Skip second run'),
     }, p))) return
     p.marks.again = 1
     yield* runFromSites(g, p, sites)
@@ -123,4 +126,4 @@ export function runAt(id: string, before?: Effect, flags?: Record<string, number
 }
 
 export const runEvent = (filter?: Filter, hosted = 0) =>
-  runOn(filter, { prompt: 'Choose a server to run', eligible: true, hosted })
+  runOn(filter, { prompt: msg('Choose a server to run'), eligible: true, hosted })

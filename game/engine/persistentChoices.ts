@@ -1,12 +1,13 @@
+import { english, type Message } from './messages.ts'
 import type { PersistentChoice } from '../types.ts'
 import type { Game, Piece, Run } from './api.ts'
 import { def } from './pieces.ts'
 import { publicCard, type Viewer } from './projection.ts'
 
-type Declaration = { effect: string } & (
-  | { card: Piece; value?: string }
-  | { server: string; value?: string }
-  | { value: string }
+type Declaration = { effect: Message } & (
+  | { card: Piece; value?: Message }
+  | { server: string; value?: Message }
+  | { value: Message }
 )
 export type ChoiceTarget = Declaration & { secret?: boolean }
 type Linked = { choice: PersistentChoice; installation?: Piece['marks'] }
@@ -19,10 +20,10 @@ export type RunChoice = Linked & { applies?: (r: Run) => boolean }
 function describe(p: Piece, target: Declaration): PersistentChoice | undefined {
   if (!publicCard(p) || ('card' in target && target.card.zone !== 'installed')) return
   return {
-    source: p.uid, id: p.id, effect: target.effect,
+    source: p.uid, id: p.id, effect: english(target.effect), effectMessage: target.effect,
     ...('card' in target && { card: target.card.uid }),
     ...('server' in target && { server: target.server }),
-    ...(target.value && { value: target.value }),
+    ...(target.value && { value: english(target.value), valueMessage: target.value }),
   }
 }
 

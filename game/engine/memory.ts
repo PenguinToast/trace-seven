@@ -1,3 +1,4 @@
+import { msg } from './messages.ts'
 import { printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
 
@@ -34,7 +35,7 @@ export function* enforceMemory(g: Game): Flow {
   while (excess > 0) {
     const remaining = programs.filter((p) => !selected.has(p))
     const valid = remaining.filter((p) => canCompleteSelection(remaining, p, excess, smallest))
-    const program = yield* g.pick('runner', 'Free memory · Trash a program', valid, false, undefined, { purpose: 'trash' })
+    const program = yield* g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
     if (!program) throw Error('No legal selection to free memory')
     selected.add(program)
     excess -= program.card.memory!

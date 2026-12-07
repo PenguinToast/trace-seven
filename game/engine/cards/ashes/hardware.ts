@@ -1,13 +1,15 @@
+import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
-import { creditText, def, prevented, preventRunEnd } from '../../pieces.ts'
+import { def, prevented, preventRunEnd } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import {
-  accessBonusText,
+  accessBonus,
   once,
   at,
   both,
@@ -77,20 +79,20 @@ export const hardwareCards: Record<string, Definition> = {
     on: {
       beforeTrace: function* (g, p, t) {
         const copies = switches(g)
-        const prompt = (t ? t.card.title + ' · ' : '') + 'Trash Flip Switch to reduce base trace ' +
-          g.flags.trace + ' to 0? The Corp can still boost it.'
+        const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
+        const prompt = t ? joinMessages([cardName(t.card.title), question]) : question
         const tool = copies.length > 1
           ? yield* g.pick('runner', prompt, copies, true, p, { purpose: 'trash', verb: 'Trash', declineLabel: 'Keep all' })
-          : (yield* g.yes('runner', { prompt, yes: 'Trash Flip Switch', no: 'Keep it' }, p)) ? p : undefined
+          : (yield* g.yes('runner', { prompt, yes: msg('Trash Flip Switch'), no: msg('Keep it') }, p)) ? p : undefined
         if (!tool) return
         yield* g.trash(tool)
         g.flags.trace = 0
-        prevented(g, tool, 'Base trace reduced to 0')
+        prevented(g, tool, L.text('Base trace reduced to {n}', { n: 0 }))
       },
     },
   },
   lucky_charm: {
-    orderText: { wouldEndRun: 'May remove from the game to continue.' },
+    orderText: { wouldEndRun: msg('May remove from the game to continue.') },
     mod: { interceptEndRun: (g) => (g.flags['success:hq'] ? 1 : 0) },
     when: {
       wouldEndRun: (g) => !!g.flags['success:hq'] && !g.run?.flags.runnerEnd && !g.run?.preventEnd,
@@ -100,8 +102,8 @@ export const hardwareCards: Record<string, Definition> = {
         if (
           !g.run?.preventEnd &&
           (yield* g.yes('runner', {
-            prompt: (t?.card.title ?? 'The Corp') + ' would end the run. Remove Lucky Charm from the game to stop this effect only?',
-            yes: 'Remove · continue', no: 'Keep Lucky Charm',
+            prompt: msg('{0} would end the run. Remove Lucky Charm from the game to stop this effect only?', t ? cardName(t.card.title) : msg('The Corp')),
+            yes: msg('Remove · continue'), no: msg('Keep Lucky Charm'),
           }, p))
         ) {
           preventRunEnd(g, p, t)
@@ -119,7 +121,7 @@ export const hardwareCards: Record<string, Definition> = {
       runStart: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           'runner',
-          'Install hardware for 1 credit more?',
+          msg('Install hardware for 1 credit more?'),
           g.runner.hand.filter((t) => is(t, 'hardware') && g.canInstall(t, -1)),
           true,
           p,
@@ -134,7 +136,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { turnEnd: own },
     on: {
       turnEnd: optionalWhen(g => g.corp.credits === g.runner.credits, function* (g, p) {
-        if (yield* g.yes('runner', 'Gain 2 credits?', p))
+        if (yield* g.yes('runner', msg('Gain 2 credits?'), p))
           g.gain('runner', 2)
       }),
     },
@@ -142,12 +144,12 @@ export const hardwareCards: Record<string, Definition> = {
   devil_charm: {
     on: {
       encounter: function* (g, p, t) {
-        if (t && (yield* g.yes('runner', 'Remove Devil Charm to reduce ice strength by 6 this run?', p))) {
+        if (t && (yield* g.yes('runner', msg('Remove Devil Charm to reduce ice strength by 6 this run?'), p))) {
           remove(g, p)
           const key = 'strength:' + t.uid,
             r = g.run!
           r.flags[key] = (r.flags[key] ?? 0) - 6
-          runChoice(g, p, { card: t, effect: 'This ice gets −6 strength for the rest of the run.' })
+          runChoice(g, p, { card: t, effect: msg('This ice gets −6 strength for the rest of the run.') })
         }
       },
     },
@@ -164,7 +166,7 @@ export const hardwareCards: Record<string, Definition> = {
         for (const t of options) faced(g, t)
         const q = yield* g.pick(
           'runner',
-          'Install one for 2₡ less?',
+          msg('Install one for 2₡ less?'),
           options.filter(
             (t) => (program(t) || (is(t, 'resource') && is(t, 'virtual'))) && g.canInstall(t, 2),
           ),
@@ -172,8 +174,7 @@ export const hardwareCards: Record<string, Definition> = {
           p,
           {
             installDiscount: 2, declineLabel: 'Skip install',
-            hint: options.length > 3 ? 'Next, shuffle 3 back into your stack. Remove any cards left over from the game.'
-              : 'Any cards left over go back into your stack.',
+            hint: options.length > 3 ? msg('Next, shuffle 3 back into your stack. Remove any cards left over from the game.') : msg('Any cards left over go back into your stack.'),
           },
         )
         if (q) {
@@ -182,9 +183,10 @@ export const hardwareCards: Record<string, Definition> = {
         }
         const n = Math.min(3, options.length)
         const removed = options.length - n
-        const kept = yield* selectCards(g, 'runner', 'Shuffle ' + n + ' back into your stack', options, n, {
+        const kept = yield* selectCards(g, 'runner', msg('Shuffle {0} back into your stack', n), options, n, {
           focus: p, verb: 'Shuffle', remainder: 'Remove from game',
-          hint: removed ? 'The other ' + (removed === 1 ? 'card is' : removed + ' cards are') + ' removed from the game.' : undefined,
+          hint: !removed ? undefined : removed === 1 ? msg('The other card is removed from the game.')
+            : msg('The other {0} cards are removed from the game.', removed),
         })
         for (const t of kept) g.move(t, 'deck')
         g.shuffle('runner')
@@ -208,14 +210,14 @@ export const hardwareCards: Record<string, Definition> = {
       const card = ice(g).find(t => p.marks[t.uid])
       if (!card) return
       if (g.mod('preventBreak', card))
-        return { card, effect: 'Still linked. Boomerang can’t break this ice while it’s protected from Runner cards.' }
+        return { card, effect: msg('Still linked. {0} can’t break this ice while it’s protected from Runner cards.', cardName('Boomerang')) }
       if (g.run?.flags['noBreak' + p.uid] || g.mod('nonBreaker', p))
-        return { card, effect: 'Still linked. Boomerang can’t break subroutines right now.' }
-      return { card, effect: 'Trash to break up to 2 subroutines on this ice.' }
+        return { card, effect: msg('Still linked. {0} can’t break subroutines right now.', cardName('Boomerang')) }
+      return { card, effect: msg('Trash to break up to 2 subroutines on this ice.') }
     },
-    playWarning: g => ice(g).length ? undefined : 'No ice to choose',
+    playWarning: g => ice(g).length ? undefined : msg('No ice to choose'),
     install: orderAs(g => ice(g).length ? 'assignment' : 'fixed', function* (g, p) {
-      const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p, { purpose: 'markIce' })
+      const q = yield* g.pick('runner', msg('Mark ice for Boomerang'), ice(g), false, p, { purpose: 'markIce' })
       // Resolving the install ability restricts use even when there was
       // no ice to choose. Turning faceup without installing is different.
       p.marks.chosen = 1
@@ -234,7 +236,7 @@ export const hardwareCards: Record<string, Definition> = {
       runEnd: orderAs((g, p) => g.runner.discard.some(t => t.id === p.id) ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           'runner',
-          'Shuffle a copy of Boomerang into the stack',
+          msg('Shuffle a copy of Boomerang into the stack'),
           g.runner.discard.filter((t) => t.id === p.id),
           true,
           p,
@@ -255,9 +257,9 @@ export const hardwareCards: Record<string, Definition> = {
     on: {
       success: optionalWhen((g, p) => money(g, p, true) >= (at('rd')(g) ? 2 : 1), function* (g, p) {
         const n = at('rd')(g) ? 2 : 1
-        if (yield* g.yes('runner', 'Pay ' + creditText(n, 'stealth') + ' for an extra access?', p)) {
+        if (yield* g.yes('runner', msg('Pay {0} for an extra access?', creditMessage(n, 'stealth')), p)) {
           yield* g.fund('runner', n, { purpose: 'stealth', target: p, receipt: 'included' })
-          g.log('Runner pays ' + creditText(n, 'stealth') + ' for ' + accessBonusText(g, 1) + ' · ' + p.card.title)
+          g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(n, true)), L.card(p.card.title)))
           const key = 'bonus:' + g.run!.server
           g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
         }
@@ -275,14 +277,10 @@ export const hardwareCards: Record<string, Definition> = {
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
       runStart: optionalWhen(g => g.runner.deck.length > 0, function* (g, p) {
-        if (yield* g.yes('runner', 'Privately look at the top 2 cards of your stack?', p))
+        if (yield* g.yes('runner', msg('Privately look at the top 2 cards of your stack?'), p))
           g.report(
             { kind: 'reveal', side: 'runner' },
-            'Top of stack · ' +
-              g.runner.deck
-                .slice(0, 2)
-                .map((q) => q.card.title)
-                .join(', '),
+            L.event(L.msg('Top of stack'), L.list(g.runner.deck.slice(0, 2).map(q => q.card.title))),
             'runner',
           )
       }),
@@ -298,9 +296,9 @@ export const hardwareCards: Record<string, Definition> = {
           (program(q) || is(q, 'hardware')) &&
           g.canInstall(q) &&
           (yield* g.yes('runner', {
-            prompt: 'Install ' + q.card.title + '?',
-            yes: 'Install · ' + installFee(g, q) + '₡',
-            no: 'Keep on top',
+            prompt: msg('Install {0}?', cardName(q.card.title)),
+            yes: msg('Install · {0}₡', installFee(g, q)),
+            no: msg('Keep on top'),
           }, q))
         )
           yield* g.install(q)
@@ -323,19 +321,20 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      g => 'Trash Simulchip' + (g.flags.trashedProgram ? '' : ' and a program') + ' · Install from heap for 3₡ less',
+      (g, p) => joinMessages([msg(g.flags.trashedProgram ? 'Trash {0}' : 'Trash {0} and a program', cardName(p.card.title)),
+        msg('Install from heap for {0}₡ less', 3)]),
       function* (g, p) {
         if (!g.flags.trashedProgram) {
-          const q = yield* g.pick('runner', 'Trash a program with Simulchip', g.rig.filter(program), false, p, {
+          const q = yield* g.pick('runner', msg('Trash a program with Simulchip'), g.rig.filter(program), false, p, {
             purpose: 'trash',
-            hint: 'Then install a program from your heap for 3₡ less. You can pick the one you just trashed.',
+            hint: msg('Then install a program from your heap for 3₡ less. You can pick the one you just trashed.'),
           })
           if (q) yield* g.trash(q)
         }
         yield* g.trash(p)
         const q = yield* g.pick(
           'runner',
-          'Install from your heap for 3₡ less',
+          msg('Install from your heap for 3₡ less'),
           g.runner.discard.filter((q) => program(q) && g.canInstall(q, 3)),
           false,
           p,
@@ -358,7 +357,7 @@ export const hardwareCards: Record<string, Definition> = {
         remove(g, p)
         const q = yield* g.pick(
           'runner',
-          'Return a card to the top of your stack',
+          msg('Return a card to the top of your stack'),
           g.runner.discard,
           false,
           p,
@@ -380,14 +379,13 @@ export const hardwareCards: Record<string, Definition> = {
         const cards = g.runner.discard.filter(c => c.marks.trashedFromHandOrDeck && c.marks.trashBatch === batch)
         const q = yield* g.pick(
           'runner',
-          'Move one to the bottom of your stack?',
+          msg('Move one to the bottom of your stack?'),
           cards,
           true,
           p,
           {
             purpose: 'recover', verb: 'To bottom', declineLabel: 'Leave in heap',
-            hint: cards.some(t => registry[t.id].trash)
-              ? 'Moving it now cancels any unresolved trash ability on that card.' : undefined,
+            hint: cards.some(t => registry[t.id].trash) ? msg('Moving it now cancels any unresolved trash ability on that card.') : undefined,
           },
         )
         if (q) {

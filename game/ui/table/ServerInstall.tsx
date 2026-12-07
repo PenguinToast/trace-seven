@@ -1,3 +1,4 @@
+import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -7,8 +8,8 @@ import { cardStats } from '../cards/cardStats.ts'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from '../cards/inspectMenu.ts'
 import { Details, Modal, richText } from '../shared.tsx'
-import { cardLocations } from './choiceLabels.ts'
-import { capitalize, useFaceArt } from './presentation.ts'
+import { cardLocations, zoneLabel } from './choiceLabels.ts'
+import { useFaceArt } from './presentation.ts'
 import './serverInstall.css'
 
 type Props = {
@@ -20,7 +21,8 @@ type Props = {
 }
 
 export function ServerInstall({ action, view, confirm, close, disabled }: Props) {
-  const { title, t } = useLanguage()
+  const language = useLanguage()
+  const { title, t, translate } = language
   const faceArt = useFaceArt()
   const [optional, choose] = useState<string[]>([])
   const [detail, inspect] = useState<Face>()
@@ -40,13 +42,15 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
   const n = trash.length
   const toggle = (id: string) =>
     choose((chosen) => chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
-  const heading = t((ice ? 'Protect ' : 'Install in ') + site.label)
-  let hint = ice ? 'Choose any installed ice to trash.' : 'Choose any cards in the root to trash.'
+  const heading = translate(msg(ice ? 'Protect {0}' : 'Install in {0}', serverName(site.label)))
+  let hint = msg(ice ? 'Choose any installed ice to trash.' : 'Choose any cards in the root to trash.')
   if (minimum) {
-    hint = 'To afford this install, trash at least ' + minimum + (minimum === 1 ? ' piece of ice.' : ' pieces of ice.')
+    hint = msg(minimum === 1
+      ? 'To afford this install, trash at least {0} piece of ice.'
+      : 'To afford this install, trash at least {0} pieces of ice.', minimum)
   } else if (required.length) {
-    hint = type === 'upgrade' ? 'Only one region per server.' : 'Only one asset or agenda per server.'
-    if (required.length < installed.length) hint += ' You may trash other cards too.'
+    hint = msg(type === 'upgrade' ? 'Only one region per server.' : 'Only one asset or agenda per server.')
+    if (required.length < installed.length) hint = joinMessages([hint, msg('You may trash other cards too.')], ' ')
   }
 
   return (
@@ -61,39 +65,38 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
         >
           {art && <img src={art} alt="" />}
           <span>
-            <small>{t('New')} {t(type)}{spot && ' · ' + t('from') + ' ' + t(spot.zone)}</small>
+            <small>{t('New')} {t(type)}{spot && ' · ' + t('from') + ' ' + zoneLabel(spot, language)}</small>
             <strong>{title(incoming)}</strong>
           </span>
           <b><Glyph name="info" /></b>
         </button>
         {anchor && (
           <p aria-live="polite">
-            {t(trash.includes(anchor.uid)
-              ? `The new ice takes the place of ${title(anchor)}.`
-              : `The new ice goes just inside ${title(anchor)}.`)}
+            {translate(msg(trash.includes(anchor.uid)
+              ? 'The new ice takes the place of {0}.'
+              : 'The new ice goes just inside {0}.', title(anchor)))}
           </p>
         )}
-        <p>{t(hint)}</p>
+        <p>{translate(hint)}</p>
         <ol aria-label={ice ? t('Existing ice from outermost to innermost') : t('Existing cards in the root')}>
           {installed.map((f, i) => {
             const mandatory = required.includes(f.uid)
             const selected = mandatory || optional.includes(f.uid)
             const art = faceArt(f)
-            const stats = cardStats(f, { strength: f.rezzed, hosted: true })
+            const stats = cardStats(f, { strength: f.rezzed, hosted: true, language })
             const layer = installed.length - i
             const kind = cards[f.id ?? '']?.type
-            const position = ice
-              ? !i ? 'Outermost' : layer === 1 ? 'Innermost' : 'Layer ' + layer
-              : capitalize(kind ?? 'card')
+            const position = !ice ? translate(msg('root {0}', i + 1))
+              : !i ? t('Outermost') : layer === 1 ? t('Innermost') : translate(msg('Layer {0}', layer))
             const state = kind === 'agenda' ? (f.facedown ? 'Facedown' : 'Faceup') : f.rezzed ? 'Rezzed' : 'Unrezzed'
             const hosted = selected && f.hosted?.length ? 'Hosted cards will also be trashed.' : ''
-            const name = title(f) + ' · ' + (ice ? t(position) : t('root ' + (i + 1)))
+            const name = title(f) + ' · ' + position
             return (
               <li className="installRow" key={f.uid} data-preview={art ?? (stats.length ? '' : undefined)}>
                 <button
                   aria-pressed={selected}
                   aria-label={(mandatory ? t('Required trash') + ' · ' : t('Trash') + ' ') + name}
-                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).map(value => t(value)).join(' · ')}
+                  aria-description={[t(state), ...stats.map(s => s.description), hosted && t(hosted)].filter(Boolean).join(' · ')}
                   disabled={disabled || mandatory}
                   data-required={mandatory || undefined}
                   onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}
@@ -101,7 +104,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                 >
                   {art && <img src={art} alt="" />}
                   <span className="installName">
-                    <span>{ice ? t(position) : t(kind ?? 'card')} · {t(state)}</span>
+                    <span>{ice ? position : t(kind ?? 'card')} · {t(state)}</span>
                     {title(f)}
                     <CardTokens stats={stats} />
                     {hosted && <span className="installHosted">{t(hosted)}</span>}
@@ -119,13 +122,13 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           {cost === undefined ? (
             <span>{t('Cost depends on how the install and rez discount is split.')}</span>
           ) : (
-            <>{t('Install cost')} <strong>{richText(t((ice ? Math.max(0, cost - n) : cost) + '₡'))}</strong></>
+            <>{t('Install cost')} <strong>{richText((ice ? Math.max(0, cost - n) : cost) + '₡')}</strong></>
           )}
         </div>
         <div className="row">
           <button onClick={close}>{t('Cancel')}</button>
           <button className="primary" disabled={disabled || n < minimum} onClick={() => confirm(trash)}>
-            {n ? t('Trash') + ' ' + n + ' & ' + t('Install') : t('Install')}
+            {n ? translate(msg('Trash {0} & Install', n)) : t('Install')}
           </button>
         </div>
       </div>

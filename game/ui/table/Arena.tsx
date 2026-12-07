@@ -1,3 +1,4 @@
+import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, type CSSProperties, type PointerEvent } from 'react'
@@ -28,7 +29,7 @@ import './duplicateStack.css'
 import './remoteStack.css'
 
 function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
-  const { t, phrase, caption, text, quantity } = useLanguage()
+  const { t, phrase, label: actionLabel, text, quantity, translate } = useLanguage()
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
@@ -58,9 +59,11 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
-          const installHint = install && t(install.hint)
-          const runHint = dest?.runTargets ? t('Run') + ' ' + t(s.label) + ' · ' + text(caption(dest.label, dest.id))
-            : dest?.pickPurpose === 'run' ? t('Run') + ' ' + t(s.label) : undefined
+          const installHint = install && translate(install.hintMessage)
+          const siteName = serverName(s.label)
+          const name = translate(siteName)
+          const runHint = dest?.runTargets || dest?.pickPurpose === 'run'
+            ? translate(msg('Run {0}', siteName)) + (dest.runTargets ? ' · ' + text(actionLabel(dest)) : '') : undefined
           const destination = dest && { action: dest, site: s.id, runHint }
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
@@ -128,17 +131,17 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
-                    ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(caption(dest.label, dest.id))
+                    ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
                     : available
-                    ? t('Open Archives, ' + menu.piles.corp.size + ' available')
-                    : t('Inspect') + ' ' + t(s.label)
+                    ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
+                    : t('Inspect') + ' ' + name
                 }
-                aria-description={[installHint, group && t(group.note), status && t(status.label), contents, s.ice.length + ' ' + t('ice'), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
+                aria-description={[installHint, group?.note, status && translate(status.label), contents, s.ice.length + ' ' + t('ice'), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
                 {missionTarget && <i className="objectivePin" aria-hidden="true" />}
-                <span>{t(s.label)}</span>
+                <span>{name}</span>
                 <small title={showDeck && !dest ? t('Inspect cards left in R&D') : contents}>{count}</small>
-                {status?.role && <span className="runStamp" aria-hidden="true">{t(status.label)}</span>}
+                {status?.role && <span className="runStamp" aria-hidden="true">{translate(status.label)}</span>}
                 {dest?.kind === 'run' && <span className="runOffer" aria-hidden="true">{destinationLabel(dest, t)}</span>}
               </button>
               {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
@@ -182,7 +185,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             className="site target addSite"
             data-site="new"
             {...control(newRemote)}
-            aria-label={text(caption(newRemote.label, newRemote.id))}
+            aria-label={text(actionLabel(newRemote))}
             {...here(guide?.server === 'new')}
             {...preview.link('new')}
             onClick={() => pressed(newRemote.key)}
@@ -199,12 +202,12 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
   )
 }
 
-type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: string }
+type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: Message }
 
 function PlayTarget({ action: a }: { action: Action }) {
-  const { caption, t } = useLanguage()
+  const { label: actionLabel, t } = useLanguage()
   return <span className="playDrop" data-drop={a.key}>
-    <span>{richText(caption(a.label, a.id))}{a.iceHosts?.length ? ' · ' + t('Choose ice') : ''}</span>
+    <span>{richText(actionLabel(a))}{a.iceHosts?.length ? ' · ' + t('Choose ice') : ''}</span>
   </span>
 }
 

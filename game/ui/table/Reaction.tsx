@@ -1,3 +1,5 @@
+import { msg, serverName, type Message } from '../../engine/messages.ts'
+import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, Face, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -41,8 +43,15 @@ export function orderHeading(actions: Action[]) {
   return windows.get(event)?.[0] ?? 'Simultaneous abilities'
 }
 
-export function orderDescription(action: Action, face: Face) {
+export function orderDescription(action: Action, face: Face, language: Language) {
+  if (action.triggerMessage) return language.translate(action.triggerMessage)
   if (action.triggerText) return action.triggerText
+  // The printed excerpt is an English display convenience. Other languages
+  // use the localized card face in full, without searching for English terms.
+  if (language.locale !== 'en' && face.id) {
+    const card = language.card(cards[face.id])
+    return face.face ? card.faces[face.face - 1]?.text ?? card.text : card.text
+  }
   const rules = spec(face)?.text || ''
   const phrases = windows.get(action.trigger ?? '')?.slice(1) ?? []
   const lines = rules.split('\n')
@@ -51,10 +60,9 @@ export function orderDescription(action: Action, face: Face) {
 }
 
 export function ReactionOption({ label, description, identity }: { label: string; description: string; identity: boolean }) {
-  const { t } = useLanguage()
   return <span className="reactionOption">
     <strong>{identity ? identityName(label) : label}</strong>
-    <span>{richText(t(description))}</span>
+    <span>{richText(description)}</span>
   </span>
 }
 
@@ -88,18 +96,18 @@ export function ReactionPath({ view, named }: { view: View; named?: string }) {
 
 // Name installed copies consistently before and during a scheduled order.
 export function triggerPlaces(v: View) {
-  const places = new Map<string, string>()
+  const places = new Map<string, Message>()
   for (const s of v.servers) s.root.forEach((f, i) => {
     const many = s.root.some(t => t !== f && t.id === f.id)
-    places.set(f.uid, s.label + (many ? ' · root ' + (i + 1) : ''))
+    places.set(f.uid, many ? msg('{0} · root {1}', serverName(s.label), i + 1) : serverName(s.label))
   })
-  for (const [uid, copy] of rigCopies(v.rig)) places.set(uid, '#' + copy)
+  for (const [uid, copy] of rigCopies(v.rig)) places.set(uid, msg('#{0}', copy))
   return places
 }
 
 // Keep the active decision separate from the plan for the cards after it.
 export function QueuedOrder({ board }: { board: BoardControls }) {
-  const { t, title } = useLanguage()
+  const { t, title, translate } = useLanguage()
   const { v, disabled, pressed } = board
   const queued = v.reaction?.queued
   if (!queued?.length) return null
@@ -108,7 +116,7 @@ export function QueuedOrder({ board }: { board: BoardControls }) {
   const list = queued.map(({ id, uid }) =>
     <b key={uid} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
       {identityName(title(locations.get(uid)?.face ?? { id }))}
-      {places.has(uid) && ' · ' + t(places.get(uid)!)}
+      {places.has(uid) && ' · ' + translate(places.get(uid)!)}
     </b>)
   return <div className="reactionPath orderRemaining">
     {list.length === 1 ? <span>{t('Next ·')} {list[0]}</span> :

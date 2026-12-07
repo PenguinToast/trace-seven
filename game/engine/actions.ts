@@ -1,3 +1,5 @@
+import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
+import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { choiceValue, sourcePiece, type Piece, type Option } from './api.ts'
@@ -33,7 +35,7 @@ export function sameAbility(a: Option, b: Option) {
 export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   const pl = g[side]
   if (pl.clicks <= 0) {
-    const end = action('end-turn', 'End turn')
+    const end = action('end-turn', msg('End turn'))
     const size = g.handSize(side)
     // Do not precommit cards across effects that resolve before the hand
     // limit is checked. Those turns offer the picker in the discard phase.
@@ -56,9 +58,9 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     })
   }
   add(
-    action('credit', 'Gain 1 credit', undefined, function* () {
+    action('credit', msg('Gain 1 credit'), undefined, function* () {
       g.gain(side, 1)
-      g.log(side + ' gains 1 credit')
+      g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
       yield* g.emit('basicCredit', pl.identity)
     }),
   )
@@ -66,7 +68,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     add(
       action(
         'draw',
-        'Draw ' + (1 + g.mod('basicDraw', pl.identity, side)) + ' card',
+        msg('Draw {0} card', 1 + g.mod('basicDraw', pl.identity, side)),
         undefined,
         function* () {
           const bonus = g.mod('basicDraw', pl.identity, side)
@@ -83,15 +85,16 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
     const { playWarning } = d
     const addPlay = playWarning || d.play?.runTargets ? (o: Option, cost = 1) => {
-      const warning = playWarning?.(g, p) ?? (o.runTargets?.length === 0 ? 'No affordable server for this run' : undefined)
+      const warning = playWarning?.(g, p) ?? (o.runTargets?.length === 0 ? msg('No affordable server for this run') : undefined)
       if (warning) {
         o.secondary = true
-        o.playWarning = warning
+        o.playWarningMessage = warning
+        o.playWarning = english(warning)
         if (typeof o.creditCost === 'number' && !d.payExtra) {
           const purpose = p.card.type === 'event' || p.card.type === 'operation' ? 'play' : 'install'
           o.poolAfter = poolAfter(g, side, o.creditCost, g.money(side, purpose, p), purpose)
         }
-        o.label += ' · ' + warning
+        appendLabel(o, warning)
       }
       add(o, cost)
     } : add
@@ -99,7 +102,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const cost = g.playCost(p)
       if (g.canPlay(p)) {
         const clicks = 1 + g.extraClicks(p)
-        const play = priced(action('play', 'Play ' + title(p), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
+        const play = priced(action('play', msg('Play {0}', cardName(title(p))), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
         if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
         addPlay(play, clicks)
       }
@@ -113,21 +116,21 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     for (const s of g.servers) {
       const { fee, clicks } = runCosts(g, s.id, corp)
       if (fee <= g.money('runner') && clicks < pl.clicks) {
-        const run = action('run', 'Run ' + s.label, undefined, () => g.makeRun(s.id), s.id)
+        const run = action('run', msg('Run {0}', serverName(s.label)), undefined, () => g.makeRun(s.id), s.id)
         if (fee) priced(run, fee)
         if (clicks) {
           // makeRun pays the extra clicks after the basic action's click.
           run.clickCost = 1 + clicks
-          run.label += ' · ' + run.clickCost + ' clicks'
+          appendLabel(run, named('{n} clicks', { n: run.clickCost }))
         }
         add(run)
       }
     }
     if (pl.tags > 0 && pl.credits >= 2)
       add(
-        priced(action('remove-tag', 'Remove a tag', undefined, function* () {
+        priced(action('remove-tag', msg('Remove a tag'), undefined, function* () {
           yield* g.fund(side, 2, { receipt: 'included' })
-          yield* g.removeTags(1, undefined, '· 1 click and 2 credits')
+          yield* g.removeTags(1, undefined, 'basic')
         }), 2),
       )
   } else {
@@ -135,11 +138,12 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       if (g.money(side, 'advance', p) >= 1)
         if (p.card.type === 'agenda' || def(p).advanceable)
           add(
-            priced(action('advance', 'Advance ' + title(p), p, function* () {
+            priced(action('advance', msg('Advance {0}', cardName(title(p))), p, function* () {
               const payer = yield* g.payments.advance(g, p)
               p.marks.lastAdvance = g.serial
               g.placeAdvancement(p, 1, payer)
-              g.log('Corp advances ' + (p.rezzed ? title(p) : g.hiddenName(p)))
+              g.log(L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
+                : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
               yield* g.emit('advance', p)
             }), 1),
           )
@@ -147,15 +151,16 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       for (const p of g.rig.filter((t) => printed(t)?.type === 'resource'))
         if (pl.hand.length >= g.mod('trashResource', p))
           add(
-            priced(action('trash-resource', 'Trash ' + title(p), p, function* () {
+            priced(action('trash-resource', msg('Trash {0}', cardName(title(p))), p, function* () {
               yield* g.fund(side, 2, { receipt: 'included' })
-              g.log('Corp spends 1 click and 2 credits to trash a resource' + g.resources.attribution(p))
+              g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
+                { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
               for (let i = g.mod('trashResource', p); i > 0; i--)
-                yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p, { purpose: 'trash' }))!)
+                yield* g.trash((yield* g.pick(side, msg('Trash from HQ'), pl.hand, false, p, { purpose: 'trash' }))!)
               yield* g.trash(p)
             }), 2),
           )
-    add(action('purge', 'Purge virus counters · 3 clicks', undefined, () => purge(g)), 3)
+    add(action('purge', msg('Purge virus counters · 3 clicks'), undefined, () => purge(g)), 3)
   }
   return options
 }
@@ -171,12 +176,12 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
           (phase === 'approach-ice' && g.run?.ice === p)) &&
         canRez(g, p)
       ) {
-        const rez = priced(action('rez', 'Rez ' + title(p), p, () => g.rez(p)), rezFee(g, p))
+        const rez = priced(action('rez', msg('Rez {0}', cardName(title(p))), p, () => g.rez(p)), rezFee(g, p))
         rez[sourcePiece] = p
         all.push(rez)
       }
       if (allowScore && g.canScore(p))
-        all.push(action('score', 'Score ' + title(p), p, () => g.agenda(p, 'corp')))
+        all.push(action('score', msg('Score {0}', cardName(title(p))), p, () => g.agenda(p, 'corp')))
     }
   for (const p of g.activeCards()) {
     for (const a of def(p).abilities?.(g, p, side, phase) ?? [])

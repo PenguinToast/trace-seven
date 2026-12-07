@@ -1,3 +1,4 @@
+import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { isTraceSpend } from './traceBids.ts'
 import { cards } from '../../catalog.ts'
@@ -18,21 +19,21 @@ export function corpShortcut(plays: readonly Action[]) {
   if (a.kind === 'advance' || a.kind === 'score' || (a.kind === 'rez' && !ambushAsset(a.id))) return a
 }
 
+// The badge and the full action have different space budgets. Keep both
+// independent of the wording of the action or the selected language.
+const modeBadges = new Map<string, Message>([
+  ['jack-out', msg('Jack out')], ['remove-tag', msg('−1 tag')],
+  ['gain', msg('Credits')], ['draw', msg('Draw')], ['charge', msg('Charge')],
+  ['weaken', msg('Weaken')], ['install', msg('Install')], ['host', msg('Host')],
+  ['run', msg('Run')], ['trash', msg('Trash')], ['extra-clicks', msg('Clicks')],
+])
+
+export function abilityMessage(a: Action): Message {
+  return a.pickVerbMessage ?? (a.pickVerb ? msg('@legacy', a.pickVerb) : modeBadges.get(a.abilityMode ?? '') ?? msg('Ability'))
+}
+
 export function abilityLabel(a: Action) {
-  // Fit the verb and target or amount on a small card. The hover and
-  // accessible labels retain the full action and its click cost.
-  const label = a.label.replace(/^Spend 1 click to /, '')
-  const run = /^Run (R&D|HQ|Archives)\b/i.exec(label)
-  if (run) return 'Run ' + run[1]
-  const amount = /^(Take|Gain|Place|Draw) (\d+)( credits?)?/.exec(label)
-  if (amount) return amount[1] + ' ' + amount[2] + (amount[3] ? '₡' : '')
-  if (label.startsWith('Load 1 and take')) return 'Cash out'
-  if (label === 'add a power counter') return '+1 power'
-  if (label.startsWith('Trash the top') || label.startsWith('Trash top')) return 'Trash top'
-  if (label.startsWith('Remove a tag to recover')) return 'Recover'
-  if (label.endsWith('· tag the Runner')) return 'Tag'
-  const verb = label.split(/[ ,]/)[0] || 'Ability'
-  return verb[0].toUpperCase() + verb.slice(1)
+  return english(abilityMessage(a))
 }
 
 // Only these actions can be inferred from pointing at a card. In particular,
@@ -58,7 +59,7 @@ export function nextActionView(v: View): View | undefined {
   if (v.winner || v.run || v.phase !== 'response' || v.active !== v.side ||
       v.decision !== v.side || !v.nextActions?.length) return
   return { ...v, phase: 'action', actions: v.nextActions, nextActions: undefined,
-    window: undefined, pause: undefined, prompt: undefined, focus: undefined }
+    window: undefined, pause: undefined, prompt: undefined, promptMessage: undefined, focus: undefined }
 }
 
 // Installs specify their server directly. A choice exposes its destination

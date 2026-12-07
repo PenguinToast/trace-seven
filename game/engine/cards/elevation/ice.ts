@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
@@ -27,7 +28,7 @@ import {
 const advance: Effect = function* (g, p) {
   const q = yield* g.pick(
     'corp',
-    'Place 1 advancement counter',
+    msg('Place 1 advancement counter'),
     g.installed('corp').filter(advanceable),
     true,
     p,
@@ -44,9 +45,9 @@ const trashOrEnd = (type: TrashType): Effect =>
       if (
         (yield* g.choose(
           'corp',
-          p.card.title,
+          cardName(p.card.title),
           [
-            { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
+            { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
             { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },
           ],
           p,
@@ -56,7 +57,7 @@ const trashOrEnd = (type: TrashType): Effect =>
         g.endRun()
       return
     }
-    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p,
+    const q = yield* g.pick('corp', msg('Trash a {0} or end the run', msg(type)), eligible(g, type), true, p,
       { purpose: 'trash', declineLabel: 'End the run' })
     if (q) yield* g.trash(q)
     else g.endRun()
@@ -67,13 +68,13 @@ const resolveOther = (kind: string): Effect =>
     const opts = defenses(g).filter(
       (t) => t.rezzed && g.subtype(t, kind) && g.subs(t).length && (kind !== 'code gate' || t !== p),
     )
-    const q = yield* g.pick('corp', 'Resolve a subroutine on a ' + kind, opts, false, p)
+    const q = yield* g.pick('corp', msg('Resolve a subroutine on a {0}', msg(kind)), opts, false, p)
     if (!q) return
     const subs = g.subs(q)
     const i = yield* g.choose(
       'corp',
-      'Choose a subroutine',
-      subs.map((s, i) => ({ value: i, label: s.label, subEffect: s.effect.subEffect })),
+      msg('Choose a subroutine'),
+      subs.map((s, i) => ({ value: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
       q,
     )
     yield* g.fireSub(q, subs[i])
@@ -95,7 +96,7 @@ export const iceCards: Record<string, Definition> = {
         yield* g.draw('corp', 1)
         const q = yield* g.pick(
           'corp',
-          'Return an HQ card to the top of R&D',
+          msg('Return an HQ card to the top of R&D'),
           g.corp.hand,
           true,
           p,
@@ -112,7 +113,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Install ice from Archives at no cost',
+          msg('Install ice from Archives at no cost'),
           g.corp.discard.filter((t) => is(t, 'ice')),
           true,
           p,
@@ -123,7 +124,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Rez ice for 2 credits less',
+          msg('Rez ice for 2 credits less'),
           defenses(g).filter((t) => !t.rezzed),
           true,
           p,
@@ -141,10 +142,10 @@ export const iceCards: Record<string, Definition> = {
         if (
           (yield* g.choose(
             'runner',
-            p.card.title,
+            cardName(p.card.title),
             [
-              { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
-              { value: 'damage', label: 'Suffer 3 net damage', subEffect: { damage: 3 } },
+              { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+              { value: 'damage', ...labeled(msg('Suffer 3 net damage')), subEffect: { damage: 3 } },
             ],
             p,
             'mode',
@@ -162,7 +163,7 @@ export const iceCards: Record<string, Definition> = {
     payRez: function* (g, p, cost) {
       const q = yield* g.pick(
         'corp',
-        'Forfeit an agenda to reduce the rez cost by 10',
+        msg('Forfeit an agenda to reduce the rez cost by 10'),
         g.corp.scored.filter((t) => !t.marks.noForfeit),
         g.money('corp', 'rez', p) >= cost,
         p,

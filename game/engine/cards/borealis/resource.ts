@@ -1,3 +1,5 @@
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -45,8 +47,8 @@ export const resourceCards: Record<string, Definition> = {
           sites[
             yield* g.choose(
               R,
-              'Run a remote',
-              sites.map((s) => ({ value: s.id, label: s.label })),
+              msg('Run a remote'),
+              sites.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
               undefined,
               'run',
             )
@@ -76,10 +78,10 @@ export const resourceCards: Record<string, Definition> = {
       breach: optionalWhen((_g, p) => power(p) > 0, function* (g, p) {
         const n = yield* g.choose(
           R,
-          `Spend power counters for extra accesses from ${g.run!.flags['breaching:hq'] ? 'HQ' : 'R&D'}? You have ${power(p)}.`,
+          msg('Spend power counters for extra accesses from {0}? You have {1}.', g.run!.flags['breaching:hq'] ? msg('HQ') : msg('R&D'), power(p)),
           amounts(Math.min(2, power(p))).map(o => ({
             ...o,
-            label: ['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode],
+            ...labeled(msg(['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode])),
           })),
           p,
         )
@@ -92,7 +94,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       turnStart: identifyMark,
       encounter: function* (g, p) {
-        if (yield* g.yes(R, 'Trash Backstitching to bypass?', p)) {
+        if (yield* g.yes(R, msg('Trash Backstitching to bypass?'), p)) {
           yield* g.trash(p)
           bypass(g, p)
         }
@@ -113,7 +115,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: both(
       abilityMode(
         'gain',
-        ability('Trash to gain ' + lunchCredits + ' credits', function* (g, p) {
+        ability(msg('Trash to gain {0} credits', lunchCredits), function* (g, p) {
           yield* g.trash(p)
           g.gain(R, lunchCredits)
         }),
@@ -193,14 +195,14 @@ export const resourceCards: Record<string, Definition> = {
     choice: (g, p) => {
       const site = bankharTarget(g, p)
       if (!site) return
-      return { server: site.id, effect: 'First encounter here this turn. Each subroutine resolves as 1 net damage.' }
+      return { server: site.id, effect: msg('First encounter here this turn. Each subroutine resolves as 1 net damage.') }
     },
     when: { turnStart: own },
     replacementSub: {
       applies: (g, p) => g.firstEncounters.some(
         ice => ice.rezzed && ice.zone === 'installed' && bankharSite(g, p, ice.server),
       ),
-      label: 'Bankhar · 1 net damage instead.',
+      ...labeled(msg('Bankhar · 1 net damage instead.')),
       effect: risk({ damage: 1, replacement: '1 net damage' }, function* (g, ice) { yield* g.damage(1, 'net', ice) }),
     },
     on: {
@@ -209,10 +211,10 @@ export const resourceCards: Record<string, Definition> = {
           g.servers[
             yield* g.choose(
               R,
-              'Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.',
+              msg('Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.'),
               [
-                ...g.servers.map((t) => ({ value: t.id, label: t.label })),
-                { value: 'decline', label: 'Decline' },
+                ...g.servers.map((t) => ({ value: t.id, ...labeled(serverName(t.label)) })),
+                { value: 'decline', ...labeled(msg('Decline')) },
               ],
               p,
               'targetServer',
@@ -220,7 +222,7 @@ export const resourceCards: Record<string, Definition> = {
           ]
         if (s) {
           p.marks['bankhar:' + s.id] = g.serial
-          g.log('Bankhar · ' + s.label)
+          g.log(L.source('Bankhar', L.text('{server}', { server: L.server(s) })))
         }
       }),
     },
@@ -232,11 +234,10 @@ export const resourceCards: Record<string, Definition> = {
         const options = g.runner.deck.filter(
           (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id),
         )
-        const q = yield* g.pick(R, 'Host a virus or weapon on ' + p.card.title + '?', options, true, undefined, {
+        const q = yield* g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p.card.title)), options, true, undefined, {
           purpose: 'host',
           declineLabel: i ? 'Keep 1' : 'Host none',
-          hint: i ? 'Already chosen · ' + found[0].card.title :
-            'Choose up to 2 different titles. You can take 1 into your grip each turn.',
+          hint: i ? msg('Already chosen · {0}', cardName(found[0].card.title)) : msg('Choose up to 2 different titles. You can take 1 into your grip each turn.'),
         })
         if (!q) break
         found.push(q)
@@ -246,9 +247,9 @@ export const resourceCards: Record<string, Definition> = {
       for (const q of found) g.host(p, q)
     },
     ...onStart(function* (g, p) {
-      const q = yield* g.pick(R, 'Take a hosted card into your grip?', g.hosted(p), true, undefined, {
+      const q = yield* g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
         verb: 'To grip', declineLabel: 'Leave hosted',
-        hint: g.hosted(p).length === 1 ? 'Taking the last card trashes ' + p.card.title + '.' : undefined,
+        hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p.card.title)) : undefined,
       })
       if (q) g.move(q, 'hand')
       if (!g.hosted(p).length) yield* g.trash(p)
@@ -269,7 +270,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 click and 1 power to draw 3 cards',
       function* (g, p) {
-        spendPower(g, p, 1, 'to draw 3 cards')
+        spendPower(g, p, 1, { draw: 3 })
         if (!power(p)) yield* g.trash(p)
         yield* g.draw(R, 3)
       },

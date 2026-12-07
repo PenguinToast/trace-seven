@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { add, agenda, exercise, fixture, identity, install, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
-import { summarizeChanges } from '../../ui/table/changeSummary.ts'
+import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' }
+import { language } from '../../ui/i18n/translator.ts'
+import { statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { identityCues } from '../../ui/table/identityFeedback.ts'
 
 const built = 'weyland_consortium_built_to_last'
@@ -37,6 +39,7 @@ test('Only an actual Built to Last payout links the identity to the pool, even o
 })
 
 test('Vic identifies the actual draw and tag removal without relabeling the cost as an effect', () => {
+  const zh = language('zh-Hant', traditional)
   for (const tags of [0, 1]) {
     const g = fixture()
     const id = identity(g, vic)
@@ -51,6 +54,10 @@ test('Vic identifies the actual draw and tag removal without relabeling the cost
       assert.equal(cue.id, vic)
       assert.deepEqual(cue.landings.map(v => v.label), tags ? ['−1 tag', 'Draw 1'] : ['Draw 1'])
       assert.equal(after[side].resources!.find(d => d.reason === 'paid')?.amount, -1)
+      const a = before[side], b = after[side]
+      const [localized] = identityCues(a, b, boardEvents(a, b), summarizeChanges(a, b).rows, zh)
+      assert.deepEqual(localized.landings.map(v => v.label), tags ? ['−1枚鎖定標記', '抽牌 1'] : ['抽牌 1'])
+      assert.equal(statusChange(a, b, 'tags', zh.translate)?.label, tags ? '已清除最後一枚鎖定標記' : undefined)
     }
   }
 })

@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
@@ -44,31 +46,31 @@ function strengthMatters(g: Game, ice: Piece) {
 }
 
 const runnerTypes = [
-  { value: 'event', label: 'Event' },
-  { value: 'program', label: 'Program' },
-  { value: 'hardware', label: 'Hardware' },
-  { value: 'resource', label: 'Resource' },
+  { value: 'event', ...labeled(msg('Event')) },
+  { value: 'program', ...labeled(msg('Program')) },
+  { value: 'hardware', ...labeled(msg('Hardware')) },
+  { value: 'resource', ...labeled(msg('Resource')) },
 ]
 
 const chooseType: Effect = function* (g, p) {
-  const i = yield* g.choose('corp', 'Choose a Runner card type', runnerTypes, p)
+  const i = yield* g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p)
   g.run!.boosts['choice:' + p.uid] = i
-  g.log('Corp chooses ' + runnerTypes[i].label + ' · ' + p.card.title)
+  g.log(L.corp(L.msg('Corp chooses {0}', runnerTypes[i].labelMessage), L.card(p.card.title)))
 }
 
 const chosen = (g: Game, p: Piece) =>
   runnerTypes[g.run?.boosts['choice:' + p.uid] ?? -1]?.value ?? 'none'
 
-const chosenType = (effect: string): Definition['choice'] => (g, p) => {
+const chosenType = (effect: Message): Definition['choice'] => (g, p) => {
   const value = chosen(g, p)
-  if (value !== 'none') return { value, effect }
+  if (value !== 'none') return { value: msg(value), effect }
 }
 
 const reveal: Effect = function* (g, p) {
   g.revealCards('runner', g.runner.hand)
   const options = g.runner.hand.filter((t) => is(t, chosen(g, p)))
   if (!options.length) return
-  const i = yield* choosePrints('corp', 'Trash a revealed card', options, p, 'Decline')
+  const i = yield* choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline')
   const q = options[i]
   if (q) yield* g.trash(q)
 }
@@ -78,22 +80,22 @@ const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
 })
 
-const trace = (base: number, consequence: string, fx: Effect): Effect =>
+const trace = (base: number, consequence: Message, fx: Effect): Effect =>
   risk(conditional(fx, 'conditional'), function* (g, p) {
     if (yield* resolveTrace(g, p, base, consequence)) yield* fx(g, p)
   })
 
 const winchester = [
-  { label: 'Trace[4]. If successful, trash 1 installed program.', effect: trace(4, 'Trash 1 installed program', trash('program')) },
-  { label: 'Trace[3]. If successful, trash 1 installed piece of hardware.', effect: trace(3, 'Trash 1 installed piece of hardware', trash('hardware')) },
-  { native: false, label: 'Trace[3]. If successful, end the run.', effect: trace(3, 'End the run', end) },
+  { ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')), effect: trace(4, msg('Trash 1 installed program'), trash('program')) },
+  { ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')), effect: trace(3, msg('Trash 1 installed piece of hardware'), trash('hardware')) },
+  { native: false, ...labeled(msg('Trace[3]. If successful, end the run.')), effect: trace(3, msg('End the run'), end) },
 ]
 const winchesterPrinted = winchester.slice(0, 2)
 
 export const iceCards: Record<string, Definition> = {
   hagen: { strength: (g) => -eligible(g, 'icebreaker').length, subs: [trashNonSpecialist, end] },
   saisentan: {
-    choice: chosenType('Net damage from these subroutines does 1 more net damage if it trashes this type.'),
+    choice: chosenType(msg('Net damage from these subroutines does 1 more net damage if it trashes this type.')),
     encounter: chooseType,
     subs: [chosenDamage, chosenDamage, chosenDamage],
     when: {
@@ -127,7 +129,7 @@ export const iceCards: Record<string, Definition> = {
         const cards = g.runner.deck.slice(0, 3)
         if (cards.length) {
           g.revealCards('corp', cards)
-          const i = yield* choosePrints('corp', 'Choose a card for the Runner to take', cards, p)
+          const i = yield* choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p)
           const q = cards[i]
           g.gain('corp', q.card.cost ?? 0)
           g.move(q, 'hand')
@@ -151,7 +153,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace(6, 'Stop the Runner from stealing or trashing Corp cards this run', lockAccess),
+      trace(6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
     ],
   },
   rime: {
@@ -165,7 +167,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Return an Archives card to HQ',
+          msg('Return an Archives card to HQ'),
           g.corp.discard,
           true,
           p,
@@ -187,19 +189,19 @@ export const iceCards: Record<string, Definition> = {
     subs: [core(2), chain(trash(), gain(3)), end],
   },
   engram_flush: {
-    choice: chosenType('Each grip reveal on this ice lets the Corp trash 1 card of this type.'),
+    choice: chosenType(msg('Each grip reveal on this ice lets the Corp trash 1 card of this type.')),
     encounter: chooseType, subs: [reveal, reveal],
   },
   konjin: {
     encounter: function* (g, p) {
-      if (yield* psi(g, p, { match: 'Continue this encounter', differ: 'Corp may force an encounter with another rezzed ice' })) {
+      if (yield* psi(g, p, { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') })) {
         const q = yield* g.pick(
           'corp',
-          'Force an encounter with another rezzed ice',
+          msg('Force an encounter with another rezzed ice'),
           defenses(g).filter((t) => t.rezzed && t !== p),
           true,
           p,
-          { verb: 'Encounter', hint: 'Afterward, if the run continues, the Runner returns to Konjin.' },
+          { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
         )
         if (q) yield* g.encounterIce(q)
       }
@@ -232,7 +234,7 @@ export const iceCards: Record<string, Definition> = {
         g.gain('corp', 1)
         const q = yield* g.pick(
           'corp',
-          'Place 1 advancement counter',
+          msg('Place 1 advancement counter'),
           [...g.installed('corp'), ...g.installed('runner')],
           false,
           p,
@@ -256,7 +258,7 @@ export const iceCards: Record<string, Definition> = {
         for (const type of types) {
           const q = yield* g.pick(
             'corp',
-            'Trash an installed ' + type,
+            msg('Trash an installed {0}', msg(type)),
             eligible(g, type),
             false,
             p,

@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import type { Definition, Effect, Piece } from '../../api.ts'
 import { replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -50,13 +51,13 @@ export const eventCards: Record<string, Definition> = {
   steelskin_scarring: {
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, 3),
-    trash: trashHand('Draw 2 cards for trashing Steelskin Scarring?', draw(R, 2)),
+    trash: trashHand(msg('Draw 2 cards for trashing Steelskin Scarring?'), draw(R, 2)),
   },
   carpe_diem: {
     play: function* (g, p) {
       const s = mark(g)
       g.gain(R, 4)
-      if (yield* g.yes(R, 'Run your mark?', p)) yield* g.makeRun(s, p)
+      if (yield* g.yes(R, msg('Run your mark?'), p)) yield* g.makeRun(s, p)
     },
   },
   pinhole_threading: {
@@ -69,9 +70,9 @@ export const eventCards: Record<string, Definition> = {
         if (r.flags.onlyAccess) return
         const q = yield* g.pick(
           R,
-          'Access a card in the root of another server',
+          msg('Access a card in the root of another server'),
           g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
-          false, p, { purpose: 'access', hint: 'If you find an agenda, you can’t steal or trash it on this access.' },
+          false, p, { purpose: 'access', hint: msg('If you find an agenda, you can’t steal or trash it on this access.') },
         )
         if (q) {
           if (q.card.type === 'agenda') r.protectedAccess = { card: q, source: p.card.title }
@@ -94,27 +95,27 @@ export const eventCards: Record<string, Definition> = {
       success: function* (g, p) {
         const passed = g.run!.flags.passed || 0
         yield* modes(g, p, passed, {
-          'gain-4-credits': { label: 'Gain 4₡', effect: gain(R, 4) },
+          'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
           'install-a-program-from-the-stack': {
-            label: 'Install a program from the stack',
-            warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : 'Shuffle only',
+            ...labeled(msg('Install a program from the stack')),
+            warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
             effect: function* (g) {
-              yield* searchAndInstall(g, g.runner.deck.filter(prog), 0, undefined, 'Install a program from the stack?')
+              yield* searchAndInstall(g, g.runner.deck.filter(prog), 0, undefined, msg('Install a program from the stack?'))
             },
           },
           'charge-an-installed-card': {
-            label: 'Charge · add 1 power counter',
-            warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : 'No card to charge',
+            ...labeled(msg('Charge · add 1 power counter')),
+            warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
             effect: chargeOne,
           },
-        }, { first: passed === 1 ? 'Passed 1 ice. Choose one effect.' : 'Passed ' + passed + ' ice. Choose the first effect.' })
+        }, { first: passed === 1 ? msg('Passed 1 ice. Choose one effect.') : msg('Passed {0} ice. Choose the first effect.', passed) })
       },
     },
   },
   rigging_up: {
     play: function* (g, p) {
       const q = yield* install(g, R, g.runner.hand.filter(hwProg), 3, false)
-      if (q && q.counters.power > 0 && (yield* g.yes(R, 'Charge ' + q.card.title + '?', p)))
+      if (q && q.counters.power > 0 && (yield* g.yes(R, msg('Charge {0}?', cardName(q.card.title)), p)))
         yield* placePower(g, q)
     },
   },
@@ -135,7 +136,7 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       success: orderAs(g => g.runner.discard.length ? undefined : 'noTargets', function* (g) {
-        const q = yield* g.pick(R, 'Return a card to the grip', g.runner.discard, false, undefined, { purpose: 'recover' })
+        const q = yield* g.pick(R, msg('Return a card to the grip'), g.runner.discard, false, undefined, { purpose: 'recover' })
         if (q) g.move(q, 'hand')
       }),
     },
@@ -167,11 +168,11 @@ export const eventCards: Record<string, Definition> = {
   reprise: {
     canPlay: (g) => !!g.flags.steal,
     play: function* (g, p) {
-      const q = yield* g.pick(R, 'Return a Corp card to HQ', g.installed(C))
+      const q = yield* g.pick(R, msg('Return a Corp card to HQ'), g.installed(C))
       if (q) {
         yield* g.uninstall(q, 'hand')
       }
-      if (yield* g.yes(R, 'Run a server?', p)) yield* run(g, p)
+      if (yield* g.yes(R, msg('Run a server?'), p)) yield* run(g, p)
     },
   },
   spark_of_inspiration: {

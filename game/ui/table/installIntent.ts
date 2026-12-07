@@ -1,10 +1,18 @@
 import type { Action, View } from '../../types.ts'
-import { text } from '../symbols.ts'
+import { cardName, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
 import { isCardPick } from './board.ts'
 
 export function serverName(view: View, id: string) {
   if (id === 'new') return 'New remote'
   return view.servers.find(s => s.id === id)?.label ?? id
+}
+
+function intent(labelMessage: Message, hintMessage: Message, dialog: boolean, secondaryMessage?: Message, manageMessage?: Message) {
+  return {
+    ...labeled(labelMessage), hint: english(hintMessage), hintMessage, dialog,
+    ...(secondaryMessage && { secondary: english(secondaryMessage), secondaryMessage }),
+    ...(manageMessage && { manage: english(manageMessage), manageMessage }),
+  }
 }
 
 // Use the same intent on the board, in the chooser and in the action
@@ -14,30 +22,34 @@ export function installIntent(view: View, action: Action | undefined, edit = fal
   const plan = action.serverInstall
   const server = plan?.server ?? action.fixedServer
   if (!server) return
-  const name = serverName(view, server)
+  const name = serverMessage(serverName(view, server))
   const cost = plan?.cost ?? action.installCost
-  const fee = cost === undefined ? '' : ' · ' + cost + '₡'
-  if (!plan) return { label: 'Install' + fee, hint: 'Install at ' + name + text(fee), dialog: false }
+  const install = cost === undefined ? msg('Install') : msg('Install · {0}₡', cost)
+  const ice = plan?.zone === 'ice'
+  const at = msg(ice && action.kind === 'play' ? 'Install outermost at {0}' : 'Install at {0}', name)
+  const hint = cost === undefined ? at : joinMessages([at, creditMessage(cost)])
+  if (!plan) return intent(install, hint, false)
 
   const pick = isCardPick(action)
-  if (plan.minimum) return {
-    label: pick ? 'Review…' : 'Trash ' + plan.minimum + '+\ninstalled ice…',
-    hint: 'Choose at least ' + plan.minimum + ' piece' + (plan.minimum === 1 ? '' : 's') + ' of installed ice to trash at ' + name,
-    dialog: true,
+  if (plan.minimum) return intent(
+    pick ? msg('Review…') : msg('Trash {0}+\ninstalled ice…', plan.minimum),
+    msg(plan.minimum === 1 ? 'Choose at least {0} piece of installed ice to trash at {1}'
+      : 'Choose at least {0} pieces of installed ice to trash at {1}', plan.minimum, name),
+    true,
+  )
+  if (plan.required?.length) {
+    const review = msg('Review the required replacement at {0}', name)
+    return intent(
+      msg(pick ? 'Replace…' : 'Replace installed\nroot card…'),
+      action.replaces?.length ? joinMessages([review, joinMessages(action.replaces.map(cardName), ', ')]) : review,
+      true,
+    )
   }
-  if (plan.required?.length) return {
-    label: pick ? 'Replace…' : 'Replace installed\nroot card…',
-    hint: 'Review the required replacement at ' + name + (action.replaces?.length ? ' · ' + action.replaces.join(', ') : ''),
-    dialog: true,
-  }
-  const ice = plan.zone === 'ice'
-  const installed = ice ? 'ice' : 'root cards'
-  const manage = 'Choose installed ' + installed + ' to trash at ' + name
-  if (edit) return { label: 'Review…', hint: manage, dialog: true }
-  return {
-    label: pick ? 'Install' + fee : cost === undefined ? 'Add' : 'Add\n' + cost + '₡',
-    hint: (ice && action.kind === 'play' ? 'Install outermost at ' : 'Install at ') + name + text(fee) +
-      (ice ? ' · Keep all ice' : ' · Keep all root cards'),
-    dialog: false, secondary: 'Trash installed\n' + installed + '…', manage,
-  }
+  const manage = msg(ice ? 'Choose installed ice to trash at {0}' : 'Choose installed root cards to trash at {0}', name)
+  if (edit) return intent(msg('Review…'), manage, true)
+  return intent(
+    pick ? install : cost === undefined ? msg('Add') : msg('Add\n{0}₡', cost),
+    joinMessages([hint, msg(ice ? 'Keep all ice' : 'Keep all root cards')]),
+    false, msg(ice ? 'Trash installed\nice…' : 'Trash installed\nroot cards…'), manage,
+  )
 }

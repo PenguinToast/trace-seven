@@ -5,7 +5,7 @@ import { animateSwitchback, switchbackTime } from './runSwitchback.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { animateBridge, bridgeLaunch } from './runBridge.ts'
 import { animateIntercept } from './runIntercept.ts'
-import { runCaption } from './boardChanges.ts'
+import { runMessage } from './boardChanges.ts'
 
 // Approach lights follow the moving rail. An outcome can outlive that
 // rail and a silent priority pass. Retire each at its own boundary.
@@ -77,7 +77,7 @@ export class RunMotion {
       }
       const routeDelay = redirect ? switchbackTime : damage ? 190 : 0
       if (outcome && showRoute) {
-        const caption = view.run?.replacement ? undefined : runCaption(outcome, before, view)
+        const caption = view.run?.replacement ? undefined : runMessage(outcome, before, view)
         this.outcome = animateRunOutcome(outcome, caption, view.side, routeDelay)
       }
       if (replacement && showRoute)

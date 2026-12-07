@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../messages.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
 import { extra, is, place } from '../shared/rig.ts'
@@ -12,7 +13,7 @@ export const programCards: Record<string, Definition> = {
         : [
             {
               kind: 'choice',
-              label: 'Trash Gourmand to trash this card and draw 1',
+              ...labeled(msg('Trash Gourmand to trash this card and draw 1')),
               pickVerb: 'Trash both · draw 1',
               exec: function* () {
                 yield* g.trash(p)

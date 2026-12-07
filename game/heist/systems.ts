@@ -1,3 +1,4 @@
+import { english, msg, type Message } from '../engine/messages.ts'
 import { headquartersSites } from './routes.ts'
 
 export const centralCredits = 2
@@ -16,75 +17,79 @@ export const havenCredits = 2
 export const havenCards = 5
 export const afterimageAccess = 2
 
+function boon(boonMessage: Message) {
+  return { boon: english(boonMessage), boonMessage }
+}
+
 export const systems = {
   switchboard: {
     name: 'Switchboard',
-    boon: `On your first HQ breach each turn, gain ${centralCredits} credits and access 1 extra card.`,
+    ...boon(msg('On your first HQ breach each turn, gain {0} credits and access 1 extra card.', centralCredits)),
     threat: 'End a turn without breaching HQ and the Corp gains 1 credit.',
   },
   index: {
     name: 'Index',
-    boon: `On your first R&D breach each turn, gain ${centralCredits} credits and access 1 extra card.`,
+    ...boon(msg('On your first R&D breach each turn, gain {0} credits and access 1 extra card.', centralCredits)),
     threat: 'End a turn without breaching R&D and the Corp gains 1 credit.',
   },
   voltage: {
     name: 'Voltage',
-    boon: 'Your icebreakers get +2 strength.',
+    ...boon(msg('Your icebreakers get +2 strength.')),
     threat: 'All ice gets +1 strength.',
   },
   salvage: {
     name: 'Salvage',
-    boon: `Pay ${salvageDiscount} fewer credits to trash accessed cards.`,
+    ...boon(msg('Pay {0} fewer credits to trash accessed cards.', salvageDiscount)),
     threat: 'At the end of your turn, the Corp gains 1 credit per remote with cards in its root.',
   },
   express: {
     name: 'Express',
-    boon: `Once a turn, gain ${expressCredits} credits when you breach 2 different servers.`,
+    ...boon(msg('Once a turn, gain {0} credits when you breach 2 different servers.', expressCredits)),
     threat: 'Agendas in Server 1 need 1 less advancement to score.',
   },
   perimeter: {
     name: 'Perimeter',
-    boon: 'On your first run each turn on a protected remote, get 1 credit per ice (max 2) for that run.',
+    ...boon(msg('On your first run each turn on a protected remote, get 1 credit per ice (max 2) for that run.')),
     threat: 'Ice protecting remotes gets +2 strength.',
   },
   backup: {
     name: 'Backup',
-    boon: `Draw ${backupCards} cards the first time each turn you steal or trash a Corp card.`,
+    ...boon(msg('Draw {0} cards the first time each turn you steal or trash a Corp card.', backupCards)),
     threat: 'Take 1 net damage on your first agenda steal each turn.',
   },
   probe: {
     name: 'Ghost Probe',
-    boon: `With your patched breaker installed, gain ${probeCredits} credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.`,
+    ...boon(msg('With your patched breaker installed, gain {0} credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.', probeCredits)),
     threat: `The Corp gains ${probeRefund} credits the first time each turn it rezzes ice during a run.`,
   },
   slipstream: {
     name: 'Slipstream',
-    boon: `The first time each turn you make a run with a run event, gain ${slipstreamCredits} credits.`,
+    ...boon(msg('The first time each turn you make a run with a run event, gain {0} credits.', slipstreamCredits)),
     threat: `If the Runner ends their turn without a successful run, the Corp gains ${slipstreamPayout} credits.`,
   },
   workbench: {
     name: 'Workbench',
-    boon: `The first time you install a program each turn, gain ${workbenchCredits} credits and draw 1 card.`,
+    ...boon(msg('The first time you install a program each turn, gain {0} credits and draw 1 card.', workbenchCredits)),
     threat: `The first time the Runner installs a card each turn, the Corp gains ${workbenchCredits} credits.`,
   },
   haven: {
     name: 'Haven',
-    boon: `Your maximum hand size is increased by 2. End your turn with at least ${havenCards} cards in your grip to gain ${havenCredits} credits.`,
+    ...boon(msg('Your maximum hand size is increased by 2. End your turn with at least {0} cards in your grip to gain {1} credits.', havenCards, havenCredits)),
     threat: `If the Runner ends their turn with fewer than 3 cards in their grip, the Corp gains ${havenCredits} credits.`,
   },
   capacitor: {
     name: 'Capacitor',
-    boon: `The first time each turn you start a run with ${capacitorLimit} credits or fewer in your pool, get ${capacitorCredits} credits for that run.`,
+    ...boon(msg('The first time each turn you start a run with {0} credits or fewer in your pool, get {1} credits for that run.', capacitorLimit, capacitorCredits)),
     threat: 'The Corp pays 1 credit less to rez each piece of ice.',
   },
   crosslink: {
     name: 'Crosslink',
-    boon: 'On your first Archives breach each turn, gain 1 click and 1 credit.',
+    ...boon(msg('On your first Archives breach each turn, gain 1 click and 1 credit.')),
     threat: 'End a turn without breaching Archives and the Corp gains 2 credits.',
   },
   afterimage: {
     name: 'Afterimage',
-    boon: `On your second breach of HQ or your second breach of R&D, gain 2 credits and access ${afterimageAccess} extra cards. Once per turn.`,
+    ...boon(msg('On your second breach of HQ or your second breach of R&D, gain 2 credits and access {0} extra cards. Once per turn.', afterimageAccess)),
     threat: 'When the Runner starts their second run each turn, the Corp gains 3 credits.',
   },
 } as const

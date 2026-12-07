@@ -447,8 +447,11 @@ test('Semantic saves survive menu edits, including buttons still open on the old
       const keys = view.actions.map((a) => a.key)
       view.actions.reverse().forEach((a, i) => {
         a.key = keys[i]
+        // This version predates structured captions.
+        delete a.labelMessage
         if (!row.rev) a.label = 'Earlier wording: ' + a.kind
       })
+      delete view.promptMessage
       if (!row.rev) view.prompt = 'Earlier prompt'
       view.log.push('Earlier text')
       view.servers[0].label = 'Earlier name'

@@ -1,3 +1,4 @@
+import { cardName, labeled, msg, type Message } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
@@ -19,13 +20,13 @@ import {
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, 3)
 
-function* payAtThreat(g: Game, p: Piece, fee: number, benefit: string): Flow<boolean> {
+function* payAtThreat(g: Game, p: Piece, fee: number, benefit: Message, reason: 'giveTags' | 'removeClick' | 'shuffle' | 'gainClick'): Flow<boolean> {
   if (
     threat(g) >= 3 &&
     g.money(C) >= fee &&
-    (yield* g.yes(C, 'Pay ' + fee + ' credits to ' + benefit + '?', p))
+    (yield* g.yes(C, msg('Pay {0} credits to {1}?', fee, benefit), p))
   ) {
-    yield* g.fund(C, fee, { reason: 'to ' + benefit })
+    yield* g.fund(C, fee, { reason })
     return true
   }
   return false
@@ -36,11 +37,11 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       yield* g.gainFrom(p, 5)
       const q = yield* install(g, C, g.corp.hand, 0, true, undefined, undefined, {
-        prompt: 'Install a card from HQ?',
-        hint: hasTag(g) ? 'Then you may remove 1 tag to place an advancement counter on it.' : undefined,
+        prompt: msg('Install a card from HQ?'),
+        hint: hasTag(g) ? msg('Then you may remove 1 tag to place an advancement counter on it.') : undefined,
         declineLabel: 'Skip install',
       })
-      if (q && hasTag(g) && (yield* g.yes(C, 'Remove 1 tag to place 1 advancement counter on ' + q.card.title + '?', p))) {
+      if (q && hasTag(g) && (yield* g.yes(C, msg('Remove 1 tag to place 1 advancement counter on {0}?', cardName(q.card.title)), p))) {
         yield* g.removeTags(1, p)
         g.placeAdvancement(q, 1, p)
       }
@@ -51,19 +52,19 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       yield* modes(g, p, 1, {
         'gain-4-credits-draw-2-return-1-to-r-d': {
-          label: 'Gain 4₡, draw 2, then put 1 on top of R&D',
+          ...labeled(msg('Gain 4₡, draw 2, then put 1 on top of R&D')),
           warning: drawWarning(g, 2),
           effect: function* (g) {
             g.gain(C, 4)
             yield* g.draw(C, 2)
             yield* g.emit('agendaOpCredit', p)
-            const q = yield* g.pick(C, 'Put on top of R&D', g.corp.hand, false, undefined, { purpose: 'returnToDeck', verb: 'Put on top' })
+            const q = yield* g.pick(C, msg('Put on top of R&D'), g.corp.hand, false, undefined, { purpose: 'returnToDeck', verb: 'Put on top' })
             if (q) g.move(q, 'deck')
           },
         },
         'deal-net-damage-per-tag-up-to-3': {
-          label: 'Deal ' + mindscapingDamage(g) + ' net damage',
-          warning: () => g.runner.tags ? undefined : 'No tags',
+          ...labeled(msg('Deal {0} net damage', mindscapingDamage(g))),
+          warning: () => g.runner.tags ? undefined : msg('No tags'),
           effect: function* (g, p) {
             yield* g.damage(mindscapingDamage(g), 'net', p)
           },
@@ -75,7 +76,7 @@ export const operationCards: Record<string, Definition> = {
     canPlay: interfered,
     play: function* (g, p) {
       yield* g.tag(2)
-      if (yield* payAtThreat(g, p, 5, 'give 2 more tags')) yield* g.tag(2)
+      if (yield* payAtThreat(g, p, 5, msg('give 2 more tags'), 'giveTags')) yield* g.tag(2)
     },
   },
   your_digital_life: {
@@ -92,20 +93,18 @@ export const operationCards: Record<string, Definition> = {
   pivot: {
     play: function* (g) {
       yield* search(g, C, (t) => agenda(t) || t.card.type === 'operation', {
-        prompt: 'Reveal an agenda or operation from R&D',
-        hint: threat(g) >= 3
-          ? 'Add it to HQ. Then you may play or install any eligible card from HQ.'
-          : 'Add it to HQ and shuffle R&D.',
+        prompt: msg('Reveal an agenda or operation from R&D'),
+        hint: threat(g) >= 3 ? msg('Add it to HQ. Then you may play or install any eligible card from HQ.') : msg('Add it to HQ and shuffle R&D.'),
         verb: 'Reveal',
       })
       if (threat(g) < 3) return
       const q = yield* g.pick(
         C,
-        'Play or install from HQ?',
+        msg('Play or install from HQ?'),
         g.corp.hand.filter((t) => g.canPlay(t) || g.canInstall(t)),
         true,
         undefined,
-        { purpose: 'install', hint: 'Use any eligible card in HQ and pay its usual costs.', declineLabel: 'Finish Pivot' },
+        { purpose: 'install', hint: msg('Use any eligible card in HQ and pay its usual costs.'), declineLabel: 'Finish Pivot' },
       )
       if (q) {
         if (q.card.type === 'operation') yield* g.play(q)
@@ -118,7 +117,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       yield* install(g, C, g.corp.hand)
       actionChange(g, p, -1)
-      if (yield* payAtThreat(g, p, 2, 'remove another click')) actionChange(g, p, -1)
+      if (yield* payAtThreat(g, p, 2, msg('remove another click'), 'removeClick')) actionChange(g, p, -1)
     },
   },
   corporate_hospitality: {
@@ -126,7 +125,7 @@ export const operationCards: Record<string, Definition> = {
       g.gain(C, 6)
       yield* g.draw(C, 2)
       yield* g.emit('agendaOpCredit', p)
-      const q = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, undefined, { purpose: 'recover' })
+      const q = yield* g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, undefined, { purpose: 'recover' })
       if (q) g.move(q, 'hand')
     },
   },
@@ -137,7 +136,7 @@ export const operationCards: Record<string, Definition> = {
       reveal(g, list)
       if (list.length === 2 && g.random(2)) list.reverse()
       for (const t of list) g.move(t, 'deck')
-      if (g.runner.hand.length && (yield* payAtThreat(g, p, 2, 'shuffle another card away'))) {
+      if (g.runner.hand.length && (yield* payAtThreat(g, p, 2, msg('shuffle another card away'), 'shuffle'))) {
         const set = sample(g, g.runner.hand, 1)
         reveal(g, set)
         g.move(set[0], 'deck')
@@ -151,14 +150,14 @@ export const operationCards: Record<string, Definition> = {
       yield* g.draw(C, 2)
       const q = yield* g.pick(
         C,
-        'Play a non-terminal operation?',
+        msg('Play a non-terminal operation?'),
         g.corp.hand.filter((t) => g.canPlay(t) && !g.subtype(t, 'terminal')),
         true,
         undefined,
         { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q)
-      if (first && (yield* payAtThreat(g, p, 3, 'gain a click'))) g.changeClicks('corp', 1, p)
+      if (first && (yield* payAtThreat(g, p, 3, msg('gain a click'), 'gainClick'))) g.changeClicks('corp', 1, p)
     },
   },
   business_as_usual: {
@@ -166,16 +165,16 @@ export const operationCards: Record<string, Definition> = {
       const targets = () => [...g.installed(C), ...g.rig].filter(t => t.counters.virus > 0)
       const label = (i: number) => {
         if (i === 1) return targets().length
-          ? 'Remove all virus counters from 1 card' : 'Remove virus counters (none on the board)'
+          ? msg('Remove all virus counters from 1 card') : msg('Remove virus counters (none on the board)')
         return g.installed(C).some(advanceable)
-          ? 'Place 1 advancement on each of up to 2 cards' : 'Place advancements (no eligible cards)'
+          ? msg('Place 1 advancement on each of up to 2 cards') : msg('Place advancements (no eligible cards)')
       }
       const opts: Effect[] = [
         function* (g) {
           for (const t of yield* selectCards(
             g,
             C,
-            'Add an advancement counter',
+            msg('Add an advancement counter'),
             g.installed(C).filter(advanceable),
             2,
             { optional: true, purpose: 'advance', verb: 'Advance' },
@@ -185,7 +184,7 @@ export const operationCards: Record<string, Definition> = {
         function* (g) {
           const q = yield* g.pick(
             C,
-            'Remove all virus counters from which card?',
+            msg('Remove all virus counters from which card?'),
             targets(), false, undefined, { verb: 'Clear viruses' },
           )
           if (q) delete q.counters.virus
@@ -193,16 +192,16 @@ export const operationCards: Record<string, Definition> = {
       ]
       const i = yield* g.choose(
         C,
-        threat(g) >= 3 ? 'Choose one effect. Then you may use the other.' : 'Choose one effect',
+        threat(g) >= 3 ? msg('Choose one effect. Then you may use the other.') : msg('Choose one effect'),
         [
-          { value: 'advance', label: label(0) },
-          { value: 'remove-virus', label: label(1) },
+          { value: 'advance', ...labeled(label(0)) },
+          { value: 'remove-virus', ...labeled(label(1)) },
         ],
         p,
         'mode',
       )
       yield* opts[i](g, p)
-      if (threat(g) >= 3 && (yield* g.yes(C, 'Threat 3 · ' + label(1 - i) + '?', p))) yield* opts[1 - i](g, p)
+      if (threat(g) >= 3 && (yield* g.yes(C, msg('Threat 3 · {0}?', label(1 - i)), p))) yield* opts[1 - i](g, p)
     },
   },
 }

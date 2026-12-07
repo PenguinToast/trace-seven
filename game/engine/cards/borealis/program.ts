@@ -1,3 +1,4 @@
+import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -52,7 +53,7 @@ export const programCards: Record<string, Definition> = {
           'sentry',
           1,
           (g, p) => p.counters.power > 0,
-          '1 power counter',
+          named('{n} power counter', { n: 1 }),
           function* (g, p) {
             counter(p, 'power', -1)
           },
@@ -79,7 +80,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              label: 'Pay 2 credits to place 1 power counter',
+              ...labeled(msg('Pay 2 credits to place 1 power counter')),
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
@@ -94,7 +95,7 @@ export const programCards: Record<string, Definition> = {
   abaasy: {
     ...breaker('code gate', 1, 1, 2, 2),
     ...firstFullBreak('Grip exchange', orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
-      const q = yield* g.pick('runner', 'Trash a card to draw 1', g.runner.hand, true, p, { purpose: 'trash' })
+      const q = yield* g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' })
       if (q) {
         yield* g.trash(q)
         yield* g.draw('runner', 1)
@@ -108,10 +109,11 @@ export const programCards: Record<string, Definition> = {
     install: hush,
     abilities: click(
       'Move Hush to different ice',
+      msg('Move'),
       function* (g, p) {
         const t = yield* g.pick(
           'runner',
-          'Choose a new host',
+          msg('Choose a new host'),
           ice(g).filter((q) => q !== p.host),
           false,
           p,
@@ -127,8 +129,8 @@ export const programCards: Record<string, Definition> = {
     when: { success: first },
     on: {
       success: function* (g, p) {
-        if (yield* g.yes('runner', 'Spend 1 power counter to sabotage 1?', p)) {
-          yield* expend(g, p, 'to sabotage 1')
+        if (yield* g.yes('runner', msg('Spend 1 power counter to sabotage 1?'), p)) {
+          yield* expend(g, p, { sabotage: 1 })
           yield* sabotage(1)(g, p)
         }
       },
@@ -167,14 +169,16 @@ export const programCards: Record<string, Definition> = {
       success: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
         const old = yield* g.pick(
           'runner',
-          'Trash a card to search your stack?',
+          msg('Trash a card to search your stack?'),
           g.rig.filter((t) => p !== t),
           true,
           p,
           {
             purpose: 'trash', declineLabel: 'Keep your cards',
-            hint: 'Install a card of the same type for 3₡ less.' +
-              (g.rig.some(t => !t.faceup) ? ' Facedown cards have no type.' : ''),
+            hint: joinMessages([
+              msg('Install a card of the same type for 3₡ less.'),
+              ...(g.rig.some(t => !t.faceup) ? [msg('Facedown cards have no type.')] : []),
+            ], ' '),
           },
         )
         if (!old) return
@@ -183,7 +187,7 @@ export const programCards: Record<string, Definition> = {
         while (g.memory() > g.maxMemory()) {
           const over = yield* g.pick(
             'runner',
-            'Free memory · Trash a program',
+            msg('Free memory · Trash a program'),
             g.rig.filter(program),
             false,
             p,
@@ -194,7 +198,7 @@ export const programCards: Record<string, Definition> = {
         }
         yield* searchAndInstall(
           g, g.runner.deck.filter(t => type === t.card.type), 3, p,
-          'Replace ' + old.card.title + ' for 3₡ less',
+          msg('Replace {0} for 3₡ less', cardName(old.card.title)),
         )
       }),
     },
@@ -222,7 +226,7 @@ export const programCards: Record<string, Definition> = {
           ? [
               {
                 kind: 'ability',
-                label: 'Host a copy of Matryoshka · 1 click',
+                ...labeled(msg('Host a copy of Matryoshka · 1 click')), pickVerb: 'Host',
                 exec: function* () {
                   g.spendClicks('runner', 1, p)
                   g.host(p, copies[0])

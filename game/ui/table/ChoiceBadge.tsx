@@ -1,6 +1,6 @@
 import { useLanguage } from '../i18n/language.tsx'
 import type { Face } from '../../types.ts'
-import { keywordText } from './keywordText.tsx'
+import { displayKeywords } from './keywordText.tsx'
 import { Glyph } from '../icons.tsx'
 import { useFaceArt } from './presentation.ts'
 import type { ChoiceEnd, LinkGroup } from './choiceLinks.ts'
@@ -20,30 +20,31 @@ export function ChoiceBadge({ group, controls }: { group?: LinkGroup; controls: 
   const { key, label, links, portrait, note } = group
   const art = portrait && faceArt(portrait)
   const count = links.length
-  return <button className="choiceBadge" data-choice={key} data-preview="" data-action-note={t(note)}
-    aria-label={t(count === 1 ? 'Inspect {0} link' : 'Inspect {0} links', { 0: count }) + ' · ' + t(label)}
-    aria-description={t(note)} aria-haspopup="dialog"
+  return <button className="choiceBadge" data-choice={key} data-preview="" data-action-note={note}
+    aria-label={t(count === 1 ? 'Inspect {0} link' : 'Inspect {0} links', { 0: count }) + ' · ' + label}
+    aria-description={note} aria-haspopup="dialog"
     onClick={e => {
       e.stopPropagation()
       controls.inspect({ title: 'Active choices', faces: [], links: key })
     }}>
     <span className="choicePlate" aria-hidden="true">
       {art ? <img src={art} alt="" draggable={false} /> : <Chain />}
-      <span>{t(label)}</span>{count > 1 && <b>+{count - 1}</b>}
+      <span>{label}</span>{count > 1 && <b>+{count - 1}</b>}
     </span>
   </button>
 }
 
 export function ChoiceInspector({ group, read }: { group?: LinkGroup; read: (f: Face) => void }) {
-  const { t, title } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const faceArt = useFaceArt()
   if (!group) return <p>{t('This choice has expired.')}</p>
   function end({ name, location, face }: ChoiceEnd) {
     const art = face && faceArt(face)
-    const printed = face?.id ? title(face) : t(name)
-    const label = <span>{printed}{location && <small>{t(location)}</small>}</span>
+    const printed = name
+    const label = <span>{printed}{location && <small>{location}</small>}</span>
     return face && art ? <button className="bare" data-preview={art}
-      aria-label={[t('Inspect') + ' ' + printed, location && t(location)].filter(Boolean).join(' · ')} aria-haspopup="dialog" onClick={() => read(face)}>
+      aria-label={[t('Inspect') + ' ' + printed, location && location].filter(Boolean).join(' · ')} aria-haspopup="dialog" onClick={() => read(face)}>
       <img src={art} alt="" draggable={false} />{label}
     </button> : <span>{label}</span>
   }
@@ -59,7 +60,7 @@ export function ChoiceInspector({ group, read }: { group?: LinkGroup; read: (f: 
         {shared
           ? <div>{end(from.key === key ? to : from)}</div>
           : <div className="choiceBoth">{end(from)}<Glyph name="arrow" />{end(to)}</div>}
-        <p>{keywordText(effect)}</p>
+        <p>{displayKeywords(effect, undefined, language)}</p>
       </div>)}
   </div>
 }

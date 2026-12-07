@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { drawWarning, modes } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
@@ -28,20 +29,21 @@ export const assetCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Draw 2')],
     abilities: click(
       'Draw 2',
+      msg('Draw {0}', 2),
       function* (g) {
         yield* g.draw(C, 2)
       },
       once,
     ),
     trash: runnerTrash(function* (g, p) {
-      if (yield* g.yes(C, 'Draw 2 cards?', p, 'draw')) yield* g.draw(C, 2)
+      if (yield* g.yes(C, msg('Draw {0} cards?', 2), p, 'draw')) yield* g.draw(C, 2)
     }),
   },
   nanoetching_matrix: {
     turnLimits: [turnLimit('Gain 2 credits')],
-    abilities: click('Gain 2 credits', gain(2), once),
+    abilities: click('Gain 2 credits', msg('Gain {0}₡', 2), gain(2), once),
     trash: runnerTrash(function* (g, p) {
-      if (yield* g.yes(C, 'Gain 2 credits?', p)) g.gain(C, 2)
+      if (yield* g.yes(C, msg('Gain 2 credits?'), p)) g.gain(C, 2)
     }),
   },
   public_health_portal: atStart(orderAs('revealRD', function* (g) {
@@ -61,6 +63,7 @@ export const assetCards: Record<string, Definition> = {
     on: { trash: power },
     abilities: ability(
       'Spend 1 power · 1 net damage',
+      msg('Net damage'),
       1,
       function* (g, p) {
         plus(p, 'power', -1)
@@ -89,14 +92,14 @@ export const assetCards: Record<string, Definition> = {
     on: { runStart: gain(1) },
   },
   roughneck_repair_squad: {
-    abilities: ability('Gain 6 and remove bad publicity', 3, function* (g, p) {
+    abilities: ability('Gain 6 and remove bad publicity', msg('Gain {0}', 6), 3, function* (g, p) {
       g.gain(C, 6)
-      if (g.corp.badPub && (yield* g.yes(C, 'Remove 1 bad publicity?', p))) yield* g.badPublicity(-1)
+      if (g.corp.badPub && (yield* g.yes(C, msg('Remove 1 bad publicity?'), p))) yield* g.badPublicity(-1)
     }),
   },
-  csr_campaign: { ...atStart(orderAs('optionalCorpDraw', mayDraw)), orderText: { turnStart: 'You may draw 1 card.' } },
+  csr_campaign: { ...atStart(orderAs('optionalCorpDraw', mayDraw)), orderText: { turnStart: msg('You may draw 1 card.') } },
   bass_ch1r180g4: {
-    abilities: ability('Trash · gain 2 clicks', 1, function* (g, p) {
+    abilities: ability('Trash · gain 2 clicks', msg('Trash'), 1, function* (g, p) {
       yield* g.trash(p)
       g.changeClicks('corp', 2, p)
     }),
@@ -112,6 +115,7 @@ export const assetCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Free install')],
     abilities: click(
       'Install from HQ ignoring costs',
+      msg('Install'),
       function* (g, p) {
         yield* install(g, p, Infinity, false, false)
       },
@@ -120,7 +124,7 @@ export const assetCards: Record<string, Definition> = {
     trash: runnerTrash(function* (g, p) {
       const t = yield* g.pick(
         C,
-        'Install from HQ ignoring costs?',
+        msg('Install from HQ ignoring costs?'),
         g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
         true,
         p,
@@ -129,7 +133,7 @@ export const assetCards: Record<string, Definition> = {
       if (!t) return
       const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
       if (locations.length)
-        yield* g.install(t, yield* g.installDestination(t, 'Choose a server', locations, Infinity), Infinity)
+        yield* g.install(t, yield* g.installDestination(t, msg('Choose a server'), locations, Infinity), Infinity)
     }),
   },
   prana_condenser: {
@@ -141,8 +145,8 @@ export const assetCards: Record<string, Definition> = {
         if (
           g.flags['damage:net'] > 0 &&
           (yield* g.yes(C, {
-            prompt: 'Prevent 1 to gain 3₡ and add 1 power counter?',
-            yes: 'Prevent 1', no: 'Decline',
+            prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
+            yes: msg('Prevent {0}', 1), no: msg('Decline'),
           }, p))
         ) {
           g.flags['damage:net']--
@@ -151,7 +155,7 @@ export const assetCards: Record<string, Definition> = {
         }
       },
     },
-    abilities: ability('Trash · deal net damage equal to power', 2, function* (g, p) {
+    abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
       const n = p.counters.power || 0
       yield* g.trash(p)
       yield* g.damage(n, 'net', p)
@@ -160,20 +164,20 @@ export const assetCards: Record<string, Definition> = {
   wall_to_wall: atStart(function* (g, p) {
     const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
     yield* modes(g, p, count, {
-      draw: { label: 'Draw 1 card', warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
-      gain: { label: 'Gain 1₡', effect: function* () { g.gain(C, 1) } },
+      draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
+      gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
       ...(ice(g).length && {
         advance: {
-          label: 'Place 1 advancement on ice',
+          ...labeled(msg('Place 1 advancement on ice')),
           effect: function* () {
-            const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p, { purpose: 'advance' })
+            const q = yield* g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' })
             if (q) g.placeAdvancement(q, 1, p)
           },
         },
       }),
-      return: { label: 'Return Wall to Wall to HQ', effect: function* () { g.move(p, 'hand') } },
+      return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
     }, {
-      first: count === 1 ? 'Another asset is rezzed. Choose one effect.' : 'Choose up to 3 different effects',
+      first: count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
       optional: count > 1,
     })
   }),

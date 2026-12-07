@@ -23,7 +23,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
   rows: Row[]; offset: number; edit: (keys: string[]) => void
   inspect: (f: Face) => void; disabled: boolean
 }) {
-  const { caption, t } = useLanguage()
+  const { label, t } = useLanguage()
   const cardArt = useCardArt()
   const [armed, arm] = useState<string>()
   const positions = useRef(new Map<HTMLElement, [number, number]>())
@@ -73,7 +73,7 @@ export function DeckOrder({ rows, offset, edit, inspect, disabled }: {
       {shown.map(({ a, face }, i) => {
         const n = offset + i + 1
         const card = cards[face.id!]
-        const name = caption(a.label, face.id)
+        const name = label(a)
         return <li key={a.key} data-armed={a.key === armed || undefined}
           data-top={n === 1 || undefined} data-drag={i === drag?.to || undefined}>
           <button className="bare orderFace" data-preview={cardArt(card.art)} disabled={disabled}

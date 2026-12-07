@@ -1,5 +1,6 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg } from '../../messages.ts'
 import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
-import { creditText } from '../../pieces.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
@@ -13,7 +14,7 @@ const turnHand: Effect = orderAs(
   (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
-    const q = yield* g.pick('runner', 'Host a card facedown to draw 1', g.runner.hand, true, p, {
+    const q = yield* g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
       purpose: 'host', declineLabel: 'Skip draw',
     })
     if (q) {
@@ -48,8 +49,9 @@ export const programCards: Record<string, Definition> = {
               exec: function* () {
                 yield* g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' })
                 p.counters.power--
-                const credits = cost ? ' and ' + creditText(cost, 'stealth') : ''
-                g.log('Runner spends 1 power counter' + credits + ' · ' + p.card.title)
+                const counter = L.counter(1, 'power')
+                g.log(L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
+                  : L.text('Runner spends {counter}', { counter }), L.card(p.card.title)))
                 yield* g.trash(t, true)
               },
             },
@@ -62,6 +64,7 @@ export const programCards: Record<string, Definition> = {
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
       'Run Archives · may redirect for 1 stealth credit',
+      msg('Run Archives'),
       runAt('archives', function* (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
     ),
@@ -70,18 +73,19 @@ export const programCards: Record<string, Definition> = {
       beforeApproach: function* (g, p) {
         const i = yield* g.choose(
           'runner',
-          'Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?',
+          msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
           [
-            { value: 'archives', mode: 'stay', label: 'Stay on Archives' },
-            { value: 'hq', label: 'HQ' },
-            { value: 'rd', label: 'R&D' },
+            { value: 'archives', mode: 'stay', ...labeled(msg('Stay on Archives')) },
+            { value: 'hq', ...labeled(msg('HQ')) },
+            { value: 'rd', ...labeled(msg('R&D')) },
           ],
           p,
           'targetServer',
         )
         if (i) {
           yield* pay(g, p, 1, true)
-          redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', 'Baker redirects the run to ' + (i === 1 ? 'HQ' : 'R&D'))
+          redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', L.run(L.text('{card} redirects the run to {server}',
+            { card: L.card('Baker'), server: L.msg(i === 1 ? 'HQ' : 'R&D') })))
         }
       },
     },
@@ -101,7 +105,8 @@ export const programCards: Record<string, Definition> = {
           q.zone = 'aside'
         }
         yield* g.trash(p)
-        g.log(p.card.title + ' shuffled ' + held.length + ' hosted ' + (held.length === 1 ? 'card' : 'cards') + ' into the stack')
+        g.log(L.runner(L.text(held.length === 1 ? '{card} shuffled {n} hosted card into the stack'
+          : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: held.length })))
         for (const q of held) g.move(q, 'deck', q.owner, 'hostedShuffle')
         g.shuffle('runner')
       },
@@ -120,7 +125,7 @@ export const programCards: Record<string, Definition> = {
       passIce: orderAs((g, _p, t) => ice(g).some(q => q !== t) ? undefined : 'unavailable', function* (g, p, t) {
         const q = yield* g.pick(
           'runner',
-          'Swap the outermost ice with another ice',
+          msg('Swap the outermost ice with another ice'),
           ice(g).filter((q) => q !== t),
           true,
           p,

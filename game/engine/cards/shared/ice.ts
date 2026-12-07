@@ -1,5 +1,7 @@
+import * as L from '../../logMessages.ts'
+import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
-import { creditText, hasPrintedType as is } from '../../pieces.ts'
+import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
@@ -33,7 +35,7 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
   first.server = b.site?.id
   second.server = a.site?.id
   if (!a.site || !b.site) {
-    g.log('Runner swaps hosted ice')
+    g.log(L.runner(L.msg('Runner swaps hosted ice')))
     return
   }
   const r = g.run
@@ -42,9 +44,12 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
     r.position = 1 + (r.ice === first ? b.index : a.index)
     r.flags.followsIce = 1
   }
-  const where = a.site === b.site ? 'on ' + a.site.label : 'between ' + a.site.label + ' and ' + b.site.label
-  g.report({ kind: 'iceSwap', side, first: first.uid, second: second.uid },
-    (side === 'runner' ? 'Runner' : 'Corp') + ' swaps ice ' + where)
+  const server = L.server(a.site)
+  const where = a.site === b.site
+    ? L.text(side === 'runner' ? 'Runner swaps ice on {server}' : 'Corp swaps ice on {server}', { server })
+    : L.text(side === 'runner' ? 'Runner swaps ice between {server} and {server2}' : 'Corp swaps ice between {server} and {server2}',
+      { server, server2: L.server(b.site) })
+  g.report({ kind: 'iceSwap', side, first: first.uid, second: second.uid }, L.line(side, 'ice', where))
 }
 
 export function counter(p: Piece, type: string, n: number) {
@@ -112,7 +117,7 @@ export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =
 
 export const mayDraw = (n = 1): Effect =>
   function* (g, p) {
-    if (yield* g.yes('corp', `Draw ${n} card${n === 1 ? '' : 's'}?`, p, 'draw')) yield* g.draw('corp', n)
+    if (yield* g.yes('corp', n === 1 ? msg('Draw {0} card?', n) : msg('Draw {0} cards?', n), p, 'draw')) yield* g.draw('corp', n)
   }
 
 export const payOr = (n: number, label: string, fx: Effect): Effect =>
@@ -121,10 +126,10 @@ export const payOr = (n: number, label: string, fx: Effect): Effect =>
       g.money('runner') >= n &&
       (yield* g.choose(
         'runner',
-        p.card.title,
+        cardName(p.card.title),
         [
-          { value: 'pay', label: 'Pay ' + creditText(n), creditCost: n },
-          { value: 'resolve', label, subEffect: fx.subEffect },
+          { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
+          { value: 'resolve', ...labeled(msg(label)), subEffect: fx.subEffect },
         ],
         p,
         'mode',
@@ -142,10 +147,10 @@ export const spendOr = (label: string, fx: Effect): Effect =>
       g.runner.clicks &&
       (yield* g.choose(
         'runner',
-        p.card.title,
+        cardName(p.card.title),
         [
-          { value: 'spend', label: 'Spend 1 click', clickCost: 1 },
-          { value: 'resolve', label, subEffect: fx.subEffect },
+          { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
+          { value: 'resolve', ...labeled(msg(label)), subEffect: fx.subEffect },
         ],
         p,
         'mode',
@@ -164,7 +169,7 @@ export const installFrom = (archives = false, free = false): Effect =>
     const options = archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand
     const q = yield* g.pick(
       'corp',
-      'Install a card',
+      msg('Install a card'),
       options.filter((c) => g.canInstall(c, free ? 999 : 0)),
       true,
       p,
@@ -179,7 +184,7 @@ export const trash = (type = '', optional = false, filter = (_q: Piece) => true)
   risk({ trash: true }, function* (g, p) {
     const q = yield* g.pick(
       'corp',
-      'Trash an installed Runner card',
+      msg('Trash an installed Runner card'),
       eligible(g, type).filter(filter),
       optional,
       p,
@@ -193,7 +198,7 @@ const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is
 export const trashNonSpecialist = trash('program', false, (q) => !specialist(q))
 
 export const bounce: Effect = function* (g, p) {
-  const q = yield* g.pick('corp', 'Return an installed card to the grip', g.installed('runner'), false, p)
+  const q = yield* g.pick('corp', msg('Return an installed card to the grip'), g.installed('runner'), false, p)
   if (q) yield* g.uninstall(q, 'hand')
 }
 
@@ -202,11 +207,11 @@ export const oncePass = (fx: Effect): Effect =>
     if (p === t) yield* fx(g, p)
   }
 
-export const eSub = { label: 'End the run.', effect: end }
+export const eSub = { ...labeled(msg('End the run.')), effect: end }
 
 export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub, native: false }))
 
-export const trashHandFor = (label: string, fx: Effect): Effect =>
+export const trashHandFor = (label: Message, fx: Effect): Effect =>
   risk(conditional(fx, 'conditional'), function* (g, p) {
     const q = yield* g.pick('corp', label, g.corp.hand, true, p, { purpose: 'trash' })
     if (q) {
@@ -261,7 +266,7 @@ export const tokenPump = (type: PumpCounter, n: number): Definition => ({
 
 export const expel: Effect = function* (g, p) {
   for (const t of g.hosted(p)) yield* g.trash(t)
-  g.removeFromGame(p, 'Removed ' + p.card.title + ' from the game')
+  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
 }
 
 export const expend = (fx: Effect): Definition => ({
@@ -272,9 +277,9 @@ export const expend = (fx: Effect): Definition => ({
             kind: 'expend',
             card: p.uid,
             id: p.id,
-            label: 'Expend ' + p.card.title + ' for 1 credit',
+            ...labeled(msg('Expend {0} for 1 credit', cardName(p.card.title))),
             exec: function* () {
-              yield* g.fund(side, 1, { clicks: 1, reason: 'to expend' })
+              yield* g.fund(side, 1, { clicks: 1, reason: 'expend' })
               g.revealCards(side, [p])
               yield* g.trash(p, true)
               yield* fx(g, p)
@@ -317,7 +322,7 @@ export const customBreak =
     type: string,
     n: number,
     enabled: (g: Game, p: Piece) => boolean,
-    cost: number | string,
+    cost: number | string | Message,
     pay: Effect,
     perSub = false,
   ): NonNullable<Definition['abilities']> =>
@@ -344,14 +349,15 @@ export const customBreak =
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
-    const otherCost = typeof cost === 'number' ? cost + '₡' : cost
+    const otherCost = typeof cost === 'number' ? msg('{0}₡', cost) : typeof cost === 'string' ? msg(cost) : cost
     return options.map((count) => ({
       kind: 'ability',
       [choiceValue]: 'custom-break/' + count,
       card: p.uid,
-      label: `Break ${!perSub && count > 1 ? 'up to ' : ''}${count} · ${
-        perSub ? count + '₡ + ' : ''
-      }${otherCost}`,
+      ...labeled(joinMessages([
+        !perSub && count > 1 ? msg('Break up to {0}', count) : msg('Break {0}', count),
+        perSub ? msg('{0}₡ + {1}', count, otherCost) : otherCost,
+      ])),
       creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
       ...singleBreak(g, p, count, otherCost, pay, perSub),
     }))

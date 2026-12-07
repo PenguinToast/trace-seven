@@ -1,3 +1,4 @@
+import * as L from './logMessages.ts'
 import type { Game, Piece } from './api.ts'
 import type { VirusRemoval } from '../types.ts'
 import { def } from './pieces.ts'
@@ -28,8 +29,8 @@ export function* purge(g: Game, source?: Piece) {
     total += amount
     p.counters.virus = 0
   }
-  const what = total ? total + (total === 1 ? ' virus counter' : ' virus counters') : 'virus counters'
-  g.report({ kind: 'purge', side: 'corp', removed }, 'Corp purges ' + what + (source ? ' · ' + source.card.title : ''))
+  const effect = total ? L.text('Corp purges {counter}', { counter: L.counter(total, 'virus') }) : L.msg('Corp purges virus counters')
+  g.report({ kind: 'purge', side: 'corp', removed }, L.corp(effect, source && L.card(source.card.title)))
   yield* g.emit('purge')
 }
 

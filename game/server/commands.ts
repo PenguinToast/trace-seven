@@ -361,7 +361,7 @@ export async function handleCommand(
   }
   if (op === 'adminLog') {
     check(connection.adminWatch?.match === m.id, 'Open the live board first')
-    return { value: await store.matchLog(m, 'omni', logRevision(m, p)) }
+    return { value: await store.matchLog(m, 'omni', logRevision(m, p), p.structured === true) }
   }
   if (op === 'linkedReplay') {
     const grant = linkedPerspective(m, p.key, user)
@@ -383,7 +383,7 @@ export async function handleCommand(
     if (op === 'spectatorLog') {
       const s = connection.following
       check(s && permitsViewing(m, s) && s.perspective === p.perspective, 'Open the live board first')
-      return { value: await store.matchLog(m, s.perspective === 'public' ? 'spectator' : s.perspective, logRevision(m, p)) }
+      return { value: await store.matchLog(m, s.perspective === 'public' ? 'spectator' : s.perspective, logRevision(m, p), p.structured === true) }
     }
     const sub = subscribe(m, p)
     const value = viewingSnapshot(m, await store.head(m), sub)
@@ -420,7 +420,7 @@ export async function handleCommand(
       return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
     }
     case 'log':
-      return { value: await store.matchLog(m, side, logRevision(m, p)) }
+      return { value: await store.matchLog(m, side, logRevision(m, p), p.structured === true) }
     case 'history':
       return { value: await store.history(m, side) }
     case 'replayLink':

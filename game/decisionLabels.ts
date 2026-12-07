@@ -1,3 +1,4 @@
+import { cardName, english, labeled, msg, type Message } from './engine/messages.ts'
 import { stops } from './engine/timing.ts'
 import { cards } from './catalog.ts'
 import type { Action, Face, View } from './types.ts'
@@ -22,9 +23,10 @@ export function rigCopies(rig: readonly Pick<Face, 'uid' | 'id' | 'facedown'>[])
 export const passHelp = 'Use any available abilities or pass without spending a click. The other player can still respond. Play moves on once both players pass in a row.'
 
 type PriorityStep = {
-  phase: string
+  phase: Message
   label: string
-  detail?: string
+  labelMessage: Message
+  detail?: Message
   fires?: boolean
 }
 
@@ -38,40 +40,42 @@ export function priorityStep(v: View): PriorityStep | undefined {
   const window = v.window ?? (v.phase === 'start-window' || v.phase === 'end-window' || v.phase === 'response'
     ? v.phase : undefined)
   if (!window) return
-  const phase = stops[window]
+  const phase = msg(stops[window])
   const own = v.decision === v.active
-  const active = v.active === 'corp' ? 'Corp' : 'Runner'
+  const corp = v.active === 'corp'
   const runner = v.decision === 'runner'
   const forced = v.run?.traversal === null
   switch (window) {
     case 'start-window':
       return {
-        phase: 'Before the ' + active + ' turn',
-        label: own ? 'Start turn' : 'Let ' + active + ' start',
-        detail: v.active === 'corp'
+        phase: msg(corp ? 'Before the Corp turn' : 'Before the Runner turn'),
+        ...labeled(msg(own ? 'Start turn' : corp ? 'Let Corp start' : 'Let Runner start')),
+        detail: msg(corp
           ? 'Turn-start effects resolve first. Then the Corp draws a card for free.'
-          : 'Turn-start effects resolve before the Runner’s first action.',
+          : 'Turn-start effects resolve before the Runner’s first action.'),
       }
     case 'response':
       if (own && v.responding) {
-        const requester = v.responding === 'corp' ? 'Corp' : 'Runner'
+        const requestedByCorp = v.responding === 'corp'
         return {
-          phase: requester + ' wants to respond',
-          label: 'Let ' + requester + ' respond',
-          detail: 'You can act first. Passing lets the ' + requester + ' respond immediately.',
+          phase: msg(requestedByCorp ? 'Corp wants to respond' : 'Runner wants to respond'),
+          ...labeled(msg(requestedByCorp ? 'Let Corp respond' : 'Let Runner respond')),
+          detail: msg(requestedByCorp
+            ? 'You can act first. Passing lets the Corp respond immediately.'
+            : 'You can act first. Passing lets the Runner respond immediately.'),
         }
       }
       return v[v.active].clicks
-        ? { phase: 'Before the next action', label: own ? 'Choose next action' : 'Let ' + active + ' act' }
-        : { phase: 'After the last click', label: 'Continue to turn end' }
+        ? { phase: msg('Before the next action'), ...labeled(msg(own ? 'Choose next action' : corp ? 'Let Corp act' : 'Let Runner act')) }
+        : { phase: msg('After the last click'), ...labeled(msg('Continue to turn end')) }
     case 'end-window':
       return {
-        phase: 'End of the ' + active + ' turn',
-        label: own ? 'Finish turn' : 'Let ' + active + ' finish',
-        detail: 'The discard step is over. End-of-turn effects come next.',
+        phase: msg(corp ? 'End of the Corp turn' : 'End of the Runner turn'),
+        ...labeled(msg(own ? 'Finish turn' : corp ? 'Let Corp finish' : 'Let Runner finish')),
+        detail: msg('The discard step is over. End-of-turn effects come next.'),
       }
     case 'initiation':
-      return { phase, label: v.run?.position ? 'Approach first ice' : 'Proceed to jack-out decision' }
+      return { phase, ...labeled(msg(v.run?.position ? 'Approach first ice' : 'Proceed to jack-out decision')) }
     case 'approach-ice':
     case 'encounter-ice': {
       // Bypassing ice or redirecting a run can leave the original window
@@ -79,39 +83,44 @@ export function priorityStep(v: View): PriorityStep | undefined {
       const ice = v.run?.phase === window
         ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
         : undefined
-      if (!ice) return { phase: forced ? 'Encounter ends' : 'Movement', label: forced ? 'Finish encounter' : 'Continue run' }
+      if (!ice) return { phase: msg(forced ? 'Encounter ends' : 'Movement'), ...labeled(msg(forced ? 'Finish encounter' : 'Continue run')) }
       if (window === 'approach-ice')
-        return { phase, label: ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide on rez' : 'Leave unrezzed' }
+        return { phase, ...labeled(msg(ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide on rez' : 'Leave unrezzed')) }
       const unbroken = ice.subs?.filter(s => !s.broken && !s.fired)
       const live = unbroken?.length
-      if (live === 0) return { phase, label: forced ? 'Finish encounter' : 'Continue past ice' }
-      if (!live) return { phase, label: 'Continue encounter' }
-      if (!runner) return { phase, label: 'Continue to subroutines' }
+      if (live === 0) return { phase, ...labeled(msg(forced ? 'Finish encounter' : 'Continue past ice')) }
+      if (!live) return { phase, ...labeled(msg('Continue encounter')) }
+      if (!runner) return { phase, ...labeled(msg('Continue to subroutines')) }
       const effect = unbroken?.[0].subEffect
       if (effect?.replacement && unbroken?.every(s => s.subEffect?.replacement === effect.replacement))
-        return { phase, label: 'Resolve ' + (live > 1 ? live + ' × ' : '') + effect.replacement, fires: true }
+        return { phase, ...labeled(msg('Resolve {0}', live > 1 ? msg('{0} × {1}', live, msg(effect.replacement)) : msg(effect.replacement))), fires: true }
       if (!forced && live === 1 && effect?.end === 'run' && Object.keys(effect).length === 1)
-        return { phase, label: 'Let ' + (cards[ice.id ?? '']?.title ?? 'the ice') + ' end the run', fires: true }
-      return { phase, label: 'Let ' + live + (live === 1 ? ' subroutine fire' : ' subroutines fire'), fires: true }
+        return { phase, ...labeled(msg('Let {0} end the run', ice.id ? cardName(cards[ice.id].title) : msg('the ice'))), fires: true }
+      return { phase, ...labeled(msg(live === 1 ? 'Let {0} subroutine fire' : 'Let {0} subroutines fire', live)), fires: true }
     }
     case 'movement':
       return {
-        phase: 'Before jack out',
-        label: runner ? 'Proceed to jack-out decision' : 'Let Runner decide',
-        detail: 'The Runner can still jack out at the next step.',
+        phase,
+        ...labeled(msg(runner ? 'Proceed to jack-out decision' : 'Let Runner decide')),
+        detail: msg('The Runner can still jack out at the next step.'),
       }
     case 'inward':
-      return { phase, label: 'Continue to next ice' }
+      return { phase, ...labeled(msg('Continue to next ice')) }
     case 'approach-server':
       return v.run?.phase === 'movement'
-        ? { phase: 'Movement', label: 'Continue run' }
-        : { phase: 'Before server effects', label: runner ? 'Approach server' : 'Let Runner approach',
-            detail: 'Resolve approach effects next. If the run continues, successful-run effects come before access.' }
+        ? { phase: msg('Movement'), ...labeled(msg('Continue run')) }
+        : { phase: msg('Before server effects'), ...labeled(msg(runner ? 'Approach server' : 'Let Runner approach')),
+            detail: msg('Resolve approach effects next. If the run continues, successful-run effects come before access.') }
   }
 }
 
 // The actual jack-out decision also uses “continue”, but has no window.
+export function decisionMessage(v: View, a: Action): Message {
+  const step = a.kind === 'continue' && priorityStep(v)
+  if (step) return step.labelMessage
+  return a.labelMessage ?? msg('@legacy', a.label)
+}
+
 export function decisionLabel(v: View, a: Action) {
-  if (a.kind === 'continue') return priorityStep(v)?.label ?? a.label
-  return a.label
+  return english(decisionMessage(v, a))
 }

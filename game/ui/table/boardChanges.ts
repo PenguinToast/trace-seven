@@ -1,9 +1,11 @@
-import { agendaPoints, type Award } from './agendaFeedback.ts'
-import { damageCalculation } from './damageCalculation.ts'
+import { appendLabel, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import * as L from '../../engine/logMessages.ts'
+import { agendaPointMessage, type Award } from './agendaFeedback.ts'
+import { damageCalculationMessage } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
-import { breakCaption, groupBreaks } from './breakFeedback.ts'
+import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventCaption } from '../../logEvents.ts'
+import { boardEvents, eventMessage } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
@@ -20,6 +22,9 @@ export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
 export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string } }
 export type BoardChange = {
+  labelMessage?: Message
+  compactMessage?: Message
+  logMessage?: L.StructuredLog
   side: Side
   target: Target
   uid?: string
@@ -52,15 +57,29 @@ export type BoardChange = {
   advanceFrom?: Advancement['source']
 }
 
-export function runCaption(result: RunOutcome, previous: View, current: View) {
+function compact(compactMessage: Message) {
+  return { compactMessage, compactLabel: english(compactMessage) }
+}
+
+function receipt(logMessage?: L.StructuredLog, fallback?: Message) {
+  return logMessage ? { logMessage, label: logMessage.raw } : fallback && labeled(fallback)
+}
+
+const print = (id: string) => cardName(cards[id].title)
+const withSource = (message: Message, id?: string) => id ? join([message, print(id)]) : message
+const countCards = (n: number) => msg(n === 1 ? '{0} card' : '{0} cards', n)
+const clicks = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
+
+export function runMessage(result: RunOutcome, previous: View, current: View) {
   const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
   const source = result.sourceId && cards[result.sourceId]
   const name = source && (source.type === 'identity' ? identityName(source.title) : source.title)
-  const summary = result.kind === 'success' ? 'Run successful'
-    : result.kind === 'jack' ? 'Jacked out'
-    : name ? 'Stopped by ' + name : 'Run ended'
-  return site ? site.label + ' · ' + summary : summary
+  const summary = result.kind === 'success' ? msg('Run successful')
+    : result.kind === 'jack' ? msg('Jacked out')
+    : name ? msg('Stopped by {0}', cardName(name)) : msg('Run ended')
+  return site ? join([serverName(site.label), summary]) : summary
 }
+
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -122,11 +141,17 @@ function counterDeltas(before: Face | undefined, after: Face) {
   return changes
 }
 
-function counterLabel({ kind, amount }: CounterDelta) {
-  if (kind === 'credit') return signed(amount) + '₡ held'
-  const counter = Math.abs(amount) === 1 ? ' counter' : ' counters'
-  const unit = kind === 'badPub' ? 'bad publicity' + counter : kind === 'agenda' ? 'agenda' + counter : kind
-  return signed(amount) + ' ' + unit
+function counterMessage({ kind, amount }: CounterDelta) {
+  const n = signed(amount)
+  switch (kind) {
+    case 'credit': return msg('{0}₡ held', n)
+    case 'badPub': return named(Math.abs(amount) === 1 ? '{n} bad publicity counter' : '{n} bad publicity counters', { n })
+    case 'agenda': return named(Math.abs(amount) === 1 ? '{n} agenda counter' : '{n} agenda counters', { n })
+    case 'power': return msg('{0} power', n)
+    case 'advancement': return msg('{0} advancement', n)
+    case 'virus': return msg('{0} virus', n)
+    default: return msg('{0} {1}', n, msg(kind))
+  }
 }
 
 function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>, boosted?: string) {
@@ -135,8 +160,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     (current.run?.phase !== 'encounter-ice' || current.run.ice !== previous.run.ice)
   const purged = changes.some(c => c.purge?.length) ? changes.flatMap(c => c.purge ?? []) : undefined
   const sockets = new Map<string, BoardChange>()
-  function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
-    const card: BoardChange = { side, target: 'card', uid: surface, label }
+  function pulse({ side, area, surface, site, face }: Spot, label?: Message, moved = false, counters?: CounterDelta[]) {
+    const card: BoardChange = { side, target: 'card', uid: surface, ...(label && labeled(label)) }
     if (surface !== face.uid) {
       card.hosted = true
       // One tab per host. Docking shows the initial count. For subsequent
@@ -179,21 +204,24 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       before.site?.id !== site?.id || before.host?.uid !== host?.uid
     if (moved && before) pulse(before, undefined, true)
     const a = before?.face
-    const details: string[] = []
+    const details: Message[] = []
     let strength: StrengthChange | undefined
     if (moved && !host && site) {
-      const verb = before?.site ? 'Moved to ' : 'Installed · '
-      details.push(verb + site.label)
+      const destination = serverName(site.label)
+      details.push(before?.site ? join([msg('Moved to'), destination], ' ') : join([msg('Installed'), destination]))
     }
-    if (host && host.uid !== before?.host?.uid) details.push('Hosted on ' + (title(host) || 'facedown card'))
-    if (face.rezzed && !a?.rezzed) details.push('Rezzed')
+    if (host && host.uid !== before?.host?.uid) {
+      const name = title(host)
+      details.push(msg('Hosted on {0}', name ? cardName(name) : msg('facedown card')))
+    }
+    if (face.rezzed && !a?.rezzed) details.push(msg('Rezzed'))
     if (a && !moved) {
-      if (a.rezzed && !face.rezzed) details.push('Derezzed')
-      else if ((a.face ?? 0) !== (face.face ?? 0)) details.push('Flipped')
+      if (a.rezzed && !face.rezzed) details.push(msg('Derezzed'))
+      else if ((a.face ?? 0) !== (face.face ?? 0)) details.push(msg('Flipped'))
       else if (a.rezzed === face.rezzed && (a.id !== face.id || a.facedown !== face.facedown))
-        details.push(!face.id || face.facedown ? 'Facedown' : 'Faceup')
+        details.push(msg(!face.id || face.facedown ? 'Facedown' : 'Faceup'))
       if (a.strength !== undefined && face.strength !== undefined && a.strength !== face.strength) {
-        details.push(signed(face.strength - a.strength) + ' strength')
+        details.push(msg('{0} strength', signed(face.strength - a.strength)))
         // A breaker activation has its own step-by-step roll. Expiring
         // temporary modifiers as we pass the ice isn't another activation.
         if (!host && !leavingEncounter && uid !== boosted && a.id && a.id === face.id &&
@@ -201,15 +229,15 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           strength = { from: a.strength, to: face.strength }
       }
       if (site && a.advancement !== undefined && face.advancement !== undefined && a.advancement !== face.advancement)
-        details.push('Needs ' + face.advancement + ' advancements')
+        details.push(msg('Needs {0} advancements', face.advancement))
       if (face.iceTypes && a.iceTypes && differs(a.iceTypes, face.iceTypes))
-        details.push(face.iceTypes.join(' / ') || 'Ice types removed')
+        details.push(face.iceTypes.length ? join(face.iceTypes.map(type => msg(type)), ' / ') : msg('Ice types removed'))
     }
     // Counters normally clear on leaving play. Don't describe that reset
     // as an activation or a payment by the former card.
     const counters = counterDeltas(area === before?.area ? a : undefined, face)
     for (const delta of counters)
-      if (delta.kind !== 'credit' || !current.resources) details.push(counterLabel(delta))
+      if (delta.kind !== 'credit' || !current.resources) details.push(counterMessage(delta))
     const subsChanged = a?.subs?.length !== face.subs?.length || face.subs?.some((s, i) => {
       const t = a?.subs?.[i]
       return s.label !== t?.label || s.broken !== t.broken || s.fired !== t.fired
@@ -221,26 +249,24 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       ? subroutineChange(a, face, expiring)
       : undefined
     if (edit) {
-      details.push(edit.caption)
-      if (edit.repeated) details.push(edit.repeated)
+      details.push(edit.captionMessage)
+      if (edit.repeatedMessage) details.push(edit.repeatedMessage)
     }
     const suppressionChanged = !moved && !host && !!a?.suppressed !== !!face.suppressed
     if (moved || details.length || subsChanged || counters.length || suppressionChanged) {
-      const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
+      const hidden = msg(area === 'ice' && !host ? 'Ice' : 'Facedown card')
       // Derezzing hides the new face, but the card that just powered down
       // was public. Don't transfer that name across a move or a later change.
       const known = title(face) || (!moved && a?.rezzed && !face.rezzed && title(a))
-      const name = known || (site && !moved ? hidden + ' · ' + site.label : hidden)
+      const name = known ? cardName(known) : site && !moved ? join([hidden, serverName(site.label)]) : hidden
       // Keep individual losses in history. The sweep replaces only the
       // virus animation, so a simultaneous derez or other change still flashes.
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
-      const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, remaining)
+      const label = details.length ? join([name, ...details]) : undefined
+      const card = pulse(spot, edit?.source && label ? join([cardName(edit.source), label], ' → ') : label, moved, remaining)
       if (suppressionChanged) card.suppression = face.suppressed ? 'off' : 'on'
-      if (edit) {
-        card.subroutines = edit
-        if (edit.source) card.label = edit.source + ' → ' + card.label
-      }
+      if (edit) card.subroutines = edit
       if (strength) card.strength = strength
       // A reveal can show the same art without rezzing. Cards entering
       // play already rezzed have their own install motion.
@@ -249,7 +275,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount
-        card.compactLabel = site.label + ' · ' + signed(amount) + (Math.abs(amount) === 1 ? ' counter' : ' counters')
+        const count = named(Math.abs(amount) === 1 ? '{n} counter' : '{n} counters', { n: signed(amount) })
+        Object.assign(card, compact(join([serverName(site.label), count])))
       }
     }
   }
@@ -258,7 +285,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     // Identification is once per turn, even if the same central was
     // marked last turn and the intervening clear wasn't displayed.
     if (site.marked && (!a?.marked || previous.turn !== current.turn || previous.active !== current.active)) {
-      changes.push({ side: 'runner', target: 'mark', server: site.id, label: 'Marked ' + site.label })
+      changes.push({ side: 'runner', target: 'mark', server: site.id, ...labeled(msg('Marked {0}', serverName(site.label))) })
     }
     // Compare only surviving ice; installing or removing inner ice shifts
     // indices without swapping the surviving pieces.
@@ -267,7 +294,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     const kept = site.ice.filter(f => protects(old.get(f.uid)))
     const swapped = kept.filter((f, i) => f.uid !== was[i]?.uid)
     if (swapped.length) {
-      changes.push({ side: 'corp', target: 'server', server: site.id, label: 'Ice reordered · ' + site.label })
+      changes.push({ side: 'corp', target: 'server', server: site.id, ...labeled(msg('Ice reordered · {0}', serverName(site.label))) })
       for (const f of swapped) changes.push({ side: 'corp', target: 'card', uid: f.uid })
     }
   }
@@ -282,38 +309,44 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   let boosted: string | undefined
   const events = groupBreaks(boardEvents(previous, current))
   for (const event of events) {
+    const logMessage = eventMessage(current, event)
     if (event.boosts) boosted = event.boosts[0].source
-    const pulse = (target: Target, label?: string) =>
-      changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
+    const side = 'side' in event ? event.side : 'runner'
+    const pulse = (target: Target, message?: Message) =>
+      changes.push({ side, target, ...(message && labeled(message)) })
+    const fromLog = (target: Target, fallback?: Message) =>
+      changes.push({ side, target, ...receipt(logMessage, fallback) })
     switch (event.kind) {
       case 'psi': {
         const comparison = event.corp === event.runner ? ' = ' : ' ≠ '
-        const compactLabel = 'Psi · Corp ' + event.corp + comparison + 'Runner ' + event.runner
-        changes.push({ side: 'corp', target: 'card', uid: event.uid, bidResult: true, psi: event, compactLabel,
-          label: eventCaption(current, event) ?? cards[event.id].title + ' · ' + compactLabel })
+        const result = join([msg('Psi · Corp'), msg('{0}', event.corp)], ' ')
+        const runner = join([msg('Runner'), msg('{0}', event.runner)], ' ')
+        const summary = join([result, runner], comparison)
+        changes.push({ side: 'corp', target: 'card', uid: event.uid, bidResult: true, psi: event,
+          ...compact(summary), ...receipt(logMessage, join([print(event.id), summary])) })
         break
       }
       case 'trace': {
-        const totals = (event.base + event.corp) + '–' + (event.link + event.runner)
-        const compactLabel = (event.success ? 'Trace hit ' : 'Evaded ') + totals + ' · ' + cards[event.id].title
-        changes.push({ side: 'runner', target: 'card', uid: event.uid, bidResult: true, compactLabel,
-          label: eventCaption(current, event) ?? compactLabel })
+        const totals = msg('{0}–{1}', event.base + event.corp, event.link + event.runner)
+        const summary = withSource(join([msg(event.success ? 'Trace hit' : 'Evaded'), totals], ' '), event.id)
+        changes.push({ side: 'runner', target: 'card', uid: event.uid, bidResult: true,
+          ...compact(summary), ...receipt(logMessage, summary) })
         break
       }
       case 'prevent': {
-        const source = cards[event.id].title
-        const blocked = event.intercept === 'encounter' ? 'Ability blocked' : 'Stop prevented'
+        const blocked = msg(event.intercept === 'encounter' ? 'Ability blocked' : 'Stop prevented')
         // A removal already puts the card's name on the next line.
         const removed = events.some(e => e.kind === 'remove' && e.uid === event.uid && e.id === event.id)
+        const effect = event.effectMessage ?? msg('@legacy', event.effect)
         changes.push({ side: event.side, target: 'card', uid: event.uid, prevention: true,
-          label: event.effect + ' · ' + source,
-          ...(event.intercept && { compactLabel: removed ? blocked : blocked + ' · ' + source }) })
+          ...labeled(withSource(effect, event.id)),
+          ...(event.intercept && compact(removed ? blocked : withSource(blocked, event.id))) })
         break
       }
       case 'damage': {
-        const source = event.source ? ' · ' + cards[event.source].title : ''
-        const formula = damageCalculation(event)
-        pulse('hand', event.amount + ' ' + event.type + ' damage' + source + (formula ? ' · ' + formula : ''))
+        const hit = withSource(L.damage(event.amount, event.type), event.source)
+        const formula = damageCalculationMessage(event)
+        pulse('hand', formula ? join([hit, formula]) : hit)
         break
       }
       case 'return': {
@@ -321,11 +354,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (destination === 'hand') toHand[side]++
         else toDeck[side]++
         const ice = !id && previous.servers.some(s => s.ice.some(f => f.uid === event.uid))
-        const name = id ? cards[id].title : ice ? 'Unrezzed ice' : 'Facedown card'
-        const zone = pileName(side, destination)
-        const cause = source && source !== id ? ' · ' + cards[source].title : ''
-        const compactLabel = name + ' → ' + zone + cause
-        changes.push({ side, target: destination, label: eventCaption(current, event) ?? compactLabel, compactLabel })
+        const name = id ? print(id) : msg(ice ? 'Unrezzed ice' : 'Facedown card')
+        const path = join([name, msg(pileName(side, destination))], ' → ')
+        const summary = withSource(path, source !== id ? source : undefined)
+        changes.push({ side, target: destination, ...receipt(logMessage, summary), ...compact(summary) })
         break
       }
       case 'transfer':
@@ -336,40 +368,40 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (destination === 'deck') toDeck[side]++
         // End-turn discards already have a batch caption.
         if (destination === 'discard') break
-        const path = pileName(side, from) + ' → ' + pileName(side, destination)
+        const path = join([msg(pileName(side, from)), msg(pileName(side, destination))], ' → ')
         const cause = source ? cards[source] : undefined
         const name = cause?.type === 'identity' ? identityName(cause.title) : cause?.title
         changes.push({ side, target: destination,
-          label: cause ? cause.title + ' · ' + path : path,
-          compactLabel: name ? path + ' · ' + name : path })
+          ...labeled(cause ? join([cardName(cause.title), path]) : path),
+          ...compact(name ? join([path, cardName(name)]) : path) })
         break
       }
       case 'draw':
         toHand[event.side] += event.count
         changes.push({
           side: event.side, target: 'hand', faces: drawnCards(event, current),
-          label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards') + (event.source ? ' · ' + cards[event.source].title : ''),
+          ...labeled(withSource(join([msg('Draws'), countCards(event.count)], ' '), event.source)),
         })
         pulse('deck')
         break
       case 'mulligan':
-        pulse('hand', 'Takes a mulligan')
+        pulse('hand', msg('Takes a mulligan'))
         pulse('deck')
         break
       case 'score':
       case 'addToScore':
       case 'steal': {
-        const title = cards[event.id].title
-        const label = event.kind === 'addToScore' ? 'Adds ' + title + ' to score area'
-          : (event.kind === 'score' ? 'Scores ' : 'Steals ') + title
-        changes.push({ side: event.side, target: 'score', label, award: event })
+        const card = print(event.id)
+        const message = event.kind === 'addToScore' ? msg('Adds {0} to score area', card)
+          : join([msg(event.kind === 'score' ? 'Scores' : 'Steals'), card], ' ')
+        changes.push({ side: event.side, target: 'score', ...labeled(message), award: event })
         break
       }
       case 'forfeit':
-        changes.push({ side: event.side, target: 'score', label: 'Forfeits ' + cards[event.id].title, destination: 'removed' })
+        changes.push({ side: event.side, target: 'score', ...labeled(msg('Forfeits {0}', print(event.id))), destination: 'removed' })
         break
       case 'play': {
-        const play: BoardChange = { side: event.side, target: 'resolving', label: 'Plays ' + cards[event.id].title, played: event.id }
+        const play: BoardChange = { side: event.side, target: 'resolving', ...labeled(msg('Plays {0}', print(event.id))), played: event.id }
         if (event.uid) plays.set(event.uid, play)
         changes.push(play)
         break
@@ -383,27 +415,30 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           play.destination = destination
           play.target = destination
           plays.delete(uid)
-        } else changes.push({ side, target: destination, label: cards[id].title, destination })
+        } else changes.push({ side, target: destination, ...labeled(print(id)), destination })
         break
       }
       case 'install':
         // Corp and hosted installs have a destination and a seat-visible
         // caption in cardChanges. Don't repeat them as a play.
         if (event.side === 'runner' && event.id && !(event.uid && now.get(event.uid)?.host))
-          changes.push({ side: event.side, target: 'other', label: 'Installs ' + cards[event.id].title, played: event.id })
+          changes.push({ side: event.side, target: 'other', ...labeled(msg('Installs {0}', print(event.id))), played: event.id })
         break
-      case 'discard': pulse('discard', 'Discards ' + event.count); break
+      case 'discard': pulse('discard', msg('Discards {0}', event.count)); break
       case 'sabotage': {
         const { side, hq, rd, ids } = event
-        const split = [hq && hq + ' HQ', rd && rd + ' R&D'].filter(Boolean).join(', ')
-        const compactLabel = 'Sabotage ' + split
-        changes.push({ side, target: 'discard', label: eventCaption(current, event) ?? compactLabel, compactLabel,
+        const split = join([...(hq ? [msg('{0} {1}', hq, msg('HQ'))] : []),
+          ...(rd ? [msg('{0} {1}', rd, msg('R&D'))] : [])], ', ')
+        const summary = named('Sabotage {n}', { n: split })
+        changes.push({ side, target: 'discard', ...receipt(logMessage, summary), ...compact(summary),
           faces: ids?.map((id, i) => ({ id, uid: 'sabotage-' + i })) })
         break
       }
       case 'trash': {
-        const label = event.id ? 'Trashed ' + cards[event.id].title : eventCaption(current, event)
-        pulse(event.removed ? 'removed' : 'discard', event.removed ? label + ' · Removed from game' : label)
+        const trash = event.id ? msg('Trashed {0}', print(event.id)) : logMessage?.message
+        if (event.removed) pulse('removed', trash ? join([trash, msg('Removed from game')]) : msg('Removed from game'))
+        else if (event.id) pulse('discard', trash)
+        else fromLog('discard')
         break
       }
       case 'shuffle': {
@@ -414,34 +449,32 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           break
         }
         const { side, count, source } = event
-        const deck = pileName(side, 'deck')
-        const name = source && cards[source].title
-        const compactLabel = 'Shuffled ' + (count ? count + ' into ' : '') + deck + (name ? ' · ' + name : '')
+        const deck = msg(pileName(side, 'deck'))
+        const summary = withSource(count ? msg('Shuffled {0} into {1}', count, deck) : join([msg('Shuffled'), deck], ' '), source)
         toDeck[side] += count ?? 0
-        changes.push({ side, target: 'deck', label: eventCaption(current, event) ?? compactLabel, compactLabel })
+        changes.push({ side, target: 'deck', ...receipt(logMessage, summary), ...compact(summary) })
         break
       }
       case 'purge':
-        changes.push({ side: event.side, target: 'purge', label: eventCaption(current, event), purge: event.removed })
+        changes.push({ side: event.side, target: 'purge', ...receipt(logMessage), purge: event.removed })
         break
       case 'remove':
         if (event.id) changes.push({
-          side: event.side, target: 'removed', label: cards[event.id].title, destination: 'removed',
+          side: event.side, target: 'removed', ...labeled(print(event.id)), destination: 'removed',
         })
-        else pulse('removed', eventCaption(current, event) ?? 'Card removed from game')
+        else fromLog('removed', msg('Card removed from game'))
         break
-      case 'aside': pulse('aside', eventCaption(current, event)); break
+      case 'aside': fromLog('aside'); break
       case 'reveal': {
         const { ids, side, source } = event
         if (!ids?.length) {
           // Private looks and older replays have a log line only.
-          pulse('other', eventCaption(current, event))
+          fromLog('other')
           break
         }
-        const count = ids.length === 1 ? '1 card' : ids.length + ' cards'
-        const label = 'Revealed ' + count + (source ? ' · ' + cards[source].title : '')
-        changes.push({ side, target: 'other', label, revealed: ids,
-          compactLabel: ids.length === 1 ? 'Revealed · ' + cards[ids[0]].title : label })
+        const label = withSource(msg('Revealed {0}', countCards(ids.length)), source)
+        changes.push({ side, target: 'other', ...labeled(label), revealed: ids,
+          ...compact(ids.length === 1 ? msg('Revealed · {0}', print(ids[0])) : label) })
         break
       }
       case 'successfulRun':
@@ -449,23 +482,24 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         // A standalone boost already appears in the live card deltas.
         if (event.kind === 'run' && event.boost) break
         if (event.outcome) changes.push({
-          side: 'runner', target: 'run', label: runCaption(event.outcome, previous, current), outcome: event.outcome,
+          side: 'runner', target: 'run', ...labeled(runMessage(event.outcome, previous, current)), outcome: event.outcome,
         })
         else if (event.kind === 'run' && event.replacement) {
           const { target, source } = event.replacement
           const site = current.servers.find(s => s.id === target)
-          const compactLabel = site ? 'Breach ' + site.label + ' instead' : cards[source.id].title + ' · No breach'
-          changes.push({ side: 'runner', target: 'run', compactLabel, label: eventCaption(current, event) ?? compactLabel })
+          const summary = site ? msg('Breach {0} instead', serverName(site.label)) : join([print(source.id), msg('No breach')])
+          changes.push({ side: 'runner', target: 'run', ...compact(summary), ...receipt(logMessage, summary) })
         } else if (event.kind === 'run' && event.blockedSteal) {
           changes.push({ side: 'runner', target: 'run', blockedSteal: event.blockedSteal,
-            label: eventCaption(current, event) ?? 'Can’t steal ' + cards[event.blockedSteal].title })
+            ...receipt(logMessage, msg('Can’t steal {0}', print(event.blockedSteal))) })
         } else if (event.kind === 'run' && event.break) {
           const { boosts, break: hit } = event
-          const strength = boosts ? ' · Strength ' + boosts[0].from + ' → ' + boosts.at(-1)!.to : ''
-          changes.push({ side: event.side, target: 'run', label: breakCaption(hit) + strength, break: hit })
+          const broken = breakMessage(hit)
+          const strength = boosts && msg('Strength {0}', msg('{0} → {1}', boosts[0].from, boosts.at(-1)!.to))
+          changes.push({ side: event.side, target: 'run', ...labeled(strength ? join([broken, strength]) : broken), break: hit })
         } else if (event.kind === 'run' && event.bypass)
-          changes.push({ side: event.side, target: 'run', label: eventCaption(current, event), bypass: true })
-        else pulse('run', eventCaption(current, event))
+          changes.push({ side: event.side, target: 'run', ...receipt(logMessage), bypass: true })
+        else fromLog('run')
         break
     }
   }
@@ -485,7 +519,7 @@ function handLimitFeedback(previous: View, current: View, side: Side, events: Bo
   if (side === 'runner') for (const e of events) if (e.kind === 'damage' && e.type === 'core') damage.push(e)
   const core = damage.reduce((sum, hit) => sum + hit.amount, 0)
   const handLimit: HandLimitMotion = { from, to }
-  const causes: string[] = []
+  const causes: Message[] = []
   // Old or skipped frames can be missing causes. Only send a trail when
   // a single public source explains the entire change.
   if (changes.reduce((sum, m) => sum + m.amount, -core) === to - from) {
@@ -493,17 +527,18 @@ function handLimitFeedback(previous: View, current: View, side: Side, events: Bo
     for (const { id, uid, amount } of changes) {
       const card = cards[id]
       const name = card.type === 'identity' ? identityName(card.title) : card.title
-      causes.push(name + (combined ? ' ' + signed(amount) : ''))
+      causes.push(combined ? msg('{0} {1}', cardName(name), signed(amount)) : cardName(name))
       if (!combined) handLimit.source = { id, uid }
     }
     if (core) {
-      causes.push('Core damage' + (combined ? ' ' + signed(-core) : ''))
+      causes.push(combined ? msg('{0} {1}', msg('Core damage'), signed(-core)) : msg('Core damage'))
       if (!combined && damage.length === 1 && damage[0].source)
         handLimit.source = { id: damage[0].source, uid: damage[0].sourceUid }
     }
   }
-  const cause = causes.length ? ' · ' + causes.join(' · ') : ''
-  return { side, target: 'hand', handLimit, label: 'Hand limit ' + to + cause, compactLabel: 'Limit ' + to + cause }
+  return { side, target: 'hand', handLimit,
+    ...labeled(join([msg('{0} {1}', msg('Hand limit'), to), ...causes])),
+    ...compact(join([msg('{0} {1}', msg('Limit'), to), ...causes])) }
 }
 
 function clickFeedback(previous: View, current: View, side: Side, nextTurn: boolean): BoardChange | undefined {
@@ -523,21 +558,20 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
     // A skipped decision can have the right net delta by coincidence.
     // Show a card route only for a continuous history of this balance.
     if (complete && count === to) {
-      const label = steps.map(c => signed(c.amount) + (Math.abs(c.amount) === 1 ? ' click' : ' clicks') +
-        (c.source ? ' · ' + cards[c.source.id].title : '')).join(' → ')
-      const compactLabel = steps.map(c => signed(c.amount)).join(' → ') + ' clicks'
-      return { side, target: 'clicks', clicks: { from: start, to, effects: steps }, label, compactLabel }
+      const label = join(steps.map(c => withSource(clicks(c.amount), c.source?.id)), ' → ')
+      const short = msg('{0} clicks', steps.map(c => signed(c.amount)).join(' → '))
+      return { side, target: 'clicks', clicks: { from: start, to, effects: steps }, ...labeled(label), ...compact(short) }
     }
   }
   if (nextTurn) {
     const usual = side === 'runner' ? 4 : 3
-    return { side, target: 'clicks', label: to === usual ? undefined : to + (to === 1 ? ' click left' : ' clicks left') }
+    return { side, target: 'clicks', ...(to !== usual && labeled(msg(to === 1 ? '{0} click left' : '{0} clicks left', to))) }
   }
   if (from === to) return
   const delta = to - from
   const routine = delta === -1 && previous.phase === 'action' && previous.active === side
   return { side, target: 'clicks', clicks: { from, to },
-    label: routine ? undefined : signed(delta) + (Math.abs(delta) === 1 ? ' click' : ' clicks') }
+    ...(!routine && labeled(clicks(delta))) }
 }
 
 export function boardChanges(previous: View, current: View): BoardChange[] {
@@ -551,30 +585,31 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   for (const side of sides) {
     const before = previous[side]
     const after = current[side]
-    const pulse = (target: Target, label?: string) => changes.push({ side, target, label })
+    const pulse = (target: Target, message?: Message) => changes.push({ side, target, ...(message && labeled(message)) })
     const clicks = clickFeedback(previous, current, side, nextTurn)
     if (clicks) changes.push(clicks)
     // Card searches and older recordings can change counts without a receipt.
     // Report the net changes without guessing the card or its origin.
     const hand = after.hand.length - before.hand.length
     const deck = after.deck - before.deck
-    if (hand) pulse('hand', hand > toHand[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
-    if (deck) pulse('deck', deck > toDeck[side] ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
+    if (hand) pulse('hand', hand > toHand[side] ? msg('{0} {1}', msg(side === 'corp' ? 'HQ' : 'Grip'), signed(hand)) : undefined)
+    if (deck) pulse('deck', deck > toDeck[side] ? msg('{0} {1}', msg(side === 'corp' ? 'R&D' : 'Stack'), signed(deck)) : undefined)
     if (before.handSize !== after.handSize) changes.push(handLimitFeedback(previous, current, side, events))
     let points = after.points - before.points
-    const scores = changes.filter(c => c.side === side && c.target === 'score' && c.label)
+    const scores = changes.filter((c): c is BoardChange & { label: string } =>
+      c.side === side && c.target === 'score' && !!c.label)
     // A card's value on entry can differ from the net change after
     // triggers. Keep each recorded award distinct from later points.
     const unknown = scores.filter(c => c.award?.points === undefined)
     for (const score of scores) {
       const value = score.award?.points
       if (value === undefined) continue
-      score.label += ' · ' + agendaPoints(value)
+      appendLabel(score, agendaPointMessage(value))
       points -= value
     }
-    if (unknown.length === 1) unknown[0].label += ' · ' + agendaPoints(points)
-    else if (points) pulse('score', agendaPoints(points))
-    if (before.goal !== after.goal) pulse('score', after.goal + (after.goal === 1 ? ' point to win' : ' points to win'))
+    if (unknown.length === 1) appendLabel(unknown[0], agendaPointMessage(points))
+    else if (points) pulse('score', agendaPointMessage(points))
+    if (before.goal !== after.goal) pulse('score', msg(after.goal === 1 ? '{0} point to win' : '{0} points to win', after.goal))
     if (side === 'runner' && (before.memory !== after.memory || before.maxMemory !== after.maxMemory)) {
       const { memory: from = 0, maxMemory: oldLimit = 0 } = before
       const { memory: to = 0, maxMemory: limit = 0 } = after
@@ -582,7 +617,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       // limit and force a trash. Only the first case just ran out of room.
       const filled = from < oldLimit && to === limit && limit > 0
       changes.push({ side, target: 'memory', memory: { from, to, oldLimit, limit, filled },
-        label: oldLimit !== limit ? 'Memory limit ' + limit : undefined })
+        ...(oldLimit !== limit && labeled(msg('Memory limit {0}', limit))) })
     }
   }
   if (nextTurn) changes.push({ side: current.active, target: 'turn' })
@@ -594,6 +629,6 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   }
   if (differs(previous.mission?.progress, current.mission?.progress) ||
       differs(previous.mission?.targets, current.mission?.targets))
-    changes.push({ side: current.side, target: 'mission', label: 'Objective updated' })
+    changes.push({ side: current.side, target: 'mission', ...labeled(msg('Objective updated')) })
   return changes
 }

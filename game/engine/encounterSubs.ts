@@ -1,3 +1,4 @@
+import { joinMessages, labeled, msg } from './messages.ts'
 import { registry, type Game, type Run, type Subroutine } from './api.ts'
 import { def } from './pieces.ts'
 
@@ -13,10 +14,11 @@ export function replacementSub(g: Game) {
 
 export function describeSub(instruction: Subroutine, noEnd?: number) {
   const { label, effect: { subEffect } } = instruction
-  if (!noEnd || !subEffect?.end) return { label, subEffect }
+  if (!noEnd || !subEffect?.end) return { ...labeled(msg(label)), subEffect }
   const { end, ...rest } = subEffect
   const simple = end === 'run' && !Object.keys(rest).length
-  return { label: (simple ? '' : label + ' · ') + 'Can’t end the run this encounter.', subEffect: rest }
+  const prevented = msg('Can’t end the run this encounter.')
+  return { ...labeled(simple ? prevented : joinMessages([msg(label), prevented])), subEffect: rest }
 }
 
 // CR 9.8.3–4. An ice's variable subroutines disappear last-in first-out.

@@ -37,12 +37,12 @@ export function showPaymentTally(mat: Element, players: Element, tally: PaymentT
       { opacity: 1 }, { opacity: 0, offset: .12 }, { opacity: 0, offset: .88 }, { opacity: 1 },
     ], ms))
   }
-  for (const [i, { name, amount }] of tally.shares.entries()) {
+  for (const [i, { message, amount }] of tally.shares.entries()) {
     const cell = document.createElement('span')
     const label = document.createElement('span')
     const title = document.createElement('bdi')
     const value = document.createElement('b')
-    title.textContent = motionText(name)
+    title.textContent = motionText(message)
     label.append(title)
     labels.push(label)
     value.textContent = amount + '₡'

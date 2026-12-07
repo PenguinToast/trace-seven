@@ -1,11 +1,11 @@
-import type { Translate } from '../i18n/messages.ts'
+import { damage } from '../../engine/logMessages.ts'
+import { msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
-import { damageCalculation } from './damageCalculation.ts'
-import { feedbackLabel } from './feedbackText.ts'
+import { damageCalculationMessage } from './damageCalculation.ts'
 import './damage.css'
 
 type Impact = {
@@ -39,21 +39,18 @@ export function useDamageCue() {
   return { impact, show, reset: () => set(undefined) }
 }
 
-function damage(t: Translate, amount: number, type: string) {
-  return t('{n} ' + type + ' damage', { n: amount })
-}
-
 // Keep the actual hit separate from damage that is still being modified.
 export function IncomingDamage({ threat, grip, source }: {
   threat: NonNullable<View['incomingDamage']>
   grip: number
   source?: ReactNode
 }) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   const { amount, type, prevented } = threat
   return <div className="incomingDamage" role="status" data-damage={type}>
     {source && <div>{source}</div>}
-    <b key={amount}>{t('{n} ' + type + ' damage incoming', { n: amount })}</b>
+    <b key={amount}>{translate(named(type === 'net' ? '{n} net damage incoming'
+      : type === 'meat' ? '{n} meat damage incoming' : '{n} core damage incoming', { n: amount }))}</b>
     <div>{prevented > 0 && <span>{prevented} {t('prevented ·')} </span>}
       {grip} {t('in grip')}{amount > grip && <b> {t('· Flatline risk')}</b>}
     </div>
@@ -65,7 +62,7 @@ export function IncomingDamage({ threat, grip, source }: {
 
 function Hit({ hits }: { hits: DamageHit[] }) {
   const language = useLanguage()
-  const { t, card } = language
+  const { t, card, translate } = language
   const last = hits.at(-1)!
   // Combine consecutive hits from the same named source. A lethal hit
   // stands alone so its amount agrees with the grip check at flatline.
@@ -80,9 +77,9 @@ function Hit({ hits }: { hits: DamageHit[] }) {
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitLabel" data-hit-source={last.source}>
       <span>{last.source ? card(cards[last.source]).title : t('Runner hit')}</span>
-      <strong>{damage(t, amount, last.type)}{burst.length > 1 && ' · ' + t(burst.length + ' hits')}</strong>
+      <strong>{translate(damage(amount, last.type))}{burst.length > 1 && ' · ' + translate(msg('{0} hits', burst.length))}</strong>
     </div>
-    {burst.length === 1 && last.formula && <div className="hitFormula">{feedbackLabel(damageCalculation(last)!, language)}</div>}
+    {burst.length === 1 && last.formula && <div className="hitFormula">{translate(damageCalculationMessage(last)!)}</div>}
     {(penalty || lost.length > 0 || last.lethal) && <div className="hitFoot">
       {last.lethal && <b>{t('Flatline')}</b>}
       {penalty && <b>{t('Grip limit −')}{amount}{lost.length > 0 && ' · '}</b>}
@@ -90,7 +87,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     </div>}
     {start > 0 && <div className="hitEarlier">
       {t('Earlier ·')} {hits.slice(0, start).map(h =>
-        damage(t, h.amount, h.type) + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
+        translate(damage(h.amount, h.type)) + (h.source ? ' (' + card(cards[h.source]).title + ')' : '')).join(', ')}
     </div>}
   </div>
 }

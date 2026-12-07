@@ -1,4 +1,4 @@
-import { motionText } from './motionText.ts'
+import { motionCard } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
@@ -52,9 +52,9 @@ function relay(mat: Element, style: string) {
     const badge = document.createElement('span')
     badge.className = 'relayBadge'
     const source = document.createElement('span')
-    source.textContent = motionText(name)
+    source.textContent = name
     const effect = document.createElement('b')
-    effect.textContent = motionText(label)
+    effect.textContent = label
     badge.append(source, effect)
     layer.append(badge)
     if (inline) {
@@ -217,7 +217,7 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
         origins.push(from.el)
         source = new DOMRect(x, y, 0, 0)
       }
-      const badge = caption(income.source, '+' + income.amount + '₡', source ?? pool.box, inline, 112)
+      const badge = caption(motionCard(income.source), '+' + income.amount + '₡', source ?? pool.box, inline, 112)
       stops.push(finish(badge, pool.el, ...origins))
     }
     return () => { for (const stop of stops) stop() }

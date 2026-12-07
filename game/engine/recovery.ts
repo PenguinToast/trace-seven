@@ -8,13 +8,13 @@ import { TurnOrder } from './turnOrder.ts'
 // state travels automatically. New structured prompts need a decision here.
 export function pendingState(decision: Decision) {
   const {
-    options, prompt, pickHint, pickSteps, priorAccess, pause, priority, pickGroup, effectChoices,
+    options, prompt, promptMessage, pickHint, pickHintMessage, pickSteps, priorAccess, pause, priority, pickGroup, effectChoices,
     focus, turnOrder, funding, traceBid, psiBid, pickProgress, ...state
   } = decision
   state satisfies Record<string, string | number | boolean | undefined>
-  const { reason, ...payment } = funding ?? {}
-  const { consequence, ...trace } = traceBid ?? {}
-  const { match, differ, ...psi } = psiBid ?? {}
+  const { reason, reasonMessage, ...payment } = funding ?? {}
+  const { consequence, consequenceMessage, ...trace } = traceBid ?? {}
+  const { match, differ, matchMessage, differMessage, ...psi } = psiBid ?? {}
   // Validate the selected semantic input on replay and the complete
   // published menu at the head. Unchosen historical options may change.
   return { ...state, focus: focus?.uid, turnOrder, pickProgress, payment, trace, psi }

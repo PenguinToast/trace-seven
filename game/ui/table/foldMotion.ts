@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import type { View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cardFlight, pose } from './cardFlight.ts'
@@ -79,7 +80,7 @@ export function animateRedraw(draw: Redraw, before: View, positions: Map<string,
   fx(ring, [{ opacity: 0, scale: .25 }, { opacity: 1, offset: .27 }, { opacity: 0, scale: 1.45 }], 202, 164)
   table.append(layer)
   if (!deck.el) {
-    const caption = pileCaption(layer, deck, pileName(side, 'deck'))
+    const caption = pileCaption(layer, deck, msg(pileName(side, 'deck')))
     fx(caption, [{ opacity: 0 }, { opacity: 1, offset: .29 }, { opacity: 1, offset: .65 }, { opacity: 0 }], 323, 90)
   }
   // Dismissing the decision panel clamps the hand scroll on compact

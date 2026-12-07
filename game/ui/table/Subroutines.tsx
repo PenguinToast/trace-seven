@@ -1,3 +1,4 @@
+import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -5,7 +6,7 @@ import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
-import { keywordText } from './keywordText.tsx'
+import { displayKeywords } from './keywordText.tsx'
 import { definitionText, glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { slots } from './shortcuts.ts'
@@ -42,21 +43,24 @@ export function SubroutineNumber({ index, status, icon }: {
 }
 
 export function IceStats({ ice }: { ice: Face }) {
-  return keywordText(ice.rezzed
-    ? (ice.iceTypes?.join(' · ') || 'Ice') + ' · Strength ' + ice.strength
-    : 'Unrezzed · Subroutines off')
+  const language = useLanguage()
+  const types = ice.iceTypes?.length ? ice.iceTypes.map(type => msg(type)) : [msg('Ice')]
+  const stats = ice.rezzed ? joinMessages([...types, msg('Strength {0}', ice.strength ?? 0)]) : msg('Unrezzed · Subroutines off')
+  return displayKeywords(language.translate(stats), undefined, language, english(stats))
 }
 
 export function SubStatus({ sub, index }: {
   sub: NonNullable<Face['subs']>[number]
   index: number
 }) {
+  const language = useLanguage()
+  const instruction = language.translate(sub.labelMessage ?? msg('@legacy', sub.label))
   const status = sub.broken ? 'Broken' : sub.fired ? 'Fired' : 'Unbroken'
   return (
     <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
       <span aria-hidden="true" className="subSheen" />
       <SubroutineNumber index={index} status={status} icon={sub.broken ? 'close' : sub.fired ? 'check' : undefined} />
-      <span className="subText">{keywordText(sub.label)}</span>
+      <span className="subText">{displayKeywords(instruction, undefined, language, sub.label)}</span>
     </div>
   )
 }
@@ -69,7 +73,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   disabled: boolean
 }) {
   const language = useLanguage()
-  const { t: tr, card, caption, text } = language
+  const { t: tr, card, translate, text } = language
   const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
@@ -79,15 +83,15 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   const remaining = ice.subs!.flatMap((s, i) => s.broken || s.fired ? [] : [i])
   const live = remaining.length
   const markAll = live > 3 && offers.some(a => canBreak(a.breakQuote, remaining))
-  const heading = multi ? 'Break ' + n + ' with…'
-    : n ? n + ' selected' + (n < live ? ' · Leave ' + (live - n) : '')
-    : max < live ? 'Select up to ' + max + ' to break'
-    : markAll ? 'Select breaks' : 'Select subroutines to break'
+  const heading = multi ? msg('Break {0} with…', n)
+    : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
+    : max < live ? msg('Select up to {0} to break', max)
+    : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
   return (
     <fieldset className="breakPicker" disabled={disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
         <div className="breakHeading">
-          <span>{keywordText(heading)}</span>
+          <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>
           {n ? <button className="bare" onClick={clear}>{tr('Clear')}</button>
             : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>{tr('Select all')}</button>}
         </div>
@@ -100,7 +104,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i]))
         if (sub.broken || sub.fired) return <SubStatus sub={sub} index={i} key={i} />
         const terms = new Set<Term>()
-        const line = keywordText(sub.label, terms, true)
+        const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))
+        const line = displayKeywords(instruction, terms, language, sub.label, true)
         return (
           <div className="subChoice" key={i}>
             <button
@@ -108,7 +113,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
               data-sub={i}
               data-number-key={(numbered && keyboard.keys[slots[i]] === String(i + 1)) || undefined}
               {...control(action)}
-              aria-label={tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(tr(sub.label))}
+              aria-label={tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)}
               aria-pressed={manual.length ? undefined : selected}
               disabled={!available}
               title={available ? undefined : n ? tr('No single ability can break these together') : tr('Cannot break with this ability')}
@@ -122,8 +127,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
               <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
               <span className="subText">{line}</span>
             </button>
-            <Readout className="subExplain bare" aria-label={tr('Explain subroutine ' + (i + 1))}
-              label={'Subroutine ' + (i + 1)}
+            <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
+              localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
               help={<>{tr(subroutine.help)}{[...terms].filter(t => t !== subroutine).map(t => (
                 <span className="subDefinition" key={t.label}><b>{tr(t.label)}</b> {definitionText(t, language)}</span>
               ))}</>}>
@@ -139,21 +144,22 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
             const copies = controls.v.rig.filter(f => f.id === a.id)
             const suffix = copies.length > 1 ? ' #' + (copies.findIndex(f => f.uid === a.card) + 1) : ''
             const name = card(cards[a.id!]).title + suffix
-            const price = breakPrice(q, n)
-            const math = q.boost ? tr(q.boost + '₡ boost + ' + (breakCost(q, n).credits - q.boost) + '₡ break') : undefined
+            const cost = breakPrice(q, n)
+            const price = translate(cost)
+            const math = q.boost ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
             return (
               <button
                 key={a.key}
                 className="breakConfirm"
                 {...keyboard.button(multi ? undefined : 'break')}
-                data-trash={price === 'Trash' || undefined}
-                aria-label={tr('Break') + ' ' + n + ' · ' + name + ' · ' + text(caption(price))}
+                data-trash={cost.key === 'Trash' || undefined}
+                aria-label={tr('Break') + ' ' + n + ' · ' + name + ' · ' + text(price)}
                 title={math && text(math)}
                 aria-description={math && text(math)}
                 {...preview.link(undefined, a.card)}
                 onClick={e => { if (e.detail < 2) controls.breakSelected(a) }}
               >
-                <span>{!multi && tr('Break') + ' ' + n + ' · '}{name}</span><strong>{caption(price)}</strong>
+                <span>{!multi && tr('Break') + ' ' + n + ' · '}{name}</span><strong>{price}</strong>
                 {math && !multi && <span className="breakMath">{math}</span>}
               </button>
             )

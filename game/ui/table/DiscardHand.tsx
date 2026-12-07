@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
@@ -15,7 +16,7 @@ import './turnDiscard.css'
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
   const language = useLanguage()
-  const { title, t, caption } = language
+  const { title, t, translate } = language
   const faceArt = useFaceArt()
   const { v, pressed, disabled } = controls
   const { end, count, choices, coachingDeck, required } = controls.discard!
@@ -32,10 +33,10 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const left = count - marked.length
   const ready = !left && !missing.length
   const guided = !!required && !controls.chosen
-  const label = left > 0 ? 'Select ' + left + (marked.length ? ' more' : '')
-    : left < 0 ? 'Deselect ' + Math.abs(left)
-    : end ? 'Discard & end turn'
-    : 'Discard ' + (count + locked)
+  const label = left > 0 ? msg(marked.length ? 'Select {0} more' : 'Select {0}', left)
+    : left < 0 ? msg('Deselect {0}', Math.abs(left))
+    : end ? msg('Discard & end turn')
+    : msg('Discard {0}', count + locked)
   const confirm = () => {
     const a = end ? choices[0] : choices.find(a => a.card === marked[0])
     if (a && ready) pressed(a.key, false, { discards: marked })
@@ -57,7 +58,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
           disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
         <button className="commitDiscards" data-shortcut="end"
           {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
-          <span aria-live="polite">{caption(label)}</span>
+          <span aria-live="polite">{translate(label)}</span>
         </button>
       </div>
       {hint && <div className="discardAdvice" role="status" data-warning={!!missing.length || advice?.warning || undefined}>

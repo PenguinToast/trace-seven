@@ -1,11 +1,12 @@
+import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
+import * as L from './logMessages.ts'
 /** The canonical match lives only on the server. A seeded input transcript is
  * its portable continuation, including suspended nested ability programs. */
 import { createHash, createHmac } from 'node:crypto'
-import { turnHeader } from '../logEvents.ts'
 import { winLabels, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import { duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
+import { promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -57,7 +58,7 @@ import {
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
-import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources, clickText } from './pieces.ts'
+import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -262,16 +263,16 @@ export class Match implements Game {
       extraPoints: 0,
     }
   }
-  log(text: string, audience?: Side, event?: PlayEvent) {
+  log(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     this.transcript.append(text, audience, event)
     if (audience || event?.kind === 'reveal') this.disclose()
   }
   // Smart timing reports a forced selection to its owner. That reminder
   // of an existing choice is different from a private peek or scout report.
-  logSelection(side: Side, text: string) {
+  logSelection(side: Side, text: L.StructuredLog) {
     this.transcript.append(text, side)
   }
-  report(event: PlayEvent, text: string, audience?: Side) {
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side) {
     this.log(text, audience, event)
   }
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions) {
@@ -317,13 +318,14 @@ export class Match implements Game {
     if (side === 'runner' && amount > 0 && duringRun(this))
       this.flags.gainedRunClick = (this.flags.gainedRunClick || 0) + 1
     if (!receipt)
-      this.log(side + (amount > 0 ? ' gains ' : ' loses ') + clickText(Math.abs(amount)) + this.resources.attribution(source ?? undefined))
+      this.log(L.lower(L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined))))
   }
   spendClicks(side: Side, amount: number, source: Piece | Piece[]) {
     if (!amount) return
     const card = Array.isArray(source) ? (source.length === 1 ? source[0] : null) : source
     this.changeClicks(side, -amount, card, 'included')
-    this.log(side + ' spends ' + clickText(amount) + this.resources.attribution(source))
+    this.log(L.lower(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
+      { clicks: L.clicks(amount) }), ...this.resources.attribution(source))))
   }
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
@@ -371,7 +373,9 @@ export class Match implements Game {
     p.faceup = faceup
     p.host = host
     if (!faceup) p.uid = this.uid()
-    this.log(title(host) + ' hosts ' + (faceup ? title(p) : 'a facedown card'))
+    this.log(L.line(host.owner, 'other', faceup
+      ? L.text('{card} hosts {card2}', { card: L.card(title(host)), card2: L.card(title(p)) })
+      : L.text('{card} hosts a facedown card', { card: L.card(title(host)) })))
   }
   blankRoot(p: Piece) {
     return (
@@ -480,7 +484,7 @@ export class Match implements Game {
       (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p),
     )
   }
-  finish(winner: Side, condition: WinCondition, detail?: string): never {
+  finish(winner: Side, condition: WinCondition, detail?: L.Message): never {
     if (winner === this.objective?.position.side && !this.objective.accepts(condition)) {
       winner = other(winner)
       condition = 'wrongGoal'
@@ -488,8 +492,9 @@ export class Match implements Game {
     }
     this.winner = winner
     this.winCondition = condition
-    this.reason = winLabels[condition] + (detail ? ' · ' + detail : '')
-    this.log(winner + ' wins · ' + this.reason)
+    const reason = condition === 'superdeep_borehole' ? L.card(winLabels[condition]) : L.msg(winLabels[condition])
+    this.reason = L.english(detail ? L.join([reason, detail]) : reason)
+    this.log(L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail)))
     throw Halt
   }
   private pointValue(p: Piece) {
@@ -524,25 +529,24 @@ export class Match implements Game {
   }
   *choose(
     side: Side,
-    msg: string,
+    question: Message,
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
     context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
   ): Flow<number> {
-    if (!choices.length) throw Error('No options for ' + msg)
+    if (!choices.length) throw Error('No options for ' + english(question))
     const decision: Decision = {
       side,
       phase: 'choice',
-      prompt: msg,
+      ...promptFields(question),
       focus,
       ...context,
-      options: choices.map((item) => {
-        const choice = typeof item === 'string' ? { label: item, value: item } : item
-        const { label, value, mode, creditCost, clickCost, subEffect } = choice
+      options: choices.map((choice) => {
+        const { label, labelMessage, value, mode, creditCost, clickCost, subEffect } = choice
         // Only opt in for seat-visible domain values. Composite identities
         // (payment accounts, hidden copies) always stay in [choiceValue].
-        const option: Option = { kind: 'choice', label, [choiceValue]: value }
+        const option: Option = { kind: 'choice', label, labelMessage, [choiceValue]: value }
         if (choice.message) option.message = choice.message
         if (publicPurpose) option.pickPurpose = publicPurpose
         if (mode !== undefined || publicPurpose) option.mode = mode ?? value
@@ -566,8 +570,8 @@ export class Match implements Game {
       this.payments.note('usedHardware')
   }
   *yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
-    const { prompt, yes = 'Yes', no = 'No', repeatDuringBreak } =
-      typeof question === 'string' ? { prompt: question } : question
+    const { prompt, yes = msg('Yes'), no = msg('No'), repeatDuringBreak } =
+      'prompt' in question ? question : { prompt: question }
     // Only the effect knows whether later payments offer the same response.
     const declined = repeatDuringBreak && focus && this.policy(side, 'encounter-ice') === 'smart'
       ? this.declinedDuringBreak : undefined
@@ -579,25 +583,26 @@ export class Match implements Game {
     if (skip) return false
     const accepted = (yield {
       side, phase: 'choice', focus,
-      prompt: declined ? prompt + ' (' + no + ' skips repeats during this break.)' : prompt,
+      ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
-        { kind: 'choice', label: yes, answer: true, pickPurpose, [choiceValue]: 'yes' },
-        { kind: 'choice', label: no, answer: false, pickPurpose, [choiceValue]: 'no' },
+        { kind: 'choice', ...labeled(yes), answer: true, pickPurpose, [choiceValue]: 'yes' },
+        { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
     }) === 0
     if (!accepted) declined?.add(key)
     if (accepted) this.usedOptional(side, focus)
     return accepted
   }
-  hiddenName(p: Piece) {
+  hiddenName(p: Piece) { return english(this.hiddenMessage(p)) }
+  hiddenMessage(p: Piece) {
     const s = this.servers.find((s) => s.id === p.server)
-    if (!s) return 'Facedown card'
+    if (!s) return msg('Facedown card')
     const i = s.ice.indexOf(p)
-    return s.label + ' · ' + (i >= 0 ? 'ice ' + (i + 1) : 'root ' + (s.root.indexOf(p) + 1))
+    return joinMessages([serverName(s.label), i >= 0 ? msg('ice {0}', i + 1) : msg('root {0}', s.root.indexOf(p) + 1)])
   }
   *pick(
     side: Side,
-    msg: string,
+    question: Message,
     pieces: Piece[],
     optional = false,
     focus?: Piece,
@@ -614,11 +619,14 @@ export class Match implements Game {
       ? pieces.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       : pieces
     const options: Option[] = list.map((p) => {
-      if (!isVisible(side, p)) return { kind: 'select', label: this.hiddenName(p), card: p.uid }
-      const a = action('select', title(p), p)
+      if (!isVisible(side, p)) return { kind: 'select', ...labeled(this.hiddenMessage(p)), card: p.uid }
+      const a = action('select', cardName(title(p)), p)
       if (pickByTitle(this, p, focus, details)) a.pickByTitle = true
       if (details?.gain) a.pickGain = details.gain(p)
-      if (details?.visibleVerb) a.pickVerb = details.visibleVerb(p)
+      if (details?.visibleVerb) {
+        a.pickVerbMessage = details.visibleVerb(p)
+        a.pickVerb = english(a.pickVerbMessage)
+      }
       if (details?.fromTop?.includes(p)) a.deckPosition = details.fromTop.indexOf(p) + 1
       if (details?.discardCount) a.discardCount = details.discardCount
       if (side === p.owner && details?.installDiscount !== undefined) {
@@ -630,8 +638,10 @@ export class Match implements Game {
     })
     if (details?.verb) for (const a of options) a.pickVerb ??= details.verb
     if (optional) options.push({
-      kind: 'choice', label: details?.declineLabel ?? (deck && !details?.fromTop ? 'Shuffle only' : 'Decline'),
+      kind: 'choice', ...labeled(typeof details?.declineLabel === 'object' ? details.declineLabel
+        : L.msg(details?.declineLabel ?? (deck && !details?.fromTop ? 'Shuffle only' : 'Decline'))),
       mode: 'decline', [choiceValue]: 'decline',
+      defaultDecline: !details?.declineLabel && !(deck && !details?.fromTop),
     })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
@@ -642,8 +652,8 @@ export class Match implements Game {
       (!!options[0].installCost && !details?.installQuoted)
     )
     const i = yield {
-      side, phase: 'choice', prompt: msg, focus, options, reviewTarget,
-      pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress,
+      side, phase: 'choice', ...promptFields(question), focus, options, reviewTarget,
+      pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
     }
     const selected = list[i]
     if (selected && optional) this.usedOptional(side, focus)
@@ -772,7 +782,7 @@ export class Match implements Game {
     if (zone === 'discard' && side === 'corp') this.flags.addedArchives = 1
     addedToScore?.(this, p, side, origin)
   }
-  removeFromGame(p: Piece, text?: string) {
+  removeFromGame(p: Piece, text?: L.StructuredLog) {
     const { owner: side, id, zone, marks } = p
     const from = side === 'corp' ? accessOrigin(p) : undefined
     this.move(p, 'other')
@@ -870,8 +880,9 @@ export class Match implements Game {
         // Keep one receipt per card, including its normal trash animation.
         // The log groups identical HQ lines without disclosing those cards.
         const hand = m.fromHand && !m.damage && who === p.owner
-        const context = hand ? (who === 'corp' ? ' · From HQ' : ' · From grip') + this.resources.attribution() : ''
-        const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card') + context
+        const context = hand ? [who === 'corp' ? L.text('From {server}', { server: L.msg('HQ') }) : L.msg('From grip'),
+          ...this.resources.attribution()] : []
+        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(title(p)) }) : L.msg('Trashed a facedown card'), ...context)
         if (m.damage) this.log(line) // Already part of the damage receipt.
         else this.transcript.trash(line, before, p)
       }
@@ -955,7 +966,7 @@ export class Match implements Game {
         const p =
           sources.length === 1
             ? sources[0]
-            : (yield* this.pick(side, 'Which damage prevention first?', sources))!
+            : (yield* this.pick(side, msg('Which damage prevention first?'), sources))!
         asked.add(p)
         const before = this.flags[key]
         yield* this.controlled(side, () => def(p).on!.beforeDamage(this, p), p)
@@ -963,8 +974,8 @@ export class Match implements Game {
           if (before > this.flags[key]) {
             const amount = before - this.flags[key]
             this.cascades.prevent({ kind: 'damage', source: p.id, amount, type })
-            prevented(this, p, (this.flags[key] ? '' : 'No hit · ') +
-              'Prevented ' + amount + ' ' + type + ' damage')
+            const effect = L.text('Prevented {damage}', { damage: L.damage(amount, type) })
+            prevented(this, p, this.flags[key] ? effect : L.join([L.msg('No hit'), effect]))
           }
           pending.delete(p)
           passes = 0
@@ -1047,12 +1058,12 @@ export class Match implements Game {
     this.resources.record('runner', 'tags', n, source && this.resources.cause(source))
     this.mission?.begin()
     this.mission?.tagged(n)
-    this.log('Runner takes ' + n + ' tag' + (n > 1 ? 's' : '') + attribution)
+    this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), ...attribution), tagChange: 'gain' })
     this.flags.tagged = (this.flags.tagged || 0) + 1
     yield* this.emit('tag', source)
     this.mission?.resolve(this)
   }
-  *removeTags(n: number, source?: Piece, purpose?: string): Flow {
+  *removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow {
     n = Math.min(n, this.runner.tags)
     if (n <= 0) return
     const corp = (this.effectSide ?? source?.owner) === 'corp'
@@ -1060,9 +1071,13 @@ export class Match implements Game {
     this.runner.tags -= n
     this.cascades.balance('tags', 'runner', this.runner.tags + n, this.runner.tags)
     this.resources.record('runner', 'tags', -n, source && this.resources.cause(source))
-    const actor = corp ? 'Corp' : 'Runner'
-    const via = source && !this.sourceAudience(source) ? ' uses ' + title(source) + ' ·' : ''
-    this.log(actor + via + ' removes ' + n + ' tag' + (n > 1 ? 's' : '') + (purpose ? ' ' + purpose : ''))
+    const via = source && !this.sourceAudience(source) && L.text(corp ? 'Corp uses {card}' : 'Runner uses {card}', { card: L.card(title(source)) })
+    const paid = purpose === 'basic'
+    const cost = paid && L.text('{clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(2) })
+    const change = L.text(purpose === 'rez' ? (via ? 'removes {tags} to rez ice' : 'Corp removes {tags} to rez ice')
+      : purpose === 'endRun' ? (via ? 'removes {tags} to end the run' : 'Corp removes {tags} to end the run')
+      : via ? 'removes {tags}' : corp ? 'Corp removes {tags}' : 'Runner removes {tags}', { tags: L.tags(n) })
+    this.log({ ...L.line(corp ? 'corp' : 'runner', 'tags', via, change, cost), tagChange: 'loss' })
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     yield* this.emit('removeTag')
   }
@@ -1071,7 +1086,8 @@ export class Match implements Game {
     if (!n) return
     this.corp.badPub += n
     this.resources.record('corp', 'badPub', n, source && this.resources.card(source))
-    this.log('Corp ' + (n > 0 ? 'takes ' : 'removes ') + Math.abs(n) + ' bad publicity' + this.resources.attribution(source))
+    this.log(L.corp(L.text(n > 0 ? 'Corp takes {counter}' : 'Corp removes {counter}',
+      { counter: L.text('{n} bad publicity', { n: Math.abs(n) }) }), ...this.resources.attribution(source)))
   }
   *badPublicity(n: number): Flow {
     this.changeBadPublicity(n)
@@ -1081,9 +1097,9 @@ export class Match implements Game {
     return destinations(this, p)
   }
   installDestination(
-    p: Piece, msg: string, sites: { id: string; label: string }[], discount = 0, split = false,
+    p: Piece, question: Message, sites: { id: string; label: string }[], discount = 0, split = false,
   ): Flow<string> {
-    return installDestination(this, p, msg, sites, discount, split)
+    return installDestination(this, p, question, sites, discount, split)
   }
   canInstall(p: Piece, discount = 0): boolean {
     return canInstall(this, p, discount)
@@ -1136,7 +1152,7 @@ export class Match implements Game {
     const points = this.pointValue(p)
     this.report(
       { kind: event, side, id: p.id, uid: p.uid, from: source, points },
-      (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + points + (points === 1 ? ' point' : ' points'),
+      L.line(side, 'score', L.text(score ? 'Corp scores {card}' : 'Runner steals {card}', { card: L.card(title(p)) }), L.amount('points', L.points(points))),
     )
     this.check({ side, id: p.id, from: source, previous })
     if (score) this.heist?.checkAudit(this)
@@ -1152,8 +1168,8 @@ export class Match implements Game {
     if (bonusPoints) p.marks.bonusPoints = bonusPoints
     const points = this.pointValue(p)
     this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
-      (side === 'corp' ? 'Corp' : 'Runner') + ' adds ' + title(p) + ' to the score area · ' +
-      points + (Math.abs(points) === 1 ? ' point' : ' points'))
+      L.line(side, 'score', L.text(side === 'corp' ? 'Corp adds {card} to the score area' : 'Runner adds {card} to the score area',
+        { card: L.card(title(p)) }), L.amount('points', L.points(points))))
   }
   canScore(p: Piece): boolean {
     return (
@@ -1209,7 +1225,8 @@ export class Match implements Game {
     if (d.blanksIdentities) this.flags.blank = 1
     if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
-    this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin }, p.owner + ' plays ' + title(p))
+    this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin },
+      L.lower(L.line(p.owner, 'other', L.text(p.owner === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card: L.card(title(p)) }))))
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     yield* this.emit('played', p)
@@ -1508,7 +1525,7 @@ export class Match implements Game {
         options.push(
           action(
             'continue',
-            displaced
+            msg(displaced
               ? 'Pass priority'
               : side === 'runner' && phase === 'encounter-ice'
               ? r?.subs.some((s) => !s.broken && !s.fired)
@@ -1516,14 +1533,14 @@ export class Match implements Game {
                 : 'Continue past ice'
               : side === 'corp' && phase === 'approach-ice' && !r?.ice?.rezzed
               ? 'Leave unrezzed'
-              : 'Pass priority',
+              : 'Pass priority'),
           ),
         )
         const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
         const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
           ? rezShortfallHint(this, ice) : undefined
         const decision: Decision = { side, phase, options, window, priority: passes ? 'last' : 'first',
-          pause: r ? stop : undefined, pickHint }
+          pause: r ? stop : undefined, ...hintFields(pickHint) }
         // A direct response survives an uninterrupted pass by the active
         // player. Never guess if the requested action changed or disappeared.
         const selected = request?.choice
@@ -1609,11 +1626,11 @@ export class Match implements Game {
       const reset = yield {
         side,
         phase: 'mulligan',
-        prompt: held ? 'Keep all five or redraw three? The two marked cards stay.' : 'Keep these five cards or redraw once?',
-        options: [action('keep', 'Keep hand'), action('mulligan', held ? 'Redraw ' + count : 'Redraw hand')],
+        ...promptFields(held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
+        options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', count) : msg('Redraw hand'))],
       }
-      if (reset) this.report({ kind: 'mulligan', side }, side + ' takes a mulligan')
-      else this.log(side + ' keeps their hand')
+      if (reset) this.report({ kind: 'mulligan', side }, L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp takes a mulligan' : 'Runner takes a mulligan'))))
+      else this.log(L.lower(L.line(side, 'other', L.msg(side === 'corp' ? 'Corp keeps their hand' : 'Runner keeps their hand'))))
       if (reset) {
         for (const p of this[side].hand.slice(held)) this.move(p, 'deck')
         this.shuffle(side, 'opening')
@@ -1640,7 +1657,7 @@ export class Match implements Game {
     this.delayed = []
     if (side === 'corp')
       for (const p of pl.other.slice()) if (sub(p, 'lockdown') && p.marks.resolving) this.move(p, 'discard')
-    this.log(turnHeader(this.turn, side))
+    this.log(L.turn(this.turn, side))
     pl.clicks = Math.max(
       0,
       (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
@@ -1755,14 +1772,14 @@ export class Match implements Game {
     const size = this.handSize(side)
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
       this.transcript.handSizeFlatline(size)
-      this.log('Runner’s maximum hand size is ' + size + ' at discard')
+      this.log(L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })))
       this.finish('corp', 'flatline')
     }
     const discards: Piece[] = []
     while (!this.flags.skipDiscard && pl.hand.length - discards.length > Math.max(0, size)) {
       const p = yield* this.pick(
         side,
-        'Discard down to ' + size + ' cards',
+        msg('Discard down to {0} cards', size),
         pl.hand.filter((t) => !discards.includes(t)),
         false, undefined, { purpose: 'discard', discardCount: pl.hand.length - discards.length - Math.max(0, size) },
       )
@@ -1773,7 +1790,8 @@ export class Match implements Game {
       p.marks.discarded = this.serial
     }
     if (discards.length) yield* this.emit('discard')
-    if (discards.length) this.report({ kind: 'discard', side, count: discards.length }, side + ' discards ' + discards.length)
+    if (discards.length) this.report({ kind: 'discard', side, count: discards.length },
+      L.lower(L.line(side, 'other', L.text(side === 'corp' ? 'Corp discards {n}' : 'Runner discards {n}', { n: discards.length }))))
     yield* this.window('end-window')
     pl.clicks = 0
     yield* this.emit('turnEnd')
@@ -1881,10 +1899,10 @@ export class Match implements Game {
       this.mission.begin()
       this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
     }
-    const summary = yield* this.accessCard(p, access, step)
+    const summaryMessage = yield* this.accessCard(p, access, step)
     this.accessedRoot = source
     this.mission?.resolve(this)
-    if (summary) return { id: p.id, index, summary }
+    if (summaryMessage) return { id: p.id, index, summary: english(summaryMessage), summaryMessage }
   }
   // Keep access history for both individually resolved and batched cards.
   // An access replaced by hosting the candidate never reaches this point.
@@ -1898,7 +1916,7 @@ export class Match implements Game {
     r.accessed++
     if (p.zone === 'hand' && r.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
   }
-  private *accessCard(p: Piece, access: CardAccess, step?: BreachStep): Flow<string | undefined> {
+  private *accessCard(p: Piece, access: CardAccess, step?: BreachStep): Flow<Message | undefined> {
     const r = this.run,
       zone = p.zone
     if (p.zone === 'discard' && r?.flags['breaching:archives']) {
@@ -1909,14 +1927,14 @@ export class Match implements Game {
     const previous = this.accessing
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
-    this.report({ kind: 'run', side: 'runner', access }, 'Access ' + title(p), audience)
+    this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(title(p)) })), audience)
     if (!isVisible('runner', p)) this.disclose()
     if (p.card.type === 'agenda' && r?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.
       if (!r.flags.noSteal && !this.protectedBy(p)) {
         yield* this.agenda(p, 'runner', true)
         this.accessing = previous
-        return 'Stolen'
+        return msg('Stolen')
       }
     }
     yield* this.triggers({ event: 'access', target: p, extra: accessAbility(this, p) })
@@ -1948,7 +1966,7 @@ export class Match implements Game {
           !d.options[0].serverInstall &&
           !this.manualTiming(d.side)
         if (!(this.route?.decide('select/' + semanticIds(d)[0], auto) ?? auto())) break
-        this.logSelection(d.side, (d.prompt ?? 'Select') + ' · ' + d.options[0].label)
+        this.logSelection(d.side, L.event(d.promptMessage ?? L.msg('Select'), d.options[0].labelMessage!))
         n = this.advance(d, 0)
       }
       if (n.done || !n.value.options.length) throw Error('Invalid rules continuation')
@@ -2135,7 +2153,7 @@ export class Match implements Game {
       this.winner = other(side)
       this.winCondition = 'concession'
       this.reason = winLabels.concession
-      this.log(side + ' concedes')
+      this.log(L.concede(side))
       this.current = { side: this.winner, phase: 'finished', options: [] }
     } else if (responseControl(key)) {
       this.disclose()
@@ -2272,7 +2290,7 @@ export class Match implements Game {
     const active = this.activeCards()
     const { face, pile, player } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
-    const { log, logCount, events, flatline } = this.transcript.project(viewer)
+    const { log, logMessages, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const clickChanges = this.resources.clickChanges()
     const advancements = this.resources.advancements(viewer)
@@ -2335,7 +2353,7 @@ export class Match implements Game {
         ice: pile(ice),
         root: pile(root),
       })),
-      log, logCount, events,
+      log, logMessages, logCount, events,
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),

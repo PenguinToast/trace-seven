@@ -1,9 +1,10 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
-import { cardLocations, fundingName } from './choiceLabels.ts'
+import { cardLocations, fundingName, zoneLabel } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import './prepareResponse.css'
@@ -17,7 +18,8 @@ type Props = {
 }
 
 export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
-  const { t, caption, text } = useLanguage()
+  const language = useLanguage()
+  const { t, translate, label: actionLabel, text } = language
   const { preparing: open, setPreparing: expand } = keyboard
   const button = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -26,17 +28,17 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
   const { actions, when } = offer
   const selected = actions.find(a => a.key === view.prepared)
   const askOnly = actions.length === 1 && actions[0].kind === 'ask'
-  const event = when === 'rez' ? 'If they rez this ice' : when === 'act' ? 'If they act'
+  const event = msg(when === 'rez' ? 'If they rez this ice' : when === 'act' ? 'If they act'
     : when === 'resolve' ? 'After this play'
-    : when === 'continue' ? 'If the Runner continues' : view.side === 'runner' ? 'If the Corp passes' : 'If the Runner passes'
-  const direct = when === 'rez' ? 'Ask on rez' : when === 'act' ? 'Ask if they act' : 'Ask on pass'
+    : when === 'continue' ? 'If the Runner continues' : view.side === 'runner' ? 'If the Corp passes' : 'If the Runner passes')
+  const direct = msg(when === 'rez' ? 'Ask on rez' : when === 'act' ? 'Ask if they act' : 'Ask on pass')
   const places = cardLocations(view)
-  const source = (a: Action) => a.card && (a.kind === 'rez' ? places.get(a.card)?.zone : fundingName(view, a.card, places))
+  const source = (a: Action) => a.card && (a.kind === 'rez' ? zoneLabel(places.get(a.card), language) : fundingName(view, a.card, places, language))
   function label(a: Action) {
     const name = source(a)
-    const action = caption(a.label, a.id, a.message)
+    const action = actionLabel(a)
     if (!name) return action
-    return a.kind === 'rez' ? action + ' · ' + t(name) : t(name) + ' · ' + action
+    return a.kind === 'rez' ? action + ' · ' + name : name + ' · ' + action
   }
   // Keep the menu steady while the private update is in flight. A new
   // public decision unmounts it instead of focusing an unrelated control.
@@ -51,30 +53,31 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
     if (key === view.prepared) expand(false)
     else choose(key)
   }
-  const privateHint = 'Prepare a private response. Nothing is spent until you get priority. You can change or cancel it.'
+  const hint = askOnly ? msg('{0}, pause once at your next opportunity in this window.', event)
+    : msg('Prepare a private response. Nothing is spent until you get priority. You can change or cancel it.')
   return <>
     {(!askOnly || !selected) && <button className="prepareToggle" ref={button} data-action="prepare"
       {...keyboard.button('prepare')} disabled={disabled}
       data-prepare={askOnly ? 'ask' : undefined}
       aria-expanded={askOnly ? undefined : open} aria-controls={open ? id : undefined}
-      title={t(askOnly ? event + ', pause once at your next opportunity in this window.' : privateHint)}
+      title={translate(hint)}
       onClick={() => askOnly ? commit(actions[0].key) : expand(!open)}>
       <Glyph name={open ? 'close' : selected ? 'check' : askOnly ? 'pause' : 'branch'} />
-      {open ? t('Close') : askOnly ? t(direct) : selected ? t('Change') : t('Prepare')}
+      {open ? t('Close') : askOnly ? translate(direct) : selected ? t('Change') : t('Prepare')}
     </button>}
     {selected && !open && <div className="preparedChoice" role="status" aria-live="polite">
       <Glyph name="lock" />
-      <div><small>{t(event)}</small><strong>{richText(selected.kind === 'ask' ? t('Pause for me') : label(selected))}</strong></div>
+      <div><small>{translate(event)}</small><strong>{richText(selected.kind === 'ask' ? t('Pause for me') : label(selected))}</strong></div>
       <button ref={askOnly ? button : undefined} data-action="cancel-prepare" {...keyboard.button('cancelPrepare')}
         disabled={disabled} aria-label={t('Cancel prepared response')}
         title={t('Cancel prepared response')} onClick={() => commit('prepare/cancel')}><Glyph name="close" /></button>
     </div>}
-    {open && <div id={id} className="prepareChoices" role="group" aria-label={t(event)}>
-      <div className="prepareHeading"><strong>{t(event)}</strong><small><Glyph name="lock" /> {t('Private')}</small></div>
+    {open && <div id={id} className="prepareChoices" role="group" aria-label={translate(event)}>
+      <div className="prepareHeading"><strong>{translate(event)}</strong><small><Glyph name="lock" /> {t('Private')}</small></div>
       <div className="prepareDefaults">
         {actions.filter(a => !a.card).map(a => <button key={a.key} data-prepare={a.kind}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
-          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{caption(a.label, a.id, a.message)}
+          <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{actionLabel(a)}
         </button>)}
       </div>
       {actions.filter(a => a.card).map(a => {
@@ -83,7 +86,7 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
         return <button key={a.key} data-prepare={a.kind} aria-label={text(label(a))}
           aria-pressed={a.key === selected?.key} disabled={disabled} onClick={() => commit(a.key)}>
           {image && <img src={image} alt="" />}
-          <span><small>{t(source(a) || '')}</small>{richText(caption(a.label, a.id, a.message))}</span>
+          <span><small>{source(a)}</small>{richText(actionLabel(a))}</span>
           <Glyph name={a.key === selected?.key ? 'check' : 'chevron'} />
         </button>
       })}

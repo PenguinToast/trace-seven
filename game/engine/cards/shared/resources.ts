@@ -1,3 +1,5 @@
+import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
@@ -56,10 +58,10 @@ export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
 })
 
-const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Option[] => [
+const single = (g: Game, p: Piece, label: Message, fx: Effect, clicks = 0): Option[] => [
   {
     kind: 'ability',
-    label,
+    ...labeled(label),
     card: p.uid,
     id: p.id,
     ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
@@ -75,7 +77,7 @@ const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Optio
 type Filter = (g: Game, p: Piece) => boolean
 
 export function ability(
-  label: string | ((g: Game, p: Piece) => string),
+  label: string | Message | ((g: Game, p: Piece) => Message),
   fx: Effect,
   clicks = 0,
   when?: Filter,
@@ -85,7 +87,7 @@ export function ability(
     side === p.owner &&
     (!clicks || (phase === 'action' && g[side].clicks >= clicks)) &&
     (!when || when(g, p))
-      ? single(g, p, typeof label === 'string' ? label : label(g, p), fx, clicks)
+      ? single(g, p, typeof label === 'string' ? msg(label) : typeof label === 'function' ? label(g, p) : label, fx, clicks)
       : []
 }
 
@@ -124,8 +126,8 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
     : options[
         yield* g.choose(
           C,
-          'Move ' + p.card.title + '?',
-          [...options.map((s) => ({ value: s.id, label: s.label })), { value: 'decline', label: 'Decline' }],
+          msg('Move {0}?', cardName(p.card.title)),
+          [...options.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
           p,
           'moveUpgrade',
         )
@@ -134,7 +136,7 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
     old.root.splice(old.root.indexOf(p), 1)
     next.root.push(p)
     p.server = next.id
-    g.log(p.card.title + ' moves to ' + next.label)
+    g.log(L.line(p.owner, 'other', L.text('{card} moves to {server}', { card: L.card(p.card.title), server: L.server(next) })))
     yield* g.emit('moveGrid', p)
   }
 }

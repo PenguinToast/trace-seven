@@ -1,3 +1,4 @@
+import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
@@ -14,7 +15,7 @@ class History {
   constructor(viewer: Viewer) {
     this.viewer = viewer
   }
-  log: string[] = []
+  logMessages: L.StructuredLog[] = []
   events: BoardEvent[] = []
   count = 0
   previous = 0
@@ -25,8 +26,8 @@ class History {
     return this.viewer === side || this.viewer === 'omni'
   }
 
-  push(text: string, event?: SeatEvent) {
-    this.log.push(text)
+  push(text: L.StructuredLog, event?: SeatEvent) {
+    this.logMessages.push(text)
     this.offset = 0
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
@@ -38,7 +39,7 @@ class History {
 
   endStep() {
     const keep = Math.max(18, this.count - this.previous)
-    if (this.log.length > keep) this.log.splice(0, this.log.length - keep)
+    if (this.logMessages.length > keep) this.logMessages.splice(0, this.logMessages.length - keep)
     let expired = 0
     while (expired < this.events.length) {
       const { at, offset } = this.events[expired]
@@ -48,6 +49,29 @@ class History {
     if (expired) this.events.splice(0, expired)
     this.previous = this.count
   }
+}
+
+function shuffleMessage(side: Side, { count: n, from }: ShuffleBatch, card?: L.Message) {
+  const hand = from === 'hand'
+  if (side === 'corp') {
+    const deck = L.msg('R&D')
+    if (!n) return card ? L.text('{card} shuffles {server}', { card, server: deck })
+      : L.text('Corp shuffles {server}', { server: deck })
+    const route = { n, server: L.msg(hand ? 'HQ' : 'Archives'), server2: deck }
+    return card ? L.text(n === 1 ? '{card} shuffles {n} card from {server} into {server2}'
+      : '{card} shuffles {n} cards from {server} into {server2}', { card, ...route })
+      : L.text(n === 1 ? 'Corp shuffles {n} card from {server} into {server2}'
+        : 'Corp shuffles {n} cards from {server} into {server2}', route)
+  }
+  if (!n) return card ? L.text('{card} shuffles the stack', { card }) : L.msg('Runner shuffles the stack')
+  if (card) return L.text(hand
+    ? n === 1 ? '{card} shuffles {n} card from the grip into the stack' : '{card} shuffles {n} cards from the grip into the stack'
+    : n === 1 ? '{card} shuffles {n} card from the heap into the stack' : '{card} shuffles {n} cards from the heap into the stack',
+    { card, n })
+  return L.text(hand
+    ? n === 1 ? 'Runner shuffles {n} card from the grip into the stack' : 'Runner shuffles {n} cards from the grip into the stack'
+    : n === 1 ? 'Runner shuffles {n} card from the heap into the stack' : 'Runner shuffles {n} cards from the heap into the stack',
+    { n })
 }
 
 export class Transcript {
@@ -65,7 +89,7 @@ export class Transcript {
     }
   }
 
-  append(text: string, audience?: Side, event?: PlayEvent) {
+  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
@@ -74,13 +98,13 @@ export class Transcript {
 
   // A payment is public even when an interrupt happens before the card
   // leaves R&D. Only the Runner knows which access option they chose.
-  accessPayment(publicText: string, runnerText: string) {
+  accessPayment(publicText: L.StructuredLog, runnerText: L.StructuredLog) {
     for (const history of this.histories)
       history.push(history.hasSeatView('runner') ? runnerText : publicText)
   }
 
   // Ordinary event/operation cleanup needs no second line in the log.
-  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
+  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: L.StructuredLog) {
     if (text) this.append(text, undefined, event)
     else for (const history of this.histories) history.silent(event)
   }
@@ -92,7 +116,9 @@ export class Transcript {
 
   draw(side: Side, uids: string[], source?: string) {
     const count = uids.length
-    const text = side + ' draws ' + count + (count === 1 ? ' card' : ' cards')
+    const text = L.lower(L.line(side, 'other', L.text(side === 'corp'
+      ? count === 1 ? 'Corp draws {n} card' : 'Corp draws {n} cards'
+      : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count })))
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
@@ -105,14 +131,17 @@ export class Transcript {
     return card.zone === 'other' ? (this.searched?.has(card) ? 'deck' : 'aside') : card.zone
   }
 
-  reveal(side: Side, pieces: Piece[], source?: string, { by = side, hideOrigin }: RevealOptions = {}) {
+  reveal(side: Side, pieces: Piece[], source?: string, { by, capitalized, hideOrigin }: RevealOptions = {}) {
     const ids = Object.freeze(pieces.map(p => p.id))
     const event: RevealEvent = { kind: 'reveal', side, ids }
     if (source) event.source = source
     const from = this.origin(pieces[0])
     if (!hideOrigin && (from === 'hand' || from === 'deck' || from === 'discard' || from === 'installed' || from === 'aside')
         && pieces.every(p => this.origin(p) === from)) event.from = from
-    this.append(by + ' reveals ' + pieces.map(title).join(', '), undefined, event)
+    const list = L.list(pieces.map(title))
+    const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
+      : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }))
+    this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
     // Only the server may match a revealed copy to its next move. A
     // title match could leak a private selection among several copies.
     this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)! } : undefined
@@ -165,15 +194,13 @@ export class Transcript {
       for (const history of this.histories) history.silent(event)
       return
     }
-    const who = (source && cards[source]?.title) || (side === 'corp' ? 'Corp' : 'Runner')
-    const deck = side === 'corp' ? 'R&D' : 'the stack'
-    if (!batch.count) return this.append(who + ' shuffles ' + deck, undefined, event)
-    const pile = batch.from === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'Archives' : 'the heap')
-    const amount = batch.count + (batch.count === 1 ? ' card' : ' cards')
-    this.append(who + ' shuffles ' + amount + ' from ' + pile + ' into ' + deck, undefined, { ...event, ...batch })
+    const who = source && cards[source]?.title
+    const actor = who ? L.card(who) : undefined
+    const text = shuffleMessage(side, batch, actor)
+    this.append(L.line(side, 'other', text), undefined, batch.count ? { ...event, ...batch } : event)
   }
 
-  install(text: string, card: Piece, origin: { zone: string; handUid?: string; source?: string }, swap = false) {
+  install(text: L.StructuredLog, card: Piece, origin: { zone: string; handUid?: string; source?: string }, swap = false) {
     const { uid, owner: side } = card
     // A swap can leave both pile sizes unchanged. Don't associate the
     // new slot with a private choice or a particular card in Archives.
@@ -204,10 +231,17 @@ export class Transcript {
       if (context) history.silent(event)
       else {
         const via = source && source !== event.id && cards[source]?.title
-        const hidden = card.zone === 'installed' && card.card.type === 'ice' ? 'Unrezzed ice' : 'A facedown card'
-        const name = event.id ? card.card.title : via ? hidden.toLowerCase() : hidden
-        const action = via ? via + ' returned ' + name : name + ' returned'
-        history.push(action + ' to ' + pile, event)
+        const ice = card.zone === 'installed' && card.card.type === 'ice'
+        const name = event.id ? L.card(card.card.title)
+          : ice ? L.msg(via ? 'unrezzed ice' : 'Unrezzed ice') : L.msg(via ? 'a facedown card' : 'A facedown card')
+        const cause = via ? L.card(via) : undefined
+        const message = side === 'corp'
+          ? cause ? L.text('{card} returned {card2} to {server}', { card: cause, card2: name, server: L.msg(pile) })
+            : L.text('{card} returned to {server}', { card: name, server: L.msg(pile) })
+          : cause ? L.text(destination === 'hand' ? '{card} returned {card2} to the grip' : '{card} returned {card2} to the stack',
+              { card: cause, card2: name })
+            : L.text(destination === 'hand' ? '{card} returned to the grip' : '{card} returned to the stack', { card: name })
+        history.push(L.event(message), event)
       }
     }
   }
@@ -218,13 +252,15 @@ export class Transcript {
     const event: SabotageEvent = { kind: 'sabotage', side: 'corp', hq, rd }
     if (source) event.source = source
     const ids = Object.freeze(lost.map(p => p.id))
-    const text = 'Sabotage ' + lost.length + (hq ? ' · ' + hq + ' from HQ' : '') +
-      (rd ? ' · ' + rd + ' from R&D' : '') + (source ? ' · ' + cards[source].title : '')
+    const text = L.event(L.text('Sabotage {n}', { n: lost.length }),
+      !!hq && L.text('{n} from {server}', { n: hq, server: L.msg('HQ') }),
+      !!rd && L.text('{n} from {server}', { n: rd, server: L.msg('R&D') }),
+      !!source && L.card(cards[source].title))
     for (const history of this.histories)
       history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }
 
-  trash(text: string, before: Piece, after: Piece) {
+  trash(text: L.StructuredLog, before: Piece, after: Piece) {
     const { zone, owner: side } = before
     const from = side === 'corp' ? accessOrigin(before) : undefined
     for (const history of this.histories) {
@@ -240,8 +276,8 @@ export class Transcript {
   }
 
   damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
-    const suffix = origin && !origin.audience ? ' · ' + origin.title : ''
-    const text = 'Runner suffers ' + amount + ' ' + type + ' damage' + suffix
+    const text = L.line('runner', 'damage', L.text('Runner suffers {damage}', { damage: L.damage(amount, type) }),
+      origin && !origin.audience && L.card(origin.title))
     if (!amount) return this.append(text)
     const losses = Object.freeze(cards.map(({ id, uid }) => Object.freeze({ id, uid })))
     const publicLosses = Object.freeze(cards.map(({ id }) => Object.freeze({ id })))
@@ -275,9 +311,9 @@ export class Transcript {
   project(viewer: Viewer) {
     const history = viewer === 'spectator' ? this.publicHistory : this.seats[viewer]
     if (!history) throw Error('Public history is unavailable')
-    const { count, log, events, fatal } = history
+    const { count, logMessages, events, fatal } = history
     return {
-      log: log.slice(), logCount: count, events: events.length ? events.slice() : undefined,
+      log: logMessages.map(m => m.raw), logMessages: logMessages.slice(), logCount: count, events: events.length ? events.slice() : undefined,
       flatline: fatal && { ...fatal },
     }
   }

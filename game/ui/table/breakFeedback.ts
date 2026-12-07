@@ -1,3 +1,4 @@
+import { cardName, joinMessages, msg } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { BoardEvent, BreakerBoost, SubroutineBreak } from '../../types.ts'
 
@@ -28,11 +29,11 @@ export function groupBreaks(events: BoardEvent[]) {
   return groups
 }
 
-export function breakCaption({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {
+export function breakMessage({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {
   const targets = indices.map(i => '#' + (i + 1)).join(', ')
-  const result = full ? 'Fully broken' : 'Broke ' + targets + ' · ' + live + ' live'
-  if (compact) return full ? result + ' · ' + cards[ice.id].title : result
-  const cardsUsed = source.uid === ice.uid ? cards[ice.id].title :
-    cards[source.id].title + ' → ' + cards[ice.id].title
-  return result + ' · ' + cardsUsed + (full ? ' (' + targets + ')' : '')
+  const result = full ? msg('Fully broken') : msg('Broke {0} · {1} live', targets, live)
+  const target = cardName(cards[ice.id].title)
+  if (compact) return full ? joinMessages([result, target]) : result
+  const cardsUsed = source.uid === ice.uid ? target : joinMessages([cardName(cards[source.id].title), target], ' → ')
+  return joinMessages([result, full ? msg('{0} ({1})', cardsUsed, targets) : cardsUsed])
 }

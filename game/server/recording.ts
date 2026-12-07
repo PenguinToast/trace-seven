@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync } from 'node:zlib'
 import { Match as Game } from '../engine.ts'
+import { promoteFrame } from '../engine/promoteReplay.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
@@ -9,7 +10,7 @@ import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
 export type Step = { rev: number; parent: number; side: Side; key: string; frame: Uint8Array }
-export type Move = { key: string; input: ReplayInput; parentDigest?: string }
+export type Move = { labelMessage?: import('../engine/messages.ts').Message; key: string; input: ReplayInput; parentDigest?: string }
 type Recording = { frame: Frame; menu?: string[]; digest?: string; build?: string }
 
 // Keep engine metadata outside the views. The small move, stored
@@ -20,6 +21,7 @@ export function encode(frame: Frame, menu: string[], digest?: string, build = ve
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())
   check(value?.frame, 'Missing recorded board')
+  promoteFrame(value.frame)
   return value
 }
 export function moveFrom(key: string): Move {
@@ -66,7 +68,11 @@ function restoreOffer(game: Game, { frame, build, menu }: Recording) {
     // A cost or target in the question can change even when all of
     // the answers retain their semantic IDs.
     const current = game.project(seat, false)
-    if (saved.prompt === current.prompt && JSON.stringify(saved.actions) === JSON.stringify(current.actions)) return
+    // An older board may have different display metadata for the same
+    // canonical offer. Keep the wire keys when the choices are unchanged.
+    const offer = (actions: typeof saved.actions) => JSON.stringify(actions, (key, value) =>
+      key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ? undefined : value)
+    if (saved.prompt === current.prompt && offer(saved.actions) === offer(current.actions)) return
   }
   check(canReissue)
   game.reissueMenu(version)

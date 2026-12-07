@@ -1,3 +1,4 @@
+import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { cards } from '../../catalog.ts'
@@ -29,6 +30,7 @@ function currentAccess(v: View) {
   const root = server?.root.some(f => f.uid === v.focus?.uid)
   return {
     ...card,
+    location: server && (root ? msg('{0} root', serverName(server.label)) : serverName(server.label)),
     server: server && server.label + (root ? ' root' : ''),
     repeat: card.index > 1 && before?.id === card.id && before.from === card.from,
   }
@@ -131,9 +133,10 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
 }
 
 export function accessLabel(access: Access) {
-  if (!access) return 'Access'
-  const count = access.total === 1 ? '' : ' ' + access.index + (access.total ? ' of ' + access.total : '')
-  return (access.server ? access.server + ' · ' : '') + 'Access' + count
+  if (!access) return msg('Access')
+  const count = access.total === 1 ? msg('Access') : access.total
+    ? msg('Access {0} of {1}', access.index, access.total) : msg('Access {0}', access.index)
+  return access.location ? joinMessages([access.location, count]) : count
 }
 
 export function AccessTicks({ access }: { access: Access }) {
@@ -145,27 +148,28 @@ export function AccessTicks({ access }: { access: Access }) {
 }
 
 export function AccessReceipt({ result }: { result: NonNullable<View['priorAccess']> }) {
-  const { t, card: localize } = useLanguage()
+  const { translate, card: localize } = useLanguage()
   const cardArt = useCardArt()
   const card = cards[result.id]
   return <div className="accessReceipt" role="status" data-preview={cardArt(card.art)}>
     <img alt="" src={cardArt(card.art)} />
-    <div><b>{result.index} · {localize(card).title}</b><span>{richText(t(result.summary))}</span></div>
+    <div><b>{result.index} · {localize(card).title}</b><span>{richText(result.summaryMessage ? translate(result.summaryMessage) : result.summary)}</span></div>
   </div>
 }
 
-export function accessCommand(a: Action, access: Access, label: string, only: boolean) {
+export function accessCommand(a: Action, access: Access, label: string, only: boolean, language: import('../i18n/translator.ts').Language) {
   if (!a.access) return
-  const after = a.poolAfter === undefined ? undefined : a.poolAfter + '₡ left'
+  const { translate, card } = language
+  const after = a.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', a.poolAfter))
   const tool = a.accessSource && cards[a.accessSource]
   if (tool && a.pickVerb)
-    return { title: tool.title, detail: [label, after].filter(Boolean).join(' · ') }
+    return { title: card(tool).title, detail: [label, after].filter(Boolean).join(' · ') }
   if (a.access === 'leave') {
-    const next = !access?.total ? 'Continue' : access.index < access.total ? 'Next access' : 'Finish access'
-    const leave = access?.server ? 'Leave in ' + access.server : 'Leave card'
+    const next = translate(msg(!access?.total ? 'Continue' : access.index < access.total ? 'Next access' : 'Finish access'))
+    const leave = translate(access?.location ? msg('Leave in {0}', access.location) : msg('Leave card'))
     return only ? { title: next, detail: leave } : { title: leave, detail: next }
   }
-  const to = a.access === 'steal' ? 'Score area' : a.access === 'trash' ? 'Archives' : undefined
+  const to = a.access === 'steal' ? translate(msg('Score area')) : a.access === 'trash' ? translate(msg('Archives')) : undefined
   return { title: label, detail: [to, after].filter(Boolean).join(' · ') }
 }
 

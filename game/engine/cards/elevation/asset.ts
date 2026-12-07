@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { amounts } from '../shared/events.ts'
 import { optionalWhen, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
@@ -25,21 +26,21 @@ const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('tra
 
 const phat: Effect = function* (g, p) {
   const max = Math.min(2, p.counters.power ?? 0)
-  const n = max ? yield* g.choose(C, 'Remove power to increase damage', amounts(max), p) : 0
+  const n = max ? yield* g.choose(C, msg('Remove power to increase damage'), amounts(max), p) : 0
   if (n) plus(p, 'power', -n)
   yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
-    abilities: ability('Trash · gain 4, draw 3, install and play', 3, function* (g, p) {
+    abilities: ability('Trash · gain 4, draw 3, install and play', msg('Trash'), 3, function* (g, p) {
       yield* g.trash(p)
       g.gain(C, 4)
       yield* g.draw(C, 3)
       if (yield* install(g, p)) yield* install(g, p)
       const q = yield* g.pick(
         C,
-        'Play an operation?',
+        msg('Play an operation?'),
         g.corp.hand.filter((t) => g.canPlay(t)),
         true,
         p,
@@ -81,7 +82,7 @@ export const assetCards: Record<string, Definition> = {
     advanceable: true,
     ...atStart(function* (g, p) {
       const n = adv(p)
-      if (yield* g.yes(C, 'Trash to gain ' + 3 * n + ' and drain ' + 2 * n + '?', p)) {
+      if (yield* g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * n, 2 * n), p)) {
         yield* g.trash(p)
         g.gain(C, n * 3)
         g.gain(R, -2 * n)
@@ -112,15 +113,15 @@ export const assetCards: Record<string, Definition> = {
       if (
         agendas.length &&
         (g.corp.hand.length < 3 || (yield* g.yes(C, {
-          prompt: 'How will you pay the extra rez cost?',
-          yes: 'Forfeit an agenda', no: 'Reveal and trash 3 from HQ',
+          prompt: msg('How will you pay the extra rez cost?'),
+          yes: msg('Forfeit an agenda'), no: msg('Reveal and trash 3 from HQ'),
         }, p, 'forfeit')))
       ) {
-        const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p, { purpose: 'forfeit', verb: 'Forfeit' }))!
+        const q = (yield* g.pick(C, msg('Forfeit an agenda'), agendas, false, p, { purpose: 'forfeit', verb: 'Forfeit' }))!
         return () => forfeit(g, q)
       }
-      const chosen = yield* selectCards(g, C, 'Reveal and trash 3 cards from HQ', g.corp.hand, 3, {
-        focus: p, purpose: 'trash', verb: 'Trash', hint: 'This pays the extra cost to rez Plutus.',
+      const chosen = yield* selectCards(g, C, msg('Reveal and trash 3 cards from HQ'), g.corp.hand, 3, {
+        focus: p, purpose: 'trash', verb: 'Trash', hint: msg('This pays the extra cost to rez Plutus.'),
       })
       return function* () {
         g.revealCards(C, chosen)
@@ -131,7 +132,7 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(optionalWhen(g => g.corp.discard.some(t => !t.faceup || playableTransaction(g, t)), function* (g, p) {
       const q = yield* g.pick(
         C,
-        'Play a transaction from Archives?',
+        msg('Play a transaction from Archives?'),
         g.corp.discard.filter((c) => playableTransaction(g, c)),
         true,
         p,

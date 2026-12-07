@@ -1,7 +1,9 @@
+import { cardName, creditMessage, labeled, msg } from './messages.ts'
+import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
 import { duringRun, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { clickText, creditText, def, modifierSources, sub, title } from './pieces.ts'
+import { def, modifierSources, sub, title } from './pieces.ts'
 import { attribution } from './resources.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
@@ -51,7 +53,7 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
 
 function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string) {
   const name = g.resources.poolChange(side, amount, source)
-  if (name) g.log(side + (amount > 0 ? ' gains ' : ' loses ') + creditText(Math.abs(amount)) + ' · ' + name)
+  if (name) g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
 }
 
 // These modifiers grant credits of their own, even while a different
@@ -103,14 +105,16 @@ type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
 // of a card accessed from HQ or R&D in payment context.
 function funding(g: Match, payment: Payment, accounts: Account[], current: Account): Funding {
   const { side, amount, purpose, target, fees, stealFee } = payment
-  const cause = g.resources.costLabel(side, purpose, target, fees)
+  const cause = g.resources.costMessage(side, purpose, target, fees)
   const verb = stealFee ? 'Steal cost' : fees ? 'Run cost'
     : purpose === 'trash' ? 'Trash' : purpose === 'install' ? 'Install'
     : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
+  const reasonMessage = verb ? cause && cause.key !== verb ? L.join([msg(verb), cause]) : msg(verb)
+    : cause ?? msg('Payment')
   const at = accounts.indexOf(current)
   return {
     cost: amount,
-    reason: [verb, cause !== verb && cause].filter(Boolean).join(' · ') || 'Payment',
+    reason: L.english(reasonMessage), reasonMessage,
     restriction: purpose === 'stealth' ? 'stealth' : side === 'runner' && g.flags.freezePool ? 'locked' : undefined,
     sources: accounts.map(({ source, total, used }, i) => {
       const assigned = i < at ? used : undefined
@@ -151,15 +155,15 @@ function* allocate(g: Match, payment: Payment): Flow<Account[]> {
     a.used = max
     if (min < max && g.manualFunding[side]) {
       const card = typeof a.source === 'string' ? undefined : a.source
-      const label = card ? title(card) : a.source === 'run' ? 'Run credits' : 'Credit pool'
+      const label = card ? cardName(title(card)) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
       const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
       const index = yield* g.choose(
         side,
-        'Pay ' + creditText(owed) + ' · How many from ' + label + ' (' + a.total + ' available)?',
+        msg('Pay {0} · How many from {1} ({2} available)?', creditMessage(owed), label, a.total),
         numbers.map(n => ({
           value: JSON.stringify(['fund', card?.uid ?? a.source, purpose, target?.uid, n]),
           mode: n,
-          label: n + '₡ from ' + label,
+          ...labeled(msg('{0}₡ from {1}', n, label)),
         })),
         card ?? target, undefined, { funding: funding(g, payment, accounts, a) },
       )
@@ -174,6 +178,26 @@ function* allocate(g: Match, payment: Payment): Flow<Account[]> {
 // One cost, one checkpoint (CR 10.3.4). Synchronous effects can queue
 // occurrences here too. Collect them in order before granting priority.
 type PendingEvent = 'usedHardware' | 'badPub' | 'spendOutside' | 'spendInstalled'
+
+function paymentMessage(side: Side, reason: FundingOptions['reason'], credits: L.Message, count?: number) {
+  const clicks = L.clicks(count ?? 0)
+  if (typeof reason === 'object') return L.text('Runner pays {credits} for +{n} strength', { credits, n: reason.strength })
+  switch (reason) {
+    case 'steal': return L.text('Runner pays {credits} to steal', { credits })
+    case 'run': return L.text('Runner pays {credits} to run', { credits })
+    case 'trash': return count ? L.text('Corp spends {clicks} and {credits} to trash', { clicks, credits })
+      : L.text('Runner pays {credits} to trash', { credits })
+    case 'expend': return L.text('Corp spends {clicks} and {credits} to expend', { clicks, credits })
+    case 'avoidTag': return L.text('Runner pays {credits} to avoid {tags}', { credits, tags: L.tags(1) })
+    case 'avoidCore': return L.text('Runner spends {clicks} and {credits} to avoid {damage}', { clicks, credits, damage: L.damage(1, 'core') })
+    case 'giveTags': return L.text('Corp pays {credits} to give {n} more tags', { credits, n: 2 })
+    case 'removeClick': return L.text('Corp pays {credits} to remove another click', { credits })
+    case 'gainClick': return L.text('Corp pays {credits} to gain a click', { credits })
+    case 'shuffle': return L.text('Corp pays {credits} to shuffle another card away', { credits })
+    default: return count ? L.text(side === 'corp' ? 'Corp spends {clicks} and {credits}' : 'Runner spends {clicks} and {credits}', { clicks, credits })
+      : L.text(side === 'corp' ? 'Corp pays {credits}' : 'Runner pays {credits}', { credits })
+  }
+}
 
 export class Payments {
   private events = new Set<PendingEvent>()
@@ -201,19 +225,19 @@ export class Payments {
     // installs and rez costs already have an action entry. Keep the total
     // together even when a player allocates it across several accounts.
     const receipt = !payment.receipt && (!purpose || purpose === 'trash' || purpose === 'ability' || purpose === 'stealth')
-    let funds = ''
+    const funds: L.Message[] = []
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
       if (!used) continue
       g.resources.spent(side, used, cause, source)
       if (source === 'pool') {
-        if (funds) funds += ' · ' + used + ' from pool'
+        if (funds.length) funds.push(L.text('{n} from pool', { n: used }))
         g[side].credits -= used
         g.cascades.balance('credits', side, g[side].credits + used, g[side].credits)
       } else if (source === 'run') {
         g.run!.credits -= used
         outside = true
-        if (receipt) funds += ' · ' + used + ' from run credits'
+        if (receipt) funds.push(L.text('{n} from run credits', { n: used }))
       } else {
         source.counters.credit -= used
         if (side === 'runner') {
@@ -225,19 +249,21 @@ export class Payments {
         }
         if (!source.counters.credit && def(source).empty) this.emptied.add(source)
         if (sub(source, 'companion')) companion = true
-        if (receipt) funds += ' · ' + used + ' from ' + title(source)
-        else g.log('Spent ' + used + ' from ' + title(source))
+        const card = L.card(title(source))
+        if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
+        else g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
+          raw: 'Spent ' + used + ' from ' + title(source) })
       }
     }
     if (receipt) {
-      const reason = payment.reason ?? (stealFee ? 'to steal' : fees ? 'to run' : purpose === 'trash' ? 'to trash' : '')
-      const cost = creditText(amount, purpose === 'stealth' ? 'stealth' : undefined)
-      const verb = clicks ? ' spends ' + clickText(clicks) + ' and ' : ' pays '
-      const paid = side + verb + cost
+      const reason = payment.reason ?? (stealFee ? 'steal' : fees ? 'run' : purpose === 'trash' ? 'trash' : undefined)
+      const credits = L.credits(amount, purpose === 'stealth')
+      const entry = (paid: L.Message, viewer?: Side) =>
+        L.lower(L.line(side, 'economy', paid, ...attribution(cause, viewer), ...funds))
+      const paid = paymentMessage(side, reason, credits, clicks)
       if ((stealFee || purpose === 'trash') && g.privateAccess)
-        g.transcript.accessPayment(paid + ' on access' + attribution(cause) + funds,
-          paid + ' ' + reason + attribution(cause, 'runner') + funds)
-      else g.log(paid + (reason && ' ' + reason) + attribution(cause) + funds)
+        g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
+      else g.log(entry(paid))
     }
     if (outside) this.note('spendOutside')
     if (installed) {

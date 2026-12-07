@@ -1,3 +1,6 @@
+import { describeSub } from '../../encounterSubs.ts'
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
@@ -42,7 +45,7 @@ const payout: Effect = orderAs('fixed', function* (g) {
 
 const subChoices = (source: Piece, list: Subroutine[]) =>
   list.map((s, i) => ({
-    value: 'sub/' + source.uid + '/' + i, mode: i, label: '#' + (i + 1) + ' · ' + s.label, subEffect: s.effect.subEffect,
+    value: 'sub/' + source.uid + '/' + i, mode: i, ...labeled(joinMessages([msg('#{0}', i + 1), msg(s.label)])), subEffect: s.effect.subEffect,
   }))
 
 export const upgradeCards: Record<string, Definition> = {
@@ -56,8 +59,8 @@ export const upgradeCards: Record<string, Definition> = {
     // Suppress the empty purge question, but keep that access order available.
     access: orderAs((g, p) => !p.rezzed && !offerPurge(g) ? 'dormant' : undefined, function* (g, p) {
       if (offerPurge(g) && (yield* g.yes(C, {
-        prompt: p.rezzed ? 'Purge virus counters? Mavirus does 1 net damage either way.' : 'Purge virus counters?',
-        yes: 'Purge', no: 'Decline',
+        prompt: p.rezzed ? msg('Purge virus counters? Mavirus does 1 net damage either way.') : msg('Purge virus counters?'),
+        yes: msg('Purge'), no: msg('Decline'),
       }, p, 'purge'))) yield* purge(g, p)
       if (p.rezzed) yield* g.damage(1, 'net', p)
     }),
@@ -87,7 +90,7 @@ export const upgradeCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Move counters to another card',
+          msg('Move counters to another card'),
           server(g, p)!.root.filter((t) => t !== p && advanceable(t)),
           false,
           undefined,
@@ -120,21 +123,21 @@ export const upgradeCards: Record<string, Definition> = {
       if (
         g.money(C) < 2 ||
         !(yield* g.yes(C, {
-          prompt: 'Pay 2₡ to do 1 core damage? ' + (g.runner.clicks
-            ? 'The Runner can lose all remaining clicks to prevent it.'
-            : 'The Runner has no clicks left.'),
-          yes: 'Pay 2₡', no: 'Skip damage',
+          prompt: msg('Pay 2₡ to do 1 core damage? {0}', g.runner.clicks
+            ? msg('The Runner can lose all remaining clicks to prevent it.')
+            : msg('The Runner has no clicks left.')),
+          yes: msg('Pay {0}₡', 2), no: msg('Skip damage'),
         }, p))
       )
         return
       yield* g.fund(C, 2)
       if (g.runner.clicks > 0 && (yield* g.yes(R, {
-        prompt: 'Lose all remaining clicks to prevent 1 core damage?',
-        yes: 'Lose ' + g.runner.clicks + (g.runner.clicks === 1 ? ' click' : ' clicks'),
-        no: g.runner.hand.length ? 'Take 1 core damage' : 'Take 1 · flatline',
+        prompt: msg('Lose all remaining clicks to prevent 1 core damage?'),
+        yes: g.runner.clicks === 1 ? msg('Lose {0} click', 1) : msg('Lose {0} clicks', g.runner.clicks),
+        no: g.runner.hand.length ? msg('Take 1 core damage') : msg('Take 1 · flatline'),
       }, p))) {
         g.changeClicks('runner', -g.runner.clicks, p)
-        prevented(g, p, 'Prevented 1 core damage', R)
+        prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(1, 'core') }), R)
       } else yield* g.damage(1, 'core', p)
     },
   },
@@ -145,11 +148,11 @@ export const upgradeCards: Record<string, Definition> = {
       approachServer: orderAs(g => g.corp.discard.some(t => !t.faceup) ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Turn ice faceup in Archives?',
+          msg('Turn ice faceup in Archives?'),
           g.corp.discard.filter((t) => ice(t) && !t.faceup),
           true,
           p,
-          { verb: 'Turn faceup', hint: 'Choose one of its subroutines to resolve next. The ice stays in Archives.' },
+          { verb: 'Turn faceup', hint: msg('Choose one of its subroutines to resolve next. The ice stays in Archives.') },
         )
         if (!q) return
         g.revealCards(C, [q])
@@ -157,7 +160,7 @@ export const upgradeCards: Record<string, Definition> = {
         q.server = 'archives'
         const list = g.subs(q)
         if (!list.length) return
-        const i = yield* g.choose(C, 'Choose a subroutine to resolve now', subChoices(q, list), q, 'fireSub')
+        const i = yield* g.choose(C, msg('Choose a subroutine to resolve now'), subChoices(q, list), q, 'fireSub')
         yield* g.fireSub(q, list[i])
       }),
     },
@@ -175,19 +178,19 @@ export const upgradeCards: Record<string, Definition> = {
         const list = g.run!.subs
         if (!list.length) return
         const i = yield* g.choose(
-          C, 'Choose a subroutine. You may then trash ' + t.card.title + ' to resolve it now.',
+          C, msg('Choose a subroutine. You may then trash {0} to resolve it now.', cardName(t.card.title)),
           subChoices(t, list), p, 'fireSub',
         )
         const sub = list[i]
         g.run!.flags.preventEncounter = 0
-        g.log('ZATO City Grid targets ' + sub.label)
-        g.run!.encounterInstruction = 'ZATO City Grid lets the Corp trash this ice to fire #' + (i + 1) + ' · ' + sub.label
+        g.log(L.corp(L.text('{card} targets {effect}', { card: L.card('ZATO City Grid'), effect: describeSub(sub).labelMessage })))
+        g.run!.encounterInstruction = joinMessages([msg('ZATO City Grid lets the Corp trash this ice to fire #{0}', i + 1), msg(sub.label)])
         yield* g.emit('beforeEncounter', t)
         delete g.run!.encounterInstruction
         if (g.run!.flags.preventEncounter) return
         if (yield* g.yes(C, {
-          prompt: 'Trash ' + t.card.title + ' to resolve #' + (i + 1) + ' now?',
-          yes: 'Trash · fire #' + (i + 1), no: 'Keep ice',
+          prompt: msg('Trash {0} to resolve #{1} now?', cardName(t.card.title), i + 1),
+          yes: msg('Trash · fire #{0}', i + 1), no: msg('Keep ice'),
         }, p)) {
           yield* g.trash(t)
           yield* g.fireSub(t, sub)

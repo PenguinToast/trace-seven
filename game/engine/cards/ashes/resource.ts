@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
@@ -41,7 +43,7 @@ const companion = (allowed: Definition['creditFor'], excess: Effect): Definition
 
 const paidTurn = (n: number): Effect =>
   function* (g, p) {
-    if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + n + ' credit to keep ' + p.card.title + '?', p)))
+    if (g.money(R) >= n && (yield* g.yes(R, msg('Pay {0} credit to keep {1}?', n, cardName(p.card.title)), p)))
       yield* g.fund(R, n)
     else yield* g.trash(p)
   }
@@ -62,21 +64,21 @@ export const resourceCards: Record<string, Definition> = {
         servers[
           yield* g.choose(
             R,
-            'Challenge a server',
-            servers.map((t) => ({ value: t.id, label: t.label })),
+            msg('Challenge a server'),
+            servers.map((t) => ({ value: t.id, ...labeled(serverName(t.label)) })),
             undefined,
             'targetServer',
           )
         ]
-      const q = yield* g.pick(C, 'Trash 1 ice protecting ' + s.label + '?', s.ice, true, p, {
-        purpose: 'trash', hint: 'Otherwise, the Runner accesses 2 extra cards on their next breach of HQ or R&D this turn.',
+      const q = yield* g.pick(C, msg('Trash 1 ice protecting {0}?', serverName(s.label)), s.ice, true, p, {
+        purpose: 'trash', hint: msg('Otherwise, the Runner accesses 2 extra cards on their next breach of HQ or R&D this turn.'),
       })
       if (q) {
         yield* g.trash(q)
         return
       }
       g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
-      turnChoice(g, p, { value: 'HQ or R&D', effect: 'Access 2 extra cards on the next breach of either server this turn.' },
+      turnChoice(g, p, { value: msg('HQ or R&D'), effect: msg('Access 2 extra cards on the next breach of either server this turn.') },
         g.serial, g => !!g.flags.nextMainAccess)
     }),
   },
@@ -86,33 +88,33 @@ export const resourceCards: Record<string, Definition> = {
     purgeBefore: { 'start-window': canSpendViruses },
     readsStackAtTurnStart: canSpendViruses,
     orderText: { turnStart: g => canSpendViruses(g)
-      ? 'May spend 2 virus counters to draw 2 unless the Corp trashes the top card of R&D.'
-      : 'Needs 2 virus counters. Resolving now has no effect.' },
+      ? msg('May spend 2 virus counters to draw 2 unless the Corp trashes the top card of R&D.')
+      : msg('Needs 2 virus counters. Resolving now has no effect.') },
     when: { ...nihilist.when, turnStart: own },
     on: {
       ...nihilist.on,
       turnStart: optionalWhen(canSpendViruses, function* (g, p) {
         if (!(yield* g.yes(R, {
-          prompt: 'Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.',
-          yes: 'Spend 2 counters', no: 'Keep counters',
+          prompt: msg('Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.'),
+          yes: msg('Spend 2 counters'), no: msg('Keep counters'),
         }, p))) return
         for (let i = 0; i < 2; i++) {
           const q = yield* g.pick(
             R,
-            'Spend virus counter ' + (i + 1) + ' of 2',
+            msg('Spend virus counter {0} of 2', i + 1),
             g.rig.filter((t) => t.counters.virus > 0), false, undefined, { verb: 'Spend 1' },
           )
           if (q) increase(q, 'virus', -1)
         }
-        g.log('Runner spends 2 virus counters to draw 2 cards · ' + p.card.title)
+        g.log(L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p.card.title)))
         if (
           g.corp.deck.length &&
           (yield* g.yes(C, {
-            prompt: 'Trash the top card of R&D to stop the Runner drawing 2?',
-            yes: 'Trash top card', no: 'Let Runner draw',
+            prompt: msg('Trash the top card of R&D to stop the Runner drawing 2?'),
+            yes: msg('Trash top card'), no: msg('Let Runner draw'),
           }, p))
         ) {
-          g.log('Corp trashes the top card of R&D to stop the draw · ' + p.card.title)
+          g.log(L.corp(L.text('Corp trashes the top card of {server} to stop the draw', { server: L.msg('R&D') }), L.card(p.card.title)))
           yield* g.trash(g.corp.deck[0])
         } else yield* g.draw(R, 2)
       }),
@@ -121,7 +123,7 @@ export const resourceCards: Record<string, Definition> = {
   trickster_taka: companion(
     (g, p, k, t) => duringRun(g) && (k === 'ability' || k === 'stealth') && t?.card.type === 'program',
     function* (g, p) {
-      if (yield* g.yes(R, 'Take a tag to keep Trickster Taka?', p)) yield* g.tag(1)
+      if (yield* g.yes(R, msg('Take a tag to keep Trickster Taka?'), p)) yield* g.tag(1)
       else yield* g.trash(p)
     },
   ),
@@ -141,17 +143,17 @@ export const resourceCards: Record<string, Definition> = {
           total -
           (yield* g.choose(
             R,
-            'Spend how many power counters? Trash Baklan and take 1 tag either way.',
+            msg('Spend how many power counters? Trash Baklan and take 1 tag either way.'),
             Array.from({ length: total + 1 }, (_, i) => ({
               value: String(total - i),
-              label: (total - i) + (total - i >= strength ? ' · Derez' : ' · No derez'),
+              ...labeled(joinMessages([msg('{0}', total - i), msg(total - i >= strength ? 'Derez' : 'No derez')])),
             })),
             p,
           ))
         yield* g.trash(p)
         const derez = g.strength(t) <= x
-        const outcome = derez ? 'Derezzed ' + (publicCard(t) ? t.card.title : 'ice') : 'No derez'
-        g.log('Runner spends ' + x + (x === 1 ? ' power counter' : ' power counters') + ' · ' + p.card.title + ' · ' + outcome)
+        const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t.card.title) : L.msg('ice') }) : L.msg('No derez')
+        g.log(L.runner(L.text('Runner spends {counter}', { counter: L.counter(x, 'power') }), L.card(p.card.title), outcome))
         if (derez) {
           t.rezzed = false
           yield* g.emit('derez', t)
@@ -164,7 +166,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   the_class_act: {
     turnLimits: [turnLimit('Draw selection', g => g.flags['draw:runner'])],
-    orderText: { beforeDraw: 'On your first draw only, look at 1 extra card and put 1 on the bottom.' },
+    orderText: { beforeDraw: msg('On your first draw only, look at 1 extra card and put 1 on the bottom.') },
     couldReact: { beforeDraw: (g, _p, t) => t?.owner !== C && !g.flags['draw:runner'] },
     when: {
       turnEnd: (g, p) => p.installed === g.serial,
@@ -177,12 +179,12 @@ export const resourceCards: Record<string, Definition> = {
       beforeDraw: function* (g, p) {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
-        if (options.length) g.log('Top of stack · ' + options.map((q) => q.card.title).join(', '), R)
-        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, {
+        if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options.map((q) => q.card.title))), R)
+        const q = yield* g.pick(R, msg('Put one card on the bottom of the stack'), options, false, p, {
           purpose: 'discard', fromTop: options, verb: 'To bottom',
-          hint: g.runner.deck.length > g.flags.drawing
-            ? 'Draw the other ' + (options.length === 2 ? 'card.' : (options.length - 1) + ' cards.')
-            : 'You will still draw the whole stack, including this card.',
+          hint: g.runner.deck.length <= g.flags.drawing
+            ? msg('You will still draw the whole stack, including this card.')
+            : options.length === 2 ? msg('Draw the other card.') : msg('Draw the other {0} cards.', options.length - 1),
         })
         if (q) {
           g.move(q, 'deck')
@@ -217,7 +219,7 @@ export const resourceCards: Record<string, Definition> = {
             p.marks.equipped = g.serial
             const q = yield* g.pick(
               R,
-              'Install from grip',
+              msg('Install from grip'),
               g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, 1)),
               false,
               p,
@@ -235,22 +237,22 @@ export const resourceCards: Record<string, Definition> = {
   whistleblower: {
     on: {
       success: function* (g, p) {
-        if (!(yield* g.yes(R, 'Trash to name an agenda?', p))) return
+        if (!(yield* g.yes(R, msg('Trash to name an agenda?'), p))) return
         const list = Object.values(cards).filter((q) => q.type === 'agenda')
-        const q = list[yield* choosePrints(R, 'Steal which agenda for free?', list, p)]
+        const q = list[yield* choosePrints(R, msg('Steal which agenda for free?'), list, p)]
         yield* g.trash(p)
         const titles = g.run!.freeStealTitles ??= new Set()
         titles.add(q.id)
-        runChoice(g, p, { value: q.title, effect: 'Steal the next copy accessed this run, ignoring all costs.' },
+        runChoice(g, p, { value: cardName(q.title), effect: msg('Steal the next copy accessed this run, ignoring all costs.') },
           r => r.phase !== 'run-end' && titles.has(q.id))
-        g.log('Runner names ' + q.title)
+        g.log(L.runner(L.text('Runner names {card}', { card: L.card(q.title) })))
       },
     },
   },
   paladin_poemu: companion(
     (g, p, k, t) => !!t && k === 'install' && !g.subtype(t, 'connection'),
     function* (g, p) {
-      const q = yield* g.pick(R, 'Trash one installed card', g.rig, false, p, { purpose: 'trash' })
+      const q = yield* g.pick(R, msg('Trash one installed card'), g.rig, false, p, { purpose: 'trash' })
       if (q) yield* g.trash(q)
     },
   ),
@@ -276,7 +278,7 @@ export const resourceCards: Record<string, Definition> = {
         for (let i = 0; i < n; i++) {
           const q = yield* g.pick(
             R,
-            'Shuffle back a card with a trash ability?',
+            msg('Shuffle back a card with a trash ability?'),
             // The symbol must be in an ability's cost. The Back itself
             // mentions it only in the effect after the colon.
             g.runner.discard.filter((t) => /^[^:\n]*\[trash\][^:\n]*:/m.test(t.card.text)),
@@ -303,8 +305,8 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click to host equipment',
           function* (g, p) {
-            const q = yield* g.pick(R, 'Host equipment on ' + p.card.title, g.runner.hand.filter(equipment), false, undefined, {
-              purpose: 'host', hint: 'It stays uninstalled until you pay to install it.',
+            const q = yield* g.pick(R, msg('Host equipment on {0}', cardName(p.card.title)), g.runner.hand.filter(equipment), false, undefined, {
+              purpose: 'host', hint: msg('It stays uninstalled until you pay to install it.'),
             })
             if (q) g.host(p, q)
           },
@@ -321,7 +323,7 @@ export const resourceCards: Record<string, Definition> = {
             yield* g.fund(R, 1)
             const q = yield* g.pick(
               R,
-              'Install a hosted card',
+              msg('Install a hosted card'),
               g.hosted(p).filter((t) => g.canInstall(t, discount)),
               false,
               p,
@@ -367,7 +369,7 @@ export const resourceCards: Record<string, Definition> = {
   mystic_maemi: companion(
     (g, p, k, t) => k === 'play' && t?.card.type === 'event',
     function* (g, p) {
-      if (g.runner.hand.length && (yield* g.yes(R, 'Trash a random grip card to keep Mystic Maemi?', p)))
+      if (g.runner.hand.length && (yield* g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p)))
         yield* g.trash(g.runner.hand[g.random(g.runner.hand.length)])
       else yield* g.trash(p)
     },

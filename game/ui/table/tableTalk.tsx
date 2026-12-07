@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Fragment, useState, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -17,14 +18,14 @@ import { Readout } from './Readout.tsx'
 import './tableTalk.css'
 
 function RewindReceipt({ receipt, side }: { receipt: Receipt; side: Side }) {
-  const { t } = useLanguage()
+  const { translate } = useLanguage()
   const { by, count, turn } = receipt
-  const who = by === side ? 'You' : by === 'corp' ? 'Corp' : 'Runner'
+  const who = msg(by === side ? 'You' : by === 'corp' ? 'Corp' : 'Runner')
   return (
     <span className={'rewindReceipt ' + by}>
       <Glyph name="undo" />
-      <strong>{t(who + ' rewound ' + count + (count === 1 ? ' decision' : ' decisions'))}</strong>
-      <span>{turn ? t('Turn ' + turn) : t('Setup')}</span>
+      <strong>{translate(msg(count === 1 ? '{0} rewound {1} decision' : '{0} rewound {1} decisions', who, count))}</strong>
+      <span>{translate(turn ? msg('Turn {0}', turn) : msg('Setup'))}</span>
     </span>
   )
 }
@@ -164,7 +165,7 @@ export function TableTalk(props: TalkProps) {
 export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, undo }: TalkProps & {
   chat: ReturnType<typeof useTableChat>
 }) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   const { brief: b, rewind: r, spectator } = snap
   const { page, open, draft, edit, seen, unread, recent, dismiss } = chat
   const blocked = rewindBlock(b)
@@ -245,14 +246,10 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
   }, [page, panel])
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
-  const opponent = b.side === 'corp' ? 'Runner' : 'Corp'
-  const title = t(r
-    ? r.by === b.side
-      ? 'Rewind requested'
-      : opponent + ' requests a rewind'
-    : page === 'history'
-    ? 'Rewind match'
-    : 'Table chat')
+  const opponent = msg(b.side === 'corp' ? 'Runner' : 'Corp')
+  const title = translate(r
+    ? r.by === b.side ? msg('Rewind requested') : msg('{0} requests a rewind', opponent)
+    : msg(page === 'history' ? 'Rewind match' : 'Table chat'))
   const conversation = (panel || page === 'chat') && (
     <>
       <Conversation snap={snap} docked={!!panel} offline={offline} opponentOnline={opponentOnline}
@@ -273,7 +270,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
           enterKeyHint="send"
           maxLength={500}
           aria-label={t('Table message')}
-          placeholder={snap.allowSpectatorChat ? t('Message everyone') : t('Message the ' + opponent)}
+          placeholder={snap.allowSpectatorChat ? t('Message everyone') : translate(msg('Message the {0}', opponent))}
           value={draft}
           onFocus={() => { if (panel) open('chat') }}
           onChange={(e) => { edit(e.currentTarget.value); report('') }}
@@ -295,7 +292,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     <button ref={chatButton} aria-label={t('Chat')} aria-haspopup={dock ? undefined : 'dialog'}
       aria-expanded={dock ? !!panel : undefined} aria-controls={panel ? id : undefined}
       className={'chatButton' + (dock ? ' bare' : '') + (unread.length ? ' incoming' : '')}
-      aria-description={unread.length ? t(unread.length + ' unread') : undefined}
+      aria-description={unread.length ? translate(msg('{0} unread', unread.length)) : undefined}
       title={unread.at(-1)?.text ?? (dock ? panel ? t('Collapse chat') : t('Expand chat') : undefined)}
       {...(panel ? { onClick: collapseChat } : openChat)}>
       <Glyph name="chat" /><span>{t('Chat')}</span>

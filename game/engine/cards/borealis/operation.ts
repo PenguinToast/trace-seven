@@ -1,3 +1,4 @@
+import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { printed } from '../../pieces.ts'
@@ -18,7 +19,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       const q = yield* g.pick(
         C,
-        'Place 4 advancement counters',
+        msg('Place {0} advancement counters', 4),
         [...g.installed(C), ...g.rig],
         false,
         undefined,
@@ -26,21 +27,23 @@ export const operationCards: Record<string, Definition> = {
       )
       if (q) {
         g.placeAdvancement(q, 4, p)
-        if (g.canScore(q) && (yield* g.yes(C, 'Score ' + q.card.title + '?', p))) yield* g.score(q)
+        if (g.canScore(q) && (yield* g.yes(C, msg('Score {0}?', cardName(q.card.title)), p))) yield* g.score(q)
       }
       remove(g, p)
     },
   },
   mitosis: {
     playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))
-      ? undefined : 'Nothing to install',
+      ? undefined : msg('Nothing to install'),
     play: function* (g, p) {
       const targets: Piece[] = []
       for (let i = 0; i < 2; i++) {
         const q = yield* install(g, C, g.corp.hand, 0, true, 'new', undefined, {
-          prompt: i ? 'Install a second card from HQ?' : 'Install up to 2 cards from HQ',
-          hint: (i ? 'Installed ' + targets[0].card.title + '. ' : '') +
-            'Once you finish, each gets 2 advancement counters. You can’t score or rez them this turn.',
+          prompt: i ? msg('Install a second card from HQ?') : msg('Install up to {0} cards from HQ', 2),
+          hint: joinMessages([
+            ...(i ? [msg('Installed {0}.', cardName(targets[0].card.title))] : []),
+            msg('Once you finish, each gets {0} advancement counters. You can’t score or rez them this turn.', 2),
+          ], ' '),
           declineLabel: i ? 'Finish with 1' : 'Install none',
         })
         if (!q) break
@@ -50,7 +53,7 @@ export const operationCards: Record<string, Definition> = {
         if (q.zone !== 'installed') continue
         g.placeAdvancement(q, 2, p)
         q.marks.noScoreRez = g.serial
-        turnChoice(g, p, { card: q, effect: 'The Corp can’t score or rez this card this turn.' })
+        turnChoice(g, p, { card: q, effect: msg('The Corp can’t score or rez this card this turn.') })
       }
     },
   },
@@ -69,7 +72,7 @@ export const operationCards: Record<string, Definition> = {
       yield* g.gainFrom(p, 6)
       const q = yield* g.pick(
         C,
-        'Trash a card for 3 more credits?',
+        msg('Trash a card for 3 more credits?'),
         g.installed(C),
         true,
         undefined,
@@ -84,9 +87,9 @@ export const operationCards: Record<string, Definition> = {
   mutually_assured_destruction: {
     play: function* (g) {
       const list = g.installed(C).filter((t) => t.rezzed)
-      const targets = yield* selectCards(g, C, 'Choose rezzed cards to trash', list, list.length, {
+      const targets = yield* selectCards(g, C, msg('Choose rezzed cards to trash'), list, list.length, {
         optional: true, purpose: 'trash', verb: 'Trash',
-        hint: 'Give the Runner 1 tag for each card trashed.',
+        hint: msg('Give the Runner 1 tag for each card trashed.'),
       })
       yield* g.trashMany(targets, C)
       if (targets.length) yield* g.tag(targets.length)
@@ -97,20 +100,20 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const q = yield* g.pick(
         C,
-        'Trash a resource',
+        msg('Trash a resource'),
         g.rig.filter((t) => printed(t)?.type === 'resource'),
         false,
         undefined,
-        { purpose: 'trash', hint: 'Then install and rez a card from Archives for free.' },
+        { purpose: 'trash', hint: msg('Then install and rez a card from Archives for free.') },
       )
       if (q) yield* g.trash(q)
       const card = yield* g.pick(
         C,
-        'Install and rez from Archives for free',
+        msg('Install and rez from Archives for free'),
         g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
         false,
         undefined,
-        { installDiscount: Infinity, hint: 'Choose a server next. If the card can’t be rezzed, reveal it.' },
+        { installDiscount: Infinity, hint: msg('Choose a server next. If the card can’t be rezzed, reveal it.') },
       )
       if (card) yield* g.installAndRez(card, Infinity)
     },
@@ -133,10 +136,10 @@ export const operationCards: Record<string, Definition> = {
   simulation_reset: {
     play: function* (g, p) {
       const list = yield* trashFromHand(g, p, 5, {
-        optional: true, hint: 'Then shuffle that many cards from Archives into R&D and draw that many.',
+        optional: true, hint: msg('Then shuffle that many cards from Archives into R&D and draw that many.'),
       })
       yield* shuffleIntoRD(g, p, 'discard', list.length, {
-        hint: 'Then draw ' + list.length + ' and remove Simulation Reset from the game.',
+        hint: msg('Then draw {0} and remove Simulation Reset from the game.', list.length),
       })
       if (list.length) yield* g.draw(C, list.length)
       remove(g, p)
@@ -145,7 +148,7 @@ export const operationCards: Record<string, Definition> = {
   nonequivalent_exchange: {
     play: function* (g, p) {
       yield* g.gainFrom(p, 5)
-      if (yield* g.yes(C, 'Give both players 2 credits?', p)) {
+      if (yield* g.yes(C, msg('Give both players {0} credits?', 2), p)) {
         g.gain(R, 2)
         yield* g.gainFrom(p, 2)
       }
@@ -155,8 +158,8 @@ export const operationCards: Record<string, Definition> = {
     canPlay: (g) => g.runner.tags >= 2,
     play: function* (g, p) {
       for (let i = 1; i <= 4; i++) yield* advance(1, {
-        prompt: 'Place advancement counter ' + i + ' of 4',
-        hint: 'You can split the counters or keep choosing the same card.',
+        prompt: msg('Place advancement counter {0} of 4', i),
+        hint: msg('You can split the counters or keep choosing the same card.'),
       })(g, p)
     },
   },

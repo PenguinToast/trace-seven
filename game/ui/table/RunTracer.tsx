@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { RunTraversal } from '../../types.ts'
@@ -7,7 +8,7 @@ import './runTracer.css'
 type Props = { count: number; progress: RunTraversal; fromTop: boolean }
 
 export function RunTracer({ count, progress, fromTop }: Props) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   const ref = useRef<HTMLDivElement>(null)
   const { reached, iceAhead } = progress
   const step = reached ? count + 1 : count - iceAhead
@@ -46,7 +47,7 @@ export function RunTracer({ count, progress, fromTop }: Props) {
 
   return (
     <div ref={ref} className="runTracer" role="img"
-      aria-label={reached ? t('Runner reached the server') : iceAhead ? t(iceAhead + ' ice ahead of the Runner') : t('No ice ahead of the Runner')}
+      aria-label={reached ? t('Runner reached the server') : iceAhead ? translate(msg('{0} ice ahead of the Runner', iceAhead)) : t('No ice ahead of the Runner')}
       data-reached={reached || undefined}>
       <span className="runTrack" />
       {Array.from({ length: count + 2 }, (_, i) =>

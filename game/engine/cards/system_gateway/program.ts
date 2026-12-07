@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
@@ -43,9 +45,9 @@ export const programCards: Record<string, Definition> = {
   cleaver: breaker('barrier', 2, 1, 1, 2),
   fermenter: {
     purgeBefore: { response: (_g, p) => p.counters.virus >= 2 },
-    orderText: { turnStart: 'Place 1 virus counter here.' },
+    orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
-    abilities: click('Trash · gain twice the virus count', function* (g, p) {
+    abilities: click('Trash · gain twice the virus count', msg('Cash out'), function* (g, p) {
       const n = p.counters.virus || 0
       yield* g.trash(p)
       yield* gain(n * 2)(g, p)
@@ -61,7 +63,7 @@ export const programCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Ice −1 strength · spend a virus',
+              ...labeled(msg('Ice −1 strength · spend a virus')),
               pickVerb: 'Weaken',
               exec: function* () {
                 const r = g.run!
@@ -87,7 +89,7 @@ export const programCards: Record<string, Definition> = {
   conduit: {
     accessBonus: (g, p, { success, server }) =>
       success && server === 'rd' && source(g, p) ? p.counters.virus || 0 : 0,
-    abilities: click('Run R&D · extra access per virus', runAt('rd')),
+    abilities: click('Run R&D · extra access per virus', msg('Run R&D'), runAt('rd')),
     mod: {
       access: (g, p) =>
         source(g, p) && g.run!.successful && g.run!.flags['breaching:rd'] ? p.counters.virus || 0 : 0,
@@ -95,9 +97,9 @@ export const programCards: Record<string, Definition> = {
     when: { runEnd: (g) => !!g.run?.successful && g.run.server === 'rd' },
     on: {
       runEnd: function* (g, p) {
-        if (yield* g.yes('runner', 'Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.', p)) {
+        if (yield* g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p)) {
           const total = add(p, 'virus')
-          g.log('Conduit · +1 virus counter (' + total + ' total)')
+          g.log(L.source('Conduit', L.text('{counter} ({n} total)', { counter: L.msg('+{0}', L.counter(1, 'virus')), n: total })))
         }
       },
     },

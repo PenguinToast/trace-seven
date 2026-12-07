@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
@@ -29,7 +30,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { breach: (g) => !!(g.run?.flags['breaching:hq'] || g.run?.flags['breaching:rd']) },
     on: {
       breach: function* (g, p) {
-        if (yield* g.yes('runner', 'Take 1 tag for an additional access?', p)) {
+        if (yield* g.yes('runner', msg('Take 1 tag for an additional access?'), p)) {
           yield* g.tag(1)
           g.run!.extra++
         }
@@ -40,9 +41,9 @@ export const hardwareCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Trash Rotary · 1 click and 2 credits',
+              ...labeled(msg('Trash Rotary · 1 click and 2 credits')),
               exec: function* () {
-                yield* g.fund(s, 2, { clicks: 1, reason: 'to trash' })
+                yield* g.fund(s, 2, { clicks: 1, reason: 'trash' })
                 yield* g.trash(p)
               },
             },
@@ -56,7 +57,7 @@ export const hardwareCards: Record<string, Definition> = {
       runStart: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
         const t = yield* g.pick(
           'runner',
-          'Trash a hardware from your grip for 2 hosted credits',
+          msg('Trash a hardware from your grip for 2 hosted credits'),
           g.runner.hand.filter((q) => is(q, 'hardware')),
           true,
           p,

@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
@@ -40,8 +41,8 @@ export const resourceCards: Record<string, Definition> = {
       steal: addPowerOnce,
       trash: addPowerOnce,
       actionEnd: function* (g, p) {
-        if (yield* g.yes(R, 'Spend 2 power counters to sabotage 3?', p)) {
-          spendPower(g, p, 2, 'to sabotage 3')
+        if (yield* g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p)) {
+          spendPower(g, p, 2, { sabotage: 3 })
           yield* sabotage(g, 3)
         }
       },
@@ -53,7 +54,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: (g) => g.corp.credits >= 15 },
     on: {
       encounter: function* (g, p) {
-        if (yield* g.yes(R, 'Trash Fransofia Ward to bypass this ice?', p)) {
+        if (yield* g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p)) {
           yield* g.trash(p)
           bypass(g, p)
         }
@@ -78,7 +79,7 @@ export const resourceCards: Record<string, Definition> = {
       runStart: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           R,
-          'Trash a card for its printed cost and draw 1?',
+          msg('Trash a card for its printed cost and draw 1?'),
           g.rig.filter((t) => t !== p),
           true,
           p,

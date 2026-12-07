@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
@@ -47,7 +48,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   luana_campos: atStart(optionalWhen(g => g.corp.badPub > 0, function* (g, p) {
-    if (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p, 'draw')) {
+    if (yield* g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw')) {
       yield* g.badPublicity(-1)
       plus(p, 'hostedBadPub')
       g.gain(C, 3)

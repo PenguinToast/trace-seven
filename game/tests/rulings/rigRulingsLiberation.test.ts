@@ -1,3 +1,4 @@
+import { english, msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -41,7 +42,7 @@ test('NRDB 834 · ZATO declares a subroutine before Airblade interrupts the gran
   play(m.encounterIce(ice), (d) => {
     if (d.options[0]?.pickPurpose === 'fireSub') order.push('target')
     if (d.prompt?.startsWith('Prevent the encounter')) {
-      assert.match(r.encounterInstruction!, /ZATO City Grid.*#1/)
+      assert.match(english(r.encounterInstruction!), /ZATO City Grid.*#1/)
       order.push('prevent')
     }
     return next(d)
@@ -165,7 +166,7 @@ test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving u
   const unless = mock('palisade', {
     subs: [
       function* (g, p) {
-        if (yield* g.yes('runner', 'Pay 1?', p)) yield* g.fund('runner', 1)
+        if (yield* g.yes('runner', msg('Pay 1?'), p)) yield* g.fund('runner', 1)
         else {
           g.gain('corp', 4)
           g.endRun()

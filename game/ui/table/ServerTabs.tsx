@@ -1,3 +1,4 @@
+import { msg, serverName, type Message } from '../../engine/messages.ts'
 import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
@@ -25,17 +26,17 @@ export function destinationLabel(a: Action, t: Translate, compact?: boolean) {
   </span>
 }
 
-type Status = { role?: 'breach' | 'success'; label: string }
+type Status = { role?: 'breach' | 'success'; label: Message }
 
 export function serverStatus(run: View['run'], id: string): Status | undefined {
   if (!run?.traversal || run.phase === 'run-end') return
   const { replacement } = run
   if (replacement?.target === id) {
     const count = replacement.total ?? 0
-    return { role: 'breach', label: count > 1 ? 'Breach ×' + count : 'Breach' }
+    return { role: 'breach', label: count > 1 ? msg('Breach ×{0}', count) : msg('Breach') }
   }
   if (run.server !== id) return
-  return replacement ? { role: 'success', label: 'Success' } : { label: 'Running' }
+  return replacement ? { role: 'success', label: msg('Success') } : { label: msg('Running') }
 }
 
 type Props = {
@@ -51,25 +52,27 @@ type Props = {
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
 export function ServerTabs({ controls, name, dest, install, pile, status, compact }: Props) {
-  const { t, caption } = useLanguage()
+  const { t, translate } = useLanguage()
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
+    const manage = install.manageMessage && translate(install.manageMessage)
+    const secondary = install.secondaryMessage && translate(install.secondaryMessage)
     const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
-    return <div className="siteEdge installActions" title={t(install.hint)}>
-      <span className="siteVerb" aria-hidden="true">{shortInstall ? t('Install') : caption(install.label, dest.id)}</span>
-      {install.secondary && (
+    return <div className="siteEdge installActions" title={translate(install.hintMessage)}>
+      <span className="siteVerb" aria-hidden="true">{shortInstall ? t('Install') : translate(install.labelMessage)}</span>
+      {secondary && (
         <button
           className="manageInstall"
-          aria-label={t(install.secondary) + ' · ' + t(name)}
-          aria-description={install.manage && t(install.manage)}
-          title={install.manage && t(install.manage)}
+          aria-label={secondary + ' · ' + translate(serverName(name))}
+          aria-description={manage}
+          title={manage}
           data-drop={controls.drag && controls.drag === dest.card ? dest.key : undefined}
           aria-haspopup="dialog"
           onClick={e => {
             e.stopPropagation()
             if (e.detail <= 1 || installFollowup(e.detail, dest, controls.chosen)) chooseInstall(dest)
           }}
-        >{compact ? t('Trash installed…') : t(install.secondary)}</button>
+        >{compact ? t('Trash installed…') : secondary}</button>
       )}
     </div>
   }
@@ -83,7 +86,7 @@ export function ServerTabs({ controls, name, dest, install, pile, status, compac
           )}
         </span>
       : <span className="siteVerb runningTab">
-          <span>{status?.role === 'success' && <Glyph name="check" />}{status && t(status.label)}</span>
+          <span>{status?.role === 'success' && <Glyph name="check" />}{status && translate(status.label)}</span>
         </span>}
   </div>
 }

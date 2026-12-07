@@ -1,3 +1,4 @@
+import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
 import { Select } from '../Select.tsx'
@@ -199,12 +200,13 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
 }
 
 export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
-  const { title, t, caption } = useLanguage()
+  const { title, t, caption, translate } = useLanguage()
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
   const { popup, replace, setReplace, busy, covered } = controls
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
+  const zoneTitle = !zone ? '' : zone.host ? zone.title : caption(zone.title)
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
   const latest = changes.history[0]
   const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
@@ -261,8 +263,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} />
       )}
       {zone && (
-        <Modal label={caption(zone.title)} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
-          <h2>{caption(zone.title)}</h2>
+        <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
+          <h2>{zoneTitle}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
           {zone.links ? (
@@ -272,7 +274,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
             <HostInspector host={zone.host} controls={controls.board} />
           ) : eligible?.size ? (
             <>
-              <p>{v.prompt ? richText(caption(v.prompt)) : t('Available cards')}</p>
+              <p>{v.prompt ? richText(translate(v.promptMessage ?? legacyMessage(v.prompt))) : t('Available cards')}</p>
               <div className="pile eligible">{[...eligible].map(card)}</div>
               {v[zone.discard!].discard.length > eligible.size && (
                 <>

@@ -1,9 +1,11 @@
+import { cardName, english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
+import { title } from '../cards/names.ts'
 import type { Action, BreakQuote, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
-import { abilityLabel, corpShortcut, isCardPick } from './board.ts'
-import { isTrashPick, pickVerb } from './choiceLabels.ts'
+import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
+import { isTrashPick, pickVerbMessage } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
-import { breakPrice, cardActionLabel, fullBreakLabel, priceLabel, resourceTrashLabel } from './presentation.ts'
+import { breakPrice, cardActionMessage, priceLabel } from './presentation.ts'
 
 type Context = {
   quick: boolean
@@ -21,6 +23,8 @@ type Intent = {
   action?: Action
   badge?: string
   note: string
+  noteMessage: Message
+  badgeMessage?: Message
   dialog?: boolean
   alternatives?: boolean
   partial?: boolean
@@ -28,40 +32,36 @@ type Intent = {
   clicks?: number
 }
 
-const modeVerbs: Record<string, string> = {
-  'jack-out': 'Jack out', 'remove-tag': '−1 tag',
-  gain: 'Credits', draw: 'Draw', charge: 'Charge', weaken: 'Weaken', install: 'Install',
+const actionMessage = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
+function describe(noteMessage: Message) {
+  return { note: text(english(noteMessage)), noteMessage }
 }
 
 // An install can appear once per legal server. It's still one way to use
 // this card. Never merge separate abilities, even if their verbs coincide.
 function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
   const choices = plays.filter(a => !(a.kind === 'play' && a.server)).map(a => {
+    const message = actionMessage(a)
     switch (a.kind) {
-      case 'advance': return { verb: 'Advance', rank: 1, label: cardActionLabel(a) }
-      case 'score': return { verb: 'Score', rank: 0, label: 'Score' }
-      case 'rez': return { verb: 'Rez', label: cardActionLabel(a) }
-      case 'expend': return { verb: 'Expend', label: a.label }
-      case 'play': return { verb: cardActionLabel(a), label: a.label }
+      case 'advance': return { verb: msg('Advance'), rank: 1, message }
+      case 'score': return { verb: msg('Score'), rank: 0, message: msg('Score') }
+      case 'rez': return { verb: msg('Rez'), message }
+      case 'expend': return { verb: msg('Expend'), message }
+      case 'play': return { verb: cardActionMessage(a), message }
       case 'ability':
-      case 'dynamic-ability': {
-        const verb = a.pickVerb ?? modeVerbs[a.abilityMode ?? '']
-        if (verb) return { verb, label: a.label }
-        // A cost like “Pay” or “Spend” alone doesn't describe an ability.
-        const short = abilityLabel(a)
-        const named = scored || ['Run', 'Draw', 'Gain', 'Install', 'Host', 'Tag', 'Break'].includes(short.split(' ')[0])
-        return { verb: named ? short : 'Ability', label: a.label }
-      }
-      default: return { verb: 'Review', label: a.label }
+      case 'dynamic-ability': return { verb: abilityMessage(a), message }
+      default: return { verb: msg('Review'), message }
     }
   })
-  if (choices.length < plays.length) choices.unshift({ verb: 'Install', label: 'Choose a server to install' })
+  if (choices.length < plays.length) choices.unshift({ verb: msg('Install'), message: msg('Choose a server to install') })
   choices.sort((a, b) => (a.rank ?? 2) - (b.rank ?? 2))
   const count = choices.length
-  const named = count === 1 || (count === 2 && !scored && choices[0].verb !== choices[1].verb)
+  const distinct = count === 1 || (count === 2 && !scored && english(choices[0].verb) !== english(choices[1].verb))
+  const badgeMessage = distinct ? joinMessages(choices.map(c => c.verb), ' / ') : msg('{0} plays', count)
   return {
-    badge: named ? choices.map(c => c.verb).join(' / ') : count + ' plays',
-    note: count > 2 ? 'Show ' + count + ' plays' : 'Review · ' + text(choices.map(c => c.label).join(' / ')),
+    badge: english(badgeMessage), badgeMessage,
+    ...describe(count > 2 ? msg('Show {0} plays', count)
+      : joinMessages([msg('Review'), joinMessages(choices.map(c => c.message), ' / ')])),
   }
 }
 
@@ -71,7 +71,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   const { quick, taught, destination, picked, sources, scored } = ctx
   if (destination) {
     const install = installIntent(v, destination)
-    return { action: destination, dialog: install?.dialog, note: install?.hint ?? text(destination.label) }
+    return { action: destination, dialog: install?.dialog, ...(install ? { note: install.hint, noteMessage: install.hintMessage } : describe(actionMessage(destination))) }
   }
   if (!plays.length) return
   if (v.phase === 'access') return menuIntent(plays, scored)
@@ -81,68 +81,75 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   const only = normal.length === 1 ? plays[0] : undefined
   if (only && isCardPick(only)) {
     const install = installIntent(v, only, ctx.editInstall)
-    const badge = install?.label ?? (only.installCost != null ? 'Install ' + only.installCost + '₡'
-      : pickVerb(v, only) ?? 'Select')
     const dialog = install?.dialog || !!only.replaces?.length
-    const note = install?.hint ?? text((dialog ? 'Review replacement' : badge) + ' · ' + (v.prompt || only.label))
-    return { action: only, badge, dialog, note, trash: isTrashPick(v, only) }
+    const badgeMessage = install?.labelMessage ?? (only.installCost != null ? msg('Install {0}₡', only.installCost)
+      : pickVerbMessage(v, only) ?? msg('Select'))
+    const prompt = v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
+    const note = install ? { note: install.hint, noteMessage: install.hintMessage }
+      : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
+    return { action: only, badge: english(badgeMessage), badgeMessage, dialog, ...note, trash: isTrashPick(v, only) }
   }
 
-  function shortcut(a: Action, badge: string, note: string, options: Partial<Intent> = {}): Intent {
+  function shortcut(a: Action, badgeMessage: Message, note: Message, options: Partial<Intent> = {}): Intent {
     const dialog = !!a.replaces?.length
     return {
-      ...options, badge, action: quick ? a : undefined, dialog: quick && dialog,
-      note: (quick && !dialog ? '' : 'Review · ') + text(note),
+      ...options, badge: english(badgeMessage), badgeMessage, action: quick ? a : undefined, dialog: quick && dialog,
+      ...describe(quick && !dialog ? note : joinMessages([msg('Review'), note])),
     }
   }
 
-  if (only?.trigger) return shortcut(only, 'Resolve', 'Resolve next · ' + (only.triggerText ?? only.label))
+  if (only?.trigger) return shortcut(only, msg('Resolve'), joinMessages([msg('Resolve next'), only.triggerMessage ?? actionMessage(only)]))
 
   // Selected subroutines take precedence. Never fall through to Break all.
   if (picked && sources) {
     const matching = sources.filter(a => a.card === f.uid)
-    const badge = 'Break ' + picked
-    if (matching.length > 1) return { badge, note: 'Choose how to break the selected subroutines' }
+    const badge = msg('Break {0}', picked)
+    if (matching.length > 1) return {
+      badge: english(badge), badgeMessage: badge, ...describe(msg('Choose how to break the selected subroutines')),
+    }
     if (matching.length === 1) {
       const a = matching[0]
-      const price = breakPrice(a.breakQuote, picked)
-      return shortcut(a, badge + ' · ' + price, badge + ' · ' + price + ' · Selected subroutines only',
-        { partial: true, trash: price === 'Trash', alternatives: quick })
+      const cost = breakPrice(a.breakQuote, picked)
+      return shortcut(a, joinMessages([badge, cost]), msg('{0} · {1} · Selected subroutines only', badge, cost),
+        { partial: true, trash: cost.key === 'Trash', alternatives: quick })
     }
   }
   const full = plays.filter(a => a.dynamic === 'auto-pump-and-break')
   if (!picked && quick && full.length === 1) {
     const ice = v.servers.find(s => s.id === v.run?.server)?.ice.find(t => t.uid === v.run?.ice)
-    const label = fullBreakLabel(full[0])
-    const badge = ice?.subs?.length === 1 ? ('Break ' + priceLabel(full[0])).trim() : label
     const manual = !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1)
-    return shortcut(full[0], badge, label + (manual ? ' · Select individual subroutines in the encounter panel' : ''),
-      { alternatives: plays.length > 1 || manual })
+    const price = priceLabel(full[0])
+    const base = price ? joinMessages([msg('Break all'), msg('{0}', price)]) : msg('Break all')
+    const note = manual ? joinMessages([base, msg('· Select individual subroutines in the encounter panel')], ' ') : base
+    const badge = ice?.subs?.length === 1 ? price ? msg('Break {0}', price) : msg('Break') : base
+    return shortcut(full[0], badge, note, { alternatives: plays.length > 1 || manual })
   }
-  if (full.length) return { badge: 'Break', note: 'Review break options' }
+  if (full.length) return { badge: 'Break', badgeMessage: msg('Break'), ...describe(msg('Review break options')) }
 
   const corp = corpShortcut(normal)
   if (corp && plays.includes(corp) && (quick || only)) {
     const alternatives = plays.length > 1
-    return shortcut(corp, cardActionLabel(corp), alternatives ? 'Advance facedown · Inspect for Rez' : corp.label,
+    return shortcut(corp, cardActionMessage(corp), alternatives ? msg('Advance facedown · Inspect for Rez') : actionMessage(corp),
       { alternatives })
   }
   if (only?.kind === 'trash-resource') return {
-    badge: cardActionLabel(only), trash: true, note: text(resourceTrashLabel(only, f)) + ' · Review before paying',
+    badge: english(cardActionMessage(only)), badgeMessage: cardActionMessage(only), trash: true, ...describe(msg('{0} · Review before paying', joinMessages([
+      msg('Trash {0}', cardName(title(f))), named('{n} click', { n: 1 }), msg('{0}', priceLabel(only)),
+    ]))),
   }
   if (only?.kind === 'play' && !only.server && (ctx.inHand || ctx.fromPile)) {
     const clicks = only.clickCost
-    return shortcut(only, cardActionLabel(only), only.label + (clicks && clicks > 1 ? ' · ' + clicks + ' clicks' : ''),
+    return shortcut(only, cardActionMessage(only), clicks && clicks > 1 ? joinMessages([actionMessage(only), named('{n} clicks', { n: clicks })]) : actionMessage(only),
       { clicks: clicks && clicks > 1 ? clicks : undefined })
   }
   if (only?.kind === 'ability') {
     // Scored abilities without counters can forfeit or return the agenda.
-    if (scored && f.counters?.agenda) return shortcut(only, abilityLabel(only), only.label + ' · Spend 1 agenda counter')
+    if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), msg('{0} · Spend 1 agenda counter', actionMessage(only)))
     // A lesson can hide competing abilities. Check this copy's complete
     // menu, including secondary actions, before spending a click.
     if (!scored && only.singleClick && v.phase === 'action' && only.card === f.uid && !only.secondary &&
         !v.actions.some(a => a !== only && a.card === only.card))
-      return shortcut(only, abilityLabel(only), only.label.replace(/^Spend 1 click to /, '') + ' · 1 click', { clicks: 1 })
+      return shortcut(only, abilityMessage(only), joinMessages([actionMessage(only), named('{n} click', { n: 1 })]), { clicks: 1 })
   }
   return menuIntent(plays, scored)
 }

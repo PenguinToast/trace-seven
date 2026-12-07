@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { english, labeled, msg, type Message } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
 import { C, R, actionChange, advance, arrangeRD, defended, hasTag, ice, install } from '../shared/events.ts'
@@ -7,10 +9,10 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       const more = yield* g.choose(
         C,
-        'Adjust the Runner’s next turn',
+        msg('Adjust the Runner’s next turn'),
         [
-          { value: 'lose-click', label: 'Gain 6₡ · Runner gets 1 fewer click' },
-          { value: 'gain-click', label: 'Gain 10₡ · Runner gets 1 extra click' },
+          { value: 'lose-click', ...labeled(msg('Gain 6₡ · Runner gets 1 fewer click')) },
+          { value: 'gain-click', ...labeled(msg('Gain 10₡ · Runner gets 1 extra click')) },
         ],
         p,
       )
@@ -23,13 +25,13 @@ export const operationCards: Record<string, Definition> = {
       const targets = yield* selectCards(
         g,
         C,
-        'Choose 2 pieces of ice to derez',
+        msg('Choose 2 pieces of ice to derez'),
         g.installed(C).filter((c) => ice(c) && c.rezzed),
         2,
         {
           verb: 'Derez', purpose: 'derez',
           gain: c => c.card.cost ?? 0,
-          hint: 'Gain the printed rez cost of each in credits.',
+          hint: msg('Gain the printed rez cost of each in credits.'),
         },
       )
       for (const q of targets) {
@@ -54,18 +56,21 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const list = g.corp.deck.slice(0, 5)
       if (!list.length) return
-      g.log('Top of R&D · ' + list.map((q) => q.card.title).join(', '), C)
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(list.map((q) => q.card.title))), C)
+      const step = (zoneMessage: Message, taskMessage: Message, id?: string) => ({
+        zone: english(zoneMessage), zoneMessage, task: english(taskMessage), taskMessage, id,
+      })
       const steps = (trashed?: string, added?: string) => [
-        { zone: 'Archives', task: 'Trash 1', id: trashed },
-        { zone: 'HQ', task: 'Add 1', id: added },
-        { zone: 'R&D', task: 'Order ' + (list.length - 2) },
+        step(msg('Archives'), msg('Trash {0}', 1), trashed),
+        step(msg('HQ'), msg('Add 1'), added),
+        step(msg('R&D'), msg('Order {0}', list.length - 2)),
       ].slice(0, list.length)
-      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, {
+      const discarded = yield* g.pick(C, msg('Trash a card from R&D'), list, false, undefined, {
         purpose: 'trash', fromTop: list, steps: steps(),
       })
       if (discarded) yield* g.trash(discarded)
       const rest = list.filter(t => t.zone === 'deck')
-      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, {
+      const q = yield* g.pick(C, msg('Add a card to HQ'), rest, false, undefined, {
         fromTop: rest, verb: 'To HQ', steps: steps(discarded?.id),
       })
       if (q) g.move(q, 'hand')
@@ -82,7 +87,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const q = yield* g.pick(
         C,
-        'Rez a piece of ice for free',
+        msg('Rez a piece of ice for free'),
         g.installed(C).filter((t) => ice(t) && !t.rezzed),
       )
       if (!q) return
@@ -91,10 +96,10 @@ export const operationCards: Record<string, Definition> = {
       if (q.rezzed && subs.length) {
         const i = yield* g.choose(
           C,
-          'Resolve one subroutine?',
+          msg('Resolve one subroutine?'),
           [
-            ...subs.map((s, i) => ({ value: i, label: s.label, subEffect: s.effect.subEffect })),
-            { value: 'decline', label: 'Decline', mode: 'decline' },
+            ...subs.map((s, i) => ({ value: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+            { value: 'decline', ...labeled(msg('Decline')), mode: 'decline' },
           ],
           q,
         )
@@ -112,17 +117,17 @@ export const operationCards: Record<string, Definition> = {
       if (
         !(yield* g.choose(
           R,
-          'Choose what the Corp gets to do',
+          msg('Choose what the Corp gets to do'),
           [
-            { value: 'publicity', label: 'Remove ' + Math.min(g.corp.badPub, 2) + ' bad publicity' },
-            { value: 'shuffle', label: g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed' },
+            { value: 'publicity', ...labeled(msg('Remove {0} bad publicity', Math.min(g.corp.badPub, 2))) },
+            { value: 'shuffle', ...labeled(msg(g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed')) },
           ],
           p,
         ))
       )
         yield* g.badPublicity(-2)
       else {
-        const q = yield* g.pick(C, 'Shuffle a Runner card into the stack', g.rig, false, undefined, { verb: 'Shuffle in' })
+        const q = yield* g.pick(C, msg('Shuffle a Runner card into the stack'), g.rig, false, undefined, { verb: 'Shuffle in' })
         if (q) {
           yield* g.uninstall(q, 'deck')
           g.shuffle(R)
@@ -141,7 +146,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const q = yield* g.pick(
         C,
-        'Install and rez ice from Archives',
+        msg('Install and rez ice from Archives'),
         g.corp.discard.filter(ice),
         false,
         undefined,

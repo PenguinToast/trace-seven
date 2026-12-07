@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
+import { cardName, msg } from '../../engine/messages.ts'
+import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
@@ -79,7 +81,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
-  const links = useMemo(() => choiceLinks(v), [v])
+  const language = useLanguage()
+  const links = useMemo(() => choiceLinks(v, language), [v, language])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const busy = pending === decisionId
@@ -224,9 +227,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const guide: GuidePoint | undefined =
     taught &&
     (discard?.required && !chosen
-      ? { hint: 'Mark ' + discard.count + (discard.count === 1 ? ' card' : ' cards') + ', then confirm.' }
+      ? { hint: msg(discard.count === 1 ? 'Mark {0} card, then confirm.' : 'Mark {0} cards, then confirm.', discard.count) }
       : guidedPile
-      ? { card: taught.card, hint: 'Choose ' + title(menu.cards.get(taught)!) + ' in ' + discardName(guidedPile) }
+      ? { card: taught.card, hint: msg('Choose {0} in {1}', cardName(title(menu.cards.get(taught)!)), msg(discardName(guidedPile))) }
       : guidePoint(v, taught, chosen, site))
   // A positional shortcut can choose between breakers. A single key can
   // only use an unambiguous offer, including an inspected card's own menu.

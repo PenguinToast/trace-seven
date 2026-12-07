@@ -2,10 +2,13 @@ import type { Client } from 'pg'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { cards } from '../catalog.ts'
-import { decisionLabel } from '../decisionLabels.ts'
+import { cardName, english, joinMessages, labeled, msg, named, serverName, type Message } from '../engine/messages.ts'
+import { legacyMessage } from '../engine/legacyMessages.ts'
+import { decisionMessage } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
-import { newEvents, parseTurnHeader } from '../logEvents.ts'
+import { newLogMessages } from '../logEvents.ts'
+import type { StructuredLog } from '../engine/logMessages.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
@@ -38,66 +41,80 @@ type EventLog = {
   branch: number
   head: number
   last?: Pick<View, 'log' | 'logCount'>
-  entries: string[]
-  firstEvent: Map<number, string>
+  entries: StructuredLog[]
+  firstEvent: Map<number, StructuredLog>
 }
 
-export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}) {
-  const a = v.actions.find((a) => a.key === key)
-  if (a && passOnApproach) return decisionLabel(v, a) + ' · Pass if unchanged'
-  if (key === 'respond' || key.startsWith('respond/')) return 'Respond between clicks'
-  if (key === 'cancel-order') return 'Stop planned order'
-  if (orderKeys) return 'Resolve in order · ' + orderKeys.map(k => v.actions.find(o => o.key === k)!.label).join(' → ')
+export function actionMessage(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}): Message {
+  const find = (key: string) => v.actions.find(o => o.key === key)
+  const a = find(key)
+  const label = (item: View['actions'][number]) => item.labelMessage ?? legacyMessage(item.label)
+  const prompt = v.promptMessage ?? (v.prompt && legacyMessage(v.prompt))
+  if (a && passOnApproach) return joinMessages([decisionMessage(v, a), msg('Pass if unchanged')])
+  if (key === 'respond' || key.startsWith('respond/')) return msg('Respond between clicks')
+  if (key === 'cancel-order') return msg('Stop planned order')
+  if (orderKeys) return joinMessages([msg('Resolve in order'), joinMessages(orderKeys.map(k => label(find(k)!)), ' → ')])
   if (pickKeys && a?.triggerIncome) {
     const sources = v.actions.filter(o => pickKeys.includes(o.key))
-    return 'Collect ' + sources.reduce((sum, o) => sum + (o.triggerIncome ?? 0), 0) + '₡ · ' +
-      sources.map(o => o.label).join(', ')
+    const total = sources.reduce((sum, o) => sum + (o.triggerIncome ?? 0), 0)
+    return joinMessages([msg('Collect {0}₡', total), joinMessages(sources.map(label), ', ')])
   }
   if (pickKeys && v.pickGroup) {
-    const cards = pickKeys.map(k => v.actions.find(o => o.key === k)!.label)
-    return (v.pickProgress?.orderedPrints ? 'R&D order' : v.pickGroup.commit) + ' · ' + cards.join(', ')
+    const picked = pickKeys.map(k => label(find(k)!))
+    return joinMessages([v.pickProgress?.orderedPrints ? msg('R&D order') : v.pickGroup.commitMessage ?? legacyMessage(v.pickGroup.commit), joinMessages(picked, ', ')])
   }
   if (discards) {
     const hand = v[v.side].hand
-    const names = discards.map(uid => cards[hand.find(f => f.uid === uid)!.id!].title)
-    return (a?.kind === 'end-turn' ? 'End turn · ' : '') + 'Discard ' + names.join(', ')
+    const names = discards.map(uid => cardName(cards[hand.find(f => f.uid === uid)!.id!].title))
+    const discard = msg('Discard {0}', joinMessages(names, ', '))
+    return a?.kind === 'end-turn' ? joinMessages([msg('End turn'), discard]) : discard
   }
   if (a?.breakQuote && breakPlan) {
-    const ice = v.servers.flatMap((s) => s.ice).find((f) => f.uid === breakPlan.ice)
-    const target = ice?.title ?? cards[ice?.id ?? '']?.title ?? 'ice'
-    const source = a.card !== breakPlan.ice && a.id ? cards[a.id].title + ' → ' : ''
-    const numbers = breakPlan.subs.map((i) => '#' + (i + 1)).join(', ')
+    const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === breakPlan.ice)
+    const title = ice?.title ?? cards[ice?.id ?? '']?.title
+    const target = title ? cardName(title) : msg('ice')
+    const source = a.card !== breakPlan.ice && a.id && cardName(cards[a.id].title)
+    const numbers = breakPlan.subs.map(i => '#' + (i + 1)).join(', ')
     const { credits, clicks } = breakCost(a.breakQuote, breakPlan.subs.length)
-    const cost = a.breakQuote.otherCost ?? (clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡')
-    return `${source}${target} · Break ${numbers} · ${cost}`
+    const cost = a.breakQuote.otherCostMessage ?? (a.breakQuote.otherCost ? legacyMessage(a.breakQuote.otherCost) : clicks
+      ? named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) : msg('{0}₡', credits))
+    return joinMessages([source ? joinMessages([source, target], ' → ') : target, msg('Break {0}', numbers), cost])
   }
-  if (a?.subIndex !== undefined) return `${v.prompt} · #${a.subIndex + 1} ${a.label}`
+  if (a?.subIndex !== undefined) return joinMessages([...(prompt ? [prompt] : []), msg('#{0} {1}', a.subIndex + 1, label(a))])
   if (a?.serverInstall && trashInstalled) {
     const { server, zone } = a.serverInstall
-    const site = v.servers.find((s) => s.id === server)!
-    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title ?? 'card'
-    const removed = site[zone].flatMap((f, i) =>
-      trashInstalled.includes(f.uid) ? [`#${i + 1} ${f.title ?? cards[f.id ?? '']?.title ?? 'card'}`] : [],
-    )
-    const plan = removed.length ? 'Trash ' + removed.join(', ') : zone === 'ice' ? 'Keep all ice' : 'Keep all root cards'
-    return `Install ${incoming} → ${site.label} · ${plan}`
+    const site = v.servers.find(s => s.id === server)!
+    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title
+    const removed = site[zone].flatMap((f, i) => {
+      const title = f.title ?? cards[f.id ?? '']?.title
+      return trashInstalled.includes(f.uid) ? [msg('#{0} {1}', i + 1, title ? cardName(title) : msg('card'))] : []
+    })
+    const plan = removed.length ? msg('Trash {0}', joinMessages(removed, ', ')) : msg(zone === 'ice' ? 'Keep all ice' : 'Keep all root cards')
+    const install = msg('Install {0}', incoming ? cardName(incoming) : msg('card'))
+    return joinMessages([joinMessages([install, serverName(site.label)], ' → '), plan])
   }
-  if (a) return (v.prompt ? v.prompt + ' · ' : '') + decisionLabel(v, a)
-  if (key === 'concede') return 'Concede'
-  if (key === 'windows') return 'Change priority stops'
-  if (key === 'funding') return 'Change credit sources'
-  if (key === 'hold') return 'Change next priority stop'
-  if (parseStop(key)) return 'Change window preference'
-  return 'Decision'
+  if (a) return joinMessages([...(prompt ? [prompt] : []), decisionMessage(v, a)])
+  if (key === 'concede') return msg('Concede')
+  if (key === 'windows') return msg('Change priority stops')
+  if (key === 'funding') return msg('Change credit sources')
+  if (key === 'hold') return msg('Change next priority stop')
+  if (parseStop(key)) return msg('Change window preference')
+  return msg('Decision')
 }
 // Each history row describes the decision we would undo. The target is
 // its parent, never its own revision. Older saves have no decision index.
 export function historyPoint(d: Decision, before?: Frame): HistoryPoint {
   const { parent: rev, side, turn, phase, label } = d
-  if (label === 'Decision' && moveFrom(d.key).key === 'concede') return { rev, side, turn, phase, label: 'Concede' }
-  if (label !== null) return { rev, side, turn, phase, label }
+  if (label === 'Decision' && moveFrom(d.key).key === 'concede') return { rev, side, turn, phase, ...labeled(msg('Concede')) }
+  if (label !== null) {
+    let saved: Message | undefined
+    try { saved = moveFrom(d.key).labelMessage } catch (error) {
+      if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
+    }
+    return { rev, side, turn, phase, label, labelMessage: saved ?? legacyMessage(label) }
+  }
   const v = seatView(before!, side)
-  return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
+  return { rev, side, turn: v.turn, phase: v.phase, ...labeled(actionMessage(v, moveFrom(d.key).key)) }
 }
 
 // Use the store's connection and transaction snapshot to follow one branch.
@@ -146,10 +163,10 @@ export function matchHistory(db: Client) {
           check(view, 'Public log unavailable')
           const { log, logCount } = view
           const current = { log, logCount }
-          const added = newEvents(cached.last, current)
+          const added = newLogMessages(cached.last, view)
           for (const entry of added) cached.entries.push(entry)
           // Don't attribute the next turn's mandatory draw to the preceding decision.
-          if (added.length && !parseTurnHeader(added[0])) cached.firstEvent.set(rev, added[0])
+          if (added.length && added[0].turn === undefined) cached.firstEvent.set(rev, added[0])
           cached.last = current
           cached.head = rev
         }
@@ -159,8 +176,9 @@ export function matchHistory(db: Client) {
     if (logs.size > 64) logs.delete(logs.keys().next().value!)
     return cached
   }
-  async function matchLog(m: Match, side: Side | 'spectator' | 'omni', revision: number) {
-    return (await eventLog(m, side, revision)).entries
+  async function matchLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, structured = false) {
+    const { entries } = await eventLog(m, side, revision)
+    return structured ? entries : entries.map(entry => entry.raw)
   }
 
   async function history(m: Match, s: Side) {
@@ -175,7 +193,10 @@ export function matchHistory(db: Client) {
         const prev = legacy.get(d.parent)
         const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
-        if (d.side !== s) point.event = firstEvent.get(d.rev)
+        if (d.side !== s) {
+          point.eventMessage = firstEvent.get(d.rev)
+          point.event = point.eventMessage?.raw
+        }
         else if (canRewindFree(m, s, point.rev)) point.free = true
         history.push(point)
       }
@@ -194,13 +215,16 @@ export function matchHistory(db: Client) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const views: View[] = []
     const decisions: string[] = []
-    const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions }
+    const decisionMessages: Message[] = []
+    const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions, decisionMessages }
     function describe({ side, key, label }: Decision) {
       const previous = views.at(-1)
-      if (!previous) return 'Opening deal'
+      if (!previous) return msg('Opening deal')
+      const hidden = msg(side === 'corp' ? 'corp decision' : 'runner decision')
+      const visible = (caption: Message) => joinMessages([msg(side), caption])
       // Only the acting seat may see its private menu. Never reconstruct
       // the opponent's input from a privileged frame for a limited tape.
-      if (side !== perspective && perspective !== 'omni') return side + ' decision'
+      if (side !== perspective && perspective !== 'omni') return hidden
       // A retired recovery format must not make the recorded board
       // unreadable. Use the saved caption and never echo an opaque key.
       let move: ReturnType<typeof moveFrom>
@@ -208,15 +232,16 @@ export function matchHistory(db: Client) {
         move = moveFrom(key)
       } catch (error) {
         if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
-        return label ? side + ' · ' + label : side + ' decision'
+        return label ? visible(legacyMessage(label)) : hidden
       }
       const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
       if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
           input?.passOnApproach || action?.subIndex !== undefined))
-        return side + ' · ' + label
-      const caption = action ? decisionLabel(previous, action) : original === 'concede' ? 'Concede' : label
-      return caption ? side + ' · ' + caption : side + ' decision'
+        return visible(move.labelMessage ?? legacyMessage(label))
+      const caption = action ? decisionMessage(previous, action) : original === 'concede' ? msg('Concede')
+        : move.labelMessage ?? (label && legacyMessage(label))
+      return caption ? visible(caption) : hidden
     }
     // Limit the requested perspective only. Private menu size must not
     // affect the other player's export. Reserve room for the RPC envelope.
@@ -232,11 +257,13 @@ export function matchHistory(db: Client) {
         check(board, 'This recording lacks that perspective')
         const v = withoutPreparation(board)
         if (perspective === 'omni') v.side = s
-        const decision = describe(d)
-        bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + 2
+        const message = describe(d)
+        const decision = english(message)
+        bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + Buffer.byteLength(JSON.stringify(message)) + 3
         check(bytes <= maxReplayBytes, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
         views.push(v)
         decisions.push(decision)
+        decisionMessages.push(message)
       }
     }
     return result

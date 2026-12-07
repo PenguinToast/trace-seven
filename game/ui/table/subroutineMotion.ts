@@ -1,5 +1,5 @@
 import { duration } from '../animationSpeed.ts'
-import { motionSpeech, motionText } from './motionText.ts'
+import { motionCard, motionSpeech, motionText } from './motionText.ts'
 import { boardFlash, midX, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
 import type { SubroutineChange } from './subroutineChanges.ts'
@@ -29,7 +29,7 @@ function sweep(row: Element, moves: Animation[], delay: number, lost = false) {
 // Reconstruct only changed public instructions. A tutor or trigger prompt
 // may have replaced the entire earlier list before this decision appeared.
 function receipt(change: SubroutineChange, table: Element, panel: Element | null, ice: Element | null, moves: Animation[]) {
-  const { removed, repeated, source, caption } = change
+  const { removed, repeatedMessage, source, captionMessage } = change
   const task = visibleBox(panel)
   const card = visibleBox(ice)
   // Short landscape layouts put the controls at the very top. Keep the
@@ -49,10 +49,10 @@ function receipt(change: SubroutineChange, table: Element, panel: Element | null
   layer.style.bottom = innerHeight - Math.max(box.top + (box === arena ? 35 : -3), 37) + 'px'
   if (roll) {
     const stack = part(layer, 'spliceRows')
-    removed.forEach(({ label, index }, i) => {
+    removed.forEach(({ labelMessage, index }, i) => {
       const row = part(stack, 'spliceOld')
       part(row, 'spliceNumber', String(index + 1))
-      part(row, 'spliceLine', motionSpeech(label))
+      part(row, 'spliceLine', motionSpeech(labelMessage))
       const delay = 25 + i * 27
       sweep(row, moves, delay, true)
       moves.push(row.animate([{ clipPath: 'inset(0)' }, { clipPath: 'inset(0 100% 0 0)' }],
@@ -62,11 +62,11 @@ function receipt(change: SubroutineChange, table: Element, panel: Element | null
       { delay: duration(245), duration: duration(135), fill: 'forwards', easing: 'ease-in' }))
   }
   const tag = part(layer, 'spliceTag')
-  if (removed.length && repeated) {
+  if (removed.length && repeatedMessage) {
     part(tag, 'spliceCount', '−' + removed.length)
-    part(tag, 'spliceLine', motionSpeech(repeated))
-  } else part(tag, 'spliceLine', motionText(caption))
-  part(tag, 'spliceName', motionText(source ?? change.ice))
+    part(tag, 'spliceLine', motionSpeech(repeatedMessage))
+  } else part(tag, 'spliceLine', motionText(captionMessage))
+  part(tag, 'spliceName', motionCard(source ?? change.ice))
   moves.push(tag.animate([
     { opacity: 0, translate: '0 -7px' }, { opacity: 1, translate: '0', offset: .18 },
     { opacity: 1, offset: .72 }, { opacity: 0, translate: '0 3px' },

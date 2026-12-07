@@ -1,4 +1,5 @@
-import { creditText, printed } from '../../pieces.ts'
+import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
+import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
 import { duringRun, orderAs, type Definition, type Effect, type Game, type OrderHint, type Piece } from '../../api.ts'
@@ -48,8 +49,8 @@ export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.count
 export { once } from '../../turnLimits.ts'
 
 export const click = (
-  label: string, fx: Effect, allowed?: (g: Game, p: Piece) => boolean, cost?: { additionalCost: true },
-) => clickAction(label, fx, allowed, { markUsed: true, ...cost })
+  label: string, badge: Message, fx: Effect, allowed?: (g: Game, p: Piece) => boolean, cost?: { additionalCost: true },
+) => clickAction(label, badge, fx, allowed, { markUsed: true, ...cost })
 
 export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
@@ -71,7 +72,7 @@ export function trashRunner(types: string[], optional = false): Effect {
   return orderAs(g => g.rig.some(matches) ? undefined : optional ? 'unavailable' : 'noTargets', risk({ trash: true }, function* (g, p) {
     const t = yield* g.pick(
       'corp',
-      'Trash an installed Runner card',
+      msg('Trash an installed Runner card'),
       g.rig.filter(matches),
       optional,
       p,
@@ -87,15 +88,15 @@ export const tagUnless = (cost: number): Effect =>
       g.money('runner') >= cost &&
       (yield* g.choose(
         'runner',
-        'Avoid 1 tag?',
+        msg('Avoid {0} tag?', 1),
         [
-          { value: 'take-tag', label: 'Take 1 tag', subEffect: { tag: true } },
-          { value: 'pay', label: 'Pay ' + creditText(cost), creditCost: cost },
+          { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
+          { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(cost))), creditCost: cost },
         ],
         p,
         'mode',
       ))
     )
-      yield* g.fund('runner', cost, { reason: 'to avoid 1 tag' })
+      yield* g.fund('runner', cost, { reason: 'avoidTag' })
     else yield* g.tag(1)
   })

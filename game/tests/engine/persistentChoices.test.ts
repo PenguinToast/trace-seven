@@ -107,6 +107,10 @@ test('Pelangi and Engram Flush show both declared types only during that encount
     assert.equal(choices.find(c => c.source === ice.uid)?.value, 'event')
     const added = choices.find(c => c.source === pelangi.uid)!
     assert.equal(added.value, 'barrier')
+    assert.deepEqual(added.valueMessage, { key: 'barrier' })
+    assert.deepEqual(added.effectMessage, {
+      key: 'This ice gains {0} for this encounter.', args: { 0: added.valueMessage },
+    })
     assert.equal(added.card, ice.uid)
     seen = true
     return next(d)

@@ -582,7 +582,10 @@ test(
       theirs = await history(b)
     assert.ok(mine.at(-1)!.label.includes(discard.view.actions[0].label))
     assert.equal(theirs.at(-1)!.label, 'Corp decision')
-    const { event, ...masked } = theirs.at(-1)!
+    const { event, eventMessage, ...masked } = theirs.at(-1)!
+    assert.equal(eventMessage?.raw, event)
+    assert.deepEqual(masked.labelMessage, { key: 'Corp decision' })
+    assert.ok(!JSON.stringify(masked).includes(discard.view.actions[0].label))
     assert.match(event!, /^corp discards 1$/i)
     assert.equal(theirs.filter(p => /^corp gains 1 credit$/i.test(p.event ?? '')).length, 3)
     assert.equal(mine.at(-1)!.rev, discard.brief.revision)

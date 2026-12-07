@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { rigCopies } from '../../decisionLabels.ts'
@@ -8,16 +9,8 @@ import { hostedRows, hostedStatus } from './HostedCards.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './hostInspector.css'
 
-function abilityCaption(label: string) {
-  const [first, ...details] = label.split(' · ')
-  const spend = /^Spend (.+?) to (.+)$/.exec(first)
-  if (spend) details.unshift(spend[1].replace(' and ', ' + '))
-  const effect = spend ? spend[2][0].toUpperCase() + spend[2].slice(1) : first
-  return <>{richText(effect)}{!!details.length && <small>{richText(details.join(' · '))}</small>}</>
-}
-
 export function HostInspector({ host, controls }: { host: Face; controls: BoardControls }) {
-  const { title, caption, text } = useLanguage()
+  const { title, label: actionLabel, text, t, translate } = useLanguage()
   const { menu, control, pressed, disabled, breaks } = controls
   // Keep ambiguous plays and selected subroutines on normal card controls.
   // One distinct ability can sit in the footer. When two copies can act,
@@ -36,9 +29,9 @@ export function HostInspector({ host, controls }: { host: Face; controls: BoardC
     const copy = copies.get(face.uid)
     const name = title(face) + (copy ? ' #' + copy : '')
     return <button className="primary hostAction" {...control(ability)} disabled={disabled}
-      aria-label={name + ' · ' + text(caption(ability.label, face.id, ability.message))}
+      aria-label={name + ' · ' + text(actionLabel(ability))}
       onClick={e => { if (e.detail < 2) pressed(ability.key) }}>
-      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{abilityCaption(caption(ability.label, face.id, ability.message))}
+      {face === footer?.face && rows.length > 1 && face !== host && name + ' · '}{richText(actionLabel(ability))}
     </button>
   }
   return (
@@ -46,7 +39,7 @@ export function HostInspector({ host, controls }: { host: Face; controls: BoardC
       <div className="hostRows">
         {rows.map(({ face, parent, ability }) => {
           const nested = parent !== host
-          const caption = [nested && 'On ' + title(parent), hostedStatus(face)].filter(Boolean).join('\n')
+          const caption = [nested && translate(msg('On {0}', title(parent))), hostedStatus(face, t)].filter(Boolean).join('\n')
           return <div key={face.uid} data-nested={nested || undefined} data-source={!!ability || undefined}>
             <BoardCard face={face} controls={controls} owner={cards[face.id ?? '']?.side ?? 'runner'} inZone
               copyNumber={copies.get(face.uid)} hostCaption={caption} />

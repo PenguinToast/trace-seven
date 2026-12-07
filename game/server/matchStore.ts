@@ -4,7 +4,8 @@ import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
-import { boardEvents } from '../logEvents.ts'
+import { boardEvents, logWindow } from '../logEvents.ts'
+import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
 import { guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
@@ -14,11 +15,12 @@ import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming,
+  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, rewindContext,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { actionLabel, historyPoint, matchHistory } from './history.ts'
+import { english } from '../engine/messages.ts'
+import { actionMessage, historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
@@ -179,7 +181,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const { side, turn, active, heist, corp, runner, servers, rig } = v
       return { side, turn, active, heist, corp, runner, servers, rig, actions: [],
         decision: 'corp', phase: 'finished', winner: 'corp', winCondition: 'concession', reason: winLabels.concession,
-        log: [...v.log, 'runner concedes'], logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
+        log: [...v.log, 'runner concedes'], logMessages: [...logWindow(v), concede('runner')],
+        logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
     }
     const finished = { corp: end(frame.corp), runner: end(frame.runner), reversible: false,
       omni: frame.omni && end(frame.omni) }
@@ -542,6 +545,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.revision++
       // Reuse only the actual parent's checkpoint, following at most one
       // reference. A numerically adjacent revision may be on a discarded fork.
+      const labelMessage = actionMessage(before, key, plan)
       await db.query(`INSERT INTO decisions(id,rev,turn,phase,label,memory,memory_rev)
         SELECT $1,$2,$3,$4,$5, CASE WHEN source.memory=$6 THEN NULL ELSE $6 END,
           CASE WHEN source.memory=$6 THEN source.rev END
@@ -552,13 +556,13 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         m.revision,
         v.turn,
         v.phase,
-        actionLabel(before, key, plan),
+        english(labelMessage),
         checkpoint(m),
         m.head,
       ])
       // A rewind can change the parent. Bind the move to the verified branch.
       check(parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
-      const frame = await add(m, game, s, { key, input, parentDigest: parent.digest })
+      const frame = await add(m, game, s, { key, input, parentDigest: parent.digest, labelMessage })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.
@@ -583,17 +587,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const frame = decode((await frames(m, [to])).get(to)!).frame
       const before = frame.corp
       const server = before.servers.find((site) => site.id === before.run?.server)
-      const context =
-        back +
-        (back === 1 ? ' decision back' : ' decisions back') +
-        (server ? ' · Run on ' + server.label : '') +
-        ' · Corp ' +
-        before.corp.credits +
-        '₡ · Runner ' +
-        before.runner.credits +
-        '₡'
       delete m.nextAction
-      m.rewind = { by: s, to, count: back, proposal: id(), point: historyPoint(target, frame), context }
+      m.rewind = {
+        by: s, to, count: back, proposal: id(), point: historyPoint(target, frame),
+        ...rewindContext(back, server?.label, before.corp.credits, before.runner.credits),
+      }
       m.revision++
       await save(m)
     } else await rewind(m, to, s, back)

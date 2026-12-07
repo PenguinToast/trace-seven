@@ -1,14 +1,16 @@
+import { creditMessage, labeled, msg, serverName } from './messages.ts'
+import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { IceOffer } from './priority.ts'
 import type { RunOutcome } from '../types.ts'
-import { action, clickText, creditText, def, title } from './pieces.ts'
+import { action, def, title } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
 
 // Redirecting just before approach skips the new server's ice. Restarting
 // outside its ice changes traversal, but a forced encounter must finish first.
-export function redirectRun(g: Game, server: string, position: 'inside' | 'outside', caption: string) {
+export function redirectRun(g: Game, server: string, position: 'inside' | 'outside', caption: L.StructuredLog) {
   const r = g.run!
   const from = r.server, fromIceAhead = runTraversal(g, r).iceAhead
   r.server = server
@@ -31,13 +33,22 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
     kind, server: r.server, iceAhead: runTraversal(g, r).iceAhead,
     ...(source && { sourceUid: source.uid, sourceId: source.id }),
   })
-  let text = 'Run ends'
+  let text = L.run(L.msg('Run ends'))
   if (kind === 'jack') {
     const site = g.servers.find(s => s.id === r.server)
-    text = 'Runner jacks out' + (site ? ' of ' + site.label : '')
-  } else if (source) text = title(source) + ' ends the run'
+    text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
+  } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(title(source)) }))
   g.report({ kind: 'run', side: 'runner', outcome }, text)
   r.flags.reportedStop = 1
+}
+
+function runRefused(unaffordable: boolean, site: Site, cost: number, clicks: number) {
+  const server = L.server(site)
+  if (cost && clicks) return L.runner(L.text(unaffordable ? 'Runner can’t pay {credits} and {clicks} to run {server}'
+    : 'Runner declines to pay {credits} and {clicks} to run {server}', { credits: L.credits(cost), clicks: L.clicks(clicks), server }))
+  return L.runner(cost ? L.text(unaffordable ? 'Runner can’t pay {credits} to run {server}' : 'Runner declines to pay {credits} to run {server}',
+    { credits: L.credits(cost), server }) : L.text(unaffordable ? 'Runner can’t pay {clicks} to run {server}'
+    : 'Runner declines to pay {clicks} to run {server}', { clicks: L.clicks(clicks), server }))
 }
 
 type RunFees = { credits: Piece[]; clicks: Piece[] }
@@ -64,20 +75,20 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     const fees: RunFees = { credits: [], clicks: [] }
     const { fee: cost, clicks } = runCosts(g, server, undefined, fees)
     if (cost || clicks) {
-      const price = [cost && creditText(cost), clicks && clickText(clicks)]
-        .filter(Boolean).join(' and ')
+      const time = clicks === 1 ? msg('{0} click', clicks) : msg('{0} clicks', clicks)
+      const price = !cost ? time : !clicks ? creditMessage(cost) : msg('{0} and {1}', creditMessage(cost), time)
       // An event can spend the last click or credits before the run begins.
       // Explain why the run failed even if the destination was automatic.
       if (g.money('runner') < cost || g.runner.clicks < clicks) {
         if (source) {
-          g.logSelection('runner', 'Runner can’t pay ' + price + ' to run ' + site.label)
-          yield* g.choose('runner', 'You can’t pay ' + price + ' to run ' + site.label + '.',
-            [{ value: 'skip', label: 'Continue without running' }], source)
+          g.logSelection('runner', runRefused(true, site, cost, clicks))
+          yield* g.choose('runner', msg('You can’t pay {0} to run {1}.', price, serverName(site.label)),
+            [{ value: 'skip', ...labeled(msg('Continue without running')) }], source)
         }
         return
       }
-      if (source && !(yield* g.yes('runner', 'Pay ' + price + ' to run ' + site.label + '?', source))) {
-        g.logSelection('runner', 'Runner declines to pay ' + price + ' to run ' + site.label)
+      if (source && !(yield* g.yes('runner', msg('Pay {0} to run {1}?', price, serverName(site.label)), source))) {
+        g.logSelection('runner', runRefused(false, site, cost, clicks))
         return
       }
     }
@@ -96,8 +107,8 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     ...(g.corp.badPub && { badPub: g.corp.badPub }),
     ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
   })
-  const via = publicSource ? ' · ' + title(source) : ''
-  g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)
+  const via = publicSource && L.card(title(source))
+  g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   g.heistEffects?.runStart(g)
@@ -109,9 +120,9 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   r.flags.remainingCredits = r.credits
   g.resources.record('runner', 'runCredits', -r.credits, 'Run ends', { reason: 'expired' })
   r.credits = 0
-  if (r.successful) g.log('Run ends · successful')
+  if (r.successful) g.log(L.run(L.msg('Run ends · successful')))
   else if (r.ended) reportRunStop(g, r) // Also covers a vanished server.
-  else g.log('Run ends')
+  else g.log(L.run(L.msg('Run ends')))
   if (g.heistEffects) yield* g.heistEffects.runEnd(g)
   yield* g.emit('runEnd', source)
   g.run = previousRun
@@ -187,8 +198,8 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
       side: 'runner',
       phase: 'movement',
       options: [
-        action('continue', r.position > 1 ? 'Approach next ice' : 'Approach ' + site.label),
-        action('jack-out', 'Jack out'),
+        action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
+        action('jack-out', msg('Jack out')),
       ],
     }
     if (jack) {
@@ -224,14 +235,14 @@ function* reachServer(g: Match, r: Run, site: Site, source?: Piece): Flow {
   const blockers: Piece[] = []
   if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
   if (r.flags.noSuccess) {
-    g.log('Run on ' + site.label + ' does not count as successful' + g.resources.attribution(blockers))
+    g.log(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)))
   } else {
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1
     g.flags['success:' + r.server] = (g.flags['success:' + r.server] || 0) + 1
     const outcome = Object.freeze({ kind: 'success', server: r.server, iceAhead: 0 } as const)
-    g.report({ kind: 'successfulRun', remote: !central(site.id), outcome }, 'Successful run on ' + site.label)
+    g.report({ kind: 'successfulRun', remote: !central(site.id), outcome }, L.run(L.text('Successful run on {server}', { server: L.server(site) })))
     yield* g.emit('success', source)
   }
   if (!r.ended && !r.flags.noBreach && r.successful) yield* g.emit('replaceBreach', source)

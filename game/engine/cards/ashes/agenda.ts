@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def, printed } from '../../pieces.ts'
 import { approachServers } from '../../approach.ts'
@@ -28,8 +30,8 @@ export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
-      g.log('Top of R&D · ' + top.map((t) => t.card.title).join(' / '), 'corp')
-      const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, top), true, p, { purpose: 'install', fromTop: top })
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title), ' / ')), 'corp')
+      const t = yield* g.pick('corp', msg('Install and rez for free'), installRez(g, top), true, p, { purpose: 'install', fromTop: top })
       if (t) yield* free(g, t)
     },
   },
@@ -45,19 +47,20 @@ export const agendaCards: Record<string, Definition> = {
     }),
     abilities: paid(
       'Spend 1 agenda counter to swap with HQ',
+      msg('Swap'),
       function* (g, p) {
         const site = g.servers.find(s => s.id === g.run!.server)!
-        const a = (yield* g.pick('corp', 'Return which card to HQ?', swappable(g), false, p, {
+        const a = (yield* g.pick('corp', msg('Return which card to HQ?'), swappable(g), false, p, {
           verb: 'To HQ',
-          hint: 'Next, choose its replacement from HQ. The Runner may then jack out.',
+          hint: msg('Next, choose its replacement from HQ. The Runner may then jack out.'),
         }))!
-        const slot = a.card.type === 'ice' ? 'ice ' + (site.ice.indexOf(a) + 1) : 'root ' + (site.root.indexOf(a) + 1)
-        const b = (yield* g.pick('corp', 'Choose a replacement from HQ', replacements(g, a), false, p, {
+        const slot = a.card.type === 'ice' ? msg('ice {0}', site.ice.indexOf(a) + 1) : msg('root {0}', site.root.indexOf(a) + 1)
+        const b = (yield* g.pick('corp', msg('Choose a replacement from HQ'), replacements(g, a), false, p, {
           verb: 'Swap in',
-          hint: 'Replace ' + a.card.title + ' in ' + site.label + ' · ' + slot + '.',
+          hint: msg('Replace {0} in {1} · {2}.', cardName(a.card.title), serverName(site.label), slot),
         }))!
         yield* g.swapCorpCard(a, b, 'hq')
-        if (yield* g.yes('runner', 'Corp replaced ' + slot + ' in ' + site.label + '. Jack out?', p, 'jackOut')) yield* g.jackOut()
+        if (yield* g.yes('runner', msg('Corp replaced {0} in {1}. Jack out?', slot, serverName(site.label)), p, 'jackOut')) yield* g.jackOut()
       },
       (g) => duringRun(g) && swappable(g).length > 0,
     ),
@@ -84,7 +87,7 @@ export const agendaCards: Record<string, Definition> = {
     },
 
     score: count(1),
-    abilities: paid('Place 1 advancement counter', advance(1), (g) => !!all(g).length),
+    abilities: paid('Place 1 advancement counter', msg('Place {0}', 1), advance(1), (g) => !!all(g).length),
   },
   divested_trust: {
     scoreEffect: 'corp',
@@ -94,7 +97,7 @@ export const agendaCards: Record<string, Definition> = {
           t &&
           isCorp(g, p) &&
           g.runner.scored.includes(t) &&
-          (yield* g.yes('corp', 'Forfeit Divested Trust to recover ' + t.card.title + '?', p, 'forfeit'))
+          (yield* g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t.card.title)), p, 'forfeit'))
         ) {
           yield* forfeit(g, p)
           g.move(t, 'hand')
@@ -107,10 +110,10 @@ export const agendaCards: Record<string, Definition> = {
     canSteal: (g) => programs(g).length > 0,
     stealLabel: 'trash 1 installed program',
     beforeSteal: function* (g, p) {
-      yield* g.trash((yield* g.pick('runner', 'Trash 1 installed program to steal ' + p.card.title, programs(g), false, p, { purpose: 'trash' }))!)
+      yield* g.trash((yield* g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p.card.title)), programs(g), false, p, { purpose: 'trash' }))!)
     },
     score: orderAs(g => programs(g).length ? undefined : 'noTargets', function* (g, p) {
-      const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p, { purpose: 'trash' })
+      const t = yield* g.pick('corp', msg('Trash a program'), programs(g), false, p, { purpose: 'trash' })
       if (t) yield* g.trash(t)
     }),
   },
@@ -141,10 +144,11 @@ export const agendaCards: Record<string, Definition> = {
     score: count(5),
     abilities: paid(
       'Reveal, draw 2 and return 1',
+      msg('Reveal'),
       function* (g, p) {
         if (g.corp.deck.length) g.revealCards('corp', [g.corp.deck[0]])
         yield* g.draw('corp', 2)
-        const t = yield* g.pick('corp', 'Put on top of R&D', g.corp.hand, false, p, { purpose: 'returnToDeck' })
+        const t = yield* g.pick('corp', msg('Put on top of R&D'), g.corp.hand, false, p, { purpose: 'returnToDeck' })
         if (t) g.move(t, 'deck')
       },
       once,
@@ -159,6 +163,7 @@ export const agendaCards: Record<string, Definition> = {
     score: count(2),
     abilities: paid(
       'Prevent successful run',
+      msg('Prevent'),
       function* (g) {
         g.run!.flags.noSuccess = 1
       },
@@ -176,7 +181,7 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Purge virus counters?', p, 'purge')) yield* purge(g, p)
+      if (yield* g.yes('corp', msg('Purge virus counters?'), p, 'purge')) yield* purge(g, p)
     },
   },
   false_lead: {
@@ -202,7 +207,7 @@ export const agendaCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Forfeit False Lead',
+              ...labeled(msg('Forfeit False Lead')), pickVerb: 'Forfeit',
               exec: function* () {
                 yield* forfeit(g, p)
                 if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)

@@ -19,6 +19,7 @@ COPY --link game/package.json game/cardStyles.ts game/catalog.ts game/mediaUrl.t
 COPY --link game/data/cards.json game/data/cardArt.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
+COPY --link game/engine/messages.ts game/engine/messageFormat.ts ./engine/
 COPY --link game/ui/art/sources.ts ./ui/art/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/server/overdriveMotion/ ./server/overdriveMotion/

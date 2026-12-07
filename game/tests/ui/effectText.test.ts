@@ -4,7 +4,9 @@ import test from 'node:test'
 import { cards } from '../../catalog.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
-import { feedbackLabel, resourceLabel } from '../../ui/table/feedbackText.ts'
+import { cardName, english, msg } from '../../engine/messages.ts'
+import { damageCalculationMessage } from '../../ui/table/damageCalculation.ts'
+import { resourceLabel } from '../../ui/table/feedbackText.ts'
 
 test('Encounter captions reuse printed subroutines and keep source cards outside compound effects', () => {
   for (const locale of translated) {
@@ -28,11 +30,15 @@ test('Optional run consequences and receipts keep their prices, copy numbers and
   assert.equal(lang.t(question + ' ' + warning), lang.t(question) + ' ' + lang.t(warning))
   const payment = resourceLabel({
     side: 'runner', kind: 'storedCredits', source: 'Install', reason: 'paid', amount: -2, bank: 'Sure Gamble #2',
+    bankMessage: msg('{0} #{1}', cardName('Sure Gamble'), 2),
   }, false, lang)
   assert.ok(payment.includes('−2₡'))
   assert.ok(payment.includes(lang.card(cards.sure_gamble).title + ' #2'))
-  const formula = '1 base + 3 from power spent − 2 prevented'
-  assert.equal(feedbackLabel(formula, language('en')), formula)
-  assert.deepEqual(feedbackLabel(formula, lang).match(/\d+|[+−]/g), ['1', '+', '3', '−', '2'])
-  assert.doesNotMatch(feedbackLabel(formula, lang), /[a-zA-Z]/)
+  const formula = damageCalculationMessage({
+    kind: 'damage', type: 'net', amount: 2, lethal: false, lost: [],
+    formula: { base: 1, bonus: 3, reason: 'power spent' },
+  })!
+  assert.equal(english(formula), '1 base + 3 from power spent − 2 prevented')
+  assert.deepEqual(lang.translate(formula).match(/\d+|[+−]/g), ['1', '+', '3', '−', '2'])
+  assert.doesNotMatch(lang.translate(formula), /[a-zA-Z]/)
 })

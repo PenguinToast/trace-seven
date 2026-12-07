@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -36,10 +38,11 @@ export const agendaCards: Record<string, Definition> = {
     score: count(3),
     abilities: paid(
       'Spend 1 agenda counter to move a rezzed upgrade',
+      msg('Move'),
       function* (g, p) {
-        const t = yield* g.pick('corp', 'Choose an upgrade to move', grids(g), false, p, {
+        const t = yield* g.pick('corp', msg('Choose an upgrade to move'), grids(g), false, p, {
           verb: 'Move',
-          hint: 'Choose its new server next. The upgrade stays rezzed.',
+          hint: msg('Choose its new server next. The upgrade stays rezzed.'),
         })
         if (!t) return
         const list = gridTargets(g, t)
@@ -47,8 +50,8 @@ export const agendaCards: Record<string, Definition> = {
           list[
             yield* g.choose(
               'corp',
-              'Move to which root?',
-              list.map((s) => ({ value: s.id, label: s.label })),
+              msg('Move to which root?'),
+              list.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
               t,
               'moveUpgrade',
             )
@@ -90,10 +93,10 @@ export const agendaCards: Record<string, Definition> = {
         yield* g.gainFrom(p, 3)
       }),
       success: function* (g, p) {
-        if (yield* g.yes('corp', 'Remove an advancement to do 1 meat damage?', p)) {
+        if (yield* g.yes('corp', msg('Remove an advancement to do 1 meat damage?'), p)) {
           p.marks.used = g.serial
           p.counters.advancement--
-          g.log('Corp spends 1 advancement counter · ' + p.card.title)
+          g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
           yield* g.damage(1, 'meat', p)
         }
       },
@@ -106,12 +109,12 @@ export const agendaCards: Record<string, Definition> = {
     score: function* (g, p) {
       const n = yield* g.choose(
         'corp',
-        'Which central server will you search for an agenda?',
+        msg('Which central server will you search for an agenda?'),
         [
-          { value: 'hq', label: 'HQ' },
-          { value: 'rd', label: 'R&D' },
-          { value: 'archives', label: 'Archives' },
-          { value: 'decline', label: 'Skip search' },
+          { value: 'hq', ...labeled(msg('HQ')) },
+          { value: 'rd', ...labeled(msg('R&D')) },
+          { value: 'archives', ...labeled(msg('Archives')) },
+          { value: 'decline', ...labeled(msg('Skip search')) },
         ],
         p,
         'targetServer',
@@ -119,13 +122,13 @@ export const agendaCards: Record<string, Definition> = {
       if (n === 3) return
       const t = yield* g.pick(
         'corp',
-        'Reveal an agenda',
+        msg('Reveal an agenda'),
         [g.corp.hand, g.corp.deck, g.corp.discard][n].filter((t) => t.card.type === 'agenda'),
         true,
         p,
         {
           verb: 'Reveal',
-          hint: 'Then choose HQ or the bottom of R&D.',
+          hint: msg('Then choose HQ or the bottom of R&D.'),
           declineLabel: n === 1 ? 'Shuffle only' : 'Reveal none',
         },
       )
@@ -135,10 +138,10 @@ export const agendaCards: Record<string, Definition> = {
         if (
           yield* g.choose(
             'corp',
-            'Where should the revealed agenda go?',
+            msg('Where should the revealed agenda go?'),
             [
-              { value: 'hq', label: n === 0 ? 'Keep in HQ' : 'Add to HQ' },
-              { value: 'bottom', label: 'Bottom of R&D' },
+              { value: 'hq', ...labeled(msg(n === 0 ? 'Keep in HQ' : 'Add to HQ')) },
+              { value: 'bottom', ...labeled(msg('Bottom of R&D')) },
             ],
             t,
           )

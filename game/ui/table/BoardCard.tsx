@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, type CSSProperties, type MouseEvent } from 'react'
@@ -36,7 +37,8 @@ type Props = {
 const noPlays: readonly Action[] = []
 
 export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
-  const { title, t, caption } = useLanguage()
+  const language = useLanguage()
+  const { title, t, translate, text: spoken } = language
   const faceArt = useFaceArt()
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
@@ -80,17 +82,17 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     strength: i === undefined && (f.rezzed || card?.side === 'runner'),
     unrezzed: !f.rezzed && !!art && card?.type !== 'agenda' && (f.facedown || !canRez) &&
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
-    hosted: !!zone?.host,
+    hosted: !!zone?.host, language,
   })
-  const hint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
-  const actionHint = hint && caption(hint, f.id)
+  const actionHint = staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked ? t('Back to board')
+    : dest?.runHint ?? (intent && spoken(translate(intent.noteMessage)))
   const name = title(f)
-  const copy = copyNumber ? t('Copy #' + copyNumber) : undefined
+  const copy = copyNumber ? translate(msg('Copy #{0}', copyNumber)) : undefined
   const group = controls.links.groups.get(f.uid)
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
   const limitNote = abilityLimitNote(f)
-  const note = [copy, actionHint, dragHint, choiceNote].filter(Boolean).join(' · ')
+  const note = [copy, actionHint, dragHint && t(dragHint), choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
     if (picked) return open('detail')
@@ -117,7 +119,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           : undefined
       }
     >
-      {quote && <span aria-hidden="true" className="rigDropLabel">{richText(t('Host · ' + quote.cost + '₡'))}</span>}
+      {quote && <span aria-hidden="true" className="rigDropLabel">{richText(translate(msg('Host · {0}₡', quote.cost)))}</span>}
       <button
         data-uid={f.uid}
         data-prepared={(!inZone && controls.preparedCard === f.uid) || undefined}
@@ -127,7 +129,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].flatMap(s => s ? [t(s)] : []).join('. ') || undefined}
+        aria-description={[hostCaption, choiceNote, limitNote && t(limitNote), ...stats.map(s => s.description),
+          kept && t('Stays on redraw'), intent && t('Shift-click to inspect')].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
@@ -187,10 +190,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <strong>{name}{copyNumber && ' #' + copyNumber}</strong>
           <small data-host-state={f.hostedState}>{hostCaption}</small>
         </span>}
-        {intent?.badge && !blocked && (
+        {intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
-            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : caption(intent.badge, f.id)}{review && <>&nbsp;<Glyph name="launch" /></>}
+            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : translate(intent.badgeMessage)}{review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> {t('Chosen')}</span>}

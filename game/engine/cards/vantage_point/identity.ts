@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
 
@@ -27,7 +29,7 @@ export const identityCards: Record<string, Definition> = {
     choice: (_g, p) => {
       if (p.marks.secret && !p.marks.face) return {
         server: central[p.marks.secret - 1], secret: true,
-        effect: 'Secret campus. If the first successful central run is here, you may trash the top of R&D to recover a card.',
+        effect: msg('Secret campus. If the first successful central run is here, you may trash the top of R&D to recover a card.'),
       }
     },
     when: {
@@ -45,11 +47,11 @@ export const identityCards: Record<string, Definition> = {
             1 +
             (yield* g.choose(
               C,
-              'Secretly choose a campus',
+              msg('Secretly choose a campus'),
               p.card.faces.map((f, i) => ({
                 value: i,
                 mode: central[i],
-                label: f.title + ' · ' + ['HQ', 'R&D', 'Archives'][i],
+                ...labeled(joinMessages([cardName(f.title), msg(['HQ', 'R&D', 'Archives'][i])])),
               })),
               p,
             ))
@@ -57,12 +59,12 @@ export const identityCards: Record<string, Definition> = {
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
         g.disclose()
-        g.log('Méliès flips to ' + p.card.faces[p.marks.face - 1].title)
+        g.log(L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
         if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
         const top = g.corp.deck[0]
-        if (yield* g.yes(C, 'Trash ' + top.card.title + ' from R&D?', top)) {
+        if (yield* g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top)) {
           yield* g.trash(top)
-          const t = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, p, { purpose: 'recover' })
+          const t = yield* g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' })
           if (t) g.move(t, 'hand')
         }
       },
@@ -72,10 +74,10 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   editorial_division_ad_nihilum: first('R&D search', 'badPub', function* (g, p) {
-    if (yield* g.yes(C, 'Search R&D?', p)) {
+    if (yield* g.yes(C, msg('Search R&D?'), p)) {
       const c = yield* g.pick(
         C,
-        'Reveal a card',
+        msg('Reveal a card'),
         g.corp.deck.filter(
           (c) => !type(c, 'agenda') && (type(c, 'black ops') || type(c, 'gray ops') || type(c, 'liability')),
         ),

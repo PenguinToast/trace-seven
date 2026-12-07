@@ -1,3 +1,4 @@
+import { promoteDecisions, promoteView } from '../../engine/promoteReplay.ts'
 import { winLabels } from '../../outcomes.ts'
 import { contactIds } from '../../heist/contacts.ts'
 import { landmarks, prepJobs } from '../../heist/model.ts'
@@ -61,7 +62,7 @@ const face: Rule = shape({
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   turnLimits: abilityLimits, runLimits: abilityLimits,
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
-  subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
+  subs: opt(list(shape({ label: text, labelMessage: opt(object), broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
 const player = shape({
@@ -73,22 +74,24 @@ const player = shape({
   memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
   playedDouble: opt(bool), playedRunEvent: opt(bool),
 } satisfies Fields<Player>)
-// Imported tapes already contain a canonical label. Strip live message
-// metadata and resolve it from that label just like an older recording.
+// Structured captions must match the original projected text. The content
+// checks run after shape validation, when both fields are available.
 const action = shape({
-  key: text, kind: token, label: text, id: opt(card), card: opt(token), server: opt(token), target: opt(token),
-  dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
+  key: text, kind: token, label: text, labelMessage: opt(object), id: opt(card), card: opt(token), server: opt(token), target: opt(token),
+  dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), playWarningMessage: opt(object),
+  emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
   discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
   runTargets: opt(list(token)), iceHosts: opt(list(token)), passOnApproach: opt(bool),
   rigHosts: opt(list(shape({ uid: token, cost: count }))),
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
-  clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text),
-  pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
+  clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickVerbMessage: opt(object),
+  pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerMessage: opt(object), triggerIncome: opt(count), defaultDecline: opt(bool),
+  mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   breakQuote: opt(shape({
     ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
-    boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), exact: opt(count),
+    boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
   })),
   serverInstall: opt(shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
@@ -96,7 +99,7 @@ const action = shape({
   })),
 } satisfies Fields<Omit<Action, 'keepTurnPass' | 'message'>>)
 
-const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text }
+const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }
 const run = { server: token, sourceUid: opt(token), sourceId: opt(card) }
 const cardAccess = opt(shape({ id: card, from: opt(token), index: count, total: opt(count) }))
@@ -131,8 +134,8 @@ const events = {
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),
     lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
-  prevent: event({ side, id: card, uid: token, effect: text, intercept: opt(oneOf('endRun', 'encounter')) }),
-  psi: event({ id: card, uid: token, corp: psiBid, runner: psiBid, effect: opt(text) }),
+  prevent: event({ side, id: card, uid: token, effect: text, effectMessage: opt(object), intercept: opt(oneOf('endRun', 'encounter')) }),
+  psi: event({ id: card, uid: token, corp: psiBid, runner: psiBid, effect: opt(text), effectMessage: opt(object) }),
   trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
   successfulRun: event({ remote: bool, outcome }),
   run: event({
@@ -152,7 +155,7 @@ const balance = shape({ kind: token, side, before: integer, after: integer })
 const cascade = shape({
   seq: count, ice: piece, complete: bool, standalone: opt(bool),
   rows: list(shape({
-    label: text, status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
+    label: text, labelMessage: opt(object), status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
     prevented: opt(list(byKind({
       endRun: shape({ kind: token, source: card }),
       damage: shape({ kind: token, source: card, amount: count, type: damageType }),
@@ -168,27 +171,28 @@ const traversal = shape({ iceAhead: count, reached: bool, bypassed: opt(token) }
 const view = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
-  actions: list(action, 4096), log: list(text, 1024), logCount: opt(count), events: opt(list(byKind(events), 2048)),
+  actions: list(action, 4096), log: list(text, 1024), logMessages: opt(list(object, 1024)), logCount: opt(count), events: opt(list(byKind(events), 2048)),
   responses: opt(list(action, 4096)), responding: opt(side),
-  decklist: opt(dictionary(card, count)), prompt: opt(text), focus: opt(face), traceBid: opt(shape(trace)),
-  pickGroup: opt(shape({ commit: text, distinct: opt(bool), remainder: opt(text) })),
-  pickHint: opt(text),
-  pickSteps: opt(list(shape({ zone: text, task: text, id: opt(card) }), 32)),
+  decklist: opt(dictionary(card, count)), prompt: opt(text), promptMessage: opt(object), focus: opt(face), traceBid: opt(shape(trace)),
+  pickGroup: opt(shape({ commit: text, commitMessage: opt(object), distinct: opt(bool),
+    remainder: opt(text), remainderMessage: opt(object) })),
+  pickHint: opt(text), pickHintMessage: opt(object),
+  pickSteps: opt(list(shape({ zone: text, zoneMessage: opt(object), task: text, taskMessage: opt(object), id: opt(card) }), 32)),
   incomingDamage: opt(shape({ ...damage, prevented: count })),
   funding: opt(shape({
-    cost: count, reason: text, restriction: opt(oneOf('stealth', 'locked')),
+    cost: count, reason: text, reasonMessage: opt(object), restriction: opt(oneOf('stealth', 'locked')),
     sources: list(shape({ kind: oneOf('card', 'run', 'pool'), uid: opt(token), total: count,
       assigned: opt(count), recurring: opt(bool), trashOnEmpty: opt(bool) })),
   })),
-  psiBid: opt(shape({ id: card, uid: token, match: text, differ: text })),
+  psiBid: opt(shape({ id: card, uid: token, match: text, differ: text, matchMessage: opt(object), differMessage: opt(object) })),
   pause: opt(shape({ reason: oneOf('held', 'always', 'able', 'board', 'ability'), key: opt(text) })),
   pickProgress: opt(shape({ picked: list(text), limit: count, orderedPrints: opt(list(card)) })),
   effectChoices: opt(shape({ step: count, limit: opt(count),
-    rows: list(shape({ mode: text, label: text, taken: count, warning: opt(text) }), 16),
+    rows: list(shape({ mode: text, label: text, labelMessage: opt(object), taken: count, warning: opt(text), warningMessage: opt(object) }), 16),
   })),
   accessing: cardAccess,
-  priorAccess: opt(shape({ id: card, index: count, summary: text })),
-  choices: opt(list(shape({ source: token, id: card, card: opt(token), server: opt(token), value: opt(text), effect: text }))),
+  priorAccess: opt(shape({ id: card, index: count, summary: text, summaryMessage: opt(object) })),
+  choices: opt(list(shape({ source: token, id: card, card: opt(token), server: opt(token), value: opt(text), valueMessage: opt(object), effect: text, effectMessage: opt(object) }))),
   reaction: opt(shape({ ordering: opt(bool), source: opt(card), parent: opt(card), pending: opt(list(card)),
     order: opt(shape({ cards: list(token), previous: bool, added: list(token), changed: list(token), missing: count })),
     queued: opt(list(shape({ id: card, uid: token }))),
@@ -222,7 +226,7 @@ const view = shape({
   } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: text,
-    sourceId: opt(card), sourceUid: opt(token), bank: opt(text),
+    sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
@@ -237,7 +241,7 @@ const view = shape({
 
 const envelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,
-  views: Array.isArray, decisions: list(text, 30_000), cardBacks: opt(shape({ corp: text, runner: text })),
+  views: Array.isArray, decisions: list(text, 30_000), decisionMessages: opt(list(object, 30_000)), cardBacks: opt(shape({ corp: text, runner: text })),
 } satisfies Fields<Omit<Tape, 'reportedMove'>>)
 
 export async function importReplay(file: Blob): Promise<ReplayFile> {
@@ -255,8 +259,14 @@ export async function importReplay(file: Blob): Promise<ReplayFile> {
   const tape = data as Tape
   if (!tape.views.length || tape.views.length !== tape.decisions.length)
     throw Error('This replay is missing positions or decisions.')
+  promoteDecisions(tape, true)
   for (const [i, v] of tape.views.entries()) {
-    if (!view(v, positionBudget())) throw Error('Invalid position or unavailable card at move ' + i + '.')
+    try {
+      if (!view(v, positionBudget())) throw Error()
+      promoteView(v, true)
+    } catch {
+      throw Error('Invalid position or unavailable card at move ' + i + '.')
+    }
     if (tape.perspective !== 'omni' && (v.side !== tape.perspective || v.corp.deckOrder || v.runner.deckOrder ||
         (v.decision !== v.side && v.actions.length)))
       throw Error('The positions do not match the replay perspective.')

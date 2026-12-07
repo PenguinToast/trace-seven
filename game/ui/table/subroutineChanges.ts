@@ -1,3 +1,4 @@
+import { english, joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Face } from '../../types.ts'
 import { title } from '../cards/names.ts'
 
@@ -5,11 +6,13 @@ type Rows = NonNullable<Face['subs']>
 export type SubroutineChange = {
   ice: string
   source?: string
-  removed: { index: number; label: string }[]
+  removed: { index: number; label: string; labelMessage: Message }[]
   incoming: number[]
   shifted: number[]
   caption: string
+  captionMessage: Message
   repeated?: string
+  repeatedMessage?: Message
 }
 
 // Match what was visible, in order. A row can change number without
@@ -23,7 +26,7 @@ function align(before: Rows, after: Rows) {
       i++
       j++
     } else if (before.length - i > after.length - j) {
-      removed.push({ index: i, label: before[i].label })
+      removed.push({ index: i, label: before[i].label, labelMessage: before[i].labelMessage ?? msg('@legacy', before[i].label) })
       i++
     } else {
       // Equal remaining lengths means a rewrite, possibly of several
@@ -49,12 +52,15 @@ export function subroutineChange(before: Face, after: Face, expiring: boolean): 
   const { removed, incoming, shifted } = align(before.subs, after.subs)
   const delta = after.subs.length - before.subs.length
   const count = delta ? Math.abs(delta) : incoming.length
-  const labels = removed.length ? removed.map(r => r.label) : incoming.map(i => after.subs![i].label)
+  const rows = removed.length ? removed : incoming.map(i => after.subs![i])
   const rewrites = incoming.length - Math.max(delta, 0)
-  const repeated = labels.length === count && !(delta && rewrites) && labels.every(label => label === labels[0])
-    ? labels[0] : undefined
-  const word = count === 1 ? ' subroutine' : ' subroutines'
-  const caption = delta ? (delta > 0 ? '+' : '−') + count + word + (rewrites ? ' · ' + rewrites + ' changed' : '')
-    : count + word + ' changed'
-  return { ice: title(after), source, removed, incoming, shifted, caption, repeated }
+  const repeated = rows.length === count && !(delta && rewrites) && rows.every(r => r.label === rows[0].label)
+    ? rows[0] : undefined
+  const subs = msg(count === 1 ? '{0} subroutine' : '{0} subroutines', delta ? (delta > 0 ? '+' : '−') + count : count)
+  const captionMessage = !delta ? msg('{0} changed', subs)
+    : rewrites ? joinMessages([subs, msg('{0} changed', rewrites)]) : subs
+  return {
+    ice: title(after), source, removed, incoming, shifted, caption: english(captionMessage), captionMessage,
+    repeated: repeated?.label, repeatedMessage: repeated && (repeated.labelMessage ?? msg('@legacy', repeated.label)),
+  }
 }

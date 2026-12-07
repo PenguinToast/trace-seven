@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
+import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { fixture, add, agenda, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
@@ -66,6 +66,8 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   const v = g.project('runner')
   const activations = (p: typeof conduit) => v.actions.filter((a) => a.card === p.uid)
   const run = activations(conduit)[0]
+  assert.equal(abilityLabel({ ...run, label: 'Use the installed program' }), 'Run R&D')
+  assert.deepEqual(abilityMessage(run), { key: 'Run R&D' })
   assert.ok(v.actions.some((a) => a.kind === 'run' && a.server === 'rd' && a !== run))
   const selected = v.rig.find(f => f.uid === conduit.uid)!
   assert.deepEqual([...board(v, v.actions, selected).targets], [['rd', run]])

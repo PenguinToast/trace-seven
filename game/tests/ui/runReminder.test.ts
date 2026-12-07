@@ -15,7 +15,9 @@ test('Both seats see only the running Conduit’s bonus, matching the actual bre
       for (const side of ['corp', 'runner'] as const) {
         const v = g.project(side)
         assert.equal(v.runSource?.uid, source.uid)
-        assert.match(runReminder(v, v.runSource!)!, /access \+2\b/)
+        assert.deepEqual(runReminder(v, v.runSource!), {
+          key: 'On R&D breach, access +{0} from virus counters', args: { 0: 2 },
+        })
       }
     }
     return next(d)

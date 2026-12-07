@@ -3,17 +3,20 @@ import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
 import { identityName } from '../cards/names.ts'
-import { awardCaption, type Award } from './agendaFeedback.ts'
-import { breakCaption } from './breakFeedback.ts'
+import { awardMessage, type Award } from './agendaFeedback.ts'
+import { breakMessage } from './breakFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
-import { cardLocations, fundingName } from './choiceLabels.ts'
+import { cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 export type ChangeRow = {
   side: Side
   label: string
+  labelMessage?: Message
   compactLabel?: string
-  log?: boolean
+  logMessage?: BoardChange['logMessage']
+  compactMessage?: BoardChange['compactMessage']
   deltas: ResourceChange[]
   inferred?: boolean
   break?: SubroutineBreak
@@ -76,9 +79,13 @@ function resourceRows(previous: View | undefined, current: View) {
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid') ||
         (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid))) {
-      row = { side: r.side, label: r.source, deltas: [] }
+      const labelMessage = r.sourceMessage ?? (r.sourceId ? cardName(r.source) : msg(r.source))
+      row = { side: r.side, label: r.source, labelMessage, deltas: [] }
       if (inferred) row.inferred = true
-      if (r.identity) row.compactLabel = identityName(r.source)
+      if (r.identity) {
+        row.compactLabel = identityName(r.source)
+        row.compactMessage = cardName(row.compactLabel)
+      }
       rows.push(row)
     }
     const last = row.deltas.at(-1)
@@ -93,7 +100,12 @@ function resourceRows(previous: View | undefined, current: View) {
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
     for (const d of row.deltas) {
-      if (d.bankUid) d.bank = fundingName(board, d.bankUid, places ??= cardLocations(board)) ?? d.bank
+      if (!d.bankUid) continue
+      const bank = fundingMessage(board, d.bankUid, places ??= cardLocations(board))
+      if (bank) {
+        d.bankMessage = bank
+        d.bank = english(bank)
+      }
     }
   }
   return rows
@@ -173,16 +185,18 @@ function signedTags(amount: number) {
 
 // A reconnect can include several decisions but just the last receipt.
 // Point at a card only when it accounts for the entire change.
-export function statusChange(previous: View, current: View, kind: 'tags' | 'badPub') {
+export function statusChange(previous: View, current: View, kind: 'tags' | 'badPub', render = english) {
   const side = kind === 'badPub' ? 'corp' : 'runner'
   const remaining = current[side][kind] ?? 0
   const amount = remaining - (previous[side][kind] ?? 0)
   if (!amount) return
   const changes = current.resources?.filter(d => d.kind === kind && d.side === side)
   const source = changes?.length === 1 && changes[0].amount === amount && changes[0].sourceId ? changes[0] : undefined
-  const label = kind === 'badPub' ? remaining ? signedResource({ kind, amount }) : 'Bad publicity cleared'
-    : remaining ? signedTags(amount) : amount === -1 ? 'Last tag cleared' : -amount + ' tags cleared'
-  return { amount, label, source }
+  const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
+  const message = kind === 'badPub' ? remaining ? msg('{0} bad publicity', value) : msg('Bad publicity cleared')
+    : remaining ? msg(Math.abs(amount) === 1 ? '{0} tag' : '{0} tags', value)
+    : amount === -1 ? msg('Last tag cleared') : msg('{0} tags cleared', -amount)
+  return { amount, label: render(message), source }
 }
 
 export function summarizeChanges(previous: View | undefined, current: View) {
@@ -192,7 +206,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, faces, revealed, advanceFrom, destination } of targets) {
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, faces, revealed, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -201,13 +215,13 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       if (destination) paid.destination = destination
       continue
     }
-    const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, faces }
+    const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
-    if (current.log.includes(label)) row.log = true
+    if (logMessage && !played) row.logMessage = logMessage
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination
-      if (played) row.label = cards[played].title
+      if (played) Object.assign(row, labeled(cardName(cards[played].title)))
     }
     if (outcome) row.outcome = outcome
     if (bypass) row.bypass = true
@@ -216,9 +230,12 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     if (psi) row.psi = psi
     if (blockedSteal) row.blockedSteal = blockedSteal
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
-      const source = cards[advanceFrom.id].title + ' → '
-      row.label = source + label
-      if (compactLabel) row.compactLabel = source + compactLabel
+      const source = cardName(cards[advanceFrom.id].title)
+      Object.assign(row, labeled(joinMessages([source, labelMessage ?? msg(label)], ' → ')))
+      if (compactLabel) {
+        row.compactMessage = joinMessages([source, compactMessage ?? msg(compactLabel)], ' → ')
+        row.compactLabel = english(row.compactMessage)
+      }
       row.advanceSource = advanceFrom.uid
     }
     rows.push(row)
@@ -239,7 +256,7 @@ export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChan
   return value + unit
 }
 
-type PaymentShare = { name: string; amount: number }
+type PaymentShare = { name: string; amount: number; message: Message }
 export type PaymentTally = { side: Side; shares: PaymentShare[] }
 
 // Only consecutive, settled payments share a total. A refund, loss
@@ -252,7 +269,8 @@ export function paymentReceipt({ deltas }: ChangeRow) {
     if (d.reason !== 'paid') break
     const name = d.bank ?? (d.kind === 'runCredits' ? 'Run' : 'Pool')
     const key = d.bankUid ?? name
-    const share = shares.get(key) ?? { name, amount: 0 }
+    const message = d.bankMessage ?? (d.bank ? cardName(d.bank) : msg(d.kind === 'runCredits' ? 'Run' : 'Pool'))
+    const share = shares.get(key) ?? { name, message, amount: 0 }
     share.amount -= d.amount
     total -= d.amount
     shares.set(key, share)
@@ -274,7 +292,8 @@ export function paymentTally(rows: ChangeRow[]) {
     // ends of a large payment and account for every credit in between.
     if (shares.length > 6) {
       const middle = shares.slice(2, -2)
-      shares.splice(2, middle.length, { name: middle.length + ' others', amount: middle.reduce((sum, s) => sum + s.amount, 0) })
+      const message = msg('{0} others', middle.length)
+      shares.splice(2, middle.length, { name: english(message), message, amount: middle.reduce((sum, s) => sum + s.amount, 0) })
     }
     tally = { side: row.side, shares }
   }
@@ -311,9 +330,9 @@ export function seatSummary(history: ChangeStep[], side: Side) {
       r.deltas.every(d => !d.reason && ((d.kind === 'credits' && d.amount > 0) ||
         (d.kind === 'storedCredits' && d.amount < 0))))) {
     const amount = rows.flatMap(r => r.deltas).reduce((sum, d) => sum + (d.kind === 'credits' ? d.amount : 0), 0)
-    const income: ChangeRow = { side, label: 'Income', deltas: [{ side, amount, kind: 'credits', source: 'Income' }] }
-    const sources = [...new Set(rows.map(r => r.label))]
-    const names: ChangeRow = { side, label: sources.join(' · '), deltas: [] }
+    const income: ChangeRow = { side, ...labeled(msg('Income')), deltas: [{ side, amount, kind: 'credits', source: 'Income' }] }
+    const sources = new Map(rows.map(r => [r.label, r.labelMessage ?? msg(r.label)]))
+    const names: ChangeRow = { side, ...labeled(joinMessages([...sources.values()])), deltas: [] }
     return { batch, rows, visible: [income, names], extra: 0 }
   }
   const named = rows.filter(r => !r.inferred)
@@ -330,12 +349,13 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const second = primary?.blockedSteal ? undefined : resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
   const visible = second ? [primary, second] : primary ? [primary] : []
   if (second?.break && primary.deltas[0]?.sourceId === second.break.source.id)
-    visible[1] = { ...second, label: breakCaption(second.break, true) }
+    visible[1] = { ...second, ...labeled(breakMessage(second.break, true)) }
   for (const [i, row] of visible.entries()) {
     if (row.award?.points === undefined) continue
     const { id } = row.award
     const paid = visible.some(r => r.deltas[0]?.sourceId === id)
-    visible[i] = { ...row, label: awardCaption(row.award) + (paid ? '' : ' · ' + cards[id].title) }
+    const award = awardMessage(row.award)
+    visible[i] = { ...row, ...labeled(paid ? award : joinMessages([award, cardName(cards[id].title)])) }
   }
   return { batch, rows, visible, extra: rows.length - visible.length }
 }

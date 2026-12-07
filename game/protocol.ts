@@ -35,6 +35,7 @@ export type Tape = {
   reportedMove?: number
   formatVersion: typeof replayFormatVersion
   decisions: string[]
+  decisionMessages?: import('./engine/messages.ts').Message[]
   // The engine fingerprint that produced the recording.
   version: string
   views: View[]
@@ -161,10 +162,12 @@ export type HistoryPoint = {
   side: Side
   phase: string
   label: string
+  labelMessage?: import('./engine/messages.ts').Message
   // This seat can take back this decision and every later one immediately.
   free?: boolean
   // A consequence from the requesting seat's log, never stored with a shared proposal.
   event?: string
+  eventMessage?: import('./engine/logMessages.ts').StructuredLog
 }
 export type LobbyChatLine = { n: number; at: number; name: string; text: string; mine?: boolean }
 export type ChatLine = LobbyChatLine & { side?: Side }
@@ -178,7 +181,11 @@ export type SpectatorRoom = {
   publicFullInfo?: boolean
   closed?: boolean
 }
-export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
+export type Rewind = {
+  by: Side; to: number; proposal: string; point: HistoryPoint
+  context?: string
+  contextMessages?: { distance: import('./engine/messages.ts').Message; board: import('./engine/messages.ts').Message }
+}
 export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
 export type WatchTarget = { match: string; perspective: Perspective; watchKey?: string; fullKey?: string }

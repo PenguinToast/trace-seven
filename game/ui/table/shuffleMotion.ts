@@ -1,3 +1,4 @@
+import { joinMessages, msg } from '../../engine/messages.ts'
 import type { ShuffleEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, pose, type CardFlight } from './cardFlight.ts'
@@ -67,7 +68,8 @@ function riffle({ layer, moves, fx }: CardFlight, table: Element, mat: DOMRect, 
   if (deck.el) moves.push(boardFlash(deck.el, { color: '#a6e8ff', style: 'halo', ms: 295, delay: arrival, peak: .3 }))
   const namedDeck = transfers.some(e => e.from === 'deck' || e.destination === 'deck')
   if (count ? !central || count > n : !central && !namedDeck) {
-    const title = pileName(side, 'deck') + (count ? ' +' + count : ' · Shuffle')
+    const pile = msg(pileName(side, 'deck'))
+    const title = count ? msg('{0} +{1}', pile, count) : joinMessages([pile, msg('Shuffle')])
     const label = pileCaption(layer, deck, title)
     moves.push(label.animate([{ opacity: 0 }, { opacity: 1, offset: .16 }, { opacity: 1, offset: .73 }, { opacity: 0 }],
       { delay: duration(arrival), duration: duration(417) }))

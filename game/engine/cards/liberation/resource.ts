@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -72,7 +73,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend and regain 1 click to run a remote',
           runOn(s => remote(s.id), {
-            prompt: 'Run a remote',
+            prompt: msg('Run a remote'),
             refund: 1,
             before: function* (g, p) {
               used(g, p)
@@ -108,7 +109,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { install: (g, p, t) => t?.owner === C && !!t.server && !ice(t) && g.flags.installedRoot === 1 },
     on: {
       install: function* (g, p) {
-        if (g.runner.deck.length && (yield* g.yes(R, 'Trash the top of your stack to draw a card?', p))) {
+        if (g.runner.deck.length && (yield* g.yes(R, msg('Trash the top of your stack to draw a card?'), p))) {
           yield* g.trash(g.runner.deck[0])
           yield* g.draw(R, 1)
         }
@@ -124,7 +125,8 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: (g, p) => duringRun(g) && ownRun(g, p),
     abilities: click(
       'Spend 1 click to run with hosted credits',
-      runOn(undefined, { prompt: 'Run a server' }),
+      msg('Run'),
+      runOn(undefined, { prompt: msg('Run a server') }),
       undefined, { dynamic: 'resource-action' },
     ),
   },
@@ -145,7 +147,7 @@ export const resourceCards: Record<string, Definition> = {
     ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'unavailable', function* (g, p) {
       const q = yield* g.pick(
         R,
-        'Return a non-virus trojan to the grip?',
+        msg('Return a non-virus trojan to the grip?'),
         muralTargets(g),
         true,
         p,
@@ -245,7 +247,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       runEnd: earned,
       turnStart: function* (g, p) {
-        if (yield* g.yes(R, 'Trash Amelia Earhart to drain 10 credits?', p)) {
+        if (yield* g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p)) {
           yield* g.trash(p)
           g.gain(C, -10)
         }
@@ -271,7 +273,7 @@ export const resourceCards: Record<string, Definition> = {
     },
     on: {
       accessCount: function* (g, p) {
-        if (yield* g.yes(R, 'Access an additional R&D card?', p)) g.run!.extra++
+        if (yield* g.yes(R, msg('Access an additional R&D card?'), p)) g.run!.extra++
       },
     },
   },
@@ -284,11 +286,11 @@ export const resourceCards: Record<string, Definition> = {
     },
     install: optionalWhen((g, p) => threat(g) >= 3 && own(g, p), function* (g, p) {
       const choices = [
-        { value: 'gain', label: 'Gain 2 credits' },
-        ...(g.runner.tags ? [{ value: 'remove-tag', label: 'Remove 1 tag' }] : []),
-        { value: 'decline', label: 'Decline' },
+        { value: 'gain', ...labeled(msg('Gain 2 credits')) },
+        ...(g.runner.tags ? [{ value: 'remove-tag', ...labeled(msg('Remove 1 tag')) }] : []),
+        { value: 'decline', ...labeled(msg('Decline')) },
       ]
-      const mode = choices[yield* g.choose(R, p.card.title, choices, p)].value
+      const mode = choices[yield* g.choose(R, cardName(p.card.title), choices, p)].value
       if (mode === 'gain') g.gain(R, 2)
       if (mode === 'remove-tag') yield* g.removeTags(1, p)
     }),

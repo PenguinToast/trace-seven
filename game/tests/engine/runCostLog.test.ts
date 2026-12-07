@@ -52,8 +52,9 @@ test('Anoetic Void keeps its HQ costs facedown and preserves both trash animatio
   add(g, 'offworld_office')
   play(g.makeRun('hq'), d => d.options.some(o => o.answer) ? d.options.findIndex(o => o.answer) : next(d))
   for (const seat of ['runner', 'spectator'] as const) {
-    const { log, events } = g.project(seat)
+    const { log, events, logMessages } = g.project(seat)
     assert.equal(log.filter(line => line === 'Trashed a facedown card · From HQ · Anoetic Void').length, 2)
+    assert.doesNotMatch(JSON.stringify(logMessages), /Urtica Cipher|Offworld Office|urtica_cipher|offworld_office/)
     assert.equal(log.at(-1), 'Anoetic Void ends the run')
     assert.ok(!log.some(line => /Urtica Cipher|Offworld Office/.test(line)))
     const trash = events!.filter(e => e.kind === 'trash')

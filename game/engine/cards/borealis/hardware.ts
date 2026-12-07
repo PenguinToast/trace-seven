@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
@@ -115,7 +116,7 @@ export const hardwareCards: Record<string, Definition> = {
   zenit_chip_jz_2mj: {
     turnLimits: [turnLimit('Draw on central success', successes)],
     readsStackOnSuccess: g => central(g) && !successes(g),
-    orderText: { success: 'Draw 1 card.' },
+    orderText: { success: msg('Draw 1 card.') },
     install: hurt('core'),
     when: { success: (g) => central(g) && successes(g) === 1 },
     on: { success: oneCard },

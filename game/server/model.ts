@@ -1,3 +1,5 @@
+import { english, joinMessages, msg, serverName } from '../engine/messages.ts'
+import { legacyMessage } from '../engine/legacyMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
@@ -100,7 +102,7 @@ export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
   const label = side === s ? point.label : side === 'corp' ? 'Corp decision' : 'Runner decision'
   // Even the acting player may not see an event from the other player's log.
-  return { rev, side, turn, phase, label }
+  return { rev, side, turn, phase, label, labelMessage: side === s ? point.labelMessage ?? legacyMessage(label) : msg(label) }
 }
 export function isSolo(m: Match) {
   return !m.room && !!seat(m, 'AI')
@@ -186,7 +188,8 @@ export function liveTiming(m: Match, board: View): View {
     const { responses, ...rest } = view
     return withoutPreparation(rest)
   }
-  const queued = m.nextAction?.side === board.side ? m.nextAction.action : undefined
+  const action = m.nextAction?.side === board.side ? m.nextAction.action : undefined
+  const queued = action && !action.labelMessage ? { ...action, labelMessage: legacyMessage(action.label) } : action
   if (!m.room) {
     const { responses, ...rest } = view
     return withoutResponsePlan(queued ? { ...rest, nextAction: queued } : rest)
@@ -389,6 +392,24 @@ export function matchViewing(m: Match): Pick<Snapshot, 'private' | 'viewing' | '
   }
 }
 
+// A proposal survives reconnects even when history cannot be loaded. Only
+// the public run destination and credit pools belong in its board summary.
+export function rewindContext(back: number, site: string | undefined, corp: number, runner: number) {
+  const distance = msg(back === 1 ? '{0} decision back' : '{0} decisions back', back)
+  const board = joinMessages([
+    ...(site ? [joinMessages([msg('Run on'), serverName(site)], ' ')] : []),
+    msg('Corp {0}₡', corp), msg('Runner {0}₡', runner),
+  ])
+  return { context: english(joinMessages([distance, board])), contextMessages: { distance, board } }
+}
+
+// Only previously saved proposals lack message metadata. Preserve the original
+// snapshot, never fill gaps from the current board or from another seat.
+function legacyRewindContext(context?: string) {
+  const match = context?.match(/^(\d+) decisions? back · (?:Run on (.+?) · )?Corp (\d+)₡ · Runner (\d+)₡$/)
+  if (match) return rewindContext(+match[1], match[2], +match[3], +match[4]).contextMessages
+}
+
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewers?: string[]): Snapshot {
   const lesson = guidedLesson(m)
   const other = rival(s)
@@ -421,7 +442,10 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,
-    rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
+    rewind: r && {
+      by: r.by, to: r.to, proposal: r.proposal, point: scopedPoint(r.point, s),
+      context: r.context, contextMessages: r.contextMessages ?? legacyRewindContext(r.context),
+    },
     botError,
   }
 }

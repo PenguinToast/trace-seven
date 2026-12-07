@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -487,7 +488,7 @@ test('NRDB 713 715 716 · targets of an ability paid for by trashing can include
       yield* g.trash(q)
       const t = yield* g.pick(
         'corp',
-        'Choose the post-cost target',
+        msg('Choose the post-cost target'),
         g
           .installed('corp')
           .filter((c) => continuation !== 'same root' || (c.server === site && c.card.type !== 'ice')),

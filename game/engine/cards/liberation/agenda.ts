@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { psi } from '../shared/events.ts'
@@ -6,7 +8,7 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const take: Effect = function* (g, p) {
-  const t = yield* g.pick('corp', 'Add a card to HQ', g.corp.discard, false, p, { purpose: 'recover' })
+  const t = yield* g.pick('corp', msg('Add a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' })
   if (t) g.move(t, 'hand')
 }
 
@@ -23,9 +25,9 @@ const handAbility =
           {
             kind: 'expend',
             card: p.uid,
-            label: 'Reveal and trash ' + p.card.title + ' · 1₡',
+            ...labeled(joinMessages([msg('Reveal and trash {0}', cardName(p.card.title)), msg('{0}₡', 1)])),
             exec: function* () {
-              yield* g.fund(s, 1, { clicks: 1, reason: 'to expend' })
+              yield* g.fund(s, 1, { clicks: 1, reason: 'expend' })
               g.revealCards('corp', [p])
               yield* g.trash(p, true)
               yield* effect(g, p)
@@ -36,7 +38,7 @@ const handAbility =
 
 const bruise: Effect = function* (g, p) {
   yield* g.tag(1)
-  const different = yield* psi(g, p, { match: 'Do 1 net damage', differ: 'Do 1 core damage' })
+  const different = yield* psi(g, p, { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage') })
   yield* g.damage(1, different ? 'core' : 'net', p)
 }
 
@@ -45,7 +47,7 @@ export const agendaCards: Record<string, Definition> = {
     scoreEffect: 'corp',
     on: {
       score: function* (g, p) {
-        if (yield* g.yes('corp', 'Do 1 core damage?', p)) yield* g.damage(1, 'core', p)
+        if (yield* g.yes('corp', msg('Do 1 core damage?'), p)) yield* g.damage(1, 'core', p)
       },
     },
   },
@@ -58,7 +60,7 @@ export const agendaCards: Record<string, Definition> = {
     when: { runStart: (g, p) => once(g, p) },
     on: {
       runStart: orderAs(g => rezzedElsewhere(g).length ? undefined : 'unavailable', function* (g, p) {
-        const q = yield* g.pick('corp', 'Derez to gain 1 credit', rezzedElsewhere(g), true, p)
+        const q = yield* g.pick('corp', msg('Derez to gain 1 credit'), rezzedElsewhere(g), true, p)
         if (q) {
           p.marks.used = g.serial
           yield* derez(g, q)
@@ -81,7 +83,7 @@ export const agendaCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Remove a tag to recover Oracle Thinktank',
+              ...labeled(msg('Remove a tag to recover Oracle Thinktank')), pickVerb: 'Recover',
               exec: function* () {
                 g.spendClicks('corp', 1, p)
                 yield* g.removeTags(1, p)
@@ -96,7 +98,7 @@ export const agendaCards: Record<string, Definition> = {
   lightning_laboratory: {
     choice: (g, p) => {
       const site = p.marks.used === g.serial && laboratorySite(g, p)
-      if (site) return { server: site.id, effect: 'Derez 2 ice here at the end of this turn.' }
+      if (site) return { server: site.id, effect: msg('Derez 2 ice here at the end of this turn.') }
     },
     scoreEffect: (g, p) => p.counters.agenda > 0 || p.marks.used === g.serial,
     score: count(1),
@@ -104,15 +106,15 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       runStart: function* (g, p) {
         const server = g.run!.server
-        if (!(yield* g.yes('corp', 'Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.', p))) return
+        if (!(yield* g.yes('corp', msg('Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.'), p))) return
         p.counters.agenda--
-        g.log('Corp spends 1 agenda counter to rez ice for free · ' + p.card.title)
+        g.log(L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
         p.marks.used = g.serial
         p.marks['ice:' + server] = g.serial
         const ice = iceAt(g, server).filter(t => !t.rezzed)
-        const picked = yield* selectCards(g, 'corp', 'Rez up to 2 pieces of ice for free', ice, 2, {
+        const picked = yield* selectCards(g, 'corp', msg('Rez up to 2 pieces of ice for free'), ice, 2, {
           focus: p, optional: true, verb: 'Rez',
-          hint: 'At turn end, choose any 2 pieces of ice on this server to derez.',
+          hint: msg('At turn end, choose any 2 pieces of ice on this server to derez.'),
         })
         yield* g.rezFreeGroup(picked)
       },
@@ -120,9 +122,9 @@ export const agendaCards: Record<string, Definition> = {
         const site = laboratorySite(g, p)
         if (!site) return
         const ice = site.ice.filter(t => t.rezzed)
-        const picked = yield* selectCards(g, 'corp', 'Derez ice protecting ' + site.label, ice, 2, {
+        const picked = yield* selectCards(g, 'corp', msg('Derez ice protecting {0}', serverName(site.label)), ice, 2, {
           focus: p, purpose: 'derez', verb: 'Derez',
-          hint: 'Choose any 2 rezzed ice on this server.',
+          hint: msg('Choose any 2 rezzed ice on this server.'),
         })
         for (const t of picked) yield* derez(g, t)
         delete p.marks.used
@@ -144,16 +146,16 @@ export const agendaCards: Record<string, Definition> = {
       passIce: orderAs(g => g.money('corp') || g.corp.hand.length ? undefined : 'unavailable', function* (g, p, t) {
         p.marks.used = g.serial
         const opts = [
-          { value: 'decline', label: 'Decline' },
-          ...(g.money('corp') ? [{ value: 'pay', label: 'Pay 1 credit' }] : []),
-          ...(g.corp.hand.length ? [{ value: 'trash', label: 'Trash from HQ' }] : []),
+          { value: 'decline', ...labeled(msg('Decline')) },
+          ...(g.money('corp') ? [{ value: 'pay', ...labeled(msg('Pay 1 credit')) }] : []),
+          ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash from HQ')) }] : []),
         ]
         if (opts.length === 1) return
-        const choice = opts[yield* g.choose('corp', 'Encounter ' + t!.card.title + ' again?', opts, p, 'mode')]
+        const choice = opts[yield* g.choose('corp', msg('Encounter {0} again?', cardName(t!.card.title)), opts, p, 'mode')]
         if (choice.value === 'decline') return
         if (choice.value === 'trash') yield* g.trash((yield* g.pick(
           'corp',
-          choice.label,
+          msg('Trash from HQ'),
           g.corp.hand,
           false,
           undefined,
@@ -166,10 +168,11 @@ export const agendaCards: Record<string, Definition> = {
   },
   kingmaking: {
     score: function* (g, p) {
-      yield* g.draw('corp', yield* g.choose('corp', 'How many cards?', ['0', '1', '2', '3'], p, 'draw'))
+      yield* g.draw('corp', yield* g.choose('corp', msg('How many cards?'),
+        ['0', '1', '2', '3'].map(value => ({ value, ...labeled(msg(value)) })), p, 'draw'))
       const t = yield* g.pick(
         'corp',
-        'Add an agenda to your score area',
+        msg('Add an agenda to your score area'),
         g.corp.hand.filter((t) => t.card.type === 'agenda' && (t.card.points ?? 0) <= 1),
         true,
         p,
@@ -183,7 +186,7 @@ export const agendaCards: Record<string, Definition> = {
       yield* g.gainFrom(p, 3)
     },
     install: orderAs((_g, p) => p.marks.notHQ ? undefined : 'inert', function* (g, p) {
-      if (p.marks.notHQ && (yield* g.yes('corp', 'Reveal Stoke the Embers?', p))) {
+      if (p.marks.notHQ && (yield* g.yes('corp', msg('Reveal Stoke the Embers?'), p))) {
         g.revealCards('corp', [p])
         yield* advance(1)(g, p)
         yield* g.gainFrom(p, 2)
@@ -194,7 +197,7 @@ export const agendaCards: Record<string, Definition> = {
     handAbilities: handAbility(function* (g, p) {
       const t = yield* g.pick(
         'corp',
-        'Install and rez with 5 credits off',
+        msg('Install and rez with 5 credits off'),
         installRez(g, g.corp.hand),
         false,
         p,
@@ -203,10 +206,10 @@ export const agendaCards: Record<string, Definition> = {
       if (t) yield* g.installAndRez(t, 5)
     }),
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Search R&D to install and rez a card?', p)) {
+      if (yield* g.yes('corp', msg('Search R&D to install and rez a card?'), p)) {
         const t = yield* g.pick(
           'corp',
-          'Install and rez for free',
+          msg('Install and rez for free'),
           installRez(g, g.corp.deck),
           true,
           p,
@@ -224,10 +227,11 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(2),
     steal: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {
-      if (g.corp.discard.length && (yield* g.yes('corp', 'Recover a card?', p))) yield* take(g, p)
+      if (g.corp.discard.length && (yield* g.yes('corp', msg('Recover a card?'), p))) yield* take(g, p)
     }),
     abilities: paid(
       'Trash top of R&D and recover a card',
+      msg('Trash top'),
       function* (g, p) {
         yield* g.trash(g.corp.deck[0])
         yield* take(g, p)

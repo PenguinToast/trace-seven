@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg } from '../../messages.ts'
 export { centralIds as central } from '../../state.ts'
 import type { AbilityLimit, Definition, Effect, Game, Piece } from '../../api.ts'
 import { registry } from '../../api.ts'
@@ -21,7 +23,7 @@ export const stamp = (g: Game, p: Piece) => (p.marks.used = g.serial)
 
 export const flip = (g: Game, p: Piece) => {
   p.marks.face = +!p.marks.face
-  g.log('Identity · ' + (p.marks.face ? p.card.faces[0].title : p.card.title))
+  g.log(L.event(L.msg('Identity'), L.card(p.marks.face ? p.card.faces[0].title : p.card.title)))
 }
 
 export const trigger = (
@@ -56,7 +58,7 @@ export function identityAbility(
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
       return [{
         kind: 'ability',
-        label,
+        ...labeled(msg(label)),
         exec: function* () {
           stamp(g, p)
           if (creditCost) yield* g.fund(s, creditCost, { clicks: clickCost })
@@ -72,7 +74,7 @@ export const install = (test: (g: Game, c: Piece) => boolean, discount = 0): Eff
   function* (g, p) {
     const t = yield* g.pick(
       p.owner,
-      'Install from hand?',
+      msg('Install from hand?'),
       g[p.owner].hand.filter((c) => test(g, c) && g.canInstall(c, discount)),
       true,
       p,
@@ -82,7 +84,7 @@ export const install = (test: (g: Game, c: Piece) => boolean, discount = 0): Eff
   }
 
 export const look = (g: Game, p: Piece, arr: Piece[]) => {
-  if (arr.length) g.log(p.card.title + ' · ' + arr.map((c) => c.card.title).join(' · '), p.owner)
+  if (arr.length) g.log(L.source(p.card.title, ...arr.map(c => L.card(c.card.title))), p.owner)
 }
 
 export const first = (
@@ -109,14 +111,14 @@ export const topInstall = (allowAgenda: boolean): Effect =>
     look(g, p, top)
     const q = yield* g.pick(
       C,
-      'Install from top of R&D?',
+      msg('Install from top of R&D?'),
       top.filter((t) => (allowAgenda || !type(t, 'agenda')) && g.canInstall(t)),
       true,
       p,
       { installDiscount: 0, fromTop: top },
     )
     if (q) {
-      g.log('Corp installs card ' + (top.indexOf(q) + 1) + ' from the top of R&D')
+      g.log(L.corp(L.text('Corp installs card {n} from the top of {server}', { n: top.indexOf(q) + 1, server: L.msg('R&D') })))
       yield* g.install(q)
     }
   }
