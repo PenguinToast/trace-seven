@@ -302,10 +302,14 @@ export type CardHints = {
   repeatClick?: number
   /** Optional single draw before the mandatory draw, with no other benefit attached. */
   optionalStartDraw?: true
+  /** Optional start-of-turn filter that trashes the rest of the inspected cards. */
+  optionalStartFilter?: { look: number; keep: number }
+  /** Remove this asset to recycle up to this many facedown agendas, advancing once per agenda. */
+  recycleAdvance?: number
   /** Variable advancement based on the Runner's visible state. */
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
-  tagDamage?: { max: number; perTag?: true; onScore?: true }
+  tagDamage?: { max: number; perTag?: true; spendsTag?: true; onScore?: true }
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }
@@ -315,6 +319,8 @@ export type CardHints = {
   /** Trash this program to search the stack, then pay the install cost. */
   stackSearchCost?: number
   fracterOnly?: true
+  /** Operation scales with each remote with both ice and a card in its root. */
+  protectedRemotePayoff?: 'economy' | 'advancement'
   deferredIncome?: true
   stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }
 }

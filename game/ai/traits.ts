@@ -14,7 +14,6 @@ function estimate(pool: 'corp' | 'runner' | 'asset' | 'upgrade', words: RegExp) 
 export const corpTraits = {
   sustainedAssets: new Set([...assetTriggers.turnStart, 'regolith_mining_license']),
   swarmAssets: new Set([...assetTriggers.turnStart, ...assetTriggers.rez]),
-  remotePayoff: new Set(['flood_the_market', 'fully_operational']),
   fastAdvance: new Set([
     'big_deal', 'kakurenbo', 'mitosis', 'nanomanagement', 'the_holo_man', 'touch_ups',
     'vladisibirsk_city_grid',

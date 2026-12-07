@@ -6,13 +6,13 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
 import { corpInstall } from './install.ts'
-import { regenesisChoice } from './regenesis.ts'
+import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
 import { defaultServer, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
-import { acceleration, canFlatlineWithMindscaping } from './tactics.ts'
+import { acceleration, lethalTagDamage } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
@@ -246,8 +246,16 @@ function handChoice(x: Context, a: Action, f?: Face) {
       'Predict the most common type still in R&D.',
     )
   }
-  if (source === 'moon_pool' && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle'))
+  const recycle = cardHints[source ?? '']?.recycleAdvance
+  if (recycle && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle')) {
+    // All HQ selections move at once. Count both the commitments still
+    // in hand and the eligible agendas already waiting in Archives.
+    if (x.opponent?.list && a.pickPurpose === 'trash') {
+      const picked = c.hand.filter(t => isAgenda(t) && v.pickProgress?.picked.includes(t.uid)).length
+      if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= recycle) return skip
+    }
     return plan(isAgenda(f) ? 16 : -2, 'Recycling agendas gives immediate advancement counters.')
+  }
   if (f?.id && a.pickPurpose === 'recover')
     return plan(recoveryPriority(x, f), 'Retrieve the card most useful for your next score.')
   if (a.pickPurpose === 'recycle' && f?.id) {
@@ -257,6 +265,18 @@ function handChoice(x: Context, a: Action, f?: Face) {
     return plan(12 - keep(x, f), funds)
   }
   if (source === 'cohort_guidance_program' && a.pickPurpose === 'trash' && f?.id) {
+    if (x.opponent?.list) {
+      if (c.discard.includes(f)) {
+        if (!x.roots.some(t => isAgenda(t) && left(t) > 0)) return skip
+        return plan(isAgenda(f) ? 18 : 22, 'Advance without revealing an agenda if possible.')
+      }
+      // Each copy resolves separately, before the mandatory draw.
+      if (c.deck <= 2 || isAgenda(f)) return skip
+      // The last tag can pay for the second operation only. Preserve
+      // both parts of a live finish before trading a card for a draw.
+      if (cardHints[f.id]?.tagDamage && c.hand.some(t =>
+        lethalTagDamage(x, t, 'now') || lethalTagDamage(x, t, 'fund'))) return skip
+    }
     if (c.discard.includes(f))
       return plan(x.roots.some(isAgenda) ? 22 : 0, 'Use a card in Archives for a free advancement.')
     return plan(isAgenda(f) ? -1 : 16 - keep(x, f), funds)
@@ -277,7 +297,7 @@ function effectMode(x: Context, a: Action) {
     if (x.roots.some(isAgenda)) return plan(10, 'Take another action to advance or protect your installed agenda.')
   }
   if (source === 'mindscaping')
-    return plan(canFlatlineWithMindscaping(x, true) === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, damage)
+    return plan(lethalTagDamage(x, v.focus!, 'paid') === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, damage)
   if (source === 'fully_operational' || source === 'red_level_clearance' || source === 'nbn_reality_plus') {
     if (mode === 'gain-1-click') return plan(13, 'Recover the click first.')
     const draw = c.deck >= 5 && c.hand.length <= c.handSize - 2 && c.credits >= 6
@@ -363,6 +383,14 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     return plan(16 - keep(x, f), protect)
   if (a.answer && a.pickPurpose === 'draw') {
     if (c.deck <= 2) return skip
+    const filter = cardHints[source ?? '']?.optionalStartFilter
+    if (x.hard && filter) {
+      if (preserveArchives(x) || c.deck <= filter.look + 1) return skip
+      // A full HQ can wait. With only a few activations left in R&D,
+      // dig only when both the kept cards and the mandatory draw fit.
+      if (x.opponent?.list && (c.hand.length >= c.handSize ||
+          (c.deck <= 3 * filter.look && c.hand.length + filter.keep + 1 > c.handSize))) return skip
+    }
     // Recheck after each payout. The mandatory draw can fill the last
     // slot in HQ, and ordering R&D is useful even if we decline to draw.
     if (x.opponent?.list && cardHints[source ?? '']?.optionalStartDraw && c.hand.length + 2 > c.handSize)

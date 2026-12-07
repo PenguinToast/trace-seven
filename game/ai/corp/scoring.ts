@@ -102,6 +102,16 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     uid: p.uid, clicks, amount, cost: cost + (p.rezzed ? 0 : (spec(p).cost ?? 0)),
   })
   const { corp, runner } = x.v
+  const capacity = cardHints[p.id!]?.recycleAdvance
+  if (capacity) {
+    // Pay one click to install from HQ. The agenda being scored cannot
+    // also supply a counter, and faceup Archives cards cannot be recycled.
+    const inHand = corp.hand.includes(p)
+    if (inHand && !x.opponent?.list) return
+    const spare = corp.hand.filter(q => q.uid !== agenda.uid && isAgenda(q)).length +
+      corp.discard.filter(q => q.facedown && isAgenda(q)).length
+    return tool(Number(inHand), Math.min(capacity, spare))
+  }
   switch (p.id) {
     case 'nanomanagement':
       return tool(-1, 0)
@@ -122,10 +132,6 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
       return s.root.includes(p) ? tool(0, 1) : undefined
     case 'bass_ch1r180g4':
       return x.roots.includes(p) ? tool(-1, 0) : undefined
-    case 'moon_pool':
-      if (!x.roots.includes(p)) return
-      return tool(0, Math.min(2, corp.hand.filter((q) => q.uid !== agenda.uid && isAgenda(q)).length +
-        corp.discard.filter(q => q.facedown && isAgenda(q)).length))
     case 'synchrocyclotron': {
       if (p.rezzed || !x.roots.includes(p) || corp.playedDouble) return
       const flood = corp.hand.find(t => t.id === 'flood_the_market')
@@ -202,6 +208,8 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   const { corp: c, runner: r } = x.v
   const money = c.credits
   if (line?.uid && a.card === line.uid && ['play', 'ability', 'rez'].includes(a.kind)) {
+    // Keep the scoring remote and other assets intact during setup.
+    if (a.kind === 'play' && f && spec(f).type === 'asset' && a.server !== 'new') return skip
     // Payouts, bonus clicks and the mandatory draw can make this tool redundant.
     if (a.kind === 'rez' && x.v.window === 'start-window' && line.clicks !== 0) return skip
     return plan(29, 'Use this accelerator to finish the agenda before the Runner has another turn.')

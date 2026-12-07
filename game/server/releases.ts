@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-skirmish-assets-and-tags'
+const notesId = 'hard-skirmish-agenda-combos'
 const notes: ReleaseNotes = {
   title: 'Open decklists on Hard',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'The Runner adapts its breakers, draws and tag removal to your deck. The Corp uses tags to stop runs and saves clicks to score.',
+    'The Runner adapts its breakers, draws and tag removal to your deck. The Corp uses assets to score faster and sets up damage against tagged Runners.',
     'Replay files take up less space and skip changes to timing settings.',
     'Open an older replay and export it again to save it in the new format.',
   ],

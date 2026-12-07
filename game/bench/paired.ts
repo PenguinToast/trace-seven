@@ -2,6 +2,7 @@
 // Optional CORP, RUNNER and SEATS filters take comma- or space-separated keys.
 // CARD restricts play to pairings containing that card or identity.
 // EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
+// EXTRA_ENGINES=1 changes the agenda or asset mix in four more Corp lists.
 // EXTRA_ASSETS=1 swaps one playset in each of four Corp lists.
 // OPPONENT_POLICY can keep a historical opponent fixed when comparing two newer pilots.
 // CORP_REVIEW=1 replays changed Corp results with just the first change reverted.
@@ -60,6 +61,12 @@ if (process.env.EXTRA_ASSETS === '1') {
   substitute('nrdb92328', 'phat_gioan_baotixita', 'b_1001')
   substitute('adv-nbn', 'funhouse', 'virtual_service_agent')
   substitute('blackout', 'regolith_mining_license', 'federal_fundraising')
+}
+if (process.env.EXTRA_ENGINES === '1') {
+  substitute('nrdb92328', 'false_lead', 'sting')
+  substitute('nrdb92328', 'cohort_guidance_program', 'reaper_function')
+  substitute('nrdb99046', 'tiered_subscription', 'nico_campaign')
+  substitute('nrdb99046', 'spin_doctor', 'regolith_mining_license')
 }
 const decks = (s: Side) => select(s.toUpperCase(), Object.keys(library).filter(k => library[k].side === s))
 const corps = decks('corp'), runners = decks('runner')

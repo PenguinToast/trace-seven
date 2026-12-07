@@ -6,6 +6,8 @@ import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, p
 import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
+const poolCapacity = 2
+
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
   if (!(yield* g.yes(C, msg('Reveal the grip and trash {0} card?', 1), p))) return
   g.revealCards(C, g.runner.hand)
@@ -46,6 +48,7 @@ export const assetCards: Record<string, Definition> = {
     })),
   },
   moon_pool: {
+    ai: { recycleAdvance: poolCapacity },
     smartRez: ({ game: g, window }) => {
       if (window !== 'approach-server') return false
       const targets = corpTiming.threatenedPiles(g)
@@ -60,12 +63,12 @@ export const assetCards: Record<string, Definition> = {
 
     abilities: ability('Remove · recycle cards and advance', msg('Remove'), 0, function* (g, p) {
       g.removeFromGame(p)
-      yield* trashFromHand(g, p, 2, {
+      yield* trashFromHand(g, p, poolCapacity, {
         optional: true,
         hint: msg('Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.'),
       })
       const facedown = g.corp.discard.filter(t => !t.faceup)
-      const cards = yield* selectCards(g, C, msg('Reveal up to 2 facedown cards from Archives'), facedown, 2, {
+      const cards = yield* selectCards(g, C, msg('Reveal up to 2 facedown cards from Archives'), facedown, poolCapacity, {
         focus: p, optional: true, purpose: 'recycle', verb: 'Reveal',
         hint: msg('Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.'),
       })

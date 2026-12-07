@@ -109,7 +109,7 @@ export function corpStyle(v: View): CorpStyle {
       if (c.subtypes.includes('barrier') && canEndRun(id)) barriers += n
     }
     if (c.type === 'asset') assets += n
-    if (corpTraits.remotePayoff.has(id)) horizontal += n
+    if (cardHints[id]?.protectedRemotePayoff) horizontal += n
     if (corpTraits.fastAdvance.has(id)) fast += n
     if (corpTraits.tagPayoff.has(id)) punish += n
     if ((c.type === 'operation' || c.type === 'asset') && corpTraits.damage.has(id)) lethal += n

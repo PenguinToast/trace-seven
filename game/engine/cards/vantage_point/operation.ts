@@ -108,6 +108,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   flood_the_market: {
+    ai: { protectedRemotePayoff: 'advancement' },
     play: function* (g, p) {
       yield* advance(defended(g))(g, p)
     },

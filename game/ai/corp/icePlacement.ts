@@ -212,8 +212,9 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     }
     if (s.ice.length)
       return plan(0.1, 'Use one ice per remote to maximize the strength of your operations.')
+    const occupiedPriority = x.strategy.prepareIncome ? 9.7 : 8.8
     return plan(
-      (s.root.length ? 8.8 : 6.6) + coverage * 0.08,
+      (s.root.length ? occupiedPriority : 6.6) + coverage * 0.08,
       'Build multiple defended remotes to multiply credit or advancement effects.',
     )
   }

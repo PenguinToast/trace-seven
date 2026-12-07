@@ -42,6 +42,30 @@ During a multi-card breach the Runner reserves public steal fees before spending
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
+### Damage, recycling and protected remotes
+
+Hard Skirmish budgets optional turn-start filtering against HQ space and the mandatory draw. When R&D has at most three activations left, both the kept cards and the mandatory draw must fit. Cohort Guidance Program can use a spare card in Archives to advance, preferring to leave agendas facedown. Before trading a card from HQ it checks the remaining draws and keeps the pieces of a damage finish.
+
+The [scoring search](ai/corp/scoring.ts) can spend a click to install a recycling asset from HQ, pay its rez cost and convert spare agendas into counters on the same turn. The target itself and faceup Archives cards contribute nothing. Pending selections and facedown agendas count against the same capacity. The [damage search](ai/corp/tactics.ts) tries both orders of two operations and tracks tags spent. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
+
+A Corp with enough assets and operations that reward protected remotes can fill an iced server or put the first ice over a root before taking income. It reserves the operation's click and credits. Empty protected servers do not count. The benchmark records scoring actions, scores installed that turn, the most occupied protected remotes at a Corp turn end, and basic credit clicks with an agenda in HQ and at least ten credits. These counts depend on game length.
+
+Reproduce the [Kikai and Crunchums comparison](CHECKS.md#kikai-and-crunchums--december-7-2026) from `game/`. The Runner stays on the original policy. The four extra lists pass normal validation and exist only in the paired benchmark.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive da38428f game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" SEATS=corp CORP_REVIEW=1
+duo=nrdb92328,nrdb99046
+CORP="$duo" ./with-bun bun bench/paired.ts 16 asset-holdout
+CORP="$duo" ./with-bun bun bench/paired.ts 32 tandem-fresh
+CORP="$duo" ./with-bun bun league.ts evaluate tandem-league 16 baseline,baseline new,baseline
+EXTRA_ENGINES=1 CORP=bench-sting,bench-reaper_function,bench-nico_campaign,bench-regolith_mining_license \
+  ./with-bun bun bench/paired.ts 12 tandem-transfer
+CORP="$duo" PERTURB=1 ./with-bun bun league.ts evaluate tandem-mix 16 baseline,baseline new,baseline
+./with-bun bun league.ts evaluate tandem-stock 4 baseline,baseline new,baseline
+```
+
 ### Asset income and tag pressure
 
 Hard Skirmish considers the ways a Runner can avoid a tag. For a Corp with tag payoffs, passing Virtual Service Agent costs at most the two credits and one click for a basic clear. Price a cheaper decoder break when one is available. Breaking with another tool still leaves the pass trigger, so the planner preserves that tool for the next layer. The Corp adds pressure for a tag that could pay to stop the run once on a different server, provided the asset is already active or the rez budget covers it. This is an estimate. It does not promise a hard stop or assume a Runner will clear every tag.

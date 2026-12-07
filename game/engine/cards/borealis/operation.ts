@@ -168,7 +168,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   end_of_the_line: {
-    ai: { tagDamage: { max: endOfLineDamage } },
+    ai: { tagDamage: { max: endOfLineDamage, spendsTag: true } },
     canPlay: hasTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < endOfLineDamage },
     payExtra: function* (g, p) {

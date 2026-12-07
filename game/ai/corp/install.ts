@@ -106,7 +106,8 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   if (s.ice.length && x.m.corpStyle?.horizontal && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.m.corpStyle?.horizontal)
-    return plan(9.1, 'Complete a defended remote to strengthen your operations.')
+    return plan(x.strategy.prepareIncome && !s.root.length ? 9.7 : 9.1,
+      'Complete a defended remote to strengthen your operations.')
   if (trap(f))
     return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
   if (id === 'spin_doctor') return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)

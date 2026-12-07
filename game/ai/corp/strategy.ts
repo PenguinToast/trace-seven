@@ -1,7 +1,10 @@
 import type { Opponent } from '../opponent.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import type { Face, Server, View } from '../../types.ts'
+import { cardHints } from '../../registry.ts'
 import { has, spec } from '../shared.ts'
+
+const remoteIncome = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'economy')
 
 // Select the rules once per decision. New tactics belong to ordinary play
 // (Skirmish and open heist jobs). Story objectives, introductory bots, the
@@ -27,11 +30,13 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent) {
     if (!risks.has(key)) risks.set(key, agendaRisk(v, s, s.id === 'hq' ? hq : rd, removed))
     return risks.get(key)
   }
-  // Fully Operational needs occupied remotes to fund scoring. Holding
-  // the first protected server empty cuts off both draws and credits.
+  // Complete a remote before collecting its payout, leaving a click
+  // and enough credits for the operation. The first ice installs free.
   return {
     shared, breach,
-    reserveRoom: shared && !v.decklist?.fully_operational,
+    reserveRoom: shared && !remoteIncome.some(id => v.decklist?.[id]),
+    prepareIncome: !!opponent?.list && hard && v.corp.clicks >= 2 &&
+      v.corp.hand.some(f => remoteIncome.includes(f.id!) && (spec(f).cost ?? 0) <= v.corp.credits),
     // A finale starts with a rig and a fortified site. Its accelerated
     // agenda race warrants accepting a breach risk earlier in the game.
     aggressiveRace: finale,
