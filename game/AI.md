@@ -68,7 +68,11 @@ Spin Doctor can leave an agenda for a protected Regenesis, an immediate Kakurenb
 
 The [scoring search](ai/corp/scoring.ts) can spend a click to install a recycling asset from HQ, pay its rez cost and convert spare agendas into counters on the same turn. The target itself and faceup Archives cards contribute nothing. Pending selections and facedown agendas count against the same capacity. A fast score that would flatline the Runner ranks above an ordinary score. The Corp counts printed score damage, the Runner’s copies of Sting, tags for Orbital Superiority and affordable first-agenda triggers. It reserves advancement and accelerator costs before counting an unrezzed asset. Either psi result on See How They Run deals one damage.
 
-The [damage search](ai/corp/tactics.ts) checks up to three operations on Hard. It tracks remaining clicks, credits, tags, grip and individual card copies after each hit. Mindscaping can use a tag before End of the Line spends it. When the Runner would survive and the operation would remove the final tag, Hard keeps that threat available instead. A spare click can fund the extra tags on a legal terminal operation at threat 3. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
+The [damage search](ai/corp/tactics.ts) checks up to three operations on Hard. It tracks remaining clicks, credits, tags, grip and individual card copies after each hit. Mindscaping can use a tag before End of the Line spends it. Before spending the last tag for a hit the Runner can survive, Hard checks what the damage buys. A smaller grip can make Blood in the Water immediately scorable or put a score trigger in flatline range. The forecast pays the operation’s cost, removes its tag and excludes it from the remaining hand. The pilot checks again after the damage resolves. A spare click can fund the extra tags on a legal terminal operation at threat 3. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
+
+In open play, Hard also looks for a second hit or more tags. A charged Trickster Taka can tag the Runner after the last basic action. A self-tag run leaves time to clear, so its presence in the list alone does not justify spending a tag. Hard counts a terminal tag operation only if the menu offers it and the remaining credits and clicks cover it. It prices a second hit using the remaining bank plus up to two basic credits next turn. It looks for at least two cards to recover against late upkeep, or more than four basic draws and clears combined under forced tag pressure.
+
+The recovery estimate includes extra cards from installed basic draw effects. For a draw on trash such as Steelskin Scarring, expected extra cards equal the draw amount times the damage times remaining possible copies divided by the size of the grip and stack together. This assumes a random unseen pool. The Corp receives no private grip contents or stack order. The Runner can still spend hosted credits, sacrifice a companion, draw with another effect or accept tags.
 
 A Corp with enough assets and operations that reward protected remotes can fill an iced server or put the first ice over a root before taking income. It reserves the operation's click and credits. Empty protected servers do not count. The benchmark records scoring actions, scores installed that turn, the most occupied protected remotes at a Corp turn end, and basic credit clicks with an agenda in HQ and at least ten credits. These counts depend on game length.
 
@@ -137,6 +141,12 @@ PERTURB=both ./with-bun bun league.ts evaluate lane-remix 6 baseline,baseline ne
 ```
 
 `remotes.choices` counts ordinary remote ice placements with an agenda in HQ and multiple legal options. `missedStops` counts those where another option on that server would stop the projected run with the credits available immediately. It cannot say whether a different server, later income or a more expensive ice would win the game. See the [paired results](CHECKS.md#remote-defense-and-hq-recovery--december-7-2026).
+
+### Reviewing surviving hits
+
+With `CORP_REVIEW=1`, `review.lastTagHit` records the first operation in a game that spends the final tag against a grip at least as large as its printed hit. It records the starting grip, whether a late upkeep tag was plausible, and basic draws and clears on the following Runner turn. The optional `next` field gives the tag count, grip and presence of another copy in HQ at the next Corp action. A missing next action can mean the game ended first. An operation in HQ may still be unaffordable.
+
+Set `EXTRA_DAMAGE=1` to add [14 validated Runner variants](bench/damageLists.ts) to the ordinary league. The substitutions move tag costs, self-tag runs and recovery effects between decks. Use the same prefixes, opponents and perturbations on both policies. Compare the whole sample before conditioning on which games fired a hit.
 
 ### Reviewing Corp losses
 

@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-flatline-plans'
+const notesId = 'hard-damage-timing'
 const notes: ReleaseNotes = {
-  title: 'Playing for a flatline',
+  title: 'Timing the hit',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'On Hard, the Corp can save your last tag for a finishing blow and score an agenda for its damage.',
+    'On Hard, the Corp weighs how fast you can refill your grip, whether you might take another tag and which agendas it can score after dealing damage.',
     'On Hard, the Corp checks whether scoring an agenda would leave HQ, R&D or Archives open to a winning steal.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',

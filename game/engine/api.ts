@@ -342,8 +342,13 @@ export type CardHints = {
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
   scoreDamage?: { base: number; perRunnerCopy?: true }
   firstAgendaDamage?: { base: number; maxPower: number }
-  /** Optional payment for additional tags from a terminal operation at threat 3. */
-  extraTagCost?: number
+  /** Terminal tags, with an optional second payment at threat 3. */
+  terminalTags?: { base: number; extra: number; cost: number }
+  /** Hosted credits at which the Runner must take a tag or lose the card at turn end. */
+  upkeepTag?: { threshold: number; atStart: number }
+  /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
+  drawOnGripTrash?: number
+  extraBasicDraw?: number
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }

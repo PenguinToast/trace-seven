@@ -7,6 +7,8 @@ import { runEvent } from '../shared/runs.ts'
 
 const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
 
+const extraBasicDraw = 1
+
 export const resourceCards: Record<string, Definition> = {
   cookbook: {
     when: { install: (g, p, t) => t?.card.type === 'program' && t.card.subtypes.includes('virus') },
@@ -40,8 +42,9 @@ export const resourceCards: Record<string, Definition> = {
     on: { turnStart: take(1) },
   },
   verbal_plasticity: {
+    ai: { extraBasicDraw },
     turnLimits: [turnLimit('Extra card', g => g.flags.basicDraw, ownerTurn)],
-    mod: { basicDraw: (g) => (g.flags.basicDraw ? 0 : 1) },
+    mod: { basicDraw: (g) => (g.flags.basicDraw ? 0 : extraBasicDraw) },
   },
 }
 
