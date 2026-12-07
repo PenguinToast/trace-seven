@@ -10255,9 +10255,6 @@
   "sub": "sub-rotina",
   "subs": "sub-rotinas",
   "support": "Apoio",
-  "Card names and effects": "Nomes e efeitos das cartas",
-  "Find cards by their printed names in your language or in English.": "Busque cartas pelo nome impresso no seu idioma ou em inglês.",
-  "Read more card effects, match log entries and replay moves in your language.": "Leia mais efeitos de cartas, registros da partida e jogadas do replay no seu idioma.",
   "English": "Inglês",
   "copy": "cópia",
   "Neutral Corp": "Corp neutra",
@@ -10335,5 +10332,13 @@
   "Change priority stops": "Altere as pausas de prioridade",
   "Change credit sources": "Altere as fontes de créditos",
   "Change next priority stop": "Altere a próxima pausa de prioridade",
-  "Change window preference": "Altere a preferência da janela de ação"
+  "Change window preference": "Altere a preferência da janela de ação",
+  "Every card in your language": "Todas as cartas no seu idioma",
+  "Find and play cards by their translated names, even when there’s no official translation.": "Encontre e jogue cartas pelo nome traduzido, mesmo quando não houver tradução oficial.",
+  "Hover over a card or press and hold it to read translated rules alongside English artwork.": "Passe o cursor sobre a carta ou toque e segure para ler as regras traduzidas ao lado da imagem em inglês.",
+  "Mark ice for {card}": "Marque um gelo para {card}",
+  "Free memory": "Liberar memória",
+  "Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.": "Tatu-Bola volta para HQ. O novo gelo ocupa seu lugar, inativo e sem custo.",
+  "Swap with {0} on {1}": "Trocar com {0} em {1}",
+  "Swap with {0}": "Trocar com {0}"
 }

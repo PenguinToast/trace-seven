@@ -114,7 +114,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
           </small>
           <CardTokens stats={stats} />
           {limitNote && <AbilityNotches face={identity} />}
-          <h3><FittedLabel wide={display} short={aliases[display]} /></h3>
+          <h3><FittedLabel wide={display} short={aliases[display] && t(aliases[display])} /></h3>
           {side === 'runner' && !!match.snap.view.runner.tags &&
             <span className="tagMarker" aria-hidden="true"><Icon name="tags" /></span>}
         </div>

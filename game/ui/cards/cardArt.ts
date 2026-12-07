@@ -1,16 +1,34 @@
 import { originalArtUrl } from '../../mediaUrl.ts'
-import cards from '../../data/cards.json' with { type: 'json' }
+import { cards } from '../../catalog.ts'
+import type { Language } from '../i18n/translator.ts'
 import data from '../../data/cardArt.json' with { type: 'json' }
 
 // Keep presentation assets separate from the card definitions hashed into replay versions.
 const hashes: Record<string, string[]> = data
 const originals = new Map<string, string>()
-for (const card of cards) {
+const facesByArt = new Map<string, { id: string; face: number }>()
+for (const card of Object.values(cards)) {
   const faces = [card, ...card.faces]
   for (const [i, face] of faces.entries()) {
     const hash = hashes[card.code]?.[i]
-    if (hash) originals.set(face.art, originalArtUrl(hash))
+    const ref = { id: card.id, face: i }
+    facesByArt.set(face.art, ref)
+    if (hash) {
+      const full = originalArtUrl(hash)
+      originals.set(face.art, full)
+      facesByArt.set(full, ref)
+    }
   }
+}
+
+// A preview can receive either the thumbnail or the full-size image from
+// the log. Translated printings and hidden cards never enter this lookup.
+export function previewTranslation(art: string, language: Language) {
+  if (language.locale === 'en') return
+  const ref = facesByArt.get(art)
+  if (!ref) return
+  const card = language.card(cards[ref.id])
+  return ref.face ? card.faces[ref.face - 1] : card
 }
 
 export function fullArt(art: string) {

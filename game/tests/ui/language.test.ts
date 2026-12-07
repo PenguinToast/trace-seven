@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
+import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
+import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
+import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
+import translations from '../../data/translations.json' with { type: 'json' }
+import { fullArt, previewTranslation } from '../../ui/cards/cardArt.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
@@ -71,14 +76,50 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   const earth = cards.earth_station_sea_headquarters
   assert.notEqual(fr.title(earth), earth.title)
   assert.equal(fr.title({ id: earth.id, face: 1 }), 'Station Terrestre')
-  assert.equal(cardLanguage('ru').card(earth), earth)
+  const ru = pack('ru')
+  assert.equal(ru.card(earth).title, 'Наземная станция: Штаб-квартира SEA')
+  assert.equal(previewTranslation(earth.art, ru)?.title, ru.card(earth).title)
+  assert.equal(previewTranslation(fullArt(earth.faces[0].art), ru)?.title, 'Наземная станция: Подъём на орбиту')
+  assert.equal(previewTranslation(artworkFor([], false, 'fr')(earth.art), pack('fr')), undefined)
+  assert.equal(previewTranslation('', ru), undefined)
+  assert.equal(previewTranslation(earth.art, createLanguage('en')), undefined)
   assert.equal(cardLanguage('en').card(original), original)
   assert.equal(original.title, 'Hedge Fund')
   assert.notEqual(original.text, local.text)
 })
 
+test('Every face has exactly one title source and follows the localized printing when available', () => {
+  const sheets: Record<string, Record<string, string>> = printedTitles
+  const titles: Record<string, Record<string, string>> = gameTitles
+  const publisher: Record<string, Record<string, { title?: string; text?: string; alias?: string }>> = translations
+  for (const locale of translated) {
+    const language = pack(locale)
+    assert.deepEqual(Object.keys(sheets[locale]).sort(), Object.keys(translatedArt[locale]).sort())
+    const missing = new Set(Object.keys(titles[locale] ?? {}))
+    for (const card of Object.values(cards)) {
+      const local = language.card(card)
+      for (const [i, face] of [card, ...card.faces].entries()) {
+        const key = card.code + (i ? '/' + i : '')
+        const title = i ? local.faces[i - 1].title : local.title
+        const supplied = titles[locale]?.[key]
+        const sources = [sheets[locale][key], publisher[locale][key]?.title, supplied].filter(Boolean)
+        assert.ok(title.trim())
+        assert.deepEqual(sources, [title], locale + ' ' + key)
+        missing.delete(key)
+        assert.equal(language.title({ id: card.id, face: i }), title)
+        assert.equal(language.names(face.title), title)
+      }
+    }
+    assert.deepEqual([...missing], [], locale)
+  }
+})
+
 test('Printed titles, short references and alternate faces resolve without changing canonical card data', () => {
   const zh = pack('zh-Hant')
+  assert.equal(zh.card(cards.carpe_diem).title, '把握良機')
+  assert.equal(zh.card(cards.carpe_diem).alias, '把握時機')
+  assert.equal(zh.card(cards.b_1001).title, 'B-1001')
+  assert.equal(pack('es').card(cards.colossus).title, 'Colossus')
   const earth = cards.earth_station_sea_headquarters
   const reverse = zh.card(earth).faces[0]
   assert.equal(reverse.title, '地球轉運站: 步上環繞軌道')
@@ -193,6 +234,10 @@ test('Each language keeps printed costs and public log links without revealing h
   for (const locale of translated) {
     const language = pack(locale)
     const { t } = language
+    const effect = 'Ice −1 strength · spend a virus'
+    const automatic = localizedLog(parseLog(effect + ' · Tithe').parts, language)
+    assert.equal(automatic[0].text, t(effect))
+    assert.equal(automatic.at(-1)?.id, 'tithe')
     const visible = localizedLog(played, language)
     assert.equal(visible.find(p => p.kind === 'card')?.id, 'palisade')
     assert.match(visible.find(p => p.kind === 'credits')!.text, /3/)

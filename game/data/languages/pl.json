@@ -5838,7 +5838,7 @@
   "Runner’s rig": "Zestaw Runnera",
   "Running": "Trwa skok",
   "Runs against this server cannot be declared successful. (This effect does not cause runs to become unsuccessful.)": "Skoków na ten serwer nie można uznać za udane. (Efekt nie sprawia, że są nieudane.)",
-  "Sable": "Sable",
+  "Sable": "Sobolica",
   "Sabotage": "Sabotaż",
   "Sabotage 3": "Sabotaż 3",
   "Sabotage 4 instead of breaching HQ": "Sabotaż 4 zamiast włamania do HQ",
@@ -10258,9 +10258,6 @@
   "sub": "podprogram",
   "subs": "podprogramy",
   "support": "Wsparcie",
-  "Card names and effects": "Nazwy i efekty kart",
-  "Find cards by their printed names in your language or in English.": "Wyszukuj karty po nazwie wydrukowanej w swoim języku lub po angielsku.",
-  "Read more card effects, match log entries and replay moves in your language.": "Więcej efektów kart, wpisów w dzienniku i ruchów w powtórkach jest teraz dostępnych w twoim języku.",
   "English": "Angielski",
   "copy": "kopia",
   "Neutral Corp": "Neutralne korporacji",
@@ -10338,5 +10335,13 @@
   "Change priority stops": "Zmień pauzy przy uzyskaniu priorytetu",
   "Change credit sources": "Zmień źródła kredytów",
   "Change next priority stop": "Zmień następną pauzę priorytetu",
-  "Change window preference": "Zmień ustawienie okna akcji"
+  "Change window preference": "Zmień ustawienie okna akcji",
+  "Every card in your language": "Wszystkie karty w twoim języku",
+  "Find and play cards by their translated names, even when there’s no official translation.": "Wyszukuj i zagrywaj karty pod polskimi nazwami, nawet jeśli nie mają oficjalnego tłumaczenia.",
+  "Hover over a card or press and hold it to read translated rules alongside English artwork.": "Najedź na kartę lub przytrzymaj ją, by przeczytać przetłumaczone zasady obok angielskiej wersji karty.",
+  "Mark ice for {card}": "Oznacz lód dla {card}",
+  "Free memory": "Zwolnij pamięć",
+  "Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.": "Tatu-Bola wraca do HQ. Nowy lód zajmuje jego miejsce bez żadnych kosztów i pozostaje niezrezowany.",
+  "Swap with {0} on {1}": "Zamień z {0} na serwerze {1}",
+  "Swap with {0}": "Zamień z {0}"
 }

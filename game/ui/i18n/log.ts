@@ -129,6 +129,17 @@ export function localizedLog(parts: LogPart[], language: Labels): LogPart[] {
   let start = 0
   for (let i = 0; i <= parts.length; i++) {
     if (i === parts.length || parts[i].text === ' · ') {
+      // Automatic decisions can include the cost and effect as one label.
+      // Only combine plain text. Public card links and prices keep their slots.
+      if (language.caption && i === start + 1 && parts[start].kind === 'text' &&
+          parts[i + 1]?.kind === 'text' && (i + 2 === parts.length || parts[i + 2].text === ' · ')) {
+        const pair = parts[start].text + ' · ' + parts[i + 1].text
+        if (language.known?.(pair)) {
+          result.push({ kind: 'text', text: language.caption(pair) })
+          i += 2
+          start = i
+        }
+      }
       if (i > start) result.push(...clause(parts.slice(start, i), language))
       if (i < parts.length) result.push(parts[i])
       start = i + 1
