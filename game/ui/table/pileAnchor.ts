@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import type { Side } from '../../types.ts'
 import { settledCenter } from './glide.ts'
 import { midX, midY, visibleBox } from './motionElements.ts'
@@ -47,7 +48,7 @@ export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 
 export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: string) {
   const badge = document.createElement('span')
   badge.className = 'playArrival'
-  badge.textContent = title
+  badge.textContent = motionText(title)
   const y = !end.el ? end.y : end.el.matches('.node span') ? end.y + 24 :
     end.el.matches('.seatHand') ? end.el.closest('.pilot')!.getBoundingClientRect().bottom :
     end.y < innerHeight * .5 ? end.el.getBoundingClientRect().bottom + 14 : end.top - 14

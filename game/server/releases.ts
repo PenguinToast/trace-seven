@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'clearer-choices'
+const notesId = 'printed-card-names'
 const notes: ReleaseNotes = {
-  title: 'Clearer choices',
+  title: 'Card names and effects',
   changes: [
-    'See what each psi bid or trace payment does in your language.',
-    'Follow revised campaign subtitles, lessons and card rulings in all 12 translations.',
+    'Find cards by their printed names in your language or in English.',
+    'Read more card effects, match log entries and replay moves in your language.',
   ],
 }
 

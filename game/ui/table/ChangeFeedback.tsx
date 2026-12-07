@@ -1,4 +1,5 @@
-import type { Translate } from '../i18n/messages.ts'
+import type { Language } from '../i18n/translator.ts'
+import { changeDescription, changeLabel, feedbackLabel, resourceLabel } from './feedbackText.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
@@ -14,7 +15,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, runCreditChange, signedResource, seatSummary, summarizeChanges, isStatus, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, destinationName, paymentReceipt, runCreditChange, seatSummary, summarizeChanges, isStatus, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -135,43 +136,45 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
 function Deltas({ row, compact, payment = paymentReceipt(row) }: {
   row: ChangeRow; compact?: boolean; payment?: ReturnType<typeof paymentReceipt>
 }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
   const shown = !compact ? deltas : payment && deltas.length
     ? [deltas.find(isStatus) ?? deltas[0]] : compactDeltas(deltas)
   return <>
     {payment && <b className="changeDelta paymentAmount" data-loss>
       −{payment.total}₡
-      {!compact && <span className="paidFrom"> {t('from')} {payerList(payment, t)}</span>}
+      {!compact && <span className="paidFrom"> {t('from')} {payerList(payment, language)}</span>}
     </b>}
     {shown.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
         {compact && delta.kind === 'badPub'
           ? <>{delta.amount > 0 ? '+' : '−'}{Math.abs(delta.amount)}<Glyph name="badPub" /></>
-          : t(signedResource(delta, compact))}
+          : resourceLabel(delta, !!compact, language)}
       </b>
     ))}
     {shown.length < deltas.length && <span>…</span>}
   </>
 }
 
-function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>, t: Translate) {
-  return shares.length === 1 ? t(shares[0].name) : shares.map(s => t(s.name) + ' ' + s.amount + '₡').join(' + ')
+function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>, language: Language) {
+  return shares.length === 1 ? feedbackLabel(shares[0].name, language) : shares.map(s => feedbackLabel(s.name, language) + ' ' + s.amount + '₡').join(' + ')
 }
 
 function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
-  const { title, t } = useLanguage()
+  const language = useLanguage()
+  const { title, t } = language
   const cause = namedCard(row.label)
   const label = cause?.id ? (row.compactLabel ? identityName(title(cause)) : title(cause))
-    : t(row.compactLabel ?? row.label)
+    : changeLabel(row, language, true)
   const payment = paymentReceipt(row)
-  const sources = payment && payerList(payment, t)
+  const sources = payment && payerList(payment, language)
   const spareLine = sources && only && !row.destination && row.deltas.every(d => d.reason === 'paid')
   return <>
     <span className="changeLine">
       <span className="changeCause" data-advance-source={row.advanceSource}
         data-credit-source={row.deltas.find(d => d.kind === 'credits' && d.amount > 0)?.sourceUid}>
-        {richText(t(label))}
+        {richText(label)}
         {sources && !spareLine && <span className="paidFrom" data-split={payment.shares.length > 1 || undefined}>
           <span> · {sources}</span>
         </span>}
@@ -189,16 +192,18 @@ function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
 export function SeatChanges({ side, hint, changes, open }: {
   side: Side; hint?: 'card' | 'identity'; changes: Feedback; open: () => void
 }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
   const live = batch?.mode === 'live'
   const label = t(batch?.mode === 'replay' ? 'This step' : 'Last change')
-  const description = batch && [label, ...rows.map(describeChange).map(value => t(value))].join('\n')
+  const details = rows.map(row => changeDescription(row, language))
+  const description = batch && [label, ...details].join('\n')
   return (
     <div className="seatChanges">
       <span className="sr-only" role="status">
         {live &&
-          <span key={batch.step}>{side} · {rows.map(describeChange).join('. ')}</span>}
+          <span key={batch.step}>{t(side === 'corp' ? 'Corp' : 'Runner')} · {details.join('. ')}</span>}
       </span>
       {changes.history.length ? (
         <button className="changes" aria-haspopup="dialog" aria-label={t(side === 'corp' ? 'Corp' : 'Runner') + ' · ' + t('Recent changes')}
@@ -223,21 +228,22 @@ export function SeatChanges({ side, hint, changes, open }: {
 }
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
-  const { title, t } = useLanguage()
+  const language = useLanguage()
+  const { title, t } = language
   const faceArt = useFaceArt()
   const award = inspect && row.award?.points !== undefined ? row.award : undefined
   const faces = award ? [{ id: award.id, uid: award.uid ?? '' }] :
     row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.faces
   const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
-    <small>{row.side}</small>
+    <small>{t(row.side === 'corp' ? 'Corp' : 'Runner')}</small>
     <div>
       {cause?.id && inspect ? (
         <button className="card-mention" aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(cause)}
           data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
           {title(cause)}
         </button>
-      ) : <span>{award ? t(awardCaption(award)) : richText(t(row.label))}</span>}
+      ) : <span>{award ? t(awardCaption(award)) : richText(changeLabel(row, language))}</span>}
       {inspect && faces?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
           aria-label={t('Inspect') + ' ' + title(f)} data-preview={faceArt(f)}
@@ -246,7 +252,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
         </button>
       ))}
       <Deltas row={row} />
-      {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {destinationName(row)}</span>}
+      {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {t(destinationName(row))}</span>}
     </div>
   </div>
 }
@@ -274,14 +280,15 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 // An automatic target picker can cover both the score area and the
 // award. Carry only this decision's result into that dialog.
 export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
-  const { t, card: localize } = useLanguage()
+  const language = useLanguage()
+  const { t, card: localize } = language
   const cardArt = useCardArt()
   const batch = changes.history[0]
   const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
     ? batch.rows.findLast(r => r.award || r.blockedSteal) : undefined
   if (snap.view.priorAccess && !result?.award) return <AccessReceipt result={snap.view.priorAccess} />
   if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cardArt(cards[result.blockedSteal].art)}>
-    {richText(t(result.label))}
+    {richText(changeLabel(result, language))}
   </div>
   const award = result?.award
   if (!award) return null

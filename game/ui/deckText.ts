@@ -119,6 +119,6 @@ export function parseList(text: string, format: string, fallbackName = '', local
     side: identity.side,
     format,
     cards: counts,
-    name: importedName(name || fallbackName, identity),
+    name: importedName(name || fallbackName, identity, localize),
   }
 }

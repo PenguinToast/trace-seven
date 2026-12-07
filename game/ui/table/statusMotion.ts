@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { identityName } from '../cards/names.ts'
 import type { statusChange } from './changeSummary.ts'
@@ -82,11 +83,11 @@ export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Ani
     const badge = part('statusResult')
     if (change.source) {
       const name = document.createElement('span')
-      name.textContent = change.source.identity ? identityName(change.source.source) : change.source.source
+      name.textContent = change.source.identity ? identityName(motionText(change.source.source)) : motionText(change.source.source)
       badge.append(name)
     }
     const label = document.createElement('b')
-    label.textContent = change.label
+    label.textContent = motionText(change.label)
     badge.append(label)
     if (badge.offsetWidth + 16 <= space) {
       badge.style.left = target.box.right + 10 + 'px'

@@ -8,6 +8,7 @@ import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import type { LocalizeCard } from './search.ts'
+import { importProblem } from './messages.ts'
 import './exchange.css'
 
 const maxLength = 256 * 1024
@@ -24,14 +25,14 @@ function Summary({ deck }: { deck: Deck }) {
     <div>
       <h3>{deck.name || t('Untitled deck')}</h3>
       <span>{identity.title}</span>
-      <div>{quantity(deckStats(deck).size, 'card')} · {formats[deck.format]} · {issues
+      <div>{quantity(deckStats(deck).size, 'card')} · {t(formats[deck.format])} · {issues
         ? <span className="ws-warning">{quantity(issues, 'issue')}</span>
         : <b><Glyph name="check" /> {t('Legal')}</b>}</div>
     </div>
   </div>
 }
 
-function preview(input: string, format: string, card: LocalizeCard, name?: string) {
+function preview(input: string, format: string, card?: LocalizeCard, name?: string) {
   if (!input.trim()) return {}
   try {
     if (input.length > maxLength) throw Error(tooLarge)
@@ -46,7 +47,9 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   load: (deck: Deck) => void
   close: () => void
 }) {
-  const { t, card } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
+  const card = language.locale === 'en' ? undefined : language.card
   const [format, setFormat] = useState(fixedList(initialFormat) ? defaultFormat : initialFormat)
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
@@ -57,8 +60,6 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   const field = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => preview(input, format, card, sourceFile?.deckName), [input, format, card, sourceFile])
   const problem = error || result.error
-  // Translate the error label without touching a pasted card name or ID.
-  const separator = problem?.indexOf(' · ') ?? -1
   useEffect(() => {
     if (focusField) field.current?.focus()
     return () => request.current?.abort()
@@ -93,7 +94,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
     setBusy(true)
     setError('')
     try {
-      const deck = await fetchDeck(result.endpoint, format, controller.signal)
+      const deck = await fetchDeck(result.endpoint, format, controller.signal, card)
       if (!controller.signal.aborted) load(deck)
     } catch (e) {
       setError(controller.signal.reason === 'timeout' ? 'NetrunnerDB timed out. Try again or paste the list.' : message(e))
@@ -129,7 +130,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
         {input && !busy && <button className="bare" onClick={() => { change(''); field.current?.focus() }}>{t('Clear')}</button>}
       </div>
       <div className="exchangeResult" aria-live="polite">
-        {problem ? <p role="alert">{separator < 0 ? t(problem) : t(problem.slice(0, separator)) + problem.slice(separator)}</p>
+        {problem ? <p role="alert">{importProblem(problem, language)}</p>
           : result.deck ? <Summary deck={result.deck} />
           : result.endpoint ? <p>{t('Import will request this')} {result.endpoint.includes('/decklist/') ? t('published list') : t('shared deck')} {t('from NetrunnerDB.')}</p>
           : <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}

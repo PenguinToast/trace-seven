@@ -30,8 +30,8 @@ export function displayKeywords(text: string, seen?: Set<Term>, t?: Translate) {
 function Keywords({ source, original, prior, passive, strike }: {
   source: string; original: Parts; prior?: Set<Term>; passive: boolean; strike?: Term
 }) {
-  const { locale, t } = useLanguage()
-  const parts = locale === 'en' ? original : lessonTerms(t(source), new Set(prior), t)
+  const { locale, t, names } = useLanguage()
+  const parts = locale === 'en' ? original : lessonTerms(names(t(source)), new Set(prior), t)
   return words(parts, passive, strike)
 }
 

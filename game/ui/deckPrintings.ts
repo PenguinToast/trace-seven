@@ -1,6 +1,7 @@
 import { cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
 import { identityName } from './cards/names.ts'
+import type { LocalizeCard } from './workshop/search.ts'
 
 const printings = new Map(Object.values(cards).map(card => [card.code, card]))
 for (const [code, id] of Object.entries(olderPrintings)) printings.set(code, cards[id])
@@ -10,10 +11,11 @@ export function resolvePrinting(code: string): Card | undefined {
   return printings.get(code.padStart(5, '0'))
 }
 
-export function importedName(name: string, identity: Card) {
+export function importedName(name: string, identity: Card, localize?: LocalizeCard) {
   const cleaned = name.replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ').trim()
     .slice(0, 120).replace(/\p{Cs}$/u, '').trimEnd()
-  return cleaned || identityName(identity.title) + ' · imported'
+  if (cleaned) return cleaned
+  return localize ? identityName(localize(identity).title, identity.title) : identityName(identity.title) + ' · imported'
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -22,7 +24,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 // Accept a public API response or one exported deck. The Workshop validates
 // legality in the chosen format so players can still repair an older list.
-export function parseNetrunnerDBDeck(payload: unknown, format: string): Deck {
+export function parseNetrunnerDBDeck(payload: unknown, format: string, localize?: LocalizeCard): Deck {
   let deck = payload
   if (record(payload) && 'data' in payload) {
     if (payload.success === false || !Array.isArray(payload.data) || !payload.data.length)
@@ -59,7 +61,7 @@ export function parseNetrunnerDBDeck(payload: unknown, format: string): Deck {
   }
   if (!identity) throw Error('Include the identity in the NetrunnerDB decklist.')
   return {
-    name: importedName(typeof deck.name === 'string' ? deck.name : '', identity),
+    name: importedName(typeof deck.name === 'string' ? deck.name : '', identity, localize),
     identity: identity.id,
     side: identity.side,
     format,

@@ -24,7 +24,7 @@
 .arena [data-ice-host].dragOver .hostTab { opacity: 0; }
 /* Keep the label on the exposed strip of stacked ice. */
 .arena [data-ice-host].dragOver .cardWrap::after {
-  content: 'Host here';
+  content: var(--host-here);
   position: absolute;
   z-index: 1;
   right: -18%;

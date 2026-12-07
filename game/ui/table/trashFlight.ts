@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
@@ -85,7 +86,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
           arrival = shred(overlay, source, end, amount, sites.room, count++ * stagger, arc)
           const label = part(layer, 'trashLoss', source.x, labelY(source, sites.room, mat, overlay))
           label.dataset.from = key
-          label.textContent = (key === 'hq' ? 'HQ' : 'R&D') + ' −' + amount
+          label.textContent = motionText(key === 'hq' ? 'HQ' : 'R&D') + ' −' + amount
           fx(label, [
             { opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none', offset: .11 },
             { opacity: 1, offset: .82 }, { opacity: 0 },
@@ -111,7 +112,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         if (name) {
           const label = document.createElement('span')
           label.className = 'trashOrigin'
-          label.textContent = name
+          label.textContent = motionText(name)
           label.style.left = midX(box) + 'px'
           label.style.top = Math.max(mat.top + 12, box.top - 14) + 'px'
           layer.append(label)
@@ -126,7 +127,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
       badge.className = 'trashArrival'
       if (!end.el && side === 'runner') badge.dataset.seat = ''
       const delta = after[side].discard.length - before[side].discard.length
-      badge.textContent = discardName(side) + (delta === batch.length + lost ? ' +' + delta : '')
+      badge.textContent = motionText(discardName(side)) + (delta === batch.length + lost ? ' +' + delta : '')
       badge.style.left = Math.max(55, Math.min(innerWidth - 55, end.x)) + 'px'
       const belowIcon = end.el?.matches('.node span')
       const y = sites ? labelY(end, sites.room, mat, overlay) :

@@ -154,7 +154,7 @@
   font: 13px/1 cond;
   letter-spacing: .055em;
 }
-.seatRibbon .token[data-stat=suppressed]::after { content: 'OFF'; }
+.seatRibbon .token[data-stat=suppressed]::after { content: var(--inactive); }
 @container masthead (width < 185px) {
   .seatRibbon .token:not(:only-child)[data-stat=suppressed]::after { content: none; }
 }

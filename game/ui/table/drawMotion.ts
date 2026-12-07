@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, handLanding } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
@@ -138,7 +139,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       if (preview) {
         const label = document.createElement('span')
         label.className = 'drawCaption'
-        label.textContent = title
+        label.textContent = motionText(title)
         piece.append(label)
         fx(label, [
           { opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .88 }, { opacity: 0 },

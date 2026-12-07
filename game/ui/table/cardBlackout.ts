@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import type { Face } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
@@ -28,7 +29,7 @@ export function showBlackout(el: Element, surface: Element, old: Face, cardArt: 
   const beam = part('blackoutBeam')
   const dot = part('blackoutDot')
   const caption = part('blackoutCaption')
-  caption.textContent = 'Derezzed'
+  caption.textContent = motionText('Derezzed')
 
   if (sideways && old.strength !== undefined) {
     const shield = part('blackoutStrength')

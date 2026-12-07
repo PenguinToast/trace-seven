@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
@@ -57,7 +58,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const image = document.createElement('img')
   image.src = cardArt(cards[play.id].art)
   const title = document.createElement('strong')
-  title.textContent = cards[play.id].title
+  title.textContent = motionText(cards[play.id].title)
   card.append(image)
   tile.append(card, title)
   table.append(tile)

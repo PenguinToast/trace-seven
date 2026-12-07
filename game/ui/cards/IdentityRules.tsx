@@ -24,13 +24,14 @@ export function IdentityArt({ card, inspect }: { card: Card; inspect: () => void
 }
 
 export function IdentityRules({ card, query = '' }: { card: Card; query?: string }) {
-  const { card: localize, t } = useLanguage()
+  const language = useLanguage()
+  const { card: localize, t } = language
   return <>
     <div className="rulesText printedRules"><PrintedRules id={card.id} rules={card.text} /></div>
-    {card.faces.length > 0 && <details open={!!query && !searchCards(query, [{ ...card, faces: [] }], localize).length}>
+    {card.faces.length > 0 && <details open={!!query && !searchCards(query, [{ ...card, faces: [] }], language).length}>
       <summary>{card.faces.length === 1 ? t('Other side') : t('Other face') + ' ×' + card.faces.length}</summary>
       {card.faces.map((face, i) => <div key={face.title}>
-        <strong data-preview={face.art}>{face.title}</strong>
+        <strong data-preview={face.art}>{localize(card).faces[i].title}</strong>
         <div className="rulesText printedRules"><PrintedRules id={card.id} face={i + 1} rules={face.text} /></div>
       </div>)}
     </details>}

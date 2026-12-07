@@ -50,13 +50,13 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
   const presets = teaching.filter(k => includeFixed || k === format || k === original)
   const [open, show] = useState(false)
   const list = banLists[format]
-  const label = formats[format]
+  const label = t(formats[format])
 
   function choice(id: string, grouped = false) {
     return <section key={id} data-current={id === format || undefined}>
-      <h3>{formats[id]}</h3>
+      <h3>{t(formats[id])}</h3>
       {id === format ? <small><Glyph name="check" /> {t('Current')}</small> :
-        onChange && <button aria-label={t('Use') + ' ' + formats[id]} onClick={() => {
+        onChange && <button aria-label={t('Use') + ' ' + t(formats[id])} onClick={() => {
           onChange(id)
           show(false)
         }}>{t('Use')}</button>}
@@ -113,7 +113,7 @@ export function LegalityBadge({ card, format }: { card: Card; format: string }) 
   if (status === 'legal') return null
   return (
     <small className={'legality ' + status}>
-      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}', { format: formats[format] })}
+      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}', { format: t(formats[format]) })}
     </small>
   )
 }
@@ -131,7 +131,7 @@ export function FormatRules({ format }: { format: string }) {
   return (
     <>
       <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}
-        aria-label={view + ' · ' + formats[format]}>
+        aria-label={view + ' · ' + t(formats[format])}>
         {view} <Glyph name="chevron" />
       </button>
       {open && (
@@ -143,7 +143,7 @@ export function FormatRules({ format }: { format: string }) {
               <p key={rule}>{t(rule)}</p>
             ))}
             <p>
-              {t('These cards and identities are banned in {format}.', { format: formats[format] })}{' '}
+              {t('These cards and identities are banned in {format}.', { format: t(formats[format]) })}{' '}
               <a href={list.source} target="_blank" rel="noreferrer">
                 {t('Read the NSG update')} <Glyph name="launch" />
               </a>

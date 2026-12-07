@@ -4,12 +4,9 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
-import { factions } from '../deckPicker.tsx'
+import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { Glyph } from '../icons.tsx'
 
-export const prettify = (s: string) => s === 'ai' || s === 'ap' ? s.toUpperCase()
-  : s.replaceAll('_', ' ').replace(/\b\w/g, ch => ch.toUpperCase())
-export const factionName = (id: string) => factions[id] ?? 'Neutral'
 export function useTitleOrder() {
   const { locale, card } = useLanguage()
   return useMemo(() => {
@@ -18,10 +15,6 @@ export function useTitleOrder() {
   }, [locale, card])
 }
 
-export function typeLabel(type: string, t: Translate) {
-  const label = t(type)
-  return label === type ? prettify(type) : label
-}
 const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter', 'decoder', 'killer', 'ai'])
 
 type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'>
@@ -31,13 +24,13 @@ export function restriction(deck: DeckRules, card: Card, t: Translate = formatMe
   if (!supported.has(card.id)) return t('Catalog only')
   if (fixedList(deck.format)) {
     const list = decks[deck.format + '-' + deck.side]
-    return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}', { format: formats[deck.format] })
+    return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}', { format: t(formats[deck.format]) })
   }
   const status = cardLegality(card, deck.format)
-  if (status === 'banned') return t('Banned in {format}', { format: formats[deck.format] })
-  if (status === 'outside') return t('Outside {format}', { format: formats[deck.format] })
+  if (status === 'banned') return t('Banned in {format}', { format: t(formats[deck.format]) })
+  if (status === 'outside') return t('Outside {format}', { format: t(formats[deck.format]) })
   if (card.type !== 'identity' && factionLocked(cards[deck.identity], card))
-    return t('{side} only', { side: factionName(card.faction) })
+    return t('{side} only', { side: t(factionName(card.faction)) })
   return ''
 }
 
@@ -94,7 +87,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const max = copyLimit(id, card)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
-  const perCopy = influence ? influence + ' influence per copy' : undefined
+  const perCopy = influence ? t('{0} influence per copy', { 0: influence }) : undefined
   const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
   const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
   return <div className="ws-card" data-faction={card.faction}>
@@ -104,13 +97,13 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
       <span>
         <strong>{title}</strong>
         {!compact && <span className="ws-meta">
-          <span className="ws-faction">{factionName(card.faction)}</span> · {typeLabel(card.type, t)}
+          <span className="ws-faction">{t(factionName(card.faction))}</span> · {typeLabel(card.type, t)}
         </span>}
         {warning ? <span className="ws-warning">{warning}</span> :
           <span className="ws-stats">
             {card.cost != null && <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span>}
             {card.points != null && <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>}
-            {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(prettify).join(' / ')}</span>}
+            {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(s => typeLabel(s, t)).join(' / ')}</span>}
             {influence > 0 && <span className="ws-faction" title={perCopy}>
               {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' ' + t('influence')}
             </span>}

@@ -1,7 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import type { Language } from '../i18n/translator.ts'
-import { localizedLog } from '../i18n/log.ts'
-import { parseLog } from './logText.ts'
+import { recordedCaption } from '../i18n/log.ts'
 import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
@@ -55,10 +53,6 @@ export function replayMoves(tape: Tape, puzzle: boolean) {
   })
 }
 
-export function replayCaption(label: string, language: Language) {
-  return language.locale === 'en' ? label : localizedLog(parseLog(label).parts, language).map(p => p.text).join('')
-}
-
 export function ReplayMoves({ moves, index, seek, close, file }: {
   moves: ReturnType<typeof replayMoves>
   index: number
@@ -106,7 +100,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
             <span>{m.index}</span>
             <span>
               {m.actor && <small className={m.actor}>{points && groups.length > 1 && t(m.group) + ' · '}{t(sideName(m.actor))}</small>}
-              {richText(replayCaption(m.label, language))}
+              {richText(recordedCaption(m.label, language))}
             </span>
             {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + t(agendaPoints(m.change))}>
               {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />

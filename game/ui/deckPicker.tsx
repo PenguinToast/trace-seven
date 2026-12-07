@@ -1,7 +1,9 @@
 import { useLanguage } from './i18n/language.tsx'
+import type { Language } from './i18n/translator.ts'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
+import { factionName } from './cards/labels.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useId, useState } from 'react'
 import { cards, deckStats, fixedList, type Deck } from '../catalog.ts'
@@ -32,35 +34,35 @@ export function deckGroup(id: string): DeckGroup {
   return sparringSet(id) ?? 'other'
 }
 
-export const factions: Record<string, string> = {
-  anarch: 'Anarch',
-  criminal: 'Criminal',
-  shaper: 'Shaper',
-  haas_bioroid: 'Haas-Bioroid',
-  jinteki: 'Jinteki',
-  nbn: 'NBN',
-  weyland_consortium: 'Weyland',
+export { factions } from './cards/labels.ts'
+export const faction = (deck: Deck) => factionName(cards[deck.identity].faction)
+
+// A saved copy may still have its preset strategy. Only translate the
+// shipped prose, including references to the identity and other decks.
+const presetPlans = new Set(Object.values(library).map(deck => deck.plan))
+export function deckPlan(plan: string, { t, names }: Language) {
+  return presetPlans.has(plan) ? names(t(plan)) : plan
 }
-export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ?? 'Neutral'
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
-  const { t, card, quantity } = useLanguage()
+  const language = useLanguage()
+  const { t, card, quantity, names } = language
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
-  const mention = cardMentions(Object.keys(d.cards), set, card)
+  const mention = cardMentions(Object.keys(d.cards), set, card, t)
   const preset = guideKey && library[guideKey]
   return (
     <div className={'deck-list ' + d.side}>
-      {tier && <small>{t(sparringLabels[tier])} · {faction(d)}</small>}
+      {tier && <small>{t(sparringLabels[tier])} · {t(faction(d))}</small>}
       <h2>{preset ? t(d.name) : d.name}</h2>
-      {d.plan && <p>{mention(preset && d.plan === preset.plan ? t(d.plan) : d.plan)}</p>}
+      {d.plan && <p>{mention(deckPlan(d.plan, language))}</p>}
       {guide && (
         <div className="deck-guide">
           <small>{t('Opening hand')}</small>
-          <p>{mention(t(guide.opening))}</p>
+          <p>{mention(names(t(guide.opening)))}</p>
           <small>{t('Keep in mind')}</small>
-          <p>{mention(t(guide.watch))}</p>
+          <p>{mention(names(t(guide.watch)))}</p>
         </div>
       )}
       <small>

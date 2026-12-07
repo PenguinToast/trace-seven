@@ -1,5 +1,5 @@
 import { duration } from '../animationSpeed.ts'
-import { text } from '../symbols.ts'
+import { motionSpeech, motionText } from './motionText.ts'
 import { boardFlash, midX, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
 import type { SubroutineChange } from './subroutineChanges.ts'
@@ -52,7 +52,7 @@ function receipt(change: SubroutineChange, table: Element, panel: Element | null
     removed.forEach(({ label, index }, i) => {
       const row = part(stack, 'spliceOld')
       part(row, 'spliceNumber', String(index + 1))
-      part(row, 'spliceLine', text(label))
+      part(row, 'spliceLine', motionSpeech(label))
       const delay = 25 + i * 27
       sweep(row, moves, delay, true)
       moves.push(row.animate([{ clipPath: 'inset(0)' }, { clipPath: 'inset(0 100% 0 0)' }],
@@ -64,9 +64,9 @@ function receipt(change: SubroutineChange, table: Element, panel: Element | null
   const tag = part(layer, 'spliceTag')
   if (removed.length && repeated) {
     part(tag, 'spliceCount', '−' + removed.length)
-    part(tag, 'spliceLine', text(repeated))
-  } else part(tag, 'spliceLine', caption)
-  part(tag, 'spliceName', source ?? change.ice)
+    part(tag, 'spliceLine', motionSpeech(repeated))
+  } else part(tag, 'spliceLine', motionText(caption))
+  part(tag, 'spliceName', motionText(source ?? change.ice))
   moves.push(tag.animate([
     { opacity: 0, translate: '0 -7px' }, { opacity: 1, translate: '0', offset: .18 },
     { opacity: 1, offset: .72 }, { opacity: 0, translate: '0 3px' },

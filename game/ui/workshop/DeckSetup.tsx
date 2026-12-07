@@ -17,14 +17,15 @@ function firstIdentity(side: Side, format: string) {
   return legal.find(c => c.id === preferred) ?? legal[0]
 }
 
-export function DeckSetup({ deck, room, apply, close }: {
+export function DeckSetup({ deck, initialName, room, apply, close }: {
   deck?: Deck
+  initialName?: string
   room?: RoomInfo
   apply: (deck: Deck) => void
   close: () => void
 }) {
   const { card: localize, t } = useLanguage()
-  const [name, setName] = useState(deck?.name ?? '')
+  const [name, setName] = useState(initialName ?? '')
   const [side, choose] = useState<Side>(deck?.side ?? room?.side ?? 'runner')
   const [format, setFormat] = useState(deck?.format ?? (room && !fixedList(room.format) ? room.format : defaultFormat))
   const [card, pick] = useState(() => (deck && cards[deck.identity]) ?? firstIdentity(side, format))
@@ -34,7 +35,7 @@ export function DeckSetup({ deck, room, apply, close }: {
   const fixed = fixedList(format)
   const legal = legalIdentities(side, format)
   const invalid = !legal.includes(card)
-  const deckName = name.trim() || identityName(card.title)
+  const deckName = deck && name === initialName ? deck.name : name.trim() || identityName(printed, card.title)
   const unchanged = deck?.name === deckName && deck.identity === card.id && deck.format === format
 
   function changeFormat(next: string) {
@@ -67,7 +68,7 @@ export function DeckSetup({ deck, room, apply, close }: {
           <div className="identityChosen" aria-live="polite">
             <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + printed}
               aria-haspopup="dialog" onClick={() => inspect(true)}>
-              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(printed)}</strong>
+              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(printed, card.title)}</strong>
             </button>
             {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> {t('Replace to play.')}</span>}
           </div>

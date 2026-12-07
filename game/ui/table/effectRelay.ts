@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { sides } from '../../protocol.ts'
 import type { IdentityCue, Landing } from './identityFeedback.ts'
@@ -51,9 +52,9 @@ function relay(mat: Element, style: string) {
     const badge = document.createElement('span')
     badge.className = 'relayBadge'
     const source = document.createElement('span')
-    source.textContent = name
+    source.textContent = motionText(name)
     const effect = document.createElement('b')
-    effect.textContent = label
+    effect.textContent = motionText(label)
     badge.append(source, effect)
     layer.append(badge)
     if (inline) {

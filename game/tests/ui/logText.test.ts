@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatMessage } from '../../ui/i18n/messages.ts'
 import { proseTranslator } from '../../ui/i18n/prose.ts'
-import { localizedLog } from '../../ui/i18n/log.ts'
+import { localizedLog, recordedCaption } from '../../ui/i18n/log.ts'
+import { language } from '../../ui/i18n/translator.ts'
+import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import { parseLog, type LogPart } from '../../ui/table/logText.ts'
 
 const linked = (line: string) =>
@@ -79,4 +81,33 @@ test('Translations may reorder public log targets and costs without changing the
   assert.deepEqual(list.filter(p => p.id).map(p => p.id), ['daeg_first_net_cat', 'cleaver'])
   phrases['Corp rezzes {card} for {credits}'] = '{card} {card}'
   assert.deepEqual(localizedLog(original, language), original)
+})
+
+test('Nested effects and legacy events keep their public links and costs when translated', () => {
+  const zh = language('zh-Hant', traditional)
+  const render = (s: string) => localizedLog(parseLog(s).parts, zh)
+  const nested = render('ZATO City Grid targets Do 1 net damage. Give the Runner 1 tag.')
+  assert.equal(nested.find(p => p.id)?.id, 'zato_city_grid')
+  assert.deepEqual(nested.filter(p => p.kind !== 'text').map(p => p.kind), ['card', 'damage', 'tags'])
+  assert.doesNotMatch(nested.map(p => p.text).join(''), /[a-z{}]/i)
+  const cost = render('Runner can’t pay 1 click to run Server 5')
+  assert.equal(cost.find(p => p.kind === 'server')?.text, zh.t('Server 5'))
+  assert.match(cost.find(p => p.kind === 'clicks')!.text, /1/)
+  assert.deepEqual(render('Corp trashes Palisade').filter(p => p.id).map(p => p.id), ['palisade'])
+  assert(!render('Trashed a facedown card').some(p => p.id))
+  assert.equal(render('Turn 0 · runner').map(p => p.text).join(''), zh.t('Turn 0') + ' · ' + zh.t('Runner'))
+})
+
+test('Replay and rewind decisions retain public action costs, numbered subroutines and compound choices', () => {
+  const zh = language('zh-Hant', traditional)
+  const play = 'Play Hedge Fund 5₡'
+  assert.equal(recordedCaption(play, language('en')), play)
+  assert.match(recordedCaption(play, zh), /對沖基金.*5₡/)
+  const sub = recordedCaption('Break a subroutine · #1 ↳ Do 1 net damage.', zh)
+  assert.match(sub, /#1 ↳ .*1/)
+  assert.doesNotMatch(sub, /[a-z{}]/i)
+  const choice = 'Remove · recycle cards and advance'
+  assert.equal(recordedCaption('Choose · ' + choice, zh), zh.t('Choose') + ' · ' + zh.t(choice))
+  const revealed = 'Top of stack · Daeg, First Net-Cat, Cleaver'
+  assert.equal(recordedCaption(revealed, zh), localizedLog(parseLog(revealed).parts, zh).map(p => p.text).join(''))
 })

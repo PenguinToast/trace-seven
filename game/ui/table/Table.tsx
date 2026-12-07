@@ -1,4 +1,6 @@
-import { useLayoutEffect } from 'react'
+import { useInsertionEffect, useLayoutEffect, type CSSProperties } from 'react'
+import { useLanguage } from '../i18n/language.tsx'
+import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { VictoryPulse } from './effects.tsx'
@@ -24,6 +26,9 @@ export function Table(match: TableProps) {
     review,
     result,
   } = match
+  const language = useLanguage()
+  useInsertionEffect(() => bindMotionText(language), [language])
+  const { t } = language
   const controls = useTableControls(match)
   const keyboard = useTableShortcuts(match, controls)
   const { keyboardMove, motion, covered, decision, board } = controls
@@ -42,6 +47,15 @@ export function Table(match: TableProps) {
   return (
     <div
       ref={motion.table}
+      style={{
+        '--host-here': JSON.stringify(t('Host here')),
+        '--read-card': JSON.stringify(t('Read') + ' '),
+        '--goal-prefix': JSON.stringify(t('Goal') + ' & '),
+        '--inactive': JSON.stringify(t('Off').toLocaleUpperCase(language.locale)),
+        '--memory-full': JSON.stringify(t('Memory full')),
+        '--memory-short': JSON.stringify(t('Full')),
+        '--run-credit': JSON.stringify(t('Run').toLocaleUpperCase(language.locale)),
+      } as CSSProperties}
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
       data-independent={match.snap.independent && !review && !v.winner || undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}

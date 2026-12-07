@@ -25,10 +25,10 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
     const identity = cards[deck.identity]
     const needsEdits = group === 'saved' && validate(deck).length > 0
     const subtitle = identity
-      ? [factions[identity.faction], identityName(localize(identity).title)].filter(Boolean).join(' · ')
+      ? [factions[identity.faction] && t(factions[identity.faction]), identityName(localize(identity).title, identity.title)].filter(Boolean).join(' · ')
       : t('Choose an identity')
-    const name = deck.name.trim() || t('Untitled deck')
-    const words = normalize([name, deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
+    const name = (group === 'saved' ? deck.name : t(deck.name)).trim() || t('Untitled deck')
+    const words = normalize([name, deck.name, subtitle, t(formats[deck.format]), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
       identity?.faction === 'haas_bioroid' ? 'hb' : '', formats[deck.format]].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
@@ -43,7 +43,8 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
   feedback?: { message: string; id?: string }
   close: () => void
 }) {
-  const { t, card, quantity } = useLanguage()
+  const language = useLanguage()
+  const { t, card, quantity } = language
   const cardArt = useCardArt()
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
@@ -51,7 +52,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
   const decks = useMemo(() => indexDecks(all, card, t), [all, card, t])
   const terms = normalize(query).split(' ')
   const hits = decks.filter(({ deck, words }) =>
-    (!side || deck.side === side) && terms.every(term => words.includes(term) || deckContains(deck, term, card)))
+    (!side || deck.side === side) && terms.every(term => words.includes(term) || deckContains(deck, term, language)))
   const { results, visible, pagination } = useDeckPages(hits, selected, query, side)
   useEffect(() => {
     if (focusField) input.current?.focus()
@@ -97,7 +98,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
             {entries.map(({ id, deck, name, identity, subtitle, needsEdits }) =>
               <div key={id} className={'ws-library-row ' + deck.side}>
                 <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
-                  aria-label={[name, t(sideName(deck.side)), subtitle, formats[deck.format], needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
+                  aria-label={[name, t(sideName(deck.side)), subtitle, t(formats[deck.format]), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
                   {identity && <img src={cardArt(identity.art)} data-preview={cardArt(identity.art)} alt="" loading="lazy" />}
                   <span>
                     <strong>{name} {selected === id && <Glyph name="check" />}</strong>

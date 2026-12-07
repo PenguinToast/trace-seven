@@ -27,7 +27,7 @@ export function deckEndpoint(input: string): string | undefined {
   return publicApi + (shared || api?.[1] === 'deck' ? 'deck/' : 'decklist/') + id
 }
 
-export async function fetchDeck(endpoint: string, format: string, signal: AbortSignal): Promise<Deck> {
+export async function fetchDeck(endpoint: string, format: string, signal: AbortSignal, localize?: LocalizeCard): Promise<Deck> {
   const fallback = 'On NetrunnerDB, export the deck as plain text and paste it here.'
   let response: Response
   let data: unknown
@@ -40,7 +40,7 @@ export async function fetchDeck(endpoint: string, format: string, signal: AbortS
   if ([401, 403, 404].includes(response.status))
     throw Error('Deck unavailable. Check the link or sharing settings. ' + fallback)
   if (!response.ok) throw Error('NetrunnerDB is unavailable. Try again later. ' + fallback)
-  return parseNetrunnerDBDeck(data, format)
+  return parseNetrunnerDBDeck(data, format, localize)
 }
 
 // NetrunnerDB’s OCTGN files use printing IDs, even for cards whose names
@@ -64,7 +64,7 @@ export function exportOctgn(deck: Deck) {
   ].join('\n')
 }
 
-function readOctgn(xml: string, name: string, format: string) {
+function readOctgn(xml: string, name: string, format: string, localize?: LocalizeCard) {
   const invalid = 'Choose a NetrunnerDB OCTGN (.o8d) deck or its plain text export.'
   if (/<!DOCTYPE/i.test(xml)) throw Error(invalid)
   const doc = new DOMParser().parseFromString(xml, 'application/xml')
@@ -78,17 +78,17 @@ function readOctgn(xml: string, name: string, format: string) {
     if (!id.startsWith(cardPrefix) || !/^\d{5}$/.test(code) || !/^[1-9]\d?$/.test(qty)) throw Error(invalid)
     counts[code] = (counts[code] ?? 0) + Number(qty)
   }
-  return parseNetrunnerDBDeck({ name, cards: counts }, format)
+  return parseNetrunnerDBDeck({ name, cards: counts }, format, localize)
 }
 
 export function readDeck(text: string, format: string, filename = '', localize?: LocalizeCard): Deck {
   const body = text.trim()
-  if (body.startsWith('<')) return readOctgn(body, filename.replace(/\.o8d$/i, ''), format)
+  if (body.startsWith('<')) return readOctgn(body, filename.replace(/\.o8d$/i, ''), format, localize)
   if (body.startsWith('{')) {
     let data: unknown
     try { data = JSON.parse(body) }
     catch { throw Error('This isn’t valid JSON. Try exporting the deck as plain text.') }
-    return parseNetrunnerDBDeck(data, format)
+    return parseNetrunnerDBDeck(data, format, localize)
   }
   return parseList(body, format, filename.replace(/\.(txt|md)$/i, ''), localize)
 }

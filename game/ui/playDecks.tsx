@@ -1,4 +1,4 @@
-import type { Translate } from './i18n/messages.ts'
+import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -8,7 +8,7 @@ import { library, sparring } from '../lists.ts'
 import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
 import { cardMentions } from './cards/cardMentions.tsx'
-import { deckGroup, deckGroupOrder, deckGroups, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
+import { deckGroup, deckGroupOrder, deckGroups, deckPlan, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
 import { deckSummary } from './deckSummary.ts'
 import { FormatLabel } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
@@ -22,20 +22,21 @@ import './playDecks.css'
 export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }: {
   id: string; deck: Deck; opponent?: boolean; action?: ReactNode; browsing?: boolean; query?: string
 }) {
-  const { t, card: localize, locale } = useLanguage()
+  const language = useLanguage()
+  const { t, card: localize, names, locale } = language
   const [detail, inspect] = useState('')
   const card = cards[deck.identity]
-  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, localize), [deck.cards, localize])
+  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, localize, t), [deck.cards, localize, t])
   const summary = useMemo(() => {
     const text = deckSummary(deck, locale === 'en' ? undefined : t)
-    return library[id]?.plan && deck.plan === library[id].plan ? t(text) : text
-  }, [deck, id, locale, t])
+    return deck.plan?.trim() ? deckPlan(text, language) : text
+  }, [deck, language, locale, t])
   return <div className="deckPreview" data-faction={card.faction}>
     <div className="deckTitle">
       <IdentityArt card={card} inspect={() => inspect(card.id)} />
       <div>
         <h3>{library[id] ? t(deck.name) : deck.name}</h3>
-        <span className="ws-faction">{faction(deck)}</span> · {identityName(localize(card).title)}
+        <span className="ws-faction">{t(faction(deck))}</span> · {identityName(localize(card).title, card.title)}
       </div>
       {action}
     </div>
@@ -49,11 +50,11 @@ export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }
       {mention(summary)}
       {opponent && sparring[id] && <details>
         <summary>{t('How to face this deck')}</summary>
-        {mention(t(sparring[id].counter))}
+        {mention(names(t(sparring[id].counter)))}
       </details>}
     </div>
     <div className="deckExtras">
-      {browsing ? <span>{t(deckGroups[deckGroup(id)])} · {formats[deck.format]}</span> : <FormatLabel format={deck.format} />}
+      {browsing ? <span>{t(deckGroups[deckGroup(id)])} · {t(formats[deck.format])}</span> : <FormatLabel format={deck.format} />}
       <InspectDeck id={id} deck={deck} />
     </div>
     {detail && <Modal close={() => inspect('')} label={localize(cards[detail]).title} wide>
@@ -73,12 +74,13 @@ type Choices = {
   disabled?: boolean
 }
 
-function indexDecks(lists: Library, t: Translate) {
+function indexDecks(lists: Library, language: Language) {
+  const { t } = language
   return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
     .map(([id, deck]) => {
       const group = deckGroup(id)
-      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], deck.plan,
-        library[id] && t(deck.name), library[id] && deck.plan && t(deck.plan)].join(' '))
+      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], t(formats[deck.format]), deck.plan,
+        library[id] && t(deck.name), deck.plan && deckPlan(deck.plan, language)].join(' '))
       return { id, deck, group, words }
     })
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
@@ -87,15 +89,16 @@ function indexDecks(lists: Library, t: Translate) {
 export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
   close: () => void
 }) {
-  const { t, card, quantity } = useLanguage()
+  const language = useLanguage()
+  const { t, quantity } = language
   const [query, search] = useState('')
   const [group, filter] = useState<DeckGroup | ''>('')
   const input = useRef<HTMLInputElement>(null)
-  const index = useMemo(() => indexDecks(lists, t), [lists, t])
+  const index = useMemo(() => indexDecks(lists, language), [lists, language])
   const types = deckGroupOrder.filter(k => index.some(d => d.group === k))
   const terms = normalize(query).split(' ').filter(Boolean)
   const hits = index.filter(d => (!group || d.group === group) && terms.every(term =>
-    d.words.includes(term) || deckContains(d.deck, term, card) || searchCards(term, [cards[d.deck.identity]], card).length))
+    d.words.includes(term) || deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length))
   const { results, visible, pagination } = useDeckPages(hits, selected, query, group)
   const title = t(opponent ? 'Choose AI deck' : 'Choose deck')
   const drafts = Object.keys(lists).length - index.length
@@ -108,7 +111,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
     <div className={'deckBrowse ' + side}>
       <div className="deckBrowseHead">
         <h2>{title}</h2>
-        <span>{t(sideName(side))}{format && ' · ' + formats[format] + ' ' + t('legal')}</span>
+        <span>{t(sideName(side))}{format && ' · ' + t(formats[format]) + ' ' + t('legal')}</span>
         {workshop && <button className="bare" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
       <div className="ws-search">

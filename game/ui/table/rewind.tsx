@@ -1,12 +1,19 @@
-import type { Translate } from '../i18n/messages.ts'
+import { recordedCaption } from '../i18n/log.ts'
+import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
+import { stops } from '../../engine/timing.ts'
 import { rpc } from '../client.ts'
 import { richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
+
+const phases: Record<string, string> = {
+  ...stops, action: 'Actions', choice: 'Choose', mulligan: 'Mulligan', access: 'Access',
+  movement: 'Movement', response: 'Response', breach: 'Breach', finished: 'Finished',
+}
 
 const turnName = (turn: number) => (turn ? 'Turn ' + turn : 'Setup')
 const amount = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
@@ -22,13 +29,15 @@ function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined,
 
 // Never infer a hidden action from the present board. Events come from this
 // seat's historical log and can be a consequence rather than the action itself.
-function decision(p: HistoryPoint, side: Side, t: Translate) {
-  if (p.side === side) return richText(t(p.label))
-  return p.event ? richText(t('Result') + ' · ' + t(p.event)) : t('Decision hidden')
+function decision(p: HistoryPoint, side: Side, language: Language) {
+  const { t } = language
+  if (p.side === side) return richText(recordedCaption(p.label, language))
+  return p.event ? richText(t('Result') + ' · ' + recordedCaption(p.event, language)) : t('Decision hidden')
 }
 
 function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   return (
     <span>
       <span className="decisionHead">
@@ -37,11 +46,11 @@ function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
           <strong className={p.side}>
             {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
-          · {t(p.phase.replaceAll('-', ' '))}
+          · {language.phrase(p.phase.replaceAll('-', ' '), phases[p.phase])}
         </span>
         <b>{t(tag)}</b>
       </span>
-      <span className="decisionTitle">{decision(p, side, t)}</span>
+      <span className="decisionTitle">{decision(p, side, language)}</span>
     </span>
   )
 }
@@ -58,7 +67,8 @@ type Props = {
 // Remounted on a new revision so a click cannot confirm a longer rewind than
 // the one shown. Counts use timeline indices, never differences between IDs.
 export function RewindControls({ brief: b, request: r, disabled, updated, rewind, answer }: Props) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const [history, load] = useState<HistoryPoint[]>()
   const [error, report] = useState('')
   const [selected, pick] = useState(-1)
@@ -109,7 +119,10 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     const own = r.by === side
     // The proposal itself includes the target and a public snapshot. It
     // remains actionable on reconnect even if detailed history fails to load.
-    const context = at >= 0 ? r.context?.replace(/^\d+ decisions? back · /, '') : r.context
+    const snapshot = at >= 0 ? r.context?.replace(/^\d+ decisions? back · /, '') : r.context
+    const context = language.locale === 'en' ? snapshot : snapshot?.split(' · ').map(part =>
+      part.startsWith('Run on ') ? language.caption('Run ' + part.slice('Run on '.length)) : t(part)
+    ).join(' · ')
     return (
       <section className="proposal">
         <div className="proposalReview">
@@ -138,7 +151,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         </div>
         <div className="rewindSummary">
           {summary || <strong>{t('Undo this decision and everything after it')}</strong>}
-          {context && <p>{t('Board then ·')} {t(context)}</p>}
+          {context && <p>{t('Board then ·')} {context}</p>}
         </div>
         {note}
         {own ? (
@@ -228,7 +241,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {first && (
           <p>
             {t(turnName(first.turn))} {t('· Resume before')}{' '}
-            {first.side === side ? richText('“' + t(first.label) + '”') : t('your opponent’s decision')}
+            {first.side === side ? richText('“' + recordedCaption(first.label, language) + '”') : t('your opponent’s decision')}
           </p>
         )}
       </div>

@@ -25,7 +25,7 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
 function SeatDetails({ caption }: { caption: string }) {
   const { t } = useLanguage()
   const [open, expand] = useState(false)
-  return <button className="seatDetails bare" aria-expanded={open} aria-label={caption + ' details'}
+  return <button className="seatDetails bare" aria-expanded={open} aria-label={t('{0} details', { 0: caption })}
     onClick={() => expand(!open)}>
     <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
   </button>
@@ -98,8 +98,8 @@ export function Practice({ all, solo, initial, online }: {
           {t(sparringLabels[set])}
         </button>)}
       </ChoiceGroup>
-      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {deck.name} {t('is selected.')}</p>}
-      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {bots[against].name} {t('is selected.')}</p>}
+      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {t(deck.name)} {t('is selected.')}</p>}
+      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {library[against] ? t(bots[against].name) : bots[against].name} {t('is selected.')}</p>}
       <div className="duel matchSeats">
         {[key, against].map((id, i) => {
           const d = all[id]
@@ -111,10 +111,10 @@ export function Practice({ all, solo, initial, online }: {
               {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
                 <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
             </div>
-            {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={caption + ' faction'}>
+            {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
               {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === d.side)
                 .map(([k, list]) => <button key={k} aria-pressed={id === k}
-                  onClick={() => select(k)}>{faction(list)}</button>)}
+                  onClick={() => select(k)}>{t(faction(list))}</button>)}
             </ChoiceGroup>}
             <SeatDetails caption={caption} />
             <DeckPreview key={id} id={id} deck={d} opponent={!!i} />

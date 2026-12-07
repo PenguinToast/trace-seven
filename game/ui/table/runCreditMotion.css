@@ -27,7 +27,7 @@
   clip-path: polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
 }
 .runPass::before {
-  content: 'RUN';
+  content: var(--run-credit);
   display: flex;
   align-items: center;
   align-self: stretch;

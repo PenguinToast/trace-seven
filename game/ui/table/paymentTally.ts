@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import type { PaymentTally } from './changeSummary.ts'
 import { boardFlash, midY } from './motionElements.ts'
@@ -41,7 +42,7 @@ export function showPaymentTally(mat: Element, players: Element, tally: PaymentT
     const label = document.createElement('span')
     const title = document.createElement('bdi')
     const value = document.createElement('b')
-    title.textContent = name
+    title.textContent = motionText(name)
     label.append(title)
     labels.push(label)
     value.textContent = amount + '₡'

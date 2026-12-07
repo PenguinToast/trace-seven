@@ -102,7 +102,7 @@ const Entries = memo(function Entries({
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
-          {turn ? t('Turn') + ' ' + turn + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
+          {turn ? t('Turn ' + turn) + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
           {showTurn && turn > 0 && (
             <button className="bare" onClick={() => showTurn(turn)} aria-label={t('Show all of turn ' + turn)}>
               {t('Full turn')} <Glyph name="launch" />
@@ -340,7 +340,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? t('Turn') + ' ' + n : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
+                  {n ? t('Turn ' + n) : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
                 </option>
               ))}
             </Select>

@@ -1,3 +1,4 @@
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import type { CardPayout } from './changeSummary.ts'
 import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
@@ -90,7 +91,7 @@ export function animateDeposit(flight: CreditFlight, layout: ReturnType<typeof d
   if (strip) {
     badge.dataset.strip = ''
     const name = document.createElement('span')
-    name.textContent = deposits.length === 1 ? deposits[0].source : deposits.length + ' cards'
+    name.textContent = motionText(deposits.length === 1 ? deposits[0].source : deposits.length + ' cards')
     badge.prepend(name)
     badge.style.width = strip.width + 'px'
     badge.style.height = strip.height + 'px'

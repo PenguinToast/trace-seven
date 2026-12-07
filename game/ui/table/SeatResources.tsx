@@ -7,9 +7,8 @@ import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './handLimit.css'
 
-const count = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
-
 export function ExtraPiles({ side, controls }: { side: Side; controls: BoardControls }) {
+  const { t, quantity } = useLanguage()
   const cards = controls.v[side].other
   if (!cards.length) return null
   return <div className="extraPiles">
@@ -17,16 +16,17 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
       const faces = cards.filter(f => extraPile(f) === key)
       if (!faces.length) return null
       return <Readout key={key} className="bare" data-pile={key} icon={icon} help={help}
-        label={title + ' · ' + count(faces.length, 'card')}
+        localizedLabel label={t(title) + ' · ' + quantity(faces.length, 'card')}
         open={() => controls.inspect({ title, faces, side })}>
-        <Icon name={icon} /><span>{short}</span>{faces.length}
+        <Icon name={icon} /><span>{t(short)}</span>{faces.length}
       </Readout>
     })}
   </div>
 }
 
 export function SeatResources({ side, controls }: { side: Side; controls: BoardControls }) {
-  const { t } = useLanguage()
+  const { t, quantity, locale, text } = useLanguage()
+  const english = locale === 'en'
   const { v, menu, zone, guidedPile, inspect, open } = controls
   const p = v[side]
   const runner = side === 'runner'
@@ -43,13 +43,13 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
   function handButton(compact: boolean) {
     const over = p.handSize < 0 ? 'Below zero' : p.hand.length > p.handSize ? p.hand.length - p.handSize + ' over' : ''
     return <Readout className={compact ? 'seatHand bare' : 'bare'} data-pile={compact ? undefined : 'hand'}
-      label={hand + ' · ' + count(p.hand.length, 'card') + ' · Limit ' + p.handSize + (over && ' · ' + over)}
+      localizedLabel label={t(hand) + ' · ' + quantity(p.hand.length, 'card') + ' · ' + t('Limit') + ' ' + p.handSize + (over && ' · ' + t(over))}
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
       icon={handIcon} open={() => inspect({ title: hand, faces: p.hand, side })}>
       <Icon name={handIcon} />
-      <span className="handCount" data-over={over || undefined}>
+      <span className="handCount" data-over={over ? t(over) : undefined}>
         {p.hand.length}/<span className="handLimit"><span>{p.handSize}</span></span>
       </span>
     </Readout>
@@ -57,7 +57,9 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
   return <>
     <div className="row">
       <Readout className="money bare" data-label={t('Credits')} icon="credits"
-        label={count(p.credits, 'credit') + (runCredits ? ' + ' + count(runCredits, 'run credit') : '')}
+        localizedLabel label={text(p.credits + '₡') + (runCredits ? ' + ' + (english
+          ? runCredits + (runCredits === 1 ? ' run credit' : ' run credits')
+          : t('Run credits') + ' ' + runCredits) : '')}
         help={runCredits
           ? 'The mint ticket shows credits available during this run, including credits on the run event. Automatic payments spend these before the credit pool. Unused bad publicity credits expire at run end.'
           : 'Spend credits to pay for cards and abilities. Unspent credits carry over. A basic action trades 1 click for 1 credit.'}>
@@ -67,7 +69,9 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
         </small>}
       </Readout>
       {handButton(true)}
-      <Readout className="clicks bare" data-label={t('Clicks')} icon="diamond" label={count(p.clicks, 'click') + ' remaining'}
+      <Readout className="clicks bare" data-label={t('Clicks')} icon="diamond" localizedLabel
+        label={english ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
+          : t('{n} clicks left this turn', { n: p.clicks })}
         help={'Each filled diamond is a click to spend on an action. The ' + (runner ? 'Runner' : 'Corp') +
           ' normally gets ' + clicks + ' fresh clicks each turn. Unspent clicks expire.'}>
         <ClickPips remaining={p.clicks} total={clicks} />
@@ -75,7 +79,8 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
     </div>
     <div className="zones">
       {handButton(false)}
-      <Readout className="bare" icon={deckIcon} data-pile="deck" label={deck + ' · ' + count(p.deck, 'card') + ' left'}
+      <Readout className="bare" icon={deckIcon} data-pile="deck" localizedLabel
+        label={t(deck) + ' · ' + (english ? quantity(p.deck, 'card') + ' left' : t('{0} remaining', { 0: quantity(p.deck, 'card') }))}
         help={runner
           ? 'The Runner’s deck. Draw from here into the grip. The Runner can keep playing with an empty stack.'
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
@@ -86,14 +91,15 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
         <Icon name={deckIcon} />{p.deck}
       </Readout>
       <Readout className={'bare' + (available ? ' pileReady' : '')} icon={discardIcon} data-discard={side}
-        label={discard + ' · ' + count(p.discard.length, 'card') + (available ? ' · ' + available + ' available' : '')}
+        localizedLabel label={t(discard) + ' · ' + quantity(p.discard.length, 'card') +
+          (available ? ' · ' + (english ? available + ' available' : t('Available') + ' ' + available) : '')}
         help={runner
           ? 'The Runner’s discard pile. Both players can see these cards. Some abilities let the Runner use cards from here again.'
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
         {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
         open={() => inspect({ title: discard, discard: side, faces: p.discard })}>
         {(!runner || !available) && <Icon name={discardIcon} />}
-        {!!available && <span className="readyPileName">{discard}</span>}{p.discard.length}
+        {!!available && <span className="readyPileName">{t(discard)}</span>}{p.discard.length}
       </Readout>
     </div>
   </>

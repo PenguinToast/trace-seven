@@ -70,11 +70,29 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   assert.equal(fr.title({}), 'Facedown')
   const earth = cards.earth_station_sea_headquarters
   assert.notEqual(fr.title(earth), earth.title)
-  assert.equal(fr.title({ id: earth.id, face: 1 }), earth.faces[0].title)
+  assert.equal(fr.title({ id: earth.id, face: 1 }), 'Station Terrestre')
   assert.equal(cardLanguage('ru').card(earth), earth)
   assert.equal(cardLanguage('en').card(original), original)
   assert.equal(original.title, 'Hedge Fund')
   assert.notEqual(original.text, local.text)
+})
+
+test('Printed titles, short references and alternate faces resolve without changing canonical card data', () => {
+  const zh = pack('zh-Hant')
+  const earth = cards.earth_station_sea_headquarters
+  const reverse = zh.card(earth).faces[0]
+  assert.equal(reverse.title, '地球轉運站: 步上環繞軌道')
+  assert.equal(zh.title({ id: earth.id, face: 1 }), reverse.title)
+  assert.notEqual(reverse.text, earth.faces[0].text)
+  assert.equal(zh.card({ ...earth, faces: [] }).faces.length, 0)
+  assert.equal(zh.names('Earth Station · Built to Last · 《Boomerang》'), '地球轉運站 · 建造不朽 · 《迴力鏢》')
+  assert.equal(zh.names('Lat · Later'), '萊特 · Later')
+  assert.equal(zh.names('René “Loup” Arcemont'), '吼涅·「野狼」·奧斯蒙')
+  assert.equal(zh.card(cards.boomerang).title, '迴力鏢')
+  assert.match(zh.card(cards.boomerang).text, /迴力鏢/)
+  assert.equal(zh.card(cards.heist_hardware_capacitor).title, zh.t('Capacitor'))
+  assert.equal(zh.card(cards.capacitor).title, '電容')
+  assert.equal(earth.faces[0].title, 'Earth Station: Ascending to Orbit')
 })
 
 test('The inspector keeps the printed name but identifies updated translations of older rules', () => {
@@ -113,7 +131,7 @@ test('Only known action slots are translated and localized words cannot become l
   assert.equal(title({}), 'Face cachée')
   assert.equal(format('Access End of the Line', 'end_of_the_line'), 'Accès Terminus')
   assert.equal(format('Install Capacitor → Server 8 · 2₡', 'capacitor'), 'Installer Condensateur → Serveur 8 · 2₡')
-  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Capacitor installieren → HQ')
+  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Kondensator installieren → HQ')
   assert.equal(format('Play Hedge Fund 5₡ · 2 clicks', 'hedge_fund'), "Jouer Fonds d'Investissement 5₡ · Clics 2")
   assert.equal(format('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
   assert.equal(format('Trash Hedge Fund at no cost', 'hedge_fund'), 'Trash Hedge Fund at no cost')

@@ -80,7 +80,7 @@
   opacity: 0;
   pointer-events: none;
 }
-.memoryFull::before { content: "Full"; }
+.memoryFull::before { content: var(--memory-short); }
 .memoryValue[data-over] { color: #ffb6ba; }
 /* One long package with the five edge contacts and cut corner of the
    printed MU icon. Only the recessed cells inside it light up. */
@@ -118,7 +118,7 @@
     font-size: 14px;
     clip-path: polygon(4px 0,100% 0,100% 75%,calc(100% - 4px) 100%,0 100%,0 4px);
   }
-  .memoryFull::before { content: "Memory full"; }
+  .memoryFull::before { content: var(--memory-full); }
 }
 .seatStat[data-warning] {
   background: #f6a63624;
