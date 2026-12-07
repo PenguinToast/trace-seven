@@ -29,6 +29,7 @@ import {
   types,
 } from '../shared/events.ts'
 
+const archiveInstall = { from: 'archives', counters: 2, trashFromHQ: true } as const
 const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.includes('lockdown'))
 const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
 
@@ -210,6 +211,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   kakurenbo: {
+    ai: { advancedInstall: archiveInstall },
     play: function* (g, p) {
       yield* trashFromHand(g, p, Infinity, {
         optional: true,
@@ -220,7 +222,7 @@ export const operationCards: Record<string, Definition> = {
         g.move(t, 'discard')
       }
       const q = yield* installRemote(g, g.corp.discard, msg('The card gets 2 advancement counters. Then Kakurenbo leaves the game.'))
-      if (q) g.placeAdvancement(q, 2, p)
+      if (q) g.placeAdvancement(q, archiveInstall.counters, p)
       remove(g, p)
     },
   },

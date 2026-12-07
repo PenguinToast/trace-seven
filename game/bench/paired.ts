@@ -3,6 +3,7 @@
 // CARD restricts play to pairings containing that card or identity.
 // EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
 // EXTRA_ENGINES=1 changes the agenda or asset mix in four more Corp lists.
+// EXTRA_SCORING=1 adds alternative scoring operations and income-only remote payoffs.
 // EXTRA_ASSETS=1 swaps one playset in each of four Corp lists.
 // OPPONENT_POLICY can keep a historical opponent fixed when comparing two newer pilots.
 // CORP_REVIEW=1 replays changed Corp results with just the first change reverted.
@@ -17,7 +18,8 @@ import { planBreak } from '../ai/encounters.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { isAgenda, remote } from '../ai/shared.ts'
 import { rank } from '../ai/policy.ts'
-import { cards, validate } from '../catalog.ts'
+import { cards } from '../catalog.ts'
+import { scoringLists, substitutePlaysets } from './scoringLists.ts'
 import { Match } from '../engine.ts'
 import { constructedPairs, library as presets } from '../lists.ts'
 import { levels, sides } from '../protocol.ts'
@@ -41,16 +43,9 @@ function select<T extends string>(name: string, choices: readonly T[], fallback 
 const opponents = select<Difficulty>('OPPONENTS', levels, ['hard'])
 const seats = select('SEATS', sides)
 // Include scarce effects without changing the historical sample or any playable preset.
-const library = { ...presets }
+const library = { ...presets, ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}) }
 function substitute(base: string, replace: string, add: string, format = presets[base].format) {
-  const deck = structuredClone(presets[base])
-  if (!deck.cards[replace] || deck.cards[add]) throw Error('Invalid substitution in ' + base)
-  deck.format = format
-  deck.cards[add] = deck.cards[replace]
-  delete deck.cards[replace]
-  const errors = validate(deck)
-  if (errors.length) throw Error(add + ': ' + errors.join(', '))
-  library['bench-' + add] = deck
+  library['bench-' + add] = substitutePlaysets(base, { [replace]: add }, format)
 }
 if (process.env.EXTRA_DISCOUNTS === '1') {
   substitute('adv-shaper', 'pantograph', 'endurance', 'open')

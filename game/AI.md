@@ -50,6 +50,13 @@ The [scoring search](ai/corp/scoring.ts) can spend a click to install a recyclin
 
 A Corp with enough assets and operations that reward protected remotes can fill an iced server or put the first ice over a root before taking income. It reserves the operation's click and credits. Empty protected servers do not count. The benchmark records scoring actions, scores installed that turn, the most occupied protected remotes at a Corp turn end, and basic credit clicks with an agenda in HQ and at least ten credits. These counts depend on game length.
 
+In Hard Skirmish, the decision to keep building [changes with the board](ai/corp/strategy.ts). Three occupied, iced remotes already give Fully Operational four payouts. Beyond that point, prioritize scoring and central defense unless a protected-remote advancement operation is still available in HQ or R&D. Reconsider after losing a remote, spending the last copy or recovering one. A replaceable income asset can still make way for an agenda.
+
+The [advanced install planner](ai/corp/advancedInstall.ts) reads the source, counters and timing from each operation. It prices the whole play using the action menu's click and credit costs.
+
+- Kakurenbo can rescue an agenda in Archives, including a score with no clicks left. For a longer agenda it looks for a funded scoring remote. Moving a card from HQ through Archives normally costs the same clicks as installing and advancing twice. The planner does this for an outside-HQ reward such as Stoke the Embers. It chooses again after Archives turns facedown because card handles change. Moon Pool cannot recycle the target to advance itself.
+- Before playing Mitosis, the Corp checks whether an existing remote can already protect a normal install on the same scoring schedule. A new remote needs a spare click for ice and enough money to rez and finish. It prices the Runner's visible tools and checks affordable breakers still possible in the registered list. A short agenda needs an additional reason to spend the double, such as an ambush that uses the counters. A second install can also set up income. A nested install must leave the planned protection available. Each card's scoring restriction expires with the turn.
+
 Reproduce the [Kikai and Crunchums comparison](CHECKS.md#kikai-and-crunchums--december-7-2026) from `game/`. The Runner stays on the original policy. The four extra lists pass normal validation and exist only in the paired benchmark.
 
 ```sh
@@ -187,13 +194,30 @@ python3 bench/transfer.py "$results"/*.jsonl
 
 Evaluation rows include the exact `swaps` for altered lists. With `CORP_REVIEW=1`, `offeredOperations` and `playedOperations` count each title once per game in ordinary Corp action menus. An offer says the play was legal. It may have had no useful target. The [report](bench/transfer.py) rejects incomplete pairs, duplicates and mismatched swaps. Its last line for each Corp compares the two policy gains on the same seeds. The approximate 95% intervals describe variation over those deals against a fixed Runner pilot.
 
-To try [the experimental income policy](bench/incomePivot.ts) with both lists altered, use the same frozen Runner. The policy returns to normal scoring and defense at three occupied, iced remotes when only income rewards expansion. It can expand again if a remote is lost. It runs only when selected in the league.
+### Checking scoring routes and the income pivot
+
+From `game/`, freeze both previous pilots at the version before this change. [Twenty validated test lists](bench/scoringLists.ts) exercise Mitosis, Kakurenbo, both operations together, and income without an advancement payoff. `EXTRA_SCORING=1` adds them to either the league or the paired benchmark. The commands below isolate the extra lists, then run the unchanged stock league and the earlier altered Crunchums sample. Each old/new pair shares both decklists, shuffle seed and Runner pilot.
 
 ```sh
+previous=$(mktemp -d)
+git -C .. archive 91373eb8 game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1
+results=$(mktemp -d)
+extra=$(./with-bun bun -e 'import {scoringLists} from "./bench/scoringLists.ts"; console.log(Object.keys(scoringLists()).join(","))')
+EXTRA_SCORING=1 CORP="$extra" ./with-bun bun league.ts evaluate select-lists 15 \
+  baseline,baseline new,baseline > "$results/lists.jsonl"
+EXTRA_SCORING=1 CORP="$extra" PERTURB=both ./with-bun bun league.ts evaluate select-remix 8 \
+  baseline,baseline new,baseline > "$results/remix.jsonl"
+./with-bun bun league.ts evaluate select-stock 6 baseline,baseline new,baseline > "$results/stock.jsonl"
 CORP=nrdb99046 PERTURB=both ./with-bun bun league.ts evaluate outside-income 144 \
-  new,baseline income-pivot,baseline > "$results/pivot.jsonl"
-python3 bench/summarize.py "$results/pivot.jsonl" new,baseline
+  baseline,baseline new,baseline > "$results/pivot.jsonl"
+split=$(printf '%s' "$extra" | tr ',' '\n' | grep -E 'bench-(mitosis|both)-' | paste -sd , -)
+EXTRA_SCORING=1 CORP="$split" ./with-bun bun league.ts evaluate split-holdout 28 \
+  baseline,baseline new,baseline > "$results/holdout.jsonl"
+for sample in "$results"/*.jsonl; do python3 bench/summarize.py "$sample" baseline,baseline; done
 ```
+
+See [the comparisons](CHECKS.md#dynamic-corp-plans--december-7-2026) for per-route results. The original league-only `income-pivot` control is available at `91373eb8`.
 
 ### Testing deck and opponent adaptation
 

@@ -15,7 +15,7 @@ export const corpTraits = {
   sustainedAssets: new Set([...assetTriggers.turnStart, 'regolith_mining_license']),
   swarmAssets: new Set([...assetTriggers.turnStart, ...assetTriggers.rez]),
   fastAdvance: new Set([
-    'big_deal', 'kakurenbo', 'mitosis', 'nanomanagement', 'the_holo_man', 'touch_ups',
+    'big_deal', 'nanomanagement', 'the_holo_man', 'touch_ups',
     'vladisibirsk_city_grid',
   ]),
   tagPayoff: new Set([

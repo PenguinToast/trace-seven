@@ -7,6 +7,8 @@ import { selectCards } from '../shared/selection.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
+const outsideHQBonus = { counters: 1, credits: 2 }
+
 const take: Effect = function* (g, p) {
   const t = yield* g.pick('corp', msg('Add a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' })
   if (t) g.move(t, 'hand')
@@ -186,6 +188,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   stoke_the_embers: {
+    ai: { outsideHQBonus },
     score: function* (g, p) {
       yield* advance(1)(g, p)
       yield* g.gainFrom(p, 3)
@@ -193,8 +196,8 @@ export const agendaCards: Record<string, Definition> = {
     install: orderAs((_g, p) => p.marks.notHQ ? undefined : 'inert', function* (g, p) {
       if (p.marks.notHQ && (yield* g.yes('corp', msg('Reveal Stoke the Embers?'), p))) {
         g.revealCards('corp', [p])
-        yield* advance(1)(g, p)
-        yield* g.gainFrom(p, 2)
+        yield* advance(outsideHQBonus.counters)(g, p)
+        yield* g.gainFrom(p, outsideHQBonus.credits)
       }
     }),
   },

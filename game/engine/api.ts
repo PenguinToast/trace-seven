@@ -304,6 +304,12 @@ export type CardHints = {
   optionalStartDraw?: true
   /** Optional start-of-turn filter that trashes the rest of the inspected cards. */
   optionalStartFilter?: { look: number; keep: number }
+  /** Install with counters, either seeding Archives first or creating separate new remotes. */
+  advancedInstall?:
+    | { from: 'archives'; counters: number; trashFromHQ: true }
+    | { from: 'hq'; counters: number; newRemotes: number; delayed: true }
+  /** Optional reward for revealing this agenda when installed from outside HQ. */
+  outsideHQBonus?: { counters: number; credits: number }
   /** Remove this asset to recycle up to this many facedown agendas, advancing once per agenda. */
   recycleAdvance?: number
   /** Variable advancement based on the Runner's visible state. */

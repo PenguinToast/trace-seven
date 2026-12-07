@@ -5,6 +5,7 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
+import { advancedInstallChoice } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
@@ -23,6 +24,8 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  const install = advancedInstallChoice(x, a, f)
+  if (install) return install
   const recovery = regenesisChoice(x, a, f)
   if (recovery) return recovery
   if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
@@ -213,14 +216,14 @@ function handChoice(x: Context, a: Action, f?: Face) {
     // draw, a card left third can still be installed from R&D by Epiphany.
     if (c.identity.id === 'epiphany_analytica_nations_undivided' && counters(c.identity, 'power') &&
         has(x.roots, 'the_holo_man') && isAgenda(f))
-      return plan(f.id === 'kingmaking' ? -4 : f.id === 'stoke_the_embers' ? -3 : -(spec(f).points ?? 0),
+      return plan(f.id === 'kingmaking' ? -4 : cardHints[f.id]?.outsideHQBonus ? -3 : -(spec(f).points ?? 0),
         'Leave a scoring target below your draws for Epiphany.')
     const weight =
       f.id === 'the_holo_man' && !has(x.roots, f.id)
         ? 28
         : f.id === 'working_prototype'
         ? 25
-        : f.id === 'stoke_the_embers' && counters(c.identity, 'power')
+        : cardHints[f.id]?.outsideHQBonus && counters(c.identity, 'power')
         ? 0
         : isAgenda(f)
         ? 15

@@ -101,11 +101,11 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
     )
   }
   if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
-  if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) &&
+  if (s.ice.length && !x.strategy.expandRemotes && !trap(f) &&
       (id !== 'spin_doctor' || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
-  if (s.ice.length && x.m.corpStyle?.horizontal && x.strategy.reserveRoom &&
+  if (s.ice.length && x.strategy.expandRemotes && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
-  if (s.ice.length && x.m.corpStyle?.horizontal)
+  if (s.ice.length && x.strategy.expandRemotes)
     return plan(x.strategy.prepareIncome && !s.root.length ? 9.7 : 9.1,
       'Complete a defended remote to strengthen your operations.')
   if (trap(f))
