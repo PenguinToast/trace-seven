@@ -7,6 +7,7 @@ import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, sal
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, iceEffects, openIce, planBreak } from '../encounters.ts'
+import { uncoveredIceShare } from './ice.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
@@ -316,7 +317,9 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
           // to this rig can't improve our chance of matching that class.
           const covered = v.turn === 1 && v.heist?.systems && v.heist.job === 'lab' && s.id === 'rd' &&
             i === 0 && x.breakers.some(f => classes[f.id!] === 'code gate')
-          const missing = covered || has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
+          const share = uncoveredIceShare(x, available)
+          const missing = share !== undefined ? 3 * share
+            : covered || has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
           risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
           if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
         } else risk += x.breakers.length >= 2 ? 0.4 : 0.9

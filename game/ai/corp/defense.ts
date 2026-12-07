@@ -1,4 +1,5 @@
 import { breakPool, spend } from '../breakDiscounts.ts'
+import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -118,29 +119,41 @@ export function addedDefense(x: Context, s: Server, ice: Face, budget: number) {
   return protection(x, after, budget - s.ice.length)
 }
 
-// For an agenda that must stay installed through the Runner's turn,
-// consider a public heap breaker brought back with Simulchip. Quote the
-// whole route after the trade, so one chip cannot install two answers.
+// For an agenda left out through the Runner's turn, price a single
+// mid-run install across the whole route. One search cannot fetch two
+// different breakers, and a trashed program no longer helps on the run.
 export function scoringDefense(x: Context, s: Server, budget: number) {
   let guard = serverDefense(x, s, budget)
   const { rig, runner } = x.v
   if (!x.hard || !x.strategy.shared || !guard.tax) return guard
-  const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
-  if (!chip) return guard
-  const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
-  if (!spare) return guard
-  const available = (runner.maxMemory ?? 4) - (runner.memory ?? 0) + (spec(spare).memory ?? 0)
-  for (const card of runner.discard) {
-    if (!card.id || !classes[card.id] || (spec(card).memory ?? 0) > available) continue
-    const install = heapSwapCost(chip.id!, card)
-    const breaker = { id: card.id, uid: card.uid }
+  const free = (runner.maxMemory ?? 4) - (runner.memory ?? 0)
+  function consider(id: string, setup: number, source: Face, sacrifice: Face) {
+    if ((cards[id].memory ?? 0) > free + (spec(sacrifice).memory ?? 0)) return
+    const breaker = { id, uid: source.uid }
     const next = {
       ...x,
-      v: { ...x.v, rig: rig.filter(t => t !== spare && t !== chip).concat(breaker) },
+      v: { ...x.v, rig: rig.filter(t => t !== sacrifice && t !== source).concat(breaker) },
       breakers: [...x.breakers, breaker],
     }
     const alt = serverDefense(next, s, budget)
-    if (!alt.stop && (guard.stop || alt.tax + install < guard.tax)) guard = { ...alt, tax: alt.tax + install }
+    if (!alt.stop && (guard.stop || alt.tax + setup < guard.tax)) guard = { ...alt, tax: alt.tax + setup }
+  }
+  const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
+  if (chip) {
+    const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
+    if (spare) for (const f of runner.discard)
+      if (f.id && classes[f.id]) consider(f.id, heapSwapCost(chip.id!, f), chip, spare)
+  }
+  const search = rig.find(t => cardHints[t.id!]?.stackSearchCost !== undefined && !t.suppressed)
+  if (search && runner.deck && x.opponent?.list) {
+    // A missing copy might be in the grip instead. The Runner could also
+    // install it before running. Cost the search without peeking at either pile.
+    const fee = cardHints[search.id!]!.stackSearchCost!
+    for (const id in x.opponent.list) {
+      if (!classes[id] || !x.opponent.possible(id)) continue
+      const setup = fee + (cards[id].cost ?? 0)
+      if (setup <= runner.credits + 3) consider(id, setup, search, search)
+    }
   }
   return guard
 }

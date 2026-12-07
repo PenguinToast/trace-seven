@@ -297,9 +297,14 @@ export type CardHints = {
   allCentrals?: 'access' | 'trash'
   /** Damage from one operation while tagged. Per-tag effects cap at max. */
   tagDamage?: { max: number; perTag?: true }
+  /** Ambush before a steal, or a trigger after a nonwinning steal. */
+  accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
+  stealDamage?: { base: number; perCorpCopy?: true }
   discount?: BreakDiscount
   /** Trade a program for one in the heap at this install discount. */
   heapSwapDiscount?: number
+  /** Trash this program to search the stack, then pay the install cost. */
+  stackSearchCost?: number
   fracterOnly?: true
   deferredIncome?: true
   stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }

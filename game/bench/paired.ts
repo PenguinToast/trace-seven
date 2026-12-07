@@ -137,17 +137,18 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
         if (step > 4000) throw Error(`Stall ${seed} ${seat} vs ${opponent} candidate=${candidate}`)
         const side = game.actingSeat, v = game.project(side)
         const policy = side !== seat ? fixed : candidate ? choose : baseline
-        const key = policy(v, side === seat ? 'hard' : opponent, memory[side])
+        const list = library[side === 'corp' ? r : c].cards
+        const level = side === seat ? 'hard' : opponent
+        const key = policy(v, level, memory[side], level === 'hard' ? list : undefined)
         if (!candidate && side === seat) {
-          const x = observeDecision(v, 'hard', shadow)
+          const x = observeDecision(v, 'hard', shadow, list)
           const actual = v.actions.find(a => a.key === key)!
           const proposed = rank(x)!.action
           const groups = opportunities(x, actual)
-          // Audit the observer after ranking. Neither pilot gets an opponent list.
+          // Seeing the list must not count as observing copies in play.
           if (x.opponent) {
             const { seen, spent, remaining, tagPlan, expectedExtraAccesses } = x.opponent
-            const deck = library[side === 'corp' ? r : c]
-            for (const id in seen) if (seen[id] > (deck.cards[id] ?? 0))
+            for (const id in seen) if (seen[id] > (list[id] ?? 0))
               throw Error('Counted too many copies of ' + id + ' on ' + seed + ' at ' + step)
             if (spent) signals.add('imports')
             if (remaining < 4) signals.add('belowFour')

@@ -6,7 +6,7 @@ import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollectio
 import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
-import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
+import { adaptiveLevel, campaignId, difficulty, levels, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -17,6 +17,13 @@ import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
 import { id, matchChoices, priorChoices, type Match, type Seat } from './model.ts'
 import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
+
+// Count maps belong to the bot call only. Never add them to a seat view,
+// replay frame, human hint or adaptive skill observation.
+export function practiceOpponentList(m: Pick<Match, 'level' | 'chapter' | 'lesson' | 'puzzle' | 'heist' | 'seats' | 'room'>, side: Side) {
+  if (m.room || m.seats[side].owner !== 'AI' || m.level !== levels.indexOf('hard') || m.chapter || m.lesson || m.puzzle || m.heist) return
+  return m.seats[rival(side)].deck?.cards
+}
 
 function seatsFor(side: Side, player: Seat, bot: Seat) {
   return side === 'corp' ? { corp: player, runner: bot } : { corp: bot, runner: player }

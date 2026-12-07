@@ -130,7 +130,7 @@ export function Practice({ all, solo, initial, online }: {
       )}
       {deck.format !== bots[against].format && <p>{t('Skirmish checks each deck against its own format. Play to 7 agenda points.')}</p>}
       <div className="row practice-start">
-        <Level value={level} change={setLevel} />
+        <Level value={level} change={setLevel} skirmish />
         <button className="primary" disabled={!online || dealing} onClick={async () => {
           deal(true)
           try {

@@ -8,7 +8,7 @@ import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { canRecharge } from './core.ts'
 import { run } from './runs.ts'
-import { clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
+import { ambushBuffer, clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -54,7 +54,8 @@ function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): P
   if (!damage) return
   const why = 'Use the last safe window to clear your tags before the Corp can deal damage.'
   // A second hit takes a second operation, tag, click and payment.
-  const repeat = opponent?.seen.end_of_the_line && tags >= 2 && opponent.possible('end_of_the_line') >= 2 &&
+  const repeat = opponent && (opponent.list || opponent.seen.end_of_the_line) && tags >= 2 &&
+    opponent.possible('end_of_the_line') >= 2 &&
     v.corp.credits >= 5 && v.corp.hand.length >= 1
   if (clear === r.clicks && (hand < damage || repeat)) {
     if (a.kind === 'remove-tag') return plan(15, why)
@@ -155,19 +156,15 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       if (hard && r.clicks === 1 && hand === havenCards - 1 && r.handSize >= havenCards &&
           v.heist?.systems?.runner.includes('haven'))
         return plan(6.8, 'End the turn with a full grip to collect Haven’s credits.')
-      if (!easy && spec(v.corp.identity)?.faction === 'jinteki' &&
+      if (!easy && !x.opponent?.list && spec(v.corp.identity)?.faction === 'jinteki' &&
           hand < Math.min(r.handSize, hard ? Math.max(3, 2 + scoreDamage(x)) : 3))
         return plan(hand < 2 ? 10.1 : 6.6, 'Keep enough cards to survive damage from ice and agendas.')
-      const danger =
-        hard &&
-        v.servers.some(
-          (s) =>
-            remote(s) &&
-            s.root.some(
-              (t) => !t.id && !m.checked?.includes(t.uid) && hand < 2 + counters(t) && hand < r.handSize + 1,
-            ),
-        )
-      const urgent = hand < 2 || danger || (!!r.tags && hand < 4)
+      const danger = hard && v.servers.some(s => {
+        if (!remote(s)) return false
+        if (x.opponent?.list) return hand < ambushBuffer(x, s) && hand < r.handSize
+        return s.root.some(t => !t.id && !m.checked?.includes(t.uid) && hand < 2 + counters(t) && hand <= r.handSize)
+      })
+      const urgent = hand < 2 || danger || (!!r.tags && hand < (x.opponent?.list ? tagDamage(x, r.tags) : 4))
       return plan(
         urgent ? 6.7 : hand < r.handSize ? (hard ? 4.2 : 3.2) : money >= moneyGoal(x) ? 1.5 : 0,
         urgent

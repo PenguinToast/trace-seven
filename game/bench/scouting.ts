@@ -1,8 +1,10 @@
 // Isolate scouting on one seat with an identical opponent and deal.
 // ./with-bun bun bench/scouting.ts 10 read-holdout > /tmp/reads.jsonl
+// CONTROL=closed keeps public scouting and removes only the starting list.
 // STOCK=1 OPPONENT_POLICY=/path/to/game/ai.ts ./with-bun bun bench/scouting.ts 3 hidden-reads
 import { resolve } from 'node:path'
 import { choose, type Context, type Memory } from '../ai.ts'
+import { context } from '../ai/context.ts'
 import { corpStrategy } from '../ai/corp/strategy.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { rank } from '../ai/policy.ts'
@@ -15,6 +17,9 @@ import { decks, group } from './probes.ts'
 
 const samples = Number(process.argv[2] ?? 1), prefix = process.argv[3] ?? 'read-holdout'
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('Expected positive samples per pairing')
+const closed = process.env.CONTROL === 'closed'
+if (process.env.CONTROL && !closed && process.env.CONTROL !== 'scouting')
+  throw Error('Expected CONTROL=closed or scouting')
 const fixed: typeof choose = process.env.OPPONENT_POLICY
   ? (await import(resolve(process.env.OPPONENT_POLICY))).choose : choose
 if (typeof fixed !== 'function') throw Error('Expected an opponent policy exporting choose')
@@ -27,12 +32,17 @@ if (process.env.SEAT && !seats.some(s => s === process.env.SEAT)) throw Error('E
 function compare(c: string, r: string, seat: Side, seed: string) {
   const other = seat === 'corp' ? 'runner' : 'corp'
   const opponentDeck = decks[other === 'runner' ? r : c]
+  const ownDeck = decks[seat === 'corp' ? c : r]
   function disagreement(game: Match, x: Context, step: number, before: string, after: string, reason: string) {
     const v = x.v
     const { seen, possible, tagPlan, remaining } = x.opponent!
-    // Ground truth is for the audit only. Both actions are already fixed.
-    const ids = seat === 'runner' ? ['end_of_the_line', 'measured_response', 'urtica_cipher', 'anemone', 'hypoxia', 'mindscaping']
-      : Object.keys(seen).filter(id => cards[id].type === 'event' && cardHints[id]?.access?.server)
+    // Hidden locations are for the audit only. Both actions are already fixed.
+    const ids = seat === 'runner'
+      ? ['measured_response', 'anemone', ...Object.keys(cardHints).filter(id => {
+          const hint = cardHints[id]
+          return hint?.tagDamage || hint?.accessDamage || hint?.stealDamage
+        })]
+      : Object.keys(opponentDeck.cards).filter(id => cards[id].type === 'event' && cardHints[id]?.access)
     const threats = ids.map(id => ({
       id, seen: seen[id] ?? 0, possible: possible(id), copies: opponentDeck.cards[id] ?? 0,
       hand: game[other].hand.filter(f => f.card.id === id).length,
@@ -50,14 +60,15 @@ function compare(c: string, r: string, seat: Side, seed: string) {
       if (step > 4000) throw Error('Stall ' + seed)
       const side = game.actingSeat, v = game.project(side)
       if (side === other) {
-        game.apply(side, fixed(v, 'hard', rival))
+        game.apply(side, fixed(v, 'hard', rival, ownDeck.cards))
         continue
       }
-      const x = observeDecision(v, 'hard', memory)
+      const x = observeDecision(v, 'hard', memory, opponentDeck.cards)
       // Until the first disagreement both policies have the same history.
       // Keep observation active in both and toggle only its use for ranking.
       const on = first ? mode === 'on' || mode === 'skipFirst' : mode === 'on' || mode === 'onlyFirst'
-      const off = () => ({ ...x, opponent: undefined, strategy: corpStrategy(x.v, 2) })
+      const off = () => closed ? context(v, 'hard', memory)
+        : { ...x, opponent: undefined, strategy: corpStrategy(x.v, 2) }
       const active = on ? x : off()
       const pick = rank(active)!
       if (!first && x.opponent) {
@@ -92,6 +103,7 @@ for (const seat of seats) {
       if (result.won) wonDeals.push(n)
       if (result.change) changes.push(result.change)
     }
-    console.log(JSON.stringify({ c, r, seat, prefix, samples, wins: wonDeals.length, wonDeals, changes }))
+    console.log(JSON.stringify({ c, r, seat, prefix, samples, control: closed ? 'closed' : 'scouting off',
+      wins: wonDeals.length, wonDeals, changes }))
   }
 }

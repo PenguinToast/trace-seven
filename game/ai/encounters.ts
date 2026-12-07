@@ -5,8 +5,8 @@ import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, has, remote, spec, strength, subtypes, threat } from './shared.ts'
 
-// The UI hints and bot have the same information. Estimate prices from the
-// public rates and use the rules engine's exact quotes in an encounter.
+// Both hints and bots estimate prices from public rates and use the
+// rules engine's exact quotes in an encounter.
 const types: Record<string, string> = { fracter: 'barrier', killer: 'sentry', decoder: 'code gate', ai: 'ai' }
 export const classes: Record<string, string> = Object.create(null)
 for (const q of Object.values(cards)) {
@@ -274,7 +274,8 @@ export function subDanger(fx?: SubEffect): number {
 // search the menu supplies exact legal candidates and install prices.
 export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Server, installCost?: number): number {
   const setup = installCost ?? cards[id].cost ?? 0
-  if (id === 'self_modifying_code') {
+  const search = cardHints[id]?.stackSearchCost
+  if (search !== undefined) {
     if (!x.v.runner.deck) return Infinity
     const list = x.v.decklist
     if (!list) return setup + 7
@@ -285,7 +286,7 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
     for (const program of Object.keys(list)) {
       if (!supports(program, ice) && program !== 'chromatophores' && program !== 'botulus') continue
       if (known.filter(f => f.id === program).length >= list[program]) continue
-      best = Math.min(best, setup + 2 + encounterInstallCost(x, program, ice, s))
+      best = Math.min(best, setup + search + encounterInstallCost(x, program, ice, s))
     }
     return best
   }

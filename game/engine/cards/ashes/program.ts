@@ -40,6 +40,7 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const virtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length
 
+const stackSearchCost = 2
 const currentTurn = (g: Game, p: Piece) => p.installed === g.serial
 
 // Saci and Pichação need to be installed before a rez or pass. Both cost
@@ -245,6 +246,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   self_modifying_code: {
+    ai: { stackSearchCost },
     responseInstall: 'search',
     smartStop: ctx => {
       const { game: g, source, window } = ctx
@@ -262,11 +264,11 @@ export const programCards: Record<string, Definition> = {
     abilities: paid(
       'Trash + pay 2₡ · Find a program and pay its install cost',
       function* (g, p) {
-        yield* pay(g, p, 2)
+        yield* pay(g, p, stackSearchCost)
         yield* g.trash(p)
         yield* searchAndInstall(g, g.runner.deck.filter(program), 0, p, msg('Install a program from your stack'))
       },
-      (g, p) => money(g, p) >= 2 && !!g.runner.deck.length,
+      (g, p) => money(g, p) >= stackSearchCost && !!g.runner.deck.length,
       'Find program',
     ),
   },

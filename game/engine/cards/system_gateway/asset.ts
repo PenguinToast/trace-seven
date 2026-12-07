@@ -4,6 +4,8 @@ import { orderAs, type Definition } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
+const urtica = { base: 2, cost: 0, installedOnly: true, perAdvancement: true } as const
+
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
     ai: { deferredIncome: true },
@@ -19,10 +21,11 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   urtica_cipher: {
+    ai: { accessDamage: urtica },
     advanceable: true,
     when: { access: (_g, p) => p.zone === 'installed' },
     access: function* (g, p) {
-      yield* g.damage({ base: 2, bonus: p.counters.advancement || 0, reason: 'advancement' }, 'net', p)
+      yield* g.damage({ base: urtica.base, bonus: p.counters.advancement || 0, reason: 'advancement' }, 'net', p)
     },
   },
   spin_doctor: {
