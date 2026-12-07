@@ -8,6 +8,7 @@ import type { Action, View } from '../types.ts'
 // central on the last steal is a lead for replay review, not a cause.
 export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
+  let upkeepOffers = 0, upkeepAccepted = 0
   let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
   let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
   // Pair the first surviving final-tag hit with the next Corp action.
@@ -29,6 +30,10 @@ export function corpReview() {
       }
       if (type === 'asset' && change.side === 'corp' && change.kind === 'credits')
         assetIncome += change.amount
+    }
+    if (v.side === 'runner' && a.answer !== undefined && cardHints[v.focus?.id ?? '']?.upkeepTag) {
+      upkeepOffers++
+      if (a.answer) upkeepAccepted++
     }
     if (a.kind === 'remove-tag') basicClears++
     if (lastTagHit && v.side === 'runner' && v.turn === lastTagHit.turn) {
@@ -85,7 +90,7 @@ export function corpReview() {
     const site = v.servers.find(s => s.id === source)
     return {
       placed, rezzed, installed, declined, flooded, waiting,
-      tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
+      tagsGiven, iceTags, upkeepOffers, upkeepAccepted, basicClears, assetIncome, basicCredits, drawsAccepted,
       scores, fastScores, peakProtected, bankedCredits,
       offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
       flatline: v.flatline, lastTagHit,
