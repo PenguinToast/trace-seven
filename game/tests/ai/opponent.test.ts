@@ -79,21 +79,23 @@ test('A demonstrated tag plan prompts a last-click survival draw when clearing b
 
 test('Revealed run events change central priorities without adding phantom accesses', () => {
   const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
+  add(g, 'sure_gamble')
   const v = action(g, 'corp')
   v.decklist = { hedge_fund: v.corp.deck - 1, offworld_office: 1 }
   v.runner.discard = [{ uid: 'event', id: 'trick_shot' }]
   const m: Memory = {}
   const first = observeDecision(v, 'hard', m)
-  assert.equal(first.strategy.multiRD, true)
+  assert.equal(first.strategy.multiRD, false)
+  assert.ok(first.strategy.repeatRD > 0 && first.strategy.repeatRD < 1)
   assert.equal(first.strategy.multiHQ, false)
   const rd = first.server('rd')!
   const before = first.strategy.breach(rd)
   assert.equal(before?.hit, 1 / v.corp.deck)
   v.runner.discard = []
   const later = observeDecision(v, 'hard', m)
-  assert.equal(later.strategy.multiRD, true)
+  assert.ok(later.strategy.repeatRD > first.strategy.repeatRD)
   assert.deepEqual(later.strategy.breach(rd), before)
-  assert.equal(observeDecision(v, 'hard', {}).strategy.multiRD, false)
+  assert.equal(observeDecision(v, 'hard', {}).strategy.repeatRD, 0)
   v.runner.discard = Array.from({ length: 3 }, (_, i) => ({ uid: String(i), id: 'trick_shot' }))
-  assert.equal(observeDecision(v, 'hard', m).strategy.multiRD, false)
+  assert.equal(observeDecision(v, 'hard', m).strategy.repeatRD, 0)
 })

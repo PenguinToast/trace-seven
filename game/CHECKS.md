@@ -31,6 +31,31 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hard AI scouting decisions · December 6, 2026
+
+Reproduced all 90 games that changed winners when scouting was switched on in the two original samples. Across 31 Corp losses and 26 gains, substituting only the first unscouted action recovered 12 losses and erased 10 gains. For the Runner the same intervention recovered 10 of 20 losses and erased 7 of 13 gains. The first disagreement is a useful place to examine a decision, even when a later move decides the game.
+
+- **Corp** · In 30 of 31 losses the Corp reacted to a previously seen Finality. Only one Runner held another copy of the relevant event at the first disagreement. Eight losses came against a single-copy Finality that had already been spent. In `read-holdout-nrdb99046-adv-anarch-0` at 6–6 the Corp added Sleipnir to R&D with no agendas left there. Using that ice to build a scoring remote instead won the replay. The new policy takes account of likely availability, play costs, existing defenses and agenda density.
+- **Runner** · All nine archetype losses happened while tagged. None of those lists contained End of the Line. Five had Hypoxia. In `read-holdout-spar-nbn-dive-4`, seeing Retribution deterred the Runner from taking Orbital Superiority with Deep Dive. In the stock sample eight of eleven losses involved tags and only two of those opponents had End of the Line in their list. Hard now estimates damage from the relevant operation and limits precautions based only on a tag strategy.
+- **Closing a game** · On `read-holdout-adv-nbn-adv-criminal-3` the Runner spent two of four credits trashing The Holo Man, then could not pay Magistrate’s three-credit steal fee. Replaying that position with the new policy leaves the upgrade and steals Kingmaking to win. Separate rules fixtures cover stolen points in Deep Dive, immediate Archives wins, access order and spending surplus credits.
+
+### Matched scouting results
+
+[Run the comparison](AI.md#reviewing-scouting-decisions) against a fixed Hard opponent with each seat evaluated separately. The previous pilot is `a7387b1`. The fixed opponent is also `a7387b1` except on `hidden-reads`, which keeps `55567e9` to reproduce the original games. The last two columns compare each pilot with its own scouting switched off. The middle column compares the full pilots with scouting on.
+
+| Sample | Seat | Deals | Wins before → after | Previous scouting gains / losses | Revised scouting gains / losses |
+| --- | --- | ---: | ---: | ---: | ---: |
+| read-holdout | Corp | 640 | 315 → 320 | 7 / 11 | 1 / 0 |
+| read-holdout | Runner | 640 | 325 → 326 | 6 / 9 | 5 / 7 |
+| hidden-reads | Corp | 816 | 439 → 440 | 19 / 20 | 1 / 1 |
+| hidden-reads | Runner | 816 | 367 → 377 | 7 / 11 | 16 / 10 |
+| scout-transfer · fresh | Corp | 1,360 | 684 → 682 | 21 / 20 | 2 / 3 |
+| scout-transfer · fresh | Runner | 1,360 | 676 → 675 | 23 / 11 | 27 / 16 |
+
+On the two original samples the Corp recovered 30 of 31 scouting losses and kept 2 of 26 gains. The Runner recovered 14 of 20 and kept 7 of 13. The Corp’s more selective response changed only 8 of 1,360 fresh deals compared with 141 previously. On those fresh deals the revised Corp won 19 games the old pilot lost and lost 21 it had won. For the Runner the counts were 19 and 20. These results show fewer costly reactions on the reviewed positions and no broad win-rate improvement on the fresh deals. Actual hand and deck contents were used only by the offline evaluator after the choices were made.
+
+**Validation** · All 2,107 tests, TypeScript, campaign audio, the 12 language packs and the production build passed. Verified the English and translated release dialog in all 68 emulated Chromium and WebKit configurations, including short landscape phones, all Duo sizes, display and safe-area overrides, and mixed input. Checked opening, fit, scrolling, rotation and dismissal. No physical-device coverage.
+
 ## Hard AI loss review and deck adaptation · December 6, 2026
 
 Replayed all 22 targeted Corp reversals from the [expanded discount comparison](#hard-ai-break-planning--december-6-2026). The 15 losses ended with seven steals from R&D, four from HQ and four from remotes. Five first differences replaced central ice with economy. Four started remotes facing Endurance. Only one of seven losses against the Poison Vial list involved spending a Vial counter after play diverged.

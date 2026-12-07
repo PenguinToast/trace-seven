@@ -61,17 +61,31 @@ export function scout(v: View, prior: Observations = {}) {
   function threat(id: string, evidence = false) {
     return (cards[id].faction === identity.faction || !!seen[id] || evidence) && possible(id) > 0
   }
-  function centralPressure(server: 'hq' | 'rd') {
+  // Estimate each revealed event as if all remaining legal copies were
+  // uniformly mixed through grip and stack. This deliberately generous
+  // estimate only adjusts ice placement. One event can start the run.
+  function expectedExtraAccesses(server: 'hq' | 'rd') {
+    let extra = 0
+    const hand = v.runner.hand.length, pile = hand + v.runner.deck
+    if (!hand || side !== 'runner') return 0
     for (const id in seen) {
       const access = cardHints[id]?.access
-      if (access?.server === server && cards[id].type === 'event' && possible(id)) return true
+      if (access?.server !== server || cards[id].type !== 'event' || typeof access.cards !== 'number') continue
+      if (access.requiresUntagged && v.runner.tags) continue
+      if (hand <= (access.coreDamage ?? 0)) continue
+      const layers = access.discountPerIce && v.servers.find(s => s.id === server)?.ice.length
+      if ((cards[id].cost ?? 0) - (access.discountPerIce ?? 0) * (layers ?? 0) > v.runner.credits) continue
+      const copies = Math.min(possible(id), pile)
+      let miss = 1
+      for (let i = 0; i < copies; i++) miss *= Math.max(0, 1 - hand / (pile - i))
+      extra = Math.max(extra, access.cards * (1 - miss))
     }
-    return false
+    return extra
   }
   // Conditional bonuses on generic economy are weak evidence alone.
   const tagPlan = side === 'corp' && Object.keys(seen).some(id =>
     id === 'oppo_research' || (corpTraits.tagPayoff.has(id) && !corpTraits.income.has(id)))
-  return { seen, spent, remaining, possible, threat, centralPressure, tagPlan }
+  return { seen, spent, remaining, possible, threat, expectedExtraAccesses, tagPlan }
 }
 
 export type Opponent = ReturnType<typeof scout>

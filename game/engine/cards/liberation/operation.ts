@@ -18,7 +18,8 @@ import {
 } from '../shared/events.ts'
 
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
-const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, 3)
+const mindscapingCap = 3
+const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
 function* payAtThreat(g: Game, p: Piece, fee: number, benefit: Message, reason: 'giveTags' | 'removeClick' | 'shuffle' | 'gainClick'): Flow<boolean> {
   if (
@@ -48,6 +49,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mindscaping: {
+    ai: { tagDamage: { max: mindscapingCap, perTag: true } },
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < mindscapingDamage(g) },
     play: function* (g, p) {
       yield* modes(g, p, 1, {

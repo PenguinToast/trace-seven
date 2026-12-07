@@ -27,8 +27,9 @@ import {
 } from '../shared/events.ts'
 
 const finalityAccess = 3
+const coreDamage = 1
 const coreCost: Effect = function* (g, p) {
-  yield* g.damage(1, 'core', p, true)
+  yield* g.damage(coreDamage, 'core', p, true)
 }
 
 export const eventCards: Record<string, Definition> = {
@@ -122,7 +123,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   finality: {
-    ai: { access: { server: 'rd', when: 'source', cards: finalityAccess } },
+    ai: { access: { server: 'rd', when: 'source', cards: finalityAccess, coreDamage } },
     accessBonus: (_g, _p, { success }) => success === 'rd' ? finalityAccess : 0,
     payExtra: coreCost,
     when: { success: g => g.run?.server === 'rd' },

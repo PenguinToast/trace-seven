@@ -5,20 +5,15 @@ import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, systemReady } from './systems.ts'
-import { bank, counters, has, isAgenda, left, plan, remote, spec, threat } from '../shared.ts'
+import { bank, counters, has, isAgenda, left, plan, remote, spec, stealValue, threat } from '../shared.ts'
 
 const fixed: Record<string, string> = {
-  finality: 'rd',
   illumination: 'rd',
   joy_ride: 'rd',
   khusyuk: 'rd',
-  trick_shot: 'rd',
-  conduit: 'rd',
   stargate: 'rd',
   burner: 'hq',
   transfer_of_wealth: 'hq',
-  tailgate: 'hq',
-  eye_for_an_eye: 'hq',
   chastushka: 'hq',
   baker: 'archives',
   charm_offensive: 'archives',
@@ -26,13 +21,17 @@ const fixed: Record<string, string> = {
   maintenance_access: 'archives',
   eru_ayase_pessoa: 'archives',
 }
-export const runTarget = (id: string) => fixed[id]
+export function runTarget(id: string) {
+  const hint = cardHints[id]?.access
+  return hint?.when === 'source' ? hint.server : fixed[id]
+}
 export function suitable(x: Context, id: string, s: Server) {
-  if (fixed[id]) return fixed[id] === s.id
+  const target = runTarget(id)
+  if (target) return target === s.id
   if (id === 'red_team') return !remote(s) && !x.m.runs?.[s.id]
   if (id === 'hannah_wheels_pilintra') return remote(s)
   if (id === 's_dobrado') return !remote(s)
-  if (id === 'jailbreak' || id === 'take_a_dive') return s.id === 'hq' || s.id === 'rd'
+  if (cardHints[id]?.access?.when === 'source' || id === 'take_a_dive') return s.id === 'hq' || s.id === 'rd'
   if (id === 'bravado' || id === 'kompromat') return s.ice.length > 0
   return true
 }
@@ -212,10 +211,25 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
 }
 
 export function tagPunishment({ v, opponent }: Context) {
-  const identity = v.corp.identity.id === 'au_co_the_gold_standard_in_clones'
-  if (opponent) return opponent.threat('end_of_the_line', identity || opponent.tagPlan)
-  return identity || spec(v.corp.identity)?.faction === 'weyland_consortium' ||
+  if (opponent) return opponent.threat('end_of_the_line')
+  return v.corp.identity.id === 'au_co_the_gold_standard_in_clones' || spec(v.corp.identity)?.faction === 'weyland_consortium' ||
     has(v.corp.discard, 'end_of_the_line') || has(v.corp.discard, 'oppo_research')
+}
+
+const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDamage)
+
+// Price a single operation from its own text. Seeing a way to exploit
+// tags doesn't establish that the Corp also imported End of the Line.
+export function tagDamage(x: Context, tags: number) {
+  if (!tags) return 0
+  if (!x.opponent) return tagPunishment(x) ? 4 : 0
+  let damage = 0
+  for (const id of tagOperations) {
+    if (!x.opponent.threat(id)) continue
+    const rule = cardHints[id]!.tagDamage!
+    damage = Math.max(damage, rule.perTag ? Math.min(tags, rule.max) : rule.max)
+  }
+  return damage
 }
 
 export function scoreDamage(x: Context) {
@@ -276,29 +290,42 @@ export function magistrateCost(x: Context) {
   return x.roots.reduce((n, f) => n + (f.rezzed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
 }
 
+// Before the next card is revealed, only reserve the fee common to all agendas.
+export function stealFee(x: Context, agenda?: Face) {
+  const cordon = x.v.corp.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
+  return magistrateCost(x) + (cordon ? 4 + 2 * counters(agenda) : 0) + (agenda?.id === 'bellona' ? 5 : 0)
+}
+
+type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
+
+// Check each visible prize separately. A program, click or credit cost
+// can put one winning agenda out of reach while leaving another live.
+export function winningArchives(x: Context, s: Server, candidates: Face[], budget: StealBudget) {
+  for (const f of candidates) {
+    if (!isAgenda(f) || x.v.runner.points + stealValue(f.id!, true) < x.v.runner.goal) continue
+    const steal = exposedAgenda(x, s, f, budget)
+    if (steal) return steal
+  }
+}
+
 // Only evaluate a known agenda. Public costs apply even to the winning
 // steal. Tag cleanup and a potential Corp counterattack come afterwards.
-export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
-  hand: number; clicks: number; credits: number; runCredits: number; afterRun: number
-}) {
+export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: StealBudget) {
   const { v } = x, { corp: c, runner: r } = v
   if (agenda.id === 'sds_drone_deployment' && !installedProgram(v)) return
   const clicks = budget.clicks - Number(agenda.id === 'melies_city_luxury_line')
-  const cordon = c.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
-  const fee = (agenda.id === 'bellona' ? 5 : 0) +
-    (cordon ? 4 + 2 * counters(agenda) : 0) + magistrateCost(x)
-  const cash = budget.credits - Math.max(0, fee - budget.runCredits)
+  const cash = budget.credits - Math.max(0, stealFee(x, agenda) - budget.runCredits)
   let hand = budget.hand - ambushBuffer(x, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
   if (clicks < 0 || cash < 0 || hand < 0) return
 
-  const points = spec(agenda).points ?? 0
-  const total = r.points + (agenda.id === 'project_vacheron' ? 0 : points)
+  const points = stealValue(agenda.id!, s.id === 'archives')
+  const total = r.points + points
   if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
   hand += backupDraw(v, successDraw(x))
   hand -= backupDamage(v) + scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2
     : v.heist?.job === 'hq' && agenda.id === 'sting' ? stingDamage(c.scored) : 0)
   if (hand < 0) return
-  const deniesWin = c.points + points >= c.goal && left(agenda) <= 3
+  const deniesWin = remote(s) && c.points + (spec(agenda).points ?? 0) >= c.goal && left(agenda) <= 3
   let bonus = points + (deniesWin ? 24 : 0)
   const tags = (r.tags || 0) + Number(facingBangun(v) && !agenda.facedown) +
     Number(agenda.id === 'tomorrows_headline' || agenda.id === 'oracle_thinktank')
@@ -310,7 +337,7 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const safeBank = Math.max(0, reserve - (canClear ? tags * 2 : 0)) + spare
   if (tags && !canClear) {
     // A possible kill is worth risking if the Corp can otherwise score out.
-    bonus -= safeGrip < 4 && tagPunishment(x) ? (deniesWin ? 8 : 24) : 3
+    bonus -= safeGrip < tagDamage(x, tags) ? (deniesWin ? 8 : 24) : 3
   }
   if (responseRisk(x, safeGrip, safeBank, Math.max(total, c.points))) bonus -= 5
   return plan(bonus, deniesWin ? 'Deny the Corp the points it needs to win.' : 'Steal the visible agenda.')

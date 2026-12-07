@@ -145,7 +145,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
           const groups = opportunities(x, actual)
           // Audit the observer after ranking. Neither pilot gets an opponent list.
           if (x.opponent) {
-            const { seen, spent, remaining, tagPlan, centralPressure } = x.opponent
+            const { seen, spent, remaining, tagPlan, expectedExtraAccesses } = x.opponent
             const deck = library[side === 'corp' ? r : c]
             for (const id in seen) if (seen[id] > (deck.cards[id] ?? 0))
               throw Error('Counted too many copies of ' + id + ' on ' + seed + ' at ' + step)
@@ -153,7 +153,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
             if (remaining < 4) signals.add('belowFour')
             if (!remaining) signals.add('exhausted')
             if (tagPlan) signals.add('tagPlan')
-            if (side === 'corp' && (centralPressure('rd') || centralPressure('hq'))) signals.add('centralEvents')
+            if (side === 'corp' && (expectedExtraAccesses('rd') || expectedExtraAccesses('hq'))) signals.add('centralEvents')
           }
           if (groups.includes('discountEncounter')) {
             const ids = new Set(v.actions.map(a => a.id))

@@ -22,6 +22,7 @@ import {
 
 const main = (s: Site) => ['hq', 'rd'].includes(s.id)
 const tailgateAccess = 2
+const tailgateDiscount = 1
 
 export const eventCards: Record<string, Definition> = {
   chain_reaction: {
@@ -68,9 +69,9 @@ export const eventCards: Record<string, Definition> = {
   },
   sell_out: additionalCost('resource', 4, 2),
   tailgate: {
-    ai: { access: { server: 'hq', when: 'source', cards: tailgateAccess } },
+    ai: { access: { server: 'hq', when: 'source', cards: tailgateAccess, discountPerIce: tailgateDiscount } },
     accessBonus: (_g, _p, { success }) => success === 'hq' ? tailgateAccess : 0,
-    cost: (g) => -g.servers[0].ice.length,
+    cost: (g) => -tailgateDiscount * g.servers[0].ice.length,
     play: runAt('hq'),
     when: { success: g => g.run?.server === 'hq' },
     on: {
