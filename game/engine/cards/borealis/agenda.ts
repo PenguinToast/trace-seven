@@ -26,7 +26,7 @@ export const agendaCards: Record<string, Definition> = {
       yield* g.draw('corp', 3)
     },
   },
-  blood_in_the_water: { requirement: (g) => g.runner.hand.length },
+  blood_in_the_water: { ai: { advancement: 'grip' }, requirement: (g) => g.runner.hand.length },
   regenesis: {
     score: orderAs(g => g.flags.addedArchives ? 'inert' : needsFacedownArchives(g), function* (g, p) {
       if (g.flags.addedArchives) return
@@ -77,7 +77,7 @@ export const agendaCards: Record<string, Definition> = {
       if (t) yield* g.install(t)
     }),
   },
-  freedom_of_information: { requirement: (g) => -g.runner.tags },
+  freedom_of_information: { ai: { advancement: 'discountPerTag' }, requirement: (g) => -g.runner.tags },
   post_truth_dividend: {
     score: function* (g, p) {
       if (yield* g.yes('corp', msg('Draw a card?'), p, 'draw')) yield* g.draw('corp', 1)

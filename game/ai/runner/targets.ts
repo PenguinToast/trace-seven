@@ -218,6 +218,13 @@ export function ambushBuffer(x: Context, s?: Server) {
       if (x.opponent.possible(id)) damage = Math.max(damage, accessDamage(x, id, f))
     }
   }
+  // A facedown agenda can also deal damage after a nonwinning steal.
+  // It cannot share a root with an asset, so reserve the larger hit.
+  if (x.opponent?.list && s.root.some(f => !f.id && !x.m.checked?.includes(f.uid))) {
+    for (const id of damagingAgendas)
+      if (x.opponent.possible(id) && stealValue(id) < x.v.runner.goal - x.v.runner.points)
+        damage = Math.max(damage, stealDamage(x, id) + scoreDamage(x))
+  }
   return damage
 }
 
@@ -239,15 +246,25 @@ export function tagPunishment({ v, opponent }: Context) {
 
 const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDamage)
 
-// Price a single operation from its own text. Seeing a way to exploit
-// tags doesn't establish that the Corp also imported End of the Line.
+// Estimate one hit. A scored agenda needs a viable scoring window.
+// A known installed copy is already outside the hidden pool.
+function canScoreNextTurn(x: Context, id: string) {
+  if (!x.opponent?.list) return false
+  const unknown = x.opponent.possible(id) > 0
+  return x.v.servers.some(s => remote(s) && s.root.some(f => {
+    if (f.id ? f.id !== id : !unknown || x.m.checked?.includes(f.uid)) return false
+    const advances = Math.max(0, (cards[id].advancement ?? 0) - counters(f))
+    return advances + Math.max(0, advances - x.v.corp.credits) <= 3
+  }))
+}
+
 export function tagDamage(x: Context, tags: number) {
   if (!tags) return 0
   if (!x.opponent) return tagPunishment(x) ? 4 : 0
   let damage = 0
   for (const id of tagOperations) {
-    if (!x.opponent.threat(id)) continue
     const rule = cardHints[id]!.tagDamage!
+    if (rule.onScore ? !canScoreNextTurn(x, id) : !x.opponent.threat(id)) continue
     damage = Math.max(damage, rule.perTag ? Math.min(tags, rule.max) : rule.max)
   }
   return damage

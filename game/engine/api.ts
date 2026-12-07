@@ -295,8 +295,10 @@ export type BreakDiscount = {
 export type CardHints = {
   access?: AccessHint
   allCentrals?: 'access' | 'trash'
-  /** Damage from one operation while tagged. Per-tag effects cap at max. */
-  tagDamage?: { max: number; perTag?: true }
+  /** Variable advancement based on the Runner's visible state. */
+  advancement?: 'grip' | 'discountPerTag'
+  /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
+  tagDamage?: { max: number; perTag?: true; onScore?: true }
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }

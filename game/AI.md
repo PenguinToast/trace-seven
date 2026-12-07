@@ -26,11 +26,38 @@ The Corp estimates whether the Runner could have a multiaccess event from the re
 
 The Runner prioritizes a breaker for an exposed stop. When preparing for unknown ice it favors breakers that cover more of the remaining ice and estimates how much the Corp can afford to rez. This treats installations as a sample, even though a player can deliberately choose the worst matchup. The Runner also checks whether tag punishment, ambushes and damage on theft are possible, including imported cards, advancement counters, activation costs and whether stealing would win immediately.
 
+[Draw decisions](ai/runner/draw.ts) use the same access and theft estimates as running. The Runner allows for the card spent to play a run event, core damage as a cost and cards drawn on success. A playable Jailbreak can replace itself before access. A possible Blood in the Water can make a small grip a scoring opportunity. Count the Corp’s credits and the two clicks left after installing from HQ. For unknown remotes the estimate considers affordable traps and damage from a nonwinning steal. An absent Urtica Cipher no longer imposes a second, fixed risk penalty at this step.
+
+[Tag decisions](ai/runner/tags.ts) consider exposed resources, cards in hand that need a clean turn, tag-based Runner strategies and the Corp’s remaining payoffs. Removing one of several tags leaves resources vulnerable. When a full clear would take too many clicks including basic credits, leave room to play income first. A tagged Runner with fewer than two credits and at most three cards also values drawing when at least a quarter of the remaining stack is run or economy events. This is a measure of deck composition. It does not assume a particular draw will be playable. The [same counting routine](ai/remaining.ts) supplies the Corp’s R&D estimate. It checks the visible zones against the starting list and the size of the draw pile.
+
 With no registered list, Hard scouting remembers the most copies seen together, so repeated accesses to one card do not inflate the count. Minimum observed imports bound remaining influence from above. The estimate also applies faction and copy limits and requires a relevant reveal or faction evidence before taking precautions. Adaptive uses this fallback at Hard strength. Missions and Heists skip ordinary scouting.
 
 During a multi-card breach the Runner reserves public steal fees before spending credits on optional trashing. Deep Dive and visible Archives steals use the value of the agenda when stolen, including Project Vacheron’s immediate points from Archives. The Runner can take a winning agenda before spending a limited payment on another card.
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
+
+### Replaying Nightshift and checking other decks
+
+Compare each Runner with the previous open-list Hard pilot. The first two samples keep the original closed-list Corp to reproduce the losses. The other samples keep the previous open-list Corp. The league’s `baseline` seat accepts a frozen policy via `BASELINE` and gets the opposing list actually used for each deal.
+
+```sh
+# Run from game/
+previous=$(mktemp -d)
+fixed=$(mktemp -d)
+git -C .. archive 0b7a4edd game ':!game/public' | tar -x -C "$previous"
+git -C .. archive 621d8a17 game ':!game/public' | tar -x -C "$fixed"
+export BASELINE="$previous/game/ai.ts" SEATS=runner
+RUNNER=nightshift OPPONENT_POLICY="$fixed/game/ai.ts" ./with-bun bun bench/paired.ts 6 open-transfer
+for sample in a b c; do
+  RUNNER=nightshift OPPONENT_POLICY="$fixed/game/ai.ts" ./with-bun bun bench/paired.ts 12 nightshift-recheck-$sample
+done
+RUNNER=nightshift ./with-bun bun bench/paired.ts 36 flow-night
+./with-bun bun bench/paired.ts 6 flow-transfer
+PERTURB=1 ./with-bun bun league.ts evaluate flow-custom 3 baseline,baseline baseline,new
+unset BASELINE SEATS
+```
+
+See [Nightshift results](CHECKS.md#hard-runner-draw-and-tag-decisions--december-7-2026) for how often the first choice mattered and which games changed winners.
 
 ### Testing open decklists
 

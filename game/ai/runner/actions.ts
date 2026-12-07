@@ -8,6 +8,8 @@ import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { canRecharge } from './core.ts'
 import { run } from './runs.ts'
+import { openTagDefense } from './tags.ts'
+import { drawForPressure } from './draw.ts'
 import { ambushBuffer, clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -133,7 +135,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
   }
   if (r.tags && (hard || facingBangun(v))) {
-    const defense = defendTags(x, a, f, r.tags)
+    const defense = openTagDefense(x, a) ?? defendTags(x, a, f, r.tags)
     if (defense) return defense
   }
   if (m.success && hard) {
@@ -159,6 +161,8 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       if (!easy && !x.opponent?.list && spec(v.corp.identity)?.faction === 'jinteki' &&
           hand < Math.min(r.handSize, hard ? Math.max(3, 2 + scoreDamage(x)) : 3))
         return plan(hand < 2 ? 10.1 : 6.6, 'Keep enough cards to survive damage from ice and agendas.')
+      const pressure = drawForPressure(x)
+      if (pressure) return pressure
       const danger = hard && v.servers.some(s => {
         if (!remote(s)) return false
         if (x.opponent?.list) return hand < ambushBuffer(x, s) && hand < r.handSize

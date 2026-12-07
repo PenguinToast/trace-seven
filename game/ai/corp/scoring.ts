@@ -1,3 +1,4 @@
+import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -85,7 +86,8 @@ export function recoverable(x: Context, f: Face, paid = false) {
   const corp = { ...v.corp, credits: v.corp.credits - cost }
   const runner = { ...v.runner, tags: remaining }
   const forecast = { ...x, v: { ...v, corp, runner } }
-  const requirement = f.id === 'freedom_of_information' ? 4 - remaining : spec(f).advancement
+  const base = spec(f).advancement
+  const requirement = base != null && cardHints[f.id!]?.advancement === 'discountPerTag' ? base - remaining : base
   if (requirement == null) return false
   const target = { ...f, advancement: requirement - Number(remaining > 0), counters: undefined }
   return [defaultServer, ...v.servers.filter(s => s.root.some(t => t.id === 'the_holo_man'))]
