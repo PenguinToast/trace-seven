@@ -17,6 +17,8 @@ const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', fun
   if (t) yield* g.rez(t, Infinity)
 })
 
+const orbitalDamage = 4
+
 export const agendaCards: Record<string, Definition> = {
   luminal_transubstantiation: {
     score: orderAs('fixed', function* (g, p) {
@@ -37,8 +39,9 @@ export const agendaCards: Record<string, Definition> = {
   above_the_law: { score: trashRunner(['resource'], true) },
   offworld_office: { score: gain(7) },
   orbital_superiority: {
+    ai: { tagDamage: { max: orbitalDamage, onScore: true } },
     score: function* (g, p) {
-      if (g.runner.tags) yield* g.damage(4, 'meat', p)
+      if (g.runner.tags) yield* g.damage(orbitalDamage, 'meat', p)
       else yield* g.tag(1)
     },
   },

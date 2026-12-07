@@ -2,7 +2,8 @@ import { cards } from '../../catalog.ts'
 import { projectedAccesses } from '../../engine/accessHints.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
-import { isAgenda, spec, stealValue } from '../shared.ts'
+import { remainingDeck } from '../remaining.ts'
+import { isAgenda, stealValue } from '../shared.ts'
 
 function combinations(n: number, k: number) {
   if (k < 0 || k > n) return 0
@@ -11,29 +12,15 @@ function combinations(n: number, k: number) {
   return count
 }
 
-// Recover the multiset, never the order. Incomplete lists and scripted
-// positions with extra cards can make this unknowable from the seat.
 function remaining(v: View) {
-  if (!v.decklist) return
-  const pool = { ...v.decklist }
-  const c = v.corp
-  const outside = [...c.hand, ...c.discard, ...c.scored, ...c.other, ...v.runner.scored, ...v.rig,
-    ...v.servers.flatMap(s => [...s.root, ...s.ice])]
-  for (const f of outside) {
-    if (f.hosted) outside.push(...f.hosted)
-    if (f.id && spec(f)?.side === 'corp') {
-      if (!pool[f.id]) return
-      pool[f.id]--
-    }
-  }
-  let size = 0
+  const pool = remainingDeck(v)
+  if (!pool) return
   const points: number[] = []
   for (const [id, count] of Object.entries(pool)) {
-    size += count
     if (cards[id]?.type === 'agenda')
       for (let i = 0; i < count; i++) points.push(stealValue(id))
   }
-  if (size === c.deck) return points
+  return points
 }
 
 // Conditional on a normal breach and the Runner taking every agenda.

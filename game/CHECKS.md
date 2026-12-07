@@ -51,6 +51,25 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - **Recordings** · Verified full multi-card captions on export, including both-seats playback from the opposite side. The opponent’s private view still hides the choice. Checked old breaker and trash prices, repeated promotion, ambiguous selections, stale menus, mismatched parent digests and pick limits. The full suite passed 2,130 tests on isolated PostgreSQL. The build and checks passed for all 12 language packs.
 - **Responsive checks** · Room rosters and chat notices, localized release notes, and JSON and gzip replay downloads, imports and re-exports each passed all 68 configurations above. Included older text-only imports, short landscape phones, all ten Duo sizes in Chromium and WebKit, fold and safe-area overrides and mixed input. Used browser emulation only. The forced replica delay and historical multi-card fixtures ran in integration tests.
 
+## Hard Runner draw and tag decisions · December 7, 2026
+
+[Reproduction commands](AI.md#replaying-nightshift-and-checking-other-decks) compare the Runner with `0b7a4edd` on the same seed, lists and Corp policy. The first two samples retain the older Corp from the original investigation. The next three use the prior open-list Hard Corp. Each row counts paired deals. The two rechecks informed the policy, so keep them separate from fresh games.
+
+| Sample | Deals | Prior wins | Revised wins | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original Nightshift | 108 | 59 | 66 | 8 | 1 |
+| Nightshift rechecks | 648 | 351 | 375 | 46 | 22 |
+| Fresh Nightshift | 648 | 344 | 354 | 44 | 34 |
+| Fresh stock, 272 pairings | 1,632 | 776 | 822 | 112 | 66 |
+| Unfamiliar, three legal playset swaps on each side | 810 | 355 | 372 | 52 | 35 |
+
+- **Loss review** · Isolating the previous draw and tag changes on the 648 rechecks produced 312 disagreements. The old move was a draw in 309. Replacing just the first changed action recovered 20 of 37 losses and gave back 10 of 28 gains. Among the changes from drawing to taking credits, 13 lost and three won. Of the 83 losses from the entire open-list change, the new pilot recovered 20. It also recovered six of the original 18 losses. The earlier closed-list Runner had won 72 of 108 and 367 of 648.
+- **Replays** · In `nightshift-recheck-c-adv-jinteki-nightshift-3` the Runner drew on the last click of turn one instead of playing Mutual Favor. A larger grip raised the cost of Blood in the Water. In `nightshift-recheck-a-highwater-nightshift-10` it used Jailbreak instead of paying to remove a tag with no resource exposed. Both games flipped to wins. In `nightshift-recheck-b-adv-nbn-nightshift-0` the Runner used Strike Fund before trying to clear three tags with two credits. It still lost.
+- **Alternative lines** · On 524 decisions across 184 games with unchecked remotes, delaying one removal gained seven wins and lost 18 with Telework Contract or Red Team installed. With neither exposed and no projected tag damage it gained 16 and lost eight. These probes overlap within games. On 816 stock deals a separate experiment that simply drew for cheap income while broke gained ten and lost ten.
+- **Transfer** · Eleven of 17 stock Runner lists gained wins, four tied and two declined. On Foot and the jxue16 Worlds deck lost one and three respectively. In a further 24 deals per Corp against the same open-list opponent (`draw-crosscheck`), On Foot went from 245 to 252 wins in 432 games and jxue16 from 230 to 240. Results are sensitive to opponents and shuffles. These are self-play checks.
+- **Coverage** · [Draw tests](tests/ai/runnerDraw.test.ts) cover event density after a discard, funding a full clear, draws on successful runs, grip-dependent scoring and safe remote checks. [Tag tests](tests/ai/runnerTags.test.ts) check resource exposure, an event requiring no tags, unaffordable partial removal and the advancement and credit budget for Orbital Superiority.
+- **Validation** · All 2,163 tests passed with disposable PostgreSQL on rerun after a guest authentication test hit a broken pipe. The translated release dialog passed all 68 [responsive configurations](#responsive-ui-checks), including short landscape phones, every iPhone Duo size, safe areas, rotation and mixed input. Checked opening, text fit, scrolling, closing, reopening and focus with Chromium and WebKit emulation. No physical devices were tested. TypeScript, 473 voice clips, all 12 language packs and the production build passed. Verified the manifest, JS, CSS, health check and WebSocket release on port 4310.
+
 ## Hard Skirmish with open decklists · December 6, 2026
 
 [Matched comparisons](AI.md#testing-open-decklists) change one pilot at a time on identical decks and shuffles. The stock transfer run compares with `621d8a17` against that same frozen opponent across 272 pairings and six deals each. The unfamiliar run swaps three legal playsets per deck on 270 constructed pairings and three deals each. It compares the same current pilot with and without the opponent list, keeping the opposing Hard AI on open lists. The two seats share deals.

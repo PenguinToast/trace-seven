@@ -1,5 +1,6 @@
 /** Offline self-play. Hard gets the opposing starting list in addition to
  * its seat view. Only the label collector and evaluator see hidden cards. */
+import { resolve } from 'node:path'
 import { Match } from './engine.ts'
 import { library } from './lists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
@@ -45,6 +46,11 @@ const styles = variants.length
   : collect
   ? ['mix,mix']
   : ['guard,guard', 'new,guard', 'guard,new', 'new,new']
+// Compare a frozen Hard pilot on the same perturbed lists and shuffles.
+const baseline: typeof choose | undefined = process.env.BASELINE
+  ? (await import(resolve(process.env.BASELINE))).choose : undefined
+if (styles.some(pair => pair.split(',').includes('baseline')) && typeof baseline !== 'function')
+  throw Error('Set BASELINE to an earlier ai.ts exporting choose')
 const shard = Number(process.env.SHARD || 0),
   shards = Number(process.env.SHARDS || 1)
 if (!Number.isSafeInteger(shards) || !Number.isSafeInteger(shard) || shard < 0 || shard >= shards)
@@ -101,6 +107,7 @@ function unfamiliar(deck: Deck, seed: string): Deck {
 }
 function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck) {
   if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
+  if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
   // Retain public scouting while withholding the list on just this seat.
   if (name === 'closed') return choose(v, 'hard', memory)
   if (name === 'guard') return guarded(v, 'hard', memory)

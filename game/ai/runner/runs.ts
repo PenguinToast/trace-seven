@@ -182,15 +182,18 @@ function targetValue(x: Context, s: Server, via: string) {
     else if (unknown.length) {
       const placed = Math.max(...unknown.map((f) => counters(f)))
       reward = (easy ? 4 : hard ? 9.5 : 8.8) + (placed ? (hard ? 5 : 3) : 0)
+      // With a registered list the same threat estimate drives drawing,
+      // target selection and the final safety check after paying for ice.
+      const need = x.opponent?.list ? ambushBuffer(x, s) : 2 + placed
       const weight = m.beliefWeight ?? 12
       if (hard && weight) {
         // A strong read never removes the danger of a lethal ambush.
         const premium = weight * (x.agendaProbability(s) - 0.55)
-        reward += atAccess < 2 + placed ? Math.min(0, premium) : premium
+        reward += atAccess < need ? Math.min(0, premium) : premium
       }
       // Against Demolition, waiting lets an advanced Clearinghouse fire.
       const demolition = v.heist?.systems && v.heist.job === 'hq' && v.heist.plan === 'demolition'
-      if (!easy && !demolition && atAccess < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2)
+      if (!easy && !demolition && atAccess < need && r.deck > 0 && need <= r.handSize + 2)
         risk += hard ? 15 : 11
     } else if (
       s.root.some((f) => ['nico_campaign', 'regolith_mining_license', 'clearinghouse'].includes(f.id ?? ''))
