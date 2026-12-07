@@ -617,7 +617,9 @@ Edit longer text and gameplay messages in the JSON language files. Use the Engli
 
 Keep card IDs, commands, recordings, user text and saved games independent of the display language. Only localize information the server has made visible to that player. The [match log](ui/i18n/log.ts) binds placeholders such as `{card}` and `{server}` to the original public links. [Artwork selection](ui/cards/artwork.ts) gives an explicitly equipped style precedence over a translated stock face.
 
-Trace Seven’s translations are unofficial. Some secondary text, including rulings, used offline machine translation and may need corrections. The verification status in the inspector applies to the source ruling. Changes to these files do not require new voice recordings or a translation service.
+Trace Seven’s own translations are unofficial. The game serves finished translations from its own files. It never sends prompts, chat or player names to a translation service. The first load of a language needs a connection to the game server. Voice recordings stay in English.
+
+Some prompts, hints and rulings were drafted with an offline translation model. The [wording review](CHECKS.md#translation-review--december-6-2026) covered selected text across all 12 languages. Other entries may still contain mistakes. The verification status in the inspector applies to the source ruling. When reviewing a choice, compare it with the English action in context. Check who pays, who acts, whether the effect is optional, what quantity is allowed and when the effect ends. For example, “up to 2” lets a player choose fewer than 2.
 
 [Null Signal Games’ card data](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/translations) supplies searchable names and the few translated rules available as text. Run `python3 data/translations.py` from `game/` to regenerate [the lookup](data/translations.json) from the local archive. It omits unchanged fields. The installer and browser need no translation service.
 

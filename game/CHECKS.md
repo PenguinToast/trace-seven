@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Translation review · December 6, 2026
+
+- **Wording** · Revised 3,504 translations of 760 English messages across all 12 language packs. Used a list of 419 gameplay prompts to prioritize decisions with costs, limits and optional effects. Also reviewed selected hints, log messages and rulings. Corrections include disconnecting from a run, the number of clicks left this turn, whether the Corp can afford a payment, and the difference between trashing any number of cards and trashing all of them.
+- **Offline data** · Edited the checked-in dictionaries directly without calling a translation service. Verified that the production translator returns each corrected entry and that every pack preserves the original placeholders. Rechecked the 2,632 projected log entries and 22,068 caption cases described below.
+- **Verification** · The production build and all 2,022 game tests passed with the revised packs. Repeated six walkthroughs across the 68 responsive layouts. The field guide and lessons, live play and log, multi-card selection, replay moves, puzzles and Heist passed in Chromium and WebKit emulation. Restarted port 4310 and verified the page, manifest, JavaScript, CSS, 12 language files and release notice. The walkthroughs sample game states and languages. They do not show every changed sentence at every size.
+- **Scope** · This was a targeted wording review. The 122,625 entries in the downloadable packs have not all been proofread. These checks do not constitute native-speaker review or publisher approval. The separate [NSG printings](README.md#card-translations) were unchanged.
+
 ## Localization cleanup · December 6, 2026
 
 - **Language packs** · Compared the 446 removed multiline rule entries in each pack with the live formatter’s output. All 5,352 results matched byte for byte, including embedded blank lines and trailing spaces. The change removed 2,388,161 bytes of uncompressed JSON. Compared 2,632 projected log entries in every language for preserved card links, credit amounts and unresolved slots. Checked 22,068 access, installation and trash captions for printed titles and prices.
