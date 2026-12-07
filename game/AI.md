@@ -24,6 +24,12 @@ The [opponent estimate](ai/opponent.ts) subtracts publicly accounted copies from
 
 The Corp estimates whether the Runner could have a multiaccess event from the remaining copies and public grip and stack sizes, sampling without replacement. It checks price and restrictions, including flexible targets such as Jailbreak. Only the strongest applicable event nudges protection of a central with vulnerable agendas. Actual breach odds still use the visible rig and declared run source. Before leaving an agenda out, the Corp prices a possible breaker fetched by an installed Self-modifying Code, including search, memory, installation and breaking through the whole route. A single search cannot fetch two different breakers.
 
+Hard Skirmish compares the whole route before and after stacking ice. The budget accounts for the install fee and the basic credits left this turn. Even a payable outer layer can leave the Corp unable to rez the inner stop. Decks that earn money or advancement from multiple protected remotes can still cover a remote for that payoff. When a central is cheap to enter, credible extra accesses or a possible winning steal increase the value of a second layer that raises the cost of passage.
+
+When a long agenda needs two advances on the install turn, Hard can take a narrower scoring window. It looks for multiple agendas in an accessible HQ, weighs likely extra accesses, and requires a remote that costs more than both the HQ route and the Runner’s current credits. It must still be able to pay for defense and finish next turn. This exception excludes a winning steal. A burst of income or a new breaker can still beat the estimate.
+
+At approach, if only one of two consecutive ice can be rezzed, Hard can pass a layer the Runner can afford to break for less than its rez price. The next layer must have an end-the-run subroutine and remain a stop against the intact rig, including available searches and heap trades. This uses the current rez quote and estimates surcharges on the next ice.
+
 The Runner prioritizes a breaker for an exposed stop. When preparing for unknown ice it favors breakers that cover more of the remaining ice and estimates how much the Corp can afford to rez. This treats installations as a sample, even though a player can deliberately choose the worst matchup. The Runner also checks whether tag punishment, ambushes and damage on theft are possible, including imported cards, advancement counters, activation costs and whether stealing would win immediately.
 
 [Draw decisions](ai/runner/draw.ts) use the same access and theft estimates as running. The Runner allows for the card spent to play a run event, core damage as a cost and cards drawn on success. A playable Jailbreak can replace itself before access. A possible Blood in the Water can make a small grip a scoring opportunity. Count the Corp’s credits and the two clicks left after installing from HQ. For unknown remotes the estimate considers affordable traps and damage from a nonwinning steal. An absent Urtica Cipher no longer imposes a second, fixed risk penalty at this step.
@@ -35,6 +41,24 @@ With no registered list, Hard scouting remembers the most copies seen together, 
 During a multi-card breach the Runner reserves public steal fees before spending credits on optional trashing. Deep Dive and visible Archives steals use the value of the agenda when stolen, including Project Vacheron’s immediate points from Archives. The Runner can take a winning agenda before spending a limited payment on another card.
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
+
+### Reviewing Corp losses
+
+Run these comparisons from `game/`. The Corp receives the Runner list used for that deal, including substitutions. The opposing Hard Runner stays fixed. Both seats use their own projections throughout.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive 01ee7485 game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1
+./with-bun bun league.ts evaluate corp-review 8 baseline,baseline new,baseline > /tmp/corp-review.jsonl
+PERTURB=1 ./with-bun bun league.ts evaluate corp-adapt 4 baseline,baseline new,baseline > /tmp/corp-adapt.jsonl
+SEATS=corp ./with-bun bun bench/paired.ts 6 corp-transfer > /tmp/corp-transfer.jsonl
+SEAT=corp ./with-bun bun bench/archetypes.ts 12 corp-probes > /tmp/corp-probes.jsonl
+```
+
+In league evaluation, [the review](bench/corpReview.ts) counts direct installs, ice rezzes, passed ice rez opportunities and Corp turn ends. A flooded HQ has at least two agendas occupying at least half the hand. A waiting turn ends with an agenda in HQ and none installed. The final server and its ice come from the winning agenda and the final board. Examine the action trace before attributing a loss to either signal. For example, set `TRACE=corp-review/adv-weyland/snowmelt/4 CORP=adv-weyland RUNNER=snowmelt` on the first league command.
+
+In paired play, the same flag adds a third replay when the Corp result changes. At the first disagreement it takes the original move, records that move in memory and resumes the new policy. If `revertedWin` differs from `afterWin`, that single intervention changed the winner in the revised line. Later decisions can also matter. The paired seeds use hyphens and the league seeds use slashes.
 
 ### Replaying Nightshift and checking other decks
 

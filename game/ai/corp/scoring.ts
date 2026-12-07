@@ -2,7 +2,7 @@ import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
 import { scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
@@ -243,6 +243,21 @@ export function canConcealAgenda(x: Context) {
   )
 }
 
+// A split helps when the Runner can attack HQ more cheaply than the
+// remote. Potential HQ events influence urgency, never actual breach odds.
+function relieveHQ(x: Context, f: Face, tax: number, reserve: number) {
+  const { corp: c, runner: r } = x.v
+  const hq = x.server('hq')
+  if (!x.opponent?.list || !hq || tax < Math.max(3, r.credits + 1) || r.points + stealValue(f.id!) >= r.goal)
+    return false
+  const agendas = c.hand.filter(isAgenda).length
+  if (agendas < 2 || !c.hand.includes(f)) return false
+  const risk = x.strategy.breach(hq)
+  if (!risk || risk.hit + x.strategy.repeatHQ * agendas / c.hand.length < 0.5) return false
+  const central = serverDefense(x, hq, reserve)
+  return !central.stop && central.tax <= r.credits + 2 && central.tax < tax
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
@@ -292,7 +307,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // away from a profitable central even if they can get in.
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
     (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
-  if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest) return skip
+  const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
+  // Long agendas need both a full install turn and a full scoring turn.
+  // With acceleration in hand or a shorter agenda we can wait for a safer window.
+  if (narrow && (now < 2 || !relieveHQ(x, f, guard.tax, reserve))) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13
@@ -301,10 +319,14 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     const later = needed - now
     const nextActions = Math.max(Math.ceil(later / 2), later - bonusAdvance(x))
     const after = reserve - guard.paid + c.clicks - 1 - now + (incomeOnAdvance(x) ? 1 : 0)
-    if (after + 3 - nextActions < nextActions) score -= 3.2
+    if (after + 3 - nextActions < nextActions) {
+      if (narrow) return skip
+      score -= 3.2
+    }
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
   }
+  if (narrow) return plan(score, 'Move an agenda out of HQ while the remote costs more to attack.')
   if (split) return plan(Math.max(12, score), 'Spread the agendas across HQ and a defended scoring remote.')
   return plan(score, 'Keep the remote funded and finish this agenda on your next turn.')
 }

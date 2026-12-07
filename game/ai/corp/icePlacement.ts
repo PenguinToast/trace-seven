@@ -144,19 +144,42 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     )
   )
     return skip
+  // A new outer layer can strand the inner one. Compare the routes
+  // after paying the installation fee, spending limited break tools in
+  // encounter order. Horizontal decks also get value from covering a
+  // remote for their operations, even before they can rez its ice.
+  const defense = protection(x, s, budget)
+  let gain = 0
+  if (x.opponent?.list && v.phase === 'action' && !(x.m.corpStyle?.horizontal && remote(s))) {
+    const remaining = budget - s.ice.length
+    if (cost > remaining) return skip
+    if (s.ice.length) {
+      gain = protection(x, { ...s, ice: [...s.ice, f] }, remaining) - defense
+      if (gain <= 0) return skip
+    }
+  }
   const duplicate = s.ice.some((i) => i.id === id)
   const coverage = missionThreat ?? addedDefense(x, s, f, budget)
   // Compare the chance of a steal after this ice leaves HQ. Give
   // extra weight to a breach that can end the game on the spot.
   const risk = remote(s) ? undefined : x.strategy.breach(s, f)
   const urgency = risk ? risk.hit + 1.5 * risk.win : 0
+  // A cheap route through existing ice can still give up the game or
+  // invite multiaccess. A listed event may justify another layer, but
+  // only count actual access bonuses in the chance of a winning steal.
+  if (risk?.hit && defense <= 2.5 && gain >= 1.3 && coverage >= 2) {
+    const pressure = s.id === 'rd' ? x.strategy.multiRD || x.strategy.repeatRD >= 0.5
+      : x.strategy.multiHQ || x.strategy.repeatHQ >= 0.5
+    if (risk.win || pressure)
+      return plan(10 + urgency + Math.min(gain, 8) * 0.15, 'Reinforce a central the Runner can breach cheaply.')
+  }
   if (x.strategy.shared && s.id === 'rd' && !s.ice.length && coverage >= 1.3 && cost <= budget &&
       (x.strategy.multiRD || (risk && risk.win >= 0.5)))
     return plan((risk ? 10 + urgency : 10.9) + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
   // With clicks left, a single short agenda can still move to a
   // scoring remote instead of spending the only ice guarding HQ.
   const urgentHQ = risk && (risk.win > 0 || (risk.hit >= 0.5 && (x.strategy.multiHQ || agendas.length > 1 || c.clicks === 1)))
-  if (s.id === 'hq' && urgentHQ && (x.strategy.multiHQ || !s.ice.length) && protection(x, s, budget) < 3 &&
+  if (s.id === 'hq' && urgentHQ && (x.strategy.multiHQ || !s.ice.length) && defense < 3 &&
       coverage >= 2 && cost <= budget - s.ice.length)
     return plan(10 + urgency + Math.min(coverage, 8) * 0.15, 'Keep a thin HQ from giving up an agenda on one cheap run.')
   // Even an empty HQ can become a free steal on the next draw. Once
@@ -194,7 +217,6 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
       'Build multiple defended remotes to multiply credit or advancement effects.',
     )
   }
-  const defense = protection(x, s, budget)
   const site = { cost, budget, coverage, defense, agendas, deployed, attrition, hit: risk?.hit }
   let score = remote(s)
     ? remotePriority(x, s, site, occupied)
