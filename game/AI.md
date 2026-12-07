@@ -2,6 +2,12 @@
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to the player in that seat. A bot cannot inspect the opponent’s deck, hidden cards, seed or either deck’s shuffled order. In-progress solo rewinds restore the earlier observations.
 
+## Hard play under pressure
+
+In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threatens several agendas or the winning points. It checks the hand limit, remaining R&D, visible extra accesses and how much the Runner can pay. A useful ice install can still come first. When recovering cards from Archives, the Corp weighs a refill or a playable defense against more income. It avoids funding an extra layer on an empty remote when it cannot afford to rez that ice even after taking credits for the rest of the turn.
+
+The Runner tracks which installed cards it actually accessed. If a successful run left a single unknown card unchecked, it can try that server once more this turn. The usual estimates for damage, ice and credits still apply. Malandragem exposes its bypass choices to the pilot so it can spend a counter before paying to break ice.
+
 ## Offline engine search
 
 Use the [expert benchmark](bench/heist-expert.md) to compare the regular Architect pilots with a searching Runner, Corp, or both. Each searching seat compares up to five legal first actions across six plausible hidden deals. The ordinary pilots play through the opponent’s reply and a small model scores the next turn. If no alternative can still reach the support threshold, search stops early. All arms share the ordinary Heist route, loadout and prep jobs. The same pilot can play faction and advanced sparring. It runs offline only. Hints, live matches and difficulty settings are unchanged.

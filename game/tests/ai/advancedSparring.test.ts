@@ -221,10 +221,10 @@ test('Epiphany leaves Kingmaking below the draws, then scores it with The Holo M
 
 test('Architect moves Adrian Seis from R&D to protect a newly installed agenda before the Runner acts', () => {
   const g = new Match('seis', library['adv-jinteki'], library['adv-criminal'])
-  start(g)
   const [seis, agenda] = hand(g, 'corp', 'adrian_seis', 'fujii_asset_retrieval')
   exercise(g.install(seis, 'rd', Infinity))
   exercise(g.install(agenda, 'new', Infinity))
+  start(g)
   autoplayUntil(g, () => g.active === 'runner')
   assert.ok(seis.rezzed)
   assert.equal(seis.server, agenda.server)

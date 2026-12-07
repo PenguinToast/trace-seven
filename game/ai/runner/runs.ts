@@ -153,7 +153,10 @@ function targetValue(x: Context, s: Server, via: string) {
           : 0.4
     reason = 'A single successful breach lets you check every card in Archives.'
   } else {
-    if (repeat && !mission && !(hard && lone && (isAgenda(lone) || hostile))) return
+    // Adrian Seis can be the only card accessed on a successful run.
+    // Once it is gone, allow one more attempt at the unchecked card.
+    const retry = count === 1 && unknown.length === 1
+    if (repeat && !mission && !(hard && lone && (isAgenda(lone) || hostile || retry))) return
     if (s.root.some((f) => isAgenda(f) || m.agendas?.includes(f.uid))) reward = 20
     else if (unknown.length) {
       const placed = Math.max(...unknown.map((f) => counters(f)))

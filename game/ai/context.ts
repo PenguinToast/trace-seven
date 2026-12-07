@@ -62,7 +62,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   return {
     v,
     m,
-    strategy: corpStrategy(v, depth <= 0),
+    strategy: corpStrategy(v, depth),
     easy: depth <= 0,
     hard: depth === 2,
     intro: Math.max(0, -tier),
