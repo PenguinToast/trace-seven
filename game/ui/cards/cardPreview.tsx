@@ -2,7 +2,8 @@ import type { Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect } from 'react'
 import { isHoverMove } from '../device.ts'
-import { cardSurface, fullArt } from './cardArt.ts'
+import type { Language } from '../i18n/translator.ts'
+import { cardSurface, fullArt, previewTranslation } from './cardArt.ts'
 import { useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
@@ -35,7 +36,7 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate) 
     note.textContent = t(source.dataset.actionNote)
     summary.append(note)
   }
-  if (summary.childElementCount) (preview.querySelector('.systemNotes') ?? preview).append(summary)
+  if (summary.childElementCount) (preview.querySelector('.previewNotes') ?? preview).append(summary)
 }
 
 // Measure the full card even on an overlapping stack or a hosted-card tab.
@@ -119,9 +120,9 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const inset = close && close.bottom < top && close.bottom < h / 5 &&
     !nearLeft && !nearRight ? Math.max(0, close.bottom) : 0
   const above = space(top - inset), below = space(h - bottom)
-  // Give system consequences enough room to read when a short window
+  // Give translated rules and system consequences enough room to read when a short window
   // would otherwise squeeze them into a sliver beside the selected card.
-  const notes = art.nextElementSibling?.classList.contains('systemNotes')
+  const notes = art.nextElementSibling?.classList.contains('previewNotes')
   const vertical = !notes && !nearLeft && !nearRight && beside < size && Math.max(above, below) * ratio > beside
   const room = notes ? Math.max(beside, Math.min(320, space(w))) : vertical ? space(w) : beside
   const width = Math.min(art.nextElementSibling ? 375 : size, room)
@@ -162,11 +163,28 @@ function pin(preview: HTMLElement, x: number, close: () => void, t: Translate) {
   return dialog
 }
 
+// Supply readable text alongside a stock image when only the English
+// printing is available. Resolve precisely the face already being shown.
+function translatedPreview(art: string, language: Language) {
+  const face = previewTranslation(art, language)
+  if (!face) return
+  const notes = document.createElement('div')
+  notes.className = 'previewNotes'
+  const copy = document.createElement('div')
+  copy.className = 'previewTranslation'
+  const heading = document.createElement('strong')
+  heading.textContent = face.title
+  copy.append(heading, language.text(face.text))
+  notes.append(copy)
+  return notes
+}
+
 // Delegate across the application. Only a held or hovered card loads
 // large art, and pointer motion never rerenders the board.
 export function CardPreview() {
   const cardArt = useCardArt()
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   useEffect(() => {
     let source: HTMLElement | undefined
     let preview: HTMLElement | undefined
@@ -208,10 +226,12 @@ export function CardPreview() {
           img.alt = ''
           img.draggable = false
           img.className = 'hoverArt'
-          img.src = fullArt(el.hasAttribute('data-printing') ? thumb : cardArt(thumb))
+          const art = el.hasAttribute('data-printing') ? thumb : cardArt(thumb)
+          img.src = fullArt(art)
           preview.append(img)
           const print = systemPrintingForArt(thumb)
-          if (print) preview.append(systemPreview(print, t))
+          const notes = print ? systemPreview(print, t) : translatedPreview(art, language)
+          if (notes) preview.append(notes)
         } else if (touch) {
           const label = document.createElement('h3')
           label.textContent = t(el.dataset.choice ? 'Active choices' : 'Facedown')
@@ -304,6 +324,6 @@ export function CardPreview() {
       clear()
       events.abort()
     }
-  }, [cardArt, t])
+  }, [cardArt, language, t])
   return null
 }

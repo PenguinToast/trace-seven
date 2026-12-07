@@ -1,6 +1,7 @@
 import { cards, type Card } from '../../catalog.ts'
 import { heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
+import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import { identityName, nameKey } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
@@ -11,9 +12,12 @@ export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
-// Additional titles transcribed from the same print sheets as translatedArt.
+// Every translated image has a transcription, including unchanged names.
 // An alternate identity face uses the same code/face key as its artwork.
 const sheets: Partial<Record<Locale, Record<string, string>>> = printedTitles
+// Trace Seven translations are only for printings without an NSG title or image.
+// Keeping unchanged proper names here records that their spelling was reviewed.
+const supplied: Partial<Record<Locale, Record<string, string>>> = gameTitles
 const titleKey = (title: string) => nameKey(title).replace(/[“”]/g, '"')
 const mentions = new Map<string, { card: Card; face?: number; short?: boolean; subtitle?: boolean }>()
 const shortTitle = (title: string) => title.split(/\s*:\s+|\s*：\s*/u, 1)[0]
@@ -29,10 +33,14 @@ for (const card of [...Object.values(cards), ...heistCards]) {
   }
   card.faces.forEach(({ title }, i) => mentions.set(titleKey(title), { card, face: i + 1 }))
 }
+// These spellings occur in choices and older recordings.
+mentions.set('Détente', { card: cards.detente })
+mentions.set('Ezam', { card: cards.ezam })
 // These short forms occur independently in effects and instructions. Their
 // spelling and word order vary between translations of the full identity.
 const nicknames = new Set(['Bankhar', 'Mercia', 'Arissana', 'Esâ', 'Hoshiko', 'Loup', 'Padma', 'Sable', 'Tāo', 'Zahya',
-  'Hiram', 'Dewi', 'Sebastião', 'Magdalene', 'Mirrormorph'])
+  'Hiram', 'Dewi', 'Sebastião', 'Magdalene', 'Mirrormorph', 'Captain Padma', 'Epiphany', 'Nebula Talent',
+  'Ob Logistics', 'Poétrï', 'Pravdivost', 'Phoenix', 'Thunderbolt', 'Vic', 'WAKE Implant'])
 const printedNames = new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentions.keys(), ...nicknames]
   .sort((a, b) => b.length - a.length)
   .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’ʼ]").replace(/"/g, '["“”]'))
@@ -47,10 +55,12 @@ const earlierRules = new Set(['cerebral_overwriter', 'colossus', 'false_lead'])
 export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
   const fields = printings[locale]
   const sheet = sheets[locale]
+  const extra = supplied[locale]
   const cache = new WeakMap<Card, LocalizedCard>()
   function printed(c: Card, face?: number) {
-    if (face) return sheet?.[c.code + '/' + face] ?? c.faces[face - 1]?.title
-    return fields?.[c.code]?.title ?? sheet?.[c.code] ?? (c.set === 'heist' ? t(c.title) : c.title)
+    if (c.set === 'heist') return t(c.title)
+    const key = face ? c.code + '/' + face : c.code
+    return sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
   }
   function name(english: string) {
     if (nicknames.has(english)) return t(english)
@@ -82,7 +92,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     }))
     if (!row && title === c.title && text === c.text &&
       faces.every((f, i) => f.title === c.faces[i].title && f.text === c.faces[i].text)) return c
-    const result = { ...c, ...row, title, text, faces, gameTranslation: text !== row?.text && text !== c.text }
+    const result = { ...c, ...row, title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
     cache.set(c, result)
     return result
   }

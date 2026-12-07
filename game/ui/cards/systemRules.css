@@ -17,44 +17,49 @@
 }
 .systemRules > div > span:first-child > span { color: #c4d7e7; font-size: .93em; }
 .systemRules > div > span:first-child > b { color: inherit; }
-.systemNotes {
+.previewNotes {
   width: min(100%, 375px); flex: none;
   font: 15px/1.23 bar;
   box-shadow: 0 7px 24px #0007;
   background: #233d50;
   border: 1px solid #435e72;
 }
-.systemNotes .systemRules { gap: 1px; }
-.systemNotes .systemRules > div { padding: 6px 9px; }
+.previewTranslation {
+  white-space: pre-line; overflow-wrap: anywhere; text-align: left;
+  color: #e2edf5; background: #081c2a; padding: 7px 10px;
+}
+.previewTranslation strong { display: block; margin-bottom: 3px; color: var(--mint); font: 1.16em/1.12 cond; }
+.previewNotes .systemRules { gap: 1px; }
+.previewNotes .systemRules > div { padding: 6px 9px; }
 /* Keep the log's compact and dual-screen rules free to hide its side pane. */
-:where(.eventPreview:has(.systemRules)) { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
-.eventPreview:has(.systemRules) > button.bare { flex: 1; min-height: 120px; gap: 6px; }
+:where(.eventPreview:has(.systemRules, .previewTranslation)) { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.eventPreview:has(.systemRules, .previewTranslation) > button.bare { flex: 1; min-height: 120px; gap: 6px; }
 .eventPreview .systemRules { font: 15px/1.16 cond; gap: 3px; }
 .eventPreview .systemRules > div { padding: 5px 7px; line-height: 1.16; }
 @media (max-height: 680px) {
-  .eventPreview:has(.systemRules) > button.bare { min-height: 74px; flex-direction: row; gap: 10px; }
-  .eventPreview:has(.systemRules) img { max-height: 100%; }
+  .eventPreview:has(.systemRules, .previewTranslation) > button.bare { min-height: 74px; flex-direction: row; gap: 10px; }
+  .eventPreview:has(.systemRules, .previewTranslation) img { max-height: 100%; }
 }
-.hoverArt + .systemNotes { margin: 6px auto 0; }
-.touchPreview .hoverArt + .systemNotes { margin: 0; overflow: auto; max-height: calc(100cqh - 76px); }
-.touchPreview .hoverPreview .systemNotes .tokenSummary { margin: auto; }
+.hoverArt + .previewNotes { margin: 6px auto 0; }
+.touchPreview .hoverArt + .previewNotes { margin: 0; overflow: auto; max-height: calc(100cqh - 76px); }
+.touchPreview .hoverPreview .previewNotes .tokenSummary { margin: auto; }
 @container touch (orientation: landscape) {
-  .touchPreview > div:has(.hoverArt + .systemNotes) {
+  .touchPreview > div:has(.hoverArt + .previewNotes) {
     grid-template-rows: minmax(0,1fr) 38px;
     grid-template-columns: minmax(0,1fr) min(375px,59cqw);
     gap: 5px 12px;
   }
-  .touchPreview[data-right] > div:has(.systemNotes) {
+  .touchPreview[data-right] > div:has(.previewNotes) {
     grid-template-columns: min(375px,59cqw) minmax(0,1fr);
   }
-  .touchPreview .hoverArt + .systemNotes { grid-area: notes; max-height: 100%; align-self: center; }
-  .touchPreview:has(.systemNotes) .hoverArt { height: auto; width: min(100%, 71cqh, 600px); }
-  .touchPreview:has(.hoverArt):not(:has(.tokenSummary)):has(.systemNotes) .bare { grid-area: close; align-self: end; }
+  .touchPreview .hoverArt + .previewNotes { grid-area: notes; max-height: 100%; align-self: center; }
+  .touchPreview:has(.previewNotes) .hoverArt { height: auto; width: min(100%, 71cqh, 600px); }
+  .touchPreview:has(.hoverArt):not(:has(.tokenSummary)):has(.previewNotes) .bare { grid-area: close; align-self: end; }
 }
 @media (max-height: 480px), (max-width: 480px) {
-  .systemNotes { font: 15px/1.16 cond; }
-  .systemNotes .systemRules > div { padding: 4px 7px; line-height: 1.16; }
-  .systemNotes .systemRules > div > span:first-child { margin-bottom: 1px; }
+  .previewNotes { font: 15px/1.16 cond; }
+  .previewNotes .systemRules > div { padding: 4px 7px; line-height: 1.16; }
+  .previewNotes .systemRules > div > span:first-child { margin-bottom: 1px; }
 }
 @media (max-height: 600px), (max-width: 850px) {
   dialog .details.systemDetails { display: grid; grid-template-columns: min(34%, 42dvh) minmax(0,1fr); gap: 12px; }

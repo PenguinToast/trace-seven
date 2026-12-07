@@ -37,13 +37,16 @@ def clean(value):
     return re.sub(r'<[^>]*>|\{/?i\}', '', (value or '').replace('<li>', '\n• ')).strip()
 
 
-# Match the actual print-and-play faces in translatedArtSources.json.
-# NSG normalized these names in netrunner-cards-json commit c0460d70124f.
-# Retain the newer title for search and import as well.
-printed_names = {
-    ('es', '30075'): 'Fondos de Riesgo',
-    ('it', '30030'): 'Scommessa Sicura',
-    ('fr', '26094'): 'Flux Quotidien',
+# A printed name takes precedence even if it is unchanged from English.
+# Keep different archive spellings for deck search and import.
+printed_names = json.loads((here / 'printedTitles.json').read_text())
+
+# These archived rules use an older title in the body. Transcribe the
+# corresponding print wording so it agrees with the title on the image.
+printed_text = {
+    ('it', '26094'): 'Quando installi questa risorsa, carica 8[credit] su di essa. Quando è scarica, eliminala.\nQuando il tuo turno inizia, prendi 2[credit] da questa risorsa.',
+    ('ko', '26094'): '이 리소스가 설치될 때 8[credit]을 이 위에 놓는다. 남은 크레딧이 없을 경우 폐기한다.\n당신의 차례가 시작될 때, 이 리소스로부터 2[credit]을 가져간다.',
+    ('pl', '26094'): 'Po zainstalowaniu tego zasobu załaduj go 8[credit]. Kiedy będzie pusty, skasuj go.\nNa początku twojej tury zabierz 2[credit] z tej karty.',
 }
 
 result = {}
@@ -64,11 +67,16 @@ for lang, rows in sorted(packs.items()):
         if key == 'colossus' and text.startswith('Colossus can be advanced'):
             text = ''
         fields = {}
-        if name and name != card['title']:
+        printed = printed_names.get(locale, {}).get(card['code'])
+        if name and not printed:
             fields['title'] = name
-        printed = printed_names.get((locale, card['code']))
-        if printed and name != printed:
-            fields.update(title=printed, alias=name)
+        elif name and name != printed and name != card['title']:
+            fields['alias'] = name
+        text = printed_text.get((locale, card['code']), text)
+        if locale == 'ja' and card['code'] == '26099' and printed:
+            text = text.replace('大脳の上書き', printed)
+        if printed and name and name != printed:
+            text = text.replace(name, printed)
         if text and text != card['text']:
             fields['text'] = text
         if fields:

@@ -50,7 +50,7 @@ export function SystemRules({ print }: { print: SystemPrinting }) {
 // inert text there so a held card can't trigger a keyword or board action.
 export function systemPreview(print: SystemPrinting, t: Translate) {
   const notes = document.createElement('div')
-  notes.className = 'systemNotes'
+  notes.className = 'previewNotes'
   const rows = document.createElement('div')
   rows.className = 'systemRules'
   for (const { title, note, text, side } of outcomes(print)) {

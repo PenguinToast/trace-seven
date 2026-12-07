@@ -16,7 +16,7 @@ import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText as renderPart, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { useCardArt } from '../cards/artwork.ts'
-import { fullArt } from '../cards/cardArt.ts'
+import { fullArt, previewTranslation } from '../cards/cardArt.ts'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
 import './matchLog.css'
@@ -95,7 +95,8 @@ const Entries = memo(function Entries({
   compact?: boolean
   showTurn?: (turn: number) => void
 }) {
-  const { title, t, locale } = useLanguage()
+  const language = useLanguage()
+  const { title, t, locale } = language
   const art = useLogArt()
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
@@ -115,17 +116,18 @@ const Entries = memo(function Entries({
           <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
             {display.map((p, j) => {
               if (p.kind === 'card' && p.id) {
-                const system = systemPrintingForId(p.id)
+                const image = art(p)
+                const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
                 return (
                   <button
                     key={j}
                     className="eventCard"
-                    data-preview={art(p)}
-                    data-custom-hover={system ? undefined : true}
+                    data-preview={image}
+                    data-custom-hover={withNotes ? undefined : true}
                     aria-haspopup="dialog"
                     aria-label={t('Inspect') + ' ' + title(p)}
                     onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') preview(compact && system ? undefined : p)
+                      if (e.pointerType === 'mouse') preview(compact && withNotes ? undefined : p)
                     }}
                     onFocus={(e) => {
                       if (e.currentTarget.matches(':focus-visible')) preview(p)
@@ -298,6 +300,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
   }, [filtered])
   const showing = hover || latest
   const print = showing?.id && systemPrintingForId(showing.id)
+  const translated = showing && previewTranslation(art(showing), language)
   const showTurn = useCallback((n: number) => {
     select(String(n))
     search('')
@@ -413,6 +416,9 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
                 <span>{t(hover ? 'Card preview' : 'Latest card')} · {t('Inspect')} <Glyph name="launch" /></span>
               </button>
               {print && <SystemRules print={print} />}
+              {translated && <div className="previewTranslation">
+                <strong>{translated.title}</strong>{renderPart(translated.text)}
+              </div>}
             </aside>
           )}
         </div>

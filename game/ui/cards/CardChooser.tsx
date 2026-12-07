@@ -195,7 +195,7 @@ export function CardChooser({
             </button>
             <IceStats ice={ice} />
           </div>}
-          {view.pickHint && <div className="pickHint">{richText(t(view.pickHint))}</div>}
+          {view.pickHint && <div className="pickHint">{richText(caption(view.pickHint))}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
             {count !== results.length && (quantity(results.length, 'choice') + ' · ')}

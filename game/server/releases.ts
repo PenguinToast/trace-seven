@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'printed-card-names'
+const notesId = 'all-card-names'
 const notes: ReleaseNotes = {
-  title: 'Card names and effects',
+  title: 'Every card in your language',
   changes: [
-    'Find cards by their printed names in your language or in English.',
-    'Read more card effects, match log entries and replay moves in your language.',
+    'Find and play cards by their translated names, even when there’s no official translation.',
+    'Hover over a card or press and hold it to read translated rules alongside English artwork.',
   ],
 }
 
