@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Game transactions and ordered card effects · December 7, 2026
+
+- Compared the engine at `6abcad8d`, uninterrupted play and recovery at every decision in 95 games. All 26,535 decisions agreed across seeds 1–50, 301–330 with Hard and manual funding, and 401–415 with manual timing.
+- In a disposable PostgreSQL game the Corp’s Konjin bid wrote a 377-byte delta. It stored the amount once, left the pending encounter unchanged and charged both bids once after recovery. Across 82 positions the playback test wrote 67,817 bytes against 243,482 in the legacy format.
+- Verified independent copies of a granted or variable subroutine, interrupted draws with a saved amount, source attribution and simultaneous triggers. Both the historical conversion and save preflight rejected a retired instruction on a rewind ancestor even when the current head was valid.
+- All 24 local saves reopened, with 11 unchanged and 13 refreshed. The read-only backfill function planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,715,838 bytes. The deployment registry was absent locally. Only disposable test schemas exercised writes.
+- All 2,256 Node tests and 42 targeted production Bun tests passed. `npm run check` covered 941 registered choices and effects, 197 subroutines, 449 decision definitions and 1,515 delegations. The build passed. The restarted server on port 4310 matched the built assets and WebSocket version.
+
 ## Action and trigger recovery · December 7, 2026
 
 - Compared 60 games with `d9d022df` using seeds 1–30, 301–320 with Hard and manual funding, and 401–410 with manual timing. The previous engine, uninterrupted engine and cold restores agreed at all 16,680 decisions. Each restore also re-encoded its action, response baseline and pending effects.

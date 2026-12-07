@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { ask, after, follow, resolved, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -24,17 +24,22 @@ const mindscapingCap = 3
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
 type ThreatCost = { g: Game; fee: number; reason: 'giveTags' | 'removeClick' | 'shuffle' | 'gainClick' }
-function* payAtThreat(g: Game, p: Piece, fee: number, reason: ThreatCost['reason']): Flow<boolean> {
-  if (threat(g) < 3 || g.money(C) < fee) return false
+function* payAtThreat(g: Game, p: Piece, fee: number, reason: ThreatCost['reason']): Flow {
+  if (threat(g) < 3 || g.money(C) < fee) return
   return yield* acceptThreatCostConfirm({ g, p, fee, reason })
 }
-const acceptThreatCostConfirm = ask('threat', 'confirm-pay',
+const acceptThreatCostConfirm = ask({ mechanic: 'threat', choose: 'pay-for-bonus' },
   ({ g, p, fee, reason }: ThreatCost & { p: Piece }) => g.yes(C, msg('Pay {0} credits to {1}?', fee, threatBenefits[reason]), p),
-  function* ({ g, fee, reason }, accepted): Flow<boolean> {
-    if (!accepted) return false
-    return yield* follow(g.fund(C, fee, { reason }), paidThreatCost, {})
+  function* ({ g, p, fee, reason }, accepted): Flow {
+    if (!accepted) return
+    const payment = g.fund(C, fee, { reason })
+    switch (reason) {
+      case 'giveTags': return yield* follow(payment, giveAdditionalTags, { g })
+      case 'removeClick': return yield* follow(payment, removeAdditionalClick, { g, p })
+      case 'shuffle': return yield* follow(payment, shuffleAnother, { g })
+      case 'gainClick': return yield* follow(payment, gainClick, { g, p })
+    }
   })
-const paidThreatCost = after('threat', 'paid', function* (): Flow<boolean> { return true })
 
 export const operationCards: Record<string, Definition> = {
   greasing_the_palm: {
@@ -91,7 +96,7 @@ export const operationCards: Record<string, Definition> = {
       if (list.length === 2 && g.random(2)) list.reverse()
       for (const t of list) g.move(t, 'deck')
       if (g.runner.hand.length)
-        return yield* follow(payAtThreat(g, p, 2, 'shuffle'), shuffleAnother, { g })
+        return yield* payAtThreat(g, p, 2, 'shuffle')
     },
   },
   sudden_commandment: {
@@ -107,45 +112,44 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
-const greasingThePalmPlayAfterGainFrom = after('greasing_the_palm', 'play-after-gain-from',
+const greasingThePalmPlayAfterGainFrom = after({ card: 'greasing_the_palm', do: 'offer-install-from-hq' },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(greasingInstall({ g }), greasingThePalmPlayAfterInstall, { g, p })
   })
 
-const mindscapingAfterDraw = after('mindscaping', 'after-draw',
+const mindscapingAfterDraw = after({ card: 'mindscaping', do: 'trigger-agenda-operation-credit' },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(g.emit('agendaOpCredit', p), mindscapingAfterEmit, { g })
   })
 
-const oppoResearchPlayAfterTag = after('oppo_research', 'play-after-tag',
+const oppoResearchPlayAfterTag = after({ card: 'oppo_research', do: 'offer-additional-tags' },
   function* ({ g, p }: CardContext): Flow {
-    return yield* follow(payAtThreat(g, p, 5, 'giveTags'), oppoResearchPlayAfterPayAtThreat, { g })
+    return yield* payAtThreat(g, p, 5, 'giveTags')
   })
 
-const pivotPlayAfterSearch = after('pivot', 'play-after-search',
+const pivotPlayAfterSearch = after({ card: 'pivot', do: 'offer-hq-play-or-install-at-threat' },
   function* ({ g }: { g: Game }): Flow {
     if (threat(g) < 3) return
     return yield* pivotPlayTarget({ g })
   })
 
-const activePolicingPlayAfterInstall = after('active_policing', 'play-after-install',
+const activePolicingPlayAfterInstall = after({ card: 'active_policing', do: 'remove-click-and-offer-another' },
   function* ({ g, p }: CardContext): Flow {
     actionChange(g, p, -1)
-    return yield* follow(payAtThreat(g, p, 2, 'removeClick'), activePolicingPlayAfterPayAtThreat, { g, p })
+    return yield* payAtThreat(g, p, 2, 'removeClick')
   })
 
-const corporateHospitalityPlayAfterDraw = after('corporate_hospitality', 'play-after-draw',
+const corporateHospitalityPlayAfterDraw = after({ card: 'corporate_hospitality', do: 'trigger-agenda-operation-credit' },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(g.emit('agendaOpCredit', p), corporateHospitalityPlayAfterEmit, { g })
   })
 
-const suddenCommandmentPlayAfterDraw = after('sudden_commandment', 'play-after-draw',
+const suddenCommandmentPlayAfterDraw = after({ card: 'sudden_commandment', do: 'offer-nonterminal-operation' },
   function* ({ g, p, first }: { g: Game; p: Piece; first: boolean }): Flow {
     return yield* suddenCommandmentPlayTarget({ g, p, first })
   })
 
-const shuffleAnother = after('bring_them_home', 'shuffle-another', function* ({ g }: { g: Game }, paid: boolean): Flow {
-  if (!paid) return
+const shuffleAnother = after({ card: 'bring_them_home', do: 'shuffle-random-grip-card-into-stack', amount: 1 }, function* ({ g }: { g: Game }): Flow {
   const set = sample(g, g.runner.hand, 1)
   reveal(g, set)
   g.move(set[0], 'deck')
@@ -153,31 +157,32 @@ const shuffleAnother = after('bring_them_home', 'shuffle-another', function* ({ 
 })
 
 const virusTargets = (g: Game) => [...g.installed(C), ...g.rig].filter(t => t.counters.virus > 0)
-function businessLabel(g: Game, i: number) {
-  if (i === 1) return virusTargets(g).length
+const businessEffects = ['advance', 'remove-virus'] as const
+type BusinessEffect = typeof businessEffects[number]
+function businessLabel(g: Game, effect: BusinessEffect) {
+  if (effect === 'remove-virus') return virusTargets(g).length
     ? msg('Remove all virus counters from 1 card') : msg('Remove virus counters (none on the board)')
   return g.installed(C).some(advanceable)
     ? msg('Place 1 advancement on each of up to 2 cards') : msg('Place advancements (no eligible cards)')
 }
 
-type BusinessChoice = { g: Game; p: Piece; remaining: number }
-const businessAsUsualPlayChoice = ask('business_as_usual', 'choice-first',
+type BusinessChoice = CardContext & { remaining: BusinessEffect }
+const businessAsUsualPlayChoice = ask({ card: 'business_as_usual', choose: 'advance-or-clear-virus-counters' },
   ({ g, p }: CardContext) => g.choose(
     C,
     threat(g) >= 3 ? msg('Choose one effect. Then you may use the other.') : msg('Choose one effect'),
-    [
-      { value: 'advance', ...labeled(businessLabel(g, 0)) },
-      { value: 'remove-virus', ...labeled(businessLabel(g, 1)) },
-    ],
+    businessEffects.map(value => ({ value, ...labeled(businessLabel(g, value)) })),
     p,
     'mode',
   ),
   function* ({ g, p }, i): Flow {
-    return yield* follow(businessEffect(g, p, i), offerOtherEffect, { g, p, remaining: 1 - i })
+    const effect = businessEffects[i]
+    const remaining = effect === 'advance' ? 'remove-virus' : 'advance'
+    return yield* follow(businessEffect(g, p, effect), offerOtherEffect, { g, p, remaining })
   })
 
-function* businessEffect(g: Game, p: Piece, i: number): Flow {
-  if (i === 1) return yield* clearVirusesTarget({ g })
+function* businessEffect(g: Game, p: Piece, effect: BusinessEffect): Flow {
+  if (effect === 'remove-virus') return yield* clearVirusesTarget({ g })
   return yield* businessAdvancements({ g, p })
 }
 
@@ -191,7 +196,7 @@ const businessAdvancements = selectCards('business_as_usual',
     for (const t of cards) g.placeAdvancement(t, 1, p)
   })
 
-const clearVirusesTarget = ask('business_as_usual', 'target-clear-viruses',
+const clearVirusesTarget = ask({ card: 'business_as_usual', choose: 'clear-virus-counters' },
   ({ g }: { g: Game }) => g.pick(
     C, msg('Remove all virus counters from which card?'), virusTargets(g), false, undefined, { verb: 'Clear viruses' },
   ),
@@ -199,33 +204,27 @@ const clearVirusesTarget = ask('business_as_usual', 'target-clear-viruses',
     if (q) delete q.counters.virus
   })
 
-const greasingThePalmPlayAfterInstall = after('greasing_the_palm', 'play-after-install',
+const greasingThePalmPlayAfterInstall = after({ card: 'greasing_the_palm', do: 'offer-advancement-for-tag' },
   function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
     if (!q || !hasTag(g)) return
     return yield* removeTagConfirm({ g, p, q })
   })
 
-type Advancement = { g: Game; p: Piece; q: Piece }
-const removeTagConfirm = ask('greasing_the_palm', 'confirm-remove-tag',
+const removeTagConfirm = ask({ card: 'greasing_the_palm', choose: 'remove-tag-to-advance' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Remove 1 tag to place 1 advancement counter on {0}?', cardName(q.card.title)), p),
   function* (data, accepted): Flow {
-    if (accepted) return yield* follow(data.g.removeTags(1, data.p), advanceInstalled, data)
+    if (accepted) return yield* follow(data.g.removeTags(1, data.p), advanceInstalled, { g: data.g, p: data.p, target: data.q })
   })
-const advanceInstalled = after('greasing_the_palm', 'advance', function* ({ g, p, q }: Advancement): Flow {
-  g.placeAdvancement(q, 1, p)
-})
+const advanceInstalled = result({ card: 'greasing_the_palm', do: 'place-advancement', amount: 1 })
 
-const mindscapingAfterEmit = after('mindscaping', 'after-emit',
+const mindscapingAfterEmit = after({ card: 'mindscaping', do: 'return-hq-card-to-top-of-rd' },
   function* ({ g }: { g: Game }): Flow {
     return yield* mindscapingTarget({ g })
   })
 
-const oppoResearchPlayAfterPayAtThreat = after('oppo_research', 'play-after-pay-at-threat',
-  function* ({ g }: { g: Game }, answer: boolean): Flow {
-    if (answer) yield* g.tag(2)
-  })
+const giveAdditionalTags = result({ card: 'oppo_research', do: 'give-tags', amount: 2 })
 
-const pivotPlayTarget = ask('pivot', 'play-target',
+const pivotPlayTarget = ask({ card: 'pivot', choose: 'play-or-install-from-hq' },
   ({ g }: { g: Game }) => g.pick(
     C,
     msg('Play or install from HQ?'),
@@ -241,17 +240,17 @@ const pivotPlayTarget = ask('pivot', 'play-target',
     }
   })
 
-const activePolicingPlayAfterPayAtThreat = after('active_policing', 'play-after-pay-at-threat',
-  function* ({ g, p }: CardContext, answer: boolean): Flow {
-    if (answer) actionChange(g, p, -1)
+const removeAdditionalClick = after({ card: 'active_policing', do: 'remove-click', side: 'runner', amount: 1 },
+  function* ({ g, p }: CardContext): Flow {
+    actionChange(g, p, -1)
   })
 
-const corporateHospitalityPlayAfterEmit = after('corporate_hospitality', 'play-after-emit',
+const corporateHospitalityPlayAfterEmit = after({ card: 'corporate_hospitality', do: 'recover-from-archives' },
   function* ({ g }: { g: Game }): Flow {
     return yield* corporateHospitalityPlayTarget({ g })
   })
 
-const suddenCommandmentPlayTarget = ask('sudden_commandment', 'play-target',
+const suddenCommandmentPlayTarget = ask({ card: 'sudden_commandment', choose: 'play-nonterminal-operation' },
   ({ g }: { g: Game; p: Piece; first: boolean }) => g.pick(
     C,
     msg('Play a non-terminal operation?'),
@@ -264,36 +263,33 @@ const suddenCommandmentPlayTarget = ask('sudden_commandment', 'play-target',
     return yield* follow(q ? g.play(q) : resolved(), suddenCommandmentPlayAfterPlay, { g, p, first })
   })
 
-const offerOtherEffect = after('business_as_usual', 'offer-other', function* (choice: BusinessChoice): Flow {
+const offerOtherEffect = after({ card: 'business_as_usual', do: 'offer-unused-effect-at-threat' }, function* (choice: BusinessChoice): Flow {
   if (threat(choice.g) >= 3) return yield* otherEffectConfirm(choice)
 })
-const otherEffectConfirm = ask('business_as_usual', 'confirm-second',
-  ({ g, p, remaining }: { g: Game; p: Piece; remaining: number }) => g.yes(C, msg('Threat 3 · {0}?', businessLabel(g, remaining)), p),
+const otherEffectConfirm = ask({ card: 'business_as_usual', choose: 'use-other-effect' },
+  ({ g, p, remaining }: BusinessChoice) => g.yes(C, msg('Threat 3 · {0}?', businessLabel(g, remaining)), p),
   function* ({ g, p, remaining }, accepted): Flow {
     if (accepted) return yield* businessEffect(g, p, remaining)
   })
 
-const mindscapingTarget = ask('mindscaping', 'top-of-rd',
+const mindscapingTarget = ask({ card: 'mindscaping', choose: 'card-for-top-of-rd' },
   ({ g }: { g: Game }) => g.pick(C, msg('Put on top of R&D'), g.corp.hand, false, undefined, { purpose: 'returnToDeck', verb: 'Put on top' }),
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'deck')
   })
 
-const corporateHospitalityPlayTarget = ask('corporate_hospitality', 'play-target',
+const corporateHospitalityPlayTarget = ask({ card: 'corporate_hospitality', choose: 'card-to-recover' },
   ({ g }: { g: Game }) => g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, undefined, { purpose: 'recover' }),
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
 
-const suddenCommandmentPlayAfterPlay = after('sudden_commandment', 'play-after-play',
+const suddenCommandmentPlayAfterPlay = after({ card: 'sudden_commandment', do: 'offer-click-for-first-mandate' },
   function* ({ g, p, first }: { g: Game; p: Piece; first: boolean }): Flow {
-    if (first) return yield* follow(payAtThreat(g, p, 3, 'gainClick'), gainClick, { g, p })
+    if (first) return yield* payAtThreat(g, p, 3, 'gainClick')
   })
 
-const gainClick = after('sudden_commandment', 'gain-click',
-  function* ({ g, p }: CardContext, paid: boolean): Flow {
-    if (paid) g.changeClicks('corp', 1, p)
-  })
+const gainClick = result({ card: 'sudden_commandment', do: 'gain-clicks', side: 'corp', amount: 1 })
 
 const mindscapingModes = defineModes('mindscaping', (g, p) => ({
   'gain-4-credits-draw-2-return-1-to-r-d': {

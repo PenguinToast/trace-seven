@@ -20,7 +20,7 @@ import {
   dynamic,
 } from './rigCases.ts'
 
-const jackOutCost = ask('fixture', 'jack-out-cost', ({ g }: { g: Game }) =>
+const jackOutCost = ask({ choose: 'jack-out-cost' }, ({ g }: { g: Game }) =>
   g.pick('runner', msg('Trash a program to jack out'), g.rig.filter(t => t.card.type === 'program'), true),
   function* (_, program) { return program })
 

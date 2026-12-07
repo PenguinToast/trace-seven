@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -201,18 +201,18 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const hyperbaricBoost = after('hyperbaric', 'boost',
+const hyperbaricBoost = after({ card: 'hyperbaric', do: 'boost-with-power-counter', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     g.boost(p, () => counter(p, 'power', 1))
   })
 
-const abaasyTrashCardTarget = ask('abaasy', 'target-trash-card',
+const abaasyTrashCardTarget = ask({ card: 'abaasy', choose: 'card-to-trash-for-draw' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' }),
   function* ({ g }, q): Flow {
     if (q) return yield* follow(g.trash(q), abaasyDraw, { g })
   })
 
-const hushRehostTarget = ask('hush', 'target-rehost',
+const hushRehostTarget = ask({ card: 'hush', choose: 'new-ice-host' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Choose a new host'),
@@ -224,13 +224,13 @@ const hushRehostTarget = ask('hush', 'target-rehost',
     if (t) rehostTrojan(p, t)
   })
 
-const ngaExpendConfirm = ask('nga', 'confirm-expend',
+const ngaExpendConfirm = ask({ card: 'nga', choose: 'spend-power-to-sabotage' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 1 power counter to sabotage 1?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(expend(g, p, { sabotage: 1 }), ngaSabotage, { g, p })
   })
 
-const worldTreeTrashCardTarget = ask('world_tree', 'target-trash-card',
+const worldTreeTrashCardTarget = ask({ card: 'world_tree', choose: 'card-to-trash-for-replacement' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Trash a card to search your stack?'),
@@ -251,19 +251,16 @@ const worldTreeTrashCardTarget = ask('world_tree', 'target-trash-card',
     return yield* follow(g.trash(old), worldTreeCheckMemory, { g, p, type, old })
   })
 
-const abaasyDraw = after('abaasy', 'draw',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.draw('runner', 1)
-  })
+const abaasyDraw = result({ card: 'abaasy', do: 'draw', side: 'runner', amount: 1 })
 
-const ngaSabotage = after('nga', 'sabotage',
+const ngaSabotage = after({ card: 'nga', do: 'sabotage', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     yield* sabotage(1)(g, p)
   })
 
 type WorldTree = { g: Game; p: Piece; type?: string; old: Piece }
 
-const worldTreeCheckMemory = after('world_tree', 'check-memory',
+const worldTreeCheckMemory = after({ card: 'world_tree', do: 'free-memory-and-replace-card', discount: 3 },
   function* (state: WorldTree): Flow {
     const { g } = state
     if (g.memory() > g.maxMemory())
@@ -271,7 +268,7 @@ const worldTreeCheckMemory = after('world_tree', 'check-memory',
     yield* replaceWorldTreeCard(state)
   })
 
-const worldTreeProgramTarget = ask('world_tree', 'target-free-memory',
+const worldTreeProgramTarget = ask({ card: 'world_tree', choose: 'program-to-trash-for-memory' },
   ({ g, p }: WorldTree) => g.pick('runner', msg('Free memory · Trash a program'),
     g.rig.filter(program), false, p, { purpose: 'trash' }),
   function* (state, over?: Piece): Flow {

@@ -1,4 +1,4 @@
-import { after, ask, follow } from '../../effects.ts'
+import { reply, after, ask, follow } from '../../effects.ts'
 import { msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
 import type { CardContext, Flow, Game, PickDetails, Piece } from '../../api.ts'
@@ -34,11 +34,11 @@ export function pickGroup(data: object, commit: string, distinct?: boolean, rema
 // subtract the chosen copies (or all copies of the chosen titles).
 export function selectCards<D extends { g: Game }, T>(
   id: string, build: (data: D) => Selection, finish: (data: NoInfer<D>, picked: Piece[]) => Flow<T>,
-  stage = 'select-cards',
+  purpose = 'select-cards',
 ) {
   type Targets = D & { picked: Piece[] }
 
-  const chosen = after(id, stage + '-selected', function* (data: Targets, next?: Piece): Flow<T> {
+  const chosen = reply(function* (data: Targets, next?: Piece): Flow<T> {
     if (!next) return yield* finish(data, data.picked)
     data.picked.push(next)
     return yield* selectNext(data)
@@ -48,7 +48,7 @@ export function selectCards<D extends { g: Game }, T>(
     return Math.min(count, distinctTitles ? new Set(pieces.map(p => p.id)).size : pieces.length)
   }
 
-  const choose = ask(id, stage, (data: Targets) => {
+  const choose = ask({ card: id, choose: purpose }, (data: Targets) => {
     const selection = build(data)
     const { side, prompt, pieces, count, focus, optional = false, distinctTitles = false, remainder, ...details } = selection
     const { g, picked } = data
@@ -119,7 +119,7 @@ function* recycleNext(data: SequentialRecycle): Flow<Piece[]> {
   return yield* recyclePick(data)
 }
 
-const recyclePick = ask('recycle', 'card', ({ g, p, zone, optional }: SequentialRecycle) => {
+const recyclePick = ask({ choose: 'recycle-card' }, ({ g, p, zone, optional }: SequentialRecycle) => {
   const prompt = zone === 'hand' ? msg('Shuffle a card from HQ into R&D?') : msg('Shuffle a card from Archives into R&D?')
   return g.pick('corp', prompt, g.corp[zone], optional, p, { purpose: 'recycle' })
 },
@@ -135,7 +135,10 @@ function finishRecycle(g: Game, zone: SequentialRecycle['zone'], targets: Piece[
   return targets
 }
 
-const targetsTrashed = after('selection', 'trashed-from-hand',
+export const installedCard = after({ receipt: 'installed' },
+  function* ({ installed }: { installed: Piece }): Flow<Piece> { return installed })
+
+const targetsTrashed = after({ receipt: 'trashed' },
   function* ({ targets }: { targets: Piece[] }): Flow<Piece[]> {
     return targets
   })

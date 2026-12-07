@@ -9,7 +9,7 @@ import { runChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit, usedThisRun } from '../../runLimits.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece, Run } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
@@ -144,9 +144,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         p.marks.used = g.serial
         p.counters.virus--
-        const r = g.run!
-        const target = r.ice!
-        return yield* pelangiChangeSubtypeChoice({ g, p, target, r })
+        return yield* pelangiChangeSubtypeChoice({ g, p, target: g.run!.ice! })
       },
       (g, p) => g.run?.phase === 'encounter-ice' && once(g, p) && p.counters.virus > 0,
       'Add type',
@@ -238,7 +236,7 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const stargateTrashCardCard = ask('stargate', 'card-trash-card',
+const stargateTrashCardCard = ask({ card: 'stargate', choose: 'rd-card-to-trash' },
   ({ g, p }: CardContext) => {
     const top = g.corp.deck.slice(0, 3)
     return choosePrints('runner', msg('Trash one of these cards'), top, p, undefined, {
@@ -250,19 +248,19 @@ const stargateTrashCardCard = ask('stargate', 'card-trash-card',
     yield* g.trash(g.corp.deck[i], true)
   })
 
-const pelangiChangeSubtypeChoice = ask('pelangi', 'choice-change-subtype',
-  ({ g, p, target }: { g: Game; p: Piece; target: Piece; r: Run }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target.card.title)),
+const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' },
+  ({ g, p, target }: { g: Game; p: Piece; target: Piece }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target.card.title)),
     iceKinds.map(type => ({ value: type, ...choiceLabel({ kind: 'iceType', type, present: g.subtype(target, type) }) })), p),
-  function* ({ g, p, r, target }, i): Flow {
-    r.boosts['type:' + iceKinds[i] + ':' + r.ice!.uid] = 1
-    const encounter = r.boosts
+  function* ({ g, p, target }, i): Flow {
+    const encounter = g.run!.boosts
+    encounter['type:' + iceKinds[i] + ':' + target.uid] = 1
     runChoice(g, p, { card: target, rule: 'iceType', subtype: iceKinds[i] },
       { encounter })
     g.log(L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
       { card: L.card(target.card.title), types: L.msg(iceKinds[i]) }), L.card(p.card.title), L.amount('counter', L.counter(1, 'virus'))))
   })
 
-const afterimagePayConfirm = ask('afterimage', 'confirm-pay',
+const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass', cost: 2 },
   ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!.card.title)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -271,7 +269,7 @@ const afterimagePayConfirm = ask('afterimage', 'confirm-pay',
     }
   })
 
-const cordycepsChooseSecondIceTarget = ask('cordyceps', 'target-choose-second-ice',
+const cordycepsChooseSecondIceTarget = ask({ card: 'cordyceps', choose: 'ice-on-attacked-server' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Spend 1 virus counter to swap ice?'),
@@ -280,38 +278,38 @@ const cordycepsChooseSecondIceTarget = ask('cordyceps', 'target-choose-second-ic
     p,
     { verb: 'Swap', declineLabel: 'Keep counter', hint: msg('Pick ice here, then the ice it trades places with.') },
   ),
-  function* ({ g, p }, a): Flow {
-    if (!a) return
-    const site = g.servers.find(s => s.id === a.server)!
-    return yield* cordycepsSwapIceTarget({ g, p, a, site })
+  function* ({ g, p }, firstIce): Flow {
+    if (!firstIce) return
+    const site = g.servers.find(s => s.id === firstIce.server)!
+    return yield* cordycepsSwapIceTarget({ g, p, firstIce, site })
   })
 
-const smcTrashProgram = after('self_modifying_code', 'trash-program',
+const smcTrashProgram = after({ card: 'self_modifying_code', do: 'trash-self' },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(g.trash(p), smcSearch, { g, p })
   })
 
-const afterimageBypass = after('afterimage', 'bypass',
+const afterimageBypass = after({ card: 'afterimage', do: 'bypass-ice' },
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p, L.amount('credits', L.credits(2, true)))
   })
 
-const cordycepsSwapIceTarget = ask('cordyceps', 'target-swap-ice',
-  ({ g, p, a, site }: { g: Game; p: Piece; a: Piece; site: Site }) => {
-    const from = joinMessages([serverName(site.label), msg('ice {0}', site.ice.indexOf(a) + 1)])
-    return g.pick('runner', a.rezzed ? msg('Swap with {0} on {1}', cardName(a.card.title), from) : msg('Swap with {0}', from),
-      swapTargets(g, a), false, p, { verb: 'Swap' })
+const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
+  ({ g, p, firstIce, site }: { g: Game; p: Piece; firstIce: Piece; site: Site }) => {
+    const from = joinMessages([serverName(site.label), msg('ice {0}', site.ice.indexOf(firstIce) + 1)])
+    return g.pick('runner', firstIce.rezzed ? msg('Swap with {0} on {1}', cardName(firstIce.card.title), from) : msg('Swap with {0}', from),
+      swapTargets(g, firstIce), false, p, { verb: 'Swap' })
   },
-  function* ({ g, p, a }, b): Flow {
+  function* ({ g, p, firstIce }, b): Flow {
     if (b) {
       p.marks.used = g.serial
       p.counters.virus--
       g.log(L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p.card.title)))
-      swapIce(g, a, b, 'runner')
+      swapIce(g, firstIce, b, 'runner')
     }
   })
 
-const smcSearch = after('self_modifying_code', 'search',
+const smcSearch = after({ card: 'self_modifying_code', do: 'search-stack-for-program' },
   function* ({ g, p }: CardContext): Flow {
     yield* smcProgram({ g, p })
   })

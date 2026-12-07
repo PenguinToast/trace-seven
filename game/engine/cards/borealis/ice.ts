@@ -1,5 +1,5 @@
 import { namedSub } from '../../encounterSubs.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
@@ -33,7 +33,7 @@ import {
   when,
 } from '../shared/ice.ts'
 
-const envelopmentTrash = namedSub('envelopment/trash', { ...labeled(msg('Trash this ice.')), effect: selfTrash })
+const envelopmentTrash = namedSub(['envelopment', 'trash-self'], { ...labeled(msg('Trash this ice.')), effect: selfTrash })
 
 const harmonic = (g: Game) => defenses(g).filter((q) => q.rezzed && g.subtype(q, 'harmonic'))
 
@@ -67,7 +67,10 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   anemone: {
-    rez: when(attacked, trashHandFor('anemone', msg('Trash a card from HQ to do 2 net damage'), net(2))),
+    rez: when(attacked, trashHandFor(
+      { card: 'anemone', do: 'deal-damage', damageType: 'net', amount: 2 },
+      msg('Trash a card from HQ to do 2 net damage'),
+    )),
     subs: [net(1)],
   },
   bathynomus: { strength: (g, p) => (p.server === 'archives' ? 3 : 0), subs: [net(3)] },
@@ -130,7 +133,7 @@ export const iceCards: Record<string, Definition> = {
   hafrun: {
     rez: when(
       attacked,
-      trashHandFor('hafrun', msg('Trash a card to disable a breaker during this run'), function* (g, p) {
+      trashHandFor({ card: 'hafrun', do: 'prevent-breaking', duration: 'run' }, msg('Trash a card to disable a breaker during this run'), function* (g, p) {
         return yield* hafrunBlockProgramTarget({ g, p })
       }),
     ),
@@ -163,7 +166,7 @@ export const iceCards: Record<string, Definition> = {
       return yield* anvilTrashCostTarget({ g, p })
     },
     subs: [
-      chain('anvil', gain(1), loss(1)),
+      chain({ card: 'anvil', do: 'lose-credits', side: 'runner', amount: 1 }, gain(1)),
       risk({ trash: true }, function* (g, p) {
         return yield* anvilTrashTargetTarget({ g, p })
       }),
@@ -171,7 +174,7 @@ export const iceCards: Record<string, Definition> = {
   },
 }
 
-const hakarlDerezTarget = ask('hakarl_1_0', 'target-derez',
+const hakarlDerezTarget = ask({ card: 'hakarl_1_0', choose: 'card-to-derez-for-bioroid-lock' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Derez a card to prevent bioroid click breaks'),
@@ -191,14 +194,14 @@ const hakarlDerezTarget = ask('hakarl_1_0', 'target-derez',
     }
   })
 
-const waveChooseCardConfirm = ask('wave', 'confirm-choose-card',
+const waveChooseCardConfirm = ask({ card: 'wave', choose: 'search-rd-for-ice' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Search R&D for ice?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* waveRevealTarget({ g, p })
   })
 
-const vasilisaPayTarget = ask('vasilisa', 'target-pay',
+const vasilisaPayTarget = ask({ card: 'vasilisa', choose: 'card-to-advance', cost: 1 },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Pay {0} credit to place an advancement counter', 1),
@@ -208,10 +211,10 @@ const vasilisaPayTarget = ask('vasilisa', 'target-pay',
     { purpose: 'advance' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.fund('corp', 1), vasilisaAdvance, { g, p, q })
+    if (q) return yield* follow(g.fund('corp', 1), vasilisaAdvance, { g, p, target: q })
   })
 
-const stavkaTrashCardTarget = ask('stavka', 'target-trash-card',
+const stavkaTrashCardTarget = ask({ card: 'stavka', choose: 'card-to-trash-for-strength' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash another installed card for +5 strength this run'),
@@ -224,13 +227,13 @@ const stavkaTrashCardTarget = ask('stavka', 'target-trash-card',
     if (q) return yield* follow(g.trash(q), stavkaBoost, { g, p })
   })
 
-const bloopDerezCostTarget = ask('bloop', 'target-derez-cost',
+const bloopDerezCostTarget = ask({ card: 'bloop', choose: 'harmonic-ice-to-derez' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Derez another harmonic ice'), harmonic(g), false, p),
   function* (_, q): Flow<{ kind: 'derez'; card: Piece; }> {
     return { kind: 'derez', card: q! }
   })
 
-const hafrunBlockProgramTarget = ask('hafrun', 'target-block-program',
+const hafrunBlockProgramTarget = ask({ card: 'hafrun', choose: 'card-to-prevent-from-breaking' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Prevent this card from breaking subroutines'),
@@ -247,7 +250,7 @@ const hafrunBlockProgramTarget = ask('hafrun', 'target-block-program',
     }
   })
 
-const vampyronassaDrawChoice = ask('vampyronassa', 'choice-draw',
+const vampyronassaDrawChoice = ask({ card: 'vampyronassa', choose: 'cards-to-draw', limit: 2 },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('How many cards?'),
@@ -262,7 +265,7 @@ const vampyronassaDrawChoice = ask('vampyronassa', 'choice-draw',
     if (n) yield* g.draw('corp', n)
   })
 
-const klevetnikMuteTarget = ask('klevetnik', 'target-mute',
+const klevetnikMuteTarget = ask({ card: 'klevetnik', choose: 'resource-to-blank' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Give the Runner 2 credits to blank a resource'),
@@ -282,7 +285,7 @@ const klevetnikMuteTarget = ask('klevetnik', 'target-mute',
     }
   })
 
-const tsarevnaRestrictBreaksConfirm = ask('unsmiling_tsarevna', 'confirm-restrict-breaks',
+const tsarevnaRestrictBreaksConfirm = ask({ card: 'unsmiling_tsarevna', choose: 'pay-runner-to-restrict-breaks' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -292,7 +295,7 @@ const tsarevnaRestrictBreaksConfirm = ask('unsmiling_tsarevna', 'confirm-restric
     }
   })
 
-const anvilTrashCostTarget = ask('anvil', 'target-trash-cost',
+const anvilTrashCostTarget = ask({ card: 'anvil', choose: 'card-to-trash-for-protection' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash another installed card to protect Anvil’s printed subroutines this encounter'),
@@ -305,13 +308,13 @@ const anvilTrashCostTarget = ask('anvil', 'target-trash-cost',
     if (q) return yield* follow(g.trash(q), anvilBlockBreaks, { g, p })
   })
 
-const anvilTrashTargetTarget = ask('anvil', 'target-trash-target',
+const anvilTrashTargetTarget = ask({ card: 'anvil', choose: 'runner-card-to-trash' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash one installed card'), g.installed('runner'), false, p, { purpose: 'trash' }),
   function* ({ g }, q): Flow {
     if (q) yield* g.trashMany([q], 'runner')
   })
 
-const waveRevealTarget = ask('wave', 'target-reveal',
+const waveRevealTarget = ask({ card: 'wave', choose: 'ice-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Reveal ice and add it to HQ'),
@@ -327,24 +330,21 @@ const waveRevealTarget = ask('wave', 'target-reveal',
     g.shuffle('corp')
   })
 
-const vasilisaAdvance = after('vasilisa', 'advance',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
-    g.placeAdvancement(q, 1, p)
-  })
+const vasilisaAdvance = result({ card: 'vasilisa', do: 'place-advancement', amount: 1 })
 
-const stavkaBoost = after('stavka', 'boost',
+const stavkaBoost = after({ card: 'stavka', do: 'gain-strength', amount: 5, duration: 'run' },
   function* ({ g, p }: CardContext): Flow {
     strengthen(g, p, 5)
     if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p.card.title), n: 5 })))
   })
 
-const anvilBlockBreaks = after('anvil', 'block-breaks',
+const anvilBlockBreaks = after({ card: 'anvil', do: 'protect-printed-subroutines', duration: 'encounter' },
   function* ({ g, p }: CardContext): Flow {
     g.run!.boosts['printedLimit:' + p.uid] = 0
     g.log(L.source(p.card.title, L.msg('Runner can’t break printed subroutines this encounter')))
   })
 
-const removeAdvancementConfirm = ask('mestnichestvo', 'confirm-drain-credits',
+const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-advancement-to-drain-credits' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Remove 1 advancement to drain 3 credits?'), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return

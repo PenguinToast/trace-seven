@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -7,7 +7,7 @@ import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
-import { arrangeRD } from '../shared/events.ts'
+import { defineRDOrder } from '../shared/events.ts'
 import { advanceable } from '../shared/resources.ts'
 import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -60,7 +60,7 @@ export const assetCards: Record<string, Definition> = {
   behold: {
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap('behold', 4, function* (g) {
+    access: paidTrap({ card: 'behold', do: 'give-tags', amount: 2 }, 4, function* (g) {
       yield* g.tag(2)
     }),
   },
@@ -83,8 +83,8 @@ export const assetCards: Record<string, Definition> = {
       }),
     },
     abilities: ability('Trash · take all credits', msg('Cash out'), 0, function* (g, p) {
-      const n = p.counters.credit || 0
-      return yield* follow(g.trash(p), cybersandHarvesterAbilitiesAfterTrash, { g, n })
+      const credits = p.counters.credit || 0
+      return yield* follow(g.trash(p), cybersandHarvesterAbilitiesAfterTrash, { g, amount: credits })
     }),
   },
   b_1001: {
@@ -197,7 +197,7 @@ export const assetCards: Record<string, Definition> = {
 }
 
 const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity']
-const balancedCoverageChoice = ask('balanced_coverage', 'predict-type',
+const balancedCoverageChoice = ask({ card: 'balanced_coverage', choose: 'predict-top-card-type' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Predict the type of the top card of R&D'),
@@ -212,17 +212,11 @@ const balancedCoverageChoice = ask('balanced_coverage', 'predict-type',
     if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
   })
 
-const cybersandHarvesterAbilitiesAfterTrash = after('cybersand_harvester', 'abilities-after-trash',
-  function* ({ g, n }: { g: Game; n: number }): Flow {
-    g.gain(C, n)
-  })
+const cybersandHarvesterAbilitiesAfterTrash = result({ card: 'cybersand_harvester', do: 'gain-credits', side: 'corp', amount: 'variable' })
 
-const b1001AbilitiesAfterRemoveTags = after('b_1001', 'abilities-after-remove-tags',
-  function* ({ g }: { g: Game }): Flow {
-    g.endRun()
-  })
+const b1001AbilitiesAfterRemoveTags = result({ card: 'b_1001', do: 'end-run' })
 
-const warmReceptionAfterInstall = after('warm_reception', 'after-install',
+const warmReceptionAfterInstall = after({ card: 'warm_reception', do: 'prohibit-scoring-and-offer-derez' },
   function* ({ g, p }: CardContext, t: Piece | undefined): Flow {
     if (t) preventScore(g, p, t)
     if (bare(g, p)) {
@@ -230,7 +224,7 @@ const warmReceptionAfterInstall = after('warm_reception', 'after-install',
     }
   })
 
-const workingPrototypeAbilitiesTarget = ask('working_prototype', 'abilities-target',
+const workingPrototypeAbilitiesTarget = ask({ card: 'working_prototype', choose: 'return-resource-to-stack' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Return a resource to the top of the stack'),
@@ -242,7 +236,7 @@ const workingPrototypeAbilitiesTarget = ask('working_prototype', 'abilities-targ
     if (t) yield* g.uninstall(t, 'deck')
   })
 
-const charlotteCacadorConfirm = ask('charlotte_cacador', 'remove-advancement',
+const charlotteCacadorConfirm = ask({ card: 'charlotte_cacador', choose: 'spend-advancement-for-credits-and-draw' },
   ({ g, p }: CardContext) => g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -252,12 +246,9 @@ const charlotteCacadorConfirm = ask('charlotte_cacador', 'remove-advancement',
     }
   })
 
-const charlotteCacadorAbilitiesAfterTrash = after('charlotte_cacador', 'abilities-after-trash',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(C, 3)
-  })
+const charlotteCacadorAbilitiesAfterTrash = result({ card: 'charlotte_cacador', do: 'gain-credits', side: 'corp', amount: 3 })
 
-const cohortGuidanceProgramTarget = ask('cohort_guidance_program', 'reveal-in-archives',
+const cohortGuidanceProgramTarget = ask({ card: 'cohort_guidance_program', choose: 'trash-from-hq-or-reveal-in-archives' },
   ({ g, p }: CardContext) => {
     const held = g.corp.hand
     const archived = g.corp.discard.filter(t => !t.faceup)
@@ -286,7 +277,7 @@ const cohortGuidanceProgramTarget = ask('cohort_guidance_program', 'reveal-in-ar
     }
   })
 
-const heartsAndMindsTarget = ask('hearts_and_minds', 'advancement-source',
+const heartsAndMindsTarget = ask({ card: 'hearts_and_minds', choose: 'advancement-source' },
   ({ g, p }: HeartsAndMinds) => g.pick(
     C,
     msg('Move 1 advancement from a card?'),
@@ -302,7 +293,7 @@ const heartsAndMindsTarget = ask('hearts_and_minds', 'advancement-source',
 
 type HeartsAndMinds = CardContext
 const advancementTargets = (g: Game) => g.installed(C).filter(advanceable)
-const moveAdvancementTarget = ask('hearts_and_minds', 'target-moveAdvancement',
+const moveAdvancementTarget = ask({ card: 'hearts_and_minds', choose: 'advancement-destination' },
   ({ g, p, t }: HeartsAndMinds & { t: Piece }) => g.pick(C, msg('Move the advancement to'), advancementTargets(g).filter(c => c !== t), false, p, { purpose: 'advance' }),
   function* (
     { g, p, t }, q?: Piece,
@@ -320,7 +311,7 @@ function* extraAdvancement({ g, p }: HeartsAndMinds): Flow {
   }
 }
 
-const balancedRevealConfirm = ask('balanced_coverage', 'confirm-reveal',
+const balancedRevealConfirm = ask({ card: 'balanced_coverage', choose: 'reveal-for-credits', amount: 2 },
   ({ g, t }: { g: Game; t: Piece }) => g.yes(C, msg('Reveal for 2 credits?'), t),
   function* ({ g, t }, accepted): Flow {
     if (!accepted) return
@@ -328,37 +319,43 @@ const balancedRevealConfirm = ask('balanced_coverage', 'confirm-reveal',
     g.gain(C, 2)
   })
 
+const federalOrder = defineRDOrder('federal_fundraising', C, {
+  inPlace: true,
+  hint: ({ g, source }) => source && bare(g, source) ? msg('Next, you may draw the top card.') : undefined,
+})
+
 type Federal = CardContext
-const federalLookConfirm = ask('federal_fundraising', 'confirm-look',
+const federalLookConfirm = ask({ card: 'federal_fundraising', choose: 'rearrange-rd' },
   ({ g, p }: CardContext) => g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p),
   function* (data, accepted): Flow {
     if (!accepted) return yield* offerFederalDraw(data)
     const { g, p } = data
     const list = g.corp.deck.slice(0, 3)
     g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
-    const order = arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? 'mayDraw' : undefined)
+    const order = federalOrder({ g, top: list, source: p })
     return yield* follow(order, federalArranged, data)
   })
 
-const federalArranged = after('federal_fundraising', 'ordered', function* (data: Federal): Flow {
-  return yield* offerFederalDraw(data, data.g.corp.deck[0].card.title)
+const federalArranged = after({ card: 'federal_fundraising', do: 'offer-extra-draw' }, function* (data: Federal): Flow {
+  return yield* offerFederalDraw(data, true)
 })
 
-function* offerFederalDraw({ g, p }: Federal, known?: string): Flow {
+function* offerFederalDraw({ g, p }: Federal, lookedAtTop = false): Flow {
   if (!bare(g, p)) return
-  return yield* federalDrawConfirm({ g, p, known })
+  return yield* federalDrawConfirm({ g, p, lookedAtTop })
 }
 
-const federalDrawConfirm = ask('federal_fundraising', 'confirm-draw',
-  ({ g, p, known }: { g: Game; p: Piece; known: string | undefined }) => {
-    const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card'))
+const federalDrawConfirm = ask({ card: 'federal_fundraising', choose: 'draw-extra-card', side: 'corp', amount: 1 },
+  ({ g, p, lookedAtTop }: Federal & { lookedAtTop: boolean }) => {
+    const known = lookedAtTop && g.corp.deck[0]
+    const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known.card.title) : msg('a card'))
     return g.yes(C, prompt, p, 'draw')
   },
   function* ({ g }, accepted): Flow {
     if (accepted) return yield* g.draw(C, 1)
   })
 
-const warmReceptionTarget = ask('warm_reception', 'derez-partner',
+const warmReceptionTarget = ask({ card: 'warm_reception', choose: 'derez-partner' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Derez Warm Reception and another card?'),
@@ -375,13 +372,9 @@ const warmReceptionTarget = ask('warm_reception', 'derez-partner',
     }
   })
 
-const cohortGuidanceProgramAfterTrash = after('cohort_guidance_program', 'after-trash',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(C, 2)
-    yield* g.draw(C, 1)
-  })
+const cohortGuidanceProgramAfterTrash = result({ card: 'cohort_guidance_program', do: 'gain-credits-and-draw', side: 'corp', credits: 2, cards: 1 })
 
-const advanceRevealedTargetTarget = ask('cohort_guidance_program', 'target-advance-target',
+const advanceRevealedTargetTarget = ask({ card: 'cohort_guidance_program', choose: 'place-advancement', amount: 1 },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Place 1 advancement'),
@@ -394,13 +387,13 @@ const advanceRevealedTargetTarget = ask('cohort_guidance_program', 'target-advan
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const placeExtraAdvancementTarget = ask('hearts_and_minds', 'target-extra-advancement',
+const placeExtraAdvancementTarget = ask({ card: 'hearts_and_minds', choose: 'place-extra-advancement' },
   ({ g, p }: HeartsAndMinds) => g.pick(C, msg('Place 1 advancement?'), advancementTargets(g), true, p, { purpose: 'advance' }),
   function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const warmReceptionAfterEmit = after('warm_reception', 'after-emit',
+const warmReceptionAfterEmit = after({ card: 'warm_reception', do: 'trigger-partner-derez' },
   function* ({ g, q }: { g: Game; q: Piece | undefined }): Flow {
     yield* g.emit('derez', q)
   })

@@ -98,7 +98,7 @@ export function* derez(g: Game, t: Piece) {
 
 export const iceAt = (g: Game, id?: string) => g.servers.find((s) => s.id === id)?.ice || []
 
-const sharedAdvanceResolveTarget = ask('shared-advance', 'resolve-target',
+const sharedAdvanceResolveTarget = ask({ choose: 'advance-installed-card' },
   ({ g, p, n, restrict }: { g: Game; p: Piece; n: number; restrict: boolean }) => {
     const pool = restrict ? all(g).filter(t => t.card.type === 'agenda' || registry[t.id].advanceable) : all(g)
     return g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' })
@@ -114,12 +114,12 @@ const sharedAdvanceResolveTarget = ask('shared-advance', 'resolve-target',
     }
   })
 
-const sharedFreeResolveAfterInstall = after('shared-free', 'resolve-after-install',
+const sharedFreeResolveAfterInstall = after({ do: 'rez-free' },
   function* ({ g, t }: { g: Game; t: Piece }): Flow {
     return yield* follow(g.rez(t, Infinity), sharedFreeResolveAfterRez, { g, t })
   })
 
-const sharedFreeResolveAfterRez = after('shared-free', 'resolve-after-rez',
+const sharedFreeResolveAfterRez = after({ do: 'reveal-unrezzed-card' },
   function* ({ g, t }: { g: Game; t: Piece }): Flow {
     if (t.zone === 'installed' && !t.rezzed) {
       g.log(L.event(L.msg('Cannot rez')))

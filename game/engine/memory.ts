@@ -1,4 +1,4 @@
-import { after, ask } from './effects.ts'
+import { reply, ask } from './effects.ts'
 import { msg } from './messages.ts'
 import { printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
@@ -34,7 +34,7 @@ export function* enforceMemory(g: Game): Flow {
   if (excess > 0) return yield* selectProgram({ g, excess, selected: [] })
 }
 
-const selectedProgram = after('memory', 'selected-program', function* (data: Memory, program?: Piece): Flow {
+const selectedProgram = reply(function* (data: Memory, program?: Piece): Flow {
   if (!program) throw Error('No legal selection to free memory')
   data.selected.push(program)
   data.excess -= program.card.memory!
@@ -42,7 +42,7 @@ const selectedProgram = after('memory', 'selected-program', function* (data: Mem
   return yield* data.g.trashMany(data.selected, 'game')
 })
 
-const selectProgram = ask('memory', 'free-memory', (data: Memory) => {
+const selectProgram = ask({ choose: 'free-memory' }, (data: Memory) => {
   const { g, excess, selected } = data
   const smallest = Math.min(...selected.map(p => p.card.memory!))
   const remaining = g.rig.filter(p => (printed(p)?.memory ?? 0) > 0 && !selected.includes(p))

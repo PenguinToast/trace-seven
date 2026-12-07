@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { reply, ask, after, follow } from '../../effects.ts'
 import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
@@ -70,7 +70,7 @@ export const opMoney = (n: number): Definition => ({ play: gain(n) })
 
 export function trashRunner(id: string, types: string[], optional = false): Effect {
   const matches = (p: Piece) => types.includes(printed(p)?.type ?? '')
-  const target = ask(id, 'trash-runner-card', ({ g, p }: CardContext) =>
+  const target = ask({ card: id, choose: 'trash-runner-card' }, ({ g, p }: CardContext) =>
     g.pick('corp', msg('Trash an installed Runner card'), g.rig.filter(matches), optional, p, { purpose: 'trash' }),
     sharedTrashRunnerResolveAfterPick)
   return orderAs(g => g.rig.some(matches) ? undefined : optional ? 'unavailable' : 'noTargets', risk({ trash: true }, function* (g, p) {
@@ -84,7 +84,7 @@ export const tagUnless = (cost: number): Effect =>
     return yield* avoidTagChoice({ g, p, cost })
   })
 
-const avoidTagChoice = ask('tagUnless', 'choice-payment',
+const avoidTagChoice = ask({ choose: 'pay-to-avoid-tag' },
   ({ g, p, cost }: { g: Game; p: Piece; cost: number }) => g.choose(
     'runner',
     msg('Avoid {0} tag?', 1),
@@ -100,12 +100,12 @@ const avoidTagChoice = ask('tagUnless', 'choice-payment',
     return yield* g.tag(1)
   })
 
-const sharedTakeResolveAfterGainamount = after('shared-take', 'resolve-after-gainamount',
+const sharedTakeResolveAfterGainamount = after({ do: 'trash-empty-campaign' },
   function* ({ g, p, empty }: { g: Game; p: Piece; empty: boolean }): Flow {
     if (empty && !p.counters.credit) yield* g.trash(p)
   })
 
-const sharedTrashRunnerResolveAfterPick = after('shared-trashRunner', 'resolve-after-pick',
+const sharedTrashRunnerResolveAfterPick = reply(
   function* ({ g }: { g: Game }, t: Piece | undefined): Flow {
     if (t) yield* g.trash(t)
   })

@@ -65,7 +65,13 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 A click action lasts until its last effect finishes. The match records the kind of action in `root.currentAction`, plus its target or attribution where needed. The active player owns the action. The turn rules count it once, after all of its effects finish. On a Corp turn an earlier Runner pass may depend on what changed during the action. Only that case needs a separate `responseBaseline` for timing.
 
-The private [resolution](server/obligations.ts) names the open decision in `waiting`. Each active trigger identifies the event and its source. An occurrence can retain facts such as the original server even when the run later redirects. For nested events the oldest trigger comes first. Each owns its remaining simultaneous abilities and any further instructions that depend on its result. The [reaction rules](engine/reactions.ts) restore control and original visibility from the source. A public installed copy uses a single `$source` handle. A card that moved into a hidden zone retains its original public handle separately.
+The private [resolution](server/obligations.ts) describes a decision and what the game still owes. The [vocabulary](engine/intents.ts) has three parts.
+
+- `choice` describes the information owed by a player. `facts` carries variable inputs such as the cards already selected, a sample drawn from a hidden zone or the credit sources already assigned. A named card type survives a change to the order of the buttons.
+- `during` identifies the interrupted game transaction. A transaction can itself interrupt another. For example, a payment can occur during an access during a breach. A paid window keeps the timing point, priority holder and passes. A breach of the attacked server completes the run, while an off-run breach keeps its own access count.
+- `effects` lists outstanding results in order at the point they become due. Resolve the choice first, then any effects at that level. Complete the enclosing transaction, including its remaining triggers, before processing the effects due on its completion. A new interruption takes precedence over later work. A terminal result can cancel it.
+
+Each trigger records its event, source and any already matched abilities. The [reaction rules](engine/reactions.ts) restore control and original visibility. A public installed copy uses a single `$source` handle. A card that moved into a hidden zone retains its original public handle separately. The optional `by` on a transaction or instruction captures controller and source attribution for the interrupted ability.
 
 For example, the Runner runs HQ, encounters [Konjin](engine/cards/ashes/ice.ts) and the Corp commits 1 credit. This is the complete resolution and the relevant fields from the root of a [test match](tests/server/continuations.test.ts). In this position reference 6 is HQ.
 
@@ -76,11 +82,11 @@ For example, the Runner runs HQ, encounters [Konjin](engine/cards/ashes/ice.ts) 
     "sealedBids": { "corp": 1 }
   },
   "resolution": {
-    "waiting": { "rule": "psi:bid" },
-    "triggers": [{
-      "ability": { "event": "encounter", "from": { "$source": "qyE92y1Cl_YkyH" } },
+    "choice": { "choose": "bid", "contest": "psi" },
+    "during": {
+      "trigger": { "event": "encounter", "from": { "$source": "qyE92y1Cl_YkyH" } },
       "occurrence": { "first": true, "passing": { "$ref": 6 } }
-    }]
+    }
   }
 }
 ```
@@ -89,11 +95,26 @@ The Corp’s bid changes none of the resolution above. The [psi rule](engine/car
 
 Both balances remain unchanged until the Runner bids. A choice of payment source can then interrupt settlement. No earlier bid, cost or Smart timing decision runs again. On completion the encounter rules determine the next window. Changing the code that opens the encounter does not restart it. When the run ends, the turn rules account for the action.
 
-### What still depends on rule implementation
+### Ordered card effects
 
-A decision such as a psi bid and a trigger such as an encounter are game concepts. The engine can derive their next transitions from the facts above. Some other paths still use ordered `consequences` with explicit rule identifiers and data, including card-specific steps and partial payments. Those identifiers remain part of the save contract. The live engine builds an in-memory sequence of handlers when a match reopens.
+Suppose the Corp chooses “gain, then draw” on [Predictive Planogram](engine/cards/system_gateway/operation.ts). The credit gain triggers The Zwicky Group. This excerpt shows the optional draw and the mandatory draw still due once the reaction finishes.
 
-For a fully declarative position, every interruptible rule needs a description of the unresolved game change. For example, a split payment needs the payer, cost, legal restrictions, assigned sources and what the purchase buys. The rules can then determine which credits remain assignable, when to charge them, and what happens after purchase. A distinct effect that must occur after another still needs an ordering constraint. Replacing a handler name with a numeric instruction or another field would preserve the same dependency.
+```json
+{
+  "choice": { "card": "the_zwicky_group_invisible_hands", "choose": "draw", "side": "corp", "amount": 1 },
+  "facts": { "$subject": { "$piece": "sUaCutnJ_P4ii2" } },
+  "during": {
+    "trigger": { "event": "agendaOpCredit", "from": { "card": { "$piece": "sUaCutnJ_P4ii2" } } },
+    "effects": [{ "card": "predictive_planogram", "do": "draw", "side": "corp", "amount": 3 }]
+  }
+}
+```
+
+Declining draws three cards. Accepting draws one, resolves its reactions and then draws three. Neither answer pays the credits again. The full position also records the enclosing operation and its source. The [instruction interpreter](engine/instructions.ts) uses the saved amount directly. More specialized effects, such as placing counters only if a particular installation survived, use the printed rule and the saved target.
+
+A copy has a `$piece` handle. The short roles `$subject`, `$selected` and `$target` identify the pieces involved in an instruction. `$ref` links shared facts in the same position, such as marks belonging to one installation. A `$subroutine` identifies a printed arrow by print and one-based number, or a named granted, replacement or variable instruction. Each encounter tracks which actual rows were broken or fired separately.
+
+The live interpreter can use generators, callbacks and a work queue. Their names, nesting, return addresses and menu indices have no representation in v3. A different engine needs to implement the same game transactions, printed abilities and effect vocabulary. A saved position is data, so it cannot supply the rules for an unknown effect.
 
 The version fields are independent. The database payload and the download each use version 3. The private engine image carries its own schema. The [match version](version.ts) retains the schema 4 prefix and build ID for compatibility with older saves. Only the temporary legacy reader and converter still need the schema 4 input history and answer digest.
 
@@ -105,7 +126,7 @@ The version fields are independent. The database payload and the download each u
 
 Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
 
-Treat effect names, stages, data fields and printed rule references as a storage contract. Adding an optional field with a compatible default can be safe. Renaming a stage, changing what its result means, requiring a new field or reassigning a referenced subroutine needs a compatible reader or a data migration for affected positions. Check all playable rewind ancestors as well as the head. Test the outcome of the next answer, since a restored screen alone cannot establish compatibility.
+The contract covers game choices, transactions, effects, their operands and printed references. A routine refactor can split or inline a function without changing these facts. A previously quoted numeric value on a supported basic instruction stays in force. Changing an operand’s meaning, removing a card-specific instruction, changing a required target or reassigning a printed arrow needs a compatible reader or a migration for the affected positions. Unknown instructions fail before the server offers an answer. Check every playable rewind ancestor as well as the head.
 
 ### Checking an update
 
@@ -119,7 +140,7 @@ To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trus
 
 - Keep lasting game data on the match or a component it owns. Use ordinary rule values and registered types. The codec preserves shared references, including a particular installation’s marks and nested effect scopes.
 - Use `ask` to register an offer builder and its answer together. Use `domainQuestion` for a rule that builds a complete decision. Reopening must be safe even after changing the wording or Smart timing policy. Keep prompts, legal menus, localized messages and callbacks out of the saved facts. The [codec](server/engineState.ts) rejects presentation fields and unregistered functions.
-- Delegate a final action with `return yield* action`. If further work depends on the outcome of a child effect, pass the required facts and a named `after` handler to `follow`. See the [card examples](engine/cards/README.md#pending-effects). [CI](tests/checkEffects.mjs) checks rule delegation and restores seeded games at every decision to compare the next answer with uninterrupted play.
+- Delegate a final action with `return yield* action`. If further work depends on the outcome of a child effect, pass `follow` a declarative `result` or a card-specific `after` declaration and its facts. See the [card examples](engine/cards/README.md#pending-effects). [CI](tests/checkEffects.mjs) checks rule delegation and restores seeded games at every decision to compare the next answer with uninterrupted play.
 - Give each answer a stable [semantic identity](engine/choices.ts) for offer checks and legacy compatibility. Retain only the choices needed by subsequent effects. When adding a field derived from the board, decide what historical fact and visibility the replay must preserve.
 - Exercise the new effect across a save and restore while a choice, reaction or payment is pending. Compare the result of the next answer with uninterrupted play. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts), [history checks](tests/server/playback.test.ts) and [visibility tests](tests/engine/observables.test.ts). The [frozen positions](tests/engine/recovery.test.ts) protect the old digest until conversion is complete.
 
@@ -184,7 +205,7 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution, action and response baseline against the same recorded boards. The round trip must preserve the question, triggers, outstanding consequences and their data, including the controller and visibility of each active source. Repeat runs reopen and re-encode each converted active head before reporting it as verified.
+The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution, action and response baseline against the same recorded boards. The round trip must preserve the choice, all interrupted transactions and ordered effects, including the controller and visibility of each active source. Repeat runs reopen and re-encode every position on the active branch, including rewind targets. There is no compatibility reader for earlier undeployed v3 drafts.
 
 - An unfinished match needs recoverable effects at every retained position on its active path. If any of them fails, the entire match stays on the old format. Abandoned Heist raids are exempt from the live requirement.
 - Finished games and inactive branches can contain playback-only positions when their old inputs or rules are unavailable. The viewer can still watch those positions. Continuing play requires an eligible rewind target with verified rule state. A terminal result itself needs no pending effects.

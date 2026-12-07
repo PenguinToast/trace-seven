@@ -111,7 +111,14 @@ export async function restoreGame(
         const saved = readStored(row.frame)
         base = expandArchive(saved, d.rev, base)
         if (d.rev === m.head) stored = saved
-        else if (verifyAll) verifyPosition(base, saved)
+        else if (verifyAll) {
+          // Preflight must also catch a retired instruction on a rewind
+          // target, even if the current head no longer references it.
+          verifyPosition(base, saved)
+          const prior = restorePosition(base, m)
+          if (saved.build === version)
+            check(saved.offer === offerFingerprint(prior.project(prior.actingSeat, false), prior.menu()))
+        }
       } catch { throw mismatch(d.rev) }
     }
     try {

@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -198,13 +198,13 @@ export const identityCards: Record<string, Definition> = {
   },
 }
 
-const ryoTrashCardTarget = ask('ryo_phoenix_ono_out_of_the_ashes', 'target-trash-card',
+const ryoTrashCardTarget = ask({ card: 'ryo_phoenix_ono_out_of_the_ashes', choose: 'hq-card-to-trash' },
   ({ g, p }: CardContext) => g.pick(C, msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }),
   function* ({ g }, t): Flow {
     if (t) yield* g.trashMany([t], C)
   })
 
-const topanInstallTarget = ask('topan_ormas_leader', 'target-install',
+const topanInstallTarget = ask({ card: 'topan_ormas_leader', choose: 'discounted-install' },
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Install with a discount of 2'),
@@ -219,7 +219,7 @@ const topanInstallTarget = ask('topan_ormas_leader', 'target-install',
     return yield* follow(g.install(c, undefined, 2), topanClearDiscount, { c })
   })
 
-const magdaleneInstallTarget = ask('magdalene_keino_chemutai_cryptarchitect', 'target-install',
+const magdaleneInstallTarget = ask({ card: 'magdalene_keino_chemutai_cryptarchitect', choose: 'install-discarded-card' },
   ({ g, p }: CardContext) => {
     const list = g.runner.discard.filter((c) => c.marks.discarded === g.serial && ['hardware', 'program'].includes(c.card.type) && g.canInstall(c))
     return g.pick(R, msg('Install a discarded card?'), list, true, p, { installDiscount: 0 })
@@ -228,13 +228,13 @@ const magdaleneInstallTarget = ask('magdalene_keino_chemutai_cryptarchitect', 't
     if (q) yield* g.install(q)
   })
 
-const leoTrashBioroidTarget = ask('leo_construction_labor_solutions', 'target-trash-bioroid',
+const leoTrashBioroidTarget = ask({ card: 'leo_construction_labor_solutions', choose: 'bioroid-to-trash' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose a bioroid to trash'), bioroids(g), false, p, { purpose: 'trash' }),
   function* ({ g }, t): Flow {
     if (t) return yield* follow(g.trash(t), leoEndRun, { g })
   })
 
-const auCoSpendPowerConfirm = ask('au_co_the_gold_standard_in_clones', 'confirm-spend-power',
+const auCoSpendPowerConfirm = ask({ card: 'au_co_the_gold_standard_in_clones', choose: 'spend-power-to-look-at-rd' },
   ({ g, p }: CardContext) => g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -246,7 +246,7 @@ const auCoSpendPowerConfirm = ask('au_co_the_gold_standard_in_clones', 'confirm-
     }
   })
 
-const untaianPayTarget = ask('pt_untaian_lifes_building_blocks', 'target-pay',
+const untaianPayTarget = ask({ card: 'pt_untaian_lifes_building_blocks', choose: 'pay-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Pay 1 to place an advancement?'),
@@ -256,10 +256,10 @@ const untaianPayTarget = ask('pt_untaian_lifes_building_blocks', 'target-pay',
     { purpose: 'advance' },
   ),
   function* ({ g, p }, t): Flow {
-    if (t) return yield* follow(g.fund(C, 1), untaianAdvance, { g, p, t })
+    if (t) return yield* follow(g.fund(C, 1), untaianAdvance, { g, p, target: t })
   })
 
-const synapseInstallTarget = ask('synapse_global_faster_than_thought', 'target-install',
+const synapseInstallTarget = ask({ card: 'synapse_global_faster_than_thought', choose: 'reveal-and-install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Reveal and install from HQ for free?'),
@@ -275,33 +275,24 @@ const synapseInstallTarget = ask('synapse_global_faster_than_thought', 'target-i
     }
   })
 
-const synapseGainCredits = after('synapse_global_faster_than_thought', 'gain-credits',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(C, 2)
-  })
+const synapseGainCredits = result({ card: 'synapse_global_faster_than_thought', do: 'gain-credits', side: 'corp', amount: 2 })
 
-const bangunGiveTag = after('bangun_when_disaster_strikes', 'give-tag',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.tag(1)
-  })
+const bangunGiveTag = result({ card: 'bangun_when_disaster_strikes', do: 'give-tags', amount: 1 })
 
-const zwickyDrawConfirm = ask('the_zwicky_group_invisible_hands', 'confirm-draw',
+const zwickyDrawConfirm = ask({ card: 'the_zwicky_group_invisible_hands', choose: 'draw', side: 'corp', amount: 1 },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} card?', 1), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(C, 1)
   })
 
-const topanClearDiscount = after('topan_ormas_leader', 'clear-discount',
+const topanClearDiscount = after({ card: 'topan_ormas_leader', do: 'expire-install-discount' },
   function* ({ c }: { c: Piece }): Flow {
     delete c.marks.topan
   })
 
-const leoEndRun = after('leo_construction_labor_solutions', 'end-run',
-  function* ({ g }: { g: Game }): Flow {
-    g.endRun()
-  })
+const leoEndRun = result({ card: 'leo_construction_labor_solutions', do: 'end-run' })
 
-const auCoTrashCardTarget = ask('au_co_the_gold_standard_in_clones', 'target-trash-card',
+const auCoTrashCardTarget = ask({ card: 'au_co_the_gold_standard_in_clones', choose: 'rd-card-to-trash' },
   ({ g, p }: CardContext) => {
     const top = g.corp.deck.slice(0, cloneFilter.look)
     return g.pick(C, msg('Trash 1 and add the rest to HQ'), top, false, p, { purpose: 'trash', fromTop: top })
@@ -315,12 +306,9 @@ const auCoTrashCardTarget = ask('au_co_the_gold_standard_in_clones', 'target-tra
     for (const c of top) g.move(c, 'hand')
   })
 
-const untaianAdvance = after('pt_untaian_lifes_building_blocks', 'advance',
-  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
-    g.placeAdvancement(t, 1, p)
-  })
+const untaianAdvance = result({ card: 'pt_untaian_lifes_building_blocks', do: 'place-advancement', amount: 1 })
 
-const muslihatRevealConfirm = ask('muslihat_multifarious_marketeer', 'confirm-reveal-card',
+const muslihatRevealConfirm = ask({ card: 'muslihat_multifarious_marketeer', choose: 'reveal-and-add-to-grip' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q),
   function* ({ g, q }, reveal): Flow {
     if (!reveal) return
@@ -328,7 +316,7 @@ const muslihatRevealConfirm = ask('muslihat_multifarious_marketeer', 'confirm-re
     g.move(q, 'hand')
   })
 
-const dewiFlipConfirm = ask('dewi_subrotoputri_pedagogical_dhalang', 'confirm-flip-identity',
+const dewiFlipConfirm = ask({ card: 'dewi_subrotoputri_pedagogical_dhalang', choose: 'flip-identity' },
   ({ g, p }: CardContext) => g.yes(R, p.marks.face ? msg('Flip Dewi and draw a card?') : msg('Flip Dewi and gain a credit?'), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
@@ -338,7 +326,7 @@ const dewiFlipConfirm = ask('dewi_subrotoputri_pedagogical_dhalang', 'confirm-fl
     else g.gain(R, 1)
   })
 
-const bangunFaceupConfirm = ask('bangun_when_disaster_strikes', 'confirm-install-faceup',
+const bangunFaceupConfirm = ask({ card: 'bangun_when_disaster_strikes', choose: 'install-faceup' },
   ({ g, t }: { g: Game; t: Piece }) => g.yes(C, msg('Install {0} faceup?', cardName(t.card.title)), t),
   function* ({ g, t }, faceup): Flow {
     if (!faceup) return
@@ -347,7 +335,7 @@ const bangunFaceupConfirm = ask('bangun_when_disaster_strikes', 'confirm-install
     g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
   })
 
-const auCoDraw = after('au_co_the_gold_standard_in_clones', 'take-remaining-cards',
+const auCoDraw = after({ card: 'au_co_the_gold_standard_in_clones', do: 'add-remaining-cards-to-hq' },
   function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {
     for (const c of cards) g.move(c, 'hand')
   })

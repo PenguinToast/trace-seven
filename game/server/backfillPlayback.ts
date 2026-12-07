@@ -60,7 +60,7 @@ function reopen(base: ArchiveBase, match: Match) {
   const game = restorePosition(base, match)
   const restored = captureEngine(game, base.boards)
   if (!sameJSON(outstandingRules(base.state.engine!), outstandingRules(restored)))
-    throw Error('Changed pending obligations')
+    throw Error('Changed decision, transaction or outstanding effect')
   return game
 }
 
@@ -134,9 +134,9 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
       const base = expandArchive(stored, rev, prior?.base)
       verifyPosition(base, stored)
       if (!base.state.engine && active.has(rev)) throw Error('Missing playable state')
-      if (rev === match.head && active.has(rev)) {
-        // A valid position hash proves integrity, not compatibility with
-        // this release's effects. Reopen the current question on repeat
+      if (active.has(rev)) {
+        // A rewind can select any playable ancestor. Rehydrate and check
+        // its choices, nested transactions and ordered effects on repeat
         // runs too. An earlier build can legitimately need a fresh offer.
         const game = reopen(base, match)
         if (currentOffer(game, match) !== stored.offer && stored.build === version)

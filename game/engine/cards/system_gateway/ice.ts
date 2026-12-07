@@ -8,7 +8,7 @@ import { eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
-  return yield* branSelectedTarget({ g, p })
+  return yield* branIce({ g, p })
 }
 
 export const iceCards: Record<string, Definition> = {
@@ -17,7 +17,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       trash(),
       function* (g, p) {
-        return yield* ansel10SubsTarget({ g, p })
+        return yield* anselInstall({ g, p })
       },
       lockAccess,
     ],
@@ -26,14 +26,14 @@ export const iceCards: Record<string, Definition> = {
   diviner: {
     subs: [
       risk({ damage: 1, end: 'conditional' }, function* (g, p) {
-        return yield* follow(g.damage(1, 'net', p), divinerSubsAfterDamage, { g })
+        return yield* follow(g.damage(1, 'net', p), divinerEndRun, { g })
       }),
     ],
   },
   karuna: {
     subs: [
       risk({ damage: 2 }, function* (g, p) {
-        return yield* follow(g.damage(2, 'net', p), karunaSubsAfterDamage, { g, p })
+        return yield* follow(g.damage(2, 'net', p), karunaOfferJackOut, { g, p })
       }),
       net(2),
     ],
@@ -79,7 +79,7 @@ export const iceCards: Record<string, Definition> = {
   },
 }
 
-const branSelectedTarget = ask('bran_1_0', 'target-install-inward',
+const branIce = ask({ card: 'bran_1_0', choose: 'install-inward-ice-for-free' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install ice inward from Brân 1.0 for free?'),
@@ -92,7 +92,7 @@ const branSelectedTarget = ask('bran_1_0', 'target-install-inward',
     if (q) yield* g.install(q, p.server, Infinity, g.servers.find((s) => s.id === p.server)!.ice.indexOf(p))
   })
 
-const ansel10SubsTarget = ask('ansel_1_0', 'subs-target',
+const anselInstall = ask({ card: 'ansel_1_0', choose: 'install-from-hq-or-archives' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install from HQ or Archives?'),
@@ -105,25 +105,25 @@ const ansel10SubsTarget = ask('ansel_1_0', 'subs-target',
     if (t) yield* g.install(t)
   })
 
-const divinerSubsAfterDamage = after('diviner', 'subs-after-damage',
+const divinerEndRun = after({ card: 'diviner', do: 'end-run-on-odd-cost' },
   function* ({ g }: { g: Game }, answer: Piece[]): Flow {
     const [lost] = answer
     if ((lost?.card.cost ?? 0) % 2) g.endRun()
   })
 
-const karunaSubsAfterDamage = after('karuna', 'subs-after-damage',
+const karunaOfferJackOut = after({ card: 'karuna', do: 'jack-out', optional: true },
   function* ({ g, p }: CardContext): Flow {
     if (!g.run) return
     return yield* leaveKarunaConfirm({ g, p })
   })
 
-const leaveKarunaConfirm = ask('karuna', 'confirm-jack-out',
+const leaveKarunaConfirm = ask({ card: 'karuna', choose: 'jack-out' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut'),
   function* ({ g }, leave): Flow {
     if (leave) return yield* g.jackOut()
   })
 
-const enterFunhouseChoice = ask('funhouse', 'choice-enter',
+const enterFunhouseChoice = ask({ card: 'funhouse', choose: 'take-tag-or-end-run', tags: 1 },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     msg('Enter Funhouse?'),
@@ -140,7 +140,7 @@ const enterFunhouseChoice = ask('funhouse', 'choice-enter',
   })
 
 const ballistaTrash = trashRunner('ballista', ['program'])
-const resolveBallistaChoice = ask('ballista', 'choice-resolve',
+const resolveBallistaChoice = ask({ card: 'ballista', choose: 'trash-program-or-end-run' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Resolve Ballista'),

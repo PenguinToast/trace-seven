@@ -1,4 +1,4 @@
-import { after, ask, domainQuestion, follow } from './effects.ts'
+import { reply, after, ask, domainQuestion, follow } from './effects.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Flow, Piece, Site } from './api.ts'
@@ -20,27 +20,27 @@ export function* installAndRez(g: Match, p: Piece, totalDiscount: number): Flow 
   return yield* follow(install(g, p, undefined, totalDiscount, undefined, !free), installedForRez, { g, p, free })
 }
 
-const installedForRez = after('install', 'installed-for-rez', function* (data: InstallAndRez): Flow {
+const installedForRez = after({ do: 'rez-installed-card' }, function* (data: InstallAndRez): Flow {
   const { g, p, free } = data
   if (p.zone !== 'installed') return
   if (!free && g.abilitiesOf(p).additionalRezCost)
     return yield* confirmRez(data)
-  return yield* rezChoice.resolve(data, true)
+  return yield* rezChoice(data, true)
 })
 
-const rezChoice = after('install', 'rez-choice', function* (data: InstallAndRez, accepted: boolean): Flow {
+const rezChoice = reply(function* (data: InstallAndRez, accepted: boolean): Flow {
   const { g, p, free } = data
   if (accepted) return yield* follow(g.rez(p, free ? Infinity : p.marks.rezAllowance), rezResolved, { g, p })
   return yield* revealUnrezzed(data)
 })
 
-const confirmRez = ask('install', 'additional-rez-cost',
+const confirmRez = ask({ choose: 'additional-rez-cost' },
   ({ g, p }: InstallAndRez) => g.yes('corp', msg('Pay the additional rez cost?'), p), rezChoice)
 
 function* revealUnrezzed({ g, p }: Install): Flow {
   if (p.zone === 'installed' && !p.rezzed) g.revealCards('corp', [p])
 }
-const rezResolved = after('install', 'rez-resolved', revealUnrezzed)
+const rezResolved = after({ do: 'reveal-if-unrezzed' }, revealUnrezzed)
 
 type CorpInstall = Install & { discount: number; position?: number; split: boolean; faceup: boolean }
 type AtSite = CorpInstall & { site: Site; nested: boolean }
@@ -83,9 +83,9 @@ function* reserveSite(data: CorpInstall, server: string): Flow {
   // CR 8.5.16c. Mandatory and voluntary replacements are trashed together.
   return yield* chooseReplacements({ ...data, site, nested, replacing: conflicts(g, p, site.id) })
 }
-const siteChosen = after('install', 'reserve-site', reserveSite)
+const siteChosen = reply(reserveSite)
 
-const chooseSite = ask('install', 'destination', (data: CorpInstall) => {
+const chooseSite = ask({ choose: 'install-destination' }, (data: CorpInstall) => {
   const { g, p, discount, split } = data
   return g.installDestination(
     p, msg('Where should {0} be installed?', cardName(title(p))), g.destinations(p), discount, split,
@@ -99,13 +99,13 @@ function* chooseReplacements(data: Replacements): Flow {
   return yield* askReplacement(data)
 }
 
-const selectedReplacement = after('install', 'replace-card', (data: Replacements, discard?: Piece) => {
+const selectedReplacement = reply((data: Replacements, discard?: Piece) => {
   if (!discard) return replaceCards(data)
   data.replacing.push(discard)
   return chooseReplacements(data)
 })
 
-const askReplacement = ask('install', 'replace', (data: Replacements) => {
+const askReplacement = ask({ choose: 'install-replacement' }, (data: Replacements) => {
   const { g, p, site, replacing } = data
   const row = p.card.type === 'ice' ? site.ice : site.root
   const required = p.card.type === 'ice' &&
@@ -131,7 +131,7 @@ function* replaceCards({ replacing, ...data }: Replacements): Flow {
   return yield* follow(g.trashMany(replacing, 'corp'), replacedCards, data)
 }
 
-const replacedCards = after('install', 'replaced-cards', (data: AtSite) => {
+const replacedCards = after({ install: 'corp', cost: 'replacement' }, (data: AtSite) => {
   data.g.flags.installTrash--
   return prepareCost(data)
 })
@@ -165,9 +165,9 @@ function discounts(data: AtSite) {
   return choices
 }
 
-const discountChosen = after('install', 'selected-discount',
+const discountChosen = reply(
   (data: AtSite, index: number) => fundCorpInstall(data, discounts(data)[index]))
-const divideDiscount = domainQuestion('install', 'divide-discount', (data: AtSite) => {
+const divideDiscount = domainQuestion({ choose: 'divide-install-discount' }, (data: AtSite) => {
   const { g, p, discount: total } = data
   return g.choiceMenu(
     'corp',
@@ -184,7 +184,7 @@ function* fundCorpInstall(data: AtSite, discount: number): Flow {
   return yield* follow(payment, corpPaid, data)
 }
 
-const corpPaid = after('install', 'corp-paid', function* ({ g, p, site, position, faceup, nested }: AtSite): Flow {
+const corpPaid = after({ install: 'corp', cost: 'credits' }, function* ({ g, p, site, position, faceup, nested }: AtSite): Flow {
   const ice = p.card.type === 'ice'
   const row = ice ? site.ice : site.root
   if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(p)), server: L.msg('HQ') })))
@@ -231,7 +231,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   return yield* chooseHostIce(data)
 }
 
-const hostChosen = after('install', 'selected-host', (data: RunnerInstall, h?: Piece) => {
+const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
   const { g, p } = data
   if (h) {
     p.host = h
@@ -240,7 +240,7 @@ const hostChosen = after('install', 'selected-host', (data: RunnerInstall, h?: P
   return chooseHostIce(data)
 })
 
-const chooseHost = ask('install', 'host', (data: RunnerInstall) => {
+const chooseHost = ask({ choose: 'install-host' }, (data: RunnerInstall) => {
   const { g, p, discount } = data
   const hosts = affordableHosts(g, p, discount)
   return g.pick('runner', msg('Where do you want to install {0}?', cardName(title(p))), hosts, affordableInstall(g, p, discount), p, {
@@ -258,12 +258,12 @@ function* chooseHostIce(data: RunnerInstall): Flow {
   return yield* prepareRunnerInstall(data)
 }
 
-const iceChosen = after('install', 'selected-ice', (data: RunnerInstall, ice?: Piece) => {
+const iceChosen = reply((data: RunnerInstall, ice?: Piece) => {
   data.p.host = ice
   return prepareRunnerInstall(data)
 })
 
-const chooseIce = ask('install', 'host-ice', (data: RunnerInstall) => {
+const chooseIce = ask({ choose: 'host-ice' }, (data: RunnerInstall) => {
   const { g, p } = data
   return g.pick(
     'runner',
@@ -285,7 +285,7 @@ function* makeRoomForProgram(data: Programs): Flow {
   return yield* chooseProgram(data)
 }
 
-const selectedProgram = after('install', 'selected-program', (data: Programs, old?: Piece) => {
+const selectedProgram = reply((data: Programs, old?: Piece) => {
   if (!old) return trashPrograms(data)
   data.replacing.push(old)
   return makeRoomForProgram(data)
@@ -296,7 +296,7 @@ function needsMemory({ g, p, replacing }: Programs) {
   return g.memory() - freed + (p.card.memory ?? 0) > g.maxMemory()
 }
 
-const chooseProgram = ask('install', 'make-room', (data: Programs) => {
+const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
   const { g, p, discount, replacing } = data
   const required = needsMemory(data)
   return g.pick(
@@ -326,9 +326,9 @@ function* fundRunnerInstall(data: RunnerInstall): Flow {
   const payment = g.fund('runner', fee, { purpose: 'install', target: p })
   return yield* follow(payment, runnerPaid, { ...data, fee })
 }
-const programsTrashed = after('install', 'programs-trashed', fundRunnerInstall)
+const programsTrashed = after({ install: 'runner', cost: 'memory' }, fundRunnerInstall)
 
-const runnerPaid = after('install', 'runner-paid',
+const runnerPaid = after({ install: 'runner', cost: 'credits' },
   function* ({ g, p, fee, recurring, origin }: RunnerInstall & { fee: number }): Flow {
     const replacing = conflicts(g, p)
     p.marks.installFee = fee
@@ -404,18 +404,18 @@ function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
 }
 
 type Installed = Install & { conflicts?: Piece[] }
-const breachChoice = after('install', 'include-in-breach', (data: Installed, include: boolean) => {
+const breachChoice = reply((data: Installed, include: boolean) => {
   const { g, p } = data
   if (!include) g.run!.flags['excluded:' + p.uid] = g.flags['breach:' + p.server]
   return installTriggers(data)
 })
 
-const includeInBreach = ask('install', 'breach-new-root', ({ g, p }: Installed) => {
+const includeInBreach = ask({ choose: 'include-in-breach' }, ({ g, p }: Installed) => {
   const name = isVisible('runner', p) ? cardName(title(p)) : msg('the newly installed root card')
   return g.yes('runner', msg('Include {0} in this breach?', name))
 }, breachChoice)
 
 function installTriggers({ g, p, conflicts }: Installed) {
-  return g.triggers({ event: 'install', target: p, extra: g.abilitiesOf(p).install, conflicts })
+  return g.triggers({ event: 'install', target: p, intrinsic: g.abilitiesOf(p).install && true, conflicts })
 }
-const runnerInstalled = after('install', 'runner-installed', installTriggers)
+const runnerInstalled = after({ install: 'runner', cost: 'uniqueness' }, installTriggers)

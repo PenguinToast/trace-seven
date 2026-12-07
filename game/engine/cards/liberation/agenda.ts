@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -19,13 +19,6 @@ const rezzedElsewhere = (g: Game) =>
   g.installed('corp').filter(t => t.rezzed && t.server !== g.run!.server && t.card.type === 'ice')
 
 const laboratorySite = (g: Game, p: Piece) => g.servers.find(s => p.marks['ice:' + s.id] === g.serial)
-
-const expendEffects: Record<string, Effect> = {
-  slash_and_burn_agriculture: advance(2, true),
-  eminent_domain: function* (g, p) {
-    return yield* eminentDomainHandAbilitiesTarget({ g, p })
-  },
-}
 
 const handAbility: Definition['handAbilities'] =
   (g, p, s, phase) =>
@@ -176,32 +169,33 @@ export const agendaCards: Record<string, Definition> = {
   },
 }
 
-const liberationAgendaTakeTarget = ask('liberation-agenda', 'take-target',
+const liberationAgendaTakeTarget = ask({ card: 'the_basalt_spire', choose: 'recover-from-archives' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Add a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' }),
   function* ({ g }, t): Flow {
     if (t) g.move(t, 'hand')
   })
 
-const handAbilityExecAfterFund = after('handAbility', 'exec-after-fund',
+const handAbilityExecAfterFund = after({ mechanic: 'expend', do: 'reveal-and-trash' },
   function* ({ g, p }: CardContext): Flow {
     g.revealCards('corp', [p])
-    return yield* follow(g.trash(p, true), handAbilityExecAfterTrash, { g, p })
+    const benefit = p.id === 'eminent_domain' ? installFromHQ : advanceInstalled
+    return yield* follow(g.trash(p, true), benefit, { g, p })
   })
 
 const seeHowTheyRunPsi = psi('see_how_they_run', { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage') }, liberationAgendaBruiseAfterPsiDifferent)
 
-const liberationAgendaBruiseAfterTag = after('liberation-agenda', 'bruise-after-tag',
+const liberationAgendaBruiseAfterTag = after({ card: 'see_how_they_run', do: 'psi-contest' },
   function* ({ g, p }: CardContext): Flow {
     return yield* seeHowTheyRunPsi(g, p)
   })
 
-const salvoTestingOnScoreConfirm = ask('salvo_testing', 'on-score-confirm',
+const salvoTestingOnScoreConfirm = ask({ card: 'salvo_testing', choose: 'deal-damage', amount: 1, damageType: 'core' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Do 1 core damage?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* g.damage(1, 'core', p)
   })
 
-const stegodonMkIvOnRunStartTarget = ask('stegodon_mk_iv', 'on-run-start-target',
+const stegodonMkIvOnRunStartTarget = ask({ card: 'stegodon_mk_iv', choose: 'derez-for-credit' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Derez to gain 1 credit'), rezzedElsewhere(g), true, p),
   function* ({ g, p }, q): Flow {
     if (q) {
@@ -210,13 +204,13 @@ const stegodonMkIvOnRunStartTarget = ask('stegodon_mk_iv', 'on-run-start-target'
     }
   })
 
-const oracleThinktankAbilitiesExecAfterRemoveTags = after('oracle_thinktank', 'abilities-exec-after-remove-tags',
+const oracleThinktankAbilitiesExecAfterRemoveTags = after({ card: 'oracle_thinktank', do: 'shuffle-agenda-into-rd' },
   function* ({ g, p }: CardContext): Flow {
     g.move(p, 'deck')
     g.shuffle('corp')
   })
 
-const lightningLaboratoryOnRunStartConfirm = ask('lightning_laboratory', 'on-run-start-confirm',
+const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory', choose: 'rez-ice-for-agenda-counter' },
   ({ g, p }: { g: Game; p: Piece; server: string }) => g.yes('corp', msg('Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.'), p),
   function* ({ g, p, server }, answer): Flow {
     if (!answer) return
@@ -242,7 +236,7 @@ const laboratoryDerez = selectCards('lightning_laboratory',
   }, 'derez-ice')
 
 type Laboratory = { g: Game; p: Piece; picked: Piece[] }
-const afterLaboratoryIce = after('lightning_laboratory', 'derezIce', derezLaboratoryIce)
+const afterLaboratoryIce = after({ card: 'lightning_laboratory', do: 'derez-selected-ice' }, derezLaboratoryIce)
 function* derezLaboratoryIce(data: Laboratory): Flow {
   const ice = data.picked.shift()
   if (ice) return yield* follow(derez(data.g, ice), afterLaboratoryIce, data)
@@ -250,7 +244,7 @@ function* derezLaboratoryIce(data: Laboratory): Flow {
 }
 
 type Reencounter = { g: Game; t?: Piece }
-const sisyphusProtocolOnPassIceChoice = ask('sisyphus_protocol', 'on-pass-ice-choice',
+const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose: 'reencounter-cost' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const opts = [
       { value: 'decline', ...labeled(msg('Decline')) },
@@ -265,17 +259,17 @@ const sisyphusProtocolOnPassIceChoice = ask('sisyphus_protocol', 'on-pass-ice-ch
     return yield* sisyphusTrashTarget({ g, t })
   })
 
-const sisyphusTrashTarget = ask('sisyphus_protocol', 'target-trashCost',
+const sisyphusTrashTarget = ask({ card: 'sisyphus_protocol', choose: 'trash-from-hq' },
   ({ g }: { g: Game; t: Piece | undefined }) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, undefined, { purpose: 'trash' }),
   function* (data, q?: Piece): Flow {
     return yield* follow(data.g.trash(q!), sisyphusPaid, data)
   })
 
-const sisyphusPaid = after('sisyphus_protocol', 'paid', function* ({ g, t }: Reencounter): Flow {
+const sisyphusPaid = after({ card: 'sisyphus_protocol', do: 'encounter-passed-ice' }, function* ({ g, t }: Reencounter): Flow {
   if (t?.rezzed) return yield* g.encounterIce(t)
 })
 
-const stokeRevealConfirm = ask('stoke_the_embers', 'confirm-reveal',
+const stokeRevealConfirm = ask({ card: 'stoke_the_embers', choose: 'reveal-installed-agenda' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Reveal Stoke the Embers?'), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
@@ -283,29 +277,24 @@ const stokeRevealConfirm = ask('stoke_the_embers', 'confirm-reveal',
     return yield* follow(advance(outsideHQBonus.counters)(g, p), stokeBonus, { g, p })
   })
 
-const stokeBonus = after('stoke_the_embers', 'outsideHQ', function* ({ g, p }: CardContext): Flow {
-  return yield* g.gainFrom(p, outsideHQBonus.credits)
-})
+const stokeBonus = result({ card: 'stoke_the_embers', do: 'gain-credits-from-card', amount: outsideHQBonus.credits })
 
-const basaltRecoverConfirm = ask('the_basalt_spire', 'confirm-recover',
+const basaltRecoverConfirm = ask({ card: 'the_basalt_spire', choose: 'recover-card' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Recover a card?'), p),
   function* ({ g, p }, accepted): Flow {
     if (accepted) return yield* take(g, p)
   })
 
-const kingmakingScoreChoice = ask('kingmaking', 'score-choice',
+const kingmakingScoreChoice = ask({ card: 'kingmaking', choose: 'draw-count' },
   ({ g, p }: CardContext) => g.choose('corp', msg('How many cards?'),
     ['0', '1', '2', '3'].map(value => ({ value, ...labeled(msg(value)) })), p, 'draw'),
   function* ({ g, p }, answer): Flow {
     return yield* follow(g.draw('corp', answer), kingmakingScoreAfterDraw, { g, p })
   })
 
-const stokeTheEmbersScoreAfterAdvance1 = after('stoke_the_embers', 'score-after-advance1',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.gainFrom(p, 3)
-  })
+const stokeTheEmbersScoreAfterAdvance1 = result({ card: 'stoke_the_embers', do: 'gain-credits-from-card', amount: 3 })
 
-const eminentDomainHandAbilitiesTarget = ask('eminent_domain', 'hand-abilities-target',
+const eminentDomainHandAbilitiesTarget = ask({ card: 'eminent_domain', choose: 'install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install and rez with 5 credits off'),
@@ -318,7 +307,7 @@ const eminentDomainHandAbilitiesTarget = ask('eminent_domain', 'hand-abilities-t
     if (t) yield* g.installAndRez(t, 5)
   })
 
-const eminentDomainScoreConfirm = ask('eminent_domain', 'score-confirm',
+const eminentDomainScoreConfirm = ask({ card: 'eminent_domain', choose: 'search-rd' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Search R&D to install and rez a card?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -326,24 +315,22 @@ const eminentDomainScoreConfirm = ask('eminent_domain', 'score-confirm',
     }
   })
 
-const theBasaltSpireAbilitiesAfterTrash = after('the_basalt_spire', 'abilities-after-trash',
+const theBasaltSpireAbilitiesAfterTrash = after({ card: 'the_basalt_spire', do: 'recover-from-archives' },
   function* ({ g, p }: CardContext): Flow {
     yield* take(g, p)
   })
 
-const handAbilityExecAfterTrash = after('handAbility', 'exec-after-trash',
-  function* ({ g, p }: CardContext): Flow {
-    return yield* expendEffects[p.id](g, p)
-  })
+const advanceInstalled = after({ card: 'slash_and_burn_agriculture', do: 'advance-installed-card', amount: 2 },
+  ({ g, p }: CardContext) => advance(2, true)(g, p))
+
+const installFromHQ = after({ card: 'eminent_domain', do: 'install-and-rez-from-hq', discount: 5 },
+  eminentDomainHandAbilitiesTarget)
 
 function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, different: boolean): Flow {
   yield* g.damage(1, different ? 'core' : 'net', p)
 }
 
-const stegodonMkIvOnRunStartAfterDerez = after('stegodon_mk_iv', 'on-run-start-after-derez',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.gainFrom(p, 1)
-  })
+const stegodonMkIvOnRunStartAfterDerez = result({ card: 'stegodon_mk_iv', do: 'gain-credits-from-card', amount: 1 })
 
 const laboratoryRez = selectCards('lightning_laboratory',
   ({ g, p }: CardContext) => ({
@@ -356,12 +343,12 @@ const laboratoryRez = selectCards('lightning_laboratory',
     yield* g.rezFreeGroup(picked)
   }, 'rez-ice')
 
-const kingmakingScoreAfterDraw = after('kingmaking', 'score-after-draw',
+const kingmakingScoreAfterDraw = after({ card: 'kingmaking', do: 'offer-agenda-for-score-area' },
   function* ({ g, p }: CardContext): Flow {
     return yield* kingmakingScoreTarget({ g, p })
   })
 
-const eminentDomainScoreTarget = ask('eminent_domain', 'score-target',
+const eminentDomainScoreTarget = ask({ card: 'eminent_domain', choose: 'install-from-rd' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install and rez for free'),
@@ -375,7 +362,7 @@ const eminentDomainScoreTarget = ask('eminent_domain', 'score-target',
     if (t) yield* free(g, t)
   })
 
-const kingmakingScoreTarget = ask('kingmaking', 'score-target',
+const kingmakingScoreTarget = ask({ card: 'kingmaking', choose: 'agenda-for-score-area' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Add an agenda to your score area'),

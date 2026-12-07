@@ -1,5 +1,5 @@
 import type { CardContext, Site } from '../../api.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -105,8 +105,8 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 click and 4 credits for advancement counters',
       function* (g, p) {
-        const s = server(g, p)!
-        return yield* theHoloManAbilitiesTarget({ g, p, s })
+        const site = server(g, p)!
+        return yield* theHoloManAbilitiesTarget({ g, p, site })
       },
       1,
       (g, p) => once(g, p) && g.money(C) >= 4,
@@ -122,7 +122,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-const liberationUpgradeMovedCardTarget = ask('liberation-upgrade', 'moved-card-target',
+const liberationUpgradeMovedCardTarget = ask({ card: 'isaac_liberdade', choose: 'ice-to-advance', amount: 1 },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Place a first advancement counter?'),
@@ -135,7 +135,7 @@ const liberationUpgradeMovedCardTarget = ask('liberation-upgrade', 'moved-card-t
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const liberationUpgradeInstallRezConfirm = ask('liberation-upgrade', 'install-rez-confirm',
+const liberationUpgradeInstallRezConfirm = ask({ card: 'tucana', choose: 'search-rd-for-ice' },
   ({ g, p }: CardContext) => g.yes(C, msg('Search R&D for ice to install and rez?'), p),
   function* ({ g }, answer): Flow {
     if (!answer) return
@@ -149,13 +149,13 @@ function* adrianSeisOnSuccessAfterPsi({ g, p }: CardContext, answer: boolean): F
   } else g.run!.flags['skip:' + p.uid] = 1
 }
 
-const angeliqueGarzaCorreaHandAbilitiesExecAfterFund = after('angelique_garza_correa', 'hand-abilities-exec-after-fund',
+const angeliqueGarzaCorreaHandAbilitiesExecAfterFund = after({ card: 'angelique_garza_correa', do: 'reveal-and-trash' },
   function* ({ g, p }: CardContext): Flow {
     g.revealCards(C, [p])
     return yield* follow(g.trash(p, true), angeliqueGarzaCorreaHandAbilitiesExecAfterTrash, { g, p })
   })
 
-const brasiliaGovernmentGridOnRezTarget = ask('brasilia_government_grid', 'on-rez-target',
+const brasiliaGovernmentGridOnRezTarget = ask({ card: 'brasilia_government_grid', choose: 'derez-to-strengthen-ice' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
     C,
     msg('Derez another ice to give {0} +3 strength for this run?', cardName(t!.card.title)),
@@ -172,11 +172,11 @@ const brasiliaGovernmentGridOnRezTarget = ask('brasilia_government_grid', 'on-re
     }
   })
 
-const theHoloManAbilitiesTarget = ask('the_holo_man', 'abilities-target',
-  ({ g, s }: { g: Game; p: Piece; s: Site }) => g.pick(
+const theHoloManAbilitiesTarget = ask({ card: 'the_holo_man', choose: 'card-to-advance' },
+  ({ g, site }: { g: Game; p: Piece; site: Site }) => g.pick(
     C,
     msg('Place advancement counters'),
-    [...s.ice, ...s.root],
+    [...site.ice, ...site.root],
     false,
     undefined,
     { purpose: 'advance' },
@@ -188,7 +188,7 @@ const theHoloManAbilitiesTarget = ask('the_holo_man', 'abilities-target',
     }
   })
 
-const liberationUpgradeInstallRezTarget = ask('liberation-upgrade', 'install-rez-target',
+const liberationUpgradeInstallRezTarget = ask({ card: 'tucana', choose: 'install-and-rez-ice', discount: 3 },
   ({ g }: { g: Game }) => g.pick(C, msg('Choose ice'), g.corp.deck.filter(ice), true),
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'other')
@@ -197,24 +197,21 @@ const liberationUpgradeInstallRezTarget = ask('liberation-upgrade', 'install-rez
     yield* g.installAndRez(q, 3)
   })
 
-const angeliqueGarzaCorreaHandAbilitiesExecAfterTrash = after('angelique_garza_correa', 'hand-abilities-exec-after-trash',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.damage(1, 'meat', p)
-  })
+const angeliqueGarzaCorreaHandAbilitiesExecAfterTrash = result({ card: 'angelique_garza_correa', do: 'deal-damage', damageType: 'meat', amount: 1 })
 
-const brasiliaGovernmentGridOnRezAfterEmit = after('brasilia_government_grid', 'on-rez-after-emit',
+const brasiliaGovernmentGridOnRezAfterEmit = after({ card: 'brasilia_government_grid', do: 'strengthen-ice-for-run', amount: 3 },
   function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
     const key = 'strength:' + t.uid
     g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
     runChoice(g, p, { card: t, rule: 'strengthen' })
   })
 
-const theHoloManAbilitiesAfterFund = after('the_holo_man', 'abilities-after-fund',
+const theHoloManAbilitiesAfterFund = after({ card: 'the_holo_man', do: 'place-advancements' },
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     g.placeAdvancement(q, g.flags.installedHQ ? 2 : 3, p)
   })
 
-const angeliquePaymentConfirm = ask('angelique_garza_correa', 'confirm-accessPayment',
+const angeliquePaymentConfirm = ask({ card: 'angelique_garza_correa', choose: 'pay-to-deal-meat-damage' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('Pay 2₡ to do 2 meat damage?'), yes: msg('Pay {0}₡', 2), no: msg('Skip damage'),
   }, p),
@@ -224,6 +221,4 @@ const angeliquePaymentConfirm = ask('angelique_garza_correa', 'confirm-accessPay
     if (accepted) return yield* follow(g.fund(C, 2), angeliqueDamage, { g, p })
   })
 
-const angeliqueDamage = after('angelique_garza_correa', 'accessDamage', function* ({ g, p }: CardContext): Flow {
-  yield* g.damage(2, 'meat', p)
-})
+const angeliqueDamage = result({ card: 'angelique_garza_correa', do: 'deal-damage', damageType: 'meat', amount: 2 })

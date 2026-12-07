@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { reply, ask, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -113,8 +113,11 @@ export const startCredit: Effect = orderAs('fixed', function* (g, p) {
   g.store(p, 1)
 })
 
-export const gainNine: Effect = function* (g, p) {
-  return yield* follow(g.trash(p), sharedGainNineResolveAfterTrash, { g })
+export function gainNine(card: string): Effect {
+  const payout = result({ card, do: 'gain-credits', side: 'runner', amount: 9 })
+  return function* (g, p) {
+    return yield* follow(g.trash(p), payout, { g })
+  }
 }
 
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
@@ -126,7 +129,7 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
 
 type GridMove = CardContext
 const gridSites = (g: Game, p: Piece) => g.servers.filter(s => s.id !== p.server)
-const gridDestination = after('moveGrid', 'destination', moveTo)
+const gridDestination = reply(moveTo)
 function* moveTo({ g, p }: GridMove, index: number): Flow {
   const old = server(g, p)!
   const next = gridSites(g, p)[index]
@@ -153,12 +156,7 @@ export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?
 
 export const ownRun = (g: Game, p: Piece) => g.run?.source === p
 
-const sharedGainNineResolveAfterTrash = after('shared-gainNine', 'resolve-after-trash',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(R, 9)
-  })
-
-const gridDestinationChoice = ask('moveGrid', 'choice-destination',
+const gridDestinationChoice = ask({ choose: 'move-grid' },
   ({ g, p }: GridMove) => g.choose(
     C,
     msg('Move {0}?', cardName(p.card.title)),

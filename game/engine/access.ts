@@ -1,9 +1,9 @@
-import { after, domainQuestion, follow } from './effects.ts'
+import { reply, after, domainQuestion, follow } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
-import type { Match } from './match.ts'
+import type { Access, Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources, title } from './pieces.ts'
@@ -75,22 +75,22 @@ export function* breachCards(g: Match, server: string): Flow {
 
 type Breaching = { g: Match; site: Site }
 type Breach = Breaching & {
-  n: number; start: number; legacyOrder?: boolean; visited: Set<string>; priorAccess?: PriorAccess
+  remaining: number; start: number; individualOrder?: boolean; visited: Set<string>; priorAccess?: PriorAccess
 }
 
-const afterBreach = after('event', 'breach', function* (data: Breaching): Flow {
+const afterBreach = after({ event: 'breach' }, function* (data: Breaching): Flow {
   return yield* follow(data.g.emit('accessCount'), afterCount, data)
 })
 
-const afterCount = after('event', 'accessCount', function* (data: Breaching): Flow {
+const afterCount = after({ event: 'accessCount' }, function* (data: Breaching): Flow {
   const { g, site: { id: server } } = data
   const r = g.run!
   const n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
   // A migrated input can reopen the original Archives ordering for this
   // breach only, including when a player rewinds to the suspended question.
-  const legacyOrder = (server === 'archives' && g.replayRule === 'archives-order') || undefined
-  const breach: Breach = { ...data, n, start, legacyOrder, visited: new Set() }
+  const individualOrder = (server === 'archives' && g.replayRule === 'archives-order') || undefined
+  const breach: Breach = { ...data, remaining: n, start, individualOrder, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) p.faceup = true
@@ -102,9 +102,9 @@ const afterCount = after('event', 'accessCount', function* (data: Breaching): Fl
   return yield* nextAccess(breach)
 })
 
-const afterFlip = after('event', 'archivesFlipped', nextAccess)
+const afterFlip = after({ event: 'archivesFlipped' }, nextAccess)
 function accessCandidates(breach: Breach, excluded?: Set<string>) {
-  const { g, site, n, legacyOrder, visited } = breach
+  const { g, site, remaining: n, individualOrder, visited } = breach
   const r = g.run!, server = site.id
   const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
   const newCard = (p: Piece) =>
@@ -117,7 +117,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const automatic: Piece[] = []
   let independent = false
   if (server === 'archives') {
-    const smart = !excluded && !legacyOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
+    const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
     for (const p of g.corp.discard) {
       if (!newCard(p)) continue
@@ -126,7 +126,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     }
     independent = smart && !observers.length && visible.length > 1 && visible.every(p => dormantAccess(g, p))
   }
-  if (!excluded && legacyOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
+  if (!excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
       !archivesObservers(g).length) {
     automatic.push(...visible)
@@ -154,7 +154,7 @@ function* nextAccess(breach: Breach): Flow {
   const { visible, hidden, independent, automatic, total } = order
   // Keep the uninteresting cards available until all other accesses
   // finish. An earlier choice can enable a tool or change a steal cost.
-  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, automatic, index: 0 })
+  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, remaining: automatic, count: automatic.length })
   // Only the count is public. A private R&D access (or an order
   // choice before it) must never project a card to the other seat.
   if (r.replacement?.target === server && r.replacement.total !== total)
@@ -173,19 +173,18 @@ function* nextAccess(breach: Breach): Flow {
   return yield* takeAccess(order, 0)
 }
 
-type ArchivesBatch = { g: Match; server: string; automatic: Piece[]; index: number }
-const afterAutomatic = after('breach', 'automaticAgenda', remainingArchives)
+type ArchivesBatch = { g: Match; server: string; remaining: Piece[]; count: number }
 function* remainingArchives(batch: ArchivesBatch): Flow {
-  const { g, server, automatic } = batch
-  while (batch.index < automatic.length) {
-    const p = automatic[batch.index++]
+  const { g, server, remaining, count } = batch
+  while (remaining.length) {
+    const p = remaining.shift()!
     g.noteAccess(p, server)
-    if (p.card.type === 'agenda') return yield* follow(accessDecision(g, p), afterAutomatic, batch)
+    if (p.card.type === 'agenda' && !automaticAccess(g, p)) return yield* chooseAccess({ g, p, batch })
   }
-  if (automatic.length) g.report(
+  if (count) g.report(
     { kind: 'run', side: 'runner' },
-    L.run(L.text(automatic.length === 1 ? 'Access {n} remaining card in {server}' : 'Access {n} remaining cards in {server}',
-      { n: automatic.length, server: L.msg('Archives') })),
+    L.run(L.text(count === 1 ? 'Access {n} remaining card in {server}' : 'Access {n} remaining cards in {server}',
+      { n: count, server: L.msg('Archives') })),
   )
 }
 
@@ -230,15 +229,15 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
   }
 }
 
-const onOrder = after('breach', 'accessOrder', (order: AccessOrder, i: number) => takeAccess(offeredAccess(order), i))
-const chooseOrder = domainQuestion('breach', 'chooseAccess', (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder)
+const onOrder = reply((order: AccessOrder, i: number) => takeAccess(offeredAccess(order), i))
+const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder)
 
 function* takeAccess({ breach, visible, hidden, limited, accessed, total, automatic }: ReturnType<typeof accessCandidates>, i: number): Flow {
   const { g, site: { id: server }, visited } = breach
   let p = visible[i]
   if (!p) {
     p = hidden[server === 'hq' ? g.random(hidden.length) : 0]
-    breach.n--
+    breach.remaining--
   }
   visited.add(p.uid + ':' + p.zone)
   return yield* g.access(p, {
@@ -506,66 +505,73 @@ function selectedAccess({ decision, index }: { decision: Decision; index: number
   }
 }
 
-export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<AccessResult> {
-  const automatic = automaticAccess(g, p)
-  if (automatic) return automatic
-  return yield* chooseAccess({ g, p, step })
+// The same access owns its decision, any quoted cost and its outcome.
+// Automatic Archives accesses belong to the batch, without a reveal scope.
+type Accessing = Access & { batch?: ArchivesBatch }
+function complete(data: Accessing, result: AccessResult) {
+  return data.batch ? remainingArchives(data.batch) : data.g.finishAccess(data, result)
 }
 
-type Access = { g: Match; p: Piece }
-const onAccess = after('access', 'choice', function* ({ g, p }: Access, answer: { decision: Decision; index: number }): Flow<AccessResult> {
+export function* accessDecision(data: Access): Flow {
+  const automatic = automaticAccess(data.g, data.p)
+  if (automatic) return yield* complete(data, automatic)
+  return yield* chooseAccess(data)
+}
+
+const onAccess = reply(function* (data: Accessing, answer: { decision: Decision; index: number }): Flow {
+  const { g, p } = data
   const chosen = selectedAccess(answer)
   if (!chosen.exec) {
     if (p.card.type === 'agenda') {
       if (!chosen.canSteal) {
         const { notes, restrictions } = accessChoices(g, p)
         g.logSelection('runner', L.source(title(p), joinMessages(notes, ' ')))
-        return { kind: 'blocked', restrictions }
+        return yield* complete(data, { kind: 'blocked', restrictions })
       }
       g.logSelection('runner', L.runner(L.text('Runner declines to pay to steal {card}', { card: L.card(title(p)) })))
     }
-    return { kind: 'left', zone: p.zone, root: g.servers.find(s => s.root.includes(p)) }
+    return yield* complete(data, { kind: 'left', zone: p.zone, root: g.servers.find(s => s.root.includes(p)) })
   }
   // Keep the originating effect's attribution when paying an imposed fee.
   // Other access abilities and the ordinary trash are Runner instructions.
   const { tool, creditCost } = chosen
-  if (chosen.steal) return yield* follow(chosen.exec(), afterSteal, { creditCost })
-  return yield* follow(g.controlled('runner', chosen.exec, tool ?? p), afterTool, { g, p, tool, creditCost, from: p.zone })
+  if (chosen.steal) return yield* follow(chosen.exec(), afterSteal, { ...data, creditCost })
+  return yield* follow(g.controlled('runner', chosen.exec, tool ?? p), afterTool, { ...data, tool, creditCost, from: p.zone })
 })
 
-const chooseAccess = domainQuestion('access', 'choose', ({ g, p, step }: Access & { step?: BreachStep }) => accessMenu(g, p, step), onAccess, true)
+const chooseAccess = domainQuestion({ choose: 'access-card' }, ({ g, p, step }: Accessing) => accessMenu(g, p, step), onAccess, true)
 
 type Payment = { creditCost?: number | null; tool?: Piece }
 function receipt(result: Message, creditCost?: number | null) {
   return creditCost ? joinMessages([result, msg('paid {0}₡', creditCost)]) : result
 }
 
-const paidSteal = after('access', 'stealFee', function* ({ g, p }: Access): Flow {
+const paidSteal = after({ do: 'steal-agenda' }, function* ({ g, p }: Access): Flow {
   return yield* g.agenda(p, 'runner')
 })
 
-const paidTrash = after('access', 'trashFee', function* ({ g, p }: Access): Flow {
+const paidTrash = after({ do: 'trash-accessed-card' }, function* ({ g, p }: Access): Flow {
   return yield* follow(g.trash(p, true), trashed, { g, p })
 })
 
-const trashed = after('access', 'trashed', function* ({ g, p }: Access): Flow {
+const trashed = after({ do: 'publish-access-cost' }, function* ({ g, p }: Access): Flow {
   if (p.faceup) g.resources.publish(p, 'access')
 })
 
-const afterSteal = after('access', 'stolen', function* ({ creditCost }: Payment): Flow<AccessResult> {
-  return { kind: 'stolen', paid: creditCost || undefined }
-})
+const afterSteal = after({ access: 'steal' }, (data: Accessing & Payment) =>
+  complete(data, { kind: 'stolen', paid: data.creditCost || undefined }))
 
-type AccessAction = Access & Payment & { from: Piece['zone'] }
-const afterTool = after('access', 'ability', function* ({ g, p, tool, creditCost, from }: AccessAction): Flow<AccessResult> {
+type AccessAction = Accessing & Payment & { from: Piece['zone'] }
+const afterTool = after({ access: 'ability' }, function* (data: AccessAction): Flow {
+  const { g, p, creditCost, from } = data
   if (from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
-    return yield* follow(g.emit('accessTrash', p), afterTrashEvent, { tool, creditCost })
+    return yield* follow(g.emit('accessTrash', p), afterTrashEvent, data)
   }
-  if (p.host?.owner === 'runner') return { kind: 'hosted', host: p.host.id, paid: creditCost || undefined }
-  return { kind: 'accessed', paid: creditCost || undefined }
+  if (p.host?.owner === 'runner')
+    return yield* complete(data, { kind: 'hosted', host: p.host.id, paid: creditCost || undefined })
+  return yield* complete(data, { kind: 'accessed', paid: creditCost || undefined })
 })
 
-const afterTrashEvent = after('event', 'accessTrash', function* ({ tool, creditCost }: Payment): Flow<AccessResult> {
-  return { kind: 'trashed', tool: tool?.id, paid: creditCost || undefined }
-})
+const afterTrashEvent = after({ event: 'accessTrash' }, (data: AccessAction) =>
+  complete(data, { kind: 'trashed', tool: data.tool?.id, paid: data.creditCost || undefined }))

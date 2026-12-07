@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -13,10 +13,10 @@ export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
     ...identityAbility(
       'virtual_intelligence_p_i_you_can_call_me_vic',
-      { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
+      { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, outcome: 'draw-and-remove-tag', oncePerTurn: true },
       'Pay 1 · draw 1 and remove 1 tag',
       function* (g, p) {
-        return yield* follow(g.draw(R, 1), virtualIntelligencePIYouCanCallMeVicAfterDraw, { g, p })
+        return yield* follow(g.draw(R, 1), vicRemoveTag, { g, p })
       },
     ),
   },
@@ -53,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
         g.log(L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
         if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
         const top = g.corp.deck[0]
-        return yield* meliesUOnlyTheBrightestOnSuccessConfirm({ g, p, top })
+        return yield* meliesTrash({ g, p, top })
       },
       actionEnd: orderAs('fixed', function* (g) {
         g.gain(C, 1)
@@ -61,37 +61,34 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   editorial_division_ad_nihilum: first('R&D search', 'badPub', function* (g, p) {
-    return yield* editorialDivisionAdNihilumConfirm({ g, p })
+    return yield* editorialSearch({ g, p })
   }),
 }
 
-const virtualIntelligencePIYouCanCallMeVicAfterDraw = after('virtual_intelligence_p_i_you_can_call_me_vic', 'after-draw',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.removeTags(1, p)
-  })
+const vicRemoveTag = result({ card: 'virtual_intelligence_p_i_you_can_call_me_vic', do: 'remove-tags', amount: 1 })
 
-const meliesUOnlyTheBrightestOnSuccessConfirm = ask('melies_u_only_the_brightest', 'on-success-confirm',
+const meliesTrash = ask({ card: 'melies_u_only_the_brightest', choose: 'trash-top-card-of-rd' },
   ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top),
   function* ({ g, p, top }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(top), meliesUOnlyTheBrightestOnSuccessAfterTrash, { g, p })
+      return yield* follow(g.trash(top), meliesRecover, { g, p })
     }
   })
 
-const editorialDivisionAdNihilumConfirm = ask('editorial_division_ad_nihilum', 'search-rd',
+const editorialSearch = ask({ card: 'editorial_division_ad_nihilum', choose: 'search-rd' },
   ({ g, p }: CardContext) => g.yes(C, msg('Search R&D?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* editorialDivisionAdNihilumTarget({ g, p })
+      return yield* editorialReveal({ g, p })
     }
   })
 
-const meliesUOnlyTheBrightestOnSuccessAfterTrash = after('melies_u_only_the_brightest', 'on-success-after-trash',
+const meliesRecover = after({ card: 'melies_u_only_the_brightest', do: 'return-from-archives-to-hq', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
-    return yield* meliesUOnlyTheBrightestOnSuccessTarget({ g, p })
+    return yield* meliesRecoveryTarget({ g, p })
   })
 
-const editorialDivisionAdNihilumTarget = ask('editorial_division_ad_nihilum', 'reveal',
+const editorialReveal = ask({ card: 'editorial_division_ad_nihilum', choose: 'card-to-reveal-from-rd' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Reveal a card'),
@@ -109,13 +106,13 @@ const editorialDivisionAdNihilumTarget = ask('editorial_division_ad_nihilum', 'r
     g.shuffle(C)
   })
 
-const meliesUOnlyTheBrightestOnSuccessTarget = ask('melies_u_only_the_brightest', 'on-success-target',
+const meliesRecoveryTarget = ask({ card: 'melies_u_only_the_brightest', choose: 'card-to-return-to-hq' },
   ({ g, p }: CardContext) => g.pick(C, msg('Return a card to HQ'), g.corp.discard, false, p, { purpose: 'recover' }),
   function* ({ g }, t): Flow {
     if (t) g.move(t, 'hand')
   })
 
-const selectedCampusChoice = ask('melies_u_only_the_brightest', 'choice-select-campus',
+const selectedCampusChoice = ask({ card: 'melies_u_only_the_brightest', choose: 'secret-campus' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Secretly choose a campus'),

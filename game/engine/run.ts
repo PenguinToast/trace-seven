@@ -1,4 +1,4 @@
-import { after, ask, domainQuestion, follow } from './effects.ts'
+import { reply, after, ask, domainQuestion, follow } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
@@ -99,18 +99,18 @@ function runPrice(cost: number, clicks: number) {
   return !cost ? time : !clicks ? creditMessage(cost) : msg('{0} and {1}', creditMessage(cost), time)
 }
 
-const runDenied = after('run', 'unaffordable', function* (): Flow {})
-const confirmToll = after('run', 'confirmToll', function* (toll: Toll, accepted: boolean): Flow {
+const runDenied = reply(function* (): Flow {})
+const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
   if (accepted) return yield* payToll(toll)
   const { g, site, cost, clicks } = toll
   g.logSelection('runner', runRefused(false, site, cost, clicks))
 })
 
-const offerToll = ask('run', 'pay-toll', ({ g, site, source, cost, clicks }: Toll) =>
+const offerToll = ask({ choose: 'pay-run-toll' }, ({ g, site, source, cost, clicks }: Toll) =>
   g.yes('runner', msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label)), source), confirmToll)
 
 type Denied = { g: Match; site: Site; source: Piece; cost: number; clicks: number; restricted: boolean }
-const denyRun = ask('run', 'denied', ({ g, site, source, cost, clicks, restricted }: Denied) => {
+const denyRun = ask({ choose: 'acknowledge-run-cost' }, ({ g, site, source, cost, clicks, restricted }: Denied) => {
   const prompt = restricted ? runCosts(g, site.id).restriction!
     : msg('You can’t pay {0} to run {1}.', runPrice(cost, clicks), serverName(site.label))
   return g.choose('runner', prompt, [{ value: 'skip', ...labeled(msg('Continue without running')) }], source)
@@ -124,7 +124,7 @@ function* payToll({ cost, fees, ...attempt }: Toll): Flow {
   return yield* follow(attempt.g.payFee(cost, fees.credits, 'run'), afterToll, remaining)
 }
 
-const afterToll = after('run', 'payToll', spendRunClicks)
+const afterToll = after({ run: 'toll' }, spendRunClicks)
 function* spendRunClicks({ clicks, clickFees, ...attempt }: ClickToll): Flow {
   if (clicks) attempt.g.spendClicks('runner', clicks, clickFees)
   return yield* beginRun(attempt)
@@ -155,7 +155,7 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   return yield* follow(g.emit('runStart', source), afterRunStart, { g, previousRun, site })
 }
 
-const afterRunStart = after('event', 'runStart', function* ({ site, ...run }: Starting): Flow {
+const afterRunStart = after({ event: 'runStart' }, function* ({ site, ...run }: Starting): Flow {
   const { g } = run
   const r = g.run!
   r.position = site.ice.length
@@ -163,7 +163,7 @@ const afterRunStart = after('event', 'runStart', function* ({ site, ...run }: St
   return yield* follow(g.window('initiation', path.offer), afterInitiation, path)
 })
 
-function* endRun({ g, previousRun }: Running): Flow {
+export function* finishRun({ g, previousRun }: Running): Flow {
   const r = g.run!
   const run = { g, previousRun }
   r.phase = 'run-end'
@@ -177,12 +177,12 @@ function* endRun({ g, previousRun }: Running): Flow {
   return yield* endReactions(run)
 }
 
-const afterHeist = after('run', 'heistPayout', endReactions)
+const afterHeist = after({ heist: 'payout' }, endReactions)
 function* endReactions({ g, previousRun }: Running): Flow {
   return yield* follow(g.emit('runEnd', g.run!.source), afterRunEnd, { g, previousRun })
 }
 
-const afterRunEnd = after('event', 'runEnd', function* ({ g, previousRun }: Running): Flow {
+const afterRunEnd = after({ event: 'runEnd' }, function* ({ g, previousRun }: Running): Flow {
   g.run = previousRun
 })
 
@@ -190,11 +190,11 @@ const afterRunEnd = after('event', 'runEnd', function* ({ g, previousRun }: Runn
 // or end the run. Keep the original site until any redirect is resolved.
 type Path = Starting & { offer?: IceOffer }
 
-const afterInitiation = after('run', 'initiation', approachNext)
+const afterInitiation = after({ window: 'initiation' }, approachNext)
 function* approachNext(path: Path): Flow {
   const { g } = path
   const r = g.run!
-  if (r.ended) return yield* endRun(path)
+  if (r.ended) return yield* finishRun(path)
   r.pastIce = undefined
   if (r.flags.redirected) {
     path.offer = {}
@@ -205,7 +205,7 @@ function* approachNext(path: Path): Flow {
     const next = g.servers.find(s => s.id === r.server)
     if (!next) {
       r.ended = true
-      return yield* endRun(path)
+      return yield* finishRun(path)
     }
     path.site = next
   }
@@ -226,11 +226,11 @@ function* approachNext(path: Path): Flow {
   return yield* follow(g.emit('approachIce', ice), afterApproach, path)
 }
 
-const afterApproach = after('event', 'approachIce', function* (path: Path): Flow {
+const afterApproach = after({ event: 'approachIce' }, function* (path: Path): Flow {
   return yield* follow(path.g.window('approach-ice', path.offer), afterApproachWindow, path)
 })
 
-const afterApproachWindow = after('run', 'approachWindow', function* (path: Path): Flow {
+const afterApproachWindow = after({ window: 'approach-ice' }, function* (path: Path): Flow {
   const { g, site, previousRun } = path
   const r = g.run!
   if (r.flags.redirected) return yield* approachNext(path)
@@ -242,7 +242,7 @@ export function* passIce(path: Path): Flow {
   const { g, site } = path
   const r = g.run!
   let ice = r.ice!
-  if (r.ended) return yield* endRun(path)
+  if (r.ended) return yield* finishRun(path)
   if (r.flags.redirected) return yield* approachNext(path)
   r.phase = 'movement'
   const bypassed = r.flags.bypass ? ice : undefined
@@ -264,7 +264,7 @@ export function* passIce(path: Path): Flow {
   return yield* leaveIce(path)
 }
 
-const afterPass = after('event', 'passIce', leaveIce)
+const afterPass = after({ event: 'passIce' }, leaveIce)
 function* leaveIce(path: Path): Flow {
   const { g } = path
   const r = g.run!
@@ -279,23 +279,23 @@ function* leaveIce(path: Path): Flow {
 
 function* movement(path: Path): Flow {
   delete path.offer
-  if (path.g.run!.ended) return yield* endRun(path)
+  if (path.g.run!.ended) return yield* finishRun(path)
   path.g.run!.phase = 'movement'
   return yield* follow(path.g.window('movement'), afterMovement, path)
 }
 
-const afterMovement = after('run', 'movement', function* (path: Path): Flow {
-  if (path.g.run!.ended) return yield* endRun(path)
+const afterMovement = after({ window: 'movement' }, function* (path: Path): Flow {
+  if (path.g.run!.ended) return yield* finishRun(path)
   if (path.g.run!.flags.redirected) return yield* approachNext(path)
   return yield* jackOut(path)
 })
 
-const onMovementChoice = after('run', 'movementChoice', function* (path: Path, jack: number): Flow {
+const onMovementChoice = reply(function* (path: Path, jack: number): Flow {
   if (jack) return yield* follow(path.g.jackOut(), afterJackOut, path)
   return yield* inward(path)
 })
 
-const jackOut = domainQuestion('run', 'jackOut', ({ g, site }: Path) => ({
+const jackOut = domainQuestion({ choose: 'jack-out' }, ({ g, site }: Path) => ({
   side: 'runner',
   phase: 'movement',
   options: [
@@ -304,11 +304,11 @@ const jackOut = domainQuestion('run', 'jackOut', ({ g, site }: Path) => ({
   ],
 }), onMovementChoice)
 
-const afterJackOut = after('run', 'jackOutAttempt', inward)
+const afterJackOut = after({ run: 'jack-out' }, inward)
 function* inward(path: Path): Flow {
   const { g } = path
   const r = g.run!
-  if (r.ended) return yield* endRun(path)
+  if (r.ended) return yield* finishRun(path)
   r.ice = undefined
   r.subs = []
   r.pastIce = undefined
@@ -318,28 +318,28 @@ function* inward(path: Path): Flow {
   return yield* follow(g.window(r.position ? 'inward' : 'approach-server', path.offer), afterInward, path)
 }
 
-const afterInward = after('run', 'inward', function* (path: Path): Flow {
+const afterInward = after({ window: 'inward' }, function* (path: Path): Flow {
   const { g } = path
   const r = g.run!
   if (r.position || r.flags.redirected) return yield* approachNext(path)
-  if (r.ended) return yield* endRun(path)
+  if (r.ended) return yield* finishRun(path)
   return yield* follow(g.emit('beforeApproach'), beforeServer, path)
 })
 
-const beforeServer = after('event', 'beforeApproach', function* (path: Path): Flow {
+const beforeServer = after({ event: 'beforeApproach' }, function* (path: Path): Flow {
   const { g } = path
   const r = g.run!
   path.site = g.servers.find(s => s.id === r.server) ?? path.site
   if (r.position || r.flags.redirected) return yield* approachNext(path)
-  if (r.ended) return yield* endRun(path)
+  if (r.ended) return yield* finishRun(path)
   const key = 'approach:' + r.server
   r.flags[key] = (r.flags[key] || 0) + 1
   return yield* follow(g.emit('approachServer'), afterApproachServer, path)
 })
 
-const afterApproachServer = after('event', 'approachServer', function* (path: Path): Flow {
+const afterApproachServer = after({ event: 'approachServer' }, function* (path: Path): Flow {
   if (path.g.run!.position || path.g.run!.flags.redirected) return yield* approachNext(path)
-  if (path.g.run!.ended) return yield* endRun(path)
+  if (path.g.run!.ended) return yield* finishRun(path)
   return yield* reachServer(path)
 })
 
@@ -364,19 +364,18 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
   return yield* breachReachedServer(run)
 }
 
-const afterSuccess = after('event', 'success', function* (run: Running): Flow {
+const afterSuccess = after({ event: 'success' }, function* (run: Running): Flow {
   const { g } = run
   const r = g.run!
-  if (r.ended || r.flags.noBreach) return yield* endRun(run)
+  if (r.ended || r.flags.noBreach) return yield* finishRun(run)
   if (r.successful) return yield* follow(g.emit('replaceBreach', r.source), afterReplacement, run)
   return yield* breachReachedServer(run)
 })
 
-const afterReplacement = after('event', 'replaceBreach', breachReachedServer)
-const afterBreach = after('run', 'breach', endRun)
+const afterReplacement = after({ event: 'replaceBreach' }, breachReachedServer)
 function* breachReachedServer(run: Running): Flow {
   const { g } = run
   const r = g.run!
-  if (!r.ended && !r.flags.noBreach) return yield* follow(g.breach(r.server), afterBreach, run)
-  return yield* endRun(run)
+  if (!r.ended && !r.flags.noBreach) return yield* g.breach(r.server, { previousRun: run.previousRun })
+  return yield* finishRun(run)
 }

@@ -193,7 +193,7 @@ export class Effects {
     }
     return yield* this.collectBackup(g)
   }
-  private static readonly afterBackup = after('heist', 'backupDamage', function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
+  private static readonly afterBackup = after({ heist: 'backup' }, function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
     return yield* effects.collectBackup(g)
   })
   private *collectBackup(g: Match): Flow {

@@ -1,5 +1,7 @@
+import type { Instruction } from '../../intents.ts'
 import type { CardContext } from '../../api.ts'
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { installedCard } from './selection.ts'
+import { reply, ask, after, follow } from '../../effects.ts'
 import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
 import { orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 
@@ -77,35 +79,30 @@ export function* install(
   return yield* sharedInstallResolveTarget({ g, p, archives, optional, discount })
 }
 
-export const paidTrap = (id: string, cost: number, consequence: Effect): Effect => {
+export const paidTrap = (outcome: Instruction & { card: string }, cost: number, consequence: Effect): Effect => {
   type Trap = CardContext
-  const paid = after(id, 'trap-paid', ({ g, p }: Trap) => consequence(g, p))
-  const payment = after(id, 'trap-payment', function* (data: Trap, pay: boolean): Flow {
+  const paid = after(outcome, ({ g, p }: Trap) => consequence(g, p))
+  const payment = reply(function* (data: Trap, pay: boolean): Flow {
     if (pay) return yield* follow(data.g.fund(C, cost), paid, data)
   })
-  const confirm = ask(id, 'trigger-trap', ({ g, p }: Trap) =>
+  const confirm = ask({ card: outcome.card, choose: 'spring-trap', cost }, ({ g, p }: Trap) =>
     g.yes(C, msg('Pay {0} to trigger {1}?', creditMessage(cost), cardName(p.card.title)), p), payment)
   return function* (g, p) {
     if (g.money(C) >= cost) return yield* confirm({ g, p })
   }
 }
 
-const sharedMayDrawResolveConfirm = ask('shared-mayDraw', 'resolve-confirm',
+const sharedMayDrawResolveConfirm = ask({ choose: 'draw', side: 'corp', amount: 1 },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw a card?'), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(C, 1)
   })
 
-const sharedInstallResolveTarget = ask('shared-install', 'resolve-target',
+const sharedInstallResolveTarget = ask({ choose: 'install', side: 'corp' },
   ({ g, p, archives, optional, discount }: { g: Game; p: Piece; archives: boolean; optional: boolean; discount: number }) => {
     const cards = [...g.corp.hand, ...(archives ? g.corp.discard : [])].filter(t => g.canInstall(t, discount))
     return g.pick(C, msg('Choose a card to install'), cards, optional, p, { installDiscount: discount })
   },
   function* ({ g, discount }, t): Flow<Piece | undefined> {
-    return yield* follow(t ? g.install(t, undefined, discount) : resolved(), sharedInstallResolveAfterInstall, { t })
-  })
-
-const sharedInstallResolveAfterInstall = after('shared-install', 'resolve-after-install',
-  function* ({ t }: { t: Piece | undefined }): Flow<Piece | undefined> {
-    return t
+    if (t) return yield* follow(g.install(t, undefined, discount), installedCard, { installed: t })
   })

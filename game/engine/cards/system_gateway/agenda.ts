@@ -9,7 +9,7 @@ const both = (f: Effect): Definition => ({ score: f, steal: f })
 
 const unrezzed = (g: Game) => ice(g).filter(c => !c.rezzed)
 const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', function* (g, p) {
-  return yield* systemGatewayAgendaRezzingTarget({ g, p })
+  return yield* sendAMessageIce({ g, p })
 })
 
 const orbitalDamage = 4
@@ -26,7 +26,7 @@ export const agendaCards: Record<string, Definition> = {
     ai: { trashThenRecycle },
     orderText: { score: msg('Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.') },
     score: function* (g, p) {
-      return yield* follow(serumTrash({ g, p }), longevitySerumScoreAfterTrashFromHand, { g, p })
+      return yield* follow(serumTrash({ g, p }), serumRecycleArchives, { g, p })
     },
   },
   tomorrows_headline: both(tag),
@@ -43,13 +43,13 @@ export const agendaCards: Record<string, Definition> = {
   superconducting_hub: {
     scoreEffect: 'corp',
     score: function* (g, p) {
-      return yield* superconductingHubScoreConfirm({ g, p })
+      return yield* superconductingHubDraw({ g, p })
     },
     mod: { handSize: () => 2 },
   },
 }
 
-const systemGatewayAgendaRezzingTarget = ask('system_gateway-agenda', 'rezzing-target',
+const sendAMessageIce = ask({ card: 'send_a_message', choose: 'rez-ice-for-free' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Rez a piece of ice for free?'),
@@ -61,12 +61,12 @@ const systemGatewayAgendaRezzingTarget = ask('system_gateway-agenda', 'rezzing-t
     if (t) yield* g.rez(t, Infinity)
   })
 
-const longevitySerumScoreAfterTrashFromHand = after('longevity_serum', 'score-after-trash-from-hand',
+const serumRecycleArchives = after({ card: 'longevity_serum', do: 'shuffle-archives-into-rd', limit: trashThenRecycle, optional: true },
   function* ({ g, p }: CardContext): Flow {
     yield* serumRecycle({ g, p })
   })
 
-const superconductingHubScoreConfirm = ask('superconducting_hub', 'score-confirm',
+const superconductingHubDraw = ask({ card: 'superconducting_hub', choose: 'draw', side: 'corp', amount: 2 },
   ({ g, p }: CardContext) => g.yes('corp', msg('Draw {0} cards?', 2), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw('corp', 2)

@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, follow, result } from '../../effects.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
@@ -111,13 +111,13 @@ export const identityCards: Record<string, Definition> = {
   ),
 }
 
-const latDrawConfirm = ask('lat_ethical_freelancer', 'confirm-draw',
+const latDrawConfirm = ask({ card: 'lat_ethical_freelancer', choose: 'draw-cards', side: 'runner', amount: 1 },
   ({ g, p }: CardContext) => g.yes(R, msg('Draw a card?'), p),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(R, 1)
   })
 
-const mirrormorphGrantBonusChoice = ask('mirrormorph_endless_iteration', 'choice-grant-bonus',
+const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration', choose: 'credit-or-distinct-action' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('After {0} different actions', 3),
@@ -135,7 +135,7 @@ const mirrormorphGrantBonusChoice = ask('mirrormorph_endless_iteration', 'choice
     } else g.gain(C, 1)
   })
 
-const hyoubuRevealChoice = ask('hyoubu_institute_absolute_clarity', 'choice-reveal',
+const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choose: 'grip-or-stack-to-reveal' },
   ({ g, p }: CardContext) => {
     const choices = [
       ...(g.runner.hand.length ? [{ value: 'grip', ...labeled(msg('Grip')) }] : []),
@@ -149,13 +149,10 @@ const hyoubuRevealChoice = ask('hyoubu_institute_absolute_clarity', 'choice-reve
     g.revealCards('corp', [t])
   })
 
-const hoshikoLoseCredit = after('hoshiko_shiro_untold_protagonist', 'lose-credit',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(R, -1)
-  })
+const hoshikoLoseCredit = result({ card: 'hoshiko_shiro_untold_protagonist', do: 'lose-credits', side: 'runner', amount: 1 })
 
 const stationRemotes = (g: Game) => g.servers.filter(s => !central.includes(s.id))
-const earthStationTrashRemotesChoice = ask('earth_station_sea_headquarters', 'choice-trash-remotes',
+const earthStationTrashRemotesChoice = ask({ card: 'earth_station_sea_headquarters', choose: 'remote-to-keep' },
   ({ g, p }: CardContext) => {
     const remotes = stationRemotes(g)
     return g.choose(

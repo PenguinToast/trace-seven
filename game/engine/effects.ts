@@ -3,10 +3,12 @@ import type { Match } from './match.ts'
 import type { ResourceSource } from './resources.ts'
 import type { CascadeRow, Side } from '../types.ts'
 
-// A pending effect describes a rules obligation. Its name, stage and fields
-// are part of the save format. A handler may be rewritten or moved freely.
-// No iterator, executable, wire key or source location is part of this data.
-export type PendingEffect = { effect: string; stage: string; data: object; ability?: Ability }
+import { primitive, type Result, type ResultFacts } from './instructions.ts'
+import { identity, type Intent, type Outcome, type Choice } from './intents.ts'
+
+// A runtime answer function is never a durable instruction. The same
+// request or transaction can be implemented by different code on restore.
+export type PendingEffect = { intent: Intent; data: object; ability?: Ability }
 
 // Who is resolving the ability, and what the players knew about its source
 // when it began. A cost or operation can change attribution alone.
@@ -66,29 +68,45 @@ export function* isolatedPhase(g: Match, side: Side, phase: Flow): Flow {
   }
 }
 
-type Name = Pick<PendingEffect, 'effect' | 'stage'>
-type Handler<D, A, T> = Name & {
-  resolve: (data: D, result: A) => Flow<T>
+type Answer<D, A, T> = (data: D, result: A) => Flow<T>
+type Handler<D, A, T> = {
+  intent: Outcome
+  resolve: Answer<D, A, T>
+  validate?: (data: D) => void
   cleanup?: (data: D, aborted: boolean) => void
 }
-type Answer<D, A, T> = (data: D, result: A) => Flow<T>
-type Question<D> = Name & { build: (data: D) => Offer<any>; answer: Answer<D, any, any> }
+type Question<D> = { intent: Choice; build: (data: D) => Offer<any>; answer: Answer<D, any, any> }
 type Selection = { decision: Decision; index: number }
-type Stage = Handler<any, any, any> | Question<any>
-const handlers = new Map<string, Stage>()
+type Rule = Handler<any, any, any> | Question<any>
+const rules = new Map<string, Rule>()
+const live = new WeakMap<Intent, Rule>()
 const pending = new WeakMap<Decision, PendingEffect[]>()
 
-function key(name: Name) { return name.effect + ':' + name.stage }
-function register<T extends Stage>(entry: T): T {
-  if (handlers.has(key(entry))) throw Error('Duplicate effect stage ' + key(entry))
-  handlers.set(key(entry), entry)
+function register<T extends Rule>(entry: T): T {
+  const key = identity(entry.intent)
+  if (rules.has(key)) throw Error('Duplicate rule declaration ' + key)
+  Object.freeze(entry.intent)
+  rules.set(key, entry)
+  live.set(entry.intent, entry)
   return entry
 }
 
+// A named reply, like an inline answer, exists only inside its question.
+// It cannot be queued by follow() or encountered in a saved game.
+export function reply<D extends object, A, T>(answer: Answer<D, A, T>) { return answer }
+
 export function after<D extends object, A, T>(
-  effect: string, stage: string, resolve: (data: D, result: A) => Flow<T>, cleanup?: (data: D, aborted: boolean) => void,
+  intent: Outcome, resolve: Answer<D, A, T>, cleanup?: (data: D, aborted: boolean) => void,
 ): Handler<D, A, T> {
-  return register({ effect, stage, resolve, cleanup })
+  return register({ intent, resolve, cleanup })
+}
+
+// Interpret the same operands a save carries. A quoted amount remains
+// binding if a later edition of the card changes its printed value.
+export function result<const T extends Result>(intent: T) {
+  const op = primitive(intent, true)
+  if (!op) throw Error('Invalid printed instruction ' + identity(intent))
+  return register<Handler<ResultFacts<T>, unknown, void>>(op)
 }
 
 // An offer cannot be yielded directly or passed to follow(). It only
@@ -116,26 +134,25 @@ function present(choice: Offer<unknown>, effects: PendingEffect[]) {
 // One definition owns both the question and its outcome. The only durable
 // inputs are the domain facts passed to the returned function.
 export function ask<D extends object, T, R>(
-  effect: string, stage: string, build: (data: D) => Offer<T>,
-  reply: Handler<NoInfer<D>, NoInfer<T>, R> | Answer<NoInfer<D>, NoInfer<T>, R>,
+  intent: Choice, build: (data: D) => Offer<T>,
+  answer: Answer<NoInfer<D>, NoInfer<T>, R>,
 ): (data: D) => Flow<R> {
-  const answer = typeof reply === 'function' ? reply : reply.resolve
-  register({ effect, stage, build, answer })
+  register({ intent, build, answer })
   return function* (data): Flow<R> {
     const choice = build(data)
     const automatic = choice.begin?.()
     if (automatic) return yield* answer(data, automatic.value)
-    const decision = present(choice, [{ effect, stage, data }])
+    const decision = present(choice, [{ intent, data }])
     const index = yield decision
     return yield* answer(data, choice.take(index, decision))
   }
 }
 
 export function domainQuestion<D extends object, T, S extends boolean = false>(
-  effect: string, stage: string, open: (data: D) => Decision,
-  reply: Handler<NoInfer<D>, S extends true ? Selection : number, T>, selection?: S,
+  intent: Choice, open: (data: D) => Decision,
+  reply: Answer<NoInfer<D>, S extends true ? Selection : number, T>, selection?: S,
 ): (data: D) => Flow<T> {
-  return ask(effect, stage, (data: D) => offer(() => open(data), (index, decision) =>
+  return ask(intent, (data: D) => offer(() => open(data), (index, decision) =>
     (selection ? { decision, index } : index) as S extends true ? Selection : number), reply)
 }
 
@@ -156,8 +173,7 @@ export function* follow<D extends object, A, T>(
   try {
     step = child.next()
     while (!step.done) {
-      const { effect, stage } = handler
-      pendingFor(step.value).push({ effect, stage, data, ability: child.ability })
+      pendingFor(step.value).push({ intent: handler.intent, data, ability: child.ability })
       step = child.next(yield step.value)
     }
     completed = true
@@ -167,15 +183,23 @@ export function* follow<D extends object, A, T>(
   return yield* handler.resolve(data, step.value)
 }
 
+function lookup(intent: Intent): Rule | undefined {
+  const cached = live.get(intent)
+  if (cached) return cached
+  const rule = rules.get(identity(intent)) ?? primitive(intent)
+  if (rule) live.set(intent, rule)
+  return rule
+}
+
 function questionFor(first: PendingEffect) {
-  const prompt = first && handlers.get(key(first))
+  const prompt = first && lookup(first.intent)
   if (!prompt || !('build' in prompt)) throw Error('Unknown pending question')
   return prompt
 }
 
 function handlerFor(effect: PendingEffect) {
-  const handler = handlers.get(key(effect))
-  if (!handler || !('resolve' in handler)) throw Error('Unknown pending effect ' + key(effect))
+  const handler = lookup(effect.intent)
+  if (!handler || !('resolve' in handler)) throw Error('Unknown pending effect ' + identity(effect.intent))
   return handler
 }
 
@@ -184,14 +208,14 @@ function handlerFor(effect: PendingEffect) {
 export function restoreQuestion(effects: PendingEffect[]): Decision {
   const [first, ...rest] = effects
   const prompt = questionFor(first)
-  for (const effect of rest) handlerFor(effect)
+  for (const effect of rest) handlerFor(effect).validate?.(effect.data)
   for (const entry of rest.reverse()) if (entry.ability) enter(entry.ability)
   return present(prompt.build(first.data), effects)
 }
 
 // Both live and cold games answer the offered question directly. Keep no
-// iterator between inputs. When a handler asks another question, its own
-// stages run before any outstanding work from the original decision.
+// iterator between inputs. When a handler asks another question, its new
+// effects take precedence over outstanding work from the original decision.
 export function answerQuestion(decision: Decision, index: number): IteratorResult<Decision, void> {
   const effects = pendingFor(decision)
   const [first] = effects
@@ -226,3 +250,8 @@ export function answerQuestion(decision: Decision, index: number): IteratorResul
 export function resolved(): Flow
 export function resolved<T>(value: T): Flow<T>
 export function* resolved<T>(value?: T): Flow<T | undefined> { return value }
+
+// Audit the complete catalog, including declarations made by shared card builders.
+export function declaredIntents() {
+  return [...rules.values()].map(rule => rule.intent)
+}

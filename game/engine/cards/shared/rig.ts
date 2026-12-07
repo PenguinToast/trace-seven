@@ -140,7 +140,7 @@ export const faced = (g: Game, q: Piece) => {
   g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q.card.title) })))
 }
 
-const sharedExtraResolveChoice = ask('shared-extra', 'resolve-choice',
+const sharedExtraResolveChoice = ask({ choose: 'spend-power-for-accesses' },
   ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.choose(
     'runner',
     msg('Spend power counters for extra accesses?'),

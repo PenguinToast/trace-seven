@@ -88,11 +88,11 @@ test('a Konjin bid changes only the commitment, and the run finishes once after 
     assert.equal(root.resolving, undefined)
     assert.deepEqual(root.sealedBids, { corp })
     assert.deepEqual(resolution, {
-      waiting: { rule: 'psi:bid' },
-      triggers: [{
-        ability: { event: 'encounter', from: { $source: uid } },
+      choice: { choose: 'bid', contest: 'psi' },
+      during: {
+        trigger: { event: 'encounter', from: { $source: uid } },
         occurrence: { first: true, passing: { $ref: root.servers.$array[0].$id } },
-      }],
+      },
     })
     assert.doesNotMatch(JSON.stringify(saved.delta), /"resolution"|"currentAction"/)
     game = restorePosition(base, table)
@@ -137,9 +137,9 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
       const waiting = decision.options[0].pickPurpose === 'psiBid' && decision.side === 'runner'
       const original = registry.konjin.encounter
       if (waiting) {
-        const { waiting, consequences } = base.state.engine!.resolution
-        assert.deepEqual(waiting, { rule: 'psi:bid' })
-        assert.equal(consequences, undefined)
+        const { choice, effects } = base.state.engine!.resolution
+        assert.deepEqual(choice, { choose: 'bid', contest: 'psi' })
+        assert.equal(effects, undefined)
         assert.deepEqual(base.state.engine!.root.sealedBids, { corp: 1 })
         registry.konjin.encounter = () => assert.fail('restarted Konjin')
       }
@@ -210,9 +210,10 @@ test('Winchester retains its printed trash effect across cold restores at both t
     base = expandArchive(stored, rev, base)
     verifyPosition(base, stored)
     if (rev < 2) {
-      const { waiting } = base.state.engine!.resolution
-      assert.deepEqual(waiting, {
-        rule: 'trace:bid', id: 'winchester:program', p: { $piece: game.run!.ice!.uid }, base: 4,
+      const { choice, facts } = base.state.engine!.resolution
+      assert.deepEqual(choice, { choose: 'bid', contest: 'trace' })
+      assert.deepEqual(facts, {
+        onSuccess: 'trash-program', $subject: { $piece: game.run!.ice!.uid }, base: 4,
         ...(rev && { corp: 1 }),
       })
     }
@@ -228,16 +229,19 @@ test('Winchester retains its printed trash effect across cold restores at both t
 
 test('resuming an offered priority window skips the deal and any new Smart timing decision', t => {
   const original = deal(match)
-  const stages = (game: Game) => game.pendingEffects().map(e => [e.effect, e.stage])
-  assert.deepEqual(stages(original), [['opening', 'keep-hand']])
+  assert.deepEqual(original.pendingEffects().map(e => e.intent), [{ choose: 'mulligan' }])
   for (const side of ['corp', 'runner'] as const) original.apply(side, 'windows')
   for (const side of ['corp', 'runner'] as const)
     original.apply(side, original.project(side).actions.find(a => a.kind === 'keep')!.key)
   const frame = original.frame(false)
   assert.equal(frame.corp.phase, 'start-window')
-  assert.deepEqual(stages(original).filter(([rule]) => rule === 'priority'), [['priority', 'paid-ability']])
   const { bytes } = archiveStep({ frame, menu: original.menu() }, { kind: 'opening' }, 0, undefined, original)
   const base = expandArchive(readStored(bytes), 0)
+  const { resolution } = base.state.engine!
+  assert.deepEqual(resolution.choice, { choose: 'paid-ability' })
+  assert.equal(resolution.during, undefined)
+  assert.equal(resolution.effects, undefined)
+  assert.equal(JSON.stringify(resolution).match(/start-window/g)?.length, 1)
   const rules = Game.prototype as unknown as { match(): never; priorityStep(): never }
   t.mock.method(rules, 'match', () => assert.fail('restarted the match'))
   const timing = t.mock.method(rules, 'priorityStep', () => assert.fail('reconsidered an offered window'))

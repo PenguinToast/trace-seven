@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
@@ -78,8 +78,8 @@ export const upgradeCards: Record<string, Definition> = {
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
     access: function* (g, p) {
-      const id = accessOrigin(p)
-      return yield* gankedTrashUpgradeTarget({ g, p, id })
+      const origin = accessOrigin(p)
+      return yield* gankedTrashUpgradeTarget({ g, p, origin })
     },
   },
   la_costa_grid: {
@@ -97,9 +97,9 @@ export const upgradeCards: Record<string, Definition> = {
         return yield* cayambeAdvanceTarget({ g, p })
       }),
       approachServer: function* (g, p) {
-        const n = cayambeToll(g, p)
-        if (g.money(R) < n) return g.endRun()
-        return yield* payCayambeConfirm({ g, p, n })
+        const toll = cayambeToll(g, p)
+        if (g.money(R) < toll) return g.endRun()
+        return yield* payCayambeConfirm({ g, p, toll })
       },
     },
   },
@@ -110,25 +110,25 @@ function* letheiaOfferRedirect({ g, p }: CardContext, answer: boolean): Flow {
   return yield* letheiaTrashUpgradeConfirm({ g, p })
 }
 
-const dropRatesResolveCostConfirm = ask('increased_drop_rates', 'confirm-resolve-cost',
+const dropRatesResolveCostConfirm = ask({ card: 'increased_drop_rates', choose: 'take-tag-to-preserve-bad-publicity' },
   ({ g, p }: CardContext) => g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.tag(1, true)
     else yield* g.badPublicity(-1)
   })
 
-const reducedServicePayChoice = ask('reduced_service', 'choice-pay',
+const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-counters-to-buy' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Pay for power counters'),
     amounts(Math.min(4, g.money(C)), '₡'),
     p,
   ),
-  function* ({ g, p }, n): Flow {
-    return yield* follow(g.fund(C, n), reducedServiceAddPower, { p, n })
+  function* ({ g, p }, amount): Flow {
+    return yield* follow(g.fund(C, amount), reducedServiceAddPower, { p, amount })
   })
 
-const tranquilityResolveBonusChoice = ask('tranquility_home_grid', 'choice-resolve-bonus',
+const tranquilityResolveBonusChoice = ask({ card: 'tranquility_home_grid', choose: 'gain-credits-or-draw' },
   ({ g, p }: CardContext) => g.choose(
     C,
     cardName(p.card.title),
@@ -143,21 +143,21 @@ const tranquilityResolveBonusChoice = ask('tranquility_home_grid', 'choice-resol
     else g.gain(C, 2)
   })
 
-const gankedTrashUpgradeTarget = ask('ganked', 'target-trash-upgrade',
-  ({ g, p, id }: { g: Game; p: Piece; id: string | undefined }) => g.pick(
+const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter' },
+  ({ g, p, origin }: { g: Game; p: Piece; origin: string | undefined }) => g.pick(
     C,
     msg('Trash Ganked! to force an encounter?'),
-    g.servers.find((s) => s.id === id)?.ice.filter((t) => t.rezzed) || [],
+    g.servers.find((s) => s.id === origin)?.ice.filter((t) => t.rezzed) || [],
     true,
     p,
     { verb: 'Encounter',
       hint: msg('Choose rezzed ice protecting this server. The Runner encounters it immediately.') },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.trash(p, true), gankedEncounter, { g, q })
+    if (q) return yield* follow(g.trash(p, true), gankedEncounter, { g, target: q })
   })
 
-const laCostaAdvanceTarget = ask('la_costa_grid', 'target-advance',
+const laCostaAdvanceTarget = ask({ card: 'la_costa_grid', choose: 'root-card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Advance a card in this root'),
@@ -170,7 +170,7 @@ const laCostaAdvanceTarget = ask('la_costa_grid', 'target-advance',
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const cayambeAdvanceTarget = ask('cayambe_grid', 'target-advance',
+const cayambeAdvanceTarget = ask({ card: 'cayambe_grid', choose: 'protecting-ice-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Advance protecting ice'),
@@ -183,45 +183,42 @@ const cayambeAdvanceTarget = ask('cayambe_grid', 'target-advance',
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const letheiaTrashUpgradeConfirm = ask('letheia_nisei', 'confirm-trash-upgrade',
+const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-to-send-runner-outside' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('Send the Runner back outside this server? They can jack out or approach again.'),
     yes: msg('Trash Letheia Nisei'), no: msg('Keep upgrade'),
   }, p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
-    const n = server(g, p)!.ice.length
-    return yield* follow(g.trash(p), letheiaMoveOutside, { g, n })
+    const position = server(g, p)!.ice.length
+    return yield* follow(g.trash(p), letheiaMoveOutside, { g, position })
   })
 
-const reducedServiceAddPower = after('reduced_service', 'add-power',
-  function* ({ p, n }: { p: Piece; n: number }): Flow {
-    increase(p, 'power', n)
+const reducedServiceAddPower = after({ card: 'reduced_service', do: 'add-power-counters' },
+  function* ({ p, amount }: { p: Piece; amount: number }): Flow {
+    increase(p, 'power', amount)
   })
 
-const gankedEncounter = after('ganked', 'encounter',
-  function* ({ g, q }: { g: Game; q: Piece }): Flow {
-    yield* g.encounterIce(q)
-  })
+const gankedEncounter = result({ card: 'ganked', do: 'force-encounter' })
 
-const letheiaMoveOutside = after('letheia_nisei', 'move-outside',
-  function* ({ g, n }: { g: Game; n: number }): Flow {
-    g.run!.position = n
+const letheiaMoveOutside = after({ card: 'letheia_nisei', do: 'move-outside-and-offer-jack-out' },
+  function* ({ g, position }: { g: Game; position: number }): Flow {
+    g.run!.position = position
     return yield* letheiaJackOutConfirm({ g })
   })
 
-const letheiaJackOutConfirm = ask('letheia_nisei', 'confirm-jack-out',
+const letheiaJackOutConfirm = ask({ card: 'letheia_nisei', choose: 'jack-out' },
   ({ g }: { g: Game }) => g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.jackOut()
   })
 
-const payCayambeConfirm = ask('cayambe_grid', 'confirm-pay-toll',
-  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes(R, {
-    prompt: n ? msg('Pay 2₡ per advanced ice to continue?') : msg('No ice is advanced. Continue for free?'),
-    yes: n ? msg('Pay {0}₡', n) : msg('Continue run'), no: msg('End the run'),
+const payCayambeConfirm = ask({ card: 'cayambe_grid', choose: 'pay-to-continue-run' },
+  ({ g, p, toll }: { g: Game; p: Piece; toll: number }) => g.yes(R, {
+    prompt: toll ? msg('Pay 2₡ per advanced ice to continue?') : msg('No ice is advanced. Continue for free?'),
+    yes: toll ? msg('Pay {0}₡', toll) : msg('Continue run'), no: msg('End the run'),
   }, p),
-  function* ({ g, n }, pay): Flow {
-    if (pay) yield* g.fund(R, n)
+  function* ({ g, toll }, pay): Flow {
+    if (pay) yield* g.fund(R, toll)
     else g.endRun()
   })

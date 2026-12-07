@@ -42,7 +42,7 @@ export const agendaCards: Record<string, Definition> = {
       'Spend 1 agenda counter to move a rezzed upgrade',
       msg('Move'),
       function* (g, p) {
-        return yield* lotusHazeAbilitiesTarget({ g, p })
+        return yield* lotusUpgrade({ g, p })
       },
       (g) => grids(g).length > 0,
     ),
@@ -56,7 +56,7 @@ export const agendaCards: Record<string, Definition> = {
     when: { actionEnd: pendingTags },
     on: {
       actionEnd: function* (g, p) {
-        return yield* follow(g.removeTags(g.runner.tags, p), witchHuntOnActionEndAfterRemoveTags, { g, p })
+        return yield* follow(g.removeTags(g.runner.tags, p), witchHuntGiveTags, { g, p })
       },
     },
   },
@@ -77,7 +77,7 @@ export const agendaCards: Record<string, Definition> = {
         yield* g.gainFrom(p, 3)
       }),
       success: function* (g, p) {
-        return yield* sacrificeZoneExpansionOnSuccessConfirm({ g, p })
+        return yield* sacrificeDamage({ g, p })
       },
     },
   },
@@ -87,27 +87,27 @@ export const agendaCards: Record<string, Definition> = {
     scoreEffect: 'runner',
     mod: { points: (g, p, t) => (p === t && !isCorp(g, p) ? -1 : 0) },
     score: function* (g, p) {
-      return yield* letThemDreamScoreChoice({ g, p })
+      return yield* dreamSearch({ g, p })
     },
   },
 }
 
-const lotusHazeAbilitiesTarget = ask('lotus_haze', 'abilities-target',
+const lotusUpgrade = ask({ card: 'lotus_haze', choose: 'upgrade-to-move' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Choose an upgrade to move'), grids(g), false, p, {
     verb: 'Move',
     hint: msg('Choose its new server next. The upgrade stays rezzed.'),
   }),
   function* ({ g }, t): Flow {
     if (!t) return
-    return yield* lotusHazeAbilitiesChoice({ g, t })
+    return yield* lotusDestination({ g, t })
   })
 
-const witchHuntOnActionEndAfterRemoveTags = after('witch_hunt', 'on-action-end-after-remove-tags',
+const witchHuntGiveTags = after({ card: 'witch_hunt', do: 'give-tags', amount: 3 },
   function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.tag(3), witchHuntOnActionEndAfterTag, { p })
+    return yield* follow(g.tag(3), witchHuntExpire, { p })
   })
 
-const sacrificeZoneExpansionOnSuccessConfirm = ask('sacrifice_zone_expansion', 'on-success-confirm',
+const sacrificeDamage = ask({ card: 'sacrifice_zone_expansion', choose: 'spend-advancement-for-damage', advancement: 1, damageType: 'meat', amount: 1 },
   ({ g, p }: CardContext) => g.yes('corp', msg('Remove an advancement to do 1 meat damage?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -118,7 +118,7 @@ const sacrificeZoneExpansionOnSuccessConfirm = ask('sacrifice_zone_expansion', '
     }
   })
 
-const letThemDreamScoreChoice = ask('let_them_dream', 'score-choice',
+const dreamSearch = ask({ card: 'let_them_dream', choose: 'central-to-search' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Which central server will you search for an agenda?'),
@@ -132,11 +132,11 @@ const letThemDreamScoreChoice = ask('let_them_dream', 'score-choice',
     'targetServer',
   ),
   function* ({ g, p }, n): Flow {
-    if (n === 3) return
-    return yield* letThemDreamScoreTarget({ g, p, n })
+    const zone = (['hand', 'deck', 'discard'] as const)[n]
+    if (zone) return yield* dreamReveal({ g, p, zone })
   })
 
-const lotusHazeAbilitiesChoice = ask('lotus_haze', 'abilities-choice',
+const lotusDestination = ask({ card: 'lotus_haze', choose: 'destination-server' },
   ({ g, t }: { g: Game; t: Piece }) => {
     const list = gridTargets(g, t)
     return g.choose(
@@ -151,38 +151,38 @@ const lotusHazeAbilitiesChoice = ask('lotus_haze', 'abilities-choice',
     return yield* moveGrid(g, t, gridTargets(g, t)[answer].id)
   })
 
-const witchHuntOnActionEndAfterTag = after('witch_hunt', 'on-action-end-after-tag',
+const witchHuntExpire = after({ card: 'witch_hunt', do: 'expire-tag-replacement' },
   function* ({ p }: { p: Piece }): Flow {
     delete p.marks.scored
   })
 
-const letThemDreamScoreTarget = ask('let_them_dream', 'score-target',
-  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.pick(
+const dreamReveal = ask({ card: 'let_them_dream', choose: 'agenda-to-reveal' },
+  ({ g, p, zone }: CardContext & { zone: 'hand' | 'deck' | 'discard' }) => g.pick(
     'corp',
     msg('Reveal an agenda'),
-    [g.corp.hand, g.corp.deck, g.corp.discard][n].filter((t) => t.card.type === 'agenda'),
+    g.corp[zone].filter((t) => t.card.type === 'agenda'),
     true,
     p,
     {
       verb: 'Reveal',
       hint: msg('Then choose HQ or the bottom of R&D.'),
-      declineLabel: n === 1 ? 'Shuffle only' : 'Reveal none',
+      declineLabel: zone === 'deck' ? 'Shuffle only' : 'Reveal none',
     },
   ),
-  function* ({ g, n }, t): Flow {
-    if (n === 1) g.shuffle('corp')
+  function* ({ g, zone }, t): Flow {
+    if (zone === 'deck') g.shuffle('corp')
     if (t) {
       g.revealCards('corp', [t])
-      return yield* placeRevealedAgendaChoice({ g, n, t })
+      return yield* placeRevealedAgendaChoice({ g, t })
     }
   })
 
-const placeRevealedAgendaChoice = ask('let_them_dream', 'choice-place-revealed-agenda',
-  ({ g, n, t }: { g: Game; n: number; t: Piece }) => g.choose(
+const placeRevealedAgendaChoice = ask({ card: 'let_them_dream', choose: 'agenda-destination' },
+  ({ g, t }: { g: Game; t: Piece }) => g.choose(
     'corp',
     msg('Where should the revealed agenda go?'),
     [
-      { value: 'hq', ...labeled(msg(n === 0 ? 'Keep in HQ' : 'Add to HQ')) },
+      { value: 'hq', ...labeled(msg(t.zone === 'hand' ? 'Keep in HQ' : 'Add to HQ')) },
       { value: 'bottom', ...labeled(msg('Bottom of R&D')) },
     ],
     t,

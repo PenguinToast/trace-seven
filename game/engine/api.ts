@@ -503,6 +503,8 @@ export type Definition = {
   encounter?: Effect
   subs?: Effect[] | ((g: Game, p: Piece) => Subroutine[])
   on?: Record<string, Effect>
+  /** This trigger cannot match events caused by its own resolution. */
+  nonrecursiveTrigger?: string
   mod?: Record<string, Value>
   discountPerProgram?: (program: Piece) => number
   cost?: Value
@@ -636,8 +638,8 @@ export interface Game {
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
-  access(p: Piece): Flow
-  breach(server: string): Flow
+  access(p: Piece, restriction?: { protectAgenda: Piece }): Flow
+  breach(server: string, scope?: 'off-run'): Flow
   encounterIce(p: Piece): Flow
   fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow

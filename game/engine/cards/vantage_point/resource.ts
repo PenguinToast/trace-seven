@@ -1,16 +1,16 @@
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { C, R, own } from '../shared/resources.ts'
 
 export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
-  return yield* follow(g.damage(1, 'net', p), vantagePointResourceStickAndPokeSubAfterDamage, { g })
+  return yield* follow(g.damage(1, 'net', p), stickAndPokeDraw, { g })
 })
 
-const stickAndPoke = namedSub('stick_and_poke/extra', {
+const stickAndPoke = namedSub(['stick_and_poke', 'granted'], {
   ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
   native: false, origin: 'before', effect: stickAndPokeSub,
 })
@@ -52,7 +52,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       actionEnd: function* (g, p) {
         if (!g.flags.iceRezzed) return yield* g.trash(p)
-        return yield* underdomeIrregularsOnActionEndChoice({ g, p })
+        return yield* underdomeReward({ g, p })
       },
     },
   },
@@ -68,19 +68,16 @@ export const resourceCards: Record<string, Definition> = {
         p.marks.noForfeit = 1
       },
       score: function* (g, p) {
-        return yield* follow(g.trash(p), wordOnTheStreetOnScoreAfterTrash, { g })
+        return yield* follow(g.trash(p), wordOnTheStreetReward, { g })
       },
     },
     mod: { points: (_g, p, t) => (p === t ? -1 : 0) },
   },
 }
 
-const vantagePointResourceStickAndPokeSubAfterDamage = after('vantage_point-resource', 'stick-and-poke-sub-after-damage',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.draw(R, 1)
-  })
+const stickAndPokeDraw = result({ card: 'stick_and_poke', do: 'draw', side: 'runner', amount: 1 })
 
-const underdomeIrregularsOnActionEndChoice = ask('underdome_irregulars', 'on-action-end-choice',
+const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag', cards: 2, tags: 1 },
   ({ g, p }: CardContext) => g.choose(
     R,
     cardName(p.card.title),
@@ -96,8 +93,4 @@ const underdomeIrregularsOnActionEndChoice = ask('underdome_irregulars', 'on-act
     else yield* g.draw(R, 2)
   })
 
-const wordOnTheStreetOnScoreAfterTrash = after('word_on_the_street', 'on-score-after-trash',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(R, 4)
-    yield* g.draw(R, 1)
-  })
+const wordOnTheStreetReward = result({ card: 'word_on_the_street', do: 'gain-credits-and-draw', side: 'runner', credits: 4, cards: 1 })

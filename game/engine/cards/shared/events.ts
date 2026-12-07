@@ -1,5 +1,5 @@
-import { pickGroup } from './selection.ts'
-import { after, ask, domainQuestion, follow } from '../../effects.ts'
+import { installedCard, pickGroup } from './selection.ts'
+import { reply, after, ask, domainQuestion, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
@@ -69,9 +69,13 @@ export function sample(g: Game, pieces: Piece[], n: number) {
   return out
 }
 
-type Arrangement = {
-  g: Game; side: Side; top: Piece[]; focus?: Piece; mode?: 'pickLast' | 'inPlace'
-  guide?: 'mayDraw' | 'replaceBreach' | { trashed?: string; added?: string }; order: Piece[]
+type RDOrder = { g: Game; top: Piece[]; source?: Piece; trashed?: string; added?: string }
+type Arrangement = RDOrder & { order: Piece[] }
+type ArrangementRule = {
+  inPlace?: boolean
+  includeLast?: boolean
+  hint?: (data: RDOrder) => Message | undefined
+  steps?: (data: RDOrder) => PickDetails['steps']
 }
 
 export function cultivateSteps(count: number, trashed?: string, added?: string) {
@@ -85,57 +89,60 @@ export function cultivateSteps(count: number, trashed?: string, added?: string) 
   ].slice(0, count)
 }
 
-export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: Arrangement['mode'], guide?: Arrangement['guide']): Flow<Piece[]> {
-  return yield* nextPosition({ g, side, top, focus, mode, guide, order: [] })
-}
+// Order and revealed cards are facts. The printed ability determines how
+// they are presented, when the ordering ends and when to move the cards.
+export function defineRDOrder(
+  card: 'federal_fundraising' | 'cataloguer' | 'knowledge_seeker' | 'cultivate',
+  side: Side, rule: ArrangementRule = {},
+) {
+  const unplaced = ({ top, order }: Arrangement) => top.filter(p => !order.includes(p))
 
-const unplaced = ({ top, order }: Arrangement) => top.filter(p => !order.includes(p))
+  const selectPosition = ask<Arrangement, Piece | number | undefined, Piece[]>({ card, choose: 'arrange-rd' },
+    (data) => {
+      const { g, top, source, order } = data
+      const remaining = unplaced(data)
+      const prompt = order.length ? msg('Which card goes in position {0}?', order.length + 1) : msg('Which card goes on top of R&D?')
+      const details = {
+        group: pickGroup(data, 'Apply order'),
+        hint: rule.hint?.(data),
+        steps: rule.steps?.(data),
+        fromTop: rule.inPlace ? order.concat(remaining) : top,
+        progress: { picked: side === C ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
+      }
+      // Keep copy handles private when the Runner arranges the Corp's deck.
+      return side === C
+        ? g.pick(side, prompt, remaining, false, source, { ...details, purpose: 'order' })
+        : choosePrints(side, prompt, remaining, source, undefined, details)
+    },
+    function* (data, choice): Flow<Piece[]> {
+      const { g, top, order } = data
+      order.push(typeof choice === 'number' ? unplaced(data)[choice] : choice!)
+      if (rule.inPlace) g.corp.deck.splice(0, top.length, ...order, ...unplaced(data))
+      return yield* nextPosition(data)
+    })
 
-// Keep copy handles private when the Runner arranges the Corp's deck.
-const selectPosition = ask<Arrangement, Piece | number | undefined, Piece[]>('arrangeRD', 'select', (data: Arrangement) => {
-  const { g, side, top, focus, mode, guide, order } = data
-  const remaining = unplaced(data)
-  const prompt = order.length ? msg('Which card goes in position {0}?', order.length + 1) : msg('Which card goes on top of R&D?')
-  const details = {
-    group: pickGroup(data, 'Apply order'),
-    hint: guide === 'mayDraw' ? msg('Next, you may draw the top card.')
-      : guide === 'replaceBreach' ? msg('This replaces the breach. You won’t access these cards now.') : undefined,
-    steps: typeof guide === 'object' ? cultivateSteps(top.length + 2, guide.trashed, guide.added) : undefined,
-    fromTop: mode === 'inPlace' ? order.concat(remaining) : top,
-    progress: { picked: side === C ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
+  function* nextPosition(data: Arrangement): Flow<Piece[]> {
+    if (data.top.length - data.order.length <= (rule.includeLast ? 0 : 1)) return data.order.concat(unplaced(data))
+    return yield* selectPosition(data)
   }
-  return side === C
-    ? g.pick(side, prompt, remaining, false, focus, { ...details, purpose: 'order' })
-    : choosePrints(side, prompt, remaining, focus, undefined, details)
-},
-  function* (data, choice): Flow<Piece[]> {
-  const { g, top, mode, order } = data
-  order.push(typeof choice === 'number' ? unplaced(data)[choice] : choice!)
-  if (mode === 'inPlace') g.corp.deck.splice(0, top.length, ...order, ...unplaced(data))
-  return yield* nextPosition(data)
-})
-
-function* nextPosition(data: Arrangement): Flow<Piece[]> {
-  // Cultivate also selects the last card, allowing a stop in manual timing.
-  if (data.top.length - data.order.length <= (data.mode === 'pickLast' ? 0 : 1)) return data.order.concat(unplaced(data))
-  return yield* selectPosition(data)
+  return (data: RDOrder) => nextPosition({ ...data, order: [] })
 }
 
 export { amounts }
 
-// The source identifies the printed stakes and outcome. Keep a separate rule
-// id only when resolving a different card's copied ability.
-type Source = { g: Game; p: Piece; id?: string }
+// A copied ability uses the original print's rules but the current source
+// for attribution. Most abilities need only the source.
+type Source = { g: Game; p: Piece; copiedFrom?: string }
 type PsiRule = { match: Message; differ: Message; resolve: (source: Source, different: boolean) => Flow }
 const psiRules = new Map<string, PsiRule>()
-type Psi = { g: Game; p?: Piece; id?: string; previous?: Game['sealedBids'] }
-type Settlement = Source & { bids: NonNullable<Game['sealedBids']>; previous?: Game['sealedBids'] }
+type Psi = { g: Game; p?: Piece; copiedFrom?: string; outerBids?: Game['sealedBids'] }
+type Settlement = Source & { bids: NonNullable<Game['sealedBids']>; outerBids?: Game['sealedBids'] }
 
 export function psi(id: string, stakes: Omit<PsiRule, 'resolve'>, resolve: PsiRule['resolve']): Effect {
   if (psiRules.has(id)) throw Error('Duplicate psi game for ' + id)
   psiRules.set(id, { ...stakes, resolve })
   return function* (g, p) {
-    return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, id: p.id !== id ? id : undefined, previous: g.sealedBids })
+    return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, copiedFrom: p.id !== id ? id : undefined, outerBids: g.sealedBids })
   }
 }
 
@@ -149,12 +156,12 @@ function psiSource({ g, p }: Psi) {
 
 // An outer contest retains its own bids until the new Corp commits.
 // Compare the records themselves so that a bid of zero counts too.
-function bidder({ g, previous }: Psi) { return g.sealedBids === previous ? C : R }
+function bidder({ g, outerBids }: Psi) { return g.sealedBids === outerBids ? C : R }
 
-const onPsiBid = after('psi', 'commit', commitPsi)
-const psiBid = domainQuestion('psi', 'bid', (data: Psi) => {
-  const { g, id } = data, p = psiSource(data), side = bidder(data)
-  const stakes = psiRules.get(id ?? p.id)!
+const onPsiBid = reply(commitPsi)
+const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
+  const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
+  const stakes = psiRules.get(copiedFrom ?? p.id)!
   const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
@@ -174,8 +181,7 @@ function* askPsi(data: Psi): Flow {
 // The private state digest owns the bid. No public credit total changes until
 // both players have committed. Restore an outer contest even on a payment halt.
 function* commitPsi(data: Psi, bid: number): Flow {
-  const { g, id, previous } = data, p = psiSource(data)
-  const source = { g, p, ...(id && { id }) }
+  const { g, copiedFrom, outerBids } = data
   if (bidder(data) === C) {
     g.sealedBids = { corp: bid }
     return yield* askPsi(data)
@@ -183,20 +189,22 @@ function* commitPsi(data: Psi, bid: number): Flow {
   const bids = g.sealedBids!
   bids.runner = bid
   g.disclose()
-  return yield* follow(g.fund(C, bids.corp, { receipt: 'included' }), corpPsiPaid, { ...source, bids, ...(previous && { previous }) })
+  return yield* follow(g.fund(C, bids.corp, { receipt: 'included' }), corpPsiPaid, {
+    g, p: psiSource(data), copiedFrom, bids, outerBids,
+  })
 }
 
-function releaseBids({ g, previous }: Settlement) { g.sealedBids = previous }
+function releaseBids({ g, outerBids }: Settlement) { g.sealedBids = outerBids }
 
-const corpPsiPaid = after('psi', 'corpPayment', function* (data: Settlement): Flow {
+const corpPsiPaid = after({ contest: 'psi', payer: 'corp' }, function* (data: Settlement): Flow {
   const { g, bids } = data
   g.sealedBids = bids
   return yield* follow(g.fund(R, bids.runner!, { receipt: 'included' }), runnerPsiPaid, data)
 }, releaseBids)
 
-const runnerPsiPaid = after('psi', 'runnerPayment', function* (data: Settlement): Flow {
-  const { g, p, id, bids: { corp, runner } } = data
-  const rule = psiRules.get(id ?? p.id)!
+const runnerPsiPaid = after({ contest: 'psi', payer: 'runner' }, function* (data: Settlement): Flow {
+  const { g, p, copiedFrom, bids: { corp, runner } } = data
+  const rule = psiRules.get(copiedFrom ?? p.id)!
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
     { kind: 'psi', id: p.id, uid: p.uid, corp, runner: runner!, effect: english(effectMessage), effectMessage },
@@ -213,10 +221,12 @@ type InstallOffer = {
 
 // The eligible pool and quoted costs come from the ability, including on a
 // cold resume. Persist only its inputs, e.g. the set trashed by The Price.
+type InstallRule = string | { card: string; cardType: 'resource' | 'program' } | { mechanic: 'install'; from: 'hq' }
 export function defineInstall<D extends { g: Game }>(
-  id: string, side: Side, build: (data: D) => InstallOffer, search = false,
+  rule: InstallRule, side: Side, build: (data: D) => InstallOffer, search = false,
 ) {
-  const install = after(id, 'install-selected', function* (data: D, q?: Piece): Flow<Piece | undefined> {
+  const source = typeof rule === 'string' ? { card: rule } : rule
+  const install = reply(function* (data: D, q?: Piece): Flow<Piece | undefined> {
     const { g } = data
     const { server, discount = 0 } = build(data)
     // CR 8.7.2–3. Set aside the found card and shuffle before install costs
@@ -225,9 +235,9 @@ export function defineInstall<D extends { g: Game }>(
       if (q) g.move(q, 'other')
       g.shuffle(side)
     }
-    if (q) return yield* follow(g.install(q, server, discount), installedCard, { q })
+    if (q) return yield* follow(g.install(q, server, discount), installedCard, { installed: q })
   })
-  return ask(id, 'install-card', (data: D) => {
+  return ask({ ...source, choose: 'install-card', side }, (data: D) => {
     const { g } = data
     const { cards, discount = 0, optional = true, server, source, prompt, hint, declineLabel } = build(data)
     const eligible = cards.filter(t => g.canInstall(t, discount) && (!server || g.destinations(t).some(s => s.id === server)))
@@ -240,15 +250,11 @@ export function defineInstall<D extends { g: Game }>(
   }, install)
 }
 
-export const installHQ = defineInstall('installHQ', C, ({ g }) => ({ cards: g.corp.hand }))
+export const installHQ = defineInstall({ mechanic: 'install', from: 'hq' }, C, ({ g }) => ({ cards: g.corp.hand }))
 
 export function searchAndInstall<D extends { g: Game }>(id: string, build: (data: D) => InstallOffer) {
   return defineInstall(id, R, build, true)
 }
-
-const installedCard = after('cardInstall', 'installed', function* ({ q }: { q: Piece }): Flow<Piece> {
-  return q
-})
 
 // Moving an installed program preserves counters and transfers its static effect.
 export function rehostTrojan(p: Piece, host: Piece) {
@@ -265,7 +271,7 @@ export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): F
   return yield* chooseRemoteCard(data)
 }
 
-const chooseRemoteCard = ask('cardInstall', 'remote', ({ g, zone }: RemoteInstall) => {
+const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: RemoteInstall) => {
   const list = g.corp[zone].filter(t => root(t) && g.canInstall(t) && g.destinations(t).some(s => !central.includes(s.id)))
   const hint = zone === 'discard' ? msg('The card gets 2 advancement counters. Then Kakurenbo leaves the game.') : undefined
   return g.pick(C, msg('Install in the root of a remote server?'), list, true, undefined,
@@ -277,10 +283,10 @@ const chooseRemoteCard = ask('cardInstall', 'remote', ({ g, zone }: RemoteInstal
     return yield* chooseRemote(data)
   })
 
-const chooseRemote = ask('cardInstall', 'destination', ({ g, q }: { g: Game; q: Piece }) =>
+const chooseRemote = ask({ choose: 'remote-destination' }, ({ g, q }: { g: Game; q: Piece }) =>
   g.installDestination(q, msg('Choose a remote'), g.destinations(q).filter(s => !central.includes(s.id))),
   function* ({ g, q }, server): Flow<Piece> {
-    return yield* follow(g.install(q, server), installedCard, { q })
+    return yield* follow(g.install(q, server), installedCard, { installed: q })
   })
 
 export const drawWarning = (g: Game, count: number) => () =>
@@ -300,13 +306,13 @@ export function defineModes(id: string, build: ModeSet['build'], options: Omit<M
   if (modeSets.has(id)) throw Error('Duplicate modes for ' + id)
   modeSets.set(id, { build, ...options })
   function* start(g: Game, p: Piece, count: number): Flow {
-    return yield* chooseMode({ g, p, ...(id !== p.id && { id }), count, taken: [] })
+    return yield* chooseMode({ g, p, ...(id !== p.id && { copiedFrom: id }), count, taken: [] })
   }
   return Object.assign(start, { build })
 }
 
-function modeChoices({ g, p, id, taken, count }: ModeOrder) {
-  const { build, repeatAfterFirst, first, optional } = modeSets.get(id ?? p.id)!
+function modeChoices({ g, p, copiedFrom, taken, count }: ModeOrder) {
+  const { build, repeatAfterFirst, first, optional } = modeSets.get(copiedFrom ?? p.id)!
   const choices = build(g, p)
   const modes = Object.keys(choices)
   const available = modes.filter(mode => repeatAfterFirst || !taken.includes(mode))
@@ -340,8 +346,8 @@ function modeMenu(order: ModeOrder): Decision {
   }
 }
 
-const selectedMode = after('modes', 'resolve', takeMode)
-const modeQuestion = domainQuestion('modes', 'order', modeMenu, selectedMode)
+const selectedMode = reply(takeMode)
+const modeQuestion = domainQuestion({ choose: 'card-mode' }, modeMenu, selectedMode)
 
 function* chooseMode(order: ModeOrder): Flow {
   const { g, p } = order
@@ -366,8 +372,8 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
   return yield* follow(choice.effect(g, p), nextMode, order)
 }
 
-const nextMode = after('modes', 'next', function* (order: ModeOrder): Flow {
-  const { repeatAfterFirst } = modeSets.get(order.id ?? order.p.id)!
+const nextMode = after({ do: 'choose-remaining-modes' }, function* (order: ModeOrder): Flow {
+  const { repeatAfterFirst } = modeSets.get(order.copiedFrom ?? order.p.id)!
   if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
   return yield* chooseMode(order)
 })
@@ -386,7 +392,7 @@ export const gain = (side: Side, n: number): Effect =>
 export { run, freeRun, runOn, runAt } from './runs.ts'
 
 type ExtraCost = { g: Game; p: Piece; type: string }
-const additionalTarget = ask('additionalCost', 'target', ({ g, p, type }: ExtraCost) =>
+const additionalTarget = ask({ choose: 'additional-cost-card' }, ({ g, p, type }: ExtraCost) =>
   g.pick(R, msg('Trash an installed {0}', msg(type)), g.rig.filter(t => printed(t)?.type === type), false, p, { purpose: 'trash' }),
   function* ({ g }, q?: Piece): Flow {
     if (q) return yield* g.trash(q)
@@ -404,18 +410,18 @@ export const additionalCost = (type: string, payout: number, draws: number): Def
   },
 })
 
-type Advancement = { g: Game; p: Piece; n: number }
-const placeAdvancement = after('advance', 'placeCounters', function* ({ g, p, n }: Advancement, q?: Piece): Flow {
-  if (q) g.placeAdvancement(q, n, p)
+type Advancement = { g: Game; p: Piece; amount: number }
+const placeAdvancement = reply(function* ({ g, p, amount }: Advancement, q?: Piece): Flow {
+  if (q) g.placeAdvancement(q, amount, p)
 })
 
-const advanceTarget = ask('advance', 'target', ({ g, p, n }: Advancement) =>
-  g.pick(C, n === 1 ? msg('Place {0} advancement counter', n) : msg('Place {0} advancement counters', n),
+const advanceTarget = ask({ choose: 'place-advancement' }, ({ g, p, amount }: Advancement) =>
+  g.pick(C, amount === 1 ? msg('Place {0} advancement counter', amount) : msg('Place {0} advancement counters', amount),
     g.installed(C).filter(advanceable), false, p, { purpose: 'advance' }), placeAdvancement)
 
-export const advance = (n: number): Effect =>
+export const advance = (amount: number): Effect =>
   function* (g, p) {
-    const data = { g, p, n }
+    const data = { g, p, amount }
     return yield* advanceTarget(data)
   }
 
@@ -424,30 +430,30 @@ export const actionChange = (g: Game, p: Piece, n: number) => {
   g.log(L.lower(L.line(other(g.active), 'economy', L.changeClicks(other(g.active), n, true), L.card(p.card.title))))
 }
 
-export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
-  return yield* chooseSabotage({ g, n, detonating, hand: [] })
+export function* sabotage(g: Game, amount: number, detonating?: Piece): Flow {
+  return yield* chooseSabotage({ g, amount, detonating, selectedHQ: [] })
 }
 
-type Sabotage = { g: Game; n: number; detonating?: Piece; hand: Piece[] }
+type Sabotage = { g: Game; amount: number; detonating?: Piece; selectedHQ: Piece[] }
 function* chooseSabotage(data: Sabotage): Flow {
-  if (data.hand.length >= data.n || data.hand.length === data.g.corp.hand.length) return yield* trashSabotage(data)
+  if (data.selectedHQ.length >= data.amount || data.selectedHQ.length === data.g.corp.hand.length) return yield* trashSabotage(data)
   return yield* sabotageTarget(data)
 }
 
-const sabotageTarget = ask('sabotage', 'choose', ({ g, n, hand }: Sabotage) => {
-  const i = hand.length
-  const rest = g.corp.hand.filter(t => !hand.includes(t))
-  const remaining = n - i
+const sabotageTarget = ask({ choose: 'sabotage-hq' }, ({ g, amount, selectedHQ }: Sabotage) => {
+  const i = selectedHQ.length
+  const rest = g.corp.hand.filter(t => !selectedHQ.includes(t))
+  const remaining = amount - i
   const needHQ = Math.min(rest.length, remaining - g.corp.deck.length)
   return g.pick(
     C,
-    msg('Sabotage {0} · Choose cards to trash', n),
+    msg('Sabotage {0} · Choose cards to trash', amount),
     rest,
     needHQ <= 0,
     undefined,
     {
       purpose: 'trash',
-      progress: { picked: hand.map(t => t.uid), limit: Math.min(n, g.corp.hand.length + g.corp.deck.length) },
+      progress: { picked: selectedHQ.map(t => t.uid), limit: Math.min(amount, g.corp.hand.length + g.corp.deck.length) },
       hint: needHQ <= 0 ? msg('Pick from HQ. Any remaining cards come from the top of R&D, unseen.')
         : i ? msg('R&D has too few cards. Choose at least {0} more from HQ.', needHQ)
           : msg('R&D has too few cards. Choose at least {0} from HQ.', needHQ),
@@ -457,12 +463,12 @@ const sabotageTarget = ask('sabotage', 'choose', ({ g, n, hand }: Sabotage) => {
 },
   function* (data, q?: Piece): Flow {
     if (!q) return yield* trashSabotage(data)
-    data.hand.push(q)
+    data.selectedHQ.push(q)
     return yield* chooseSabotage(data)
   })
 
-function* trashSabotage({ g, n, hand, detonating }: Sabotage): Flow {
-  const trash = [...hand, ...g.corp.deck.slice(0, n - hand.length)]
+function* trashSabotage({ g, amount, selectedHQ, detonating }: Sabotage): Flow {
+  const trash = [...selectedHQ, ...g.corp.deck.slice(0, amount - selectedHQ.length)]
   // Time Bomb trashes itself and sabotages as a single instruction.
   if (detonating) trash.unshift(detonating)
   return yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C, 'sabotage')
@@ -471,7 +477,7 @@ function* trashSabotage({ g, n, hand, detonating }: Sabotage): Flow {
 export function defineSearch<D extends { g: Game }>(id: string, side: Side,
   build: (data: D) => { matches: (p: Piece) => boolean; prompt?: Message; hint?: Message },
 ) {
-  const revealCard = after(id, 'reveal-card', function* ({ g }: D, card?: Piece): Flow<Piece | undefined> {
+  const revealCard = reply(function* ({ g }: D, card?: Piece): Flow<Piece | undefined> {
     if (card) g.move(card, 'other')
     g.shuffle(side)
     if (card) {
@@ -480,7 +486,7 @@ export function defineSearch<D extends { g: Game }>(id: string, side: Side,
     }
     return card
   })
-  return ask(id, 'search-deck', (data: D) => {
+  return ask({ card: id, choose: 'search-deck', side }, (data: D) => {
     const { matches, prompt, hint } = build(data)
     const { g } = data
     return g.pick(side, prompt ?? msg('Search for a card to reveal'), g[side].deck.filter(matches), true, undefined, {
@@ -503,7 +509,7 @@ export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece): Flow 
 }
 
 type SetAside = { g: Game; set: Piece[]; secondAccess?: Piece; first?: Piece }
-const firstSetAside = ask('setAside', 'first', ({ g, set, secondAccess }: SetAside) =>
+const firstSetAside = ask({ choose: 'access-set-aside', ordinal: 1 }, ({ g, set, secondAccess }: SetAside) =>
   g.pick(R, msg('Access one of the set-aside cards'), set, false, undefined, {
     verb: 'Access',
     hint: secondAccess && set.length > 1 ? msg('A second access costs {0} click. Cards left here shuffle back into R&D.', 1) : msg('Cards left here shuffle back into R&D.'),
@@ -513,13 +519,13 @@ const firstSetAside = ask('setAside', 'first', ({ g, set, secondAccess }: SetAsi
     return yield* follow(data.g.access(q), afterFirstAccess, { ...data, first: q })
   })
 
-const afterFirstAccess = after('setAside', 'firstAccess', offerSecond)
+const afterFirstAccess = after({ do: 'offer-second-access' }, offerSecond)
 function* offerSecond(data: SetAside): Flow {
   if (data.secondAccess && data.g.runner.clicks > 0) return yield* secondSetAside(data)
   return yield* shuffleBack(data)
 }
 
-const secondSetAside = ask('setAside', 'second', ({ g, set, first }: SetAside) =>
+const secondSetAside = ask({ choose: 'access-set-aside', ordinal: 2 }, ({ g, set, first }: SetAside) =>
   g.pick(R, msg('Spend one click to access a second card?'), set.filter(t => t !== first && t.zone === 'other'), true, undefined,
     { verb: 'Access', declineLabel: 'Keep click', hint: msg('Cards left here shuffle back into R&D.') }),
   function* (data, extra?: Piece): Flow {
@@ -528,7 +534,7 @@ const secondSetAside = ask('setAside', 'second', ({ g, set, first }: SetAside) =
     return yield* follow(data.g.access(extra), afterSecondAccess, data)
   })
 
-const afterSecondAccess = after('setAside', 'secondAccess', shuffleBack)
+const afterSecondAccess = after({ do: 'return-set-aside' }, shuffleBack)
 function* shuffleBack({ g, set }: SetAside): Flow {
   const rest = set.filter((t) => t.zone === 'other')
   if (rest.length) {
@@ -541,12 +547,12 @@ export const stolen = (g: Game) => !!g.flags.lastSteal
 
 type TrashPayout = { type: 'gain' | 'draw'; amount: number }
 export function trashHand(id: string, prompt: Message, payout: TrashPayout): Effect {
-  const onReward = after(id, 'take-reward', function* ({ g }: Source, accepted: boolean): Flow {
+  const onReward = reply(function* ({ g }: Source, accepted: boolean): Flow {
     if (!accepted) return
     if (payout.type === 'draw') return yield* g.draw(R, payout.amount)
     g.gain(R, payout.amount)
   })
-  const reward = ask(id, 'trash-reward', ({ g, p }: Source) => g.yes(R, prompt, p), onReward)
+  const reward = ask({ card: id, choose: 'trash-reward', reward: payout.type, amount: payout.amount }, ({ g, p }: Source) => g.yes(R, prompt, p), onReward)
   return function* (g, p) {
     if (!p.marks.trashedFromHandOrDeck) return
     const data = { g, p }
@@ -574,7 +580,7 @@ export const placePower: Effect = function* (g, p) {
 }
 
 type Charge = { g: Game; p: Piece; optional: boolean }
-const chargeTarget = ask('charge', 'target', ({ g, p, optional }: Charge) =>
+const chargeTarget = ask({ choose: 'charge' }, ({ g, p, optional }: Charge) =>
   g.pick(R, msg('Charge an installed card'), g.rig.filter(c => c.counters.power > 0), optional, p),
   function* ({ g }, q?: Piece): Flow {
     if (q) return yield* placePower(g, q)
@@ -594,30 +600,34 @@ export const link = (g: Game) =>
   g.mod('link', undefined, R) +
   (g.runner.identity.id === 'hoshiko_shiro_untold_protagonist' && g.runner.identity.marks.face ? 1 : 0)
 
-type Trace = Source & { base: number; corp?: number }
+// A source can have several traces, including two with the same base.
+// The stakes stay fixed even when the Runner encounters a copied subroutine.
+export type TraceSuccess = 'trash-program' | 'trash-hardware' | 'end-run' | 'prevent-steal-and-trash' | 'remove-chip-or-virtual'
+type TraceSource = { g: Game; p: Piece; onSuccess: TraceSuccess }
+type Trace = TraceSource & { base: number; corp?: number }
 type TracePayments = Trace & { corp: number; runner: number }
-const traces = new Map<string, { consequenceMessage: Message; success: Effect }>()
+const traces = new Map<TraceSuccess, { consequenceMessage: Message; success: Effect }>()
 
-export function resolveTrace(id: string, printed: number, consequenceMessage: Message, success: Effect): Effect {
-  if (traces.has(id)) throw Error('Duplicate trace for ' + id)
-  traces.set(id, { consequenceMessage, success })
+export function resolveTrace(onSuccess: TraceSuccess, printed: number, consequenceMessage: Message, success: Effect): Effect {
+  if (traces.has(onSuccess)) throw Error('Duplicate trace consequence ' + onSuccess)
+  traces.set(onSuccess, { consequenceMessage, success })
   return function* (g, p) {
     g.flags.trace = printed
-    return yield* follow(g.emit('beforeTrace', p), beforeTrace, { g, p, ...(p.id !== id && { id }) })
+    return yield* follow(g.emit('beforeTrace', p), beforeTrace, { g, p, onSuccess })
   }
 }
 
-const beforeTrace = after('event', 'beforeTrace', function* (source: Source): Flow {
+const beforeTrace = after({ event: 'beforeTrace' }, function* (source: TraceSource): Flow {
   return yield* spendTrace({ ...source, base: source.g.flags.trace })
 })
 
-function traceInfo({ p, id, base }: Trace) {
-  const { consequenceMessage } = traces.get(id ?? p.id)!
+function traceInfo({ p, onSuccess, base }: Trace) {
+  const { consequenceMessage } = traces.get(onSuccess)!
   return { id: p.id, uid: p.uid, base, consequence: english(consequenceMessage), consequenceMessage }
 }
 
-const onTraceBid = after('trace', 'commit', commitTrace)
-const traceBid = domainQuestion('trace', 'bid', (data: Trace) => {
+const onTraceBid = reply(commitTrace)
+const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trace) => {
   const { g, p, base, corp } = data
   const side = corp === undefined ? C : R
   const trace = traceInfo(data)
@@ -645,8 +655,8 @@ function* commitTrace(data: Trace, bid: number): Flow {
   return yield* follow(g.fund(R, bid, { receipt: 'included' }), runnerTracePaid, { ...data, corp, runner: bid })
 }
 
-const corpTracePaid = after('trace', 'corpPayment', spendTrace)
-const runnerTracePaid = after('trace', 'runnerPayment', function* (data: TracePayments): Flow {
+const corpTracePaid = after({ contest: 'trace', payer: 'corp' }, spendTrace)
+const runnerTracePaid = after({ contest: 'trace', payer: 'runner' }, function* (data: TracePayments): Flow {
   const { g, p, base, corp, runner } = data
   const trace = traceInfo(data)
   // Payment can trigger reactions. Compare the strengths after they resolve.
@@ -660,5 +670,5 @@ const runnerTracePaid = after('trace', 'runnerPayment', function* (data: TracePa
     L.source(p.card.title, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
-  if (success) return yield* traces.get(data.id ?? p.id)!.success(g, p)
+  if (success) return yield* traces.get(data.onSuccess)!.success(g, p)
 })

@@ -31,7 +31,7 @@ export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, funct
   return yield* liberationIdentityThunderboltSubTarget({ g, ice })
 })
 
-const thunderbolt = namedSub('thunderbolt/extra', {
+const thunderbolt = namedSub(['thunderbolt_armaments_peace_through_power', 'granted'], {
   ...labeled(msg('End the run unless the Runner trashes an installed card')),
   native: false, origin: 'run', effect: thunderboltSub,
 })
@@ -160,14 +160,14 @@ export const identityCards: Record<string, Definition> = {
   },
 }
 
-const liberationIdentityThunderboltSubTarget = ask('liberation-identity', 'thunderbolt-sub-target',
+const liberationIdentityThunderboltSubTarget = ask({ card: 'thunderbolt_armaments_peace_through_power', choose: 'trash-to-continue-run' },
   ({ g, ice }: { g: Game; ice: Piece }) => g.pick(R, msg('Trash to continue the run?'), g.rig, true, ice),
   function* ({ g }, q): Flow {
     if (q) yield* g.trashMany([q], R)
     else g.endRun()
   })
 
-const mercuryChromeLibertadorConfirm = ask('mercury_chrome_libertador', 'additional-access',
+const mercuryChromeLibertadorConfirm = ask({ card: 'mercury_chrome_libertador', choose: 'extra-access' },
   ({ g, p }: CardContext) => g.yes(R, msg('Access 1 additional card this breach?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -176,7 +176,7 @@ const mercuryChromeLibertadorConfirm = ask('mercury_chrome_libertador', 'additio
     }
   })
 
-const arissanaRochaNahuStreetArtistTarget = ask('arissana_rocha_nahu_street_artist', 'install-program',
+const arissanaRochaNahuStreetArtistTarget = ask({ card: 'arissana_rocha_nahu_street_artist', choose: 'program-from-grip' },
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Install a program from your grip'),
@@ -191,7 +191,7 @@ const arissanaRochaNahuStreetArtistTarget = ask('arissana_rocha_nahu_street_arti
     return yield* follow(g.install(q), arissanaRochaNahuStreetArtistAfterInstall, { g, p, q, marks })
   })
 
-const aTeiaIpRecoveryTarget = ask('a_teia_ip_recovery', 'install-in-other-remote',
+const aTeiaIpRecoveryTarget = ask({ card: 'a_teia_ip_recovery', choose: 'install-in-other-remote' },
   ({ g, p, server }: { g: Game; p: Piece; server: string }) => g.pick(
     C,
     msg('Install in the other remote for free?'),
@@ -207,7 +207,7 @@ const aTeiaIpRecoveryTarget = ask('a_teia_ip_recovery', 'install-in-other-remote
     return yield* follow(g.install(q, server, Infinity), aTeiaIpRecoveryAfterInstall, { g, p, q })
   })
 
-const arissanaRochaNahuStreetArtistAfterInstall = after('arissana_rocha_nahu_street_artist', 'after-install',
+const arissanaRochaNahuStreetArtistAfterInstall = after({ card: 'arissana_rocha_nahu_street_artist', do: 'schedule-non-trojan-trash-at-run-end' },
   function* ({ g, p, q, marks }: { g: Game; p: Piece; q: Piece; marks: Record<string, number> }): Flow {
     if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
       marks.arissana = 1
@@ -217,19 +217,19 @@ const arissanaRochaNahuStreetArtistAfterInstall = after('arissana_rocha_nahu_str
     }
   })
 
-const aTeiaIpRecoveryAfterInstall = after('a_teia_ip_recovery', 'after-install',
+const aTeiaIpRecoveryAfterInstall = after({ card: 'a_teia_ip_recovery', do: 'prohibit-scoring' },
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     preventScore(g, p, q)
   })
 
-const onNuvemConfirm = ask('nuvem', 'confirm-trashRD',
+const onNuvemConfirm = ask({ card: 'nuvem_sa_law_of_the_land', choose: 'trash-top-of-rd' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q),
   function* ({ g, q }, accepted): Flow {
     if (accepted) return yield* g.trash(q)
   })
 
 type Arissana = { g: Game; remaining: Piece[] }
-const arissanaTrashed = after('arissana_rocha_nahu_street_artist', 'trashProgram', trashArissanaPrograms)
+const arissanaTrashed = after({ card: 'arissana_rocha_nahu_street_artist', do: 'trash-marked-programs' }, trashArissanaPrograms)
 function* trashArissanaPrograms(data: Arissana): Flow {
   while (data.remaining.length) {
     const q = data.remaining.shift()!
@@ -244,7 +244,7 @@ function* chooseRemote(data: TeiaRemotes): Flow {
   return yield* onRemoteKeptChoice(data)
 }
 
-const onRemoteKeptChoice = ask('a_teia_ip_recovery', 'choice-keepRemote',
+const onRemoteKeptChoice = ask({ card: 'a_teia_ip_recovery', choose: 'remote-to-keep' },
   ({ g, p, kept, remotes }: { g: Game; p: Piece; kept: number; remotes: Site[] }) => g.choose(C, msg('Keep remote {0} of 2', kept + 1),
     remotes.map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'targetServer'),
   function* (data, keep): Flow {

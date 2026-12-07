@@ -1,14 +1,14 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { ask, after, follow, resolved, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
-import { C, R, actionChange, advance, arrangeRD, defended, hasTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
+import { C, R, actionChange, advance, defineRDOrder, defended, hasTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
 
 export const operationCards: Record<string, Definition> = {
   caveat_emptor: {
     play: function* (g, p) {
-      return yield* caveatEmptorPlayChoice({ g, p })
+      return yield* caveatReward({ g, p })
     },
   },
   realloc: {
@@ -23,10 +23,10 @@ export const operationCards: Record<string, Definition> = {
   },
   cultivate: {
     play: function* (g) {
-      const list = g.corp.deck.slice(0, 5)
-      if (!list.length) return
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(list.map((q) => q.card.title))), C)
-      return yield* cultivatePlayTarget({ g, list })
+      const topCards = g.corp.deck.slice(0, 5)
+      if (!topCards.length) return
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(topCards.map((q) => q.card.title))), C)
+      return yield* cultivateTrash({ g, topCards })
     },
   },
   unleash: {
@@ -35,7 +35,7 @@ export const operationCards: Record<string, Definition> = {
       yield* g.removeTags(1, p)
     },
     play: function* (g) {
-      return yield* unleashPlayTarget({ g })
+      return yield* unleashRez({ g })
     },
   },
   flood_the_market: {
@@ -46,7 +46,7 @@ export const operationCards: Record<string, Definition> = {
   },
   scapegoat: {
     play: function* (g, p) {
-      return yield* scapegoatPlayChoice({ g, p })
+      return yield* scapegoatMode({ g, p })
     },
   },
   myoshu: {
@@ -59,18 +59,18 @@ export const operationCards: Record<string, Definition> = {
   },
   reanimation_protocol: {
     play: function* (g) {
-      return yield* reanimationProtocolPlayTarget({ g })
+      return yield* reanimationIce({ g })
     },
   },
   vulture_fund: {
     play: function* (g, p) {
       g.gain(C, 14)
-      return yield* follow(g.badPublicity(1), vultureFundPlayAfterBadPublicity, { g, p })
+      return yield* follow(g.badPublicity(1), vultureCreditTrigger, { g, p })
     },
   },
 }
 
-const caveatEmptorPlayChoice = ask('caveat_emptor', 'play-choice',
+const caveatReward = ask({ card: 'caveat_emptor', choose: 'credits-and-runner-clicks' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Adjust the Runner’s next turn'),
@@ -81,7 +81,7 @@ const caveatEmptorPlayChoice = ask('caveat_emptor', 'play-choice',
     p,
   ),
   function* ({ g, p }, more): Flow {
-    return yield* follow(g.gainFrom(p, more ? 10 : 6), caveatEmptorPlayAfterGainFrom, { g, p, more })
+    return yield* follow(g.gainFrom(p, more ? 10 : 6), caveatClicks, { g, p, change: more ? 1 : -1 })
   })
 
 type Realloc = { g: Game; p: Piece; remaining: Piece[] }
@@ -99,25 +99,33 @@ const reallocIce = selectCards('realloc',
 function* derezNext({ g, p, remaining }: Realloc): Flow {
   const [ice, ...rest] = remaining
   if (!ice) return
-  return yield* follow(g.gainFrom(p, ice.card.cost ?? 0), reallocPaid, { g, p, ice, remaining: rest })
+  return yield* follow(g.gainFrom(p, ice.card.cost ?? 0), reallocDerez, { g, p, ice, remaining: rest })
 }
 
-const reallocPaid = after('realloc', 'credits-gained', function* ({ ice, ...data }: Realloc & { ice: Piece }): Flow {
+const reallocDerez = after({ card: 'realloc', do: 'derez-ice' }, function* ({ ice, ...data }: Realloc & { ice: Piece }): Flow {
   ice.rezzed = false
-  return yield* follow(data.g.emit('derez', ice), reallocDerezzed, data)
+  const derez = data.g.emit('derez', ice)
+  if (!data.remaining.length) return yield* derez
+  return yield* follow(derez, reallocRefund, data)
 })
-const reallocDerezzed = after('realloc', 'derezzed', derezNext)
+const reallocRefund = after({ card: 'realloc', do: 'refund-remaining-ice-and-derez' }, derezNext)
 
-type Cultivate = { g: Game; list: Piece[]; discarded?: Piece }
-const cultivatePlayTarget = ask('cultivate', 'play-target',
-  ({ g, list }: { g: Game; list: Piece[] }) => g.pick(C, msg('Trash a card from R&D'), list, false, undefined, {
-    purpose: 'trash', fromTop: list, steps: cultivateSteps(list.length),
+const orderCultivatedCards = defineRDOrder('cultivate', C, {
+  // Cultivate allows the Corp to stop for the last card in manual timing.
+  includeLast: true,
+  steps: ({ top, trashed, added }) => cultivateSteps(top.length + 2, trashed, added),
+})
+
+type Cultivate = { g: Game; topCards: Piece[]; discarded?: Piece }
+const cultivateTrash = ask({ card: 'cultivate', choose: 'card-to-trash-from-rd' },
+  ({ g, topCards }: { g: Game; topCards: Piece[] }) => g.pick(C, msg('Trash a card from R&D'), topCards, false, undefined, {
+    purpose: 'trash', fromTop: topCards, steps: cultivateSteps(topCards.length),
   }),
-  function* ({ g, list }, discarded): Flow {
-    return yield* follow(discarded ? g.trash(discarded) : resolved(), cultivatePlayAfterTrash, { g, list, discarded })
+  function* ({ g, topCards }, discarded): Flow {
+    return yield* follow(discarded ? g.trash(discarded) : resolved(), cultivateAddToHq, { g, topCards, discarded })
   })
 
-const unleashPlayTarget = ask('unleash', 'play-target',
+const unleashRez = ask({ card: 'unleash', choose: 'ice-to-rez-for-free' },
   ({ g }: { g: Game }) => g.pick(
     C,
     msg('Rez a piece of ice for free'),
@@ -125,10 +133,10 @@ const unleashPlayTarget = ask('unleash', 'play-target',
   ),
   function* ({ g }, q): Flow {
     if (!q) return
-    return yield* follow(g.rez(q, Infinity), unleashPlayAfterRez, { g, q })
+    return yield* follow(g.rez(q, Infinity), unleashFire, { g, q })
   })
 
-const scapegoatPlayChoice = ask('scapegoat', 'play-choice',
+const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-shuffle-card' },
   ({ g, p }: CardContext) => g.choose(
     R,
     msg('Choose what the Corp gets to do'),
@@ -139,16 +147,11 @@ const scapegoatPlayChoice = ask('scapegoat', 'play-choice',
     p,
   ),
   function* ({ g }, answer): Flow {
-    if (
-      !(answer)
-    )
-      yield* g.badPublicity(-2)
-    else {
-      return yield* scapegoatPlayTarget({ g })
-    }
+    if (answer) return yield* scapegoatCard({ g })
+    yield* g.badPublicity(-2)
   })
 
-const reanimationProtocolPlayTarget = ask('reanimation_protocol', 'play-target',
+const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-install-and-rez-from-archives', discount: 10 },
   ({ g }: { g: Game }) => g.pick(
     C,
     msg('Install and rez ice from Archives'),
@@ -159,59 +162,56 @@ const reanimationProtocolPlayTarget = ask('reanimation_protocol', 'play-target',
   ),
   function* ({ g }, q): Flow {
     if (!q) return
-    return yield* follow(g.installAndRez(q, 10), reanimationProtocolPlayAfterInstallAndRez, { g, q })
+    return yield* follow(g.installAndRez(q, 10), reanimationPublicity, { g, q })
   })
 
-const vultureFundPlayAfterBadPublicity = after('vulture_fund', 'play-after-bad-publicity',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.emit('agendaOpCredit', p)
+const vultureCreditTrigger = result({ card: 'vulture_fund', do: 'trigger-operation-credit-gain' })
+
+const caveatClicks = after({ card: 'caveat_emptor', do: 'adjust-next-turn-clicks', side: 'runner' },
+  function* ({ g, p, change }: CardContext & { change: number }): Flow {
+    actionChange(g, p, change)
   })
 
-const caveatEmptorPlayAfterGainFrom = after('caveat_emptor', 'play-after-gain-from',
-  function* ({ g, p, more }: { g: Game; p: Piece; more: number }): Flow {
-    actionChange(g, p, more ? 1 : -1)
+const cultivateAddToHq = after({ card: 'cultivate', do: 'add-card-to-hq' },
+  function* ({ g, topCards, discarded }: Cultivate): Flow {
+    return yield* cultivateHqCard({ g, topCards, discarded })
   })
 
-const cultivatePlayAfterTrash = after('cultivate', 'play-after-trash',
-  function* ({ g, list, discarded }: Cultivate): Flow {
-    return yield* cultivatePlayTargetPrompt({ g, list, discarded })
-  })
-
-const unleashPlayAfterRez = after('unleash', 'play-after-rez',
+const unleashFire = after({ card: 'unleash', do: 'fire-subroutine', optional: true },
   function* ({ g, q }: { g: Game; q: Piece }): Flow {
     const subs = g.subs(q)
     if (q.rezzed && subs.length) {
-      return yield* unleashPlayChoice({ g, q })
+      return yield* unleashSub({ g, q })
     }
   })
 
-const scapegoatPlayTarget = ask('scapegoat', 'play-target',
+const scapegoatCard = ask({ card: 'scapegoat', choose: 'runner-card-to-shuffle' },
   ({ g }: { g: Game }) => g.pick(C, msg('Shuffle a Runner card into the stack'), g.rig, false, undefined, { verb: 'Shuffle in' }),
   function* ({ g }, q): Flow {
     if (q) {
-      return yield* follow(g.uninstall(q, 'deck'), scapegoatPlayAfterUninstall, { g })
+      return yield* follow(g.uninstall(q, 'deck'), scapegoatShuffle, { g })
     }
   })
 
-const reanimationProtocolPlayAfterInstallAndRez = after('reanimation_protocol', 'play-after-install-and-rez',
+const reanimationPublicity = after({ card: 'reanimation_protocol', do: 'take-bad-publicity-for-rezzed-non-liability', amount: 1 },
   function* ({ g, q }: { g: Game; q: Piece }): Flow {
     if (q.rezzed && !q.card.subtypes.includes('liability')) yield* g.badPublicity(1)
   })
 
-const cultivatePlayTargetPrompt = ask('cultivate', 'add-to-hq',
-  ({ g, list, discarded }: { g: Game; list: Piece[]; discarded: Piece | undefined }) => {
-    const rest = list.filter(t => t.zone === 'deck')
+const cultivateHqCard = ask({ card: 'cultivate', choose: 'card-to-add-to-hq' },
+  ({ g, topCards, discarded }: Cultivate) => {
+    const rest = topCards.filter(t => t.zone === 'deck')
     return g.pick(C, msg('Add a card to HQ'), rest, false, undefined, {
-      fromTop: rest, verb: 'To HQ', steps: cultivateSteps(list.length, discarded?.id),
+      fromTop: rest, verb: 'To HQ', steps: cultivateSteps(topCards.length, discarded?.id),
     })
   },
-  function* ({ g, list, discarded }, q): Flow {
+  function* ({ g, topCards, discarded }, q): Flow {
     if (q) g.move(q, 'hand')
-    return yield* follow(arrangeRD(g, C, list.filter(t => t.zone === 'deck'), undefined, 'pickLast',
-      { trashed: discarded?.id, added: q?.id }), cultivatePlayAfterArrangeRdOrder, { g })
+    const top = topCards.filter(t => t.zone === 'deck')
+    return yield* follow(orderCultivatedCards({ g, top, trashed: discarded?.id, added: q?.id }), cultivateOrder, { g })
   })
 
-const unleashPlayChoice = ask('unleash', 'play-choice',
+const unleashSub = ask({ card: 'unleash', choose: 'subroutine-to-fire' },
   ({ g, q }: { g: Game; q: Piece }) => g.choose(
     C,
     msg('Resolve one subroutine?'),
@@ -226,12 +226,9 @@ const unleashPlayChoice = ask('unleash', 'play-choice',
     if (sub) return yield* g.fireSub(q, sub)
   })
 
-const scapegoatPlayAfterUninstall = after('scapegoat', 'play-after-uninstall',
-  function* ({ g }: { g: Game }): Flow {
-    g.shuffle(R)
-  })
+const scapegoatShuffle = result({ card: 'scapegoat', do: 'shuffle', side: 'runner' })
 
-const cultivatePlayAfterArrangeRdOrder = after('cultivate', 'play-after-arrange-rd-order',
+const cultivateOrder = after({ card: 'cultivate', do: 'return-cards-to-rd-in-order' },
   function* ({ g }: { g: Game }, order: Piece[]): Flow {
     for (const t of order.reverse()) g.move(t, 'deck')
   })
