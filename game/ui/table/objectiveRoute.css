@@ -57,3 +57,9 @@
   .raidStatus .routeStop { min-width: 2.94em; padding-inline: .68em; }
   .raidStatus .routeLink { width: 1.2em; flex-basis: 1.2em; }
 }
+/* Longer breach labels can otherwise push the last server behind the chevron. */
+html:not(:lang(en)) .raidStatus .objectiveRoute {
+  font-size: clamp(12px, 5.8cqi, 1.03rem);
+  flex-wrap: wrap;
+  row-gap: .2em;
+}

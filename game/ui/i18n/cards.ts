@@ -8,6 +8,10 @@ export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
 type Fields = Partial<Pick<LocalizedCard, 'title' | 'text' | 'alias'>>
 const printings: Partial<Record<Locale, Record<string, Fields>>> = translations
 
+// These printings predate the explicit installed-card conditions on
+// Cerebral Overwriter and Colossus and the two-click threshold on False Lead.
+const earlierRules = new Set(['cerebral_overwriter', 'colossus', 'false_lead'])
+
 // Localize the visible printing only. IDs, action strings, deck serialization
 // and the underlying catalog used by the rules and replay engine stay intact.
 export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
@@ -18,12 +22,11 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     if (locale === 'en') return c
     const cached = cache.get(c)
     if (cached) return cached
-    // Prefer the publisher’s text to a game translation. Never invent
-    // replacement names for NSG cards with an untranslated title.
-    const text = row?.text ?? t(c.text)
+    const current = row?.text && !earlierRules.has(c.id) ? row.text : t(c.text)
+    const text = current === c.text ? row?.text ?? current : current
     const title = row?.title ?? (c.set === 'heist' ? t(c.title) : c.title)
     if (!row && title === c.title && text === c.text) return c
-    const result = { ...c, ...row, title, text, gameTranslation: !row?.text && text !== c.text }
+    const result = { ...c, ...row, title, text, gameTranslation: text !== row?.text && text !== c.text }
     cache.set(c, result)
     return result
   }

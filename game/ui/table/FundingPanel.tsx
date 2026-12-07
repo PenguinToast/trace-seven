@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import type { ReactNode } from 'react'
 import type { Action, Funding } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { richText, text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -13,7 +13,7 @@ type Source = Funding['sources'][number]
 export function FundingPanel({ payment, board, actions, log }: {
   payment: Funding; board: BoardControls; actions: Action[]; log: ReactNode
 }) {
-  const { t, caption } = useLanguage()
+  const { t, phrase, caption, text } = useLanguage()
   const faceArt = useFaceArt()
   const { v, control, pressed, disabled, preview, open } = board
   const { reason, sources, cost, restriction } = payment
@@ -36,18 +36,18 @@ export function FundingPanel({ payment, board, actions, log }: {
     if (typeof a.mode !== 'number') return null
     const rest = remaining - a.mode
     const title = a.mode ? 'Use ' + a.mode + '₡' : 'Skip'
-    const outcome = !rest ? 'Pays in full'
-      : next.length === 1 ? (next[0].kind === 'pool' ? 'Pool' : 'Card') + ' pays ' + rest + '₡'
-      : rest === later ? 'Use all left' : rest + '₡ to go'
+    const outcome = !rest ? t('Pays in full')
+      : next.length === 1 ? t('{0} pays {1}₡', { 0: t(next[0].kind === 'pool' ? 'Pool' : 'Card'), 1: rest })
+      : rest === later ? t('Use all left') : t('{n}₡ to go', { n: rest })
     const empties = [
       ...(a.mode === source.total ? [source] : []),
       ...(rest === later ? next : []),
     ].filter(s => s.trashOnEmpty).map(name)
     return <button key={a.key} {...control(a)} onClick={() => pressed(a.key)}
       data-empties={!!empties.length || undefined}
-      aria-description={empties.length ? 'Empties ' + empties.join(', ') : undefined}
-      aria-label={text(t(title) + (a.mode ? ' · ' : ' ') + label + ' · ' + t(outcome))}>
-      <b>{richText(t(title))}</b><span>{richText(t(outcome))}</span>
+      aria-description={empties.length ? t('Empties {0}', { 0: empties.join(', ') }) : undefined}
+      aria-label={text(t(title) + (a.mode ? ' · ' : ' ') + label + ' · ' + outcome)}>
+      <b>{richText(t(title))}</b><span>{richText(outcome)}</span>
     </button>
   }
   const many = actions.length > 9
@@ -72,15 +72,15 @@ export function FundingPanel({ payment, board, actions, log }: {
     {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</b>}
     {sources.length > 2 && <div className="fundingLine">
       <b>{richText(t(ready + ' of ' + cost + '₡ assigned'))}</b>
-      <span>{ready ? richText(t(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · ')))
-        : (sources.length - at) + ' sources left'}</span>
+      <span>{ready ? richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))
+        : t('{0} sources left', { 0: sources.length - at })}</span>
     </div>}
     <div className="fundingLine">
       <b>{next.length === 1 ? t('Rest from') : t('Next')}</b>
-      <span>{richText(t(next.map(s => {
-        const warn = s.trashOnEmpty && s.total <= remaining ? ' · trashed when empty' : ''
+      <span>{richText(next.map(s => {
+        const warn = s.trashOnEmpty && s.total <= remaining ? ' · ' + phrase('trashed when empty', 'Trashed when empty') : ''
         return name(s) + ' (' + s.total + '₡' + warn + ')'
-      }).join(' · ')))}</span>
+      }).join(' · '))}</span>
     </div>
   </section>
 }

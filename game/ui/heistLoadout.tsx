@@ -335,7 +335,7 @@ function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, 
       <section className="openingMenu">
         <h2>{heading}</h2>
         <p>{t('Starts in hand with')} <b>{kitName(other)}</b>. {source}</p>
-        {duplicate && <p>{t('A second copy of')} {kitName(selected)} {t('starts installed.')}</p>}
+        {duplicate && <p>{t('A second copy of {kit} starts installed.', { kit: kitName(selected) })}</p>}
         {groups.filter(group => group.ids.length).map(({ label, ids }) => <section className="openingPick" key={label}>
           <small>{label}</small>
           <div>{ids.map(id => {

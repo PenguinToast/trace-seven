@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, type RefObject } from 'react'
 import type { View } from '../../types.ts'
+import { useLanguage } from '../i18n/language.tsx'
 import { boardReferences, type References } from './boardReferences.ts'
 import { peekBoard } from './focus.ts'
 import './references.css'
@@ -20,7 +21,8 @@ function targets(table: HTMLElement, refs: References, name: string) {
 // This is a visual preview only. Never focus or click the board control,
 // or use the selection/drag state to lift a referenced card.
 export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: View, selected?: string, openHands?: boolean) {
-  const refs = useMemo(() => boardReferences(view, selected, openHands), [view, selected, openHands])
+  const { t, title } = useLanguage()
+  const refs = useMemo(() => boardReferences(view, selected, openHands, { t, title }), [view, selected, openHands, t, title])
   useLayoutEffect(() => {
     const panel = desk.current
     const table = panel?.closest<HTMLElement>('.table')

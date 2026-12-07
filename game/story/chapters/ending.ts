@@ -28,7 +28,7 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
             'Beto, look. He wrote his street number on my arm. He kept pointing at it. I couldn’t tell him when.',
           ),
           beto('You could tell him why.'),
-          iara('I did.'),
+          { ...iara('I did.'), meaning: 'I told him why.' },
           beto('What did he say?'),
           iara('He wanted to know if he could move.'),
           scene('They look up rents near Luz station. They’ve nearly doubled.'),
@@ -80,7 +80,7 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
           celia('I’ve closed the station. I owe Ana a visit. I promised she’d hear it from me.'),
           iara('I’ll go and sit with him.'),
           celia('Have you got the night off?'),
-          iara('I did.'),
+          { ...iara('I did.'), meaning: 'I had the night off.' },
         ]),
     at(
       'bench',

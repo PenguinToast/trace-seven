@@ -69,8 +69,8 @@ export function ReportForm({ page, position, shown, online, close }: {
       <span>{t('Link this match position')}<span>{label}</span></span>
     </label>}
     <p className="reportNote">{t('The server operator receives your report, page name, build and window size privately.')}
-      {link && ' They can look up the saved match, including hidden cards.'}
-      {context.page === 'file' && ' Your replay file stays on this device.'}
+      {link && ' ' + t('They can look up the saved match, including hidden cards.')}
+      {context.page === 'file' && ' ' + t('Your replay file stays on this device.')}
     </p>
     {error && <p role="alert">{error}</p>}
     {!online && <p role="status">{t('Reconnecting. Keep this form open to send your report.')}</p>}

@@ -21,7 +21,7 @@ export function ChoiceBadge({ group, controls }: { group?: LinkGroup; controls: 
   const art = portrait && faceArt(portrait)
   const count = links.length
   return <button className="choiceBadge" data-choice={key} data-preview="" data-action-note={t(note)}
-    aria-label={t('Inspect') + ' ' + count + ' ' + t(count === 1 ? 'link' : 'links') + ' · ' + t(label)}
+    aria-label={t(count === 1 ? 'Inspect {0} link' : 'Inspect {0} links', { 0: count }) + ' · ' + t(label)}
     aria-description={t(note)} aria-haspopup="dialog"
     onClick={e => {
       e.stopPropagation()

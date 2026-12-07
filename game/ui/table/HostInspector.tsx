@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face } from '../../types.ts'
-import { richText, text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import { hostedRows, hostedStatus } from './HostedCards.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -17,7 +17,7 @@ function abilityCaption(label: string) {
 }
 
 export function HostInspector({ host, controls }: { host: Face; controls: BoardControls }) {
-  const { title, caption } = useLanguage()
+  const { title, caption, text } = useLanguage()
   const { menu, control, pressed, disabled, breaks } = controls
   // Keep ambiguous plays and selected subroutines on normal card controls.
   // One distinct ability can sit in the footer. When two copies can act,

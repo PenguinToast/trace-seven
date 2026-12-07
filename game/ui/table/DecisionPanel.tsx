@@ -41,7 +41,7 @@ import { OpenHand } from './OpenHand.tsx'
 import { TurnJump } from './BoardJumps.tsx'
 import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
-import { Icon, richText, text, title as printedTitle } from '../shared.tsx'
+import { Icon, richText, title as printedTitle } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk, useChatDock } from './tableTalk.tsx'
 import { ViewerCount } from './ViewingLinks.tsx'
@@ -72,7 +72,7 @@ type Props = {
 }
 
 export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
-  const { t, title, caption, locale } = useLanguage()
+  const { t, title, caption, locale, text } = useLanguage()
   const faceArt = useFaceArt()
   const cardArt = useCardArt()
   const { snap, waiting, command, retry, review } = match
@@ -198,10 +198,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
     const description = a.trigger && orderDescription(a, actionFace(a))
-    const hint = left != null ? left + ' incoming'
+    const rawHint = left != null ? left + ' incoming'
       : a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
       : a.access && a.poolAfter !== undefined ? 'Pool after payment, before other effects.'
-      : a.kind === 'continue' ? passDescription : effectHint(row)
+      : effectHint(row)
+    const hint = a.kind === 'continue' ? passDescription : rawHint && t(rawHint)
     const fires = a.kind === 'continue' && priority?.fires
     return (
       <button
@@ -222,8 +223,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-kind={a.kind}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
-        title={hint && t(hint)}
-        aria-description={description ? text(t(description)) : hint && t(hint)}
+        title={hint}
+        aria-description={description ? text(t(description)) : hint}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
@@ -238,10 +239,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         : a.playWarning && chosen?.id ? (
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
         ) : left != null ? (
-          <span>{richText(t(label))}<small data-risk={left > v.runner.hand.length || undefined}>{hint && t(hint)}</small></span>
+          <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
         ) : row ? <EffectLabel label={label} row={row} /> : route ? (
-          <span className="accessRoute"><b>{richText(t(route.title))}</b>{richText(t(route.detail))}</span>
-        ) : richText(t(label))}
+          <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
+        ) : richText(label)}
       </button>
     )
   }
@@ -319,7 +320,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? caption(accessLabel(reveal))
                 : priority
                 ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
-                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : t('Priority')} help={passDescription}>
+                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={<>{passDescription}</>}>
                     {t(opportunity?.heading || 'Your chance to act')}
                   </Readout>
                 : ordering
@@ -556,7 +557,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       {review && <>
         {review.playback && <RecentLog view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
-        <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
+        <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}
       <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review}>
         {match.viewingControls?.(chat.dock)}

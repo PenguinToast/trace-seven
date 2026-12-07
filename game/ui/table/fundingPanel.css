@@ -1,7 +1,7 @@
 .table .face[data-paying] { outline: 2px solid var(--c); outline-offset: 2px; }
-.fundingPanel { display: grid; gap: 8px; text-align: left; font: 1rem/1.2 cond; }
+.fundingPanel { display: grid; gap: 8px; text-align: left; font: 1rem/1.2 cond; overflow-wrap: anywhere; hyphens: auto; }
 .fundingPanel header { display: flex; gap: 8px; align-items: center; font-size: 1.2rem; }
-.fundingPanel header > span { margin-left: auto; white-space: nowrap; }
+.fundingPanel header > span { margin-left: auto; text-align: right; }
 .table .fundingPanel .compactLog { margin: 0; padding: 0; }
 .fundingMeter { height: 4px; background: #394c5d; }
 .fundingMeter i { display: block; height: 100%; background: var(--c); transition: width 230ms ease-out; }
@@ -19,7 +19,7 @@
 .fundingPanel summary { padding: 6px; cursor: pointer; }
 .fundingPanel details .fundingOffers { max-height: 30vh; overflow-y: auto; }
 .fundingLine { display: flex; gap: .45rem; }
-.fundingLine b { flex: none; }
+.fundingLine b { flex: 0 1 auto; }
 @keyframes fundingReveal { from { opacity: .55; transform: translateX(5px); } }
 @media (prefers-reduced-motion: reduce) {
   .fundingSource { animation: none; }

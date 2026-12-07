@@ -1,12 +1,13 @@
 import type { Face, Side, View } from '../../types.ts'
+import type { Language } from '../i18n/translator.ts'
 import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
 type Copy = { uid: string; location: string; score?: Side }
-type Reference = { face?: Face; copies: Copy[]; server?: string }
+type Reference = { face?: Face; copies: Copy[]; server?: string; serverLabel?: string }
 
 // Only the current seat's readable cards can supply a name. Never resolve a
 // guess about a facedown card from the lesson script, decklist or old log.
-export function boardReferences(view: View, selected?: string, openHands?: boolean) {
+export function boardReferences(view: View, selected?: string, openHands?: boolean, language?: Pick<Language, 't' | 'title'>) {
   const names = new Map<string, Reference>()
   const add = (face: Face, location: string, score?: Side, name = title(face)) => {
     if (!face.id) return
@@ -26,7 +27,13 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     for (const f of scored) add(f, who + ' score area', side)
   }
   for (const server of view.servers) {
-    names.set(server.label, { server: server.id, copies: [] })
+    const ref = { server: server.id, serverLabel: server.label, copies: [] }
+    names.set(server.label, ref)
+    const local = language?.t(server.label)
+    if (local && local !== server.label) {
+      names.set(nameKey(local), ref)
+      names.set(nameKey(local.toLowerCase()), ref)
+    }
     for (const f of server.ice) add(f, 'Ice protecting ' + server.label)
     for (const f of server.root) add(f, 'Root of ' + server.label)
   }
@@ -37,6 +44,16 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     for (const f of view[opponent].hand) add(f, 'Opponent’s hand')
   }
   if (view.phase === 'access' && view.focus) add(view.focus, 'Card being accessed')
+
+  // A replay may already contain the localized printing. Only alias cards
+  // that are visible in this view, without shadowing canonical names.
+  if (language) {
+    for (const ref of new Set(names.values())) {
+      if (!ref.face) continue
+      const local = nameKey(language.title(ref.face))
+      if (!names.has(local)) names.set(local, ref)
+    }
+  }
 
   // Prefer an exact lesson/action target or the ice being encountered.
   // Without such a cue, show the matching copies together.

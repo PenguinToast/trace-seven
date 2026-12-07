@@ -28,10 +28,10 @@ export function Budget({ deck, errors }: { deck: Deck; errors: string[] }) {
       <h2>{label}</h2>
       {errors.length ? <>
         <p>{t('Save this deck as a draft anytime. To play it in')} {formats[deck.format]}{t(', fix the following.')}</p>
-        <ul className="issues">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        <ul className="issues">{errors.map((e, i) => <li key={i}>{t(e)}</li>)}</ul>
       </> : <p>{t('This deck is ready to play in')} {formats[deck.format]}.</p>}
       {fixed ? <p>{t('Both decks are preset. Choose a constructed format to edit the cards.')}</p> : <>
-        <p>{t('Your identity requires at least')} {minimum} {t('cards and')} {limit === null ? t('has unlimited influence') : 'allows ' + limit + ' influence'}.
+        <p>{t('Your identity requires at least')} {minimum} {t('cards and')} {limit === null ? t('has unlimited influence') : t('allows {0} influence', { 0: limit })}.
           {' '}{t('Each colored dot beside an out-of-faction card costs one influence per copy.')}</p>
         {corp && <p>{t('At')} {Math.max(size, minimum)} {t('cards, your deck needs')} {required} {t('or')} {required + 1} {t('agenda points.')}
           {' '}{t('The requirement rises by two points every five cards.')}</p>}

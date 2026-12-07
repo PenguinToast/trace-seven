@@ -9,9 +9,9 @@ import './serverMark.css'
 // The pennant shares the title's sticky edge, above even the Archives rim.
 // It stays readable while the reticle moves and leaves the Run tab free.
 export function ServerMark() {
-  const { t } = useLanguage()
+  const { t, phrase } = useLanguage()
   return <span className="markFlag" aria-hidden="true">
-    <span className="markTab" title={t('The Runner’s mark for this turn')}><Glyph name="target" />{t('Mark')}</span>
+    <span className="markTab" title={t('The Runner’s mark for this turn')}><Glyph name="target" />{phrase('Mark', 'Marked server')}</span>
     <svg className="markReticle">
       <circle r="27" />
       <g>

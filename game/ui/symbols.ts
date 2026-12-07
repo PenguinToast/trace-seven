@@ -11,7 +11,19 @@ const symbols = {
   trash: ['trash', 'trash this card'],
 } as const satisfies Record<string, readonly [IconName, string, string?]>
 
-type GameSymbol = { raw: string; unit: string; icon: IconName; amount: string; repeat: number; words: string }
+export type GameSymbol = { raw: string; unit: string; icon: IconName; amount: string; repeat: number; count: string; label: string }
+type Phrase = (english: string, meaning?: string) => string
+
+// Lowercase names are part of the English search index. Some symbols
+// share their translated names with capitalized glossary headings.
+const headings: Record<string, string> = {
+  'recurring credit': 'Recurring credit', 'memory unit': 'Memory unit', link: 'Link', interrupt: 'Interrupt',
+}
+
+export function symbolWords({ label, count }: GameSymbol, phrase?: Phrase) {
+  const name = phrase ? phrase(label, headings[label]) : label
+  return count ? count + ' ' + name : name
+}
 
 // Only recognized card markup, the credit gem, and prices from older match
 // histories. Leave literal brackets (e.g. card numbers) and prose intact.
@@ -28,11 +40,11 @@ export function symbolParts(s: string) {
     const key = name || (clicks ? 'click' : 'credit')
     const [icon, unit, plural = unit] = symbols[key as keyof typeof symbols]
     const count = amount || (repeat > 1 ? String(repeat) : '')
-    const words = count
-      ? count + ' ' + (/^[+−-]?1$/.test(count) ? unit : plural)
+    const label = count
+      ? (/^[+−-]?1$/.test(count) ? unit : plural)
       : key === 'credit' ? 'credits' : key === 'mu' ? 'memory' : unit
     if (match.index > end) parts.push(s.slice(end, match.index))
-    parts.push({ raw, unit, icon, amount, repeat, words })
+    parts.push({ raw, unit, icon, amount, repeat, count, label })
     end = match.index + raw.length
   }
   if (!parts.length) return
@@ -41,6 +53,6 @@ export function symbolParts(s: string) {
 }
 
 // Use full words in native tooltips, search and accessible names.
-export function text(s: string) {
-  return symbolParts(s)?.map(part => typeof part === 'string' ? part : part.words).join('') ?? s
+export function text(s: string, describe: (part: GameSymbol) => string = symbolWords) {
+  return symbolParts(s)?.map(part => typeof part === 'string' ? part : describe(part)).join('') ?? s
 }

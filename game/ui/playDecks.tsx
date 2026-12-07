@@ -87,7 +87,7 @@ function indexDecks(lists: Library, t: Translate) {
 export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
   close: () => void
 }) {
-  const { t, card } = useLanguage()
+  const { t, card, quantity } = useLanguage()
   const [query, search] = useState('')
   const [group, filter] = useState<DeckGroup | ''>('')
   const input = useRef<HTMLInputElement>(null)
@@ -133,10 +133,11 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           {types.map(k => <button key={k} aria-pressed={group === k}
             onClick={() => filter(group === k ? '' : k)}>{t(deckGroups[k])}</button>)}
         </>}
-        <span role="status">{hits.length} {t(hits.length === 1 ? 'deck' : 'decks')}</span>
+        <span role="status">{quantity(hits.length, 'deck')}</span>
       </ChoiceGroup>
       <div className="deckResults" ref={results}>
-        {!!drafts && <p>{drafts} {t('saved')} {drafts === 1 ? t('deck needs') : t('decks need')} {t('edits in the workshop.')}</p>}
+        {!!drafts && <p>{drafts === 1 ? t('1 saved deck needs edits in the workshop.')
+          : t('{n} saved decks need edits in the workshop.', { n: drafts })}</p>}
         {!hits.length && <div className="ws-empty">
           <h3>{t(index.length ? 'No matching decks' : 'No playable decks')}</h3>
           {!!index.length && <button onClick={() => { filter(''); search('') }}>{t('Show all decks')}</button>}

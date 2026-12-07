@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Action, Face } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { Glyph } from '../icons.tsx'
-import { richText, text, title } from '../shared.tsx'
+import { richText, title } from '../shared.tsx'
 import { identityName } from '../cards/names.ts'
 import { TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
@@ -30,7 +30,7 @@ export function TriggerQueue({ board, actions, face, label }: {
   face: (a: Action) => Face
   label: (a: Action) => string
 }) {
-  const { title: display, caption, t } = useLanguage()
+  const { title: display, caption, t, text } = useLanguage()
   const faceArt = useFaceArt()
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)

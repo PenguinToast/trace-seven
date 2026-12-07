@@ -47,7 +47,7 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
     celia(
       'And when Luz is standing out in the rain with a hand that won’t open, Iara, who comes to fix it?',
     ),
-    iara('I do.'),
+    { ...iara('I do.'), meaning: 'I come to fix it.' },
     celia('You’re going to leave yourself quite a lot of work.'),
     iara('Ask me if I’m willing.'),
     scene('Célia asks. Iara says yes.'),

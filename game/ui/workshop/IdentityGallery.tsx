@@ -27,7 +27,7 @@ type Choice = { card: Card; format: string; pick: (card: Card) => void }
 function IdentityTile({ card, format, pick, selected, legal, inspect, query }: Choice & {
   selected: boolean; legal: boolean; inspect: (card: Card) => void; query: string
 }) {
-  const { card: localize, t } = useLanguage()
+  const { card: localize, t, phrase } = useLanguage()
   const title = localize(card).title
   const fixed = fixedList(format)
   return <article className="identityTile" data-faction={card.faction}
@@ -43,7 +43,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
         <div className="identityStats">
           <span className="ws-faction">{factionName(card.faction)}</span>
           {!fixed && <span>{card.minSize}+ {t('cards')} · {card.limit === null ? t('Unlimited influence') : card.limit + ' ' + t('influence')}
-            {card.link > 0 && ' · ' + card.link + ' link'}</span>}
+            {card.link > 0 && ' · ' + card.link + ' ' + phrase('link', 'Link')}</span>}
         </div>
       </div>
     </header>
@@ -53,7 +53,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
 }
 
 export function IdentityGallery({ card, format, pick, legal }: Choice & { legal: Card[] }) {
-  const { card: localize, t } = useLanguage()
+  const { card: localize, t, quantity } = useLanguage()
   const [query, search] = useState('')
   const [faction, filter] = useState('')
   const [detail, inspect] = useState<Card>()
@@ -95,7 +95,7 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
     <div className="identityScroll" ref={scroll} role="group" aria-label={t('Identities')}>
       <div role="status" className="identityCount">
         {fixed ? t('Preset list. Change format to customize it.')
-          : matches.length + ' ' + t(matches.length === 1 ? 'identity' : 'identities') + ' · ' + formats[format]}
+          : quantity(matches.length, 'identity') + ' · ' + formats[format]}
       </div>
       {!matches.length && !blocked.length && <div className="ws-empty">
         <h3>{t('No matching identities')}</h3>

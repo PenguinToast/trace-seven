@@ -43,7 +43,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
   feedback?: { message: string; id?: string }
   close: () => void
 }) {
-  const { t, card } = useLanguage()
+  const { t, card, quantity } = useLanguage()
   const cardArt = useCardArt()
   const [query, setQuery] = useState('')
   const [side, setSide] = useState<Side | ''>('')
@@ -59,7 +59,7 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
 
   return <Modal label={t('Deck library')} close={close}>
     <div className="ws-library">
-      <h2>{t('Deck library')} <span role="status">{hits.length} {t(hits.length === 1 ? 'deck' : 'decks')}</span></h2>
+      <h2>{t('Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
       <div className="ws-library-filters">
         <div className="ws-search">
           <Glyph name="search" />

@@ -66,7 +66,7 @@ export function CardChooser({
   editInstall: boolean
   setEditInstall: (edit: boolean) => void
 }) {
-  const { title, t, caption, card: localize } = useLanguage()
+  const { title, t, caption, card: localize, quantity } = useLanguage()
   const faceArt = useFaceArt()
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
@@ -198,8 +198,8 @@ export function CardChooser({
           {view.pickHint && <div className="pickHint">{richText(t(view.pickHint))}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
-            {count !== results.length && (results.length + ' ' + t(results.length === 1 ? 'choice' : 'choices') + ' · ')}
-            {count} {t(count === 1 ? 'card' : 'cards')}{flipChoices && ' ' + t('revealed')}
+            {count !== results.length && (quantity(results.length, 'choice') + ' · ')}
+            {quantity(count, 'card')}{flipChoices && ' ' + t('revealed')}
             {items.some(({ a }) => a.installCost != null) && richText(t(' · ' + view[view.side].credits + '₡ in pool'))}
           </small>}
           {feedback}

@@ -10,28 +10,34 @@ import { displayKeywords } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
 import { Readout } from './Readout.tsx'
 
-type Props = { children: string; values?: MessageValues; references?: References; namesOnly?: boolean }
+type Props = { children: string; references?: References; namesOnly?: boolean }
 const printings = new Map(Object.values(cards).map(c => [nameKey(c.title), c]))
 const icons = /(\{(?:launch|info|click|diamond|replay|chevrons|check|pause)\})/
 
 // Translated instructions retain canonical card names. Split the sentence
 // after translation so languages can put the links in a different order.
 // Only the current view can provide a target for a board highlight.
-export const LessonText = memo(function LessonText({ children, values, references, namesOnly }: Props) {
+export const LessonText = memo(function LessonText({ children, values, ...props }: Props & { values?: MessageValues }) {
+  const { t } = useLanguage()
+  return <LessonContent {...props}>{t(children, values)}</LessonContent>
+})
+
+// Replays already have a localized caption with public card and server slots.
+export const LessonContent = memo(function LessonContent({ children: text, references, namesOnly }: Props) {
   const { title, t, locale } = useLanguage()
   const localizeNames = useLessonNames()
   const seen = new Set<Term>()
-  const text = t(children, values)
   const render = (part: string) => part.split(icons).map((chunk, i) =>
     <Fragment key={i}>{i % 2 ? <Glyph name={chunk.slice(1, -1) as IconName} />
       : namesOnly ? richText(chunk) : displayKeywords(chunk, seen, locale === 'en' ? undefined : t)}</Fragment>)
   const parts = references?.split(text) ?? [{ text }]
   return parts.map(({ text: part, ref }, i) => {
     if (!ref) return <Fragment key={i}>{render(localizeNames(part))}</Fragment>
-    const term = ref.server && (glossaryEntry(part) ?? glossaryEntry('Remote server'))
+    const term = ref.serverLabel && (glossaryEntry(ref.serverLabel) ?? glossaryEntry('Remote server'))
     if (term) {
       seen.add(term)
-      return <Readout key={i} className="lessonTerm" data-card-name={part} aria-label={t(part)} {...term}>{t(part)}</Readout>
+      const label = part === ref.serverLabel ? t(part) : part
+      return <Readout key={i} className="lessonTerm" data-card-name={part} aria-label={label} {...term}>{label}</Readout>
     }
     const local = ref.face && title(ref.face)
     const label = ref.face && local && local !== printedTitle(ref.face)

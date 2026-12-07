@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'subtitles-and-play'
+const notesId = 'clearer-choices'
 const notes: ReleaseNotes = {
-  title: 'Play in your language',
+  title: 'Clearer choices',
   changes: [
-    'Follow the campaign with translated subtitles and choices. Voice acting stays in English.',
-    'Read lessons, card rules, prompts and the match log in your language.',
+    'See what each psi bid or trace payment does in your language.',
+    'Follow revised campaign subtitles, lessons and card rulings in all 12 translations.',
   ],
 }
 

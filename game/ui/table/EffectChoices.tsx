@@ -1,7 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { richText, text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import './effectChoices.css'
 
 type Progress = NonNullable<View['effectChoices']>
@@ -41,9 +41,9 @@ export function effectHint(row?: Row) {
 export function EffectLabel({ row, label }: { row: Row; label: string }) {
   const { t } = useLanguage()
   return <span className="modeLabel">
-    {richText(t(label))}
+    {richText(label)}
     {row.taken > 0 && <b className="modeTaken" key={row.taken}>
-      <Glyph name="check" />{row.taken > 1 && row.taken + ' times'}
+      <Glyph name="check" />{row.taken > 1 && t(row.taken + ' times')}
     </b>}
     {row.warning && <span className="modeWarning">{t(row.warning)}</span>}
   </span>
@@ -61,7 +61,7 @@ export function WarnedPlay({ action, install }: { action: Action; install: boole
 }
 
 export function ResolvedEffect({ row }: { row: Row }) {
-  const { t } = useLanguage()
+  const { t, text } = useLanguage()
   return <button type="button" className="modeResolved" disabled aria-label={text(t(row.label)) + ' · ' + t('Resolved')}>
     <EffectLabel row={row} label={t(row.label)} />
   </button>

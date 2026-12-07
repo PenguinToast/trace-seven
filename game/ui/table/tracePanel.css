@@ -1,4 +1,4 @@
-.traceBid { display: grid; gap: 12px; text-align: left; font: 1.05rem/1.22 cond; font-variant-numeric: tabular-nums; }
+.traceBid { display: grid; gap: 12px; text-align: left; font: 1.05rem/1.22 cond; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; hyphens: auto; }
 .traceBid header, .traceStrength > div:first-child, .traceVerdict, .tracePair {
   display: flex;
   align-items: center;

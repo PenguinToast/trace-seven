@@ -44,7 +44,7 @@ export const factions: Record<string, string> = {
 export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ?? 'Neutral'
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
-  const { t, card } = useLanguage()
+  const { t, card, quantity } = useLanguage()
   const [info, set] = useState('')
   const tier = guideKey && sparringSet(guideKey)
   const guide = guideKey && sparring[guideKey]
@@ -64,7 +64,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
         </div>
       )}
       <small>
-        {deckStats(d).size} {t('cards')} · <FormatLabel format={d.format} />
+        {quantity(deckStats(d).size, 'card')} · <FormatLabel format={d.format} />
       </small>
       <div className="list">
         {[d.identity, ...Object.keys(d.cards)].map((k) => (
@@ -84,10 +84,10 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
 }
 
 export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; compact?: boolean }) {
-  const { t } = useLanguage()
+  const { t, quantity } = useLanguage()
   const [open, set] = useState(false)
   const name = library[id] ? t(deck.name) : deck.name
-  const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + deckStats(deck).size + ' ' + t('cards')
+  const action = sparring[id] ? t('Guide & decklist') : t('Inspect') + ' ' + quantity(deckStats(deck).size, 'card')
   return (
     <>
       <button className="bare deck-inspect" onClick={() => set(true)} aria-haspopup="dialog"

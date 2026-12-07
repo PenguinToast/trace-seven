@@ -45,7 +45,7 @@ export function districtInfo(c: Collection, id: Contact) {
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
 export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
-  const { t, kitName } = useHeistText()
+  const { t, phrase, kitName } = useHeistText()
   const signature = featuredSignature(c)
   const sites = dealSites(c.attempts + 1, signature, 3, c.citySeed)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
@@ -95,7 +95,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
       {!joined && pair.length > 0 && <div className="cityPair">{pair.map(id =>
         <span key={id} data-have={c.unlocked.includes(id)}><Glyph name={c.unlocked.includes(id) ? 'check' : 'lock'} /> {kitName(id)}</span>)}</div>}
       {joined && <div className="cityCrew">
-        <strong>{t(place.facility)} · {live ? t(full ? 'Full crew' : 'Open') : crew.length + '/2 ' + t('Runners')}</strong>
+        <strong>{t(place.facility)} · {live ? full ? t('Full crew') : phrase('Open', 'Facility open') : crew.length + '/2 ' + t('Runners')}</strong>
         <div>{crew.slice(0, 3).map(r => <span key={r} data-have>
           <Glyph name="check" />{runnerKitFor(r).title}</span>)}</div>
       </div>}

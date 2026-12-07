@@ -26,6 +26,39 @@ test('An explicit language wins over browser preferences, including regional Chi
   assert.equal(preferredLocale(null, ['sv-SE']), 'en')
 })
 
+test('Match has distinct meanings for games, psi bids and trace payments', () => {
+  for (const lang of [createLanguage('en'), createLanguage('fr')]) {
+    assert.equal(lang.phrase('Match', 'Bids match'), 'Match')
+    assert.equal(lang.phrase('Match', 'Match trace strength'), 'Match')
+    assert.equal(lang.phrase('Differ', 'Bids differ'), 'Differ')
+  }
+  const fr = pack('fr')
+  assert.equal(fr.t('Match'), 'Partie')
+  assert.equal(fr.phrase('Match', 'Bids match'), 'Mises identiques')
+  assert.equal(fr.phrase('Match', 'Match trace strength'), 'Égaliser')
+  assert.equal(fr.phrase('Differ', 'Bids differ'), 'Mises différentes')
+})
+
+test('List counts follow the locale’s plural categories and counting words', () => {
+  const ru = createLanguage('ru')
+  const pl = createLanguage('pl')
+  assert.equal(ru.quantity(21, 'card'), '21 карта')
+  assert.equal(pl.quantity(21, 'card'), '21 kart')
+  assert.equal(pl.quantity(22, 'card'), '22 karty')
+  assert.equal(ru.quantity(12, 'card'), '12 карт')
+  assert.equal(createLanguage('ko').quantity(3, 'deck'), '덱 3개')
+  assert.equal(createLanguage('zh-Hant').quantity(2, 'identity'), '2個身分')
+})
+
+test('Spoken symbols use the selected language without reinterpreting the surrounding caption', () => {
+  const fr = pack('fr')
+  const caption = 'Match · 1[credit] · [click][click] · 3₡ · [link]'
+  assert.equal(pack('ru').text('21₡ · [click][click] · −5₡'), '21 кредит · 2 клика · −5 кредитов')
+  assert.equal(pack('pl').text('2[mu] · 12₡'), '2 jednostki pamięci · 12 kredytów')
+  assert.equal(fr.text(caption), 'Match · 1 crédit · 2 clics · 3 crédits · Liaison')
+  assert.equal(createLanguage('en').text(caption), 'Match · 1 credit · 2 clicks · 3 credits · link')
+})
+
 test('Seats resolve the same card independently without exposing a hidden or different face', () => {
   const original = cards.hedge_fund
   const fr = cardLanguage('fr')
@@ -42,6 +75,22 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   assert.equal(cardLanguage('en').card(original), original)
   assert.equal(original.title, 'Hedge Fund')
   assert.notEqual(original.text, local.text)
+})
+
+test('The inspector keeps the printed name but identifies updated translations of older rules', () => {
+  const zh = pack('zh-Hans')
+  const printing = cardLanguage('zh-Hans')
+  for (const original of [cards.cerebral_overwriter, cards.colossus, cards.false_lead]) {
+    const previous = printing.card(original)
+    const current = zh.card(original)
+    assert.equal(current.title, previous.title)
+    assert.equal(previous.gameTranslation, false)
+    assert.equal(current.gameTranslation, true)
+    assert.notEqual(current.text, previous.text)
+    assert.equal(current.text, zh.t(original.text))
+  }
+  assert.match(zh.card(cards.cerebral_overwriter).text, /推进.*\n.*已安装/)
+  assert.equal(zh.card(cards.hedge_fund).gameTranslation, false)
 })
 
 test('Localized stock covers System Gateway in each language and resolves alternate faces separately', () => {
@@ -64,7 +113,7 @@ test('Only known action slots are translated and localized words cannot become l
   assert.equal(title({}), 'Face cachée')
   assert.equal(format('Access End of the Line', 'end_of_the_line'), 'Accès Terminus')
   assert.equal(format('Install Capacitor → Server 8 · 2₡', 'capacitor'), 'Installer Condensateur → Serveur 8 · 2₡')
-  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Installieren Capacitor → HQ')
+  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Capacitor installieren → HQ')
   assert.equal(format('Play Hedge Fund 5₡ · 2 clicks', 'hedge_fund'), "Jouer Fonds d'Investissement 5₡ · Clics 2")
   assert.equal(format('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
   assert.equal(format('Trash Hedge Fund at no cost', 'hedge_fund'), 'Trash Hedge Fund at no cost')

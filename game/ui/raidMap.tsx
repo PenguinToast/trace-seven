@@ -31,7 +31,10 @@ function point(h: Heist, site: Site) {
 
 function marker(h: Heist, site: Site) {
   const { x, y, bank, triple } = point(h, site)
-  return { 'data-bank': bank, 'data-triple': triple || undefined, style: { left: x + '%', '--map-y': y + '%' } }
+  return {
+    'data-bank': bank, 'data-triple': triple || undefined,
+    style: { left: x + '%', '--map-y': y + '%', '--bank-width': Math.min(x, 100 - x) + 'cqw' },
+  }
 }
 
 export function schedule(h: Heist, job: Prep, t: Translate) {
@@ -202,7 +205,7 @@ export function RaidMap({ h, choices, collection, target, choose }: {
           {(!first || selected) && <span>{offline ? t('Offline') : past ? t('Bypassed') : blocked ? t(spec.name) : <>{kitName(s.loot)}{newCard && !first && <i aria-label={t("New signature")} />}</>}</span>}
           {s.grid && !offline && <b className="gridFeed" data-shift={shift[0]}><Glyph name="runner" />
             {t(iceName(s.grid))}{shift && ' ' + shift}</b>}
-          {lead && <small>{t(contact || 'Lead')}</small>}
+          {lead && <small>{contact ? t(contact) : language.phrase('Lead', 'Route target')}</small>}
         </span>
       </Readout>
     </div>

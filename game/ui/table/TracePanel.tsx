@@ -13,11 +13,12 @@ import './tracePanel.css'
 function Strength({ side, base, spent = 0, preview, scale, target }: {
   side: Side; base: number; spent?: number; preview: boolean; scale: number; target?: number
 }) {
+  const { t } = useLanguage()
   const pct = (n: number) => 100 * n / scale + '%'
   return <div className={'traceStrength ' + side}>
     <div>
       <span>{keywordText(side === 'corp' ? 'Corp trace' : 'Runner link')}</span>
-      <span>{base} + {spent}{preview && ' · Preview'}</span>
+      <span>{base} + {spent}{preview && ' ' + t('· Preview')}</span>
       <strong>{base + spent}</strong>
     </div>
     <div className="traceMeter" aria-hidden="true" style={{ '--cell': pct(1) } as CSSProperties}>
@@ -32,7 +33,7 @@ function Strength({ side, base, spent = 0, preview, scale, target }: {
 export function TracePanel({ bid, actions, board, sub, log }: {
   bid: TraceBid; actions: Action[]; board: BoardControls; sub?: number; log: ReactNode
 }) {
-  const { t, card: localize } = useLanguage()
+  const { t, phrase, card: localize } = useLanguage()
   const { pressed, disabled, control } = board
   const { spends, match, zero, needed } = useMemo(() => traceOffers(bid, actions), [bid, actions])
   const [custom, showCustom] = useState(false)
@@ -60,7 +61,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       onFocus={() => preview(a.mode)} onBlur={() => preview(undefined)}
       onPointerEnter={e => { if (e.pointerType === 'mouse') preview(a.mode) }}
       onPointerLeave={() => preview(undefined)}>
-      {richText(t(label + ' · ' + a.mode + '₡'))}
+      {richText(label + ' · ' + a.mode + '₡')}
     </button>
   }
   return <section className="traceBid" data-trace-uid={bid.uid} aria-label={t('Trace')}>
@@ -95,8 +96,8 @@ export function TracePanel({ bid, actions, board, sub, log }: {
         </div>
       </> : <>
         <div className="tracePair">
-          {zero && zero !== match && quick(zero, 'Accept trace')}
-          {match && quick(match, link > trace && needed === 0 ? 'Evade' : 'Match')}
+          {zero && zero !== match && quick(zero, t('Accept trace'))}
+          {match && quick(match, link > trace && needed === 0 ? t('Evade') : phrase('Match', 'Match trace strength'))}
         </div>
         {spends.some(a => a !== zero && a !== match) &&
           <button className="bare" onClick={() => { preview(undefined); showCustom(true) }}>{t('Other amount…')}</button>}

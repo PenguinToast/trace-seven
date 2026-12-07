@@ -337,11 +337,11 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       {popup === 'exit' && (
         <Modal close={() => open('')}>
           <h2>{t(b.heist ? 'End this heist?' : 'Concede this match?')}</h2>
-          <p>{t('This records a loss')}{b.heist && ' and ends the whole heist'}.
-            {b.heist && b.heist.loot.length > 0 && (b.heist.sites?.some(s => s.trial === s.loot)
-              ? ' Trials expire at debrief. You can still keep one new kit if you took site loot.'
-              : ' If you found new signatures, you can still keep one.')}
-            {b.heist && snap.botError ? ' Your replay will be saved.' : ' Use the back arrow to leave and resume later.'}
+          <p>{t(b.heist ? 'This records a loss and ends the whole heist.' : 'This records a loss.')}
+            {b.heist && b.heist.loot.length > 0 && ' ' + t(b.heist.sites?.some(s => s.trial === s.loot)
+              ? 'Trials expire at debrief. You can still keep one new kit if you took site loot.'
+              : 'If you found new signatures, you can still keep one.')}
+            {' '}{t(b.heist && snap.botError ? 'Your replay will be saved.' : 'Use the back arrow to leave and resume later.')}
           </p>
           <button onClick={() => pressed('concede')}>{t(b.heist ? 'Concede heist' : 'Concede match')}</button>
         </Modal>
