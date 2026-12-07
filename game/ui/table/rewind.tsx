@@ -1,4 +1,6 @@
-import { recordedCaption } from '../i18n/log.ts'
+import { joinMessages, msg, type Message } from '../../engine/messages.ts'
+import { displayLog } from '../i18n/log.ts'
+import { legacyLog } from '../../engine/legacyLog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
@@ -15,8 +17,12 @@ const phases: Record<string, string> = {
   movement: 'Movement', response: 'Response', breach: 'Breach', finished: 'Finished',
 }
 
-const turnName = (turn: number) => (turn ? 'Turn ' + turn : 'Setup')
-const amount = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
+const turnName = (turn: number) => turn ? msg('Turn {0}', turn) : msg('Setup')
+function amount(n: number, available?: boolean) {
+  return msg(available ? (n === 1 ? '{0} decision available' : '{0} decisions available')
+    : (n === 1 ? '{0} decision' : '{0} decisions'), n)
+}
+
 function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined, instant: boolean) {
   if (pending) return 'Chat stays. You both keep what you learned.'
   if (b.heist) return 'Draws, reveals, random results and Corp moves set the limit.'
@@ -31,24 +37,24 @@ function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined,
 // seat's historical log and can be a consequence rather than the action itself.
 function decision(p: HistoryPoint, side: Side, language: Language) {
   const { t } = language
-  if (p.side === side) return richText(recordedCaption(p.label, language))
-  return p.event ? richText(t('Result') + ' · ' + recordedCaption(p.event, language)) : t('Decision hidden')
+  if (p.side === side) return richText(language.label(p))
+  return p.event ? richText(t('Result') + ' · ' + displayLog(p.eventMessage ?? legacyLog(p.event), language).map(part => part.text).join('')) : t('Decision hidden')
 }
 
-function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
+function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: Message }) {
   const language = useLanguage()
   const { t } = language
   return (
     <span>
       <span className="decisionHead">
         <span>
-          {t(turnName(p.turn))} ·{' '}
+          {language.translate(turnName(p.turn))} ·{' '}
           <strong className={p.side}>
             {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
           · {language.phrase(p.phase.replaceAll('-', ' '), phases[p.phase])}
         </span>
-        <b>{t(tag)}</b>
+        <b>{language.translate(tag)}</b>
       </span>
       <span className="decisionTitle">{decision(p, side, language)}</span>
     </span>
@@ -68,7 +74,7 @@ type Props = {
 // the one shown. Counts use timeline indices, never differences between IDs.
 export function RewindControls({ brief: b, request: r, disabled, updated, rewind, answer }: Props) {
   const language = useLanguage()
-  const { t } = language
+  const { t, translate } = language
   const [history, load] = useState<HistoryPoint[]>()
   const [error, report] = useState('')
   const [selected, pick] = useState(-1)
@@ -103,7 +109,8 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   const summary =
     at < 0 ? null : (
       <strong>
-        {t('Undo ' + amount(back))} · {keep ? t('Keep ' + keep) : t('Back to setup')}
+        {translate(msg(back === 1 ? 'Undo {0} decision' : 'Undo {0} decisions', back))} ·{' '}
+        {keep ? translate(msg('Keep {0}', keep)) : t('Back to setup')}
       </strong>
     )
   const note = (
@@ -119,29 +126,29 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     const own = r.by === side
     // The proposal itself includes the target and a public snapshot. It
     // remains actionable on reconnect even if detailed history fails to load.
-    const snapshot = at >= 0 ? r.context?.replace(/^\d+ decisions? back · /, '') : r.context
-    const context = language.locale === 'en' ? snapshot : snapshot?.split(' · ').map(part =>
-      part.startsWith('Run on ') ? language.caption('Run ' + part.slice('Run on '.length)) : t(part)
-    ).join(' · ')
+    const parts = r.contextMessages
+    const context = parts ? translate(at >= 0 ? parts.board : joinMessages([parts.distance, parts.board]))
+      : r.context && language.caption(r.context)
     return (
       <section className="proposal">
         <div className="proposalReview">
           <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}</p>
           {at > 0 && (
             <div className="reviewPoint">
-              <Step p={points[at - 1]} side={side} tag="Last kept" />
+              <Step p={points[at - 1]} side={side} tag={msg('Last kept')} />
             </div>
           )}
           <div className="reviewPoint" data-status="undo">
-            <Step p={first ?? r.point} side={side} tag="Undo first" />
+            <Step p={first ?? r.point} side={side} tag={msg('Undo first')} />
           </div>
           {at >= 0 && back > 1 && (
             <details>
-              <summary>{t('Show ' + amount(back - 1) + ' after this one')}</summary>
+              <summary>{translate(msg(back === 2 ? 'Show {0} decision after this one'
+                : 'Show {0} decisions after this one', back - 1))}</summary>
               <ol className="rewindList" tabIndex={0} aria-label={t('Later decisions to undo')}>
                 {points.slice(at + 1).map((p) => (
                   <li key={p.rev} data-status="undo">
-                    <Step p={p} side={side} tag="Undo" />
+                    <Step p={p} side={side} tag={msg('Undo')} />
                   </li>
                 ))}
               </ol>
@@ -176,16 +183,16 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   if (!history.length) return <p>{t('No earlier decisions.')}</p>
   if (!points.length) return <>
     <p role="status">{t('No decisions to rewind right now.')}</p>
-    {limit && <div className="reviewPoint"><Step p={limit} side={side} tag="Locked" /></div>}
+    {limit && <div className="reviewPoint"><Step p={limit} side={side} tag={msg('Locked')} /></div>}
     {note}
   </>
 
   const mine = points.findLastIndex((p) => p.side === side)
   const turns = points.flatMap((p, i) => p.turn !== points[i - 1]?.turn ? [i] : [])
   function tag(p: HistoryPoint, i: number) {
-    if (first) return i < at ? 'Keep' : i === at ? 'Undo first' : 'Undo'
-    if (b.room) return p.free ? 'Instant' : 'Ask'
-    return points.length - i + ' back'
+    if (first) return msg(i < at ? 'Keep' : i === at ? 'Undo first' : 'Undo')
+    if (b.room) return msg(p.free ? 'Instant' : 'Ask')
+    return msg('{0} back', points.length - i)
   }
   function jump(i: number) {
     pick(i)
@@ -212,7 +219,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
               </option>
               {turns.map((i) => (
                 <option key={i} value={i}>
-                  {t(turnName(points[i].turn))}
+                  {language.translate(turnName(points[i].turn))}
                 </option>
               ))}
             </Select>
@@ -237,11 +244,11 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         ))}
       </ol>
       <div className="rewindSummary" aria-live="polite" aria-atomic="true">
-        {summary || <strong>{t(amount(points.length) + (b.heist ? ' available' : ''))}</strong>}
+        {summary || <strong>{translate(amount(points.length, !!b.heist))}</strong>}
         {first && (
           <p>
-            {t(turnName(first.turn))} {t('· Resume before')}{' '}
-            {first.side === side ? richText('“' + recordedCaption(first.label, language) + '”') : t('your opponent’s decision')}
+            {language.translate(turnName(first.turn))} {t('· Resume before')}{' '}
+            {first.side === side ? richText('“' + language.label(first) + '”') : t('your opponent’s decision')}
           </p>
         )}
       </div>

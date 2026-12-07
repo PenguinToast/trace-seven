@@ -1,3 +1,4 @@
+import * as L from '../../engine/logMessages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
@@ -9,14 +10,14 @@ test('Large bursts and identical consecutive windows retain every event visible 
   const tape = [g.frame()]
   const expected = tape[0].corp.log.slice()
   for (let i = 0; i < 65; i++) {
-    g.log('Public')
+    g.log(L.event(L.msg('Public')))
     expected.push('Public')
-    g.log('Private', 'runner')
+    g.log(L.event(L.msg('Private')), 'runner')
   }
   g.apply('corp', 'hold')
   tape.push(g.frame())
   for (let i = 0; i < 3; i++) {
-    g.log('Public')
+    g.log(L.event(L.msg('Public')))
     expected.push('Public')
     g.apply('corp', 'hold')
     tape.push(g.frame())
@@ -29,6 +30,14 @@ test('Large bursts and identical consecutive windows retain every event visible 
   const privateLog = collectLog(tape.map((t) => t.runner))
   assert.equal(privateLog.filter((entry) => entry === 'Private').length, 65)
   assert.deepEqual(collectLog(tape.map((t) => t.omni!)), privateLog)
+  for (const seat of ['corp', 'runner', 'omni'] as const) {
+    const views = tape.map(frame => frame[seat]!)
+    for (const view of views) assert.deepEqual(view.logMessages!.map(entry => entry.raw), view.log)
+    const entries = collectLog(views, true)
+    assert.deepEqual(entries.map(entry => entry.raw), seat === 'corp' ? expected : privateLog)
+    assert.deepEqual(replayLogTail(views, views.length - 1, 1000, true).lines, entries)
+    assert.ok(entries.every(entry => L.validLog(entry, entry.raw)))
+  }
 })
 
 test('Older recordings merge the overlap in consecutive windows up to the replay position', () => {

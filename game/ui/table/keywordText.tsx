@@ -25,8 +25,8 @@ function words(parts: Parts, passive?: boolean, strike?: Term) {
 
 // Already localized text needs glossary links without a second translation.
 // Omit the translator for English printings with canonical emphasis offsets.
-export function displayKeywords(text: string, seen?: Set<Term>, language?: Language, source?: string) {
-  return words(lessonTerms(text, seen, language, source))
+export function displayKeywords(text: string, seen?: Set<Term>, language?: Language, source?: string, passive = false, strike?: Term) {
+  return words(lessonTerms(text, seen, language, source), passive, strike)
 }
 
 function Keywords({ source, original, prior, passive, strike }: {

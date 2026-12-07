@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -6,7 +7,7 @@ import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.t
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
     orderText: { turnStart: (_g, p) => p.counters.credit > 3
-      ? 'Take 3₡.' : 'Take the last ' + p.counters.credit + '₡, trash Nico and draw 1.' },
+      ? msg('Take 3₡.') : msg('Take the last {0}₡, trash Nico and draw 1.', p.counters.credit) },
     rez: load(9),
     when: { turnStart: ownerTurn },
     on: {
@@ -46,7 +47,7 @@ export const assetCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Remove from game · recycle up to 2 cards',
+              ...labeled(msg('Remove from game · recycle up to 2 cards')), pickVerb: 'Remove',
               exec: function* () {
                 g.removeFromGame(p)
                 yield* shuffleIntoRD(g, p, 'discard', 2, { optional: true })
@@ -57,7 +58,7 @@ export const assetCards: Record<string, Definition> = {
   },
   clearinghouse: {
     threatensTurnStartDamage: (_g, p) => p.counters.advancement > 0,
-    orderText: { turnStart: (_g, p) => 'You may trash this to do ' + (p.counters.advancement || 0) + ' meat damage.' },
+    orderText: { turnStart: (_g, p) => msg('You may trash this to do {0} meat damage.', p.counters.advancement || 0) },
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,
@@ -65,12 +66,12 @@ export const assetCards: Record<string, Definition> = {
     on: {
       turnStart: function* (g, p) {
         const n = p.counters.advancement || 0
-        if (yield* g.yes('corp', 'Trash Clearinghouse to do ' + n + ' meat damage?', p)) {
+        if (yield* g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', n), p)) {
           yield* g.trash(p)
           yield* g.damage(n, 'meat', p)
         }
       },
     },
   },
-  regolith_mining_license: { rez: load(15), abilities: click('Take 3 credits', take(3, true)) },
+  regolith_mining_license: { rez: load(15), abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)) },
 }

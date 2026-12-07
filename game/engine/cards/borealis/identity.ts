@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def } from '../../pieces.ts'
 import { orderAs, type Definition } from '../../api.ts'
@@ -19,7 +20,7 @@ export const identityCards: Record<string, Definition> = {
     'Draw and sabotage',
     'damage',
     function* (g, p) {
-      if (yield* g.yes(R, 'Draw 1 card and sabotage 2?', p)) {
+      if (yield* g.yes(R, msg('Draw 1 card and sabotage 2?'), p)) {
         yield* g.draw(R, 1)
         yield* sabotage(g, 2)
       }
@@ -48,7 +49,7 @@ export const identityCards: Record<string, Definition> = {
     orderAs(g => g.installed(C).some(t => !t.rezzed || canAdvance(t)) ? undefined : 'noTargets', function* (g, p) {
       const t = yield* g.pick(
         C,
-        'Place 1 advancement?',
+        msg('Place 1 advancement?'),
         g.installed(C).filter(canAdvance),
         true,
         p,
@@ -62,12 +63,12 @@ export const identityCards: Record<string, Definition> = {
   ob_superheavy_logistics_extract_export_excel: trigger(
     'trash',
     orderAs((g, p) => once(g, p) ? undefined : 'inert', function* (g, p, t) {
-      if (!once(g, p) || !(yield* g.yes(C, 'Search, install and rez a cheaper card?', p))) return
+      if (!once(g, p) || !(yield* g.yes(C, msg('Search, install and rez a cheaper card?'), p))) return
       stamp(g, p)
       const cost = (t!.card.cost ?? 0) - 1
       const c = yield* g.pick(
         C,
-        'Choose a card costing ' + cost,
+        msg('Choose a card costing {0}', cost),
         g.corp.deck.filter(
           (c) => c.card.type !== 'agenda' && c.card.cost === cost && g.canInstall(c, Infinity),
         ),
@@ -80,7 +81,7 @@ export const identityCards: Record<string, Definition> = {
       if (c) {
         yield* g.install(c, undefined, Infinity)
         const nonCredit = !!def(c).additionalRezCost
-        if (!nonCredit || (yield* g.yes(C, 'Pay the additional rez cost?', c)))
+        if (!nonCredit || (yield* g.yes(C, msg('Pay the additional rez cost?'), c)))
           yield* g.rez(c, nonCredit ? 999 : Infinity)
         if (c.zone === 'installed' && !c.rezzed) g.revealCards(C, [c])
       }
@@ -95,9 +96,9 @@ export const identityCards: Record<string, Definition> = {
         if (
           g.runner.clicks &&
           g.money(R) >= 2 &&
-          (yield* g.yes(R, 'Spend 1 click and 2 credits to avoid 1 core damage?', p))
+          (yield* g.yes(R, msg('Spend 1 click and 2 credits to avoid 1 core damage?'), p))
         ) {
-          yield* g.fund(R, 2, { clicks: 1, reason: 'to avoid 1 core damage' })
+          yield* g.fund(R, 2, { clicks: 1, reason: 'avoidCore' })
         } else yield* g.damage(1, 'core', p)
       },
     },

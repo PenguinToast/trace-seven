@@ -1,3 +1,4 @@
+import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { Definition, Piece } from '../../api.ts'
@@ -34,7 +35,7 @@ export const identityCards: Record<string, Definition> = {
   lat_ethical_freelancer: trigger('turnEnd', optionalWhen(
     g => g.runner.hand.length === g.corp.hand.length,
     function* (g, p) {
-      if (yield* g.yes(R, 'Draw a card?', p)) yield* g.draw(R, 1)
+      if (yield* g.yes(R, msg('Draw a card?'), p)) yield* g.draw(R, 1)
     },
   )),
   mirrormorph_endless_iteration: trigger(
@@ -47,10 +48,10 @@ export const identityCards: Record<string, Definition> = {
       if (
         yield* g.choose(
           C,
-          'After 3 different actions',
+          msg('After {0} different actions', 3),
           [
-            { value: 'gain', label: 'Gain 1 credit' },
-            { value: 'action', label: 'Take a different action' },
+            { value: 'gain', ...labeled(msg('Gain 1 credit')) },
+            { value: 'action', ...labeled(msg('Take a different action')) },
           ],
           p,
           'mode',
@@ -70,10 +71,10 @@ export const identityCards: Record<string, Definition> = {
       'Reveal a card in the grip or stack',
       function* (g, p) {
         const choices = [
-          ...(g.runner.hand.length ? [{ value: 'grip', label: 'Grip' }] : []),
-          ...(g.runner.deck.length ? [{ value: 'stack', label: 'Stack' }] : []),
+          ...(g.runner.hand.length ? [{ value: 'grip', ...labeled(msg('Grip')) }] : []),
+          ...(g.runner.deck.length ? [{ value: 'stack', ...labeled(msg('Stack')) }] : []),
         ]
-        const fromGrip = choices[yield* g.choose(C, 'Reveal from', choices, p)].value === 'grip'
+        const fromGrip = choices[yield* g.choose(C, msg('Reveal from'), choices, p)].value === 'grip'
         const t = fromGrip ? g.runner.hand[g.random(g.runner.hand.length)] : g.runner.deck[0]
         g.revealCards('corp', [t])
       },
@@ -125,8 +126,8 @@ export const identityCards: Record<string, Definition> = {
       if (remotes.length < 2) return
       const keep = yield* g.choose(
         C,
-        'Keep one remote server',
-        remotes.map((s) => ({ value: s.id, label: s.label })),
+        msg('Keep one remote server'),
+        remotes.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
         p,
         'targetServer',
       )

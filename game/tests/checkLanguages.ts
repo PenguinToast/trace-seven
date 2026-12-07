@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
+import { checkGameplay } from './checkGameplay.ts'
 import { translated } from '../ui/i18n/messages.ts'
 import { language } from '../ui/i18n/translator.ts'
 import type { Catalog } from '../ui/i18n/prose.ts'
@@ -8,12 +9,15 @@ import type { Catalog } from '../ui/i18n/prose.ts'
 // Audit source at check time. Server errors arrive as English strings, and
 // the interface must still be able to display them after a language change.
 const keys = new Map<string, string>()
+const gameplay = new Map<string, string>()
 const problems: string[] = []
 const attributes = new Set(['title', 'aria-label', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 
 function inspect(path: string) {
   const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+  checkGameplay(file, problems, gameplay)
+  if (path.startsWith('engine/') || path.startsWith('heist/')) return
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart()).line + 1)
   function message(node: ts.Node | undefined, raw = false): void {
     if (!node) return
@@ -68,18 +72,23 @@ function inspect(path: string) {
   visit(file)
 }
 
-for (const dir of ['ui', 'server']) {
+for (const dir of ['ui', 'server', 'engine', 'heist']) {
   for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
     if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) inspect(join(dir, name))
 }
-inspect('engine/gameplayMessages.ts')
+inspect('engine.ts')
+inspect('decisionLabels.ts')
 inspect('main.tsx')
 inspect('server.ts')
 
 const slots = (s: string) => s.match(/\{\w+\}/g)?.sort().join()
 for (const locale of translated) {
   const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
-  const { t, known } = language(locale, catalog)
+  const { t, known, hasKey } = language(locale, catalog)
+  for (const [key, where] of gameplay) {
+    if (!hasKey(key) && !Object.hasOwn(catalog, '[subroutine] ' + key))
+      problems.push(where + ' · ' + locale + ' missing gameplay key ' + key)
+  }
   for (const [key, where] of keys)
     if (!known(key)) problems.push(where + ' · ' + locale + ' missing ' + key)
   for (const key of new Set([...keys.keys(), ...Object.keys(catalog)])) {
@@ -89,4 +98,4 @@ for (const locale of translated) {
   }
 }
 if (problems.length) throw Error(problems.join('\n'))
-console.log('Checked ' + keys.size + ' interface and error messages and all ' + translated.length + ' language packs.')
+console.log('Checked ' + gameplay.size + ' gameplay keys, ' + keys.size + ' interface and error messages and all ' + translated.length + ' language packs.')

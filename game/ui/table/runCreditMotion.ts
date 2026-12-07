@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import type { RunCreditCue } from './changeSummary.ts'
@@ -45,12 +46,12 @@ export function animateRunPass(slot: HTMLElement, change: RunCreditCue) {
     const label = document.createElement('span')
     label.className = 'runPassEnd'
     label.dataset.reason = change.reason
-    label.textContent = value.textContent + ' ' + motionText(change.reason)
+    label.textContent = value.textContent + ' ' + motionText(msg(change.reason === 'expired' ? 'Expired' : 'Spent'))
     // At very narrow widths even two lines can crowd the hand button.
     const strip = slot.clientWidth < 39 && slot.closest('.pilot')?.querySelector('.identityReminder')
     if (strip) {
       label.setAttribute('aria-hidden', 'true')
-      label.textContent = motionText('Run') + ' · ' + label.textContent
+      label.textContent = motionText(msg('Run')) + ' · ' + label.textContent
       strip.append(label)
     } else slot.append(label)
     slot.append(closing)

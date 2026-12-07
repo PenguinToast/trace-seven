@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
@@ -9,7 +10,7 @@ const pantograph: Effect = function* (g, p) {
   yield* gain(1)(g, p)
   const t = yield* g.pick(
     'runner',
-    'Install a card from your grip?',
+    msg('Install a card from your grip?'),
     g.runner.hand.filter((q) => g.canInstall(q)),
     true,
     p,
@@ -27,11 +28,11 @@ export const hardwareCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
-              label: 'Carnivore · trash 2 cards from grip to trash this card',
+              ...labeled(msg('Carnivore · trash 2 cards from grip to trash this card')),
               pickVerb: 'Trash this + 2 from grip',
               exec: function* () {
                 p.marks.used = g.serial
-                yield* trashFromHand(g, p, 2, { hint: 'Pay this cost to trash ' + target.card.title + '.' })
+                yield* trashFromHand(g, p, 2, { hint: msg('Pay this cost to trash {0}.', cardName(target.card.title)) })
                 yield* g.trash(target, true)
               },
             },
@@ -46,7 +47,7 @@ export const hardwareCards: Record<string, Definition> = {
   pennyshaver: {
     mod: { mu },
     on: { success: load(1) },
-    abilities: click('Load 1 and take all credits', function* (g, p) {
+    abilities: click('Load 1 and take all credits', msg('Cash out'), function* (g, p) {
       g.store(p, 1)
       yield* take(Infinity)(g, p)
     }),

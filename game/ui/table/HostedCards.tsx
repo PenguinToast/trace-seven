@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Face } from '../../types.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
@@ -20,13 +21,14 @@ export function hostedRows(parent: Face) {
   return rows
 }
 
-export function hostedStatus(face: Face) {
+export function hostedStatus(face: Face, t: (key: string) => string = String) {
   const state = face.hostedState === 'installed' ? 'Installed' : face.hostedState === 'held' ? 'Uninstalled' : ''
-  return [state, face.facedown && 'Facedown'].filter(Boolean).join(' · ')
+  return [state && t(state), face.facedown && t('Facedown')].filter(Boolean).join(' · ')
 }
 
 export function HostButton({ face, controls, inline }: { face: Face; controls: BoardControls; inline?: boolean }) {
-  const { t: tr, title } = useLanguage()
+  const language = useLanguage()
+  const { t: tr, title, translate } = language
   const faceArt = useFaceArt()
   const rows = hostedRows(face)
   if (!rows.length) return null
@@ -41,32 +43,34 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const limitNote = abilityLimitNote(front)
   const rear = direct.findLast(child => child.id !== front.id) ?? direct.findLast(child => child !== front)
   const rearArt = rear && faceArt(rear)
-  const counters = cardStats(front, { hosted: true }).filter(s => s.count !== undefined)
+  const counters = cardStats(front, { hosted: true, language }).filter(s => s.count !== undefined)
   const stat = counters[0]
-  const count = rows.length + ' hosted card' + (rows.length === 1 ? '' : 's')
+  const one = rows.length === 1
+  const count = translate(msg(one ? '{0} hosted card' : '{0} hosted cards', rows.length))
+  const view = translate(msg(one ? 'View {0} hosted card' : 'View {0} hosted cards', rows.length))
   // Matryoshka pays by flipping a hosted copy. Older recordings didn't
   // mark a spent copy as facedown to its owner, so keep the plain count.
   const faceup = face.id === 'matryoshka' && rows.every(r => r.face.hostedState === 'held')
     ? rows.filter(r => r.face.id && !r.face.facedown).length : undefined
-  const note = faceup !== undefined ? faceup + ' of ' + rows.length + ' faceup · Refresh at Runner turn start'
-    : rows.length === 1 ? [title(front), hostedStatus(front), ...counters.map(s => s.description)].filter(Boolean).join(' · ')
+  const note = faceup !== undefined ? translate(msg('{0} of {1} faceup · Refresh at Runner turn start', faceup, rows.length))
+    : rows.length === 1 ? [title(front), hostedStatus(front, tr), ...counters.map(s => s.description)].filter(Boolean).join(' · ')
     : [front, ...rows.map(r => r.face).filter(child => child !== front)].slice(0, 3).map(child => {
-      const counter = cardStats(child, { hosted: true }).find(s => s.count !== undefined)
-      return title(child) + (counter ? ' (' + tr(counter.description) + ')' : '')
+      const counter = cardStats(child, { hosted: true, language }).find(s => s.count !== undefined)
+      return title(child) + (counter ? ' (' + counter.description + ')' : '')
     }).join(' · ') + (rows.length > 3 ? ' …' : '')
   return <button className={inline ? 'hostLink' : 'hostTab'} aria-haspopup="dialog"
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
-    aria-label={tr('View ' + count + ' on ' + title(face))}
-    aria-description={tr([note, limitNote].filter(Boolean).join(' · '))}
+    aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, title(face)))}
+    aria-description={[note, limitNote && tr(limitNote)].filter(Boolean).join(' · ')}
     data-limit-note={limitNote}
     data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}
-    data-action-note={note + ' · View ' + count}
+    data-action-note={note + ' · ' + view}
     onClick={e => {
       e.stopPropagation()
-      controls.inspect({ title: tr('Hosted on ' + title(face)), host: face, faces: rows.map(row => row.face) })
+      controls.inspect({ title: translate(msg('Hosted on {0}', title(face))), host: face, faces: rows.map(row => row.face) })
     }}>
-    {inline ? <><StatGlyph kind="hosted" /><span>{tr(count)}<small>{tr(note)}</small></span></> : <>
+    {inline ? <><StatGlyph kind="hosted" /><span>{count}<small>{note}</small></span></> : <>
       {rearArt && <span className="hostArt hostRear" aria-hidden="true">
         <img src={rearArt} alt="" draggable={false} />
       </span>}

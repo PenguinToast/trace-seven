@@ -1,10 +1,15 @@
+import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' }
+import { language } from '../../ui/i18n/translator.ts'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { cardLocations, choiceLabels, fundingName, identityChoice, pickCompletion, pickedCards, pickVerb, rigCopies } from '../../ui/table/choiceLabels.ts'
 import { cardChoices } from '../../ui/table/board.ts'
 import { add, exercise, fixture, identity, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+const zh = language('zh-Hant', traditional)
 
 test('Rig copy labels match payment and pick targets despite gaps and reordered offers', () => {
   const g = fixture()
@@ -21,6 +26,7 @@ test('Rig copy labels match payment and pick targets despite gaps and reordered 
     assert.equal(copies.has(other.uid), false)
     const places = cardLocations(v)
     assert.equal(fundingName(v, second.uid, places), 'Cezve #2')
+    assert.equal(fundingName(v, second.uid, places, zh), zh.title({ id: 'cezve' }) + ' #2')
     assert.equal(places.get(other.uid)?.zone, 'Rig')
     const labels = choiceLabels(v, actions)
     assert.match(labels.get(actions[0])!, /^Rig · #2/)
@@ -42,6 +48,10 @@ test('Two hosted actions identify their hosts without naming unrezzed ice', () =
   assert.equal(labels.get(actions[0]), 'HQ · ice 1 · hosted')
   assert.equal(labels.get(actions[1]), 'R&D · ice 1 · on Whitespace')
   assert.equal(choiceLabels(v, [actions[0]]).size, 0)
+  const localized = choiceLabels(v, actions, zh)
+  assert.equal(localized.get(actions[0]), zh.t('{0} · ice {1}', { 0: zh.t('HQ'), 1: 1 }) + ' · ' + zh.t('Hosted'))
+  assert.equal(localized.get(actions[1]), zh.t('{0} · ice {1}', { 0: zh.t('R&D'), 1: 1 }) + ' · ' +
+    zh.t('Hosted on {0}', { 0: zh.title({ id: 'whitespace' }) }))
 })
 
 test('Duplicate break options keep their original positions when some copies cannot be broken', () => {
@@ -76,7 +86,7 @@ test('Cultivate shows the viewed order, then builds a private new order despite 
   step(g, 'select', top[3])
   assert.deepEqual(g.corp.deck.slice(0, 3), [top[4], top[3], top[2]])
   // Being allowed to search the same deck never grants position information.
-  exercise(g.pick('corp', 'Search R&D', g.corp.deck), d => {
+  exercise(g.pick('corp', msg('Search R&D'), g.corp.deck), d => {
     assert.ok(d.options.every(a => a.deckPosition === undefined))
     return 0
   })
@@ -118,7 +128,7 @@ test('Stopping Madani after one pick keeps the stored program inactive until a p
   assert.deepEqual(pickedCards(v).map(c => c.id), ['unity'])
   assert.equal(pickVerb(v, v.actions.find(a => a.card === cleaver.uid)!), 'Host')
   const done = v.actions.find(a => a.mode === 'decline')!
-  assert.equal(pickCompletion(v, done), 'Done')
+  assert.deepEqual(pickCompletion(v, { ...done, label: 'Renamed' }), msg('Done'))
   g.apply('runner', done.key)
   assert.equal(unity.host, console)
   assert.equal(g.runner.credits, before)

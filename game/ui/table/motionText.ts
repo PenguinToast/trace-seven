@@ -1,5 +1,5 @@
 import type { Language } from '../i18n/translator.ts'
-import { feedbackLabel } from './feedbackText.ts'
+import { cardName, english, type Message } from '../../engine/messages.ts'
 
 // Imperative animation layers share the document's one mounted table.
 // Bind before measuring the next frame, including delayed flights.
@@ -9,10 +9,14 @@ export function bindMotionText(language: Language) {
   return () => { active = undefined }
 }
 
-export function motionText(label: string) {
-  return active ? feedbackLabel(label, active) : label
+export function motionText(message: Message) {
+  return active ? active.translate(message) : english(message)
 }
 
-export function motionSpeech(label: string) {
-  return active ? active.text(motionText(label)) : label
+export function motionCard(title: string) {
+  return motionText(cardName(title))
+}
+
+export function motionSpeech(message: Message) {
+  return active ? active.text(active.translate(message)) : english(message)
 }

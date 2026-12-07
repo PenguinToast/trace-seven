@@ -1,3 +1,5 @@
+import { english, msg, serverName } from '../../engine/messages.ts'
+import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
@@ -20,7 +22,7 @@ import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeadi
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { identityName } from '../cards/names.ts'
-import { cardLocations } from './choiceLabels.ts'
+import { cardLocations, zoneLabel } from './choiceLabels.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -36,7 +38,7 @@ import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './Turn
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
-import { LessonText } from './LessonText.tsx'
+import { LessonContent, LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { TurnJump } from './BoardJumps.tsx'
 import { LessonReading } from './ReadingButton.tsx'
@@ -47,7 +49,7 @@ import { TableTalk, useChatDock } from './tableTalk.tsx'
 import { ViewerCount } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
-import { decisionLabel, passHelp } from '../../decisionLabels.ts'
+import { decisionMessage, passHelp } from '../../decisionLabels.ts'
 import { capitalize, useFaceArt, here, priceLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { ShortcutGuide } from './Shortcuts.tsx'
@@ -72,7 +74,8 @@ type Props = {
 }
 
 export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
-  const { t, title, caption, locale, text } = useLanguage()
+  const language = useLanguage()
+  const { t, title, locale, text, translate } = language
   const faceArt = useFaceArt()
   const cardArt = useCardArt()
   const { snap, waiting, command, retry, review } = match
@@ -159,7 +162,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     list.every(a => a.id && a.card && a.trigger) && new Set(list.map(a => a.card)).size === list.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
-  const labels = commandLabels(v, list, chosen, controls.board.editInstall)
+  const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
   const windowAction = !guide && !advice && !picker && opportunity?.source
   const source = windowAction && menu.cards.get(windowAction)
   const windowTools = !guide && !advice && !picker && opportunity?.tools
@@ -174,8 +177,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const rez = approach && approach.kind === 'rez' ? approach : undefined
-  const approachLabel = rez ? ['Rez & pass', priceLabel(rez)].filter(Boolean).join(' · ') : 'Approach & pass'
-  const passDescription = priority && [t(passHelp), priority.detail && t(priority.detail)].filter(Boolean).join(' ')
+  const approachLabel = rez ? [t('Rez & pass'), priceLabel(rez)].filter(Boolean).join(' · ') : t('Approach & pass')
+  const passDescription = priority && [t(passHelp), priority.detail && translate(priority.detail)].filter(Boolean).join(' ')
   const respondHint = t('Take priority before the next click, or use a highlighted card directly. If your opponent held priority, they go first.')
   const holdHint = t(v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel.'
@@ -185,24 +188,18 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const toggle = draft && isCardPick(a)
     const override = togglePlan && a.kind === 'continue' ? 'Pass priority'
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
-    const raw = override ? { label: override, spoken: override } : labels(a)
+    const { label, spoken } = override ? { label: t(override), spoken: t(override) } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
-    const label = caption(raw.label, a.id, a.message)
-    const spoken = caption(raw.spoken, a.id, a.message)
-    const accessRoute = accessCommand(a, reveal, raw.label, v.actions.length === 1)
-    const route = accessRoute && {
-      title: caption(accessRoute.title, a.accessSource ?? a.id),
-      detail: caption(accessRoute.detail, a.id),
-    }
+    const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     const row = effects?.rows.find(r => r.mode === a.mode)
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
-    const description = a.trigger && orderDescription(a, actionFace(a))
-    const rawHint = left != null ? left + ' incoming'
-      : a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
-      : a.access && a.poolAfter !== undefined ? 'Pool after payment, before other effects.'
-      : effectHint(row)
-    const hint = a.kind === 'continue' ? passDescription : rawHint && t(rawHint)
+    const description = a.trigger && orderDescription(a, actionFace(a), language)
+    const hint = a.kind === 'continue' ? passDescription
+      : left != null ? t('{0} incoming', { 0: left })
+      : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
+      : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
+      : effectHint(row, language)
     const fires = a.kind === 'continue' && priority?.fires
     return (
       <button
@@ -224,7 +221,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
-        aria-description={description ? text(t(description)) : hint}
+        aria-description={description ? text(description) : hint}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
@@ -317,7 +314,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 : review
                 ? t('Replay')
                 : access
-                ? caption(accessLabel(reveal))
+                ? translate(accessLabel(reveal))
                 : priority
                 ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
                     label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={<>{passDescription}</>}>
@@ -328,7 +325,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
-                ? t('Your choice') + (!v.mission ? ' · ' + t('Play to ' + our.goal) : '')
+                ? t('Your choice') + (!v.mission ? ' · ' + translate(msg('Play to {0}', our.goal)) : '')
                 : v.phase === 'action'
                 ? t('Your turn')
                 : t('Your decision')}
@@ -396,7 +393,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
-            {chosen && chosen.hostedState && <small>{t(hostedStatus(chosen))} · {t(cardLocations(v).get(chosen.uid)?.zone ?? '')}</small>}
+            {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}
           </>
         )}
@@ -411,24 +408,24 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
-                ? t(capitalize(v.winner) + ' wins') + ' · ' + t(v.reason || 'Finished')
+                ? t(v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(v.reason || 'Finished')
                 : instruction
                 ? <span>{prose(instruction.title, true)}</span>
                 : ordering
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={list.length}>{list.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : v.prompt
-                ? prose(v.prompt)
+                ? <LessonContent references={references} source={v.prompt}>{translate(v.promptMessage ?? legacyMessage(v.prompt))}</LessonContent>
                 : encountered?.id
                 ? prose(printedTitle(encountered), true)
                 : finalApproach
-                ? prose('Last chance to jack out before ' + finalApproach)
+                ? <LessonContent references={references}>{translate(msg('Last chance to jack out before {0}', serverName(finalApproach)))}</LessonContent>
                 : v.run || priority
-                ? prose(phase)
+                ? <LessonContent references={references} source={english(phase)}>{translate(phase)}</LessonContent>
                 : onMove && !review
                 ? our.clicks
                   ? clicksLeft
                   : t('Finish your turn')
-                : caption(stage)}
+                : translate(stage)}
             </h3>
           )}
           {opening && <p className="boardCue">{prose(opening.opening)}</p>}
@@ -437,10 +434,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {guide?.hint && (
             <div className="guideHint">
-              <Glyph name="arrow" /> <span>{prose(guide.hint, true)}</span>
+              <Glyph name="arrow" /> <span><LessonContent references={references} namesOnly>{translate(guide.hint)}</LessonContent></span>
             </div>
           )}
-          {v.pickHint && <div className="pickHint">{prose(v.pickHint)}</div>}
+          {v.pickHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{translate(v.pickHintMessage ?? legacyMessage(v.pickHint))}</LessonContent></div>}
           {!chosen && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
@@ -452,9 +449,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
-            aria-label={t('Review') + ' ' + title(source) + ' · ' + text(caption(windowAction.label, source.id, windowAction.message))}>
+            aria-label={t('Review') + ' ' + title(source) + ' · ' + text(language.label(windowAction))}>
             <span>{title(source)} <Glyph name="launch" /></span>
-            <span>{richText(caption(windowAction.label, source.id, windowAction.message))}</span>
+            <span>{richText(language.label(windowAction))}</span>
           </button>
         )}
         {windowTools && (
@@ -469,7 +466,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {pointer && !rez && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
-            {prose(pointer)}
+            <LessonContent references={references} source={english(pointer)}>{translate(pointer)}</LessonContent>
           </p>
         )}
         {snap.botError && (
@@ -480,7 +477,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b>{prose(decisionLabel(v, advice.action), true)}</b> {prose(advice.reason)}
+            <b><LessonContent references={references} namesOnly>{translate(decisionMessage(v, advice.action))}</LessonContent></b> {prose(advice.reason)}
           </div>
         )}
         {basicTurn && resolution}
@@ -493,7 +490,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
-              onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(caption(draft.label))}</button>}
+              onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(translate(draft.labelMessage))}</button>}
           {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
               {t(v.pickProgress?.orderedPrints ? 'Arrange R&D' :
@@ -522,12 +519,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
             <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
-              label={text(caption(approachLabel))} aria-haspopup={false}
+              localizedLabel label={text(approachLabel)} aria-haspopup={false}
               help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
-                finalApproach ? 'Pass priority once as you approach ' + finalApproach + '. A new play or reveal restores your usual pauses.' :
+                finalApproach ? <>{translate(msg('Pass priority once as you approach {0}. A new play or reveal restores your usual pauses.', serverName(finalApproach)))}</> :
                 'Pass once at the next ice. If the Corp just passes between ice, your pass still counts. A rez or other play restores your usual pauses.'}
               open={() => pressed(approach.key, false, { passOnApproach: true })}>
-              {richText(caption(approachLabel))}
+              {richText(approachLabel)}
             </Readout>
           )}
           {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}

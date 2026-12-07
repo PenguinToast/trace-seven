@@ -1,4 +1,6 @@
-import { choiceLabel, gainedTypes, lycianKinds, lycianSets } from '../../gameplayMessages.ts'
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { choiceLabel, lycianKinds, lycianSets } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
@@ -36,26 +38,26 @@ const liability: Definition['additionalRezCost'] = function* (g, p) {
     g.runner.tags &&
     (yield* g.choose(
       'corp',
-      p.card.title,
+      cardName(p.card.title),
       [
-        { value: 'publicity', label: 'Take 1 bad publicity' },
-        { value: 'tag', label: 'Remove 1 tag' },
+        { value: 'publicity', ...labeled(msg('Take 1 bad publicity')) },
+        { value: 'tag', ...labeled(msg('Remove 1 tag')) },
       ],
       p,
     )) === 1
   )
-    return () => g.removeTags(1, p, 'to rez ice')
+    return () => g.removeTags(1, p, 'rez')
   return () => g.badPublicity(1)
 }
 
-const trashForEnd = trashHandFor('Trash a card from HQ to end the run', end)
+const trashForEnd = trashHandFor(msg('Trash a card from HQ to end the run'), end)
 
 const attini = payOr(2, 'Suffer 1 net damage', net(1))
 
 const sorocaban = (type: string): Effect =>
   risk({ trash: true }, function* (g, p) {
     if (g.run?.boosts['spent:' + p.uid]) return
-    const q = yield* g.pick('corp', `Trash one installed ${type}`, eligible(g, type), false, p, { purpose: 'trash' })
+    const q = yield* g.pick('corp', msg('Trash one installed {0}', msg(type)), eligible(g, type), false, p, { purpose: 'trash' })
     if (q) {
       if (g.run) g.run.boosts['spent:' + p.uid] = 1
       yield* g.trash(q)
@@ -71,7 +73,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Install a non-agenda card',
+          msg('Install a non-agenda card'),
           [...g.corp.hand, ...g.corp.discard].filter((t) => !is(t, 'agenda') && g.canInstall(t)),
           true,
           p,
@@ -79,7 +81,7 @@ export const iceCards: Record<string, Definition> = {
         )
         if (!q) return
         const sites = g.destinations(q).filter((s) => s.id !== p.server)
-        if (sites.length) yield* g.install(q, yield* g.installDestination(q, 'Choose another server', sites))
+        if (sites.length) yield* g.install(q, yield* g.installDestination(q, msg('Choose another server'), sites))
       },
     ),
     subs: [end],
@@ -105,7 +107,7 @@ export const iceCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              label: 'Trash M.I.C. to demand a click',
+              ...labeled(msg('Trash M.I.C. to demand a click')),
               exec: function* () {
                 yield* g.trash(p)
                 yield* spendOr('End the run', end)(g, p)
@@ -129,12 +131,12 @@ export const iceCards: Record<string, Definition> = {
       passIce: oncePass(function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Swap Tatu-Bola with ice from HQ to gain 4₡?',
+          msg('Swap Tatu-Bola with ice from HQ to gain 4₡?'),
           g.corp.hand.filter((t) => is(t, 'ice')),
           true,
           p,
           { verb: 'Swap in', declineLabel: 'Keep Tatu-Bola',
-            hint: 'Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.' },
+            hint: msg('Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.') },
         )
         if (!q) return
         yield* g.swapCorpCard(p, q, 'hq')
@@ -160,7 +162,7 @@ export const iceCards: Record<string, Definition> = {
   },
   tree_line: {
     ...expend(function* (g, p) {
-      const q = yield* g.pick('corp', 'Place 3 advancements on ice', defenses(g), false, p, { purpose: 'advance' })
+      const q = yield* g.pick('corp', msg('Place 3 advancements on ice'), defenses(g), false, p, { purpose: 'advance' })
       if (q) g.placeAdvancement(q, 3, p)
     }),
     advanceable: true,
@@ -176,21 +178,21 @@ export const iceCards: Record<string, Definition> = {
     rezMarkPrefix: 'gained:',
     choice: (_g, p) => {
       const types = lycianKinds.filter(t => p.marks['gained:' + t])
-      if (types.length) return { value: types.join(' + '), effect: 'Gains these subtypes until derezzed.' }
+      if (types.length) return { value: joinMessages(types.map(t => msg(t)), ' + '), effect: msg('Gains these subtypes until derezzed.') }
     },
     rez: function* (g, p) {
       const types =
         lycianSets[
           yield* g.choose(
             'corp',
-            'Choose ice subtypes',
+            msg('Choose ice subtypes'),
             lycianSets.map(types => ({
               value: types.toSorted().join('/'), ...choiceLabel({ kind: 'iceTypes', types }),
             })),
             p,
           )
         ]
-      g.log(gainedTypes(p.card.title, types, false))
+      g.log(L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
       for (const name of lycianKinds) p.marks['gained:' + name] = Number(types.includes(name))
     },
     on: {
@@ -218,11 +220,11 @@ export const iceCards: Record<string, Definition> = {
         if (p.marks.rez !== g.serial) return
         const n = yield* g.choose(
           'runner',
-          p.card.title,
+          cardName(p.card.title),
           [
-            { value: 'trash', label: 'Let the Corp trash a card' },
-            { value: 'tags', label: 'Take 2 tags', subEffect: { tag: true } },
-            { value: 'net', label: 'Suffer 3 net damage', subEffect: { damage: 3 } },
+            { value: 'trash', ...labeled(msg('Let the Corp trash a card')) },
+            { value: 'tags', ...labeled(msg('Take 2 tags')), subEffect: { tag: true } },
+            { value: 'net', ...labeled(msg('Suffer 3 net damage')), subEffect: { damage: 3 } },
           ],
           p,
           'mode',
@@ -243,8 +245,8 @@ export const iceCards: Record<string, Definition> = {
         const a = g.servers.find((s) => s.id === p.server)!,
           b = g.servers.find((s) => s.id === r.server)!
         if (!(yield* g.yes('corp', {
-          prompt: 'Make Tributary the first ice the Runner approaches on ' + b.label + '?',
-          yes: a === b ? 'Move outermost' : 'Move to ' + b.label, no: 'Leave in place',
+          prompt: msg('Make Tributary the first ice the Runner approaches on {0}?', serverName(b.label)),
+          yes: a === b ? msg('Move outermost') : msg('Move to {0}', serverName(b.label)), no: msg('Leave in place'),
         }, p))) return
         a.ice.splice(a.ice.indexOf(p), 1)
         b.ice.push(p)
@@ -256,7 +258,7 @@ export const iceCards: Record<string, Definition> = {
       chain(mayDraw(), function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Install ice protecting another server',
+          msg('Install ice protecting another server'),
           g.corp.hand.filter((t) => is(t, 'ice')),
           true,
           p,
@@ -267,7 +269,7 @@ export const iceCards: Record<string, Definition> = {
         if (sites.length)
           yield* g.install(
             q,
-            yield* g.installDestination(q, 'Choose another server', sites, Infinity),
+            yield* g.installDestination(q, msg('Choose another server'), sites, Infinity),
             Infinity,
           )
       }),
@@ -291,11 +293,11 @@ export const iceCards: Record<string, Definition> = {
     encounter: function* (g, p) {
       const n = yield* g.choose(
         'runner',
-        p.card.title,
+        cardName(p.card.title),
         [
-          { value: 'credits', label: 'Lose 3 credits' },
-          { value: 'net', label: 'Suffer 2 net damage', subEffect: { damage: 2 } },
-          { value: 'tag', label: 'Take 1 tag', subEffect: { tag: true } },
+          { value: 'credits', ...labeled(msg('Lose 3 credits')) },
+          { value: 'net', ...labeled(msg('Suffer 2 net damage')), subEffect: { damage: 2 } },
+          { value: 'tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
         ],
         p,
         'mode',
@@ -313,7 +315,7 @@ export const iceCards: Record<string, Definition> = {
       for (let i = 0; i < 2; i++) {
         const q = yield* g.pick(
           'corp',
-          'Reveal an agenda to shuffle into R&D',
+          msg('Reveal an agenda to shuffle into R&D'),
           [...g.corp.hand, ...g.corp.discard].filter((t) => is(t, 'agenda')),
           true,
           p,
@@ -328,7 +330,7 @@ export const iceCards: Record<string, Definition> = {
     }),
     on: {
       turnStart: orderAs(g => g.active === 'corp' ? undefined : 'inert', function* (g, p) {
-        if (g.active === 'corp' && (yield* g.yes('corp', 'Add Descent to HQ?', p)))
+        if (g.active === 'corp' && (yield* g.yes('corp', msg('Add Descent to HQ?'), p)))
           yield* g.uninstall(p, 'hand')
       }),
     },

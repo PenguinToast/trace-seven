@@ -1,6 +1,8 @@
+import { msg } from './messages.ts'
+import * as L from './logMessages.ts'
 import { registry, type Flow, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { creditText, title } from './pieces.ts'
+import { title } from './pieces.ts'
 import type { Occurrence } from './state.ts'
 
 export function rezFee(g: Match, p: Piece) {
@@ -15,8 +17,9 @@ export function rezShortfallHint(g: Match, p: Piece) {
   const cost = minimumRez(g, p)
   const short = cost - g.money('corp', 'rez', p)
   if (short <= 0) return
-  const minimum = g.abilitiesOf(p).rezDiscount ? 'at least ' : ''
-  return 'Rezzing costs ' + minimum + cost + '₡. You’re ' + short + '₡ short.'
+  return g.abilitiesOf(p).rezDiscount
+    ? msg('Rezzing costs at least {0}₡. You’re {1}₡ short.', cost, short)
+    : msg('Rezzing costs {0}₡. You’re {1}₡ short.', cost, short)
 }
 
 export function canRez(g: Match, p: Piece, discount = 0) {
@@ -58,7 +61,8 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   p.rezzed = true
   g.resources.publish(p, 'Rez')
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
-  g.log('Corp rezzes ' + title(p) + ' for ' + creditText(cost))
+  g.log(L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
+    { card: L.card(title(p)), credits: L.credits(cost) })))
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()
   if (p.card.unique)

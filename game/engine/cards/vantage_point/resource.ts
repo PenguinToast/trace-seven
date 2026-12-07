@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Game, Piece, Subroutine } from '../../api.ts'
@@ -30,7 +31,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       encounter: function* (g, p, ice) {
         const sub: Subroutine = {
-          label: 'Do 1 net damage. The Runner draws 1 card.',
+          ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
           native: false,
           origin: 'before',
           effect: risk({ damage: 1 }, function* (g, p) {
@@ -55,10 +56,10 @@ export const resourceCards: Record<string, Definition> = {
         if (
           yield* g.choose(
             R,
-            p.card.title,
+            cardName(p.card.title),
             [
-              { value: 'draw', label: 'Draw 2 cards' },
-              { value: 'remove-tag', label: 'Remove 1 tag' },
+              { value: 'draw', ...labeled(msg('Draw 2 cards')) },
+              { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },
             ],
             p,
           )

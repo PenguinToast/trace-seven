@@ -100,6 +100,8 @@ test('public rooms always offer public viewing with consent and follow only the 
   const log = (v: Snapshot) => viewer.send('spectatorLog', { ...stamp(v), perspective: 'public' })
   const before = await earned
   assert.ok((await log(before)).includes('corp gains 1 credit'))
+  const messages = await viewer.send('spectatorLog', { ...stamp(before), perspective: 'public', structured: true })
+  assert.deepEqual(messages, before.view.logMessages)
   const rewound = nextRevision(viewer.ws, match, 4)
   await move(corp, 'undo')
   const after = await rewound

@@ -1,4 +1,5 @@
-import pg from 'pg'
+import type pg from 'pg'
+import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as pause } from 'node:timers/promises'
 import { deflateSync, inflateSync } from 'node:zlib'
@@ -178,11 +179,7 @@ async function applyMatch(db: pg.Client, id: string, version: string, plan: Retu
 // the additional session lock prevents two operators preparing the same data.
 export async function compactRecordings(db: pg.Client, { apply }: { apply: boolean }) {
   const stats = totals()
-  const lock = "hashtext('netrunner-compact-recordings'),hashtext(current_schema())"
-  if (apply && !(await db.query('SELECT pg_try_advisory_lock(' + lock + ') AS ok')).rows[0].ok) {
-    throw Error('Another recording compaction is in progress')
-  }
-  try {
+  return withRecordingLock(db, apply, async () => {
     let after = ''
     for (;;) {
       const { rows } = await db.query<{ id: string }>('SELECT id FROM matches WHERE id>$1 ORDER BY id LIMIT 64', [after])
@@ -204,33 +201,13 @@ export async function compactRecordings(db: pg.Client, { apply }: { apply: boole
         after = id
       }
     }
-  } finally {
-    if (apply) await db.query('SELECT pg_advisory_unlock(' + lock + ')')
-  }
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const mode = process.argv[2]
-  if (process.argv.length !== 3 || (mode !== '--dry-run' && mode !== '--apply')) {
-    throw Error('Supply --dry-run or --apply')
-  }
-  const connectionString = process.env.DATABASE_URL
-  if (!connectionString) throw Error('Set DATABASE_URL')
-  const db = new pg.Client({ connectionString, application_name: 'trace7-recording-compaction',
-    statement_timeout: 15000, lock_timeout: 1000, idle_in_transaction_session_timeout: 10000 })
-  await db.connect()
-  try {
-    await db.query('SET search_path = public')
-    const { rows } = await db.query(`SELECT
-      pg_try_advisory_lock_shared(hashtext('netrunner'), hashtext(current_schema())) AS compatible,
-      EXISTS(SELECT 1 FROM netrunner_migrations WHERE version=10) AS upgraded`)
-    if (!rows[0].compatible || !rows[0].upgraded) {
-      throw Error('Recording compaction requires schema migration 10 and a compatible Netrunner deployment')
-    }
-    const stats = await compactRecordings(db, { apply: mode === '--apply' })
-    console.log(JSON.stringify({ mode, ...stats }))
+  await runRecordingMaintenance('compaction', async (db, apply) => {
+    const stats = await compactRecordings(db, { apply })
     if (stats.busyMatches) process.exitCode = 1
-  } finally {
-    await db.end()
-  }
+    return stats
+  })
 }

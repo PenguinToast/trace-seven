@@ -1,3 +1,4 @@
+import { english, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
@@ -7,17 +8,17 @@ import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal } from '../shared.tsx'
-import { keywordText } from './keywordText.tsx'
-import { capitalize } from './presentation.ts'
+import { displayKeywords } from './keywordText.tsx'
 import { runReminder, runSourceFace } from './runReminder.ts'
 import type { View } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './relay.css'
 
-type Props = { controls: BoardControls; stage: string }
+type Props = { controls: BoardControls; stage: Message }
 
 function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNullable<View['runSource']> }) {
-  const { card: localize, t } = useLanguage()
+  const language = useLanguage()
+  const { card: localize, t, translate } = language
   const cardArt = useCardArt()
   const [detail, inspect] = useState(false)
   const card = localize(cards[source.id])
@@ -29,7 +30,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     return a?.pickPurpose === 'run' || (a?.card === source.uid && a.runTargets?.includes(s.id))
   })
   const prompt = !targets.length ? t('Runner choosing a server') : targets.length <= 2
-    ? t('Run') + ' ' + targets.map(s => t(s.label)).join(' ' + t('or') + ' ')
+    ? t('Run') + ' ' + targets.map(s => translate(serverName(s.label))).join(' ' + t('or') + ' ')
     : t(targets.length === v.servers.length ? 'Run any server' : 'Choose a server')
   return <>
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
@@ -42,13 +43,13 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
           {card.title}
         </button>
         <Glyph name="arrow" />
-        {v.run ? <span>{keywordText(stage)}</span> :
+        {v.run ? <span>{displayKeywords(translate(stage), undefined, language, english(stage))}</span> :
           <span className="relayTargets">
             <span>{prompt}</span>
-            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {t(s.label)}</span>)}
+            {targets.map(s => <span key={s.id} data-run-target={s.id}>{t('Run')} {translate(serverName(s.label))}</span>)}
           </span>}
       </span>
-      {reminder && <span className="relayEffect">{keywordText(reminder)}</span>}
+      {reminder && <span className="relayEffect">{displayKeywords(translate(reminder), undefined, language, english(reminder))}</span>}
     </small>
     {!!targets.length && <svg className="relayAim" aria-hidden><path /></svg>}
     {detail && createPortal(<Modal label={card.title} wide close={() => inspect(false)}>
@@ -58,12 +59,13 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
 }
 
 export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: boolean }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t, translate } = language
   const { v, chosen, menu } = controls
   if (handOnly) return <div className={'divider ' + v.side}><small>{t('Your hand')}</small></div>
   const turn = v.phase === 'mulligan' ? t('Opening hands')
-    : v.phase === 'start-window' || v.phase === 'end-window' ? t(stage)
-    : t(capitalize(v.active) + ' turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + t(stage))
+    : v.phase === 'start-window' || v.phase === 'end-window' ? translate(stage)
+    : t(v.active === 'corp' ? 'Corp turn' : 'Runner turn') + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + translate(stage))
   // A local selection can preview the run before payment. Only the
   // public projection supplies the source once the card is played.
   const source = v.run?.replacement?.source ?? v.runSource ?? (!v.run && chosen?.id &&
@@ -74,7 +76,7 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
     {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
       <small className={v.run ? 'runphase' : ''}>
         {v.run
-          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run')}　/　</>}{keywordText(stage)}</>
+          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> {t('Run')}　/　</>}{displayKeywords(translate(stage), undefined, language, english(stage))}</>
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />

@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { turnChoice } from '../../persistentChoices.ts'
@@ -25,7 +27,7 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable', function* (g, p) {
   const q = g.corp.deck[0]
-  if (q && (yield* g.yes(C, 'Trash ' + q.card.title + ' from R&D?', q))) yield* g.trash(q)
+  if (q && (yield* g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q))) yield* g.trash(q)
 })
 
 const epiphany: Effect = orderAs('fixed', function* (_g, p) {
@@ -39,7 +41,7 @@ export const identityCards: Record<string, Definition> = {
     ...trigger(
       'breach',
       function* (g, p) {
-        if (yield* g.yes(R, 'Access 1 additional card this breach?', p)) {
+        if (yield* g.yes(R, msg('Access 1 additional card this breach?'), p)) {
           stamp(g, p)
           g.run!.extra++
         }
@@ -66,18 +68,18 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         const q = (yield* g.pick(
           R,
-          'Install a program from your grip',
+          msg('Install a program from your grip'),
           g.runner.hand.filter((t) => type(t, 'program') && g.canInstall(t)),
           false,
           p,
-          { installDiscount: 0, hint: 'When the run ends, trash it unless it’s a trojan.' },
+          { installDiscount: 0, hint: msg('When the run ends, trash it unless it’s a trojan.') },
         ))!
         const marks = q.marks
         yield* g.install(q)
         if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
           marks.arissana = 1
           // Another run can begin before this delayed trash resolves.
-          turnChoice(g, p, { card: q, effect: 'Trash this program when the run ends.' })
+          turnChoice(g, p, { card: q, effect: msg('Trash this program when the run ends.') })
           ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
         }
       },
@@ -100,7 +102,7 @@ export const identityCards: Record<string, Definition> = {
           const server = g.servers.find((s) => !central.includes(s.id) && s.id !== t!.server)?.id ?? 'new'
           const q = yield* g.pick(
             C,
-            'Install in the other remote for free?',
+            msg('Install in the other remote for free?'),
             g.corp.hand.filter(
               (c) => g.canInstall(c, Infinity) && g.destinations(c).some((s) => s.id === server),
             ),
@@ -121,8 +123,8 @@ export const identityCards: Record<string, Definition> = {
       for (let i = 0; i < 2; i++) {
         const keep = yield* g.choose(
           C,
-          'Keep remote ' + (i + 1) + ' of 2',
-          remotes.map((s) => ({ value: s.id, label: s.label })),
+          msg('Keep remote {0} of 2', i + 1),
+          remotes.map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })),
           p,
           'targetServer',
         )
@@ -146,7 +148,7 @@ export const identityCards: Record<string, Definition> = {
       'Spend power · install from top 3 of R&D',
       function* (g, p) {
         increase(p, 'power', -1)
-        g.log('Corp spends 1 power counter to look at R&D · ' + p.card.title)
+        g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
         yield* topInstall(true)(g, p)
       },
       (g, p) => p.counters.power > 0,
@@ -165,9 +167,9 @@ export const identityCards: Record<string, Definition> = {
     function* (g, p, t) {
       strengthen(g, t!, 1)
       grantSub(g, t!, {
-        label: 'End the run unless the Runner trashes an installed card',
+        ...labeled(msg('End the run unless the Runner trashes an installed card')),
         effect: risk({ end: 'unless', trash: true }, function* (g, ice) {
-          const q = yield* g.pick(R, 'Trash to continue the run?', g.rig, true, ice)
+          const q = yield* g.pick(R, msg('Trash to continue the run?'), g.rig, true, ice)
           if (q) yield* g.trashMany([q], R)
           else g.endRun()
         }),

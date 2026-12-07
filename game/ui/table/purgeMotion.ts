@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { VirusRemoval } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -100,7 +101,7 @@ export function showPurge(removed: VirusRemoval[]) {
     if (turn) {
       const total = removed.reduce((sum, p) => sum + p.amount, 0)
       const caption = at(layer, document.createElement('b'), midX(turn), midY(turn))
-      caption.textContent = motionText(total + (total === 1 ? ' virus counter purged' : ' virus counters purged'))
+      caption.textContent = motionText(msg(total === 1 ? '{0} virus counter purged' : '{0} virus counters purged', total))
       moves.push(caption.animate([
         { opacity: 0, scale: .78 }, { opacity: 1, scale: 1.045, offset: .14 }, { scale: 1, offset: .3 },
         { opacity: 1, scale: 1, offset: .81 }, { opacity: 0, scale: .94 },

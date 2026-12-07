@@ -1,5 +1,6 @@
+import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
-import type { Decision, Flow, Game, Option, Piece, Site } from './api.ts'
+import { promptFields, type Decision, type Flow, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
@@ -137,14 +138,14 @@ export function hostedInstallChoices(g: Game, host: Piece, discount: number, act
 // the player its name and the quoted cost before they use the host.
 export function hostedInstallLabel(g: Game, host: Piece, discount: number, activation = 0) {
   const choices = hostedInstallChoices(g, host, discount, activation)
-  const price = activation ? activation + '₡ + ' : ''
-  if (!choices.length) return 'Pay ' + activation + '₡ · No card can be installed now'
-  if (choices.length > 1) return 'Install a hosted card · ' + price + 'install cost'
+  const price = (cost: Message) => activation ? msg('{0}₡ + {1}', activation, cost) : cost
+  if (!choices.length) return joinMessages([msg('Pay {0}₡', activation), msg('No card can be installed now')])
+  if (choices.length > 1) return joinMessages([msg('Install a hosted card'), price(msg('install cost'))])
   const [card] = choices
-  const option = action('select', title(card), card)
+  const option = action('select', cardName(title(card)), card)
   quoteInstall(g, option, card, discount)
-  return 'Install ' + title(card) + ' · ' + price +
-    (option.installCost === undefined ? 'install cost' : option.installCost + '₡')
+  return joinMessages([msg('Install {0}', cardName(title(card))),
+    price(option.installCost === undefined ? msg('install cost') : msg('{0}₡', option.installCost))])
 }
 
 function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {
@@ -197,18 +198,18 @@ export function planServerInstall(g: Game, current: Decision, a: Option, uids: s
 export function* installDestination(
   g: Game,
   p: Piece,
-  msg: string,
+  question: Message,
   sites: { id: string; label: string }[],
   discount = 0,
   split = false,
 ): Flow<string> {
   const options = sites.map((site) => {
-    const a = action('choice', site.label, undefined, undefined, site.id)
+    const a = action('choice', serverName(site.label), undefined, undefined, site.id)
     a.pickPurpose = 'install'
     quoteInstall(g, a, p, discount, site.id, split)
     return a
   })
-  const menu = { side: p.owner, phase: 'choice', prompt: msg, focus: p, options }
+  const menu = { side: p.owner, phase: 'choice', ...promptFields(question), focus: p, options }
   // Even the sole legal destination can offer a choice to trash old cards.
   const direct = options.length === 1 && !options[0].serverInstall && options[0].installCost === 0
     ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
@@ -229,13 +230,13 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
-    const a = action('play', 'Install ' + title(p), p, () => g.install(p))
+    const a = action('play', msg('Install {0}', cardName(title(p))), p, () => g.install(p))
     const hosts = affordableHosts(g, p)
     const fee = installFee(g, p)
     if (hosts.length && fee) {
       a.creditCost = fee
       a.pickVerb = 'Install'
-      a.label += ' · Choose where to install'
+      appendLabel(a, msg('Choose where to install'))
     } else priced(a, fee)
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
@@ -248,7 +249,7 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
   }
   for (const s of g.destinations(p)) {
     const fee = installFee(g, p, 0, s.id)
-    const a = priced(action('play', 'Install ' + title(p) + ' → ' + s.label, p, () => g.install(p, s.id), s.id), fee)
+    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(title(p))), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)
   }

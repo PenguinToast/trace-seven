@@ -1,3 +1,4 @@
+import { type Message } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Side } from '../../types.ts'
 import { settledCenter } from './glide.ts'
@@ -45,7 +46,7 @@ export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 
 }
 
 // Keep the destination readable even when a compact seat folds its piles away.
-export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: string) {
+export function pileCaption(layer: HTMLElement, end: ReturnType<typeof pileDestination>, title: Message) {
   const badge = document.createElement('span')
   badge.className = 'playArrival'
   badge.textContent = motionText(title)

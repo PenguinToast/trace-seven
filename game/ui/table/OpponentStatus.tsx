@@ -1,3 +1,4 @@
+import { msg, serverName, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
@@ -10,14 +11,15 @@ import { capitalize } from './presentation.ts'
 // several private choices without changing whose turn it is.
 export function OpponentStatus({ view: v, phase, paused, name, offline, watching }: {
   view: View
-  phase: string
+  phase: Message
   watching?: boolean
   paused?: string
   name?: string
   offline?: boolean
 }) {
-  const { t, title, locale } = useLanguage()
+  const { t, title, locale, translate } = useLanguage()
   const seat = capitalize(v.decision)
+  const corp = v.decision === 'corp'
   const clicks = v[v.decision].clicks
   const turn = v.decision === v.active && !v.run && v.phase === 'action'
   const access = v.run?.phase === 'encounter-ice' ? undefined : v.accessing
@@ -26,26 +28,29 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   // replacement is public even when this seat cannot see the card.
   const location = access?.from ?? (v.run?.replacement ? v.run.replacement.target : v.run?.server)
   const server = v.servers.find(s => s.id === location)?.label
-  const decision = turn ? locale === 'en' ? seat + '’s turn' : t(seat + ' turn') : t('Waiting for ' + seat)
+  const decision = turn
+    ? locale === 'en' ? seat + '’s turn' : t(corp ? 'Corp turn' : 'Runner turn')
+    : translate(msg('Waiting for {0}', msg(corp ? 'Corp' : 'Runner')))
   const heading = paused ? t('Play paused') : name || decision
   const resolving = v.reaction?.source
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
   const accessLabel = scanning && access.total && access.total > 1
     ? t('Access') + ' ' + access.index + '/' + access.total + ' · ' : t('Accessing') + ' '
-  const activity = v.responding === v.side ? 'Response requested'
-    : v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
-    : v.reaction?.ordering ? 'Choosing which ability resolves next'
+  const waiting = waitingOnRun(v)
+  const activity = v.responding === v.side ? t('Response requested')
+    : v.incomingDamage ? t('Damage prevention') : v.psiBid ? t('Choosing a secret bid')
+    : v.reaction?.ordering ? t('Choosing which ability resolves next')
     : resolving ? t('Resolving') + ' ' + identityName(title({ id: resolving }))
     : card
     ? (v.phase === 'access' ? accessLabel : t('Access effect') + ' · ') + title(card)
-    : waitingOnRun(v) ?? (turn && clicks ? locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left')
-    : turn ? 'After the last click'
-    : v.phase === 'mulligan' ? 'Keep or redraw'
-    : v.phase === 'choice' ? 'Resolving a choice'
-    : v.phase === 'access' ? 'Accessing a card'
-    : phase)
+    : waiting ? t(waiting) : turn && clicks ? locale !== 'en' ? t('Clicks left') + ' · ' + clicks : clicks + (clicks === 1 ? ' click left' : ' clicks left')
+    : turn ? t('After the last click')
+    : v.phase === 'mulligan' ? t('Keep or redraw')
+    : v.phase === 'choice' ? t('Resolving a choice')
+    : v.phase === 'access' ? t('Accessing a card')
+    : translate(phase)
   const detail = paused ? t(paused) : offline ? t('Offline') + ' · ' + t('Seat reserved')
-    : [server && t(server), t(activity)].filter(Boolean).join(' · ')
+    : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">
       <span className="statusLight" aria-hidden="true" data-access-notice={scanning && !watching && !paused && !offline || undefined}>

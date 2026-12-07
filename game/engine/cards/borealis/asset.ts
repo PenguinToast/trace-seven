@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { optionalWhen, orderAs, choosePrints } from '../../api.ts'
@@ -6,9 +7,9 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
-  if (!(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
+  if (!(yield* g.yes(C, msg('Reveal the grip and trash {0} card?', 1), p))) return
   g.revealCards(C, g.runner.hand)
-  const i = yield* choosePrints(C, 'Trash 1 card', g.runner.hand, p)
+  const i = yield* choosePrints(C, msg('Trash {0} card', 1), g.runner.hand, p)
   yield* g.trash(g.runner.hand[i])
 })
 
@@ -18,13 +19,13 @@ export const assetCards: Record<string, Definition> = {
     rezMarkPrefix: 'trieste:',
     choice: (g, p) => {
       const card = ice(g).find(t => p.marks['trieste:' + t.uid])
-      if (card) return { card, effect: 'Runner cards can’t break subroutines on this ice.' }
+      if (card) return { card, effect: msg('Runner cards can’t break subroutines on this ice.') }
     },
     ...corpTiming.encounterRez('remote', (g, ice) => ice.rezzed && g.subtype(ice, 'bioroid')),
     rez: function* (g, p) {
       const t = yield* g.pick(
         C,
-        'Choose a rezzed bioroid',
+        msg('Choose a rezzed bioroid'),
         ice(g).filter((t) => t.rezzed && g.subtype(t, 'bioroid')),
         false,
         p,
@@ -36,9 +37,9 @@ export const assetCards: Record<string, Definition> = {
   // Other mandatory payouts cannot bring the pool back under the damage threshold.
   bladderwort: {
     threatensTurnStartDamage: g => g.corp.credits < 4,
-    orderText: { turnStart: g => 'Gain 1₡. ' + (g.corp.credits < 4
-      ? '1 net damage if resolved now. Gaining ' + (4 - g.corp.credits) + '₡ first stops the damage.'
-      : 'No damage above 4₡.') },
+    orderText: { turnStart: g => msg('Gain 1₡. {0}', g.corp.credits < 4
+      ? msg('1 net damage if resolved now. Gaining {0}₡ first stops the damage.', 4 - g.corp.credits)
+      : msg('No damage above 4₡.')) },
     ...atStart(orderAs(g => g.corp.credits >= 4 ? { income: 1 } : undefined, function* (g, p) {
       yield* gain(1)(g, p)
       if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
@@ -57,16 +58,16 @@ export const assetCards: Record<string, Definition> = {
       return corpTiming.approachingCentral(ctx) || corpTiming.threatened(ctx)
     },
 
-    abilities: ability('Remove · recycle cards and advance', 0, function* (g, p) {
+    abilities: ability('Remove · recycle cards and advance', msg('Remove'), 0, function* (g, p) {
       g.removeFromGame(p)
       yield* trashFromHand(g, p, 2, {
         optional: true,
-        hint: 'Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.',
+        hint: msg('Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.'),
       })
       const facedown = g.corp.discard.filter(t => !t.faceup)
-      const cards = yield* selectCards(g, C, 'Reveal up to 2 facedown cards from Archives', facedown, 2, {
+      const cards = yield* selectCards(g, C, msg('Reveal up to 2 facedown cards from Archives'), facedown, 2, {
         focus: p, optional: true, purpose: 'recycle', verb: 'Reveal',
-        hint: 'Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.',
+        hint: msg('Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.'),
       })
       const agendas = cards.filter(t => t.card.type === 'agenda').length
       if (cards.length) g.revealCards(C, cards)
@@ -75,13 +76,13 @@ export const assetCards: Record<string, Definition> = {
       for (let i = 0; i < agendas; i++) {
         const t = yield* g.pick(
           C,
-          agendas === 1 ? 'Place 1 advancement counter?' : 'Place advancement counter ' + (i + 1) + ' of 2?',
+          agendas === 1 ? msg('Place 1 advancement counter?') : msg('Place advancement counter {0} of 2?', i + 1),
           [...g.installed(C), ...g.rig],
           true,
           p,
           {
             purpose: 'advance', declineLabel: 'Skip this counter',
-            hint: agendas === 2 ? 'You can choose the same card for both counters.' : undefined,
+            hint: agendas === 2 ? msg('You can choose the same card for both counters.') : undefined,
           },
         )
         if (t) g.placeAdvancement(t, 1, p)
@@ -101,6 +102,7 @@ export const assetCards: Record<string, Definition> = {
     advanceable: true,
     abilities: ability(
       'Spend 2 advancements · tag the Runner',
+      msg('Tag'),
       0,
       function* (g, p) {
         plus(p, 'advancement', -2)
@@ -120,7 +122,7 @@ export const assetCards: Record<string, Definition> = {
   svyatogor_excavator: atStart(optionalWhen((g, p) => g.installed(C).some(t => t !== p), function* (g, p) {
     const t = yield* g.pick(
       C,
-      'Trash another card for 3 credits?',
+      msg('Trash another card for {0} credits?', 3),
       g.installed(C).filter((q) => q !== p),
       true,
       p,
@@ -137,10 +139,10 @@ export const assetCards: Record<string, Definition> = {
       if (
         yield* g.choose(
           R,
-          'Nightmare Archive',
+          cardName(p.card.title),
           [
-            { value: 'score', label: 'Add to score area · −1 point' },
-            { value: 'damage', label: 'Suffer 1 core damage', subEffect: { core: true, damage: 1 } },
+            { value: 'score', ...labeled(msg('Add to score area · −1 point')) },
+            { value: 'damage', ...labeled(msg('Suffer 1 core damage')), subEffect: { core: true, damage: 1 } },
           ],
           p,
           'mode',
@@ -163,18 +165,18 @@ export const assetCards: Record<string, Definition> = {
   reaper_function: {
     threatensTurnStartDamage: () => true,
     ...atStart(function* (g, p) {
-      if (yield* g.yes(C, 'Trash to do 2 net damage?', p)) {
+      if (yield* g.yes(C, msg('Trash to do {0} net damage?', 2), p)) {
         yield* g.trash(p)
         yield* g.damage(2, 'net', p)
       }
     }),
   },
   gaslight: atStart(function* (g, p) {
-    if (!(yield* g.yes(C, 'Trash Gaslight to search for an operation?', p))) return
+    if (!(yield* g.yes(C, msg('Trash Gaslight to search for an operation?'), p))) return
     yield* g.trash(p)
     const t = yield* g.pick(
       C,
-      'Reveal an operation',
+      msg('Reveal an operation'),
       g.corp.deck.filter((t) => t.card.type === 'operation'),
       true,
       p,

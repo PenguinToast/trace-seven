@@ -1,3 +1,4 @@
+import { cardName, msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { boardEvents } from '../../logEvents.ts'
@@ -186,7 +187,12 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
     assert.deepEqual(runCreditChange(before[side], after, boardEvents(before[side], after)), { kind: 'close', reason: 'spent', amount: 1 })
     assert.deepEqual(paymentReceipt(row), {
       total: 4,
-      shares: ['Run', 'Cezve #1', 'Cezve #2', 'Pool'].map(name => ({name, amount: 1})),
+      shares: [
+        { name: 'Run', message: msg('Run'), amount: 1 },
+        { name: 'Cezve #1', message: msg('{0} #{1}', cardName('Cezve'), 1), amount: 1 },
+        { name: 'Cezve #2', message: msg('{0} #{1}', cardName('Cezve'), 2), amount: 1 },
+        { name: 'Pool', message: msg('Pool'), amount: 1 },
+      ],
     })
     assert.equal(after.runner.credits, before[side].runner.credits - 1)
   }
@@ -214,7 +220,7 @@ test('Manual installation funding stays private until settlement and never ident
     const { rows } = summarizeChanges(pending, g.project(side))
     assert.equal(rows.find(r => r.deltas.length)?.label, side === 'corp' ? 'Whitespace' : 'Install')
     assert.deepEqual(paymentTally(rows), {
-      side: 'corp', shares: [{ name: 'Cybersand Harvester', amount: 1 }, { name: 'Pool', amount: 1 }],
+      side: 'corp', shares: [{ name: 'Cybersand Harvester', message: cardName('Cybersand Harvester'), amount: 1 }, { name: 'Pool', message: msg('Pool'), amount: 1 }],
     })
   }
 })
@@ -233,7 +239,7 @@ test('A fully broken Karuna shows the split cost before Bukhgalter refunds credi
   assert.equal(after.runner.credits, before.runner.credits)
   const { rows } = summarizeChanges(before, after)
   assert.deepEqual(paymentTally(rows), {
-    side: 'runner', shares: [{ name: 'Cezve', amount: 2 }, { name: 'Pool', amount: 2 }],
+    side: 'runner', shares: [{ name: 'Cezve', message: cardName('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
   })
   const { gains, deposits } = cardPayouts(rows)
   assert.equal(gains[0].amount, 2)

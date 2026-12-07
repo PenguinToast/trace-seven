@@ -1,3 +1,4 @@
+import { msg, serverName } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import type { board } from './board.ts'
@@ -26,7 +27,7 @@ export function runWindow(v: View, menu: ReturnType<typeof board>, fires: boolea
       heading, noBreak,
       source: tools.length === 1 ? tools[0] : undefined,
       tools: tools.length > 1 ? [...new Set(tools.map(a => menu.cards.get(a)!))] : undefined,
-      cue: !plays.some(a => !a.secondary) ? 'Unbroken subroutines fire in order.' : undefined,
+      cue: !plays.some(a => !a.secondary) ? msg('Unbroken subroutines fire in order.') : undefined,
     }
   }
   if (source && menu.cards.has(source)) return { heading, source }
@@ -35,19 +36,20 @@ export function runWindow(v: View, menu: ReturnType<typeof board>, fires: boolea
       const ice = site?.ice.find(f => f.uid === v.run?.ice)
       if (ice && !ice.rezzed) {
         const rez = plays.find(a => a.kind === 'rez' && a.card === ice.uid)
-        const cue = rez ? 'Select the ice to rez it. Otherwise the Runner passes it.'
-          : (v.pickHint ? '' : 'No legal rez. ') + 'The Runner sees the usual pause. Passing keeps the ice facedown.'
+        const cue = msg(rez ? 'Select the ice to rez it. Otherwise the Runner passes it.'
+          : v.pickHint ? 'The Runner sees the usual pause. Passing keeps the ice facedown.'
+          : 'No legal rez. The Runner sees the usual pause. Passing keeps the ice facedown.')
         return { heading, cue, attention: rez }
       }
     }
     if (v.run.phase === 'approach-server' && site?.root.some(f => f.facedown)) {
       const here = plays.filter(rootRez)
-      const cue = here.length ? 'You can rez in ' + site.label + ' before the Runner arrives.'
-        : 'Nothing to rez here. This pause keeps the card type secret.'
+      const cue = here.length ? msg('You can rez in {0} before the Runner arrives.', serverName(site.label))
+        : msg('Nothing to rez here. This pause keeps the card type secret.')
       return { heading, cue, attention: here[0] }
     }
   }
-  if (!plays.length && heading) return { heading, cue: 'No abilities available here.' }
+  if (!plays.length && heading) return { heading, cue: msg('No abilities available here.') }
   return { heading }
 }
 

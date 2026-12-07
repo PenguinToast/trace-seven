@@ -103,7 +103,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[...stats.map(s => s.description), choice, cue?.wide, limitNote].flatMap(s => s ? [t(s)] : []).join('. ') || undefined}
+        aria-description={[choice, ...stats.map(s => t(s.description)), cue?.wide && t(cue.wide), limitNote && t(limitNote)].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}

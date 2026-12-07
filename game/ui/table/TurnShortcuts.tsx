@@ -1,3 +1,4 @@
+import { mentionsCard } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
@@ -43,13 +44,13 @@ export function PlanningHeader({ board, keyboard }: Props) {
 }
 
 export function PendingAction({ board, keyboard }: Props) {
-  const { t, caption } = useLanguage()
+  const { t, label: actionLabel, card } = useLanguage()
   const a = board.nextAction!
   const name = a.id && cards[a.id]?.title
-  const label = name && !a.label.includes(name) ? name + ' · ' + a.label : a.label
+  const label = a.id && name && !mentionsCard(a.labelMessage, name) ? card(cards[a.id]).title + ' · ' + actionLabel(a) : actionLabel(a)
   return <div className="preparedChoice" role="status">
     <Glyph name="lock" />
-    <div><small>{t('If they pass')}</small><strong>{richText(caption(label, a.id))}</strong></div>
+    <div><small>{t('If they pass')}</small><strong>{richText(label)}</strong></div>
     <button data-action="next/cancel" {...keyboard.button('cancelPrepare')} disabled={board.disabled}
       aria-label={t('Cancel next action')} title={t('Cancel next action')} onClick={() => board.pressed('next/cancel')}>
       <Glyph name="close" />

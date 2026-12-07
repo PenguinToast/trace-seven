@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
@@ -63,14 +65,14 @@ export const assetCards: Record<string, Definition> = {
     ]
     const i = yield* g.choose(
       C,
-      'Predict the type of the top card of R&D',
-      [...choices, { value: 'decline', label: 'Decline' }],
+      msg('Predict the type of the top card of R&D'),
+      [...choices.map(value => ({ value, ...labeled(msg(value)) })), { value: 'decline', ...labeled(msg('Decline')) }],
       p,
       'mode',
     )
     if (i === choices.length) return
-    g.log('Top card · ' + t.card.title, C)
-    if (t.card.type === choices[i] && (yield* g.yes(C, 'Reveal for 2 credits?', t))) {
+    g.log(L.event(L.msg('Top card'), L.card(t.card.title)), C)
+    if (t.card.type === choices[i] && (yield* g.yes(C, msg('Reveal for 2 credits?'), t))) {
       g.revealCards(C, [t])
       g.gain(C, 2)
     }
@@ -84,13 +86,13 @@ export const assetCards: Record<string, Definition> = {
   },
   federal_fundraising: atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
     let known: string | undefined
-    if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
+    if (g.corp.deck.length && (yield* g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p))) {
       const list = g.corp.deck.slice(0, 3)
-      g.log('R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: 'Next, you may draw the top card.' } : undefined)
+      g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
+      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: msg('Next, you may draw the top card.') } : undefined)
       known = g.corp.deck[0].card.title
     }
-    if (bare(g, p) && (yield* g.yes(C, 'Draw ' + (known ?? 'a card') + ' before your mandatory draw?', p, 'draw')))
+    if (bare(g, p) && (yield* g.yes(C, msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card')), p, 'draw')))
       yield* g.draw(C, 1)
   })),
   cybersand_harvester: {
@@ -104,7 +106,7 @@ export const assetCards: Record<string, Definition> = {
         g.store(p, 2)
       }),
     },
-    abilities: ability('Trash · take all credits', 0, function* (g, p) {
+    abilities: ability('Trash · take all credits', msg('Cash out'), 0, function* (g, p) {
       const n = p.counters.credit || 0
       yield* g.trash(p)
       g.gain(C, n)
@@ -123,9 +125,10 @@ export const assetCards: Record<string, Definition> = {
 
     abilities: ability(
       'Remove a tag · end the run',
+      msg('End the run'),
       0,
       function* (g, p) {
-        yield* g.removeTags(1, p, 'to end the run')
+        yield* g.removeTags(1, p, 'endRun')
         g.endRun()
       },
       (g, p) => duringRun(g) && !g.run!.ended && p.server !== g.run!.server && g.runner.tags > 0,
@@ -138,7 +141,7 @@ export const assetCards: Record<string, Definition> = {
     if (bare(g, p)) {
       const q = yield* g.pick(
         C,
-        'Derez Warm Reception and another card?',
+        msg('Derez Warm Reception and another card?'),
         g.installed(C).filter((t) => t.rezzed && t !== p),
         true,
         p,
@@ -159,6 +162,7 @@ export const assetCards: Record<string, Definition> = {
         'gain',
         ability(
           'Spend 1 power · gain 3',
+          msg('Gain {0}', 3),
           1,
           function* (g, p) {
             plus(p, 'power', -1)
@@ -171,13 +175,14 @@ export const assetCards: Record<string, Definition> = {
         'return-resource',
         ability(
           'Spend 5 power · gain 6 and return a resource',
+          msg('Gain {0}', 6),
           1,
           function* (g, p) {
             plus(p, 'power', -5)
             g.gain(C, 6)
             const t = yield* g.pick(
               C,
-              'Return a resource to the top of the stack',
+              msg('Return a resource to the top of the stack'),
               g.rig.filter((t) => printed(t)?.type === 'resource'),
               false,
               p,
@@ -196,7 +201,7 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {
-      if (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p, 'draw')) {
+      if (yield* g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw')) {
         plus(p, 'advancement', -1)
         g.gain(C, 4)
         yield* g.draw(C, 1)
@@ -204,6 +209,7 @@ export const assetCards: Record<string, Definition> = {
     })),
     abilities: ability(
       'Trash · gain 3',
+      msg('Trash'),
       0,
       function* (g, p) {
         yield* g.trash(p)
@@ -218,18 +224,18 @@ export const assetCards: Record<string, Definition> = {
       !!g.corp.hand.length || g.corp.discard.some(t => !t.faceup), function* (g, p) {
       const archived = g.corp.discard.filter(t => !t.faceup)
       const held = g.corp.hand
-      const fromHQ = 'Trash from HQ to gain 2₡ and draw 1.'
-      const fromArchives = 'Turn a card faceup in Archives to place 1 advancement.'
+      const fromHQ = msg('Trash from HQ to gain 2₡ and draw 1.')
+      const fromArchives = msg('Turn a card faceup in Archives to place 1 advancement.')
       const t = yield* g.pick(
         C,
-        held.length && archived.length ? 'Choose 1 card in HQ or Archives' : 'Choose 1 card',
+        held.length && archived.length ? msg('Choose 1 card in HQ or Archives') : msg('Choose 1 card'),
         [...held, ...archived],
         true,
         p,
         {
           purpose: 'trash', declineLabel: 'Skip',
-          visibleVerb: t => t.zone === 'hand' ? 'Trash' : 'Turn faceup',
-          hint: [held.length && fromHQ, archived.length && fromArchives].filter(Boolean).join(' '),
+          visibleVerb: t => msg(t.zone === 'hand' ? 'Trash' : 'Turn faceup'),
+          hint: !held.length ? fromArchives : !archived.length ? fromHQ : joinMessages([fromHQ, fromArchives], ' '),
         },
       )
       if (t?.zone === 'hand') {
@@ -241,7 +247,7 @@ export const assetCards: Record<string, Definition> = {
         g.disclose()
         const q = yield* g.pick(
           C,
-          'Place 1 advancement',
+          msg('Place 1 advancement'),
           [...g.installed(C), ...g.rig],
           false,
           p,
@@ -255,7 +261,7 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
     })),
-    abilities: ability('Return to HQ · take all credits and install', 1, function* (g, p) {
+    abilities: ability('Return to HQ · take all credits and install', msg('Return'), 1, function* (g, p) {
       g.gain(C, p.counters.credit || 0)
       g.move(p, 'hand')
       yield* install(g, p)
@@ -267,7 +273,7 @@ export const assetCards: Record<string, Definition> = {
       const targets = g.installed(C).filter(advanceable)
       const t = yield* g.pick(
         C,
-        'Move 1 advancement from a card?',
+        msg('Move 1 advancement from a card?'),
         advancementSources(g, targets),
         true,
         p,
@@ -276,7 +282,7 @@ export const assetCards: Record<string, Definition> = {
       if (t) {
         const q = yield* g.pick(
           C,
-          'Move the advancement to',
+          msg('Move the advancement to'),
           targets.filter((c) => c !== t),
           false,
           p,
@@ -288,7 +294,7 @@ export const assetCards: Record<string, Definition> = {
         }
       }
       if (bare(g, p)) {
-        const q = yield* g.pick(C, 'Place 1 advancement?', targets, true, p, { purpose: 'advance' })
+        const q = yield* g.pick(C, msg('Place 1 advancement?'), targets, true, p, { purpose: 'advance' })
         if (q) g.placeAdvancement(q, 1, p)
       }
     })),

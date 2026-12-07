@@ -1,3 +1,5 @@
+import { appendLabel, labeled, msg } from './messages.ts'
+import * as L from './logMessages.ts'
 import type { Side } from '../types.ts'
 import { duringRun, type Game, registry, type Piece, type Definition, type Option, type Flow } from './api.ts'
 
@@ -28,13 +30,13 @@ export function hasPrintedType(p: Piece | undefined, type: string) {
 export const sub = (p: Piece, t: string) => !!printed(p)?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
 // Resolved prevention by a public card may leave no balance or zone change.
-export function prevented(g: Game, p: Piece, effect: string, side = p.owner, intercept?: 'endRun' | 'encounter') {
-  g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect, ...(intercept && { intercept }) }, title(p) + ' · ' + effect)
+export function prevented(g: Game, p: Piece, effect: L.Message, side = p.owner, intercept?: 'endRun' | 'encounter') {
+  g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect: L.english(effect), effectMessage: effect, ...(intercept && { intercept }) }, L.source(title(p), effect))
 }
 export function preventRunEnd(g: Game, p: Piece, source?: Piece) {
   g.run!.preventEnd = p.id
   // wouldEndRun only supplies a source when both sides can see it.
-  const effect = source ? 'Prevented ' + title(source) + ' from ending the run' : 'Prevented the run from ending'
+  const effect = source ? L.text('Prevented {card} from ending the run', { card: L.card(title(source)) }) : L.msg('Prevented the run from ending')
   prevented(g, p, effect, p.owner, 'endRun')
 }
 export function accessOrigin(p: Piece) {
@@ -43,8 +45,8 @@ export function accessOrigin(p: Piece) {
   if (p.zone === 'deck' || p.marks.setAsideRD) return 'rd'
   if (p.zone === 'discard') return 'archives'
 }
-export function action(kind: string, label: string, p?: Piece, exec?: () => Flow, server?: string): Option {
-  return { kind, label, ...(p ? { id: p.id, card: p.uid } : {}), exec, ...(server ? { server } : {}) }
+export function action(kind: string, label: import('./messages.ts').Message, p?: Piece, exec?: () => Flow, server?: string): Option {
+  return { kind, ...labeled(label), ...(p ? { id: p.id, card: p.uid } : {}), exec, ...(server ? { server } : {}) }
 }
 
 // Use words in instructions and the match log. Compact quotes use the credit symbol.
@@ -60,7 +62,7 @@ export function clickText(n: number) {
 // The actual payment belongs to the resolving effect.
 export function priced(option: Option, cost: number | null) {
   option.creditCost = cost
-  option.label += ' · ' + (cost ?? 'X') + '₡'
+  appendLabel(option, msg('{0}₡', cost ?? 'X'))
   return option
 }
 

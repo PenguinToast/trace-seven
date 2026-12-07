@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'gameplay-language'
+const notesId = 'structured-replays'
 const notes: ReleaseNotes = {
-  title: 'Clearer game terms',
+  title: 'Replay translations',
   changes: [
-    'Read card choices, match logs and glossary tips in your language.',
-    'When two cards share a translated name, use the card number to import the right one.',
+    'Read prompts and match logs in your language, including card names and costs.',
+    'Open older replays to see translated moves and choices.',
   ],
 }
 

@@ -4,14 +4,14 @@
 
 A completed match is watchable from its recording without simulating the game. A playable save has a stricter requirement. The engine must be able to reconstruct the decision it was waiting on, including private information and automatic timing choices.
 
-New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The public event log retains its line format. [Log helpers](logEvents.ts) write and recognize its turn dividers.
+New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log retains its original lines alongside structured events. The browser renders the events in the selected language.
 
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
 | `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility, a private pending menu, the writing build and the engine state digest | Display and verification at the opening and after each accepted input |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets, timing route and the original parent digest where available, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
-| Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisions, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
+| Replay RPC and download | Gzipped or plain JSON containing `{formatVersion, version, perspective, branch, views, decisions, decisionMessages, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
 
 The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
 
@@ -108,6 +108,20 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 - `version` identifies the recovery schema and build at the match head. A different build does not prevent playback.
 - [The file reader](ui/table/importReplay.ts) accepts older exports without `formatVersion` when they match the original layout. It checks the uncompressed size and board structure before playback. Unsupported format versions, missing catalog cards and invalid board positions are rejected. Re-exporting an imported file produces validated JSON and omits unknown fields. For a future breaking change, increment the format version, add a reader that maps previous versions to the new display model, and keep a round-trip test for the previous layout.
 
+## Promoting legacy recordings
+
+Views retain their original captions alongside structured prompts, hints, action labels and log entries. Each tape pairs its decision captions with `decisionMessages`. The [reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text when opening a recording. Older downloads upgrade locally when opened. Export again to keep a promoted copy. New metadata in an imported file must agree with its recorded text. Unknown wording survives as an explicit `@legacy` message and may still appear in English.
+
+To persist the upgrade, use the current release with schema migration 10 or later and an explicit `DATABASE_URL`. After verifying a backup, run the [migration](server/promoteReplays.ts) from the game directory.
+
+```sh
+bun --no-env-file --no-install server/promoteReplays.ts --dry-run
+bun --no-env-file --no-install server/promoteReplays.ts --apply
+bun --no-env-file --no-install server/promoteReplays.ts --dry-run
+```
+
+The command visits retained frames on every branch, including reported positions. Cleared payloads stay cleared. It preserves the original menu, build, digest, inputs, captions, AI checkpoints and revision links. The command adds a structured caption to supported move envelopes using the saved decision label. The original private input stays byte-for-byte intact. The server masks the opponent’s choices when assembling replay captions. Opaque older inputs stay untouched and count toward `retiredMoves`. The command commits short batches, checks each original payload before replacing it and skips busy matches. A rerun after interruption is safe. Exit 1 with `busy` or `invalid` means some frames need another pass or investigation. A clean final dry run shows zero `needsPromotion`, `busy` and `invalid`. `plannedByteChange` estimates the change in compressed frame and move payload sizes before database overhead. The separate `unknownMessages` count includes repetitions across projections and rolling logs. No private text appears in the report.
+
 ## Compression
 
 Each database position is an independent DEFLATE stream. The writer uses level 6 and the reader also accepts older level-1 positions. The decision and recovery fields remain queryable.
@@ -118,7 +132,7 @@ The tool preserves the exact decoded bytes of every position on the current repl
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access, filtering the whole active path and closing the read transaction, the server compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.
 
-The server checks the 32 MiB limit before compression. [The browser](ui/table/replayFile.ts) also limits the expanded stream and keeps the gzip bytes with the selected perspective. **Moves → Export replay** can save those bytes as `.json.gz` or write the decoded `.json`. Plain replies offer JSON only. Gzip provides no encryption. Both downloads contain the same private information.
+The server checks the 32 MiB limit before compression. [The browser](ui/table/replayFile.ts) also limits the expanded stream and keeps the gzip bytes for current replies. An older reply upgraded in memory exports as JSON so its new messages are included. **Moves → Export replay** can save those bytes as `.json.gz` or write the decoded `.json`. Plain replies offer JSON only. Gzip provides no encryption. Both downloads contain the same private information.
 
 ## Decision
 

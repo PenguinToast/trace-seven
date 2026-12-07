@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import { preventRunEnd } from '../../pieces.ts'
 import { redirectRun } from '../../run.ts'
@@ -34,7 +36,7 @@ export const eventCards: Record<string, Definition> = {
     on: {
       access: orderAs('fixed', function* (_g, p, q) { p.marks[q!.id] = 1 }),
       runEnd: orderAs((g, p) => charmTargets(g, p).length ? undefined : 'unavailable', function* (g, p) {
-        const q = yield* g.pick(R, 'Trash a rezzed copy?', charmTargets(g, p), true, p)
+        const q = yield* g.pick(R, msg('Trash a rezzed copy?'), charmTargets(g, p), true, p)
         if (q) yield* g.trashMany([q], R)
       }),
     },
@@ -44,7 +46,7 @@ export const eventCards: Record<string, Definition> = {
       yield* install(g, R, g.runner.discard.filter(prog), 0, false)
       const q = yield* g.pick(
         R,
-        'Put a program on the bottom of the stack?',
+        msg('Put a program on the bottom of the stack?'),
         g.runner.discard.filter(prog),
         true,
         undefined,
@@ -57,9 +59,10 @@ export const eventCards: Record<string, Definition> = {
     runLimits: [runLimit('First Corp stop', g => g.run!.flags.corpEndAttempts, isRunSource)],
     orderText: { wouldEndRun: g => {
       const n = site(g)?.root.length ?? 0
-      if (!n) return 'Empty root. The Corp can end the run for free.'
-      if (n > g.corp.hand.length) return 'Too few HQ cards for the Corp to pay. Keep running.'
-      return 'To end the run, Corp must reveal and trash ' + n + ' random ' + (n === 1 ? 'card' : 'cards') + ' from HQ.'
+      if (!n) return msg('Empty root. The Corp can end the run for free.')
+      if (n > g.corp.hand.length) return msg('Too few HQ cards for the Corp to pay. Keep running.')
+      return n === 1 ? msg('To end the run, Corp must reveal and trash {0} random card from HQ.', n)
+        : msg('To end the run, Corp must reveal and trash {0} random cards from HQ.', n)
     } },
     play: freeRun,
     mod: { interceptEndRun: (g) => g.run?.flags.corpEndAttempts ? 0 : 1 },
@@ -67,15 +70,15 @@ export const eventCards: Record<string, Definition> = {
     on: {
       wouldEndRun: function* (g, p, t) {
         const n = site(g)?.root.length ?? 0
-        const count = n + ' random HQ ' + (n === 1 ? 'card' : 'cards')
+        const count = n === 1 ? msg('{0} random HQ card', n) : msg('{0} random HQ cards', n)
         if (
           n <= g.corp.hand.length &&
           (yield* g.yes(C, {
             prompt: n
-              ? 'Reveal and trash ' + count + ' to get past Shred? That’s one card for each in the root.'
-              : 'The root is empty. Shred costs you no HQ cards. Let the run end?',
-            yes: n ? 'Reveal and trash ' + count : 'Let the run end',
-            no: 'Let the run continue',
+              ? msg('Reveal and trash {0} to get past Shred? That’s one card for each in the root.', count)
+              : msg('The root is empty. Shred costs you no HQ cards. Let the run end?'),
+            yes: n ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
+            no: msg('Let the run continue'),
           }, p))
         ) {
           const set = sample(g, g.corp.hand, n)
@@ -93,16 +96,16 @@ export const eventCards: Record<string, Definition> = {
       if (
         (yield* g.choose(
           R,
-          'Choose one effect',
+          msg('Choose one effect'),
           [
-            { value: 'draw', label: 'Draw 4 cards' },
-            { value: 'remove-tags', label: g.runner.tags ? 'Remove up to 2 tags' : 'Remove tags · no tags' },
+            { value: 'draw', ...labeled(msg('Draw 4 cards')) },
+            { value: 'remove-tags', ...labeled(msg(g.runner.tags ? 'Remove up to 2 tags' : 'Remove tags · no tags')) },
           ],
           p, 'mode',
         )) === 0
       )
         yield* g.draw(R, 4)
-      else yield* g.removeTags(yield* number(g, R, 'How many tags will you remove?', Math.min(g.runner.tags, 2)), p)
+      else yield* g.removeTags(yield* number(g, R, msg('How many tags will you remove?'), Math.min(g.runner.tags, 2)), p)
     },
   },
   maintenance_access: {
@@ -110,7 +113,7 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('archives'),
     on: {
       beforeApproach: function* (g) {
-        if (g.run?.server === 'archives') redirectRun(g, 'hq', 'inside', 'Runner redirects the run to HQ')
+        if (g.run?.server === 'archives') redirectRun(g, 'hq', 'inside', L.run(L.text('Runner redirects the run to {server}', { server: L.msg('HQ') })))
       },
     },
   },

@@ -1,3 +1,5 @@
+import { cardName, joinMessages, labeled, msg } from './messages.ts'
+import * as L from './logMessages.ts'
 import type { Flow, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce } from './installPlan.ts'
@@ -14,7 +16,7 @@ export function* installAndRez(g: Match, p: Piece, totalDiscount: number): Flow 
   yield* install(g, p, undefined, totalDiscount, undefined, !free)
   if (p.zone !== 'installed') return
   const additional = !free && !!g.abilitiesOf(p).additionalRezCost
-  if (!additional || (yield* g.yes('corp', 'Pay the additional rez cost?', p)))
+  if (!additional || (yield* g.yes('corp', msg('Pay the additional rez cost?'), p)))
     yield* g.rez(p, free ? Infinity : p.marks.rezAllowance)
   if (p.zone === 'installed' && !p.rezzed) g.revealCards('corp', [p])
 }
@@ -44,7 +46,7 @@ function* installCorp(
   if (!server) {
     server = yield* g.installDestination(
       p,
-      'Where should ' + title(p) + ' be installed?',
+      msg('Where should {0} be installed?', cardName(title(p))),
       g.destinations(p),
       discount,
       split,
@@ -75,7 +77,7 @@ function* installCorp(
   p.marks.fullCost = installFee(g, p, 0, site.id)
   if (split) discount = yield* splitDiscount(g, p, site, discount)
   yield* g.fund('corp', installFee(g, p, discount, site.id), { purpose: 'install', target: p })
-  if (hqVisible(g, p)) g.log('Corp installs ' + title(p) + ' from HQ')
+  if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(p)), server: L.msg('HQ') })))
   const origin = installOrigin(g, p)
   g.detach(p)
   p.server = site.id
@@ -91,7 +93,8 @@ function* installCorp(
   // (outermost) install is outside even that empty position.
   if (ice && position !== undefined && g.run?.server === site.id && position < g.run.position)
     g.run.position++
-  g.transcript.install('Corp installs ' + (ice ? 'ice protecting ' : 'a card in ') + site.label, p, origin)
+  g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
+    : 'Corp installs a card in {server}', { server: L.server(site) })), p, origin)
   yield* finishInstall(g, p)
 }
 
@@ -109,7 +112,7 @@ function* chooseReplacements(g: Match, p: Piece, site: Site, row: Piece[], disco
       installFee(g, p, discount, site.id) - replacing.length > g.money('corp', 'install', p)
     const discard = yield* g.pick(
       'corp',
-      required ? 'Trash ice to afford this install' : 'Trash an existing card before installing?',
+      required ? msg('Trash ice to afford this install') : msg('Trash an existing card before installing?'),
       row.filter((t) => !replacing.includes(t)),
       !required,
       p,
@@ -136,8 +139,8 @@ function* splitDiscount(g: Match, p: Piece, site: Site, total: number): Flow<num
       if (i !== discount && installFee(g, p, i, site.id) <= available) choices.push(i)
     const selected = yield* g.choose(
       'corp',
-      'Divide the install and rez discount',
-      choices.map((i) => ({ value: i, label: i + ' off install · ' + (total - i) + ' off rez' })),
+      msg('Divide the install and rez discount'),
+      choices.map((i) => ({ value: i, ...labeled(msg('{0} off install · {1} off rez', i, total - i)) })),
       p,
     )
     discount = choices[selected]
@@ -159,11 +162,11 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
 
   const hosts = affordableHosts(g, p, discount)
   if (hosts.length) {
-    const h = yield* g.pick('runner', 'Where do you want to install ' + title(p) + '?', hosts, affordableInstall(g, p, discount), p, {
+    const h = yield* g.pick('runner', msg('Where do you want to install {0}?', cardName(title(p))), hosts, affordableInstall(g, p, discount), p, {
       purpose: 'host',
-      visibleVerb: host => 'Host here · ' + installFee(g, p, discount + def(host).hostDiscount!(g, host, p)) + '₡',
-      declineLabel: 'Install separately · ' + installFee(g, p, discount) + '₡',
-      hint: 'If the host leaves play, its hosted cards are trashed.',
+      visibleVerb: host => joinMessages([msg('Host here'), msg('{0}₡', installFee(g, p, discount + def(host).hostDiscount!(g, host, p)))]),
+      declineLabel: msg('Install separately · {0}₡', installFee(g, p, discount)),
+      hint: msg('If the host leaves play, its hosted cards are trashed.'),
     })
     if (h) {
       p.host = h
@@ -173,7 +176,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   if (d.hostIce)
     p.host = yield* g.pick(
       'runner',
-      'Choose ice to host ' + title(p),
+      msg('Choose ice to host {0}', cardName(title(p))),
       g.servers.flatMap((s) => s.ice.filter(canHostOnIce)),
       false, p, { purpose: 'hostOnIce' },
     )
@@ -187,7 +190,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   p.faceup = true
   g.rig.push(p)
   if (d.recurring) g.store(p, d.recurring - (p.counters.credit || 0))
-  g.transcript.install('Runner installs ' + title(p), p, origin)
+  g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
   yield* finishInstall(g, p, replacing)
 }
 
@@ -201,7 +204,7 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
     if (!required && !g.manualWindows.runner) break
     const old = yield* g.pick(
       'runner',
-      required ? 'Free memory · Trash a program' : 'Trash a program before installing?',
+      required ? msg('Free memory · Trash a program') : msg('Trash a program before installing?'),
       g.rig.filter(
         (r) =>
           printed(r)?.type === 'program' &&
@@ -232,7 +235,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   const hosted = g.hosted(old)
   const r = g.run
   const position = r?.position
-  if (hqVisible(g, next)) g.log('Corp installs ' + title(next) + ' from HQ')
+  if (hqVisible(g, next)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(next)), server: L.msg('HQ') })))
   // Only an ability that explicitly swaps with HQ announces the pile.
   // Mitra Aman can also choose from Archives without changing either count.
   g.move(old, origin.zone, old.owner, from === 'hq' ? 'hqSwap' : 'privateSwap')
@@ -259,7 +262,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
     )
       r.replacementIce = next
   }
-  g.transcript.install('Corp swaps a card in ' + site.label, next, origin, true)
+  g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) })), next, origin, true)
   yield* finishInstall(g, next, hosted)
 }
 
@@ -275,8 +278,8 @@ function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
   // CR 7.4.6a: decide before install reactions. This exclusion lasts
   // only for this breach, and the choice must not expose the new card.
   if (p.owner === 'corp' && p.card.type !== 'ice' && g.run?.flags['breaching:' + p.server]) {
-    const name = isVisible('runner', p) ? title(p) : 'the newly installed root card'
-    if (!(yield* g.yes('runner', 'Include ' + name + ' in this breach?')))
+    const name = isVisible('runner', p) ? cardName(title(p)) : msg('the newly installed root card')
+    if (!(yield* g.yes('runner', msg('Include {0} in this breach?', name))))
       g.run.flags['excluded:' + p.uid] = g.flags['breach:' + p.server]
   }
   yield* g.triggers({ event: 'install', target: p, extra: g.abilitiesOf(p).install, conflicts })

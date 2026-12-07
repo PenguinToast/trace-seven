@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { semanticIds } from '../../engine/choices.ts'
-import { choiceValue, type Decision } from '../../engine/api.ts'
+import { joinMessages, labeled, msg } from '../../engine/messages.ts'
+import { choiceValue, promptFields, type Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
 import {
   add,
@@ -19,7 +20,7 @@ import {
 function identities(d: Decision) {
   const ids = semanticIds(d)
   const options = d.options.map((o) => ({ ...o, label: 'New wording' })).reverse()
-  assert.deepEqual(semanticIds({ ...d, options, prompt: 'Other wording' }), ids.toReversed())
+  assert.deepEqual(semanticIds({ ...d, options, ...promptFields(msg('Other wording')) }), ids.toReversed())
   return ids
 }
 
@@ -156,7 +157,7 @@ test('Wage Workers counts the same mining action as its displayed balance change
   registry[mine.id] = {
     ...original,
     abilities: (...args) => original.abilities!(...args).map(a => ({
-      ...a, label: a.label + ' · ' + mine.counters.credit + ' remaining',
+      ...a, ...labeled(joinMessages([a.labelMessage, msg('{0} remaining', mine.counters.credit)])),
     })),
   }
   t.after(() => { registry[mine.id] = original })

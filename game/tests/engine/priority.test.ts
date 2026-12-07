@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
@@ -500,8 +501,8 @@ for (const manual of [true, false])
       place(m, 'cleaver')
       // The display can show the changing balance without affecting the Smart stop.
       const ask = m.yes.bind(m)
-      m.yes = (side, q, focus, purpose) => ask(side, typeof q === 'string' ? q : {
-        ...q, prompt: q.prompt + ' Remaining run credits: ' + m.run?.credits,
+      m.yes = (side, q, focus, purpose) => ask(side, !('prompt' in q) ? q : {
+        ...q, prompt: msg('{0} Remaining run credits: {1}', q.prompt, String(m.run?.credits)),
       }, focus, purpose)
       if (manual) m.apply('corp', 'stop/encounter-ice/able')
       const run = m.makeRun('rd', undefined, { credits: 4 })

@@ -1,8 +1,9 @@
+import { cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
 import { canBreak as canUseTool, choiceValue } from './api.ts'
-import { action, clickText, def, priced, title } from './pieces.ts'
+import { action, def, priced, title } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -43,7 +44,7 @@ export function outsidePumps(g: Game, all: boolean) {
     if (!b) continue
     const retained = g.run && g.mod('retainBoost', p)
     if (!all && !retained) continue
-    const suffix = retained ? ' · this run' : ' · expires immediately'
+    const suffix = msg(retained ? 'this run' : 'expires immediately')
     const value = (v: number | Value) => (typeof v === 'number' ? v : v(g, p))
     const pump = value(b.pump)
     const fee = Math.max(0, value(b.pumpCost))
@@ -51,13 +52,13 @@ export function outsidePumps(g: Game, all: boolean) {
       options.push({
         dynamic: 'pump',
         creditCost: fee,
-        ...action('ability', '+' + pump + ' strength · ' + fee + '₡' + suffix, p, function* () {
-          yield* g.fund('runner', fee, { purpose: 'ability', target: p, reason: 'for +' + pump + ' strength' })
+        ...action('ability', joinMessages([msg('+{0} strength', pump), msg('{0}₡', fee), suffix]), p, function* () {
+          yield* g.fund('runner', fee, { purpose: 'ability', target: p, reason: { strength: pump } })
           g.boost(p, pump)
         }),
       })
     for (const a of def(p).abilities?.(g, p, 'runner', 'outside-pump') ?? [])
-      if (a.dynamic === 'pump') options.push({ id: p.id, card: p.uid, ...a, label: a.label + suffix })
+      if (a.dynamic === 'pump') options.push({ id: p.id, card: p.uid, ...a, ...labeled(joinMessages([a.labelMessage, suffix])) })
   }
   return options
 }
@@ -114,7 +115,7 @@ function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
 // The caller has checked the card's requirements. Both paths use its normal
 // payment, including trash effects and delayed abilities, exactly once.
 export function singleBreak(
-  g: Game, p: Piece, per: number, otherCost: string, pay: Effect, perSub = false,
+  g: Game, p: Piece, per: number, otherCost: Message, pay: Effect, perSub = false,
 ): Pick<Option, 'exec' | 'breakCount' | 'breakQuote' | 'breakSelected'> {
   const r = g.run!, ice = r.ice!
   const use = function* (subs?: number[]) {
@@ -126,7 +127,8 @@ export function singleBreak(
   if (r.subs.length < 2) return { exec: use, breakCount: per }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
   if (perSub) breakQuote.exact = per
-  breakQuote.otherCost = (perSub ? per + '₡ + ' : '') + otherCost
+  breakQuote.otherCostMessage = perSub ? msg('{0}₡ + {1}', per, otherCost) : otherCost
+  breakQuote.otherCost = english(breakQuote.otherCostMessage)
   return { exec: use, breakCount: per, breakSelected: use, breakQuote }
 }
 
@@ -135,7 +137,7 @@ export function toolBreak(
 ): NonNullable<Definition['abilities']> {
   return (g, p, side, phase) =>
     side === 'runner' && phase === 'encounter-ice' && canUseTool(g, p) && enabled(g, p)
-      ? [{ kind: 'ability', label, ...singleBreak(g, p, per, cost, pay) }]
+      ? [{ kind: 'ability', ...labeled(msg(label)), ...singleBreak(g, p, per, msg(cost), pay) }]
       : []
 }
 
@@ -161,7 +163,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     g.breakLimit(ice, ice) > 0
   ) {
     const per = self === -2 ? 2 : 1
-    const price = self >= 0 ? self + '₡' : clickText(-self)
+    const price = self >= 0 ? msg('{0}₡', self) : named(self === -1 ? '{n} click' : '{n} clicks', { n: -self })
     const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
     const use = function* (batch?: Run['subs']) {
       if (self < 0) {
@@ -172,7 +174,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     }
     opts.push({
       ...action('runner-ability',
-        'Break ' + (self === -2 ? 'up to 2' : '1') + ' · ' + price,
+        joinMessages([self === -2 ? msg('Break up to {0}', 2) : msg('Break {0}', 1), price]),
         ice, use),
       breakCount: per,
       creditCost: self >= 0 ? self : undefined,
@@ -210,7 +212,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       !g.run?.flags['noBreak' + p.uid] &&
       (b.type === 'all' || g.subtype(ice, b.type))
     const boost = function* () {
-      yield* g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: 'for +' + pump + ' strength' })
+      yield* g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: { strength: pump } })
       g.boost(p, pump)
     }
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
@@ -258,14 +260,14 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && money >= total)
         opts.push({
-          ...priced(action('dynamic-ability', 'Fully break ' + title(ice), p, quick), total),
+          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(title(ice))), p, quick), total),
           dynamic: 'auto-pump-and-break',
         })
       if (diff <= 0)
         opts.push({
           ...priced(action(
             'ability',
-            'Break ' + (breaks === 1 ? '1' : breaks >= 999 ? 'any number' : 'up to ' + breaks),
+            breaks === 1 ? msg('Break {0}', 1) : breaks >= 999 ? msg('Break any number') : msg('Break up to {0}', breaks),
             p,
             function* () {
               yield* g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
@@ -281,7 +283,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     if (pump > 0 && money >= pumpCost)
       opts.push({
         dynamic: 'pump',
-        ...priced(action('ability', '+' + pump + ' strength', p, boost), pumpCost),
+        ...priced(action('ability', msg('+{0} strength', pump), p, boost), pumpCost),
         ...(diff > 0 && selective),
       })
   }

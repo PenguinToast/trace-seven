@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
@@ -5,7 +6,7 @@ import type { Action, Side, TraceBid } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { keywordText } from './keywordText.tsx'
+import { displayKeywords, keywordText } from './keywordText.tsx'
 import { traceOffers } from './traceBids.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './tracePanel.css'
@@ -33,7 +34,8 @@ function Strength({ side, base, spent = 0, preview, scale, target }: {
 export function TracePanel({ bid, actions, board, sub, log }: {
   bid: TraceBid; actions: Action[]; board: BoardControls; sub?: number; log: ReactNode
 }) {
-  const { t, phrase, card: localize } = useLanguage()
+  const language = useLanguage()
+  const { t, phrase, card: localize, translate } = language
   const { pressed, disabled, control } = board
   const { spends, match, zero, needed } = useMemo(() => traceOffers(bid, actions), [bid, actions])
   const [custom, showCustom] = useState(false)
@@ -41,6 +43,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   const [hover, preview] = useState<number>()
   const [detail, inspect] = useState(false)
   const card = cards[bid.id]
+  const consequence = bid.consequenceMessage ? translate(bid.consequenceMessage) : bid.consequence
   const corp = bid.corp === undefined
   const adjust = corp || custom
   const offer = spends.find(a => a.mode === (adjust ? selected : hover)) ?? match ?? zero
@@ -52,9 +55,11 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   // Keep both scales aligned, even for large credit pools.
   const scale = Math.max(8, trace, link, Math.min(16, (corp ? bid.base : bid.link) + max))
   const verdict = corp
-    ? trace <= link ? 'Runner can evade for free' : 'Runner needs ' + (trace - link) + '₡ to tie'
-    : link === trace ? 'Tie · Runner evades' : link > trace ? 'Runner evades'
-    : 'Trace succeeds · ' + needed + '₡ to tie'
+    ? trace <= link ? msg('Runner can evade for free') : msg('Runner needs {0}₡ to tie', trace - link)
+    : link === trace ? msg('Tie · Runner evades') : link > trace ? msg('Runner evades')
+    : msg('Trace succeeds · {0}₡ to tie', needed)
+  const available = !corp && needed > max ? msg('{0}₡ available', max) : msg('{0}₡ left', max - amount)
+  const strength = corp ? msg('Trace {0}', trace) : msg('Link {0}', link)
   function quick(a: NonNullable<typeof offer>, label: string) {
     return <button {...control(a)} className={a === match ? 'primary' : undefined}
       onClick={() => pressed(a.key)}
@@ -72,13 +77,13 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       <span>{offer ? corp ? t('Boost trace') : t('Boost link') : corp ? t('Corp bid') : t('Runner bid')}</span>
       {log}
     </header>
-    <div className="traceRisk">{t('If successful ·')} {keywordText(bid.consequence)}</div>
+    <div className="traceRisk">{t('If successful ·')} {displayKeywords(consequence, undefined, language, bid.consequence)}</div>
     <Strength side="corp" base={bid.base} spent={bid.corp ?? amount} preview={corp && !!offer} scale={scale} />
     <Strength side="runner" base={bid.link} spent={corp ? 0 : amount} preview={!corp && !!offer} scale={scale} target={trace} />
     {offer && <fieldset disabled={disabled}>
       <div className="traceVerdict" aria-live="polite">
-        <strong>{richText(t(verdict))}</strong>
-        <span>{richText(t(!corp && needed > max ? max + '₡ available' : (max - amount) + '₡ left'))}</span>
+        <strong>{richText(translate(verdict))}</strong>
+        <span>{richText(translate(available))}</span>
       </div>
       {adjust ? <>
         {spends.length > 1 && <div className="traceStep">
@@ -91,7 +96,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
         <div className="tracePair">
           {!corp && <button className="bare" onClick={() => showCustom(false)}>{t('Back')}</button>}
           <button className="primary" {...control(offer)} onClick={() => pressed(offer.key)}>
-            {richText(t((corp ? 'Trace ' + trace : 'Link ' + link) + ' · Spend ' + amount + '₡'))}
+            {richText(translate(msg('{0} · Spend {1}₡', strength, amount)))}
           </button>
         </div>
       </> : <>

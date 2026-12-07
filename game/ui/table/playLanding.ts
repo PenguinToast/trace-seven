@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -86,7 +87,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
   }
   const title = removed ? extraPiles.removed.title : discardName(side)
-  const badge = pileCaption(layer, end, origins.length > 1 ? title + ' ×' + origins.length : title)
+  const badge = pileCaption(layer, end, origins.length > 1 ? msg('{0} ×{1}', msg(title), origins.length) : msg(title))
   const labelStart = end.el ? arrival : 0
   moves.push(badge.animate([
     { opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, offset: .13 },

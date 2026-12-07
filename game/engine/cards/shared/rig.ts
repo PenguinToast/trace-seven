@@ -1,3 +1,5 @@
+import { labeled, msg, type Message } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { central as isCentral } from '../../state.ts'
@@ -38,27 +40,39 @@ export const oneCard: Effect = orderAs('runnerDraw', function* (g) {
 })
 
 export const remove = (g: Game, p: Piece) => {
-  g.removeFromGame(p, 'Removed ' + p.card.title + ' from the game')
+  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
 }
 
 // The Runner buys an access allowance. A small HQ, a replacement or a
 // later restriction can still reduce how many cards are actually accessed.
-export function accessBonusText(g: Game, n: number) {
+export function accessBonus(g: Game, n: number, credits?: L.Message) {
   const r = g.run!
   const hq = r.flags['breaching:hq'] || (!r.flags['breaching:rd'] && r.server === 'hq')
-  return n + ' extra ' + (hq ? 'HQ' : 'R&D') + (n === 1 ? ' access' : ' accesses')
+  const server = L.msg(hq ? 'HQ' : 'R&D')
+  return credits ? L.text(n === 1 ? 'Runner pays {credits} for {n} extra {server} access'
+    : 'Runner pays {credits} for {n} extra {server} accesses', { credits, n, server })
+    : L.text(n === 1 ? 'Runner spends {counter} for {n} extra {server} access'
+      : 'Runner spends {counter} for {n} extra {server} accesses', { counter: L.counter(n, 'power'), n, server })
 }
 
-export function spendPower(g: Game, p: Piece, n: number, purpose?: string) {
+type PowerEffect = { draw: number } | { sabotage: number } | 'gainCredits' | 'removeTag' | 'breachRD' | 'access'
+export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) {
   p.counters.power -= n
   if (!purpose) return
-  g.log('Runner spends ' + n + (n === 1 ? ' power counter ' : ' power counters ') + purpose +
-    (publicCard(p) ? ' · ' + p.card.title : ''))
+  const counter = L.counter(n, 'power')
+  const cost = purpose === 'access' ? accessBonus(g, n)
+    : purpose === 'breachRD' ? L.text('Runner spends {counter} to breach {server}', { counter, server: L.msg('R&D') })
+    : purpose === 'gainCredits' ? L.text('Runner spends {counter} to gain {credits}', { counter, credits: L.credits(2) })
+    : purpose === 'removeTag' ? L.text('Runner spends {counter} to remove {tags}', { counter, tags: L.tags(1) })
+    : 'sabotage' in purpose ? L.text('Runner spends {counter} to sabotage {n}', { counter, n: purpose.sabotage })
+    : L.text(purpose.draw === 1 ? 'Runner spends {counter} to draw {n} card' : 'Runner spends {counter} to draw {n} cards',
+      { counter, n: purpose.draw })
+  g.log(L.runner(cost, publicCard(p) && L.card(p.card.title)))
 }
 
 export function spendForAccess(g: Game, p: Piece, n: number) {
   if (!n) return
-  spendPower(g, p, n, 'for ' + accessBonusText(g, n))
+  spendPower(g, p, n, 'access')
   g.run!.extra += n
 }
 
@@ -67,8 +81,8 @@ export const extra = (max: number): Effect =>
     const n = Math.min(max, p.counters.power || 0)
     const choice = yield* g.choose(
       'runner',
-      'Spend power counters for extra accesses?',
-      Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, label: i ? 'Spend ' + i : 'None' })),
+      msg('Spend power counters for extra accesses?'),
+      Array.from({ length: n + 1 }, (_, i) => ({ value: i, mode: i, ...labeled(i ? msg('Spend {0}', i) : msg('None')) })),
       p,
     )
     spendForAccess(g, p, choice)
@@ -80,10 +94,10 @@ export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
 export { click } from './click.ts'
 
 export const paid =
-  (label: string | ((g: Game, p: Piece) => string), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
+  (label: string | ((g: Game, p: Piece) => Message), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
   (g, p, s) =>
     s === 'runner' && ok(g, p)
-      ? [{ kind: 'ability', label: typeof label === 'string' ? label : label(g, p), pickVerb, exec: () => fx(g, p) }]
+      ? [{ kind: 'ability', ...labeled(typeof label === 'string' ? msg(label) : label(g, p)), pickVerb, exec: () => fx(g, p) }]
       : []
 
 export const both =
@@ -95,7 +109,7 @@ export const turn = (fx: Effect): Definition => ({ when: { turnStart: own }, on:
 
 export const derez: Effect = function* (g, p) {
   p.rezzed = false
-  g.log(p.card.title + ' derezzed')
+  g.log(L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p.card.title) })))
   yield* g.emit('derez', p)
 }
 
@@ -112,7 +126,7 @@ export const sabotage = (n: number): Effect =>
     yield* doSabotage(g, n)
   }
 
-export function* expend(g: Game, p: Piece, purpose?: string) {
+export function* expend(g: Game, p: Piece, purpose?: PowerEffect) {
   spendPower(g, p, 1, purpose)
   if (!p.counters.power) yield* g.trash(p)
 }
@@ -129,5 +143,5 @@ export const faced = (g: Game, q: Piece) => {
   const from = q.zone === 'deck' ? q.zone : undefined
   g.move(q, 'other')
   q.zone = 'aside'
-  g.report({ kind: 'aside', side: q.owner, from }, 'Set aside ' + q.card.title)
+  g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q.card.title) })))
 }

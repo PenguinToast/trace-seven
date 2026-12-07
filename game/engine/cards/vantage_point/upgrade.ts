@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { duringRun, type Definition } from '../../api.ts'
 import { mayAccessDuringRun } from '../../approach.ts'
@@ -32,16 +34,16 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 power to protect copies of a revealed HQ card',
       function* (g, p) {
-        const q = yield* g.pick(C, 'Reveal 1 card from HQ', g.corp.hand, false, p, {
-          verb: 'Reveal', hint: 'The Runner can’t steal or trash copies of this card for the rest of the run.',
+        const q = yield* g.pick(C, msg('Reveal 1 card from HQ'), g.corp.hand, false, p, {
+          verb: 'Reveal', hint: msg('The Runner can’t steal or trash copies of this card for the rest of the run.'),
         })
         if (q) {
           increase(p, 'power', -1)
-          g.log('Corp spends 1 power counter to protect copies of the revealed card · ' + p.card.title)
+          g.log(L.corp(L.text('Corp spends {counter} to protect copies of the revealed card', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
           g.revealCards(C, [q])
           const titles = g.run!.protectedTitles ??= new Map()
           titles.set(q.id, p.card.title)
-          runChoice(g, p, { value: q.card.title, effect: 'Copies of this card can’t be stolen or trashed this run.' })
+          runChoice(g, p, { value: cardName(q.card.title), effect: msg('Copies of this card can’t be stolen or trashed this run.') })
         }
       },
       0,
@@ -61,7 +63,7 @@ export const upgradeCards: Record<string, Definition> = {
       'Spend 1 power to end this run',
       function* (g, p) {
         increase(p, 'power', -1)
-        g.log('Corp spends 1 power counter · ' + p.card.title)
+        g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
         g.endRun()
       },
       0,
@@ -78,7 +80,7 @@ export const upgradeCards: Record<string, Definition> = {
       function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Place 1 advancement counter',
+          msg('Place 1 advancement counter'),
           server(g, p)?.root.filter(advanceable) || [],
           false,
           undefined,
@@ -107,7 +109,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
       spendOutside: function* (g, p) {
-        if (yield* g.yes(C, { prompt: 'Do 4 meat damage?', repeatDuringBreak: 'spendOutside' }, p)) {
+        if (yield* g.yes(C, { prompt: msg('Do {0} meat damage?', 4), repeatDuringBreak: 'spendOutside' }, p)) {
           used(g, p)
           yield* g.damage(4, 'meat', p)
         }

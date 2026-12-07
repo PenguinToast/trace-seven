@@ -1,4 +1,4 @@
-import { creditText } from '../../pieces.ts'
+import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
 import { orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 
 export const C = 'corp'
@@ -33,7 +33,7 @@ export const firstInstalledCorpTrash = (g: Game, _p: Piece, t?: Piece) =>
   !!t?.marks.runnerTrash && !!t.marks.fromInstalled && t.marks.trashBatch === g.flags.firstInstalledCorpTrash
 
 export const mayDraw: Effect = function* (g, p) {
-  if (yield* g.yes(C, 'Draw a card?', p, 'draw')) yield* g.draw(C, 1)
+  if (yield* g.yes(C, msg('Draw a card?'), p, 'draw')) yield* g.draw(C, 1)
 }
 
 export const runnerTrash = (fx: Effect): Effect =>
@@ -44,6 +44,7 @@ export const runnerTrash = (fx: Effect): Effect =>
 export const ability =
   (
     label: string,
+    badge: Message,
     n: number,
     fx: Effect,
     test: (g: Game, p: Piece) => boolean = () => true,
@@ -53,7 +54,8 @@ export const ability =
       ? [
           {
             kind: 'ability',
-            label,
+            ...labeled(msg(label)),
+            pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               g.spendClicks('corp', n, p)
               p.marks.used = g.serial
@@ -71,7 +73,7 @@ export function* install(
   optional = true,
 ): Flow<Piece | undefined> {
   const cs = [...g.corp.hand, ...(archives ? g.corp.discard : [])].filter((t) => g.canInstall(t, discount))
-  const t = yield* g.pick(C, 'Choose a card to install', cs, optional, p, { installDiscount: discount })
+  const t = yield* g.pick(C, msg('Choose a card to install'), cs, optional, p, { installDiscount: discount })
   if (t) yield* g.install(t, undefined, discount)
   return t
 }
@@ -80,7 +82,7 @@ export const paidTrap = (cost: number, fx: Effect): Effect =>
   function* (g, p) {
     if (
       g.money(C) >= cost &&
-      (yield* g.yes(C, 'Pay ' + creditText(cost) + ' to trigger ' + p.card.title + '?', p))
+      (yield* g.yes(C, msg('Pay {0} to trigger {1}?', creditMessage(cost), cardName(p.card.title)), p))
     ) {
       yield* g.fund(C, cost)
       yield* fx(g, p)

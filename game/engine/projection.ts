@@ -1,3 +1,4 @@
+import { msg } from './messages.ts'
 import { def } from './pieces.ts'
 import { describeSub, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
@@ -117,7 +118,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
           f.subs = r.subs.map(s => ({
             ...(s.settled ?? describeSub(replacement ?? s, r.flags.noEtr)), broken: s.broken, fired: s.fired,
           }))
-        else f.subs = g.subs(p).map(({ label, effect }) => ({ label, broken: false, fired: false, subEffect: effect.subEffect }))
+        else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false }))
       }
     }
     return f
@@ -205,6 +206,7 @@ export function runView(g: Game, r: Run): View['run'] {
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, variableIncome, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  if (action.pickVerb) action.pickVerbMessage ??= msg(action.pickVerb)
   if (action.message) action.message = action.message.kind === 'iceTypes'
     ? { ...action.message, types: action.message.types.slice() }
     : { ...action.message }
@@ -229,18 +231,21 @@ export function publicAction(g: Game, option: Option, key: string): Action {
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number | string, order?: number[],
-): Pick<View, 'actions' | 'pause' | 'funding' | 'prompt' | 'focus' | 'pickHint' | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
+): Pick<View,
+  'actions' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
+  | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : generation + '.' + (order ? order.indexOf(index) : index)
   return {
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
+    promptMessage: d.promptMessage,
     ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
     ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),
-    ...(d.pickHint ? { pickHint: d.pickHint } : {}),
+    ...(d.pickHint ? { pickHint: d.pickHint, pickHintMessage: d.pickHintMessage } : {}),
     ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,

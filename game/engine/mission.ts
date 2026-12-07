@@ -1,3 +1,4 @@
+import * as L from './logMessages.ts'
 import type { MissionId, MissionSetup, MissionView, Side } from '../types.ts'
 import type { Game, Piece, Site } from './api.ts'
 import { goal, receiptRoute } from '../story/setup.ts'
@@ -157,8 +158,8 @@ export class Mission {
       case 'clinic':
       case 'seal':
         if (this.breaches >= goal.breaches) {
-          const name = g.servers.find((s) => s.id === this.protectedSite())!.label
-          g.finish('runner', 'missionBreach', name + ' breached ' + goal.breaches + ' times')
+          const site = g.servers.find((s) => s.id === this.protectedSite())!
+          g.finish('runner', 'missionBreach', L.text('{server} breached {n} times', { server: L.server(site), n: goal.breaches }))
         }
         if (this.id === 'seal') {
           if (g.corp.points >= goal.seal) won('corp')

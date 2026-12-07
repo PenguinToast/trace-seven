@@ -5,7 +5,7 @@ export type Catalog = Record<string, string>
 
 // Numbered slots match complete sentences assembled by the engine.
 // Named slots, including linked cards in the log, belong to the caller.
-const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
+export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
 const slot = /\{(\d+)\}/g
 const separator = /( · |\u3000\/\u3000|\n)/
 type Pattern = { chunks: string[]; target: string; length: number }

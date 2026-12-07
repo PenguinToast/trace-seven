@@ -1,6 +1,8 @@
-import { choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
+import { cardName, labeled, msg } from './messages.ts'
+import * as L from './logMessages.ts'
+import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
-import { clickText, creditText, def, encounterAbility, sub, title } from './pieces.ts'
+import { def, encounterAbility, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, refreshSubs, replacementSub } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
@@ -59,11 +61,11 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     if (!auto && (remaining.length > 1 || indices.length > 0)) {
       const options: Option[] = remaining.map((s) => {
         const subIndex = r.subs.indexOf(s)
-        const { label } = describeSub(replacement ?? s, r.flags.noEtr)
-        return { kind: 'choice', label: '↳ ' + label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+        const { labelMessage } = describeSub(replacement ?? s, r.flags.noEtr)
+        return { kind: 'choice', ...labeled(msg('↳ {0}', labelMessage)), subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
       })
-      if (indices.length) options.push({ kind: 'choice', label: 'Done', mode: 'done', [choiceValue]: 'done' })
-      i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
+      if (indices.length) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
+      i = yield { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(title(ice)))), focus: p, options }
       if (i === remaining.length) break
     }
     const s = remaining.splice(i, 1)[0]
@@ -88,10 +90,15 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
   // A bioroid's price is per activation, even if the Runner chose fewer
   // subroutines than it can break. The ice is the target, not the actor.
   const cost = p === ice ? def(ice).iceBreakCost : undefined
-  const broken = ' breaks ' + indices.length + ' subroutine' + (indices.length === 1 ? '' : 's')
-  const text = cost === undefined ? title(p) + broken + (creditsPaid ? ' · ' + creditText(creditsPaid) : '') :
-    'Runner spends ' + (cost < 0 ? clickText(-cost) : creditText(cost)) + ' and' + broken +
-    ' · ' + (result ? title(ice) : 'ice')
+  const broken = indices.length
+  const text = cost === undefined
+    ? L.line(p.owner, 'ice', L.text(broken === 1 ? '{card} breaks {n} subroutine' : '{card} breaks {n} subroutines',
+        { card: L.card(title(p)), n: broken }), !!creditsPaid && L.amount('credits', L.credits(creditsPaid)))
+    : L.line('runner', 'ice', cost < 0
+        ? L.text(broken === 1 ? 'Runner spends {clicks} and breaks {n} subroutine' : 'Runner spends {clicks} and breaks {n} subroutines',
+          { clicks: L.clicks(-cost), n: broken })
+        : L.text(broken === 1 ? 'Runner spends {credits} and breaks {n} subroutine' : 'Runner spends {credits} and breaks {n} subroutines',
+          { credits: L.credits(cost), n: broken }), result ? L.card(title(ice)) : L.msg('ice'))
   g.report({ kind: 'run', side: 'runner', break: result }, text)
   const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
@@ -109,14 +116,14 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
 }
 export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Resolution, instruction: Subroutine = replacementSub(g) ?? s): Flow {
   const r = g.run
-  const { label } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
-  g.report({ kind: 'run', side: 'corp' }, title(ice) + ' · ' + label)
+  const { labelMessage } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
+  g.report({ kind: 'run', side: 'corp' }, L.source(title(ice), labelMessage))
   const added = r?.boosts.addedSub
   if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
   const prior = g.flags.noSpend
   if (ice.rezzed && def(ice).blocksSubSpending?.(g)) g.flags.noSpend = 1
   const resolution = encounter ?? g.cascades.begin(ice, true)
-  const row = resolution?.resolve(s, label)
+  const row = resolution?.resolve(s, labelMessage)
   try {
     try {
       yield* g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row })
@@ -160,7 +167,7 @@ export function* encounterIce(g: Match, ice: Piece): Flow {
   const first = !g.flags['encountered:' + ice.server]
   g.flags['encountered:' + ice.server] = 1
   if (first) g.firstEncounters.push(ice)
-  g.report({ kind: 'run', side: 'runner' }, 'Encounter ' + title(ice))
+  g.report({ kind: 'run', side: 'runner' }, L.line('runner', 'ice', L.text('Encounter {card}', { card: L.card(title(ice)) })))
   r.flags.preventEncounter = 0
   yield* g.triggers({ event: 'encounter', target: ice, extra: encounterAbility(g, ice) })
   yield* g.window('encounter-ice')

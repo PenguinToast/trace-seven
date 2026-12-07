@@ -1,4 +1,5 @@
-import { motionText } from './motionText.ts'
+import { msg } from '../../engine/messages.ts'
+import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import type { Artwork } from '../cards/artwork.ts'
@@ -64,7 +65,8 @@ export function flashReveals(
   badge.className = 'revealBadge'
   badge.style.left = midX(mat) + 'px'
   badge.style.top = top + height + 5 + 'px'
-  badge.textContent = motionText(hidden ? `Revealed · ${stages.length} of ${reveals.length}` : multi ? 'Revealed ' + reveals.length : 'Revealed')
+  badge.textContent = motionText(hidden ? msg('Revealed · {0} of {1}', stages.length, reveals.length)
+    : multi ? msg('Revealed {0}', reveals.length) : msg('Revealed'))
   stage.append(badge)
   for (const el of [shade, badge]) fx(el, [
     { opacity: 0 }, { opacity: 1, offset: .13 }, { opacity: 1, offset: .86 }, { opacity: 0 },
@@ -121,7 +123,7 @@ export function flashReveals(
     if (multi) {
       const name = document.createElement('span')
       name.className = 'drawCaption'
-      name.textContent = motionText(cards[id].title)
+      name.textContent = motionCard(cards[id].title)
       piece.append(name)
       fx(name, [{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .89 }, { opacity: 0 }],
         leave - start - 158, start + 166)

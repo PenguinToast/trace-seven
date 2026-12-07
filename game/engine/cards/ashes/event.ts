@@ -1,3 +1,5 @@
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { printed } from '../../pieces.ts'
@@ -27,7 +29,7 @@ export const eventCards: Record<string, Definition> = {
     choice: (g, p) => {
       if (!p.marks.retry || g.run?.source !== p) return
       const card = g.installed(C).find(t => t.marks['retry:' + p.uid])
-      if (card) return { card, effect: 'Bypass this ice if you encounter it again this run.' }
+      if (card) return { card, effect: msg('Bypass this ice if you encounter it again this run.') }
     },
     play: freeRun,
     when: {
@@ -42,8 +44,9 @@ export const eventCards: Record<string, Definition> = {
         const retry = g.servers.find((s) => s.id === g.run!.server)
         if (!retry) return
         const last = g.installed(C).find(t => t.marks === g.run!.lastEncountered)
-        const prompt = 'Run ' + retry.label + ' again for free?' +
-          (last?.rezzed ? ' Bypass ' + last.card.title + ' if you encounter it again.' : '')
+        const question = msg('Run {0} again for free?', serverName(retry.label))
+        const prompt = last?.rezzed
+          ? joinMessages([question, msg('Bypass {0} if you encounter it again.', cardName(last.card.title))], ' ') : question
         if (yield* g.yes(R, prompt, p)) {
           p.marks.retry = 1
           if (last) last.marks['retry:' + p.uid] = 1
@@ -56,9 +59,9 @@ export const eventCards: Record<string, Definition> = {
   blueberry_diesel: {
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
-      if (list.length) g.log('Top of stack · ' + list.map((c) => c.card.title).join(', '), R)
-      const q = yield* g.pick(R, 'Put one on the bottom of the stack?', list, true, p, {
-        purpose: 'discard', verb: 'Move to bottom', fromTop: list, declineLabel: 'Keep on top', hint: 'Then draw 2 cards.',
+      if (list.length) g.log(L.event(L.msg('Top of stack'), L.list(list.map((c) => c.card.title))), R)
+      const q = yield* g.pick(R, msg('Put one on the bottom of the stack?'), list, true, p, {
+        purpose: 'discard', verb: 'Move to bottom', fromTop: list, declineLabel: 'Keep on top', hint: msg('Then draw 2 cards.'),
       })
       if (q) bottom(g, q)
       yield* g.draw(R, 2)
@@ -73,8 +76,8 @@ export const eventCards: Record<string, Definition> = {
     on: {
       install: orderAs('soloChoice', function* (g, p) {
         yield* modes(g, p, 1, {
-          'gain-1-credit': { label: 'Gain 1₡', effect: gain(R, 1) },
-          'draw-1-card': { label: 'Draw 1 card', effect: draw(R, 1) },
+          'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
+          'draw-1-card': { ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
         })
       }),
     },
@@ -96,15 +99,15 @@ export const eventCards: Record<string, Definition> = {
         }
         const costs = [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
           const count = Math.min(6, matches, g.corp.deck.length)
-          return { value, count, label: value + '₡ · Set aside ' + count }
+          return { value, count, ...labeled(joinMessages([msg('{0}₡', value), msg('Set aside {0}', count)])) }
         })
         const prompt = !costs.length
-          ? 'Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.'
-          : 'Match a printed cost in your rig without paying it. ' +
-            (g.run!.flags.onlyAccess ? 'You can set cards aside but not access them.' : 'Access 1 of the cards set aside.')
-        const selected = yield* g.choose(R, prompt, [...costs, { value: 'unmatched', label: 'No match · No access' }])
+          ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
+          : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
+            ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
+        const selected = yield* g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(msg('No match · No access')) }])
         if (costs[selected]) yield* setAsideAccess(g, costs[selected].count)
-        else g.log('Khusyuk · No matching cost chosen. No cards accessed.')
+        else g.log(L.source('Khusyuk', L.msg('No matching cost chosen. No cards accessed.')))
       },
     },
   },
@@ -113,7 +116,7 @@ export const eventCards: Record<string, Definition> = {
     blanksIdentities: true,
     play: runOn(undefined, {
       after: function* (g, p) {
-        if (yield* g.yes(R, 'Shuffle Direct Access into the stack?', p)) {
+        if (yield* g.yes(R, msg('Shuffle Direct Access into the stack?'), p)) {
           g.move(p, 'deck')
           g.shuffle(R)
         }
@@ -125,9 +128,9 @@ export const eventCards: Record<string, Definition> = {
   rejig: {
     canPlay: (g) => g.rig.some(hwProg),
     payExtra: function* (g, p) {
-      const q = (yield* g.pick(R, 'Return a card to the grip', g.rig.filter(hwProg), false, undefined, {
-        visibleVerb: t => 'Return −' + (t.card.cost ?? 0) + '₡',
-        hint: 'Rejig discounts your next install by the printed cost. You can reinstall the same card.',
+      const q = (yield* g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
+        visibleVerb: t => msg('Return −{0}₡', t.card.cost ?? 0),
+        hint: msg('Rejig discounts your next install by the printed cost. You can reinstall the same card.'),
       }))!
       p.marks.discount = q.card.cost ?? 0
       yield* g.uninstall(q, 'hand')
@@ -139,7 +142,7 @@ export const eventCards: Record<string, Definition> = {
   moshing: {
     canPlay: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand'),
     payExtra: function* (g, p) {
-      yield* trashFromHand(g, p, 3, { hint: 'Then gain 3₡ and draw 3 cards.' })
+      yield* trashFromHand(g, p, 3, { hint: msg('Then gain 3₡ and draw 3 cards.') })
     },
     play: function* (g) {
       g.gain(R, 3)
@@ -147,7 +150,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   bravado: {
-    playWarning: g => g.servers.some(iced) ? undefined : 'No server with ice',
+    playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
     play: runOn(iced),
     on: {
       runEnd: orderAs('fixed', function* (g) {
@@ -157,9 +160,9 @@ export const eventCards: Record<string, Definition> = {
   },
   harmony_ar_therapy: {
     play: function* (g, p) {
-      const targets = yield* selectCards(g, R, 'Shuffle up to five different cards into the stack', g.runner.discard, 5, {
+      const targets = yield* selectCards(g, R, msg('Shuffle up to five different cards into the stack'), g.runner.discard, 5, {
         optional: true, distinctTitles: true, verb: 'Shuffle', purpose: 'recover',
-        hint: 'Choose one copy per title. Remove Harmony AR Therapy from the game afterward.',
+        hint: msg('Choose one copy per title. Remove Harmony AR Therapy from the game afterward.'),
       })
       for (const q of targets) g.move(q, 'deck')
       g.shuffle(R, { from: 'discard', count: targets.length })

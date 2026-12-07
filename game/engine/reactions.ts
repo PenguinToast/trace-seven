@@ -1,8 +1,9 @@
+import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
 import { discardEvents } from '../registry.ts'
 import type { Side, View } from '../types.ts'
-import { choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
+import { promptFields, hintFields, choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
 import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
@@ -264,52 +265,55 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
     const p = list[i]
     const { card, target } = p
     if (card.zone === 'installed' && list.some(o => o.card !== card && o.card.id === card.id)) {
-      if (card.owner === 'corp') option.label += ' · ' + g.hiddenName(card)
+      if (card.owner === 'corp') appendLabel(option, g.hiddenMessage(card))
       else if (card.host) {
-        const host = isVisible(d.side, card.host) ? title(card.host) : g.hiddenName(card.host)
-        option.label += ' · on ' + host + ' · ' + (g.hosted(card.host).indexOf(card) + 1)
+        const host = isVisible(d.side, card.host) ? cardName(title(card.host)) : g.hiddenMessage(card.host)
+        appendLabel(option, msg('on {0} · {1}', host, g.hosted(card.host).indexOf(card) + 1))
       } else {
         copies ??= rigCopies(g.rig.filter(p => !p.host))
         const copy = copies.get(card.uid)
-        option.label += copy ? ' · #' + copy : ' · Rig'
+        appendLabel(option, copy ? msg('#{0}', copy) : msg('Rig'))
       }
     }
     if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target))
-      option.label += ' · ' + title(target)
+      appendLabel(option, cardName(title(target)))
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
     if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {
       if (hint.income > 0) option.triggerIncome = hint.income
-      option.triggerText = 'Gain ' + hint.income + '₡.'
+      option.triggerMessage = msg('Gain {0}₡.', hint.income)
       if (variableIncome(g, p, list)) {
         option.variableIncome = true
-        option.triggerText = 'Gain ' + hint.income + '₡ now. Each advancement on this card is worth 1₡.'
+        option.triggerMessage = msg('Gain {0}₡ now. Each advancement on this card is worth 1₡.', hint.income)
       }
     }
     const note = def(p.card).orderText?.[option.trigger!]
-    if (hint === 'unavailable') option.triggerText = 'Can’t use this ability right now.'
-    else if (note) option.triggerText = typeof note === 'function' ? note(g, p.card) : note
+    if (hint === 'unavailable') option.triggerMessage = msg('Can’t use this ability right now.')
+    else if (note) option.triggerMessage = typeof note === 'function' ? note(g, p.card) : note
     else if (hint === 'dormant' || hint === 'noTargets' || hint === 'inert')
-      option.triggerText = 'No effect if resolved now.'
+      option.triggerMessage = msg('No effect if resolved now.')
+    if (option.triggerMessage) option.triggerText = english(option.triggerMessage)
   }
   if (draws > 1) {
     const before = g.activeCards('runner').find(p => def(p).on?.beforeDraw &&
       def(p).couldReact?.beforeDraw?.(g, p, g.runner.identity))
     const text = before && def(before).orderText?.beforeDraw
-    if (before && text) d.pickHint = title(before) + ' · ' + (typeof text === 'function' ? text(g, before) : text)
+    if (before && text) Object.assign(d, hintFields(joinMessages([cardName(title(before)), typeof text === 'function' ? text(g, before) : text])))
   }
   if (d.options.every(a => a.trigger === 'wouldEndRun'))
-    d.pickHint = 'Only one can prevent this ' + (list[0].target ? title(list[0].target) + ' effect.' : 'stop.')
+    Object.assign(d, hintFields(list[0].target
+      ? msg('Only one can prevent this {0} effect.', cardName(title(list[0].target)))
+      : msg('Only one can prevent this stop.')))
   return d
 }
 
 function reactionMenu(side: Side, list: Pending[]): Decision {
   const options = list.map(({ card, target, rule }) => ({
-    ...action('choice', title(card), card), pickPurpose: 'order' as const,
+    ...action('choice', cardName(title(card)), card), pickPurpose: 'order' as const,
     trigger: rule.startsWith('on/') ? rule.slice(3) : rule,
     [sourcePiece]: card, [choiceValue]: JSON.stringify([rule, target?.uid]),
   }))
-  return { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
+  return { side, phase: 'choice', ...promptFields(msg('Resolve which ability first?')), options }
 }
 
 export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Flow {

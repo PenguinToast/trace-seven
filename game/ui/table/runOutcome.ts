@@ -1,3 +1,4 @@
+import { type Message } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { RunOutcome, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -90,7 +91,7 @@ function illustrate(light: Light, table: Element, result: RunOutcome, viewer: Si
   }
 }
 
-export function animateRunOutcome(result: RunOutcome, caption: string | undefined, viewer: Side, delay = 0) {
+export function animateRunOutcome(result: RunOutcome, caption: Message | undefined, viewer: Side, delay = 0) {
   const divider = document.querySelector<HTMLElement>('.table .divider')
   if (!divider) return
   return afterBoardScroll(divider, () => {

@@ -1,3 +1,4 @@
+import * as L from '../../engine/logMessages.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
@@ -27,8 +28,8 @@ test('public observers see counts and public effects without private card, hand 
   g.gain('corp', 2, ice)
   assert.ok(g.damage(1, 'net', ice).next().done)
   // Identical text in both private histories is still not a public entry.
-  g.log('peek-secret', 'corp')
-  g.log('peek-secret', 'runner')
+  g.log(L.event(L.msg('peek-secret')), 'corp')
+  g.log(L.event(L.msg('peek-secret')), 'runner')
   const snap = spectatorSnapshot(m, { frame: g.frame(), parent: -1, rev: 0 })
   assert.deepEqual(snap.spectator, { corp: '@A', runner: 'Guest · B' })
   const { view } = snap
@@ -124,6 +125,7 @@ test('a save between trace bids restores the public strengths and the Runner’s
   const { runner, corp, spectator } = restored.frame()
   assert.deepEqual(runner.traceBid, {
     id: 'winchester', uid: runner.run!.ice, base: 4, corp: 1, link: 0, consequence: 'Trash 1 installed program',
+    consequenceMessage: { key: 'Trash 1 installed program' },
   })
   for (const view of [corp, spectator!]) {
     assert.deepEqual(view.traceBid, runner.traceBid)

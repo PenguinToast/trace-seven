@@ -1,3 +1,4 @@
+import { labeled, type Message } from './messages.ts'
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
 import { isVisible } from './projection.ts'
@@ -18,13 +19,13 @@ export class Resolution {
   sync(subs: Run['subs'], replacement?: Subroutine, noEnd?: number) {
     for (const [i, sub] of subs.entries()) {
       const previous = this.rows.get(sub)
-      const { label } = sub.settled ?? describeSub(replacement ?? sub, noEnd)
+      const { label, labelMessage } = sub.settled ?? describeSub(replacement ?? sub, noEnd)
       if (previous) {
         if (sub.broken) previous.status = 'broken'
-        if (previous.status === 'live') previous.label = label
+        if (previous.status === 'live') Object.assign(previous, { label, labelMessage })
         continue
       }
-      const row: CascadeRow = { label, status: sub.broken ? 'broken' : 'live' }
+      const row: CascadeRow = { label, labelMessage, status: sub.broken ? 'broken' : 'live' }
       this.rows.set(sub, row)
       this.view.rows.splice(i, 0, row)
     }
@@ -35,10 +36,11 @@ export class Resolution {
     }
   }
 
-  resolve(sub: Subroutine, label: string): CascadeRow {
-    const row = this.rows.get(sub) ?? { label, status: 'resolving' }
+  resolve(sub: Subroutine, labelMessage: Message): CascadeRow {
+    const instruction = labeled(labelMessage)
+    const row = this.rows.get(sub) ?? { ...instruction, status: 'resolving' }
     if (this.view.standalone) this.view.rows.push(row)
-    row.label = label
+    Object.assign(row, instruction)
     row.status = 'resolving'
     return row
   }

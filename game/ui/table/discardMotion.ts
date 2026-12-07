@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import type { Face, Side, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
 import { cardFlight, pose } from './cardFlight.ts'
@@ -168,7 +169,7 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
     const color = side === 'corp' ? '#ffb879' : '#73f5d7'
     if (pile.el) moves.push(boardFlash(pile.el, { color, style: 'halo', ms: 263, delay: arrival, peak: .24 }))
     if (!layer.isConnected) table.append(layer)
-    const label = pileCaption(layer, pile, discardName(side) + ' +' + group.length)
+    const label = pileCaption(layer, pile, msg('{0} +{1}', msg(discardName(side)), group.length))
     label.style.setProperty('--light', color)
     fx(label, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .76 }, { opacity: 0 }],
       405, Math.max(0, arrival - 65))

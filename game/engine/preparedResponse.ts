@@ -1,3 +1,4 @@
+import { labeled, msg } from './messages.ts'
 import { createHash } from 'node:crypto'
 import type { Action, Side, View } from '../types.ts'
 import type { Decision, Option } from './api.ts'
@@ -82,13 +83,13 @@ export function prepareResponse(g: Match, d: Decision, side: Side, generation: n
     // Keep voluntary break plans and letting unbroken subroutines fire
     // in the encounter controls, where the consequences are visible.
     const unsafe = side === 'runner' && window === 'encounter-ice' && game.run?.subs.some(s => !s.broken && !s.fired)
-    if (!unsafe) add('pass', { kind: 'continue', label: leave ? 'Leave unrezzed' : 'Pass priority' })
+    if (!unsafe) add('pass', { kind: 'continue', ...labeled(msg(leave ? 'Leave unrezzed' : 'Pass priority')) })
     for (const o of options) {
       if (o.kind !== 'ability' && o.kind !== 'rez' || o.breakQuote || o.secondary) continue
       add(pricedChoice(decision, o), o)
     }
   }
-  add('ask', { kind: 'ask', label: 'Ask me' })
+  add('ask', { kind: 'ask', ...labeled(msg('Ask me')) })
   const prepare: Offer = { when, window, ...(ice && { ice: ice.uid }), actions }
   return { prepare, prepared, plans }
 }

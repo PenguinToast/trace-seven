@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatMessage } from '../../ui/i18n/messages.ts'
-import { proseTranslator } from '../../ui/i18n/prose.ts'
-import { localizedLog, recordedCaption } from '../../ui/i18n/log.ts'
+import { renderMessage } from '../../engine/messages.ts'
+import * as L from '../../engine/logMessages.ts'
+import { displayLog } from '../../ui/i18n/log.ts'
+import { legacyLog } from '../../engine/legacyLog.ts'
+import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import { parseLog, type LogPart } from '../../ui/table/logText.ts'
@@ -67,25 +69,28 @@ test('Translations may reorder public log targets and costs without changing the
     'Server {n}': 'Server {n}',
     'Runner reveals {card}': '{card} aufgedeckt',
   }
-  const language = { locale: 'de', t: proseTranslator(phrases, formatMessage), title: (p: LogPart) => p.text }
-  const original = parseLog('Corp rezzes Palisade for 3 credits').parts
-  const rendered = localizedLog(original, language)
+  const language = { translate: (message: import('../../engine/messages.ts').Message) =>
+    renderMessage(message, key => phrases[key] ?? key, String), title: (p: LogPart) => p.text }
+  const original = legacyLog('Corp rezzes Palisade for 3 credits')
+  const rendered = displayLog(original, language)
   assert.equal(rendered.map(p => p.text).join(''), 'Die Corp zahlt 3 Credits für Palisade')
   assert.equal(rendered[1].kind, 'credits')
   assert.equal(rendered.at(-1)?.id, 'palisade')
-  assert.equal(original.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 credits')
-  const hidden = localizedLog(parseLog('Corp installs ice protecting Server 4').parts, language)
+  assert.equal(original.raw, 'Corp rezzes Palisade for 3 credits')
+  const hidden = displayLog(legacyLog('Corp installs ice protecting Server 4'), language)
   assert.equal(hidden.map(p => p.text).join(''), 'Die Corp schützt Server 4 mit Ice')
   assert(!hidden.some(p => p.id))
-  const list = localizedLog(parseLog('Runner reveals Daeg, First Net-Cat, Cleaver').parts, language)
+  const list = displayLog(legacyLog('Runner reveals Daeg, First Net-Cat, Cleaver'), language)
   assert.deepEqual(list.filter(p => p.id).map(p => p.id), ['daeg_first_net_cat', 'cleaver'])
   phrases['Corp rezzes {card} for {credits}'] = '{card} {card}'
-  assert.deepEqual(localizedLog(original, language), original)
+  const safe = displayLog(original, language)
+  assert.equal(safe.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 Credits')
+  assert.deepEqual(safe.filter(p => p.id).map(p => p.id), ['palisade'])
 })
 
 test('Nested effects and legacy events keep their public links and costs when translated', () => {
   const zh = language('zh-Hant', traditional)
-  const render = (s: string) => localizedLog(parseLog(s).parts, zh)
+  const render = (s: string) => displayLog(legacyLog(s), zh)
   const nested = render('ZATO City Grid targets Do 1 net damage. Give the Runner 1 tag.')
   assert.equal(nested.find(p => p.id)?.id, 'zato_city_grid')
   assert.deepEqual(nested.filter(p => p.kind !== 'text').map(p => p.kind), ['card', 'damage', 'tags'])
@@ -101,13 +106,29 @@ test('Nested effects and legacy events keep their public links and costs when tr
 test('Replay and rewind decisions retain public action costs, numbered subroutines and compound choices', () => {
   const zh = language('zh-Hant', traditional)
   const play = 'Play Hedge Fund 5₡'
-  assert.equal(recordedCaption(play, language('en')), play)
-  assert.match(recordedCaption(play, zh), /對沖基金.*5₡/)
-  const sub = recordedCaption('Break a subroutine · #1 ↳ Do 1 net damage.', zh)
+  assert.equal(language('en').translate(legacyMessage(play)), play)
+  assert.match(zh.translate(legacyMessage(play)), /對沖基金.*5₡/)
+  const sub = zh.translate(legacyMessage('Break a subroutine · #1 ↳ Do 1 net damage.'))
   assert.match(sub, /#1 ↳ .*1/)
   assert.doesNotMatch(sub, /[a-z{}]/i)
   const choice = 'Remove · recycle cards and advance'
-  assert.equal(recordedCaption('Choose · ' + choice, zh), zh.t('Choose') + ' · ' + zh.t(choice))
+  assert.equal(zh.translate(legacyMessage('Choose · ' + choice)), zh.t('Choose') + ' · ' + zh.t(choice))
   const revealed = 'Top of stack · Daeg, First Net-Cat, Cleaver'
-  assert.equal(recordedCaption(revealed, zh), localizedLog(parseLog(revealed).parts, zh).map(p => p.text).join(''))
+  assert.equal(zh.translate(legacyMessage(revealed)), displayLog(legacyLog(revealed), zh).map(p => p.text).join(''))
+})
+
+test('Live receipts use their own message, highlights and public links even when the transcript changes', () => {
+  const zh = language('zh-Hant', traditional)
+  const entry = L.line('corp', 'ice', L.text('Corp rezzes {card} for {credits}', {
+    card: L.card('Palisade'), credits: L.credits(3),
+  }))
+  const parts = displayLog({ ...entry, raw: 'Runner takes 1 tag · Ping' }, zh)
+  assert.deepEqual(parts.filter(p => p.id).map(p => p.id), ['palisade'])
+  assert.equal(parts.find(p => p.kind === 'credits')?.text, zh.translate(L.credits(3)))
+  assert.equal(parts.map(p => p.text).join(''), zh.translate(entry.message))
+  assert.ok(!parts.some(p => p.kind === 'tags'))
+  assert.ok(L.validLog(entry, entry.raw))
+  assert.equal(L.validLog({ ...entry }, 'Runner takes 1 tag · Ping'), false)
+  assert.ok(!L.validLog({ ...entry, id: 'ping' }, entry.raw))
+  assert.ok(!L.validLog({ ...entry, message: { ...entry.message, hidden: 'Ping' } }, entry.raw))
 })

@@ -1,3 +1,4 @@
+import type { Message } from './engine/messages.ts'
 export type Side = 'corp' | 'runner'
 export type MissionId =
   | 'theft'
@@ -65,7 +66,7 @@ export type Face = {
   strength?: number
   iceTypes?: string[]
   advancement?: number
-  subs?: { label: string; broken: boolean; fired: boolean; subEffect?: SubEffect }[]
+  subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; subEffect?: SubEffect }[]
   selected?: boolean
   face?: number
   title?: string
@@ -121,6 +122,7 @@ export type BreakQuote = {
   // A specialty ability authorizes just one activation. Its cost can
   // include counters, trashing a card, or credits per selected row.
   otherCost?: string
+  otherCostMessage?: Message
   exact?: number
 }
 type ChoicePurpose =
@@ -130,6 +132,7 @@ type ChoicePurpose =
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'preventDamage' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
+  labelMessage?: Message
   // Optional on earlier recordings. The canonical label is kept for old clients.
   message?: import('./engine/gameplayMessages.ts').ChoiceMessage
   key: string
@@ -141,6 +144,7 @@ export type Action = {
   dynamic?: string
   secondary?: boolean
   playWarning?: string
+  playWarningMessage?: Message
   emptyPurge?: boolean
   breakQuote?: BreakQuote
   // Also offer to pass the immediately following paid window on this approach.
@@ -187,9 +191,12 @@ export type Action = {
   // Public intent for this seat. Private rule values are never projected.
   pickGain?: number
   pickVerb?: string
+  pickVerbMessage?: Message
+  defaultDecline?: boolean
   // The matching event, only on simultaneous ability choices.
   trigger?: string
   triggerText?: string
+  triggerMessage?: Message
   triggerIncome?: number
   pickPurpose?: ChoicePurpose
   mode?: string | number
@@ -360,11 +367,16 @@ export type TransferEvent = {
   revealed?: true
 }
 // Only the source and stakes are public until both players commit.
-export type PsiBid = { id: string; uid: string; match: string; differ: string }
+export type PsiBid = {
+  id: string; uid: string
+  match: string; differ: string
+  matchMessage?: Message; differMessage?: Message
+}
 // One cost. Credits stay on their sources until the last amount is chosen.
 export type Funding = {
   cost: number
   reason: string
+  reasonMessage?: Message
   restriction?: 'stealth' | 'locked'
   sources: {
     kind: 'card' | 'run' | 'pool'
@@ -384,13 +396,14 @@ export type TraceBid = {
   link: number
   corp?: number // credits already spent when the Runner decides
   consequence: string
+  consequenceMessage?: Message
 }
 export type VirusRemoval = { uid: string; amount: number }
 export type PlayEvent =
   | { kind: 'recover'; side: Side; source?: string; handUid?: string; revealed?: true }
   | TransferEvent
-  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; intercept?: 'endRun' | 'encounter' }
-  | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
+  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter' }
+  | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
@@ -419,6 +432,8 @@ export type ResourceChange = {
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags' | 'badPub'
   amount: number
   source: string
+  sourceMessage?: Message
+  bankMessage?: Message
   // Printed card ID only when this viewer is told the single source's name.
   sourceId?: string
   // Only published for a single, public identity. Do not infer a source
@@ -448,6 +463,7 @@ export type CascadeEffect =
   | { kind: 'endRun' }
 export type CascadeRow = {
   label: string
+  labelMessage?: Message
   status: 'live' | 'broken' | 'resolving' | 'fired' | 'skipped'
   effects?: CascadeEffect[]
   // A subroutine still fires when an interrupt stops part of its effect.
@@ -469,7 +485,9 @@ export type PersistentChoice = {
   card?: string
   server?: string
   value?: string
+  valueMessage?: Message
   effect: string
+  effectMessage?: Message
 }
 export type View = {
   choices?: PersistentChoice[]
@@ -509,10 +527,12 @@ export type View = {
   }
   prepared?: string
   log: string[]
+  logMessages?: import('./engine/logMessages.ts').StructuredLog[]
   // Total events visible to this viewer on this branch. Absent on older recordings.
   logCount?: number
   events?: BoardEvent[]
   prompt?: string
+  promptMessage?: Message
   reaction?: {
     ordering?: boolean
     source?: string
@@ -525,7 +545,7 @@ export type View = {
   effectChoices?: {
     step: number
     limit?: number
-    rows: { mode: string; label: string; taken: number; warning?: string }[]
+    rows: { mode: string; label: string; labelMessage?: Message; taken: number; warning?: string; warningMessage?: Message }[]
   }
   funding?: Funding
   traceBid?: TraceBid
@@ -533,14 +553,15 @@ export type View = {
   // source stays anonymous under the same rule as the final damage receipt.
   incomingDamage?: { type: DamageType; amount: number; prevented: number; source?: string }
   psiBid?: PsiBid
-  pickGroup?: { commit: string; distinct?: boolean; remainder?: string }
+  pickGroup?: { commit: string; commitMessage?: Message; distinct?: boolean; remainder?: string; remainderMessage?: Message }
   pickHint?: string
+  pickHintMessage?: Message
   // Private destinations for a sequence of picks. Completed steps name prints only.
-  pickSteps?: { zone: string; task: string; id?: string }[]
+  pickSteps?: { zone: string; zoneMessage?: Message; task: string; taskMessage?: Message; id?: string }[]
   pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
   focus?: Face
   accessing?: CardAccess
-  priorAccess?: Readonly<{ id: string; index: number; summary: string }>
+  priorAccess?: Readonly<{ id: string; index: number; summary: string; summaryMessage?: Message }>
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {

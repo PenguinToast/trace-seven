@@ -12,7 +12,7 @@ export async function rulingChecks(rows) {
   // Database integration tests run in npm test. Building the card catalog
   // needs only the in-process rules suites.
   const suite = files.filter((f) => f.endsWith('.test.ts') && !f.startsWith('tests/server/')).sort()
-  for await (const { type, data } of run({ files: suite, concurrency: 4 })) {
+  for await (const { type, data } of run({ files: suite, concurrency: 4, execArgv: [...process.execArgv, '--import', './tests/auditGameplay.ts'] })) {
     if (type === 'test:fail') {
       console.error(data.name, data.details.error)
       throw new Error('Rules check failed')

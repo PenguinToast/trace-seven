@@ -5,7 +5,10 @@ import { cards } from '../../catalog.ts'
 import {
   choiceLabel, gainedTypes, iceKinds, lycianSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from '../../engine/gameplayMessages.ts'
-import { localizedLog, recordedCaption } from '../../ui/i18n/log.ts'
+import { cardName, english, labeled, msg } from '../../engine/messages.ts'
+import { displayLog } from '../../ui/i18n/log.ts'
+import { legacyLog } from '../../engine/legacyLog.ts'
+import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { breakerPairs } from '../../ui/table/breakerPairs.ts'
@@ -29,15 +32,15 @@ for (const locale of translated) {
       const { label } = choiceLabel(message)
       assert.equal(caption(label, undefined, message), expected, label)
       assert.equal(caption(label), expected, label)
-      assert.equal(recordedCaption(label, lang), expected, label)
+      assert.equal(lang.translate(legacyMessage(label)), expected, label)
     }
     const receipt = (raw: string, expected: string) => {
       const original = parseLog(raw).parts
-      const parts = localizedLog(original, lang)
+      const parts = displayLog(legacyLog(raw), lang)
       assert.equal(parts.map(p => p.text).join(''), expected, raw)
       const links = (items: typeof parts) => items.filter(p => p.kind !== 'text').map(p => p.id ?? p.kind).sort()
       assert.deepEqual(links(parts), links(original), raw)
-      assert.equal(recordedCaption(raw, lang), expected, raw)
+      assert.equal(lang.translate(legacyLog(raw).message), expected, raw)
     }
     for (const type of iceKinds) {
       assert.ok(pack[type], type)
@@ -48,7 +51,7 @@ for (const locale of translated) {
       receipt(gainedTypes('Tithe', [type], true) + ' · Pelangi · 1 virus counter',
         [gain, title({ id: 'pelangi' }), t('{n} virus counter', { n: 1 })].join(' · '))
       const question = 'Which subtype should Tithe gain for this encounter?'
-      assert.equal(recordedCaption(question + ' · ' + type + ' · already present', lang), caption(question) + ' · ' + already)
+      assert.equal(lang.translate(legacyLog(question + ' · ' + type + ' · already present').message), caption(question) + ' · ' + already)
       const effect = 'This ice gains ' + type + ' for this encounter.'
       assert.equal(caption(effect), t('This ice gains {0} for this encounter.', { 0: t(type) }))
     }
@@ -57,7 +60,7 @@ for (const locale of translated) {
       liveAndReplay({ kind: 'iceTypes', types }, words.join(' + '))
       const prompt = 'Choose ice subtypes · ' + types.join(' + ')
       assert.equal(caption(prompt), t('Choose ice subtypes') + ' · ' + words.join(' + '))
-      assert.equal(recordedCaption(prompt, lang), caption(prompt))
+      assert.equal(lang.translate(legacyMessage(prompt)), caption(prompt))
       receipt(gainedTypes('Lycian Multi-Munition', types, false),
         t('{card} gains {types}', { card: title({ id: 'lycian_multi_munition' }), types: words.join(', ') }))
     }
@@ -80,7 +83,7 @@ for (const locale of translated) {
       const raw = 'Pay ' + cost + ' for an extra access?'
       const expected = t('Pay {0} for an extra access?', { 0: t(cost) })
       assert.equal(caption(raw), expected)
-      assert.equal(recordedCaption(raw, lang), expected)
+      assert.equal(lang.translate(legacyMessage(raw)), expected)
     }
     for (const cost of prices) {
       const credits = t(cost === 1 ? '{n} stealth credit' : '{n} stealth credits', { n: cost })
@@ -113,3 +116,20 @@ for (const locale of translated) {
     }
   })
 }
+
+test('a live choice localizes only its template and explicitly marked cards, even after serialization', () => {
+  const key = 'Choose {0} for {1}'
+  const literal = 'Draw · $& {0}'
+  const move = labeled(msg(key, cardName('Tithe'), literal))
+  const languagePack = language('zh-Hant', {
+    [key]: '為{1}選擇{0}',
+    [move.label]: 'Wrong lookup',
+    [literal]: 'Wrong substitution',
+  })
+  const recorded = JSON.parse(JSON.stringify(move))
+  assert.equal(languagePack.label(recorded), '為' + literal + '選擇' + languagePack.title({ id: 'tithe' }))
+  assert.equal(english(recorded.labelMessage), move.label)
+  // An interrupted catalog update must not discard or duplicate a cost.
+  const damaged = language('zh-Hant', { [key]: '選擇{0}或{0}' })
+  assert.equal(damaged.label(move), 'Choose ' + damaged.title({ id: 'tithe' }) + ' for ' + literal)
+})

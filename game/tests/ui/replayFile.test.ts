@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { gzipSync } from 'node:zlib'
 import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
@@ -489,7 +490,10 @@ test('Replay receipts follow the played card across title changes without guessi
     }))
     return summarizeChanges(tape.views[0], tape.views[1]).rows
   }
-  for (const receipt of after.resources!) receipt.source = 'Previous printing'
+  for (const receipt of after.resources!) {
+    delete receipt.sourceMessage
+    receipt.source = 'Previous printing'
+  }
   const renamed = await rows()
   assert.equal(renamed.length, 1)
   assert.equal(renamed[0].label, 'Previous printing')
@@ -528,7 +532,9 @@ test('A replay preserves an identity return from Archives without linking the fa
 
 test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
   for (const p of ['corp', 'runner', 'omni'] as const) {
-    const raw = JSON.stringify(recording(p))
+    const raw = JSON.stringify({
+      ...recording(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
+    })
     const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
     assert.ok(gzip)
     for (const file of [json(tape), gzip]) {
@@ -597,4 +603,44 @@ test('Bound both file size and expanded gzip size before parsing boards', async 
   await assert.rejects(importReplay(new Blob([large])), /32 MiB/)
   await assert.rejects(importReplay(new Blob([new Uint8Array(gzipSync(large, { level: 1 }))])), /32 MiB/)
   await assert.rejects(importReplay(new Blob([new Uint8Array([0x1f, 0x8b])])), /incomplete/)
+})
+
+test('old replies and files promote only visible text and cannot re-export stale bytes or forged captions', async () => {
+  const tape = recording('corp')
+  const v = tape.views[0]
+  v.decision = 'corp'
+  v.actions = [{ key: '1', kind: 'keep', label: 'Keep' }]
+  v.prompt = 'Keep or mulligan?'
+  v.pickHint = 'Choose a card'
+  v.effectChoices = { step: 1, rows: [{ mode: '1', label: 'Draw 1 card', taken: 0 }] }
+  v.log = ['Turn 1 · corp', 'Old rule from a retired build']
+  delete v.logMessages
+  delete v.promptMessage
+  delete v.pickHintMessage
+  const raw = JSON.stringify(tape)
+  const reply = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
+  assert.equal(reply.gzip, undefined)
+  const promoted = (await importReplay(json(tape))).tape
+  assert.deepEqual(promoted, reply.tape)
+  assert.deepEqual(promoted.decisionMessages!.map(english), tape.decisions)
+  assert.equal(promoted.decisionMessages![1].key, '@join')
+  const view = promoted.views[0]
+  assert.equal(english(view.actions[0].labelMessage!), 'Keep')
+  assert.equal(english(view.promptMessage!), v.prompt)
+  assert.equal(english(view.pickHintMessage!), v.pickHint)
+  assert.equal(english(view.effectChoices!.rows[0].labelMessage!), 'Draw 1 card')
+  assert.deepEqual(view.logMessages!.map(m => m.raw), v.log)
+  assert.deepEqual((await importReplay(json(promoted))).tape, promoted)
+
+  const invalid = async (change: (copy: Tape) => void) => {
+    const copy = structuredClone(promoted)
+    change(copy)
+    await assert.rejects(importReplay(json(copy)), /move 0|positions or decisions/)
+  }
+  await invalid(t => { t.decisionMessages!.pop() })
+  await invalid(t => { t.decisionMessages![1] = msg('Opening deal') })
+  await invalid(t => { t.views[0].actions[0].labelMessage = msg('Mulligan') })
+  await invalid(t => { t.views[0].logMessages!.reverse() })
+  await invalid(t => { Object.assign(t.views[0].logMessages![0], { secret: 'do not export' }) })
+  await invalid(t => { Object.assign(t.views[0].promptMessage!, { secret: 'do not export' }) })
 })

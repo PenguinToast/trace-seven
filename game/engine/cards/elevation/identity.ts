@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { duringRun, optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
 import {
@@ -39,7 +41,7 @@ export const identityCards: Record<string, Definition> = {
     'success',
     function* (g, p) {
       g.gain(R, 1)
-      const t = yield* g.pick(C, 'Trash from HQ', g.corp.hand, false, p, { purpose: 'trash' })
+      const t = yield* g.pick(C, msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' })
       if (t) yield* g.trashMany([t], C)
     },
     (g) => !!g.run!.flags.resolved,
@@ -57,7 +59,7 @@ export const identityCards: Record<string, Definition> = {
       function* (g, p) {
         const c = (yield* g.pick(
           R,
-          'Install with a discount of 2',
+          msg('Install with a discount of 2'),
           g.runner.hand.filter((t) => g.canInstall(t, 2)),
           false,
           p,
@@ -83,9 +85,9 @@ export const identityCards: Record<string, Definition> = {
       look(g, p, [q])
       if (
         (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event'))) &&
-        (yield* g.yes(R, 'Reveal ' + q.card.title + ' and add it to your grip?', q))
+        (yield* g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q))
       ) {
-        g.revealCards(R, [q], { by: 'Runner' })
+        g.revealCards(R, [q], { capitalized: true })
         g.move(q, 'hand')
       }
     })),
@@ -96,7 +98,7 @@ export const identityCards: Record<string, Definition> = {
       const back = p.marks.face
       if (
         canFlipDewi(g, back) &&
-        (yield* g.yes(R, 'Flip Dewi and ' + (back ? 'draw a card?' : 'gain a credit?'), p))
+        (yield* g.yes(R, back ? msg('Flip Dewi and draw a card?') : msg('Flip Dewi and gain a credit?'), p))
       ) {
         flip(g, p)
         if (back) yield* g.draw(R, 1)
@@ -109,7 +111,7 @@ export const identityCards: Record<string, Definition> = {
       (c) =>
         c.marks.discarded === g.serial && ['hardware', 'program'].includes(c.card.type) && g.canInstall(c),
     )
-    const q = yield* g.pick(R, 'Install a discarded card?', list, true, p, { installDiscount: 0 })
+    const q = yield* g.pick(R, msg('Install a discarded card?'), list, true, p, { installDiscount: 0 })
     if (q) yield* g.install(q)
   }),
   leo_construction_labor_solutions: {
@@ -119,7 +121,7 @@ export const identityCards: Record<string, Definition> = {
       { caption: 'Trash bioroid · end run', clickCost: 0, oncePerTurn: true },
       'Trash a bioroid · end the run',
       function* (g, p) {
-        const t = yield* g.pick(C, 'Choose a bioroid to trash', bioroids(g), false, p, { purpose: 'trash' })
+        const t = yield* g.pick(C, msg('Choose a bioroid to trash'), bioroids(g), false, p, { purpose: 'trash' })
         if (t) {
           yield* g.trash(t)
           g.endRun()
@@ -145,14 +147,14 @@ export const identityCards: Record<string, Definition> = {
       damage: gainPower,
       trash: gainPower,
       turnStart: optionalWhen((_g, p) => p.counters.power >= 2, function* (g, p) {
-        if (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p, 'draw')) {
+        if (yield* g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw')) {
           increase(p, 'power', -2)
-          g.log('Corp spends 2 power counters to look at R&D · ' + p.card.title)
+          g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
           const top = g.corp.deck.slice(0, 3)
           look(g, p, top)
-          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p, { purpose: 'trash', fromTop: top })
+          const t = yield* g.pick(C, msg('Trash 1 and add the rest to HQ'), top, false, p, { purpose: 'trash', fromTop: top })
           if (t) {
-            g.log('Corp trashes card ' + (top.indexOf(t) + 1) + ' from the top of R&D')
+            g.log(L.corp(L.text('Corp trashes card {n} from the top of {server}', { n: top.indexOf(t) + 1, server: L.msg('R&D') })))
             yield* g.trash(t)
           }
           for (const c of top) if (c !== t) g.move(c, 'hand')
@@ -164,7 +166,7 @@ export const identityCards: Record<string, Definition> = {
     if (g.corp.hand.length > 3 || !g.corp.credits) return
     const t = yield* g.pick(
       C,
-      'Pay 1 to place an advancement?',
+      msg('Pay 1 to place an advancement?'),
       g.installed(C).filter((c) => !c.rezzed && canAdvance(c)),
       true,
       p,
@@ -202,7 +204,7 @@ export const identityCards: Record<string, Definition> = {
       optionalWhen(g => !!g.corp.hand.length, function* (g, p) {
         const c = yield* g.pick(
           C,
-          'Reveal and install from HQ for free?',
+          msg('Reveal and install from HQ for free?'),
           g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
           true,
           p,
@@ -232,10 +234,10 @@ export const identityCards: Record<string, Definition> = {
     },
     on: {
       install: function* (g, p, t) {
-        if (t && (yield* g.yes(C, 'Install ' + t.card.title + ' faceup?', t))) {
+        if (t && (yield* g.yes(C, msg('Install {0} faceup?', cardName(t.card.title)), t))) {
           t.faceup = true
           g.disclose()
-          g.log('Faceup · ' + t.card.title)
+          g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
         }
       },
       access: function* (g, p) {
@@ -250,7 +252,7 @@ export const identityCards: Record<string, Definition> = {
       'agendaOpCredit',
       function* (g, p) {
         stamp(g, p)
-        if (yield* g.yes(C, 'Draw 1 card?', p, 'draw')) yield* g.draw(C, 1)
+        if (yield* g.yes(C, msg('Draw {0} card?', 1), p, 'draw')) yield* g.draw(C, 1)
       },
       g => g.flags.agendaOpCredit === 1,
       turnLimit('Bonus draw', g => g.flags.agendaOpCredit),

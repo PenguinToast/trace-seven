@@ -1,10 +1,12 @@
+import { damage } from '../../engine/logMessages.ts'
+import { english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { SubroutineNumber } from './Subroutines.tsx'
-import { keywordText } from './keywordText.tsx'
+import { displayKeywords } from './keywordText.tsx'
 import { glossaryEntry } from './lessonTerms.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { Glyph } from '../icons.tsx'
@@ -13,42 +15,48 @@ import { pileAnchor } from './pileAnchor.ts'
 import './cascade.css'
 
 function outcome(effect: CascadeEffect) {
-  if (effect.kind === 'endRun') return 'Run ended'
-  if (effect.kind === 'damage') return effect.amount + ' ' + effect.type + ' damage'
-  const side = effect.side === 'corp' ? 'Corp ' : ''
-  if (effect.kind === 'credits') return side + effect.before + ' → ' + effect.after + '₡'
+  if (effect.kind === 'endRun') return msg('Run ended')
+  if (effect.kind === 'damage') return damage(effect.amount, effect.type)
+  if (effect.kind === 'credits') {
+    const balance = msg('{0} → {1}₡', effect.before, effect.after)
+    return effect.side === 'corp' ? joinMessages([msg('Corp'), balance], ' ') : balance
+  }
   const delta = effect.after - effect.before
-  return (delta > 0 ? '+' : '−') + Math.abs(delta) + (Math.abs(delta) === 1 ? ' tag' : ' tags')
+  return msg(Math.abs(delta) === 1 ? '{0} tag' : '{0} tags', (delta > 0 ? '+' : '−') + Math.abs(delta))
 }
 
 const statuses = { broken: 'Broken', skipped: 'Skipped', fired: 'Fired', resolving: 'Resolving', live: 'Pending' }
 
-function CascadeRows({ cascade: c, named, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
-  const { card: localize, t, locale } = useLanguage()
+function CascadeRows({ cascade: c, named: showName, runContinues }: { cascade: Cascade; named?: boolean; runContinues?: boolean }) {
+  const language = useLanguage()
+  const { card: localize, t, locale, translate } = language
   const art = useCardArt()
   const card = localize(cards[c.ice.id])
   return <div data-cascade={c.seq}>
-    {c.rows.map(({ status, label, effects, prevented }, i) => {
+    {c.rows.map(({ status, label, labelMessage, effects, prevented }, i) => {
       const stop = prevented?.some(p => p.kind === 'endRun')
-      const result = effects?.length ? keywordText(effects.map(outcome).join(' · '))
+      const instruction = translate(labelMessage ?? msg('@legacy', label))
+      const results = effects?.length && joinMessages(effects.map(outcome))
+      const result = results ? displayKeywords(translate(results), undefined, language, english(results))
         : t(prevented?.length && status === 'fired' ? 'Prevented' : statuses[status])
       return <div key={i} data-status={status} data-prevented={prevented?.length || undefined}>
         <i aria-hidden="true" />
         <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
         <span className="subText">
-          {named && <b data-preview={art(card.art)}>{card.title} · </b>}
-          {keywordText(label, undefined, false, stop ? glossaryEntry('End the run') : undefined)}
+          {showName && <b data-preview={art(card.art)}>{card.title} · </b>}
+          {displayKeywords(instruction, undefined, language, label, false, stop ? glossaryEntry('End the run') : undefined)}
         </span>
         <strong>{result}</strong>
         {prevented?.map((p, j) => {
           const source = cards[p.source]
-          const detail = p.kind === 'damage' ? p.amount + ' ' + p.type + ' damage prevented'
-            : runContinues && c.complete ? 'Run continues'
-            : effects?.length || status !== 'fired' ? 'Stop prevented' : undefined
+          const detail = p.kind === 'damage'
+            ? locale === 'en' ? english(damage(p.amount, p.type)) + ' prevented'
+              : translate(named('Prevented {damage}', { damage: damage(p.amount, p.type) }))
+            : runContinues && c.complete ? t('Run continues')
+            : effects?.length || status !== 'fired' ? t('Stop prevented') : undefined
           return <span className="preventionSource" key={j}>
             <b data-preview={art(source.art)}><img alt="" src={art(source.art)} />{localize(source).title}</b>
-            {detail && <span>{p.kind === 'damage' && locale !== 'en'
-              ? t('Prevented') + ' ' + t(p.amount + ' ' + p.type + ' damage') : t(detail)}</span>}
+            {detail && <span>{detail}</span>}
           </span>
         })}
       </div>

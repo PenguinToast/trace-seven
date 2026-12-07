@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
 import { amounts, psi } from '../shared/events.ts'
@@ -30,29 +31,29 @@ export const upgradeCards: Record<string, Definition> = {
     runCost: runTax,
     runClicks: runTax,
     ...onStart(loaded(0, 'power')),
-    abilities: click('Spend 1 click to add a power counter', earned),
+    abilities: click('Spend 1 click to add a power counter', msg('+1 power'), earned),
   },
   letheia_nisei: {
     runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
     when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },
     on: {
       approachServer: function* (g, p) {
-        if (!(yield* psi(g, p, { match: 'Continue toward the server', differ: 'Corp may trash Letheia Nisei to send the Runner back outside' }))) return
+        if (!(yield* psi(g, p, { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside') }))) return
         if (!(yield* g.yes(C, {
-          prompt: 'Send the Runner back outside this server? They can jack out or approach again.',
-          yes: 'Trash Letheia Nisei', no: 'Keep upgrade',
+          prompt: msg('Send the Runner back outside this server? They can jack out or approach again.'),
+          yes: msg('Trash Letheia Nisei'), no: msg('Keep upgrade'),
         }, p))) return
         const n = server(g, p)!.ice.length
         yield* g.trash(p)
         g.run!.position = n
-        if (yield* g.yes(R, 'Letheia Nisei sent you back outside the server. Jack out?', undefined, 'jackOut')) yield* g.jackOut()
+        if (yield* g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut')) yield* g.jackOut()
       },
     },
   },
   increased_drop_rates: {
     revealFromRD: true,
     access: function* (g, p) {
-      if (yield* g.yes(R, 'Take 1 tag to keep the Corp from removing 1 bad publicity?', p))
+      if (yield* g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p))
         yield* g.tag(1, true)
       else yield* g.badPublicity(-1)
     },
@@ -63,7 +64,7 @@ export const upgradeCards: Record<string, Definition> = {
     rez: function* (g, p) {
       const n = yield* g.choose(
         C,
-        'Pay for power counters',
+        msg('Pay for power counters'),
         amounts(Math.min(4, g.money(C)), '₡'),
         p,
       )
@@ -89,10 +90,10 @@ export const upgradeCards: Record<string, Definition> = {
         if (
           yield* g.choose(
             C,
-            p.card.title,
+            cardName(p.card.title),
             [
-              { value: 'gain', label: 'Gain 2 credits' },
-              { value: 'draw', label: 'Draw 1 card' },
+              { value: 'gain', ...labeled(msg('Gain 2 credits')) },
+              { value: 'draw', ...labeled(msg('Draw 1 card')) },
             ],
             p,
           )
@@ -109,12 +110,12 @@ export const upgradeCards: Record<string, Definition> = {
       const id = accessOrigin(p)
       const q = yield* g.pick(
         C,
-        'Trash Ganked! to force an encounter?',
+        msg('Trash Ganked! to force an encounter?'),
         g.servers.find((s) => s.id === id)?.ice.filter((t) => t.rezzed) || [],
         true,
         p,
         { verb: 'Encounter',
-          hint: 'Choose rezzed ice protecting this server. The Runner encounters it immediately.' },
+          hint: msg('Choose rezzed ice protecting this server. The Runner encounters it immediately.') },
       )
       if (q) {
         yield* g.trash(p, true)
@@ -128,7 +129,7 @@ export const upgradeCards: Record<string, Definition> = {
     ...onStart(orderAs('soloChoice', function* (g, p) {
       const q = yield* g.pick(
         C,
-        'Advance a card in this root',
+        msg('Advance a card in this root'),
         server(g, p)?.root || [],
         false,
         undefined,
@@ -144,7 +145,7 @@ export const upgradeCards: Record<string, Definition> = {
       turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Advance protecting ice',
+          msg('Advance protecting ice'),
           server(g, p)?.ice || [],
           false,
           undefined,
@@ -155,8 +156,8 @@ export const upgradeCards: Record<string, Definition> = {
       approachServer: function* (g, p) {
         const n = cayambeToll(g, p)
         if (g.money(R) >= n && (yield* g.yes(R, {
-          prompt: n ? 'Pay 2₡ per advanced ice to continue?' : 'No ice is advanced. Continue for free?',
-          yes: n ? 'Pay ' + n + '₡' : 'Continue run', no: 'End the run',
+          prompt: n ? msg('Pay 2₡ per advanced ice to continue?') : msg('No ice is advanced. Continue for free?'),
+          yes: n ? msg('Pay {0}₡', n) : msg('Continue run'), no: msg('End the run'),
         }, p))) yield* g.fund(R, n)
         else g.endRun()
       },

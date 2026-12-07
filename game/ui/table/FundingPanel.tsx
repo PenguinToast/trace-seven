@@ -13,13 +13,14 @@ type Source = Funding['sources'][number]
 export function FundingPanel({ payment, board, actions, log }: {
   payment: Funding; board: BoardControls; actions: Action[]; log: ReactNode
 }) {
-  const { t, phrase, caption, text } = useLanguage()
+  const language = useLanguage()
+  const { t, phrase, translate, text } = language
   const faceArt = useFaceArt()
   const { v, control, pressed, disabled, preview, open } = board
   const { reason, sources, cost, restriction } = payment
   const places = cardLocations(v)
   const name = (s: Source) => s.kind === 'pool' ? t('Pool') : s.kind === 'run' ? t('Run credits')
-    : caption((s.uid && fundingName(v, s.uid, places)) || 'Card', s.uid ? places.get(s.uid)?.face.id : undefined)
+    : (s.uid && fundingName(v, s.uid, places, language)) || t('Card')
   const at = sources.findIndex(s => s.assigned == null)
   if (at < 0) return null
   const source = sources[at]
@@ -35,7 +36,7 @@ export function FundingPanel({ payment, board, actions, log }: {
   function spend(a: Action) {
     if (typeof a.mode !== 'number') return null
     const rest = remaining - a.mode
-    const title = a.mode ? 'Use ' + a.mode + '₡' : 'Skip'
+    const title = a.mode ? t('Use {0}₡', { 0: a.mode }) : t('Skip')
     const outcome = !rest ? t('Pays in full')
       : next.length === 1 ? t('{0} pays {1}₡', { 0: t(next[0].kind === 'pool' ? 'Pool' : 'Card'), 1: rest })
       : rest === later ? t('Use all left') : t('{n}₡ to go', { n: rest })
@@ -46,20 +47,21 @@ export function FundingPanel({ payment, board, actions, log }: {
     return <button key={a.key} {...control(a)} onClick={() => pressed(a.key)}
       data-empties={!!empties.length || undefined}
       aria-description={empties.length ? t('Empties {0}', { 0: empties.join(', ') }) : undefined}
-      aria-label={text(t(title) + (a.mode ? ' · ' : ' ') + label + ' · ' + outcome)}>
-      <b>{richText(t(title))}</b><span>{richText(outcome)}</span>
+      aria-label={text(title + (a.mode ? ' · ' : ' ') + label + ' · ' + outcome)}>
+      <b>{richText(title)}</b><span>{richText(outcome)}</span>
     </button>
   }
   const many = actions.length > 9
   return <section className="fundingPanel" aria-label={t('Choose credit sources')}>
-    <header><b>{caption(reason)}</b><span>{richText(t(ready ? remaining + '₡ left' : 'Pay ' + cost + '₡'))}</span>{log}</header>
+    <header><b>{payment.reasonMessage ? translate(payment.reasonMessage) : reason}</b><span>{richText(ready ? t('{0}₡ left', { 0: remaining }) : t('Pay {0}₡', { 0: cost }))}</span>{log}</header>
     <div className="fundingMeter" aria-hidden><i style={{ width: (ready / cost * 100) + '%' }} /></div>
     <div key={at} className="fundingSource" aria-live="polite">
       {source.uid && v.focus
         ? <button className="bare" {...preview.link(undefined, source.uid)} data-preview={faceArt(v.focus)}
             aria-label={t('Inspect') + ' ' + label} onClick={() => open('detail')}>{label} <Glyph name="info" /></button>
         : <b>{label}</b>}
-      <span>{richText(t([source.total + '₡ available', note, min && 'Use at least ' + min + '₡'].filter(Boolean).join(' · ')))}</span>
+      <span>{richText([t('{0}₡ available', { 0: source.total }), note && t(note),
+        min && t('Use at least {0}₡', { 0: min })].filter(Boolean).join(' · '))}</span>
     </div>
     {actions.length > 0 && <fieldset disabled={disabled}>
       <div className="fundingOffers">
@@ -71,7 +73,7 @@ export function FundingPanel({ payment, board, actions, log }: {
     </fieldset>}
     {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</b>}
     {sources.length > 2 && <div className="fundingLine">
-      <b>{richText(t(ready + ' of ' + cost + '₡ assigned'))}</b>
+      <b>{richText(t('{0} of {1}₡ assigned', { 0: ready, 1: cost }))}</b>
       <span>{ready ? richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))
         : t('{0} sources left', { 0: sources.length - at })}</span>
     </div>}

@@ -33,7 +33,8 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate) 
   if (source.dataset.actionNote) {
     const note = document.createElement('span')
     note.className = 'previewAction'
-    note.textContent = t(source.dataset.actionNote)
+    // Action notes already contain localized card names, amounts and actions.
+    note.textContent = source.dataset.actionNote
     summary.append(note)
   }
   if (summary.childElementCount) (preview.querySelector('.previewNotes') ?? preview).append(summary)

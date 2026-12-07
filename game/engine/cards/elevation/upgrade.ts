@@ -1,3 +1,4 @@
+import { cardName, msg } from '../../messages.ts'
 import type { Definition } from '../../api.ts'
 import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
 
@@ -8,7 +9,7 @@ export const upgradeCards: Record<string, Definition> = {
       actionEnd: function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Install ice with a 1-credit discount and move Mercia?',
+          msg('Install ice with a {0}-credit discount and move Mercia?', 1),
           g.corp.hand.filter(ice),
           true,
           p,
@@ -29,18 +30,18 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachIce: attacks },
     on: {
       approachIce: function* (g, p, old) {
-        if (!old || !(yield* g.yes(C, 'Trash Mitra Aman for 3 credits and a possible swap?', p))) return
+        if (!old || !(yield* g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p))) return
         yield* g.trash(p)
         g.gain(C, 3)
         const q = yield* g.pick(
           C,
-          'Replace ' + old.card.title + '?',
+          msg('Replace {0}?', cardName(old.card.title)),
           [...g.corp.hand, ...g.corp.discard].filter(ice),
           true,
           undefined,
           {
             verb: 'Swap in',
-            hint: 'The old ice goes to HQ or Archives, wherever the new ice came from. You keep the 3 credits either way.',
+            hint: msg('The old ice goes to HQ or Archives, wherever the new ice came from. You keep the 3 credits either way.'),
             declineLabel: 'Keep current ice',
           },
         )

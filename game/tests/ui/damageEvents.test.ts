@@ -1,3 +1,4 @@
+import * as L from '../../engine/logMessages.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { View } from '../../types.ts'
@@ -12,7 +13,7 @@ test('Report only damage that survived prevention, independently of the log word
   const ice = live(g, 'karuna', 'hq')
   live(g, 'prana_condenser')
   const before = g.project('runner')
-  g.log('Runner suffers 2 net damage · Karunā')
+  g.log(L.event(L.msg('Runner suffers 2 net damage · Karunā')))
   const hit = g.damage(2, 'net', ice)
   assert.equal(hit.next().done, false)
   const interrupt = g.project('runner')

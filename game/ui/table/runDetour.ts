@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { runLight } from './runLight.ts'
@@ -41,7 +42,7 @@ export function animateDetour(rail: HTMLElement, uid: string, delay = 0) {
   const label = document.createElement('span')
   label.className = 'bypassCaption'
   label.setAttribute('aria-hidden', 'true')
-  label.textContent = motionText('Bypassed')
+  label.textContent = motionText(msg('Bypassed'))
   ice.append(label)
   moves.push(label.animate([
     { opacity: 0, scale: .85 }, { opacity: 1, scale: 1.06, offset: .15 }, { scale: 1, offset: .31 },

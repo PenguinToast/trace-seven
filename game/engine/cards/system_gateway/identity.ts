@@ -1,5 +1,5 @@
+import { creditMessage, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { creditText } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
@@ -22,13 +22,13 @@ const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'u
   const { choices, targets } = swapChoices(g)
   const a = yield* g.pick(
     'runner',
-    'Swap two pieces of ice?',
+    msg('Swap two pieces of ice?'),
     targets,
     true,
     p,
   )
   if (!a) return
-  const b = (yield* g.pick('runner', 'Choose another piece of ice', choices(a), false, p))!
+  const b = (yield* g.pick('runner', msg('Choose another piece of ice'), choices(a), false, p))!
   swapIce(g, a, b, 'runner')
 })
 
@@ -49,7 +49,7 @@ export const identityCards: Record<string, Definition> = {
     on: {
       runEnd: function* (g, p) {
         const n = g.run!.accessed
-        if (yield* g.yes('runner', 'Use Zahya to gain ' + creditText(n) + '? Once per turn.', p)) {
+        if (yield* g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(n)), p)) {
           p.marks.used = g.serial
           yield* gain(n)(g, p)
         }
@@ -59,13 +59,13 @@ export const identityCards: Record<string, Definition> = {
   tao_salonga_telepresence_magician: { on: { score: swap, steal: swap } },
   haas_bioroid_precision_design: {
     orderText: { score: g => g.corp.discard.length
-      ? 'May return 1 card from Archives to HQ.' : 'Archives is empty. Resolving now returns nothing.' },
+      ? msg('May return 1 card from Archives to HQ.') : msg('Archives is empty. Resolving now returns nothing.') },
     mod: { handSize: () => 1 },
     on: {
       score: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {
         const t = yield* g.pick(
           'corp',
-          'Return a card from Archives to HQ?',
+          msg('Return a card from Archives to HQ?'),
           g.corp.discard,
           true,
           p,
@@ -87,10 +87,10 @@ export const identityCards: Record<string, Definition> = {
         if (
           yield* g.choose(
             'corp',
-            'Reality Plus',
+            msg('Reality Plus'),
             [
-              { value: 'gain', label: 'Gain 2 credits' },
-              { value: 'draw', label: 'Draw 2 cards' },
+              { value: 'gain', ...labeled(msg('Gain 2 credits')) },
+              { value: 'draw', ...labeled(msg('Draw 2 cards')) },
             ],
             p,
             'mode',

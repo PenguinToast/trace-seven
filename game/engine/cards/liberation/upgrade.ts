@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
@@ -32,7 +33,7 @@ const otherRezzedIce = (g: Game, target?: Piece) =>
 const movedCard: Effect = function* (g, p) {
   const q = yield* g.pick(
     C,
-    'Place a first advancement counter?',
+    msg('Place a first advancement counter?'),
     server(g, p)?.ice.filter((t) => !t.counters.advancement) || [],
     true,
     p,
@@ -42,8 +43,8 @@ const movedCard: Effect = function* (g, p) {
 }
 
 const installRez: Effect = function* (g, p) {
-  if (!(yield* g.yes(C, 'Search R&D for ice to install and rez?', p))) return
-  const q = yield* g.pick(C, 'Choose ice', g.corp.deck.filter(ice), true)
+  if (!(yield* g.yes(C, msg('Search R&D for ice to install and rez?'), p))) return
+  const q = yield* g.pick(C, msg('Choose ice'), g.corp.deck.filter(ice), true)
   if (q) g.move(q, 'other')
   g.shuffle(C)
   if (!q) return
@@ -63,7 +64,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: {
       turnEnd: move,
       success: function* (g, p) {
-        if (yield* psi(g, p, { match: 'Skip Adrian Seis', differ: 'Access only Adrian Seis' })) {
+        if (yield* psi(g, p, { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis') })) {
           g.run!.flags.onlyAccess = 1
           g.run!.flags['only:' + p.uid] = 1
         } else g.run!.flags['skip:' + p.uid] = 1
@@ -85,9 +86,9 @@ export const upgradeCards: Record<string, Definition> = {
               kind: 'expend',
               card: p.uid,
               id: p.id,
-              label: 'Expend for 1 meat damage',
+              ...labeled(msg('Expend for 1 meat damage')),
               exec: function* () {
-                yield* g.fund(C, 1, { clicks: 1, reason: 'to expend' })
+                yield* g.fund(C, 1, { clicks: 1, reason: 'expend' })
                 g.revealCards(C, [p])
                 yield* g.trash(p, true)
                 yield* g.damage(1, 'meat', p)
@@ -98,7 +99,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { access: (_g, p) => p.rezzed },
     access: function* (g, p) {
       if (g.money(C) >= 2 && (yield* g.yes(C, {
-        prompt: 'Pay 2₡ to do 2 meat damage?', yes: 'Pay 2₡', no: 'Skip damage',
+        prompt: msg('Pay 2₡ to do 2 meat damage?'), yes: msg('Pay {0}₡', 2), no: msg('Skip damage'),
       }, p))) {
         yield* g.fund(C, 2)
         yield* g.damage(2, 'meat', p)
@@ -118,7 +119,7 @@ export const upgradeCards: Record<string, Definition> = {
       rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'unavailable', function* (g, p, t) {
         const q = yield* g.pick(
           C,
-          'Derez another ice to give ' + t!.card.title + ' +3 strength for this run?',
+          msg('Derez another ice to give {0} +3 strength for this run?', cardName(t!.card.title)),
           otherRezzedIce(g, t),
           true,
           p,
@@ -130,7 +131,7 @@ export const upgradeCards: Record<string, Definition> = {
           yield* g.emit('derez', q)
           const key = 'strength:' + t.uid
           g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
-          runChoice(g, p, { card: t, effect: 'This ice gets +3 strength for the rest of the run.' })
+          runChoice(g, p, { card: t, effect: msg('This ice gets +3 strength for the rest of the run.') })
         }
       }),
     },
@@ -144,7 +145,7 @@ export const upgradeCards: Record<string, Definition> = {
         const s = server(g, p)!
         const q = yield* g.pick(
           C,
-          'Place advancement counters',
+          msg('Place advancement counters'),
           [...s.ice, ...s.root],
           false,
           undefined,

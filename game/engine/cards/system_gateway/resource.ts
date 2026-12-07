@@ -1,3 +1,4 @@
+import { cardName, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
@@ -11,7 +12,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       // A virus may check its counters during its own install (Tranquilizer).
       install: optionalWhen((_g, _p, t) => t?.zone === 'installed', function* (g, p, t) {
-        if (t && (yield* g.yes('runner', 'Place 1 virus on ' + t.card.title + '?', p))) add(t, 'virus')
+        if (t && (yield* g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p))) add(t, 'virus')
       }),
     },
   },
@@ -21,6 +22,7 @@ export const resourceCards: Record<string, Definition> = {
     on: { success: take(3, true) },
     abilities: click(
       'Run a new central · take 3₡ on success',
+      msg('Run'),
       runEvent(freshCentral),
       g => g.servers.some(s => freshCentral(s, g)),
     ),
@@ -28,10 +30,10 @@ export const resourceCards: Record<string, Definition> = {
   telework_contract: {
     turnLimits: [turnLimit('Payout')],
     install: load(9),
-    abilities: click('Take 3 credits', take(3, true), once),
+    abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true), once),
   },
   smartware_distributor: {
-    abilities: click('Place 3 credits', load(3)),
+    abilities: click('Place 3 credits', msg('Place {0}₡', 3), load(3)),
     when: { turnStart: (g, p) => ownerTurn(g, p) && !!p.counters.credit },
     on: { turnStart: take(1) },
   },

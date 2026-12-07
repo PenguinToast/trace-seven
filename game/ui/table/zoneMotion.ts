@@ -1,3 +1,4 @@
+import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Face, Side, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import type { Artwork } from '../cards/artwork.ts'
@@ -134,7 +135,8 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
         if (pile.el) moves.push(boardFlash(pile.el, { color, style: 'halo', ms: 263, delay: arrival, peak: .2 }))
         // Two collapsed piles can share a single anchor. Name both ends
         // instead of sending a card on a round trip to that same point.
-        const path = !arrival && !box && e.from !== 'board' ? pileName(e.side, e.from) + ' → ' + zone : zone
+        const path = !arrival && !box && e.from !== 'board'
+          ? joinMessages([msg(pileName(e.side, e.from)), msg(zone)], ' → ') : msg(zone)
         const label = pileCaption(layer, pile, path)
         label.style.setProperty('--light', color)
         moves.push(label.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .76 }, { opacity: 0 }],

@@ -1,3 +1,4 @@
+import { promoteDecisions, promoteView } from '../../engine/promoteReplay.ts'
 import { maxReplayBytes, replayFormatVersion, type ReplayResponse, type Tape } from '../../protocol.ts'
 
 export type ReplayFile = { tape: Tape; gzip?: Blob }
@@ -41,7 +42,9 @@ export async function openReplay(response: ReplayResponse): Promise<ReplayFile> 
   checkReplayVersion(tape.formatVersion)
   // Keep exact bytes from current servers for instant export. Upgrade older
   // replies before offering them for download.
-  if (!tape.formatVersion) return { tape: { ...tape, formatVersion: replayFormatVersion } }
+  let upgraded = promoteDecisions(tape)
+  for (const view of tape.views) if (promoteView(view)) upgraded = true
+  if (upgraded || !tape.formatVersion) return { tape: { ...tape, formatVersion: replayFormatVersion } }
   return { tape, gzip }
 }
 

@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../engine/messages.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
@@ -56,8 +57,8 @@ test('a remembered priority pass follows ability targets and ignores rewording a
   const g = fixture()
   const pass = (label: string, target: string, reverse = false) => {
     const options = [
-      { kind: 'ability', card: 'ability-source', target, label },
-      { kind: 'ability', card: 'other-source', label: 'Charge' },
+      { kind: 'ability', card: 'ability-source', target, ...labeled(msg(label)) },
+      { kind: 'ability', card: 'other-source', ...labeled(msg('Charge')) },
     ]
     return responseKey(g, 'runner', reverse ? options.reverse() : options)
   }

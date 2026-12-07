@@ -1,3 +1,4 @@
+import { cardName, joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import { board, isCardPick, runDestination } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
@@ -39,27 +40,23 @@ export function priceLabel(action: Action) {
 }
 
 export function breakPrice(q: BreakQuote, n: number) {
-  if (q.otherCost) return q.otherCost.replace(/^trash .+/i, 'Trash').replace(/ counter$/, '')
+  if (q.otherCostMessage) return q.otherCostMessage
+  if (q.otherCost) return msg('@legacy', q.otherCost)
   const { credits, clicks } = breakCost(q, n)
-  return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
-}
-
-export function fullBreakLabel(action: Action) {
-  const price = priceLabel(action)
-  return price ? 'Break all · ' + price : 'Break all'
+  return clicks ? named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) : msg('{0}₡', credits)
 }
 
 export function resourceTrashLabel(action: Action, face?: Face) {
   return 'Trash' + (face ? ' ' + title(face) : '') + ' · 1 click · ' + priceLabel(action)
 }
 
-export function cardActionLabel(action: Action) {
-  if (action.kind === 'play' && action.pickVerb) return action.pickVerb
+export function cardActionMessage(action: Action) {
+  if (action.kind === 'play' && action.pickVerb) return action.pickVerbMessage ?? msg('@legacy', action.pickVerb)
   const type = action.id && cards[action.id]?.type
   const install = action.kind === 'play' && type !== 'operation' && type !== 'event'
   const verb = install ? 'Install' : action.kind === 'trash-resource' ? 'Trash' : capitalize(action.kind)
   const cost = priceLabel(action)
-  return cost ? verb + ' ' + cost : verb
+  return cost ? joinMessages([msg(verb), msg('{0}', cost)], ' ') : msg(verb)
 }
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
@@ -74,7 +71,7 @@ export function serverOrder(servers: View['servers'], side: Side) {
   return side === 'corp' ? row : row.reverse()
 }
 
-export type GuidePoint = { card?: string; server?: string; action?: string; back?: boolean; hint?: string }
+export type GuidePoint = { card?: string; server?: string; action?: string; back?: boolean; hint?: Message }
 
 // Point to the next control in the ordinary play path. Some decisions (e.g.
 // selecting a card inside the stack) have no corresponding face on the table.
@@ -88,14 +85,18 @@ export function guidePoint(v: View, a: Action, chosen: Face | undefined, site?: 
     const ice = host?.ice.find(hasCard)
     const face = hand || rig || ice || host?.root.find(hasCard)
     if (face) {
-      const where = hand ? 'in your hand' : rig ? (v.side === 'runner' ? 'in your rig' : 'in the Runner’s rig') : (ice ? 'protecting ' : 'in ') + host!.label
-      return { card: face.uid, hint: 'Select ' + title(face) + ' ' + where }
+      const card = cardName(title(face))
+      const hint = hand ? msg('Select {0} in your hand', card)
+        : rig ? msg(v.side === 'runner' ? 'Select {0} in your rig' : 'Select {0} in the Runner’s rig', card)
+        : msg(ice ? 'Select {0} protecting {1}' : 'Select {0} in {1}', card, serverName(host!.label))
+      return { card: face.uid, hint }
     }
   }
   if (site) {
-    const label = v.servers.find((s) => s.id === site)?.label || 'New remote'
-    const what = runDestination(a) ? ' to run' : a.kind === 'play' ? ' to install' : ''
-    return { server: site, hint: 'Select ' + label + what }
+    const server = serverName(v.servers.find((s) => s.id === site)?.label || 'New remote')
+    const hint = runDestination(a) ? msg('Select {0} to run', server)
+      : a.kind === 'play' ? msg('Select {0} to install', server) : named('Select {server}', { server })
+    return { server: site, hint }
   }
   return { action: a.key }
 }
@@ -124,14 +125,12 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const phase = priority
     ? priority.phase
     : v.run?.phase === 'movement' && v.phase === 'movement'
-    ? 'Continue or jack out'
-    : v.run
-    ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase))
-    : capitalize(clean(v.phase))
-  const attacked = v.run && (v.servers.find(s => s.id === v.run!.server)?.label ?? 'Former remote')
+    ? msg('Continue or jack out')
+    : msg(v.run ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase)) : capitalize(clean(v.phase)))
+  const attacked = serverName(v.servers.find(s => s.id === v.run?.server)?.label ?? 'Former remote')
   const stage = !v.run ? phase
-    : v.run.replacement && ['success', 'breach', 'access'].includes(v.run.phase) ? attacked + ' · Success'
-    : attacked + (v.runSource ? ' · ' : '　/　') + phase
+    : v.run.replacement && ['success', 'breach', 'access'].includes(v.run.phase) ? joinMessages([attacked, msg('Success')])
+    : joinMessages([attacked, phase], v.runSource ? ' · ' : '　/　')
   const autoFocus = v.focus?.id ? v.focus : undefined
   const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.
@@ -143,35 +142,37 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ready.find((a) => isCardPick(a) || a.dynamic === 'auto-pump-and-break') ||
     (priority && !opportunity?.cue ? ready[0] : undefined)
   const choosingSite = menu.targets.size > 0 && (chosen || v.phase === 'choice')
-  const piles = sides.filter((s) => menu.piles[s].size).map(discardName).join(' or ')
+  const locations = sides.filter(s => menu.piles[s].size).map(s => msg(discardName(s)))
+  const piles = locations.length === 2 ? msg('{0} or {1}', locations[0], locations[1]) : locations[0]
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
+  const attentionCard = () => cardName(title(menu.cards.get(attention!)!))
   const pointer = opportunity?.cue ?? (choosingSite
     ? chosen || !v.prompt
       ? chosen && menu.primary.some(a => a.kind === 'expend')
-        ? 'Install at a server or expend from HQ.'
-        : 'Choose a highlighted server'
-      : ''
+        ? msg('Install at a server or expend from HQ.')
+        : msg('Choose a highlighted server')
+      : undefined
     : attention?.kind === 'score'
-    ? 'Ready to score · ' + title(menu.cards.get(attention)!)
+    ? msg('Ready to score · {0}', attentionCard())
     : attention?.pickPurpose === 'access' && menu.primary.some(a => a.pickPurpose === 'access' && !a.card)
-    ? 'Access a highlighted root card or the central card below.'
+    ? msg('Access a highlighted root card or the central card below.')
     : attention && isCardPick(attention)
     ? onlyPiles
-      ? 'Choose a card in ' + piles
-      : 'Choose a highlighted card' + (piles ? ' or open ' + piles : '')
+      ? msg('Choose a card in {0}', piles)
+      : piles ? msg('Choose a highlighted card or open {0}', piles) : msg('Choose a highlighted card')
     : attention?.kind === 'rez' && attention.card === v.run?.ice
-    ? 'Rez available on the ice'
+    ? msg('Rez available on the ice')
     : attention?.dynamic === 'auto-pump-and-break'
-    ? 'Break with ' + title(menu.cards.get(attention)!)
+    ? msg('Break with {0}', attentionCard())
     : piles && !chosen
-    ? 'Card available in ' + piles
+    ? msg('Card available in {0}', piles)
     : v.window === 'start-window' && attention?.kind === 'rez'
-    ? 'You can rez highlighted cards before turn-start effects resolve.'
+    ? msg('You can rez highlighted cards before turn-start effects resolve.')
     : priority && v.run && ready.length === 1 && attention?.kind === 'ability' && attention.pickVerb
-    ? title(menu.cards.get(attention)!) + ' · ' + attention.pickVerb
+    ? joinMessages([attentionCard(), attention.pickVerbMessage ?? msg('@legacy', attention.pickVerb)])
     : priority && attention
-    ? 'Abilities on highlighted cards'
-    : '')
+    ? msg('Abilities on highlighted cards')
+    : undefined)
 
   return { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity }
 }

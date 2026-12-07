@@ -111,7 +111,7 @@ export const table = messages({
   'Latest first': ['Més recent primer','Neueste zuerst','Más recientes primero','Plus récents en premier','Prima le più recenti','新しい順','최신순','Od najnowszych','Mais recentes primeiro','Сначала новые','最新在前','最新在前'],
   'Inspect identity': ['Examina la identitat','Identität ansehen','Ver identidad','Voir l’identité','Vedi identità','IDを見る','ID 보기','Zobacz tożsamość','Ver identidade','Осмотреть личность','查看身份','查看身分'],
   Undo: ['Desfés','Rückgängig','Deshacer','Annuler','Annulla','元に戻す','실행 취소','Cofnij','Desfazer','Отменить действие','撤销','復原'],
-  Rewind: ['Retrocedeix','Zurückspulen','Retroceder','Revenir','Riavvolgi','巻き戻し','되감기','Przewiń wstecz','Retroceder','Перемотать назад','回退','倒轉'],
+  Rewind: ['Retrocedeix','Zurückspulen','Retroceder','Revenir','Riavvolgi','巻き戻し','되감기','Przewiń wstecz','Retroceder','Отмотать','回退','倒轉'],
   Chat: ['Xat','Chat','Chat','Chat','Chat','チャット','채팅','Czat','Chat','Чат','聊天','聊天'],
   'Players only': ['Només jugadors','Nur Spieler','Solo jugadores','Joueurs uniquement','Solo giocatori','プレイヤーのみ','플레이어만','Tylko gracze','Só jogadores','Только игроки','仅玩家','僅限玩家'],
   'Players and spectators': ['Jugadors i espectadors','Spieler und Zuschauer','Jugadores y espectadores','Joueurs et spectateurs','Giocatori e spettatori','プレイヤーと観戦者','플레이어와 관전자','Gracze i widzowie','Jogadores e espectadores','Игроки и зрители','玩家和观众','玩家和觀眾'],

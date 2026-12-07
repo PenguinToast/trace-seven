@@ -7,9 +7,10 @@ import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
 import { rpc } from '../client.ts'
-import { localizedLog } from '../i18n/log.ts'
-import { parseLog, type LogEvent, type LogPart } from './logText.ts'
-import { collectLog, parseTurnHeader, replayLogTail } from '../../logEvents.ts'
+import { displayLog } from '../i18n/log.ts'
+import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
+import { legacyLog } from '../../engine/legacyLog.ts'
+import { collectLog, logWindow, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
@@ -38,25 +39,22 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(language: Language, lines: string[], partial: boolean, heist?: Heist): Group[] {
+function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, heist?: Heist): Group[] {
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
-  for (const raw of lines) {
-    const start = parseTurnHeader(raw)
-    if (start) {
+  for (const entry of lines) {
+    const { raw, turn, side } = entry
+    if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
-      group = { ...start, entries: [] }
+      group = { turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
       if (prev?.raw === raw) prev.count++
       else {
-        const event = parseLog(raw)
-        if (systems) event.parts = event.parts.map(part => {
-          const id = part.kind === 'text' && systems.get(part.text)
-          return id ? { kind: 'card', text: part.text, id } : part
-        })
-        group.entries.push({ raw, event, display: localizedLog(event.parts, language), count: 1 })
+        const display = displayLog(entry, language, systems)
+        const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
+        group.entries.push({ raw, event, display, count: 1 })
       }
     }
   }
@@ -103,9 +101,9 @@ const Entries = memo(function Entries({
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
-          {turn ? t('Turn ' + turn) + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
+          {turn ? language.translate({ key: 'Turn {0}', args: { 0: turn } }) + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
           {showTurn && turn > 0 && (
-            <button className="bare" onClick={() => showTurn(turn)} aria-label={t('Show all of turn ' + turn)}>
+            <button className="bare" onClick={() => showTurn(turn)} aria-label={language.translate({ key: 'Show all of turn {0}', args: { 0: turn } })}>
               {t('Full turn')} <Glyph name="launch" />
             </button>
           )}
@@ -149,7 +147,7 @@ const Entries = memo(function Entries({
               )
             })}
             {count > 1 && (
-              <span className="eventRepeat" aria-label={t(count + ' times')}>
+              <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: count } })}>
                 ×{count}
               </span>
             )}
@@ -176,10 +174,10 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, view.log.slice(-12), true, heist), more: false }
-    const tail = replayLogTail(replay.tape.views, replay.index, rows)
+    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, heist), more: false }
+    const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
     return { groups: groupsOf(language, tail.lines, true, heist), more: tail.more }
-  }, [view.log, replay?.tape.views, replay?.index, rows, heist, language])
+  }, [view.log, view.logMessages, replay?.tape.views, replay?.index, rows, heist, language])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
@@ -221,11 +219,11 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
 // to append new messages without fetching the entire match on each action.
 function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playback) {
   const { id: match, branch, revision } = brief
-  const [history, save] = useState<{ lines: string[]; revision: number }>()
+  const [history, save] = useState<{ lines: StructuredLog[]; revision: number }>()
   const [failed, fail] = useState(false)
   const [retry, again] = useState(0)
   const tape = useMemo(
-    () => replay && collectLog(replay.tape.views.slice(0, replay.index + 1)),
+    () => replay && collectLog(replay.tape.views.slice(0, replay.index + 1), true),
     [replay?.tape.views, replay?.index],
   )
   useEffect(() => {
@@ -234,14 +232,14 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
     if (history && view.logCount !== undefined) {
       const added = view.logCount - history.lines.length
       if (added >= 0 && added <= view.log.length) {
-        save({ revision, lines: added ? history.lines.concat(view.log.slice(-added)) : history.lines })
+        save({ revision, lines: added ? history.lines.concat(logWindow(view).slice(-added)) : history.lines })
         return
       }
     }
     let live = true
-    rpc<string[]>(admin ? 'adminLog' : perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective })
+    rpc<(StructuredLog | string)[]>(admin ? 'adminLog' : perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective, structured: true })
       .then((lines) => {
-        if (live) save({ revision, lines })
+        if (live) save({ revision, lines: lines.map(line => typeof line === 'string' ? legacyLog(line) : line) })
       })
       .catch(() => {
         if (live) fail(true)
@@ -251,7 +249,7 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
     }
   }, [match, branch, revision, tape, retry])
   const full = tape ?? (failed ? undefined : history?.lines)
-  return { lines: full ?? view.log, partial: !full, failed, retry: () => again((n) => n + 1) }
+  return { lines: full ?? logWindow(view), partial: !full, failed, retry: () => again((n) => n + 1) }
 }
 
 export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
@@ -280,9 +278,9 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ event, display }) =>
+          ({ raw, event, display }) =>
             (!only || highlights.has(event.kind)) &&
-            (!term || fold(text(event.parts.map(p => p.text).join(''))).includes(term) ||
+            (!term || fold(text(raw)).includes(term) ||
               fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
               event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),
@@ -343,7 +341,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
               <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? t('Turn ' + n) : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
+                  {n ? language.translate({ key: 'Turn {0}', args: { 0: n } }) : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
                 </option>
               ))}
             </Select>

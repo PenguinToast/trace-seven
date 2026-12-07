@@ -1,3 +1,4 @@
+import * as L from './logMessages.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
 import { publicCard, type Viewer } from './projection.ts'
@@ -20,23 +21,26 @@ function label(name: Name, viewer: Viewer) {
   return disclosed(name, viewer) ? name.title : name.fallback
 }
 
-function causeLabel(source: Cause, viewer: Viewer) {
-  return Array.isArray(source)
-    ? [...new Set(source.map(n => label(n, viewer)))].join(' + ')
-    : label(source, viewer)
+// Mask before deduplicating. A payer may know a fee without learning
+// how many hidden cards caused it. Reuse this projection for the prompt.
+function causeMessage(source: Cause, viewer: Viewer) {
+  const visible = new Map<string, L.Message>()
+  for (const name of Array.isArray(source) ? source : [source]) {
+    const text = label(name, viewer)
+    visible.set(text, typeof name === 'object' && disclosed(name, viewer) ? L.card(text) : L.msg(text))
+  }
+  return L.join([...visible.values()], ' + ')
 }
 
 // Match log text is shared with spectators. Reuse the original visibility
 // snapshot, even if the card has moved or changed face during resolution.
 export function attribution(cause?: Cause, viewer: Viewer = 'spectator') {
-  if (!cause) return ''
-  if (!Array.isArray(cause))
-    return typeof cause !== 'string' && disclosed(cause, viewer) ? ' · ' + cause.title : ''
+  if (!cause) return []
   const names = new Set<string>()
-  for (const name of cause) {
+  for (const name of Array.isArray(cause) ? cause : [cause]) {
     if (typeof name !== 'string' && disclosed(name, viewer)) names.add(name.title)
   }
-  return names.size ? ' · ' + [...names].join(' · ') : ''
+  return [...names].map(L.card)
 }
 
 function singleCard(cause?: Cause) {
@@ -190,9 +194,9 @@ export class Resources {
     })
   }
 
-  costLabel(side: Side, purpose: string, target?: Piece, fees?: Piece[]) {
+  costMessage(side: Side, purpose: string, target?: Piece, fees?: Piece[]) {
     const cause = this.payment(purpose, target, fees)
-    return cause && causeLabel(cause, side)
+    return cause ? causeMessage(cause, side) : undefined
   }
 
   payment(purpose: string, target?: Piece, fees?: Piece[]): Cause | undefined {
@@ -216,16 +220,18 @@ export class Resources {
     return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
+      const sourceMessage = causeMessage(source, viewer)
+      const bankMessage = bank && causeMessage(bank, viewer)
       const origin = singleCard(source)
       const identity = publicIdentity(origin)
       const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {
         side, kind, amount,
-        source: causeLabel(source, viewer),
+        source: L.english(sourceMessage), sourceMessage,
         ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),
         ...(identity && { identity }),
         ...(slot && { sourceUid: slot }),
-        ...(bank ? { bank: label(bank, viewer) } : {}),
+        ...(bankMessage ? { bank: L.english(bankMessage), bankMessage } : {}),
         ...(reason && { reason }),
         ...(bankUid && { bankUid }),
       }

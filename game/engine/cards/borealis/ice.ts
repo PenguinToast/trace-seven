@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { duringRun, orderAs, type Definition, type Game } from '../../api.ts'
@@ -47,7 +49,7 @@ export const iceCards: Record<string, Definition> = {
     rez: when(attacked, function* (g, p) {
       const q = yield* g.pick(
         'corp',
-        'Derez a card to prevent bioroid click breaks',
+        msg('Derez a card to prevent bioroid click breaks'),
         g.installed('corp').filter((t) => t !== p && t.rezzed),
         true,
         p,
@@ -57,8 +59,8 @@ export const iceCards: Record<string, Definition> = {
         const blocked = g.blockedIceSubtypes ??= new Set()
         blocked.add('bioroid')
         const effect = 'The Runner can’t use paid abilities printed on bioroid ice this turn.'
-        turnChoice(g, p, { value: 'Bioroid', effect })
-        g.log('Corp derezzes ' + q.card.title + ' · ' + p.card.title + ' · ' + effect)
+        turnChoice(g, p, { value: msg('Bioroid'), effect: msg(effect) })
+        g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title), L.msg(effect)))
         yield* g.emit('derez', q)
       }
     }),
@@ -66,10 +68,10 @@ export const iceCards: Record<string, Definition> = {
   },
   wave: {
     rez: when(attacked, function* (g, p) {
-      if (!(yield* g.yes('corp', 'Search R&D for ice?', p))) return
+      if (!(yield* g.yes('corp', msg('Search R&D for ice?'), p))) return
       const q = yield* g.pick(
         'corp',
-        'Reveal ice and add it to HQ',
+        msg('Reveal ice and add it to HQ'),
         g.corp.deck.filter((t) => is(t, 'ice')),
         true,
         p,
@@ -87,7 +89,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   anemone: {
-    rez: when(attacked, trashHandFor('Trash a card from HQ to do 2 net damage', net(2))),
+    rez: when(attacked, trashHandFor(msg('Trash a card from HQ to do 2 net damage'), net(2))),
     subs: [net(1)],
   },
   bathynomus: { strength: (g, p) => (p.server === 'archives' ? 3 : 0), subs: [net(3)] },
@@ -98,9 +100,9 @@ export const iceCards: Record<string, Definition> = {
   mestnichestvo: {
     advanceable: true,
     encounter: function* (g, p) {
-      if (adv(p) && (yield* g.yes('corp', 'Remove 1 advancement to drain 3 credits?', p))) {
+      if (adv(p) && (yield* g.yes('corp', msg('Remove 1 advancement to drain 3 credits?'), p))) {
         counter(p, 'advancement', -1)
-        g.log('Corp removes 1 advancement counter · ' + p.card.title)
+        g.log(L.corp(L.text('Corp removes {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
         yield* loss(3)(g, p)
       }
     },
@@ -111,7 +113,7 @@ export const iceCards: Record<string, Definition> = {
       if (g.money('corp') < 1) return
       const q = yield* g.pick(
         'corp',
-        'Pay 1 credit to place an advancement counter',
+        msg('Pay {0} credit to place an advancement counter', 1),
         g.installed('corp').filter(advanceable),
         true,
         p,
@@ -126,7 +128,7 @@ export const iceCards: Record<string, Definition> = {
   },
   envelopment: {
     previewSubs: [end, end, end, end, selfTrash],
-    printedSubs: () => [{ label: 'Trash this ice.', effect: selfTrash }],
+    printedSubs: () => [{ ...labeled(msg('Trash this ice.')), effect: selfTrash }],
 
     rez: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 4)
@@ -136,14 +138,14 @@ export const iceCards: Record<string, Definition> = {
         if (g.active === 'corp') counter(p, 'power', -1)
       }),
     },
-    subs: (g, p) => [...eSubs(p.counters.power ?? 0), { label: 'Trash this ice.', effect: selfTrash }],
+    subs: (g, p) => [...eSubs(p.counters.power ?? 0), { ...labeled(msg('Trash this ice.')), effect: selfTrash }],
   },
   maskirovka: { subs: [gain(2), end] },
   stavka: {
     rez: function* (g, p) {
       const q = yield* g.pick(
         'corp',
-        'Trash another installed card for +5 strength this run',
+        msg('Trash another installed card for +5 strength this run'),
         g.installed('corp').filter((t) => t !== p),
         true,
         p,
@@ -152,7 +154,7 @@ export const iceCards: Record<string, Definition> = {
       if (q) {
         yield* g.trash(q)
         strengthen(g, p, 5)
-        if (duringRun(g)) g.log(p.card.title + ' gains 5 strength this run')
+        if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p.card.title), n: 5 })))
       }
     },
     subs: [trash('program'), trash('program')],
@@ -160,11 +162,11 @@ export const iceCards: Record<string, Definition> = {
   bloop: {
     canRez: (g, p, discount) => discount === Infinity || harmonic(g).length > 0,
     additionalRezCost: function* (g, p) {
-      const q = yield* g.pick('corp', 'Derez another harmonic ice', harmonic(g), false, p)
+      const q = yield* g.pick('corp', msg('Derez another harmonic ice'), harmonic(g), false, p)
       return function* () {
         if (!q) return
         q.rezzed = false
-        g.log('Corp derezzes ' + q.card.title)
+        g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) })))
         yield* g.emit('derez', q)
       }
     },
@@ -183,19 +185,19 @@ export const iceCards: Record<string, Definition> = {
   hafrun: {
     rez: when(
       attacked,
-      trashHandFor('Trash a card to disable a breaker during this run', function* (g, p) {
+      trashHandFor(msg('Trash a card to disable a breaker during this run'), function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Prevent this card from breaking subroutines',
+          msg('Prevent this card from breaking subroutines'),
           g.installed('runner'),
           false,
           p,
         )
         if (q) {
           g.run!.flags['noBreak' + q.uid] = 1
-          runChoice(g, p, { card: q, effect: 'This card can’t break subroutines this run.' })
-          const target = publicCard(q) ? q.card.title : 'A facedown card'
-          g.log(p.card.title + ' · ' + target + ' · Can’t break subroutines this run')
+          runChoice(g, p, { card: q, effect: msg('This card can’t break subroutines this run.') })
+          const target = publicCard(q) ? L.card(q.card.title) : L.msg('A facedown card')
+          g.log(L.source(p.card.title, target, L.msg('Can’t break subroutines this run')))
         }
       }),
     ),
@@ -209,11 +211,11 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const n = yield* g.choose(
           'corp',
-          'How many cards?',
+          msg('How many cards?'),
           [
-            { value: 'none', label: 'None' },
-            { value: 'draw-1', label: 'Draw 1' },
-            { value: 'draw-2', label: 'Draw 2' },
+            { value: 'none', ...labeled(msg('None')) },
+            { value: 'draw-1', ...labeled(msg('Draw 1')) },
+            { value: 'draw-2', ...labeled(msg('Draw 2')) },
           ],
           p,
         )
@@ -225,7 +227,7 @@ export const iceCards: Record<string, Definition> = {
     rez: when(attacked, function* (g, p) {
       const t = yield* g.pick(
         'corp',
-        'Give the Runner 2 credits to blank a resource',
+        msg('Give the Runner 2 credits to blank a resource'),
         eligible(g, 'resource'),
         true,
         p,
@@ -234,19 +236,20 @@ export const iceCards: Record<string, Definition> = {
         g.gain('runner', 2)
         t.marks.muted = g.serial + (g.active === 'runner' ? 1 : 2)
         turnChoice(g, p, {
-          card: t, mutes: true, effect: 'This resource has no abilities through the end of Corp turn ' + (g.turn + 1) + '.',
+          card: t, mutes: true, effect: msg('This resource has no abilities through the end of Corp turn {0}.', g.turn + 1),
         }, t.marks.muted)
-        g.log(t.card.title + ' loses its abilities until the end of the next Corp turn · ' + p.card.title)
+        g.log(L.line(t.owner, 'other', L.text('{card} loses its abilities until the end of the next Corp turn',
+          { card: L.card(t.card.title) }), L.card(p.card.title)))
       }
     }),
     subs: [end],
   },
   unsmiling_tsarevna: {
     rez: when(attacked, function* (g, p) {
-      if (yield* g.yes('corp', 'Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run?', p)) {
+      if (yield* g.yes('corp', msg('Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run?'), p)) {
         g.gain('runner', 2)
         g.run!.flags['printedLimit:' + p.uid] = 1
-        g.log(p.card.title + ' · Runner can break only 1 printed subroutine per encounter this run')
+        g.log(L.source(p.card.title, L.text('Runner can break only {n} printed subroutine per encounter this run', { n: 1 })))
       }
     }),
     subs: [tag(), net(2), mayDraw(2)],
@@ -255,7 +258,7 @@ export const iceCards: Record<string, Definition> = {
     encounter: function* (g, p) {
       const q = yield* g.pick(
         'corp',
-        'Trash another installed card to protect Anvil’s printed subroutines this encounter',
+        msg('Trash another installed card to protect Anvil’s printed subroutines this encounter'),
         g.installed('corp').filter((t) => t !== p),
         true,
         p,
@@ -264,13 +267,13 @@ export const iceCards: Record<string, Definition> = {
       if (q) {
         yield* g.trash(q)
         g.run!.boosts['printedLimit:' + p.uid] = 0
-        g.log(p.card.title + ' · Runner can’t break printed subroutines this encounter')
+        g.log(L.source(p.card.title, L.msg('Runner can’t break printed subroutines this encounter')))
       }
     },
     subs: [
       chain(gain(1), loss(1)),
       risk({ trash: true }, function* (g, p) {
-        const q = yield* g.pick('runner', 'Trash one installed card', g.installed('runner'), false, p, { purpose: 'trash' })
+        const q = yield* g.pick('runner', msg('Trash one installed card'), g.installed('runner'), false, p, { purpose: 'trash' })
         if (q) yield* g.trashMany([q], 'runner')
       }),
     ],

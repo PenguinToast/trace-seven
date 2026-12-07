@@ -1,0 +1,61 @@
+// Loaded only in the isolated Node rules test workers during the build.
+// Audit the actual projections exercised by card/ruling tests, including
+// hidden information, generated costs and combinations of multiple effects.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import type { View } from '../types.ts'
+import type { Message } from '../engine/messages.ts'
+
+if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
+  const { Match } = await import('../engine.ts')
+  const { promoteView } = await import('../engine/promoteReplay.ts')
+  const { validMessage } = await import('../engine/legacyMessages.ts')
+  const { summarizeChanges } = await import('../ui/table/changeSummary.ts')
+  const { translated } = await import('../ui/i18n/messages.ts')
+  const { language } = await import('../ui/i18n/translator.ts')
+  const builtIn = language('en')
+  const checked = new Set<string>()
+  const packs = new Map<string, Record<string, string>>()
+  function check(message: Message) {
+    const { key, args } = message
+    assert.notEqual(key, '@legacy', 'A new game emitted a legacy caption')
+    if (!checked.has(key) && key !== '@card' && key !== '@join' && /[a-z]/i.test(key.replace(/\{\w+\}/g, '')) && !builtIn.hasKey(key)) {
+      for (const locale of translated) {
+        if (!packs.has(locale)) packs.set(locale, JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8')))
+        const pack = packs.get(locale)!
+        assert.ok(Object.hasOwn(pack, key) || Object.hasOwn(pack, '[subroutine] ' + key), locale + ' missing gameplay key ' + key)
+      }
+      checked.add(key)
+    }
+    if (args) for (const value of Object.values(args)) if (typeof value === 'object') check(value)
+  }
+  function caption(label: string | undefined, message: Message | undefined) {
+    if (label === undefined) return
+    assert.ok(validMessage(message, label), 'Invalid change caption: ' + label)
+    check(message)
+  }
+  // A summary spans two views. Never pair snapshots from different seats.
+  const previous = new WeakMap<InstanceType<typeof Match>, Map<string, View>>()
+  const project = Match.prototype.project
+  Match.prototype.project = function (...args) {
+    const view = project.apply(this, args)
+    // A freshly produced view must already be complete and round-trip
+    // through the exact validator used for imported recordings.
+    assert.equal(promoteView(view, true, check), false, 'Live view needed legacy promotion')
+    const seats = previous.get(this) ?? new Map<string, View>()
+    const before = seats.get(args[0])
+    seats.set(args[0], view)
+    previous.set(this, seats)
+    if (before) {
+      const { targets, rows } = summarizeChanges(before, view)
+      for (const row of [...targets, ...rows]) {
+        if (row.logMessage) {
+          assert.equal(row.logMessage.raw, row.label)
+          check(row.logMessage.message)
+        } else caption(row.label, row.labelMessage)
+        caption(row.compactLabel, row.compactMessage)
+      }
+    }
+    return view
+  }
+}

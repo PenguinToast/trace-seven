@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -19,7 +20,7 @@ function limitBadge(slot: Element, box: DOMRect, delta: number) {
   const width = full ? Math.min(space - 5, amount < 10 ? 49 : 56) : amount < 10 ? 20 : 27
   const left = space < width + 4 ? icon.right - width : pool ? icon.left - width - 3 : box.right + 3
   const badge = document.createElement('span')
-  badge.textContent = (full ? motionText('Limit') + ' ' : '') + (delta > 0 ? '+' : '−') + amount
+  badge.textContent = (full ? motionText(msg('Limit')) + ' ' : '') + (delta > 0 ? '+' : '−') + amount
   badge.style.width = width + 'px'
   badge.style.left = Math.max(2, left) + 'px'
   badge.style.top = midY(box) - 10.5 + 'px'

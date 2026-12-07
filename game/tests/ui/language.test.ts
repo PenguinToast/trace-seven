@@ -13,8 +13,8 @@ import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
 import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
 import { language as createLanguage } from '../../ui/i18n/translator.ts'
-import { localizedLog, logCaption } from '../../ui/i18n/log.ts'
-import { parseLog } from '../../ui/table/logText.ts'
+import { displayLog } from '../../ui/i18n/log.ts'
+import { legacyLog } from '../../engine/legacyLog.ts'
 import { text } from '../../ui/symbols.ts'
 
 function pack(locale: typeof translated[number]) {
@@ -195,12 +195,12 @@ test('Only known action slots are translated and localized words cannot become l
 })
 
 test('Localized log captions require a public card or server slot and preserve the original event', () => {
-  const language = createLanguage('es')
-  const play = parseLog('corp plays Hedge Fund').parts
-  assert.equal(play.map((_, i) => logCaption(play, i, language)).join(''), 'Corp · Jugar Fondos de Riesgo')
-  assert.equal(play.map(p => p.text).join(''), 'Corp plays Hedge Fund')
-  const hidden = parseLog('Corp installs ice protecting HQ').parts
-  assert.equal(hidden.map((_, i) => logCaption(hidden, i, language)).join(''), 'Corp installs ice protecting HQ')
+  const language = pack('es')
+  const play = legacyLog('corp plays Hedge Fund')
+  assert.equal(displayLog(play, language).map(p => p.text).join(''), 'La Corp juega Fondos de Riesgo')
+  assert.equal(play.raw, 'corp plays Hedge Fund')
+  const hidden = legacyLog('Corp installs ice protecting HQ')
+  assert(!displayLog(hidden, language).some(p => p.kind === 'card'))
 })
 
 test('Message arguments remain literal after reordering, including in the English fallback', () => {
@@ -243,19 +243,19 @@ test('A prompt can move amounts and targets but cannot drop, duplicate or invent
 })
 
 test('Each language keeps printed costs and public log links without revealing hidden cards', () => {
-  const played = parseLog('Corp rezzes Palisade for 3 credits').parts
-  const hidden = parseLog('Corp installs ice protecting HQ').parts
+  const played = legacyLog('Corp rezzes Palisade for 3 credits')
+  const hidden = legacyLog('Corp installs ice protecting HQ')
   for (const locale of translated) {
     const language = pack(locale)
     const { t } = language
     const effect = 'Ice −1 strength · spend a virus'
-    const automatic = localizedLog(parseLog(effect + ' · Tithe').parts, language)
+    const automatic = displayLog(legacyLog(effect + ' · Tithe'), language)
     assert.equal(automatic[0].text, t(effect))
     assert.equal(automatic.at(-1)?.id, 'tithe')
-    const visible = localizedLog(played, language)
+    const visible = displayLog(played, language)
     assert.equal(visible.find(p => p.kind === 'card')?.id, 'palisade')
     assert.match(visible.find(p => p.kind === 'credits')!.text, /3/)
-    const safe = localizedLog(hidden, language)
+    const safe = displayLog(hidden, language)
     assert(!safe.some(p => p.kind === 'card' || p.id))
     assert.notEqual(safe.map(p => p.text).join(''), 'Corp installs ice protecting HQ')
     assert.equal(safe.find(p => p.kind === 'server')?.text, t('HQ'))
@@ -274,5 +274,5 @@ test('Each language keeps printed costs and public log links without revealing h
       assert.notEqual(language.card(card).text, card.text, locale + ' ' + card.id)
     }
   }
-  assert.equal(played.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 credits')
+  assert.equal(played.raw, 'Corp rezzes Palisade for 3 credits')
 })

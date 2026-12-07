@@ -1,3 +1,4 @@
+import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
@@ -7,7 +8,7 @@ const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
   const q = yield* g.pick(
     'corp',
-    'Install ice inward from Brân 1.0 for free?',
+    msg('Install ice inward from Brân 1.0 for free?'),
     [...g.corp.hand, ...g.corp.discard].filter((c) => c.card.type === 'ice'),
     true,
     p,
@@ -24,7 +25,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const t = yield* g.pick(
           'corp',
-          'Install from HQ or Archives?',
+          msg('Install from HQ or Archives?'),
           [...g.corp.hand, ...g.corp.discard].filter((c) => g.canInstall(c)),
           true,
           p,
@@ -48,7 +49,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       risk({ damage: 2 }, function* (g, p) {
         yield* g.damage(2, 'net', p)
-        if (g.run && (yield* g.yes('runner', 'Jack out before the next subroutine?', p, 'jackOut'))) yield* g.jackOut()
+        if (g.run && (yield* g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut'))) yield* g.jackOut()
       }),
       net(2),
     ],
@@ -59,10 +60,10 @@ export const iceCards: Record<string, Definition> = {
         !g.mod('preventTagCost') &&
         (yield* g.choose(
           'runner',
-          'Enter Funhouse?',
+          msg('Enter Funhouse?'),
           [
-            { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
-            { value: 'take-tag', label: 'Take 1 tag', subEffect: { tag: true } },
+            { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+            { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
           ],
           p,
           'mode',
@@ -87,10 +88,10 @@ export const iceCards: Record<string, Definition> = {
           programs.length &&
           (yield* g.choose(
             'corp',
-            'Resolve Ballista',
+            msg('Resolve Ballista'),
             [
-              { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
-              { value: 'trash', label: 'Trash 1 program' },
+              { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
+              { value: 'trash', ...labeled(msg('Trash 1 program')) },
             ],
             p,
             'mode',

@@ -1,5 +1,5 @@
 import type { Language } from '../i18n/translator.ts'
-import { changeDescription, changeLabel, feedbackLabel, resourceLabel } from './feedbackText.ts'
+import { changeDescription, changeLabel, resourceLabel } from './feedbackText.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
@@ -10,13 +10,12 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { identityName } from '../cards/names.ts'
-import { namedCard, type LogPart } from './logText.ts'
+import { namedCard, type LogPart } from '../../engine/logMessages.ts'
 import { useFaceArt } from './presentation.ts'
 import { Details, Modal, richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { cardPayouts, changeHistory, compactDeltas, destinationName, paymentReceipt, runCreditChange, seatSummary, summarizeChanges, isStatus, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
-import { awardCaption } from './agendaFeedback.ts'
+import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
@@ -32,7 +31,7 @@ export type Feedback = { history: ChangeStep[]; replayMotion?: boolean }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
 
-function stepChanges(position: Position, before?: Position & Feedback) {
+function stepChanges(position: Position, language: Language, before?: Position & Feedback) {
   const { scope, tape, step, view } = position
   const advancing = before && before.scope === scope && before.tape === tape && step > before.step
   // A seek still explains the selected move, but only forward play animates it.
@@ -45,14 +44,15 @@ function stepChanges(position: Position, before?: Position & Feedback) {
   const history = changeHistory(before?.history ?? [], { step, turn: view.turn, rows, cascades, mode })
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []
-  const cues = from ? identityCues(from, view, events, rows) : []
-  const tags = from && statusChange(from, view, 'tags')
-  const badPub = from && statusChange(from, view, 'badPub')
+  const cues = from ? identityCues(from, view, events, rows, language) : []
+  const tags = from && statusChange(from, view, 'tags', language.translate)
+  const badPub = from && statusChange(from, view, 'badPub', language.translate)
   const pass = from && runCreditChange(from, view, events)
   return { ...position, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
+  const language = useLanguage()
   const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
   const { brief: b, view } = snap
@@ -67,9 +67,9 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
   const tape = replay?.tape
   // Commit receipts with the board. A vote or chat update at the same
   // step must neither replay a cue nor replace the previous position.
-  const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view }))
+  const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view }, language))
   if (frame.scope !== scope || frame.tape !== tape || frame.step !== step)
-    setFrame(stepChanges({ scope, tape, step, view }, frame))
+    setFrame(stepChanges({ scope, tape, step, view }, language, frame))
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
@@ -158,15 +158,19 @@ function Deltas({ row, compact, payment = paymentReceipt(row) }: {
 }
 
 function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>, language: Language) {
-  return shares.length === 1 ? feedbackLabel(shares[0].name, language) : shares.map(s => feedbackLabel(s.name, language) + ' ' + s.amount + '₡').join(' + ')
+  return shares.length === 1 ? language.translate(shares[0].message)
+    : shares.map(s => language.translate(s.message) + ' ' + s.amount + '₡').join(' + ')
+}
+
+function causeCard({ labelMessage }: ChangeRow) {
+  const title = labelMessage?.key === '@card' && labelMessage.args?.[0]
+  return typeof title === 'string' ? namedCard(title) : undefined
 }
 
 function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
   const language = useLanguage()
-  const { title, t } = language
-  const cause = namedCard(row.label)
-  const label = cause?.id ? (row.compactLabel ? identityName(title(cause)) : title(cause))
-    : changeLabel(row, language, true)
+  const { t } = language
+  const label = changeLabel(row, language, true)
   const payment = paymentReceipt(row)
   const sources = payment && payerList(payment, language)
   const spareLine = sources && only && !row.destination && row.deltas.every(d => d.reason === 'paid')
@@ -234,7 +238,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
   const award = inspect && row.award?.points !== undefined ? row.award : undefined
   const faces = award ? [{ id: award.id, uid: award.uid ?? '' }] :
     row.revealed?.map((id, i): Face => ({ id, uid: 'reveal-' + i })) ?? row.faces
-  const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
+  const cause = (row.deltas.length || row.destination) && inspect ? causeCard(row) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{t(row.side === 'corp' ? 'Corp' : 'Runner')}</small>
     <div>
@@ -243,7 +247,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
           data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
           {title(cause)}
         </button>
-      ) : <span>{award ? t(awardCaption(award)) : richText(changeLabel(row, language))}</span>}
+      ) : <span>{award ? language.translate(awardMessage(award)) : richText(changeLabel(row, language))}</span>}
       {inspect && faces?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
           aria-label={t('Inspect') + ' ' + title(f)} data-preview={faceArt(f)}
@@ -281,7 +285,7 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 // award. Carry only this decision's result into that dialog.
 export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
   const language = useLanguage()
-  const { t, card: localize } = language
+  const { card: localize } = language
   const cardArt = useCardArt()
   const batch = changes.history[0]
   const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
@@ -296,13 +300,13 @@ export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedb
   return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}
     data-preview={cardArt(card.art)} role="status">
     <img alt="" src={cardArt(card.art)} />
-    <span>{t(awardCaption(award))}</span> {localize(card).title}
+    <span>{language.translate(awardMessage(award))}</span> {localize(card).title}
   </div>
 }
 
 // Choices and results can cover the balances immediately after a payment.
 export function CurrentResources({ view }: { view: View }) {
-  const { t, card } = useLanguage()
+  const { t, card, label } = useLanguage()
   if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
   return <div className="choiceChanges">
@@ -313,7 +317,7 @@ export function CurrentResources({ view }: { view: View }) {
       return <details key={c.seq} className="pickCascade">
         <summary>{view.focus?.uid === c.ice.uid ? t('Subroutine') : card(cards[c.ice.id]).title}
           {i >= 0 && !c.standalone && ' #' + (i + 1)}
-          {next && <> {t('· Next')} {richText(t(next.label))}</>}
+          {next && <> {t('· Next')} {richText(label(next))}</>}
         </summary>
         <IceCascade cascade={c} />
       </details>

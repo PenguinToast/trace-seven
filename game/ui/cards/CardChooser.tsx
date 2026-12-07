@@ -1,9 +1,10 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
-import { choiceLabels, isTrashPick, pickCompletion, pickVerb, resolvingCard } from '../table/choiceLabels.ts'
+import { cardLocations, choiceLabels, zoneLabel, isTrashPick, pickCompletion, pickVerbMessage, resolvingCard } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
@@ -66,7 +67,8 @@ export function CardChooser({
   editInstall: boolean
   setEditInstall: (edit: boolean) => void
 }) {
-  const { title, t, caption, card: localize, quantity } = useLanguage()
+  const language = useLanguage()
+  const { title, t, card: localize, quantity, translate, label: actionLabel } = language
   const faceArt = useFaceArt()
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
@@ -145,7 +147,8 @@ export function CardChooser({
     item: typeof items[number]
     remaining: (string | undefined)[]
   }>()
-  const notes = choiceLabels(view, items.map(({ a }) => a))
+  const places = cardLocations(view)
+  const notes = choiceLabels(view, items.map(({ a }) => a), language)
   const source = view.focus ?? resolvingCard(view)
   const group = draft?.group
   const pile = source?.otherZone && extraPiles[source.otherZone]
@@ -157,8 +160,8 @@ export function CardChooser({
   if (held) options.splice(held.slot, 0, held.item)
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
-    return normalize([text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
-      zone, zone && t(zone), card?.type, card && t(card.type), ...(card?.subtypes.flatMap(s => [s, t(s)]) || [])].join(' ')).includes(needle)
+    return normalize([text(actionLabel(a)), text(a.label), title(face), card?.title, card && !face.face ? localize(card).alias : undefined,
+      zone, zoneLabel(places.get(face.uid), language), card?.type, card && t(card.type), ...(card?.subtypes.flatMap(s => [s, t(s)]) || [])].join(' ')).includes(needle)
   })
   const results = held ? rows.filter(item => item !== held.item) : rows
   const count = results.reduce((total, item) => total + item.copies.length, 0)
@@ -168,8 +171,13 @@ export function CardChooser({
   const table = !!(steps || group) && items.length <= 6 && items.every(p => p.face.id)
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
   const large = table || items.length > 6 || rows.length > 6
+  const prompt = view.promptMessage ? translate(view.promptMessage) : view.prompt || t('Choose a card')
+  function optionLabel(a: Action) {
+    const completion = pickCompletion(view, a)
+    return completion ? translate(completion) : actionLabel(a)
+  }
   return (
-    <Modal close={close} wide={large} label={ordering ? t('Arrange R&D') : caption(view.prompt || 'Choose a card')}>
+    <Modal close={close} wide={large} label={ordering ? t('Arrange R&D') : prompt}>
       <div className="pickSheet" ref={sheet} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {signature && (
@@ -188,19 +196,19 @@ export function CardChooser({
           )}
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
-          <h2>{ordering ? t('Arrange the top of R&D') : richText(caption(view.prompt || 'Choose a card'))}</h2>
+          <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}</h2>
           {ice && <div className="pickIce">
             <button className="bare" data-preview={cards[ice.id!]?.art} onClick={() => inspect(ice)}>
               {title(ice)} <Glyph name="info" />
             </button>
             <IceStats ice={ice} />
           </div>}
-          {view.pickHint && <div className="pickHint">{richText(caption(view.pickHint))}</div>}
+          {view.pickHint && <div className="pickHint">{richText(view.pickHintMessage ? translate(view.pickHintMessage) : view.pickHint)}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
             {count !== results.length && (quantity(results.length, 'choice') + ' · ')}
             {quantity(count, 'card')}{flipChoices && ' ' + t('revealed')}
-            {items.some(({ a }) => a.installCost != null) && richText(t(' · ' + view[view.side].credits + '₡ in pool'))}
+            {items.some(({ a }) => a.installCost != null) && richText(' · ' + t('{0}₡ in pool', { 0: view[view.side].credits }))}
           </small>}
           {feedback}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
@@ -227,30 +235,32 @@ export function CardChooser({
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
             const install = installIntent(view, a, editInstall)
+            const installHint = install && translate(install.hintMessage)
             const picked = draft?.picked(a)
             const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
             const binding = !chosen && !blocked ? shortcuts?.binding(slots[index]) : undefined
-            const verb = pickVerb(view, a)
-            const remainder = draft?.full && !picked && !duplicate ? group?.remainder : undefined
-            const groupMove = picked ? (a.pickGain != null ? verb : group?.commit)
-              : duplicate ? 'Copy selected' : remainder ?? (a.pickGain != null ? verb : undefined)
-            const move = chosen ? 'Chosen' : group ? groupMove
-              : install?.label ?? (a.installCost != null ? 'Install · ' + a.installCost + '₡' : verb)
+            const verb = pickVerbMessage(view, a)
+            const remainder = draft?.full && !picked && !duplicate && group?.remainder
+              ? group.remainderMessage ?? msg('@legacy', group.remainder) : undefined
+            const groupMove = picked ? (a.pickGain != null ? verb : group && (group.commitMessage ?? msg('@legacy', group.commit)))
+              : duplicate ? msg('Copy selected') : remainder ?? (a.pickGain != null ? verb : undefined)
+            const move = chosen ? msg('Chosen') : group ? groupMove
+              : install?.labelMessage ?? (a.installCost != null ? msg('Install · {0}₡', a.installCost) : verb)
             const destructive = !!remainder || (!chosen && !duplicate && isTrashPick(view, a))
             const checkOnly = table && picked && !group?.remainder && a.pickGain == null
             const c = cards[face.id || '']
             const matches = ice && c && matchingTypes(c.id, ice.iceTypes)
             const art = faceArt(face)
-            const location = sharedZone || zone === a.label ? '' : zone
+            const location = sharedZone || zone === a.label ? '' : zoneLabel(places.get(face.uid), language)
             const note = notes.get(a) ??
-              [location, ...cardStats(face).map((s) => s.description)].filter(Boolean).join(' · ')
+              [location, ...cardStats(face, { language }).map(s => s.description)].filter(Boolean).join(' · ')
             return (
               <div className="pickTile" key={chosen ? 'held/' + a.key : a.key} data-ice-match={matches || undefined}>
                 <button className="pickCard" data-action={chosen ? undefined : a.key} data-preview={art} disabled={disabled || chosen}
                   aria-keyshortcuts={binding} data-keycap={binding && shortcuts?.hints ? keyLabel(binding) : undefined}
                   aria-pressed={group ? picked : undefined} aria-disabled={chosen || blocked || undefined}
-                  data-action-note={install?.hint && t(install.hint)} aria-description={install?.hint && t(install.hint)}
+                  data-action-note={installHint} aria-description={installHint}
                   aria-haspopup={install?.dialog ? 'dialog' : undefined}
                   onContextMenu={e => inspectMenu(e, () => inspect(face))}
                   onClick={e => {
@@ -272,14 +282,14 @@ export function CardChooser({
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
                   {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? t('Top') : '#' + a.deckPosition}</span>}
                   <span>
-                    <strong>{richText(caption(a.label, face.id, a.message))}{copies.length > 1 && (
+                    <strong>{richText(actionLabel(a))}{copies.length > 1 && (
                       <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
                     )}</strong>
-                    {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).map(s => t(String(s))).join(' · ')}</small>}
+                    {!steps && <small>{[note, c && t((installing && programRole(c.id)) || c.type), matches && t(matches)].filter(Boolean).join(' · ')}</small>}
                     {move && !steps && !checkOnly && <b data-trash={destructive || undefined}>
-                      {picked && !table && <Glyph name="check" />} {richText(caption(move, face.id))}
+                      {picked && !table && <Glyph name="check" />} {richText(translate(move))}
                     </b>}
-                    {a.installCost != null && a.poolAfter != null && <small>{richText(t(a.poolAfter + '₡ left in pool'))}</small>}
+                    {a.installCost != null && a.poolAfter != null && <small>{richText(t('{0}₡ left in pool', { 0: a.poolAfter }))}</small>}
                     {!install && !!a.replaces?.length && <b>{t('Replaces a card')}</b>}
                   </span>
                 </button>
@@ -297,10 +307,10 @@ export function CardChooser({
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>
-              {richText(caption(draft.label))}
+              {richText(translate(draft.labelMessage))}
             </button> : alternatives.map(a => (
             <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
-              {richText(caption(pickCompletion(view, a) ?? a.label, a.id))}
+              {richText(optionLabel(a))}
             </button>
           ))}
         </div>

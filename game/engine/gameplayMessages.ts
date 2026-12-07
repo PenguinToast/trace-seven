@@ -1,3 +1,4 @@
+import { cardName, creditMessage, joinMessages, labeled, msg, named, renderMessage, type Message } from './messages.ts'
 import { formatMessage, type Translate } from './messageFormat.ts'
 
 // These domains also define the engine's menu order. Only public choices
@@ -27,34 +28,40 @@ export type ChoiceMessage =
 
 // The same functions produce the English labels stored in historical
 // decisions and the localized words displayed in each seat's browser.
-export function choiceText(message: ChoiceMessage, t: Translate = formatMessage, name?: (s: string) => string | undefined) {
+export function choiceAsMessage(message: ChoiceMessage): Message {
   switch (message.kind) {
     case 'iceType': {
-      const type = t(message.type)
-      return message.present ? t('{0} · already present', { 0: type }) : type
+      const type = msg(message.type)
+      return message.present ? msg('{0} · already present', type) : type
     }
-    case 'iceTypes': return message.types.map(type => t(type)).join(' + ')
-    case 'noTarget': return t('Trash 1 installed {0} · No target', { 0: t(message.type) })
+    case 'iceTypes': return joinMessages(message.types.map(type => msg(type)), ' + ')
+    case 'noTarget': return msg('Trash 1 installed {0} · No target', msg(message.type))
     case 'placement':
-      return t(message.bottom ? 'Bottom · below {0}' : 'Top · above {0}', { 0: name?.(message.card) ?? message.card })
+      return msg(message.bottom ? 'Bottom · below {0}' : 'Top · above {0}', cardName(message.card))
     case 'lampades': {
-      const n = message.cost
-      if (message.compact) return t('Trash · 1 power + {0}₡ stealth', { 0: n })
-      const credits = t(n === 1 ? '{n} stealth credit' : '{n} stealth credits', { n })
-      const counter = t('{n} power counter', { n: 1 })
-      return t('Trash with {card}', { card: name?.('Lampades') ?? 'Lampades' }) + ' · ' +
-        t('{counter} and {credits}', { counter, credits })
+      if (message.compact) return msg('Trash · 1 power + {0}₡ stealth', message.cost)
+      const credits = creditMessage(message.cost, 'stealth')
+      const counter = named('{n} power counter', { n: 1 })
+      return joinMessages([named('Trash with {card}', { card: cardName('Lampades') }),
+        named('{counter} and {credits}', { counter, credits })])
     }
-    case 'counterPump': return strengthText(t('{n} ' + message.type + ' counter', { n: 1 }), '+2', t)
+    case 'counterPump':
     case 'stealth': {
-      const change = (message.change < 0 ? '−' : '+') + Math.abs(message.change)
-      return strengthText(t('{n} stealth credit', { n: 1 }), change, t)
+      const credits = message.kind === 'stealth' ? creditMessage(1, 'stealth')
+        : named(message.type === 'power' ? '{n} power counter' : '{n} virus counter', { n: 1 })
+      const change = message.kind === 'counterPump' ? '+2'
+        : (message.change < 0 ? '−' : '+') + Math.abs(message.change)
+      return named('Spend {credits} for {change} strength', { credits, change })
     }
   }
 }
 
+export function choiceText(message: ChoiceMessage, t: Translate = formatMessage, name?: (s: string) => string | undefined) {
+  return renderMessage(choiceAsMessage(message), key => t(key), title => name?.(title) ?? title)
+}
+
 export function choiceLabel(message: ChoiceMessage) {
-  return { message, label: choiceText(message) }
+  return { message, ...labeled(choiceAsMessage(message)) }
 }
 
 // Costs and public cards are links or highlighted spans in the match log.

@@ -1,5 +1,6 @@
 import { choose, type Memory } from '../ai.ts'
-import { decisionLabel } from '../decisionLabels.ts'
+import { english, joinMessages, msg } from '../engine/messages.ts'
+import { decisionLabel, decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
@@ -24,7 +25,7 @@ export function puzzleSolution(id: string): Tape {
   const memory: Memory = {}
   const seat = () => withoutPreparation(privateBoard(game.project(p.side, false), p.side))
   const views = [seat()]
-  const decisions = ['Starting position']
+  const decisionMessages = [msg('Starting position')]
   let index = 0
   while (!game.winner) {
     const side = game.actingSeat
@@ -35,17 +36,17 @@ export function puzzleSolution(id: string): Tape {
       const v = views.at(-1)!
       const action = v.actions.filter(a => decisionLabel(v, a) === label)[copy - 1]
       if (!action) throw Error(id + ' · Missing move ' + index + ' · ' + label)
-      decisions.push(side + ' · ' + label)
+      decisionMessages.push(joinMessages([msg(side), decisionMessage(v, action)]))
       game.apply(side, action.key)
     } else {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
-      decisions.push(side + ' decision')
+      decisionMessages.push(msg(side === 'corp' ? 'corp decision' : 'runner decision'))
       game.apply(side, choose(game.project(side), 'hard', memory))
     }
     views.push(seat())
   }
   if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
-  const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, decisions }
+  const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, decisions: decisionMessages.map(english), decisionMessages }
   demonstrations.set(id, tape)
   return tape
 }

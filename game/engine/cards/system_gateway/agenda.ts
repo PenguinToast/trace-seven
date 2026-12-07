@@ -1,3 +1,4 @@
+import { msg } from '../../messages.ts'
 import { shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { gain, ice, tag, trashRunner } from '../shared/gateway.ts'
@@ -8,7 +9,7 @@ const unrezzed = (g: Game) => ice(g).filter(c => !c.rezzed)
 const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', function* (g, p) {
   const t = yield* g.pick(
     'corp',
-    'Rez a piece of ice for free?',
+    msg('Rez a piece of ice for free?'),
     unrezzed(g),
     true,
     p,
@@ -24,10 +25,10 @@ export const agendaCards: Record<string, Definition> = {
     }),
   },
   longevity_serum: {
-    orderText: { score: 'Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.' },
+    orderText: { score: msg('Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.') },
     score: function* (g, p) {
       yield* trashFromHand(g, p, Infinity, {
-        optional: true, hint: 'Next, shuffle up to 3 cards from Archives into R&D, including cards you trash now.',
+        optional: true, hint: msg('Next, shuffle up to {0} cards from Archives into R&D, including cards you trash now.', 3),
       })
       yield* shuffleIntoRD(g, p, 'discard', 3, { optional: true })
     },
@@ -45,7 +46,7 @@ export const agendaCards: Record<string, Definition> = {
   superconducting_hub: {
     scoreEffect: 'corp',
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Draw 2 cards?', p, 'draw')) yield* g.draw('corp', 2)
+      if (yield* g.yes('corp', msg('Draw {0} cards?', 2), p, 'draw')) yield* g.draw('corp', 2)
     },
     mod: { handSize: () => 2 },
   },

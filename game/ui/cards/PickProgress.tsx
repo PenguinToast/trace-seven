@@ -11,23 +11,24 @@ import { useFaceArt } from '../table/presentation.ts'
 import { travelPick } from './pickMotion.ts'
 
 export function PickSteps({ steps }: { steps: NonNullable<View['pickSteps']> }) {
-  const { t, card } = useLanguage()
+  const { t, card, translate } = useLanguage()
   const cardArt = useCardArt()
   const current = steps.findIndex(s => !s.id)
   return <div className="pickSteps" role="status" aria-label={t('Card destinations')}>
-    {steps.map(({ id, zone, task }, i) => {
+    {steps.map(({ id, zone, zoneMessage, task, taskMessage }, i) => {
       const c = id && cards[id]
       return <div key={i} data-zone={zone} aria-current={i === current ? 'step' : undefined}
         data-preview={c ? cardArt(c.art) : undefined}>
         {c && <img data-step={i} src={cardArt(c.art)} alt="" />}
-        <span>{zone}<small>{c ? card(c).title : task}</small></span>
+        <span>{zoneMessage ? translate(zoneMessage) : zone}<small>{c ? card(c).title : taskMessage ? translate(taskMessage) : task}</small></span>
       </div>
     })}
   </div>
 }
 
 export function PickProgress({ view, draft, disabled }: { view: View; draft?: PickDraft; disabled?: boolean }) {
-  const { caption, t } = useLanguage()
+  const language = useLanguage()
+  const { t, translate } = language
   const faceArt = useFaceArt()
   const progress = view.pickProgress
   const tray = useRef<HTMLDivElement>(null)
@@ -48,15 +49,14 @@ export function PickProgress({ view, draft, disabled }: { view: View; draft?: Pi
     return travelPick(origin ? visibleBox(origin) : undefined, slot)
   }, [keys])
   if (!progress) return null
-  const picks = pickedCards(view)
-  if (draft) picks.push(...draft.selected.map(({ a }) => ({ id: a.id, name: a.label })))
+  const picks = pickedCards(view, language)
+  if (draft) picks.push(...draft.selected.map(({ a }) => ({ id: a.id, name: language.label(a) })))
   const ordered = !!progress.orderedPrints
   const editable = draft && !ordered
   return <div className="pickProgress" role="status">
-    <small>{t(ordered ? 'Order from top' : draft?.group.commit ?? 'Chosen')} · {picks.length} / {progress.limit}</small>
+    <small>{ordered ? t('Order from top') : draft?.group.commitMessage ? translate(draft.group.commitMessage) : t('Chosen')} · {picks.length} / {progress.limit}</small>
     {(picks.length > 0 || editable) && <div className="pickSlots" ref={tray}>
-      {picks.map(({ id, name: label }, i) => {
-        const name = caption(label, id)
+      {picks.map(({ id, name }, i) => {
         const item = draft?.selected[i - draft.fixed]
         const art = item ? faceArt(item.face) : id && faceArt({ uid: '', id })
         const content = <>{art && <img src={art} alt="" />}<span>{ordered && <b>{i + 1}</b>}{name}</span></>

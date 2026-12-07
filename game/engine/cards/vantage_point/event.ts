@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { msg } from '../../messages.ts'
 import { secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
@@ -24,11 +26,11 @@ export const eventCards: Record<string, Definition> = {
   chain_reaction: {
     canPlay: allCentrals,
     play: function* (g) {
-      const targets = yield* selectCards(g, R, 'Trash 2 installed Corp cards', g.installed(C), 2, {
-        verb: 'Trash', purpose: 'trash', hint: 'Then the Corp chooses 1 of your installed cards to trash.',
+      const targets = yield* selectCards(g, R, msg('Trash 2 installed Corp cards'), g.installed(C), 2, {
+        verb: 'Trash', purpose: 'trash', hint: msg('Then the Corp chooses 1 of your installed cards to trash.'),
       })
       yield* g.trashMany(targets, R)
-      const q = yield* g.pick(C, 'Trash an installed Runner card', g.rig, false, undefined, { purpose: 'trash' })
+      const q = yield* g.pick(C, msg('Trash an installed Runner card'), g.rig, false, undefined, { purpose: 'trash' })
       if (q) yield* g.trashMany([q], C)
     },
   },
@@ -42,21 +44,21 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   kompromat: {
-    playWarning: g => g.servers.some(iced) ? undefined : 'No server with ice',
+    playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
     play: runOn(iced, { after: function* (g, p) { remove(g, p) } }),
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
         if (!g.run?.successful) return
         const q = yield* g.pick(
           C,
-          'Derez ice to avoid 1 bad publicity?',
+          msg('Derez ice to avoid 1 bad publicity?'),
           site(g)?.ice.filter((c) => c.rezzed) ?? [],
           true,
           p,
         )
         if (q) {
           q.rezzed = false
-          g.log('Corp derezzes ' + q.card.title + ' · ' + p.card.title)
+          g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
           yield* g.emit('derez', q)
         } else yield* g.badPublicity(1)
       }),
@@ -92,7 +94,7 @@ export const eventCards: Record<string, Definition> = {
   beta_build: {
     choice: (g, p) => {
       const card = g.rig.find(q => q.marks['beta:' + p.uid])
-      if (card) return { card, effect: 'This program returns to the top of the stack when the run ends.' }
+      if (card) return { card, effect: msg('This program returns to the top of the stack when the run ends.') }
     },
     play: function* (g, p) {
       const q = yield* searchAndInstall(
@@ -100,7 +102,7 @@ export const eventCards: Record<string, Definition> = {
         g.runner.deck.filter((c) => prog(c) && !c.card.subtypes.includes('virus')),
         Infinity,
         p,
-        'Install a non-virus program for free. It returns to the top of your stack after the run.',
+        msg('Install a non-virus program for free. It returns to the top of your stack after the run.'),
       )
       if (q) q.marks['beta:' + p.uid] = 1
       yield* run(g, p)

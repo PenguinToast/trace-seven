@@ -1,3 +1,5 @@
+import { cardName, english, labeled, msg, type Message } from './messages.ts'
+import * as L from './logMessages.ts'
 import type { Card } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
 import type { Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
@@ -39,12 +41,12 @@ export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
-export type RevealOptions = { by?: string; hideOrigin?: boolean }
+export type RevealOptions = { by?: string; capitalized?: boolean; hideOrigin?: boolean }
 export type FundingOptions = {
   purpose?: 'ability' | 'stealth' | 'trash' | 'install' | 'rez' | 'play' | 'advance'
   target?: Piece
   clicks?: number
-  reason?: string
+  reason?: { strength: number } | 'run' | 'steal' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
   // Bids and break activations include the price in their own outcome.
   receipt?: 'included'
 }
@@ -54,7 +56,7 @@ export type EncounterSub = Subroutine & {
   fired: boolean
   by?: Piece
   // Once broken or resolved, a row retains the instruction seen then.
-  settled?: { label: string; subEffect?: SubEffect }
+  settled?: { label: string; labelMessage: Message; subEffect?: SubEffect }
 }
 export type RunPhase =
   | 'initiation' | 'approach-ice' | 'encounter-ice' | 'movement'
@@ -70,7 +72,7 @@ export type Run = {
   protectedTitles?: Map<string, string>
   protectedAccess?: { card: Piece; source: string }
   // A granted encounter ability can have a declared public target.
-  encounterInstruction?: string
+  encounterInstruction?: Message
   // Public ice whose effect prevents steals and trashes for the run.
   accessLock?: string
   server: string
@@ -100,16 +102,17 @@ export type Run = {
 }
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
-export type Decision = {
+// An absent question is meaningful during priority windows. If an
+// instruction is present its structured form must travel with it.
+export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: never; promptMessage?: never }) &
+  ({ pickHint: string; pickHintMessage: Message } | { pickHint?: never; pickHintMessage?: never }) & {
   // Once the other seat has passed, another pass will close this window.
   priority?: 'first' | 'last'
   // Only sibling order prompts share this plan.
   turnOrder?: TurnOrder
   side: Side
   options: Option[]
-  prompt?: string
   focus?: Piece
-  pickHint?: string
   pickSteps?: View['pickSteps']
   reviewTarget?: boolean
   priorAccess?: View['priorAccess']
@@ -127,13 +130,14 @@ export type Decision = {
 export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
-// Plain strings are domain values such as card types or ice subtypes.
 // Human-readable menu text travels separately from the stable rule value.
-export type RuleChoice = string | ({
+export type RuleChoice = {
   value: string | number
   label: string
-} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>)
+  labelMessage: Message
+} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>
 export type Option = Omit<Action, 'key'> & {
+  labelMessage: Message
   exec?: () => Flow
   breakSelected?: (subs: number[]) => Flow
   // A prior recording may have collected this at its current amount.
@@ -161,10 +165,20 @@ export type SmartContext = {
   /** Priority returned after the opponent acted in this window. */
   afterOpponent?: boolean
 }
-export type Question = string | {
-  prompt: string
-  yes?: string
-  no?: string
+// Keep canonical text available to automation and replay comparisons. Player
+// interfaces use the structured messages, including nested private card names.
+export function promptFields(message: Message) {
+  return { prompt: english(message), promptMessage: message }
+}
+
+export function hintFields(message?: Message) {
+  return message ? { pickHint: english(message), pickHintMessage: message } : {}
+}
+
+export type Question = Message | {
+  prompt: Message
+  yes?: Message
+  no?: Message
   /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
   repeatDuringBreak?: string
 }
@@ -174,9 +188,9 @@ export type PickDetails = {
   steps?: View['pickSteps']
   verb?: string
   gain?: (p: Piece) => number
-  visibleVerb?: (p: Piece) => string
-  hint?: string
-  declineLabel?: string
+  visibleVerb?: (p: Piece) => Message
+  hint?: Message
+  declineLabel?: string | Message
   purpose?: Action['pickPurpose']
   installDiscount?: number
   // The action on the host already named the only card and its price.
@@ -191,7 +205,7 @@ export type PickDetails = {
 // facedown install. Name-a-card menus use catalogue IDs instead.
 export function* choosePrints(
   side: Side,
-  prompt: string,
+  prompt: Message,
   prints: (Card | Piece)[],
   focus?: Piece,
   alternative?: string,
@@ -199,7 +213,7 @@ export function* choosePrints(
 ): Flow<number> {
   const options: Option[] = prints.map((print) => {
     const { id, title } = 'uid' in print ? print.card : print
-    const option: Option = { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+    const option: Option = { kind: 'choice', ...labeled(cardName(title)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
     if ('uid' in print) {
       if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
       else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))
@@ -207,8 +221,11 @@ export function* choosePrints(
     }
     return option
   })
-  if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })
-  return yield { side, phase: 'choice', prompt, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress }
+  if (alternative) options.push({ kind: 'choice', ...labeled(msg(alternative)), mode: 'decline', [choiceValue]: 'decline' })
+  return yield {
+    side, phase: 'choice', ...promptFields(prompt), focus, options,
+    pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
+  }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
@@ -271,7 +288,7 @@ export type Definition = {
   // the source use runChoice or turnChoice at resolution instead.
   choice?: (g: Game, p: Piece) => ChoiceTarget | undefined
   // Optional concise consequences for the deciding seat's order menu.
-  orderText?: Record<string, string | ((g: Game, p: Piece) => string)>
+  orderText?: Record<string, Message | ((g: Game, p: Piece) => Message)>
   // Only consulted for legal plays. A false result never removes the play.
   smartStop?: (ctx: SmartContext) => boolean
   // A public source with a private target needs the same window even if
@@ -373,7 +390,7 @@ export type Definition = {
   play?: Effect
   canPlay?: (g: Game, p: Piece) => boolean
   // The card remains legal if its effect currently lacks a useful target.
-  playWarning?: (g: Game, p: Piece) => string | undefined
+  playWarning?: (g: Game, p: Piece) => Message | undefined
   install?: Effect
   rez?: Effect
   // Marks with this prefix last for one continuous rez, even if the
@@ -456,9 +473,9 @@ export interface Game {
   rig: Piece[]
   breakLimit(ice: Piece, source: Piece): number
   printedLeft(ice: Piece, source: Piece): number
-  removeTags(n: number, source?: Piece, purpose?: string): Flow
+  removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
   badPublicity(n: number): Flow
-  finish(side: Side, condition: WinCondition, detail?: string): never
+  finish(side: Side, condition: WinCondition, detail?: L.Message): never
   memory(): number
   maxMemory(): number
   handSize(side: Side, contribute?: ModifierObserver): number
@@ -476,10 +493,10 @@ export interface Game {
   boost(p: Piece, change: number | (() => void)): void
   manualTiming(side: Side): boolean
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
-  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>
+  choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>
   pick(
     side: Side,
-    msg: string,
+    question: Message,
     options: Piece[],
     optional?: boolean,
     focus?: Piece,
@@ -487,7 +504,7 @@ export interface Game {
   ): Flow<Piece | undefined>
   installDestination(
     p: Piece,
-    msg: string,
+    question: Message,
     sites: { id: string; label: string }[],
     discount?: number,
     split?: boolean,
@@ -497,9 +514,9 @@ export interface Game {
   // private observation must still close the free rewind window.
   disclose(): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
-  log(text: string, audience?: Side): void
-  logSelection(side: Side, text: string): void
-  report(event: PlayEvent, text: string, audience?: Side): void
+  log(text: L.StructuredLog, audience?: Side): void
+  logSelection(side: Side, text: L.StructuredLog): void
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string): void
@@ -513,7 +530,7 @@ export interface Game {
   damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
-  removeFromGame(p: Piece, text?: string): void
+  removeFromGame(p: Piece, text?: L.StructuredLog): void
   trash(p: Piece, faceup?: boolean): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
   trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage'): Flow

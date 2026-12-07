@@ -1,3 +1,4 @@
+import { cardName, labeled, msg } from '../../messages.ts'
 import type { Definition } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import { gain, opMoney, source } from '../shared/gateway.ts'
@@ -9,10 +10,10 @@ export const eventCards: Record<string, Definition> = {
       if (
         yield* g.choose(
           'corp',
-          'Choose what the Runner receives',
+          msg('Choose what the Runner receives'),
           [
-            { value: 'gain', label: 'Gain 6 credits' },
-            { value: 'draw', label: 'Draw 4 cards' },
+            { value: 'gain', ...labeled(msg('Gain 6 credits')) },
+            { value: 'draw', ...labeled(msg('Draw 4 cards')) },
           ],
           p,
           'mode',
@@ -26,13 +27,13 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g, p) {
       const t = yield* g.pick(
         'runner',
-        'Reveal an icebreaker from your stack',
+        msg('Reveal an icebreaker from your stack'),
         g.runner.deck.filter((t) => t.card.subtypes.includes('icebreaker')),
         true,
         p,
         {
           verb: 'Reveal',
-          hint: g.flags.success ? 'Add it to your grip or pay to install it now.' : 'Shuffle your stack, then add it to your grip.',
+          hint: g.flags.success ? msg('Add it to your grip or pay to install it now.') : msg('Shuffle your stack, then add it to your grip.'),
         },
       )
       if (t) g.move(t, 'other')
@@ -42,7 +43,7 @@ export const eventCards: Record<string, Definition> = {
         if (
           g.flags.success &&
           g.canInstall(t) &&
-          (yield* g.yes('runner', 'Install ' + t.card.title + ' now?', p))
+          (yield* g.yes('runner', msg('Install {0} now?', cardName(t.card.title)), p))
         )
           yield* g.install(t)
         else g.move(t, 'hand')

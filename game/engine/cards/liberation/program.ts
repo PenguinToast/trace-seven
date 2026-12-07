@@ -1,7 +1,8 @@
+import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit, usedThisRun } from '../../runLimits.ts'
 import { runChoice } from '../../persistentChoices.ts'
-import { creditText } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
 import { bypass } from '../shared/runs.ts'
 import { abilityMode, optionalWhen, orderAs, type Definition, type Game, type Piece } from '../../api.ts'
@@ -13,7 +14,7 @@ import {
   is as iceIs,
   threat,
 } from '../shared/ice.ts'
-import { accessBonusText, once, earn, hostedIce, is, money, own, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
+import { accessBonus, once, earn, hostedIce, is, money, own, paid, pay, program, remove, place, spendPower } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 import { poolAfter } from '../../payments.ts'
 
@@ -38,7 +39,7 @@ export const programCards: Record<string, Definition> = {
         '',
         2,
         (g, p) => p.counters.virus > 0,
-        '1 virus counter',
+        named('{n} virus counter', { n: 1 }),
         function* (g, p) {
           counter(p, 'virus', -1)
         },
@@ -49,12 +50,10 @@ export const programCards: Record<string, Definition> = {
               {
                 kind: 'ability',
                 card: p.uid,
-                label:
-                  'Trash 1 grip card for +3 strength' +
-                  (phase === 'encounter-ice' ? '' : ' · expires immediately'),
+                ...labeled(joinMessages([msg('Trash 1 grip card for +3 strength'), ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
                 dynamic: 'pump',
                 exec: function* () {
-                  const q = yield* g.pick('runner', 'Trash a card from the grip', g.runner.hand, false, p, { purpose: 'trash' })
+                  const q = yield* g.pick('runner', msg('Trash a card from the grip'), g.runner.hand, false, p, { purpose: 'trash' })
                   if (q) {
                     yield* g.trash(q)
                     g.boost(p, 3)
@@ -80,15 +79,16 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              label: 'Pay 2 credits to prevent this barrier ending the run',
+              ...labeled(msg('Pay 2 credits to prevent this barrier ending the run')),
               exec: function* () {
                 yield* g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' })
                 g.run!.flags.noEtr = 1
                 const ice = g.run!.ice
-                g.log('Runner spends 2 credits · ' + p.card.title + ' · ' +
-                  (publicCard(ice) ? ice.card.title + '’s' : 'This ice’s') + ' subroutines can’t end the run this encounter')
+                g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
+                  publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
+                    : L.msg('This ice’s subroutines can’t end the run this encounter')))
                 const encounter = g.run!.boosts
-                runChoice(g, p, { card: g.run!.ice!, effect: 'This ice’s subroutines can’t end the run this encounter.' },
+                runChoice(g, p, { card: g.run!.ice!, effect: msg('This ice’s subroutines can’t end the run this encounter.') },
                   r => r.boosts === encounter && !!r.flags.noEtr)
               },
             },
@@ -105,7 +105,7 @@ export const programCards: Record<string, Definition> = {
     chargeBefore: (g, p, window) => window === 'approach-ice' && p.counters.power === 2 &&
       !!g.run?.ice && g.subtype(g.run.ice, 'barrier'),
     ...breaker('barrier', 1, 1, 1, 1),
-    orderText: { encounter: 'Spend 3 power counters to bypass this barrier.' },
+    orderText: { encounter: msg('Spend 3 power counters to bypass this barrier.') },
     when: {
       encounter: (g, p, t) => !!t && g.subtype(t, 'barrier') &&
         (g.replayRule !== 'funded-curupira' || p.counters.power >= 3),
@@ -113,9 +113,9 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       encounter: optionalWhen((_g, p) => p.counters.power >= 3, function* (g, p) {
-        if (yield* g.yes('runner', 'Spend 3 power counters to bypass this barrier?', p)) {
+        if (yield* g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p)) {
           counter(p, 'power', -3)
-          bypass(g, p, '3 power counters')
+          bypass(g, p, L.amount('counter', L.counter(3, 'power')))
         }
       }),
       fullBreak: orderAs('fixed', function* (g, p) {
@@ -127,7 +127,7 @@ export const programCards: Record<string, Definition> = {
     when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
     on: {
       encounter: function* (g, p) {
-        if (yield* g.yes('runner', 'Trash Laser Pointer to bypass this ice?', p)) {
+        if (yield* g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p)) {
           yield* g.trash(p)
           bypass(g, p)
         }
@@ -156,7 +156,7 @@ export const programCards: Record<string, Definition> = {
     when: { passIce: hostedIce },
     on: {
       passIce: function* (g, p) {
-        if (yield* g.yes('runner', 'Gain 1 click from Pichação?', p)) {
+        if (yield* g.yes('runner', msg('Gain 1 click from Pichação?'), p)) {
           g.changeClicks('runner', 1, p)
           if (g.flags.gainedRunClick > 1) yield* g.uninstall(p, 'hand')
         }
@@ -187,8 +187,8 @@ export const programCards: Record<string, Definition> = {
       onBreak: function* (g, p) {
         const first = g.active,
           second = first === 'runner' ? 'corp' : 'runner'
-        const a = yield* g.yes(first, 'Draw 1 card?', p, 'draw')
-        const b = yield* g.yes(second, 'Draw 1 card?', p, 'draw')
+        const a = yield* g.yes(first, msg('Draw {0} card?', 1), p, 'draw')
+        const b = yield* g.yes(second, msg('Draw {0} card?', 1), p, 'draw')
         if (a && b) yield* g.drawTogether()
         else if (a || b) yield* g.draw(a ? first : second, 1)
       },
@@ -212,7 +212,7 @@ export const programCards: Record<string, Definition> = {
           t?.zone === 'discard' &&
           (yield* g.yes(
             'runner',
-            'Host ' + (t.faceup ? t.card.title : 'a facedown card') + ' instead of accessing it?',
+            msg('Host {0} instead of accessing it?', t.faceup ? cardName(t.card.title) : msg('a facedown card')),
             p,
           ))
         ) {
@@ -240,7 +240,7 @@ export const programCards: Record<string, Definition> = {
               kind: 'choice',
               creditCost: 1,
               poolAfter: poolAfter(g, 'runner', 1, money(g, p)),
-              label: 'Host on Cupellation · 1₡',
+              ...labeled(msg('Host on Cupellation · 1₡')),
               pickVerb: 'Host · 1₡',
               exec: function* () {
                 yield* pay(g, p, 1)
@@ -253,9 +253,9 @@ export const programCards: Record<string, Definition> = {
     when: { breach: g => !!g.run?.flags['breaching:hq'] },
     on: {
       breach: optionalWhen((g, p) => !!g.hosted(p).length && money(g, p) > 0, function* (g, p) {
-        if (yield* g.yes('runner', 'Pay 1 and trash Cupellation to access 2 more cards?', p)) {
+        if (yield* g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p)) {
           yield* g.fund('runner', 1, { purpose: 'ability', target: p, receipt: 'included' })
-          g.log('Runner pays 1 credit for ' + accessBonusText(g, 2) + ' · ' + p.card.title)
+          g.log(L.line('runner', 'economy', accessBonus(g, 2, L.credits(1)), L.card(p.card.title)))
           yield* g.trash(p)
           g.run!.extra += 2
         }
@@ -266,10 +266,10 @@ export const programCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Power counter bypass')],
     install: place(2),
     orderText: { encounter: (g, p) => {
-      if (!canSpendOnMalandragem(g, p, g.run?.ice)) return 'Remove Malandragem from the game to bypass this ice.'
-      if (p.counters.power === 1) return 'Spend the last power counter to bypass this ice. Remove Malandragem from the game.'
-      return threat(g) >= 4 ? 'Spend 1 power counter or remove Malandragem from the game to bypass this ice.'
-        : 'Spend 1 power counter to bypass this ice.'
+      if (!canSpendOnMalandragem(g, p, g.run?.ice)) return msg('Remove Malandragem from the game to bypass this ice.')
+      if (p.counters.power === 1) return msg('Spend the last power counter to bypass this ice. Remove Malandragem from the game.')
+      return threat(g) >= 4 ? msg('Spend 1 power counter or remove Malandragem from the game to bypass this ice.')
+        : msg('Spend 1 power counter to bypass this ice.')
     } },
     on: {
       encounter: optionalWhen((g, p, t) => canSpendOnMalandragem(g, p, t) || threat(g) >= 4, function* (g, p, t) {
@@ -277,20 +277,22 @@ export const programCards: Record<string, Definition> = {
         const spend = canSpendOnMalandragem(g, p, t)
         const banish = threat(g) >= 4
         const opts = [
-          { value: 'decline', label: 'Don’t bypass' },
-          ...(spend ? [{ value: 'spend', label: p.counters.power === 1
-            ? 'Spend last counter' : 'Spend 1 power counter' }] : []),
-          ...(banish ? [{ value: 'remove', label: 'Remove Malandragem from game' }] : []),
+          { value: 'decline', ...labeled(msg('Don’t bypass')) },
+          ...(spend ? [{ value: 'spend', ...labeled(msg(p.counters.power === 1
+            ? 'Spend last counter' : 'Spend 1 power counter')) }] : []),
+          ...(banish ? [{ value: 'remove', ...labeled(msg('Remove Malandragem from game')) }] : []),
         ]
-        const warning = spend && p.counters.power === 1 ? ' Spending the last counter removes Malandragem from the game.' : ''
-        const i = yield* g.choose('runner', 'Bypass ' + t.card.title + '?' + warning, opts, p)
+        const question = msg('Bypass {0}?', cardName(t.card.title))
+        const prompt = spend && p.counters.power === 1
+          ? joinMessages([question, msg('Spending the last counter removes Malandragem from the game.')], ' ') : question
+        const i = yield* g.choose('runner', prompt, opts, p)
         if (!i) return
         const spentPower = i === 1 && spend
         if (spentPower) {
           p.marks.used = g.serial
           if (--p.counters.power === 0) remove(g, p)
         } else remove(g, p)
-        bypass(g, p, spentPower ? '1 power counter' : undefined)
+        bypass(g, p, spentPower ? L.amount('counter', L.counter(1, 'power')) : undefined)
       }),
     },
   },
@@ -303,9 +305,9 @@ export const programCards: Record<string, Definition> = {
       encounter: optionalWhen((g, p, t) =>
         !!t && !g.subtype(t, 'barrier') && money(g, p) >= g.run!.subs.length, function* (g, p, t) {
         const n = g.run!.subs.length
-        if (yield* g.yes('runner', 'Pay ' + n + '₡ to bypass ' + t!.card.title + '?', p)) {
+        if (yield* g.yes('runner', msg('Pay {0}₡ to bypass {1}?', n, cardName(t!.card.title)), p)) {
           yield* g.fund('runner', n, { purpose: 'ability', target: p, receipt: 'included' })
-          bypass(g, p, n ? creditText(n) : undefined)
+          bypass(g, p, n ? L.amount('credits', L.credits(n)) : undefined)
         }
       }),
       purge: function* (g, p) {
@@ -320,7 +322,7 @@ export const programCards: Record<string, Definition> = {
     abilities: paid(
       'Spend 1 power counter to gain 2 credits',
       function* (g, p) {
-        spendPower(g, p, 1, 'to gain 2 credits')
+        spendPower(g, p, 1, 'gainCredits')
         g.gain('runner', 2)
       },
       (g, p) => own(g) && p.counters.power > 0,
@@ -339,7 +341,7 @@ export const programCards: Record<string, Definition> = {
       'barrier',
       999,
       (g, p) => p.counters.power > 0,
-      '1 power counter',
+      named('{n} power counter', { n: 1 }),
       function* (g, p) {
         counter(p, 'power', -1)
       },
@@ -350,18 +352,18 @@ export const programCards: Record<string, Definition> = {
     install: function* (g, p) {
       const i = yield* g.choose(
         'runner',
-        'Where should Muse search?',
+        msg('Where should Muse search?'),
         [
-          { value: 'deck', label: 'Stack' },
-          { value: 'discard', label: 'Heap' },
-          { value: 'hand', label: 'Grip' },
+          { value: 'deck', ...labeled(msg('Stack')) },
+          { value: 'discard', ...labeled(msg('Heap')) },
+          { value: 'hand', ...labeled(msg('Grip')) },
         ],
         p,
       )
       const source = [g.runner.deck, g.runner.discard, g.runner.hand][i]
       const q = yield* g.pick(
         'runner',
-        'Choose a non-daemon program',
+        msg('Choose a non-daemon program'),
         source.filter(
           (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : { ...t, host: p }),
         ),
@@ -391,7 +393,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              label: 'Pay 2 credits for +9 strength',
+              ...labeled(msg('Pay 2 credits for +9 strength')),
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {

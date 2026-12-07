@@ -51,6 +51,10 @@ test('Different secret Corp bids produce identical Runner and public views until
     const sealed = [g.project('runner'), g.project('spectator')]
     const digest = g.recoveryDigest()
     assert.equal(sealed[0].psiBid?.id, adrian.id)
+    assert.equal(sealed[0].promptMessage?.key, 'Psi game · Matching bids · {0} · Different bids · {1}')
+    assert.deepEqual(sealed[0].promptMessage?.args?.[0], sealed[0].psiBid?.matchMessage)
+    assert.deepEqual(sealed[0].promptMessage?.args?.[1], sealed[0].psiBid?.differMessage)
+    assert.equal(sealed[1].promptMessage, undefined)
     spend('runner', 0)
     assert.equal(g.frame().reversible, false)
     for (const side of ['runner', 'corp', 'spectator'] as const) {
@@ -58,6 +62,7 @@ test('Different secret Corp bids produce identical Runner and public views until
       assert.equal(result.corp, amount)
       assert.equal(result.runner, 0)
       assert.equal(result.effect, amount ? sealed[0].psiBid!.differ : sealed[0].psiBid!.match)
+      assert.deepEqual(result.effectMessage, amount ? sealed[0].psiBid!.differMessage : sealed[0].psiBid!.matchMessage)
     }
     return { sealed, digest }
   }
@@ -299,7 +304,7 @@ test('A repeated R&D access keeps the declined steal private and quotes the seco
   assert.equal(first.priorAccess, undefined)
   g.apply('runner', first.actions.find(a => a.access === 'leave')!.key)
   const next = g.project('runner')
-  assert.deepEqual(next.priorAccess, { id: decline.id, index: 1, summary: 'Left in R&D' })
+  assert.deepEqual(next.priorAccess, { id: decline.id, index: 1, summary: 'Left in R&D', summaryMessage: { key: 'Left in R&D' } })
   assert.equal(g.project('corp').priorAccess, undefined)
   assert.equal(g.project('spectator').priorAccess, undefined)
   const pay = next.actions.find(a => a.access === 'steal')!

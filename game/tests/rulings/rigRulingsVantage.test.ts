@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
@@ -26,7 +27,7 @@ test('NRDB 368 · Flip Switch pays extra jack-out costs and its trace interrupt 
         jackOut: function* (g) {
           const p = yield* g.pick(
             'runner',
-            'Trash a program to jack out',
+            msg('Trash a program to jack out'),
             g.rig.filter((t) => t.card.type === 'program'),
             true,
           )

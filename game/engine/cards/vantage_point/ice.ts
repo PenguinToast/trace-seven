@@ -1,3 +1,5 @@
+import * as L from '../../logMessages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { central } from '../../state.ts'
@@ -34,7 +36,7 @@ import {
 const shuffleCard: Effect = function* (g, p) {
   const q = yield* g.pick(
     'corp',
-    'Shuffle a card into R&D',
+    msg('Shuffle a card into R&D'),
     [...g.corp.hand, ...g.corp.discard],
     true,
     p,
@@ -52,11 +54,11 @@ const searchIce: Effect = function* (g, p) {
   for (const subtype of ['barrier', 'sentry']) {
     const q = yield* g.pick(
       'corp',
-      'Search R&D for a ' + subtype,
+      msg('Search R&D for a {0}', msg(subtype)),
       g.corp.deck.filter((t) => is(t, subtype)),
       true,
       p,
-      { declineLabel: 'Skip ' + subtype, verb: 'Reveal' },
+      { declineLabel: msg('Skip {0}', msg(subtype)), verb: 'Reveal' },
     )
     if (q) {
       g.revealCards('corp', [q])
@@ -77,7 +79,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       trash(),
       function* (g, p) {
-        const t = yield* g.pick('corp', 'Remove a card in the heap from the game', g.runner.discard, false, p)
+        const t = yield* g.pick('corp', msg('Remove a card in the heap from the game'), g.runner.discard, false, p)
         if (t) yield* expel(g, t)
       },
       installFrom(true),
@@ -93,7 +95,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       passIce: oncePass(function* (g, p) {
         if (g.runner.clicks === 0 && g.run) {
-          if (!g.run.accessLock) g.log(p.card.title + ' · No clicks left. Runner can’t steal or trash Corp cards this run.')
+          if (!g.run.accessLock) g.log(L.source(p.card.title, L.msg('No clicks left. Runner can’t steal or trash Corp cards this run.')))
           yield* lockAccess(g, p)
         }
       }),
@@ -107,12 +109,12 @@ export const iceCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              label: 'Spend 1 click to swap Ezam with another ice',
+              ...labeled(msg('Spend 1 click to swap Ezam with another ice')), pickVerb: 'Swap',
               singleClick: true,
               exec: function* () {
                 const q = yield* g.pick(
                   'corp',
-                  'Swap with which ice?',
+                  msg('Swap with which ice?'),
                   defenses(g).filter((t) => t !== p),
                   false,
                   p,
@@ -129,8 +131,8 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = g.corp.deck[0]
         if (!q) return
-        g.log('Top of R&D · ' + q.card.title, 'corp')
-        if (yield* g.yes('corp', 'Put ' + q.card.title + ' on the bottom of R&D?', q)) moveBottom(g, q)
+        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.card(q.card.title)), 'corp')
+        if (yield* g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q.card.title)), q)) moveBottom(g, q)
       },
       upAll(1),
     ],
@@ -143,7 +145,7 @@ export const iceCards: Record<string, Definition> = {
         if (p.counters.virus >= 3) {
           yield* purge(g, p)
           p.rezzed = false
-          g.log('Corp derezzes Knowledge Seeker')
+          g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
           yield* g.emit('derez', p)
         }
       }),
@@ -154,7 +156,7 @@ export const iceCards: Record<string, Definition> = {
       },
       function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
-        g.log('Top of R&D · ' + options.map((q) => q.card.title).join(', '), 'corp')
+        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options.map((q) => q.card.title))), 'corp')
         const order = yield* arrangeRD(g, 'corp', options, p)
         for (const q of order.reverse()) g.move(q, 'deck')
       },
@@ -166,7 +168,7 @@ export const iceCards: Record<string, Definition> = {
       net(2),
       payOr(3, 'Suffer 2 net damage', net(2)),
       risk({ damage: 2 }, function* (g, p) {
-        if (yield* g.yes('runner', 'Jack out to avoid 2 net damage?', p, 'jackOut')) yield* g.jackOut()
+        if (yield* g.yes('runner', msg('Jack out to avoid 2 net damage?'), p, 'jackOut')) yield* g.jackOut()
         else yield* g.damage(2, 'net', p)
       }),
     ],
@@ -194,15 +196,15 @@ export const iceCards: Record<string, Definition> = {
     on: { bypass: tag(), fullBreak: tag() },
     subs: [
       function* (g, p) {
-        const q = yield* g.pick('corp', 'Move a card from Archives to R&D', g.corp.discard, true, p)
+        const q = yield* g.pick('corp', msg('Move a card from Archives to R&D'), g.corp.discard, true, p)
         if (q) {
           if (
             (yield* g.choose(
               'corp',
-              'Where in R&D?',
+              msg('Where in R&D?'),
               [
-                { value: 'top', label: 'Top' },
-                { value: 'bottom', label: 'Bottom' },
+                { value: 'top', ...labeled(msg('Top')) },
+                { value: 'bottom', ...labeled(msg('Bottom')) },
               ],
               p,
             )) === 0
@@ -223,7 +225,7 @@ export const iceCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Trash Event Horizon to end the run',
+              ...labeled(msg('Trash Event Horizon to end the run')),
               card: p.uid,
               exec: function* () {
                 yield* g.trash(p)
