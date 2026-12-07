@@ -93,7 +93,7 @@ const action = shape({
   discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
   runTargets: opt(list(token)), iceHosts: opt(list(token)), passOnApproach: opt(bool),
   rigHosts: opt(list(shape({ uid: token, cost: count }))),
-  poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
+  trashFromHQ: opt(count), poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), singleClick: opt(v => v === true), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickVerbMessage: opt(object),
   pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerMessage: opt(object), triggerIncome: opt(count), defaultDecline: opt(bool),
   mode: opt(v => text(v) || integer(v)),

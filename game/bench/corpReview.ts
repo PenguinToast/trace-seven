@@ -7,8 +7,24 @@ import type { Action, View } from '../types.ts'
 // central on the last steal is a lead for replay review, not a cause.
 export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
-  function action(v: View, a: Action) {
+  let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
+  // Read each resolved change once, including effects triggered by Runner
+  // actions and the final move. Do not count hosted credits as payouts.
+  function action(v: View, a: Action, g: Match) {
+    for (const change of g.resources.project('corp') ?? []) {
+      if (change.amount <= 0) continue
+      const type = cards[change.sourceId ?? '']?.type
+      if (change.kind === 'tags') {
+        tagsGiven += change.amount
+        if (type === 'ice') iceTags += change.amount
+      }
+      if (type === 'asset' && change.side === 'corp' && change.kind === 'credits')
+        assetIncome += change.amount
+    }
+    if (a.kind === 'remove-tag') basicClears++
     if (v.side !== 'corp') return
+    if (a.kind === 'credit') basicCredits++
+    if (a.answer && a.pickPurpose === 'draw') drawsAccepted++
     const type = a.id && cards[a.id]?.type
     if (a.kind === 'play' && a.server) {
       if (type === 'ice') placed++
@@ -29,6 +45,7 @@ export function corpReview() {
     const site = v.servers.find(s => s.id === source)
     return {
       placed, rezzed, installed, declined, flooded, waiting,
+      tagsGiven, iceTags, basicClears, assetIncome, basicCredits, drawsAccepted,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,

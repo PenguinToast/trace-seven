@@ -2,6 +2,7 @@
 // Optional CORP, RUNNER and SEATS filters take comma- or space-separated keys.
 // CARD restricts play to pairings containing that card or identity.
 // EXTRA_DISCOUNTS=1 adds validated Endurance and Poison Vial variants.
+// EXTRA_ASSETS=1 swaps one playset in each of four Corp lists.
 // OPPONENT_POLICY can keep a historical opponent fixed when comparing two newer pilots.
 // CORP_REVIEW=1 replays changed Corp results with just the first change reverted.
 // Each JSON line compares Hard against the same opponent on the same deals.
@@ -40,19 +41,25 @@ const opponents = select<Difficulty>('OPPONENTS', levels, ['hard'])
 const seats = select('SEATS', sides)
 // Include scarce effects without changing the historical sample or any playable preset.
 const library = { ...presets }
+function substitute(base: string, replace: string, add: string, format = presets[base].format) {
+  const deck = structuredClone(presets[base])
+  if (!deck.cards[replace] || deck.cards[add]) throw Error('Invalid substitution in ' + base)
+  deck.format = format
+  deck.cards[add] = deck.cards[replace]
+  delete deck.cards[replace]
+  const errors = validate(deck)
+  if (errors.length) throw Error(add + ': ' + errors.join(', '))
+  library['bench-' + add] = deck
+}
 if (process.env.EXTRA_DISCOUNTS === '1') {
-  for (const [base, replace, add, format] of [
-    ['adv-shaper', 'pantograph', 'endurance', 'open'],
-    ['nrdb99237', 'pinhole_threading', 'poison_vial', 'standard'],
-  ]) {
-    const deck = structuredClone(presets[base])
-    deck.format = format
-    deck.cards[add] = deck.cards[replace]
-    delete deck.cards[replace]
-    const errors = validate(deck)
-    if (errors.length) throw Error(add + ': ' + errors.join(', '))
-    library['bench-' + add] = deck
-  }
+  substitute('adv-shaper', 'pantograph', 'endurance', 'open')
+  substitute('nrdb99237', 'pinhole_threading', 'poison_vial', 'standard')
+}
+if (process.env.EXTRA_ASSETS === '1') {
+  substitute('nrdb92415', 'virtual_service_agent', 'palisade')
+  substitute('nrdb92328', 'phat_gioan_baotixita', 'b_1001')
+  substitute('adv-nbn', 'funhouse', 'virtual_service_agent')
+  substitute('blackout', 'regolith_mining_license', 'federal_fundraising')
 }
 const decks = (s: Side) => select(s.toUpperCase(), Object.keys(library).filter(k => library[k].side === s))
 const corps = decks('corp'), runners = decks('runner')

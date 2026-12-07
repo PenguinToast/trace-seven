@@ -295,6 +295,13 @@ export type BreakDiscount = {
 export type CardHints = {
   access?: AccessHint
   allCentrals?: 'access' | 'trash'
+  /** Tags delivered outside the printed ice subroutines. */
+  runTag?: 'rez' | 'passWithoutDecoder'
+  spendTagToStopOtherServer?: true
+  /** Gain one click on this occurrence of the same action in a turn. */
+  repeatClick?: number
+  /** Optional single draw before the mandatory draw, with no other benefit attached. */
+  optionalStartDraw?: true
   /** Variable advancement based on the Runner's visible state. */
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */

@@ -42,7 +42,7 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   const basic = { uid: '', clicks: 0, cost: 0, amount: 0 }
   if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
   const target = { agenda: f, server: s, install, fromHQ, needed }
-  let best: Tool | undefined
+  let best = install ? undefined : advanceRefund(x, f)
   for (const p of [...c.hand, ...x.roots]) {
     if (m.usedTools?.includes(p.uid)) continue
     const t = accelerator(x, p, target)
@@ -136,12 +136,33 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
   }
 }
 
+// A repeated advance can pay for one more basic advance. Count a
+// single refund only if we can reach the trigger before running out
+// of clicks and still pay for both the rez and all advancements.
+function advanceRefund(x: Context, f: Face): Tool | undefined {
+  const { v, m } = x
+  const { clicks, credits } = v.corp
+  const taken = m.wageActions?.advance ?? 0
+  if (!x.opponent?.list || !m.wageActions || v.phase !== 'action' || left(f) !== clicks + 1 ||
+      credits < left(f) || !v.actions.some(a => a.kind === 'advance' && a.card === f.uid)) return
+  for (const t of x.roots) {
+    const trigger = cardHints[t.id!]?.repeatClick
+    if (!trigger || trigger <= taken || trigger > taken + clicks || t.suppressed) continue
+    if (t.rezzed) return { uid: '', clicks: -1, cost: 0, amount: 0 }
+    const rez = v.actions.find(a => a.kind === 'rez' && a.card === t.uid)
+    if (!rez) continue
+    const cost = rezPrice(rez, t)
+    if (credits >= left(f) + cost) return { uid: t.uid, clicks: -1, cost, amount: 0 }
+  }
+}
+
 // Spare clicks can earn credits for basic advances.
 export function canScoreByAdvancing(x: Context, f: Face) {
   const { clicks, credits } = x.v.corp
   const needed = left(f)
   const refund = !counters(f) ? incomeOnAdvance(x) : 0
-  return !scoringBlocked(x, f, false) && needed <= clicks && needed <= credits + clicks - needed + refund
+  if (scoringBlocked(x, f, false)) return false
+  return needed <= clicks ? needed <= credits + clicks - needed + refund : !!advanceRefund(x, f)
 }
 
 // Shared by all the actions in one menu. Recomputed on the next decision.

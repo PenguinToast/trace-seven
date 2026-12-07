@@ -31,6 +31,36 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## ZomZraft and asset-heavy Corps · December 7, 2026
+
+[Reproduction commands](AI.md#asset-income-and-tag-pressure) · These are matched Hard Skirmish simulations. Each candidate faces the earlier Hard Runner on the same lists and shuffle. The comparison starts at `c0ce536f`. Each policy gets the opposing starting list, its own seat view and its own memory.
+
+### Where the previous Corp lost
+
+- Across the three original ZomZraft sets (120, 90 and 360 deals), the previous Corp update had flipped 34 wins to losses and 23 losses to wins. Of the 34 regressions, 19 ended in R&D exhaustion, six on remotes, four in Archives, three in R&D and two in HQ. The earlier winning lines generated 333 tags from ice over 583 turns. The losing lines generated 170 over 615. Basic tag clears only fell from 200 to 194. Gross asset income per turn was essentially unchanged (945/583 vs 998/615), while basic credit clicks rose from 346 to 413. The Corp finished with 444 credits across those losses, up from 252 in the wins. These totals describe different paths through the same deals.
+- **Tag pressure** · In `tag-vault-nrdb92415-snowmelt-1`, turn ten, step 274, installing Virtual Service Agent ahead of The Powers That Be let the Corp put Offworld Office behind it. Four attacks gave four tags that B-1001 spent to end the runs. The Corp scored next turn and won 8–6. Reverting that single choice in the tag experiment lost the game. A non-decoder break still gives the tag.
+- **Cash and clicks** · In `corp-review/nrdb92415/depthsounder/3`, turn 19, the Corp had 11 credits, no R&D and Stoke the Embers installed. It cashed out Working Prototype, advanced twice and lost on the next mandatory draw. In isolation, rezzing Wage Workers for two let the third advance refund a click for the fourth and won 8–4. The combined policy took a different line and won 8–4 on turn 16.
+- **Resource trashing** · In `conversion-tax-nrdb92415-nrdb98898-32`, turn nine, four agendas were left in HQ. Trashing Eru forced Artificial Cryptocrash into Archives. Passing on the trash instead let the Corp keep the agenda and later win with Freedom of Information. The engine now quotes the additional cards required by the identity and resource together.
+
+### Combined results
+
+| Sample | Deals | Earlier Corp wins | New Corp wins | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original ZomZraft sets | 570 | 336 | 429 | 122 | 29 |
+| Fresh ZomZraft | 240 | 133 | 172 | 48 | 9 |
+| Fresh Prime Time | 240 | 127 | 137 | 16 | 6 |
+| Fresh Blackout | 240 | 194 | 197 | 22 | 19 |
+| Fresh Kikai | 240 | 82 | 82 | 0 | 0 |
+| Fresh Crunchums | 240 | 152 | 152 | 0 | 0 |
+| Four alternate Corp lists | 720 | 353 | 385 | 73 | 41 |
+| Three playsets swapped on both sides | 600 | 331 | 348 | 42 | 25 |
+| All 270 constructed pairings | 1,080 | 580 | 593 | 22 | 9 |
+
+- The new policy recovered 28 of the 34 earlier regressions and gave back two of the 23 earlier gains. In the original 120 deals, accepted optional draw prompts fell from 1,136 to 222 and deck-outs from 17 to three. Gross asset payouts also dropped from 3,201 to 2,852. Across 240 fresh ZomZraft deals, reverting just the first changed choice reversed 15 gains and four losses. In other games, later changes still affected the result.
+- The four alternate builds changed one playset each. Prime Time with Virtual Service Agent, Blackout with Federal Fundraising and ZomZraft with Palisade each gained 11 net wins. Kikai with B-1001 lost one. On the two-sided substitutions, ZomZraft gained 20 wins, Kikai gained one and Blackout lost four. The broad stock gain came entirely from ZomZraft on net. Other asset strategies remain an open problem.
+- **Experiments left out** · Giving income assets a blanket mulligan exception with at least two assets and at most one agenda gained ten net wins on 900 tuning deals but lost 11 on 810 fresh deals against the combined policy. A blanket reduction in the value of cashing out Working Prototype gained six wins on 180 games then lost six on 300 more. Kept the change specific to a funded scoring line.
+- **Checks** · All 2,178 game and server tests passed. TypeScript, 473 campaign clips, all 12 language packs and the production build passed. Release notes passed all 68 emulated configurations including every iPhone Duo size, short landscape, folds, hinges, safe areas and mixed inputs. Checked opening, translations, scrolling, rotation and dismissal. Also imported local JSON and gzip replays and stepped forward and back. WebKit reported a ResizeObserver warning during 540×720 ↔ 720×540 rotation with and without the new action field. Both passed at a fixed size. The other 66 configurations passed the replay walkthrough. No physical devices were tested.
+
 ## Hard Corp decisions across decks · December 7, 2026
 
 [Reproduction commands](AI.md#reviewing-corp-losses) · Fixed the earlier Hard Runner and compared the same lists and shuffle for each Corp policy. These are simulated games. The main sample has eight deals for each of 18 × 15 constructed matchups. All loss columns refer to the earlier Corp. The first five show the server of the final steal or a loss to R&D exhaustion. A backlog means the Corp ended at least two turns with two or more agendas filling at least half of HQ. The last column counts losses with at least three turn ends holding an agenda in HQ with none installed, and eight or more credits left at game end. Both signals can overlap.
