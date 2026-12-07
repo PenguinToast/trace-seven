@@ -124,11 +124,10 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
   // cover and another defense while there's still space, without relying
   // on the next card being safe. Keep immediate scoring and strong ice first.
   if (hard && x.strategy.shared && !installed && money >= 5 && c.deck > 6 && c.hand.length < c.handSize) {
-    const agendas = c.hand.filter(isAgenda)
     const r = x.v.runner
-    const lethal = agendas.some(f => r.points + (spec(f).points ?? 0) >= r.goal)
     const hq = x.server('hq')
-    if (hq && (agendas.length >= 2 || lethal) && agendas.length * 2 >= c.hand.length) {
+    const risk = hq && x.strategy.breach(hq)
+    if (hq && risk && (risk.hit >= 0.75 || risk.win >= 0.5)) {
       const guard = serverDefense(x, hq, money)
       if (!guard.stop && guard.tax <= r.credits && (guard.tax < 4 || x.strategy.multiHQ))
         return plan(7.4, 'Refill HQ to find defenses and make agendas harder to steal.')
@@ -246,7 +245,10 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
     // known agenda or deny a last-click breach at match point.
     const server = v.run?.server
     const known = (installed && location?.id === server) || (server === 'archives' && agendasInArchives(x))
-    const risky = (server === 'hq' && c.hand.some(isAgenda)) || (server === 'rd' && r.goal - r.points <= 2)
+    const site = x.server(server)
+    const risk = site && x.strategy.breach(site)
+    const risky = risk ? risk.win > 0 || risk.hit >= 0.5
+      : (server === 'hq' && c.hand.some(isAgenda)) || (server === 'rd' && r.goal - r.points <= 2)
     if (known || (!r.clicks && risky))
       return plan(15, 'Trash Event Horizon to prevent this breach after the Runner has paid for the ice.')
   }
