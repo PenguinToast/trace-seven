@@ -722,3 +722,31 @@ test('Guard agenda-heavy HQ before R&D when both face extra accesses', () => {
     assert.equal(action.server, 'hq', action.label)
   }
 })
+
+test('With both centrals open, protect the likely winning steal even when the other server has a higher hit rate', () => {
+  for (const winning of ['hq', 'rd']) {
+    const g = fixture()
+    // Three more points win. After installing Palisade, two accesses
+    // hit HQ with probability 2/3 and R&D with probability 13/28.
+    g.addToScore(add(g, 'send_a_message'), 'runner')
+    g.check()
+    const high = 'send_a_message', low = 'greenmail'
+    const hq = winning === 'hq' ? high : low
+    const rd = winning === 'rd' ? high : low
+    g.corp.deck.length = 6
+    add(g, rd, 'deck')
+    add(g, rd, 'deck')
+    add(g, hq)
+    add(g, 'hedge_fund')
+    add(g, 'hedge_fund')
+    add(g, 'palisade')
+    put(g, 'the_twinning').counters.power = 1
+    g.corp.clicks = 1
+    g.corp.credits = 7
+    const list = { [hq]: 1, [rd]: 2, hedge_fund: 8, palisade: 1 }
+    list[high]++ // The stolen agenda is also part of the starting list.
+    const step = pilot(g, list)
+    const move = step(false)
+    assert.equal(move.server, winning, move.label)
+  }
+})

@@ -6,6 +6,10 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threatens several agendas or the winning points. It checks the hand limit, remaining R&D, visible extra accesses and how much the Runner can pay. A useful ice install can still come first. When recovering cards from Archives, the Corp weighs a refill or a playable defense against more income. It avoids funding an extra layer on an empty remote when it cannot afford to rez that ice even after taking credits for the rest of the turn.
 
+For a normal breach the Corp [calculates two probabilities](ai/corp/agendaRisk.ts). The first is the chance of accessing at least one agenda. The second is the chance of reaching the Runner’s goal if all accessed agendas are stolen. With two agendas and two operations in HQ, two accesses hit at least one agenda in five of six possible pairs. If both are needed for the win, only one pair wins. A server with a lower hit rate can still be the more urgent defense.
+
+HQ uses the actual hand after removing a proposed ice install. R&D uses the starting list minus cards in known zones, including both score areas. The estimate assumes a uniformly shuffled remainder. If the list is missing or inconsistent the Corp falls back to ordinary priorities. Archives and remote roots expose their known agendas. Potential access counts include visible bonuses and a declared run source. The Corp cannot predict an event still in the grip, a future bypass or a decision to spend optional counters. These odds assume a successful normal breach and do not model every steal cost, replacement effect or mid-breach shuffle.
+
 The Runner tracks which installed cards it actually accessed. If a successful run left a single unknown card unchecked, it can try that server once more this turn. The usual estimates for damage, ice and credits still apply. Malandragem exposes its bypass choices to the pilot so it can spend a counter before paying to break ice.
 
 ## Offline engine search

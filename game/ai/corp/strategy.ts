@@ -1,4 +1,5 @@
-import type { View } from '../../types.ts'
+import { agendaRisk, centralAccesses } from './agendaRisk.ts'
+import type { Face, Server, View } from '../../types.ts'
 import { has, spec } from '../shared.ts'
 
 // Select the rules once per decision. New tactics belong to ordinary play
@@ -8,13 +9,27 @@ export function corpStrategy(v: View, depth: number) {
   const h = v.heist
   const shared = depth > 0 && !v.mission && h?.job !== 'relay'
   const finale = shared && h?.job === 'hq'
-  const extraAccess = (id: string) => shared && depth === 2 && (
-    (v.runner.identity.id === 'mercury_chrome_libertador' && v.servers.some(s => s.id === id && !s.ice.length)) ||
-    v.rig.some(f => f.id === 'the_twinning' && !!f.counters?.power))
+  const hard = shared && depth === 2 && v.side === 'corp'
+  const accesses = (id: string) => {
+    const server = hard && v.servers.find(s => s.id === id)
+    return server ? centralAccesses(v, server) : 1
+  }
+  const hq = accesses('hq'), rd = accesses('rd')
+  // Installing any one ice from HQ removes one non-agenda. The result
+  // is shared across all candidate ice and destinations on this menu.
+  let risks: Map<string, ReturnType<typeof agendaRisk>> | undefined
+  function breach(s: Server, ice?: Face) {
+    if (!hard) return
+    const removed = s.id === 'hq' && ice && v.corp.hand.includes(ice) ? ice : undefined
+    const key = removed ? 'hq-after-ice' : s.id
+    risks ??= new Map()
+    if (!risks.has(key)) risks.set(key, agendaRisk(v, s, s.id === 'hq' ? hq : rd, removed))
+    return risks.get(key)
+  }
   // Fully Operational needs occupied remotes to fund scoring. Holding
   // the first protected server empty cuts off both draws and credits.
   return {
-    shared,
+    shared, breach,
     reserveRoom: shared && !v.decklist?.fully_operational,
     // A finale starts with a rig and a fortified site. Its accelerated
     // agenda race warrants accepting a breach risk earlier in the game.
@@ -25,8 +40,8 @@ export function corpStrategy(v: View, depth: number) {
     hqIncome: has(v.rig, 'red_team') ||
       v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && (f.counters?.power ?? 0) < 3) ||
       (finale && !!h?.systems?.runner.includes('switchboard') && !h.systems.used.includes('switchboard')),
-    multiHQ: has(v.rig, 'docklands_pass') || extraAccess('hq') || (finale && !!h?.systems?.runner.includes('switchboard')),
-    multiRD: has(v.rig, 'conduit') || extraAccess('rd') || (finale && !!h?.systems?.runner.includes('index')) ||
+    multiHQ: has(v.rig, 'docklands_pass') || hq > 1 || (finale && !!h?.systems?.runner.includes('switchboard')),
+    multiRD: has(v.rig, 'conduit') || rd > 1 || (finale && !!h?.systems?.runner.includes('index')) ||
       v.rig.some(f => (f.id === 'devadatta_drone' || f.id === 'wake_implant_v2a_jrj') && !!f.counters?.power),
   }
 }

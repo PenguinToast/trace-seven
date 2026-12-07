@@ -13,6 +13,7 @@ type Placement = {
   agendas: Face[]
   deployed: boolean
   attrition: boolean
+  hit?: number
 }
 
 function remotePriority(x: Context, s: Server, site: Placement, occupied: boolean): number | undefined {
@@ -76,7 +77,7 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
         c.clicks >= 2 &&
         coverage >= 7 &&
         c.credits >= cost
-      const risk = ((multiHQ ? 2 : 1) * agendas.length) / Math.max(1, c.hand.length - 1)
+      const risk = site.hit ?? agendas.length / Math.max(1, c.hand.length - 1)
       const payoff = multiHQ || x.strategy.hqIncome
       if (!canRush && (risk >= 0.25 || (payoff && agendas.length)))
         score = Math.max(score, 8.1 + Math.min(1, risk))
@@ -118,13 +119,14 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const redTeam = has(v.rig, 'red_team')
   if (s.id === 'archives') {
     if (!hard || s.ice.length || cost > budget) return skip
-    const urgent = c.discard.some(isAgenda)
+    const risk = x.strategy.breach(s)
+    const urgent = risk ? risk.hit > 0 : c.discard.some(isAgenda)
     // Asset-heavy decks rarely have ice to spare for denying income.
     if (!urgent && !(redTeam && (x.m.corpStyle?.ice ?? 0) >= 0.3)) return skip
     const tax = missionThreat ?? iceThreat(x, f, s)
     if (tax < 1.3) return skip
     return plan(
-      (urgent ? 10 : 5.6) + tax * 0.2 - cost * 0.22,
+      (urgent ? 10 + 2 * (risk?.win ?? 0) : 5.6) + tax * 0.2 - cost * 0.22,
       urgent ? 'Guard the agendas in Archives.' : 'Cut off an easy source of credits for Red Team.',
     )
   }
@@ -138,19 +140,19 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     return skip
   const duplicate = s.ice.some((i) => i.id === id)
   const coverage = missionThreat ?? iceThreat(x, f, s)
-  // A purge without a gate gives Conduit a free rebuild. If the first
-  // R&D layer can actually charge a toll, place it before a routine purge.
-  if (x.strategy.shared && s.id === 'rd' && !s.ice.length && x.strategy.multiRD &&
-      coverage >= 1.3 && cost <= budget)
-    return plan(10.9 + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
-  // A thin hand or an agenda-heavy open HQ can give up multiple
-  // agendas before the next draw. Guard it before an equally open R&D.
-  const exposed = !s.ice.length && x.strategy.multiHQ && agendas.length * 2 >= c.hand.length
-  const thin = c.hand.length <= 3 && (x.strategy.multiHQ || (!s.ice.length && (agendas.length > 1 || c.clicks === 1)))
-  if (x.strategy.shared && hard && s.id === 'hq' && agendas.length && (exposed || thin) &&
-      protection(x, s, budget) < 3 &&
+  // Compare the chance of a steal after this ice leaves HQ. Give
+  // extra weight to a breach that can end the game on the spot.
+  const risk = remote(s) ? undefined : x.strategy.breach(s, f)
+  const urgency = risk ? risk.hit + 1.5 * risk.win : 0
+  if (x.strategy.shared && s.id === 'rd' && !s.ice.length && coverage >= 1.3 && cost <= budget &&
+      (x.strategy.multiRD || (risk && risk.win >= 0.5)))
+    return plan((risk ? 10 + urgency : 10.9) + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
+  // With clicks left, a single short agenda can still move to a
+  // scoring remote instead of spending the only ice guarding HQ.
+  const urgentHQ = risk && (risk.win > 0 || (risk.hit >= 0.5 && (x.strategy.multiHQ || agendas.length > 1 || c.clicks === 1)))
+  if (s.id === 'hq' && urgentHQ && (x.strategy.multiHQ || !s.ice.length) && protection(x, s, budget) < 3 &&
       coverage >= 2 && cost <= budget - s.ice.length)
-    return plan(11 + Math.min(coverage, 8) * 0.15, 'Keep a thin HQ from giving up an agenda on one cheap run.')
+    return plan(10 + urgency + Math.min(coverage, 8) * 0.15, 'Keep a thin HQ from giving up an agenda on one cheap run.')
   // Even an empty HQ can become a free steal on the next draw. Once
   // the other central has two layers, buy a first payable toll here.
   if (x.strategy.shared && hard && !s.ice.length && (s.id === 'hq' || s.id === 'rd') &&
@@ -187,7 +189,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     )
   }
   const defense = protection(x, s, budget)
-  const site = { cost, budget, coverage, defense, agendas, deployed, attrition }
+  const site = { cost, budget, coverage, defense, agendas, deployed, attrition, hit: risk?.hit }
   let score = remote(s)
     ? remotePriority(x, s, site, occupied)
     : centralPriority(x, s, site, redTeam)
