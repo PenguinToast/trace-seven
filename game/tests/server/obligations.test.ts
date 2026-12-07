@@ -43,17 +43,24 @@ test('a private second access and a split trash payment resume with only the com
     assert.deepEqual(game.frame(false).runner.actions, frame.runner.actions)
     assert.equal(game.project('corp').priorAccess, undefined)
     assert.equal(game.project('corp').funding, undefined)
-    return resolution.waiting
+    return resolution
   }
 
-  assert.equal(resume(0).rule, 'access:choose')
+  const access = resume(0)
+  assert.equal(access.choice.choose, 'access-card')
+  assert.equal(access.during && 'breach' in access.during && access.during.breach, 'server')
+  assert.equal(access.during?.during, undefined)
   assert.equal(game.project('runner').priorAccess?.summary, 'Left in R&D')
   const [declined, trashed] = game.corp.deck.map(p => p.uid)
   act('trash')
-  assert.equal(resume(1).rule, 'payment:funding-source')
+  const funding = resume(1)
+  assert.equal(funding.choice.choose, 'funding-source')
+  assert.deepEqual(funding.effects, [{ do: 'trash-accessed-card', facts: { $subject: { $piece: trashed } } }])
+  assert.equal(funding.during && 'access' in funding.during && funding.during.access, 'ability')
+  assert.deepEqual(funding.during?.during, access.during)
   act(1)
   const waiting = resume(2)
-  assert.deepEqual(waiting.assigned, { $array: [{ source: 'run', used: 1 }] })
+  assert.deepEqual(waiting.facts!.assigned, { $array: [{ source: 'run', used: 1 }] })
   assert.equal(game.project('runner').funding?.sources[0].assigned, 1)
   assert.equal(game.run?.credits, 1)
   assert.equal(game.rig[0].counters.credit, 2)

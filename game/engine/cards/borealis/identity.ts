@@ -83,13 +83,13 @@ export const identityCards: Record<string, Definition> = {
   ampere_cybernetics_for_anyone: {},
 }
 
-const esaDrawConfirm = ask('esa_afontov_eco_insurrectionist', 'confirm-draw',
+const esaDrawConfirm = ask({ card: 'esa_afontov_eco_insurrectionist', choose: 'draw-and-sabotage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Draw 1 card and sabotage 2?'), p),
   function* ({ g }, answer): Flow {
     if (answer) return yield* follow(g.draw(R, 1), esaSabotage, { g })
   })
 
-const pravdivostAdvanceTarget = ask('pravdivost_consulting_political_solutions', 'target-advance',
+const pravdivostAdvanceTarget = ask({ card: 'pravdivost_consulting_political_solutions', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Place 1 advancement?'),
@@ -102,7 +102,7 @@ const pravdivostAdvanceTarget = ask('pravdivost_consulting_political_solutions',
     if (t) g.placeAdvancement(t, 1, p)
   })
 
-const obInstallTarget = ask('ob_superheavy_logistics_extract_export_excel', 'target-install',
+const obInstallTarget = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'cheaper-card-to-install' },
   ({ g, p, cost }: { g: Game; p: Piece; cost: number }) => g.pick(
     C,
     msg('Choose a card costing {0}', cost),
@@ -113,25 +113,25 @@ const obInstallTarget = ask('ob_superheavy_logistics_extract_export_excel', 'tar
     p,
     { installDiscount: Infinity },
   ),
-  function* ({ g }, c): Flow {
-    if (c) g.move(c, 'other')
+  function* ({ g }, replacement): Flow {
+    if (replacement) g.move(replacement, 'other')
     g.shuffle(C)
-    if (c) return yield* follow(g.install(c, undefined, Infinity), obRez, { g, c })
+    if (replacement) return yield* follow(g.install(replacement, undefined, Infinity), obRez, { g, replacement })
   })
 
-const esaSabotage = after('esa_afontov_eco_insurrectionist', 'sabotage',
+const esaSabotage = after({ card: 'esa_afontov_eco_insurrectionist', do: 'sabotage', amount: 2 },
   function* ({ g }: { g: Game }): Flow {
     yield* sabotage(g, 2)
   })
 
-const obRez = after('ob_superheavy_logistics_extract_export_excel', 'rez',
-  function* ({ g, c }: { g: Game; c: Piece }): Flow {
-    if (def(c).additionalRezCost)
-      return yield* obCostConfirm({ g, c })
-    return yield* follow(g.rez(c, Infinity), obReveal, { g, c })
+const obRez = after({ card: 'ob_superheavy_logistics_extract_export_excel', do: 'rez-without-credit-cost' },
+  function* ({ g, replacement }: { g: Game; replacement: Piece }): Flow {
+    if (def(replacement).additionalRezCost)
+      return yield* obCostConfirm({ g, replacement })
+    return yield* follow(g.rez(replacement, Infinity), obReveal, { g, replacement })
   })
 
-const obSearchConfirm = ask('ob_superheavy_logistics_extract_export_excel', 'confirm-find-cheaper-card',
+const obSearchConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'search-for-cheaper-card' },
   ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes(C, msg('Search, install and rez a cheaper card?'), p),
   function* ({ g, p, t }, search): Flow {
     if (!search) return
@@ -140,18 +140,18 @@ const obSearchConfirm = ask('ob_superheavy_logistics_extract_export_excel', 'con
     return yield* obInstallTarget({ g, p, cost })
   })
 
-const obCostConfirm = ask('ob_superheavy_logistics_extract_export_excel', 'confirm-additional-rez-cost',
-  ({ g, c }: { g: Game; c: Piece }) => g.yes(C, msg('Pay the additional rez cost?'), c),
-  function* ({ g, c }, pay): Flow {
-    if (pay) return yield* follow(g.rez(c, 999), obReveal, { g, c })
-    return yield* revealIfUnrezzed({ g, c })
+const obCostConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'pay-additional-rez-cost' },
+  ({ g, replacement }: { g: Game; replacement: Piece }) => g.yes(C, msg('Pay the additional rez cost?'), replacement),
+  function* ({ g, replacement }, pay): Flow {
+    if (pay) return yield* follow(g.rez(replacement, 999), obReveal, { g, replacement })
+    return yield* revealIfUnrezzed({ g, replacement })
   })
-const obReveal = after('ob_superheavy_logistics_extract_export_excel', 'reveal-unrezzed', revealIfUnrezzed)
-function* revealIfUnrezzed({ g, c }: { g: Game; c: Piece }): Flow {
-  if (c.zone === 'installed' && !c.rezzed) g.revealCards(C, [c])
+const obReveal = after({ card: 'ob_superheavy_logistics_extract_export_excel', do: 'reveal-if-unrezzed' }, revealIfUnrezzed)
+function* revealIfUnrezzed({ g, replacement }: { g: Game; replacement: Piece }): Flow {
+  if (replacement.zone === 'installed' && !replacement.rezzed) g.revealCards(C, [replacement])
 }
 
-const thulePaymentConfirm = ask('thule_subsea_safety_below', 'confirm-avoid-damage',
+const thulePaymentConfirm = ask({ card: 'thule_subsea_safety_below', choose: 'pay-to-avoid-core-damage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click and 2 credits to avoid 1 core damage?'), p),
   function* ({ g, p }, pay): Flow {
     if (pay) yield* g.fund(R, 2, { clicks: 1, reason: 'avoidCore' })

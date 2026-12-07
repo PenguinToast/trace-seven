@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -36,7 +36,7 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 power to protect copies of a revealed HQ card',
       function* (g, p) {
-        return yield* perfectRecallAbilitiesTarget({ g, p })
+        return yield* recallCard({ g, p })
       },
       0,
       (g, p) => duringRun(g) && power(p) > 0 && g.corp.hand.length > 0,
@@ -70,7 +70,7 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Trash to add 1 advancement counter',
       function* (g, p) {
-        return yield* hypeMachineAbilitiesTarget({ g, p })
+        return yield* hypeMachineTarget({ g, p })
       },
       0,
       (g, p) => !!server(g, p)?.root.some(advanceable),
@@ -92,13 +92,13 @@ export const upgradeCards: Record<string, Definition> = {
       spendOutside: function* (g, p) {
         // Changing stop preferences cannot change the meaning of a decline
         // while this particular damage offer is open.
-        return yield* shackletonDamage({ g, p, ...g.groupBreakDeclines(C) && { group: true } })
+        return yield* shackletonDamage({ g, p, ...g.groupBreakDeclines(C) && { declineForBreak: true } })
       },
     },
   },
 }
 
-const perfectRecallAbilitiesTarget = ask('perfect_recall', 'abilities-target',
+const recallCard = ask({ card: 'perfect_recall', choose: 'hq-card-to-protect' },
   ({ g, p }: CardContext) => g.pick(C, msg('Reveal 1 card from HQ'), g.corp.hand, false, p, {
     verb: 'Reveal', hint: msg('The Runner can’t steal or trash copies of this card for the rest of the run.'),
   }),
@@ -113,7 +113,7 @@ const perfectRecallAbilitiesTarget = ask('perfect_recall', 'abilities-target',
     }
   })
 
-const hypeMachineAbilitiesTarget = ask('hype_machine', 'abilities-target',
+const hypeMachineTarget = ask({ card: 'hype_machine', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Place 1 advancement counter'),
@@ -124,13 +124,13 @@ const hypeMachineAbilitiesTarget = ask('hype_machine', 'abilities-target',
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* follow(g.trash(p), hypeMachineAbilitiesAfterTrash, { g, p, q })
+      return yield* follow(g.trash(p), hypeMachineAdvance, { g, p, target: q })
     }
   })
 
-const shackletonDamage = ask('shackleton_grid', 'damage',
-  ({ g, p, group }: { g: Game; p: Piece; group?: boolean }) => g.yes(C, {
-    prompt: msg('Do {0} meat damage?', 4), repeatDuringBreak: group ? 'spendOutside' : undefined,
+const shackletonDamage = ask({ card: 'shackleton_grid', choose: 'deal-damage', damageType: 'meat', amount: 4 },
+  ({ g, p, declineForBreak }: { g: Game; p: Piece; declineForBreak?: boolean }) => g.yes(C, {
+    prompt: msg('Do {0} meat damage?', 4), repeatDuringBreak: declineForBreak ? 'spendOutside' : undefined,
   }, p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -139,7 +139,4 @@ const shackletonDamage = ask('shackleton_grid', 'damage',
     }
   })
 
-const hypeMachineAbilitiesAfterTrash = after('hype_machine', 'abilities-after-trash',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
-    g.placeAdvancement(q, 1, p)
-  })
+const hypeMachineAdvance = result({ card: 'hype_machine', do: 'place-advancement', amount: 1 })

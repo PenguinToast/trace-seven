@@ -5,6 +5,7 @@ import type { Decision, Run, Site, Subroutine } from './api.ts'
 import { describeChoice } from './persistentChoices.ts'
 import { EncounterRow, encounterInstruction } from './encounterSubs.ts'
 import { TurnOrder } from './turnOrder.ts'
+import { resolvingTrigger, type Resolving } from './reactions.ts'
 
 // Most decision fields are instructions for drawing a prompt. Keep the
 // actual selections and costs, independent of their captions. New scalar
@@ -36,10 +37,28 @@ function instruction(sub: Subroutine & { settled?: unknown }) {
 
 function pendingEnd({ row, ...state }: NonNullable<Run['wouldEnd']>) { return state }
 
-export function runState(run: Run) {
+// V2 stored the position of the selected Runner type in the encounter
+// menu. Keep its original order here even if the live card menu changes.
+function legacyBoosts({ boosts, ice }: Run, resolving?: Resolving) {
+  const types = ['event', 'program', 'hardware', 'resource']
+  // V2 temporarily cleared the granted-subroutine flag during bonus damage.
+  let snapshot = ice?.id === 'saisentan' && boosts.addedSub && resolvingTrigger(resolving, ice, 'trash')
+    ? { ...boosts, addedSub: 0 } : boosts
+  for (const key of Object.keys(boosts)) {
+    const match = /^cardType:(.+):(event|program|hardware|resource)$/.exec(key)
+    if (!match) continue
+    if (snapshot === boosts) snapshot = { ...boosts }
+    delete snapshot[key]
+    snapshot['choice:' + match[1]] = types.indexOf(match[2])
+  }
+  return snapshot
+}
+
+export function runState(run: Run, resolving?: Resolving) {
   const { publicSource, wouldEnd, declarations, subs, beforeSubs, gainedSubs, encounterInstruction: declared, ...state } = run
   return {
     ...state,
+    boosts: legacyBoosts(run, resolving),
     choices: declarations,
     accessLock: run.accessLock && cards[run.accessLock].title,
     protectedAccess: run.protectedAccess && { ...run.protectedAccess, source: cards[run.protectedAccess.source].title },
@@ -54,6 +73,25 @@ export function runState(run: Run) {
 
 export function siteState({ label, ...site }: Site) { return site }
 
+// A matched reaction used to carry its callback. Reconstruct only the v2
+// digest marker, preserving the original card, marks and target references.
+const legacyCallback = Symbol('v2 callback')
+function legacyReaction(data: Record<string, unknown>) {
+  if ('activeCard' in data && 'owner' in data && 'event' in data) {
+    const { activeCard, ...facts } = data
+    return facts
+  }
+  if (typeof data.trigger === 'string' && 'requiresActive' in data && 'card' in data) {
+    const { trigger, intrinsic, ...facts } = data
+    return { ...facts, rule: intrinsic ? trigger : 'on/' + trigger, effect: legacyCallback }
+  }
+  if (data.intrinsic === true && typeof data.event === 'string') {
+    const { intrinsic, ...facts } = data
+    return { ...facts, extra: legacyCallback }
+  }
+  return data
+}
+
 // Only the digest crosses the storage boundary. Order object keys before
 // assigning references so a card, its host and marks shared with an active
 // effect have a deterministic identity. Equal but detached marks mean a
@@ -63,7 +101,7 @@ export function stateDigest(state: object, answers: string) {
   const refs = new Map<object, number>()
   function encode(value: unknown): unknown {
     if (value === undefined) return ['absent']
-    if (typeof value === 'function') return ['code']
+    if (typeof value === 'function' || value === legacyCallback) return ['code']
     if (typeof value === 'number' && !Number.isFinite(value)) return ['number', String(value)]
     if (typeof value === 'symbol' || typeof value === 'bigint') throw Error('Unsupported recovery value')
     if (value === null || typeof value !== 'object') return value
@@ -85,7 +123,7 @@ export function stateDigest(state: object, answers: string) {
     }
     if (Object.prototype.toString.call(value) !== '[object Object]' || Object.getOwnPropertySymbols(value).length)
       throw Error('Unsupported recovery object')
-    const data = value as Record<string, unknown>
+    const data: Record<string, unknown> = legacyReaction(value as Record<string, unknown>)
     const entries: unknown[] = ['record']
     for (const key of Object.keys(data).sort()) {
       if (data[key] === undefined) continue

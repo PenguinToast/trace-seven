@@ -86,6 +86,7 @@ export const eventCards: Record<string, Definition> = {
   direct_access: {
     blanksIdentities: true,
     play: runOn('direct_access', undefined, {
+      outcome: 'offer-shuffle-into-stack',
       after: function* (g, p) {
         return yield* directAccessShuffleBackConfirm({ g, p })
       },
@@ -126,7 +127,7 @@ export const eventCards: Record<string, Definition> = {
   },
 }
 
-const backupPlanRetryRunConfirm = ask('always_have_a_backup_plan', 'confirm-retry-run',
+const backupPlanRetryRunConfirm = ask({ card: 'always_have_a_backup_plan', choose: 'repeat-run' },
   ({ g, p, last, retry }: { g: Game; p: Piece; last: Piece | undefined; retry: Site }) => {
     const question = msg('Run {0} again for free?', serverName(retry.label))
     const prompt = last?.rezzed
@@ -141,7 +142,7 @@ const backupPlanRetryRunConfirm = ask('always_have_a_backup_plan', 'confirm-retr
     }
   })
 
-const blueberryDrawTarget = ask('blueberry_diesel', 'target-draw',
+const blueberryDrawTarget = ask({ card: 'blueberry_diesel', choose: 'card-to-bottom-of-stack' },
   ({ g, p }: CardContext) => {
     const list = g.runner.deck.slice(0, 2)
     return g.pick(R, msg('Put one on the bottom of the stack?'), list, true, p, {
@@ -165,7 +166,7 @@ function khusyukCosts(g: Game) {
   })
 }
 
-const khusyukAccessChoice = ask('khusyuk', 'choice-access',
+const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-match' },
   ({ g }: { g: Game }) => {
     const costs = khusyukCosts(g)
     const prompt = !costs.length
@@ -180,7 +181,7 @@ const khusyukAccessChoice = ask('khusyuk', 'choice-access',
     else g.log(L.source('Khusyuk', L.msg('No matching cost chosen. No cards accessed.')))
   })
 
-const directAccessShuffleBackConfirm = ask('direct_access', 'confirm-shuffle-back',
+const directAccessShuffleBackConfirm = ask({ card: 'direct_access', choose: 'shuffle-into-stack' },
   ({ g, p }: CardContext) => g.yes(R, msg('Shuffle Direct Access into the stack?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -191,7 +192,7 @@ const directAccessShuffleBackConfirm = ask('direct_access', 'confirm-shuffle-bac
     yield* g.emit('unblanked')
   })
 
-const rejigReturnCardTarget = ask('rejig', 'target-return-card',
+const rejigReturnCardTarget = ask({ card: 'rejig', choose: 'card-to-return-to-grip' },
   ({ g }: CardContext) => g.pick(R, msg('Return a card to the grip'), g.rig.filter(hwProg), false, undefined, {
     visibleVerb: 'returnCost',
     hint: msg('Rejig discounts your next install by the printed cost. You can reinstall the same card.'),
@@ -215,7 +216,7 @@ const harmonyCards = selectCards('harmony_ar_therapy',
     remove(g, p)
   })
 
-const backupPlanClearRetry = after('always_have_a_backup_plan', 'clear-retry',
+const backupPlanClearRetry = after({ card: 'always_have_a_backup_plan', do: 'expire-retry-bypass' },
   function* ({ p, last }: { p: Piece; last: Piece | undefined }): Flow {
     if (last) delete last.marks['retry:' + p.uid]
   })

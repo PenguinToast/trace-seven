@@ -1,5 +1,5 @@
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow, resolved } from '../../effects.ts'
+import type { CardContext, Definition, Flow } from '../../api.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { hwProg } from '../shared/events.ts'
@@ -10,17 +10,17 @@ export const operationCards: Record<string, Definition> = {
     playWarning: g => [...g.installed('corp'), ...g.rig].some(t => t.installed !== g.serial)
       ? undefined : msg('No eligible installed card'),
     play: function* (g, p) {
-      return yield* seamlessLaunchPlayTarget({ g, p })
+      return yield* seamlessLaunchTarget({ g, p })
     },
   },
   sprint: {
     play: function* (g, p) {
-      return yield* follow(g.draw('corp', 3), sprintPlayAfterDraw, { g, p })
+      return yield* follow(g.draw('corp', 3), sprintReturn, { g, p })
     },
   },
   hansei_review: {
     play: function* (g, p) {
-      return yield* follow(gain(10)(g, p), hanseiReviewPlayAfterGain10, { g, p })
+      return yield* follow(gain(10)(g, p), hanseiPayoff, { g, p })
     },
   },
   neurospike: {
@@ -32,7 +32,7 @@ export const operationCards: Record<string, Definition> = {
   },
   predictive_planogram: {
     play: function* (g, p) {
-      return yield* predictivePlanogramPlayChoice({ g, p })
+      return yield* planogramOrder({ g, p })
     },
   },
   public_trail: { canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(8) },
@@ -46,7 +46,7 @@ export const operationCards: Record<string, Definition> = {
   hedge_fund: opMoney(9),
 }
 
-const seamlessLaunchPlayTarget = ask('seamless_launch', 'play-target',
+const seamlessLaunchTarget = ask({ card: 'seamless_launch', choose: 'place-advancement', amount: 2 },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Place 2 advancement counters'),
@@ -59,17 +59,17 @@ const seamlessLaunchPlayTarget = ask('seamless_launch', 'play-target',
     if (t) g.placeAdvancement(t, 2, p)
   })
 
-const sprintPlayAfterDraw = after('sprint', 'play-after-draw',
+const sprintReturn = after({ card: 'sprint', do: 'shuffle-hq-into-rd', amount: 2 },
   function* ({ g, p }: CardContext): Flow {
     yield* sprintRecycle({ g, p })
   })
 
-const hanseiReviewPlayAfterGain10 = after('hansei_review', 'play-after-gain10',
+const hanseiPayoff = after({ card: 'hansei_review', do: 'trash-from-hq', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
-    return yield* hanseiReviewPlayTarget({ g, p })
+    return yield* hanseiTrash({ g, p })
   })
 
-const predictivePlanogramPlayChoice = ask('predictive_planogram', 'play-choice',
+const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-draw-order', credits: 3, cards: 3 },
   ({ g, p }: CardContext) => {
     const labels = [
       { value: 'gain', ...labeled(msg('Gain {0}₡', 3)) },
@@ -83,23 +83,20 @@ const predictivePlanogramPlayChoice = ask('predictive_planogram', 'play-choice',
     return g.choose('corp', g.runner.tags ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
   },
   function* ({ g, p }, i): Flow {
-    return yield* follow(i === 0 || i === 2 ? gain(3)(g, p) : resolved(), predictivePlanogramPlayAfterGain3, { g, p, i })
+    if (i === 0) return yield* gain(3)(g, p)
+    if (i === 1) return yield* g.draw('corp', 3)
+    if (i === 2) return yield* follow(gain(3)(g, p), planogramDraw, { g })
+    return yield* follow(g.draw('corp', 3), planogramGain, { g, p })
   })
 
-const hanseiReviewPlayTarget = ask('hansei_review', 'play-target',
+const hanseiTrash = ask({ card: 'hansei_review', choose: 'card-to-trash-from-hq' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }),
   function* ({ g }, t): Flow {
     if (t) yield* g.trash(t)
   })
 
-const predictivePlanogramPlayAfterGain3 = after('predictive_planogram', 'play-after-gain3',
-  function* ({ g, p, i }: { g: Game; p: Piece; i: number }): Flow {
-    return yield* follow(i > 0 ? g.draw('corp', 3) : resolved(), predictivePlanogramPlayAfterDraw, { g, p, i })
-  })
+const planogramDraw = result({ card: 'predictive_planogram', do: 'draw', side: 'corp', amount: 3 })
 
-const predictivePlanogramPlayAfterDraw = after('predictive_planogram', 'play-after-draw',
-  function* ({ g, p, i }: { g: Game; p: Piece; i: number }): Flow {
-    if (i === 3) yield* gain(3)(g, p)
-  })
+const planogramGain = result({ card: 'predictive_planogram', do: 'gain-credits-from-card', amount: 3 })
 
 const sprintRecycle = shuffleIntoRD('sprint', 'hand', () => ({ count: 2 }))

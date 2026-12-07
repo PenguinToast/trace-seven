@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -8,12 +8,12 @@ import { runEvent } from '../shared/runs.ts'
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
     play: function* (g, p) {
-      return yield* wildcatStrikePlayChoice({ g, p })
+      return yield* wildcatReward({ g, p })
     },
   },
   mutual_favor: {
     play: function* (g, p) {
-      return yield* mutualFavorPlayTarget({ g, p })
+      return yield* mutualFavorBreaker({ g, p })
     },
   },
   tread_lightly: {
@@ -23,12 +23,12 @@ export const eventCards: Record<string, Definition> = {
   },
   creative_commission: {
     play: function* (g, p) {
-      return yield* follow(gain(5)(g, p), creativeCommissionPlayAfterGain5, { g, p })
+      return yield* follow(gain(5)(g, p), commissionClick, { g, p })
     },
   },
   vrcation: {
     play: function* (g, p) {
-      return yield* follow(g.draw('runner', 4), vrcationPlayAfterDraw, { g, p })
+      return yield* follow(g.draw('runner', 4), vrcationClick, { g, p })
     },
   },
   jailbreak: {
@@ -39,7 +39,7 @@ export const eventCards: Record<string, Definition> = {
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: {
       success: orderAs('runnerDraw', function* (g) {
-        return yield* follow(g.draw('runner', 1), jailbreakOnSuccessAfterDraw, { g })
+        return yield* follow(g.draw('runner', 1), jailbreakAccess, { g })
       }),
     },
   },
@@ -47,7 +47,7 @@ export const eventCards: Record<string, Definition> = {
   sure_gamble: opMoney(9),
 }
 
-const wildcatStrikePlayChoice = ask('wildcat_strike', 'play-choice',
+const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-for-runner', credits: 6, cards: 4 },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Choose what the Runner receives'),
@@ -64,7 +64,7 @@ const wildcatStrikePlayChoice = ask('wildcat_strike', 'play-choice',
     else yield* gain(6)(g, p)
   })
 
-const mutualFavorPlayTarget = ask('mutual_favor', 'play-target',
+const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-stack' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Reveal an icebreaker from your stack'),
@@ -82,30 +82,27 @@ const mutualFavorPlayTarget = ask('mutual_favor', 'play-target',
     if (t) {
       g.revealCards('runner', [t])
       if (g.flags.success && g.canInstall(t)) {
-        return yield* mutualFavorInstallConfirm({ g, p, t })
+        return yield* mutualFavorInstall({ g, p, t })
       }
       g.move(t, 'hand')
     }
   })
 
-const mutualFavorInstallConfirm = ask('mutual_favor', 'confirm-install',
+const mutualFavorInstall = ask({ card: 'mutual_favor', choose: 'install-or-add-to-grip' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Install {0} now?', cardName(t.card.title)), p),
   function* ({ g, t }, install): Flow {
     if (install) return yield* g.install(t)
     g.move(t, 'hand')
   })
 
-const creativeCommissionPlayAfterGain5 = after('creative_commission', 'play-after-gain5',
+const commissionClick = after({ card: 'creative_commission', do: 'lose-unspent-click', side: 'runner', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks) g.changeClicks('runner', -1, p)
   })
 
-const vrcationPlayAfterDraw = after('vrcation', 'play-after-draw',
+const vrcationClick = after({ card: 'vrcation', do: 'lose-unspent-click', side: 'runner', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks) g.changeClicks('runner', -1, p)
   })
 
-const jailbreakOnSuccessAfterDraw = after('jailbreak', 'on-success-after-draw',
-  function* ({ g }: { g: Game }): Flow {
-    g.run!.extra++
-  })
+const jailbreakAccess = result({ card: 'jailbreak', do: 'add-access', amount: 1 })

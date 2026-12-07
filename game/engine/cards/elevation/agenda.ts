@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, reply, follow } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -10,16 +10,16 @@ import { actionChange } from '../shared/events.ts'
 import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 
-function dividends(id: string, n: number, benefit: Message, grant: Effect, hasTarget?: (g: Game) => boolean): Definition {
+type DividendAgenda = 'project_ingatan' | 'sericulture_expansion' | 'embedded_reporting' | 'off_the_books'
+function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effect, hasTarget?: (g: Game) => boolean): Definition {
   // Register each benefit with its printed agenda once at startup.
-  const spend = after(id, 'spend-agenda-counter',
-    function* ({ g, p }: CardContext, accepted: boolean): Flow {
-      if (!accepted) return
-      p.counters.agenda--
-      g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
-      return yield* grant(g, p)
-    })
-  const spendConfirm = ask(id, 'confirm-spend-agenda-counter',
+  const spend = reply(function* ({ g, p }: CardContext, accepted: boolean): Flow {
+    if (!accepted) return
+    p.counters.agenda--
+    g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
+    return yield* grant(g, p)
+  })
+  const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter', amount: 1 },
     ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
@@ -107,7 +107,7 @@ export const agendaCards: Record<string, Definition> = {
   }),
 }
 
-const ingatanInstallTarget = ask('project_ingatan', 'target-install',
+const ingatanInstallTarget = ask({ card: 'project_ingatan', choose: 'install-from-archives', ignoreCosts: true },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install from Archives for free'),
@@ -120,7 +120,7 @@ const ingatanInstallTarget = ask('project_ingatan', 'target-install',
     if (t) yield* g.install(t, undefined, Infinity)
   })
 
-const sericultureAdvanceTarget = ask('sericulture_expansion', 'target-advance',
+const sericultureAdvanceTarget = ask({ card: 'sericulture_expansion', choose: 'place-advancements', amount: 2, prohibitScoring: true },
   ({ g, p }: CardContext) => g.pick('corp', msg('Place 2 advancement counters'), all(g), false, p, {
     purpose: 'advance', hint: msg('You can’t score the chosen card this turn.'),
   }),
@@ -131,7 +131,7 @@ const sericultureAdvanceTarget = ask('sericulture_expansion', 'target-advance',
     }
   })
 
-const reportingRevealOperationTarget = ask('embedded_reporting', 'target-reveal-operation',
+const reportingRevealOperationTarget = ask({ card: 'embedded_reporting', choose: 'operation-for-top-of-rd' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Reveal an operation'),
@@ -148,12 +148,12 @@ const reportingRevealOperationTarget = ask('embedded_reporting', 'target-reveal-
     }
   })
 
-const bigThingShuffleBack = after('next_big_thing', 'shuffle-back',
+const bigThingShuffleBack = after({ card: 'next_big_thing', do: 'offer-hq-recycling' },
   function* ({ g, p }: CardContext): Flow {
     yield* bigThingRecycle({ g, p })
   })
 
-const offTheBooksRevealTarget = ask('off_the_books', 'target-reveal',
+const offTheBooksRevealTarget = ask({ card: 'off_the_books', choose: 'reveal-from-rd' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, true, p, {
     verb: 'Reveal', hint: msg('Then you can install it for free or add it to HQ.'), declineLabel: 'Shuffle only',
   }),
@@ -167,14 +167,14 @@ const offTheBooksRevealTarget = ask('off_the_books', 'target-reveal',
     }
   })
 
-const denyExtraClickConfirm = ask('aggressive_trendsetting', 'confirm-deny-click',
+const denyExtraClickConfirm = ask({ card: 'aggressive_trendsetting', choose: 'spend-click-to-deny-extra-click' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend a click to deny the Corp an extra click?'), p),
   function* ({ g, p }, deny): Flow {
     if (deny) g.spendClicks('runner', 1, p)
     else actionChange(g, p, 1)
   })
 
-const offTheBooksInstallConfirm = ask('off_the_books', 'confirm-install-or-keep',
+const offTheBooksInstallConfirm = ask({ card: 'off_the_books', choose: 'install-or-add-to-hq' },
   ({ g, t }: { g: Game; t: Piece }) => g.yes('corp', msg('Install for free? If you decline, add it to HQ.'), t),
   function* ({ g, t }, install): Flow {
     if (install) yield* g.install(t, undefined, Infinity)

@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
@@ -13,7 +13,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: attacked },
     on: {
       approachServer: function* (g, p) {
-        return yield* manegarmSkunkworksOnApproachServerChoice({ g, p })
+        return yield* manegarmToll({ g, p })
       },
     },
   },
@@ -22,7 +22,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: attacked },
     on: {
       approachServer: optionalWhen(g => !g.run!.ended && g.corp.hand.length >= 2 && g.money('corp') >= 2, function* (g, p) {
-        return yield* anoeticVoidOnApproachServerConfirm({ g, p })
+        return yield* anoeticCost({ g, p })
       }),
     },
   },
@@ -39,7 +39,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { score: (_g, p, t) => !!t?.marks['from:' + p.server] },
     on: {
       score: orderAs('soloChoice', function* (g, p) {
-        return yield* malapertDataVaultOnScoreConfirm({ g, p })
+        return yield* malapertSearch({ g, p })
       }),
     },
   },
@@ -53,7 +53,7 @@ function manegarmCosts(g: Game) {
   ]
 }
 
-const manegarmSkunkworksOnApproachServerChoice = ask('manegarm_skunkworks', 'on-approach-server-choice',
+const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run', clicks: 2, credits: toll },
   ({ g, p }: CardContext) => {
     const labels = manegarmCosts(g)
     const prompt = labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
@@ -66,31 +66,31 @@ const manegarmSkunkworksOnApproachServerChoice = ask('manegarm_skunkworks', 'on-
     else g.endRun()
   })
 
-const anoeticVoidOnApproachServerConfirm = ask('anoetic_void', 'on-approach-server-confirm',
+const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run', credits: 2, cards: 2 },
   ({ g, p }: CardContext) => g.yes('corp', {
     prompt: msg('Pay 2₡ and trash 2 cards from HQ to end the run?'),
     yes: msg('Pay 2₡ and choose cards'), no: msg('Decline'),
   }, p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.fund('corp', 2), anoeticVoidOnApproachServerAfterFund, { g, p })
+      return yield* follow(g.fund('corp', 2), anoeticDiscard, { g, p })
     }
   })
 
-const malapertDataVaultOnScoreConfirm = ask('malapert_data_vault', 'on-score-confirm',
+const malapertSearch = ask({ card: 'malapert_data_vault', choose: 'search-rd' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Search R&D for a non-agenda?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* malapertDataVaultOnScoreTarget({ g, p })
+      return yield* malapertReveal({ g, p })
     }
   })
 
-const anoeticVoidOnApproachServerAfterFund = after('anoetic_void', 'on-approach-server-after-fund',
+const anoeticDiscard = after({ card: 'anoetic_void', do: 'trash-from-hq', amount: 2 },
   function* ({ g, p }: CardContext): Flow {
-    return yield* follow(anoeticTrash({ g, p }), anoeticVoidOnApproachServerAfterTrashFromHand, { g })
+    return yield* follow(anoeticTrash({ g, p }), anoeticEndRun, { g })
   })
 
-const malapertDataVaultOnScoreTarget = ask('malapert_data_vault', 'on-score-target',
+const malapertReveal = ask({ card: 'malapert_data_vault', choose: 'non-agenda-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Reveal 1 non-agenda'),
@@ -106,10 +106,7 @@ const malapertDataVaultOnScoreTarget = ask('malapert_data_vault', 'on-score-targ
     g.shuffle('corp')
   })
 
-const anoeticVoidOnApproachServerAfterTrashFromHand = after('anoetic_void', 'on-approach-server-after-trash-from-hand',
-  function* ({ g }: { g: Game }): Flow {
-    g.endRun()
-  })
+const anoeticEndRun = result({ card: 'anoetic_void', do: 'end-run' })
 
 const anoeticTrash = trashFromHand('anoetic_void', () => ({
   count: 2, hint: msg('You paid 2₡. Trash these cards to end the run.'),

@@ -18,15 +18,14 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 ## Pending effects
 
-A match can move to another server at any decision. Register the offer and its answer together with [`ask`](../effects.ts) at module scope. Give the rule a stable card ID and stage. Pass just the facts the rule needs when invoking it.
+A match can move to another server at any decision. Register the offer and its answer together with [`ask`](../effects.ts) at module scope. Use the print ID and describe the actual choice or game change. Supply fixed terms once and pass only facts specific to the current position when invoking the rule.
 
 ```ts
 type Source = { g: Game; p: Piece }
 
-const drawAfterTag = after('example_card', 'draw-after-tag',
-  ({ g }: { g: Game }) => g.draw('runner', 1))
+const drawAfterTag = result({ card: 'example_card', do: 'draw', side: 'runner', amount: 1 })
 
-const offerDraw = ask('example_card', 'offer-draw',
+const offerDraw = ask({ card: 'example_card', choose: 'take-tag-to-draw' },
   ({ g, p }: Source) => g.yes('runner', msg('Take 1 tag, then draw 1 card?'), p),
   function* ({ g, p }, accepted): Flow {
     if (accepted) return yield* follow(g.tag(1, false, p), drawAfterTag, { g })
@@ -37,12 +36,12 @@ function* play(g: Game, p: Piece): Flow {
 }
 ```
 
-The first question needs only the card copy and the match. If the Runner accepts and a prevention effect interrupts the tag, the draw is still due. `follow` records that work with `drawAfterTag`. The final draw delegates directly. A prompt and its answer share one saved obligation.
+The first question needs only the card copy and the match. If the Runner accepts and a prevention effect interrupts the tag, the draw is still due. `follow` records that work with `drawAfterTag`. The [interpreter](../instructions.ts) applies the saved draw amount. A separately named answer can use `reply`, which has no saved identity.
 
 - **Offer builders** can read the board and construct choices, prices, prompts and hints. `g.pick`, `g.yes`, `g.choose`, `g.installDestination` and `choosePrints` return an `Offer`. Return it from the builder. Only the function returned by `ask` runs as a `Flow`. For a complete custom decision use `domainQuestion`.
 - **Recovery** runs the builder again. Keep it free of payments, random draws, disclosure, mutations and Smart timing decisions. Resolve those once before entering the question or in its answer. If the player has already seen a sample of cards, save the sampled copies. If the offer includes every installed program, derive those programs from the board.
-- **Further effects** can delegate their final action with `return yield*`. Use `follow` and a named `after` only when work remains after a child effect. Keep controller and source attribution on the owning ability. Never put a callback, generator, menu or localized message in the data.
-- **Shared rules** include [`selectCards`](shared/selection.ts) for a group of targets and [`defineModes`, `psi` and `resolveTrace`](shared/events.ts) for ordered abilities and contests. Register a distinct rule ID when one card has multiple outcomes, as [Winchester](ashes/ice.ts) does.
+- **Further effects** can delegate their final action with `return yield*`. Use `follow` only when work remains after a child effect. Prefer `result` for a basic change. For a card-specific outcome use `after({ card, do: ... }, resolve)` with a literal description of what remains, such as `shuffle-hq-into-rd`. A chosen quantity belongs in the facts. A saved instruction must make sense without knowing the function that created it. Keep controller and source attribution on the owning ability. Never put a callback, generator, menu or localized message in the data.
+- **Shared rules** include [`selectCards`](shared/selection.ts) for a group of targets and [`defineModes`, `psi` and `resolveTrace`](shared/events.ts) for ordered abilities and contests. Name distinct outcomes when one card has several, such as [Winchester](ashes/ice.ts) trashing a program, trashing hardware or ending the run. Use the [transaction types](../intents.ts) for mechanics shared between cards.
 
 [Recovery](../../REPLAY.md#an-update-while-someone-is-choosing) covers schema compatibility. The [cold recovery tests](../../tests/server/continuations.test.ts) check both the saved facts and the outcome of answering after a restart.
 

@@ -6,7 +6,7 @@ import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import { choosePrints, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
-import { actionChange, psi, resolveTrace } from '../shared/events.ts'
+import { actionChange, psi, resolveTrace, type TraceSuccess } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -54,12 +54,24 @@ const runnerTypes = [
   { value: 'resource', ...labeled(msg('Resource')) },
 ]
 
-const chooseType: Effect = function* (g, p) {
-  return yield* ashesIceChooseTypeChoice({ g, p })
-}
-
+const typeKey = (p: Piece, type: string) => 'cardType:' + p.uid + ':' + type
 const chosen = (g: Game, p: Piece) =>
-  runnerTypes[g.run?.boosts['choice:' + p.uid] ?? -1]?.value ?? 'none'
+  runnerTypes.find(({ value }) => g.run?.boosts[typeKey(p, value)])?.value ?? 'none'
+
+function chooseType(card: 'saisentan' | 'engram_flush'): Effect {
+  const select = ask({ card, choose: 'runner-card-type' },
+    ({ g, p }: CardContext) => g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p),
+    function* ({ g, p }, i): Flow {
+      const type = runnerTypes[i]
+      const boosts = g.run!.boosts
+      for (const { value } of runnerTypes) delete boosts[typeKey(p, value)]
+      boosts[typeKey(p, type.value)] = 1
+      g.log(L.corp(L.msg('Corp chooses {0}', type.labelMessage), L.card(p.card.title)))
+    })
+  return function* (g, p) {
+    return yield* select({ g, p })
+  }
+}
 
 const chosenType = (effect: Message): Definition['choice'] => (g, p) => {
   const value = chosen(g, p)
@@ -78,31 +90,39 @@ const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   return yield* follow(g.damage(1, 'net', p), ashesIceChosenDamageAfterDamageHit, { g, p })
 })
 
-const trace = (id: string, base: number, consequence: Message, fx: Effect): Effect =>
-  risk(conditional(fx, 'conditional'), resolveTrace(id, base, consequence, fx))
+const trace = (onSuccess: TraceSuccess, base: number, consequence: Message, fx: Effect): Effect =>
+  risk(conditional(fx, 'conditional'), resolveTrace(onSuccess, base, consequence, fx))
 
 const winchester = [
-  { ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')), effect: trace('winchester:program', 4, msg('Trash 1 installed program'), trash('program')) },
-  { ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')), effect: trace('winchester:hardware', 3, msg('Trash 1 installed piece of hardware'), trash('hardware')) },
-  { native: false, ...labeled(msg('Trace[3]. If successful, end the run.')), effect: trace('winchester:endRun', 3, msg('End the run'), end) },
-].map((sub, i) => namedSub('winchester/' + i, sub))
+  namedSub(['winchester', 'trash-program'], {
+    ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')),
+    effect: trace('trash-program', 4, msg('Trash 1 installed program'), trash('program')),
+  }),
+  namedSub(['winchester', 'trash-hardware'], {
+    ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')),
+    effect: trace('trash-hardware', 3, msg('Trash 1 installed piece of hardware'), trash('hardware')),
+  }),
+  namedSub(['winchester', 'end-run'], {
+    native: false, ...labeled(msg('Trace[3]. If successful, end the run.')),
+    effect: trace('end-run', 3, msg('End the run'), end),
+  }),
+]
 const winchesterPrinted = winchester.slice(0, 2)
 
 export const iceCards: Record<string, Definition> = {
   hagen: { strength: (g) => -eligible(g, 'icebreaker').length, subs: [trashNonSpecialist, end] },
   saisentan: {
     choice: chosenType(msg('Net damage from these subroutines does 1 more net damage if it trashes this type.')),
-    encounter: chooseType,
+    encounter: chooseType('saisentan'),
     subs: [chosenDamage, chosenDamage, chosenDamage],
+    nonrecursiveTrigger: 'trash',
     when: {
       trash: (g, p, t) =>
         g.run?.ice === p && !!g.run.boosts.addedSub && !!t?.marks.damage && is(t, chosen(g, p)),
     },
     on: {
       trash: function* (g, p) {
-        const b = g.run!.boosts
-        b.addedSub = 0
-        return yield* follow(g.damage(1, 'net', p), saisentanOnTrashAfterDamage, { b })
+        yield* g.damage(1, 'net', p)
       },
     },
   },
@@ -144,7 +164,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace('trebuchet', 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
+      trace('prevent-steal-and-trash', 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
     ],
   },
   rime: {
@@ -169,11 +189,11 @@ export const iceCards: Record<string, Definition> = {
         actionChange(g, p, 1)
       }),
     },
-    subs: [core(2), chain('tyr', trash(), gain(3)), end],
+    subs: [core(2), chain({ card: 'tyr', do: 'gain-credits', side: 'corp', amount: 3 }, trash()), end],
   },
   engram_flush: {
     choice: chosenType(msg('Each grip reveal on this ice lets the Corp trash 1 card of this type.')),
-    encounter: chooseType, subs: [reveal, reveal],
+    encounter: chooseType('engram_flush'), subs: [reveal, reveal],
   },
   konjin: {
     encounter: psi('konjin', { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') }, konjinEncounterAfterPsi),
@@ -216,7 +236,7 @@ export const iceCards: Record<string, Definition> = {
         yield* g.tag(adv(p) >= 3 ? 2 : 1)
       }),
       risk({ trash: true }, function* (g, p) {
-        return yield* colossusTarget(g, p, 'program', adv(p) >= 3, [])
+        return yield* colossusTrashTarget({ g, p, remaining: adv(p) >= 3 ? ['program', 'resource'] : ['program'], targets: [] })
       }),
     ],
   },
@@ -227,14 +247,7 @@ export const iceCards: Record<string, Definition> = {
   },
 }
 
-const ashesIceChooseTypeChoice = ask('ashes-ice', 'choose-type-choice',
-  ({ g, p }: CardContext) => g.choose('corp', msg('Choose a Runner card type'), runnerTypes, p),
-  function* ({ g, p }, i): Flow {
-    g.run!.boosts['choice:' + p.uid] = i
-    g.log(L.corp(L.msg('Corp chooses {0}', runnerTypes[i].labelMessage), L.card(p.card.title)))
-  })
-
-const ashesIceRevealCard = ask('ashes-ice', 'reveal-card',
+const ashesIceRevealCard = ask({ card: 'engram_flush', choose: 'revealed-card-to-trash' },
   ({ g, p }: CardContext) => {
     const options = revealedCards(g, p)
     return choosePrints('corp', msg('Trash a revealed card'), options, p, 'Decline')
@@ -245,17 +258,12 @@ const ashesIceRevealCard = ask('ashes-ice', 'reveal-card',
     if (q) yield* g.trash(q)
   })
 
-const ashesIceChosenDamageAfterDamageHit = after('ashes-ice', 'chosen-damage-after-damage-hit',
+const ashesIceChosenDamageAfterDamageHit = after({ card: 'saisentan', do: 'deal-damage-if-type-matches', damageType: 'net', amount: 1 },
   function* ({ g, p }: CardContext, hit: Piece[]): Flow {
     if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
   })
 
-const saisentanOnTrashAfterDamage = after('saisentan', 'on-trash-after-damage',
-  function* ({ b }: { b: Record<string, number> }): Flow {
-    b.addedSub = 1
-  })
-
-const drafterSubsTarget = ask('drafter', 'subs-target',
+const drafterSubsTarget = ask({ card: 'drafter', choose: 'archives-card-to-return-to-hq' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Return an Archives card to HQ'),
@@ -274,7 +282,7 @@ function* konjinEncounterAfterPsi({ g, p }: CardContext, answer: boolean): Flow 
   }
 }
 
-const akhetSubsTarget = ask('akhet', 'subs-target',
+const akhetSubsTarget = ask({ card: 'akhet', choose: 'card-to-advance', amount: 1 },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Place 1 advancement counter'),
@@ -287,7 +295,7 @@ const akhetSubsTarget = ask('akhet', 'subs-target',
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const konjinEncounterTarget = ask('konjin', 'encounter-target',
+const konjinEncounterTarget = ask({ card: 'konjin', choose: 'ice-to-encounter' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Force an encounter with another rezzed ice'),
@@ -305,7 +313,7 @@ function* emptyLootBox(g: Game, p: Piece): Flow {
   yield* g.trash(p)
 }
 
-const lootBoxChoiceCard = ask('loot_box', 'card-give-card',
+const lootBoxChoiceCard = ask({ card: 'loot_box', choose: 'stack-card-for-runner' },
   ({ g, p }: CardContext) => {
     const cards = g.runner.deck.slice(0, 3)
     return choosePrints('corp', msg('Choose a card for the Runner to take'), cards, p)
@@ -320,17 +328,14 @@ const lootBoxChoiceCard = ask('loot_box', 'card-give-card',
 function* chargeGoldFarmer({ g, p, remaining }: { g: Game; p: Piece; remaining: number }): Flow {
   if (remaining > 0) return yield* follow(loss(1)(g, p), goldFarmerLoss, { g, p, remaining: remaining - 1 })
 }
-const goldFarmerLoss = after('gold_farmer', 'remaining-loss', chargeGoldFarmer)
+const goldFarmerLoss = after({ card: 'gold_farmer', do: 'lose-credits-per-broken-subroutine', side: 'runner', amount: 1 }, chargeGoldFarmer)
 
-function* colossusTarget(g: Game, p: Piece, type: 'program' | 'resource', trashResource: boolean, targets: Piece[]): Flow {
-  return yield* colossusTrashTarget({ g, p, type, trashResource, targets })
-}
-
-const colossusTrashTarget = ask('colossus', 'target-trash-targets',
-  ({ g, p, type }: { g: Game; p: Piece; type: 'program' | 'resource'; trashResource: boolean; targets: Piece[] }) => g.pick('corp', msg('Trash an installed {0}', msg(type)), eligible(g, type), false, p,
-    { purpose: 'trash' }),
-  function* ({ g, p, trashResource, targets }, q?: Piece): Flow {
+type ColossusTargets = CardContext & { remaining: ('program' | 'resource')[]; targets: Piece[] }
+const colossusTrashTarget = ask({ card: 'colossus', choose: 'installed-card-to-trash' },
+  ({ g, p, remaining: [type] }: ColossusTargets) =>
+    g.pick('corp', msg('Trash an installed {0}', msg(type)), eligible(g, type), false, p, { purpose: 'trash' }),
+  function* ({ g, p, remaining, targets }, q?: Piece): Flow {
     if (q) targets.push(q)
-    if (trashResource) return yield* colossusTarget(g, p, 'resource', false, targets)
+    if (remaining.length > 1) return yield* colossusTrashTarget({ g, p, remaining: remaining.slice(1), targets })
     yield* g.trashMany(targets, 'corp')
   })

@@ -43,9 +43,24 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const incompatible = await create()
   const live = deal(incompatible)
   const offer = await legacyOffer(db, incompatible.id, 0)
-  live.pendingEffects().push({ effect: 'retired-card', stage: 'unavailable', data: {} })
+  live.pendingEffects().push({ intent: { card: 'retired-card', do: 'unavailable' }, data: {} })
   const unknown = archiveStep(offer, { kind: 'opening' }, 0, undefined, live)
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [incompatible.id, unknown.bytes])
+
+  // A clean child must not hide a retired instruction on a rewind target.
+  // Recompute both position hashes so the failure requires interpreting it.
+  const ancestor = await create()
+  const originalGame = deal(ancestor)
+  const opening = await legacyOffer(db, ancestor.id, 0)
+  originalGame.pendingEffects().push({ intent: { do: 'retired-instruction' }, data: {} })
+  const prior = archiveStep(opening, { kind: 'opening' }, 0, undefined, originalGame)
+  originalGame.pendingEffects().pop()
+  await store.move(ancestor, 'corp', 'hold')
+  originalGame.apply('corp', 'hold')
+  const next = archiveStep({ frame: originalGame.frame(false), menu: originalGame.menu(), build: opening.build },
+    { kind: 'private', actor: 'corp' }, 1, prior.base, originalGame)
+  await db.query('UPDATE steps SET frame=CASE WHEN rev=0 THEN $2::bytea ELSE $3::bytea END WHERE id=$1',
+    [ancestor.id, prior.bytes, next.bytes])
 
   // A changed offer can be reissued after an upgrade. The same discrepancy
   // in a current build is a malformed save.
@@ -69,11 +84,11 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const saved = async () => (await db.query(`SELECT m.data, s.*, d.* FROM matches m
     JOIN steps s USING(id) LEFT JOIN decisions d USING(id,rev) ORDER BY m.id,s.rev`)).rows
   const before = await saved()
-  assert.deepEqual(await checkSaves(db), { unchanged: 2, refreshed: 1, blocked: 6 })
-  // A second migration pass must catch the same unusable heads, even
+  assert.deepEqual(await checkSaves(db), { unchanged: 2, refreshed: 1, blocked: 7 })
+  // A second migration pass must catch the same unusable positions, even
   // when every position is already v3 and no writes are planned.
   const repeated = await backfillPlayback(db, { apply: true })
-  assert.equal(repeated.invalid, 6)
+  assert.equal(repeated.invalid, 7)
   assert.equal(repeated.updated + repeated.needsBackfill, 0)
   assert.deepEqual(await saved(), before)
 })

@@ -36,7 +36,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-const merciaInstallTarget = ask('mercia_b4ll4rd', 'target-install',
+const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-install', discount: 1 },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Install ice with a {0}-credit discount and move Mercia?', 1),
@@ -49,18 +49,18 @@ const merciaInstallTarget = ask('mercia_b4ll4rd', 'target-install',
     if (q) return yield* follow(g.install(q, undefined, 1), merciaMove, { g, p, q })
   })
 
-const mitraChooseReplacement = after('mitra_aman', 'choose-replacement',
+const mitraChooseReplacement = after({ card: 'mitra_aman', do: 'gain-credits-and-offer-ice-swap', side: 'corp', amount: 3 },
   function* ({ g, old }: { g: Game; old: Piece }): Flow {
     g.gain(C, 3)
     return yield* mitraSwapIceTarget({ g, old })
   })
 
-const merciaMove = after('mercia_b4ll4rd', 'move',
+const merciaMove = after({ card: 'mercia_b4ll4rd', do: 'move-to-installed-ice' },
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     if (q.zone === 'installed') yield* moveGrid(g, p, q.server)
   })
 
-const mitraSwapIceTarget = ask('mitra_aman', 'target-swap-ice',
+const mitraSwapIceTarget = ask({ card: 'mitra_aman', choose: 'replacement-ice' },
   ({ g, old }: { g: Game; old: Piece }) => g.pick(
     C,
     msg('Replace {0}?', cardName(old.card.title)),
@@ -78,7 +78,7 @@ const mitraSwapIceTarget = ask('mitra_aman', 'target-swap-ice',
     yield* g.swapCorpCard(old, q)
   })
 
-const mitraSwapConfirm = ask('mitra_aman', 'confirm-trash-to-swap',
+const mitraSwapConfirm = ask({ card: 'mitra_aman', choose: 'trash-for-credits-and-swap' },
   ({ g, p }: { g: Game; p: Piece; old: Piece }) => g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p),
   function* ({ g, p, old }, accepted): Flow {
     if (accepted) return yield* follow(g.trash(p), mitraChooseReplacement, { g, old })

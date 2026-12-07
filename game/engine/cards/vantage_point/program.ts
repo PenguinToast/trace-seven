@@ -15,7 +15,7 @@ const turnHand: Effect = orderAs(
   (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
-    return yield* vantagePointProgramTurnHandTarget({ g, p })
+    return yield* readWriteHost({ g, p })
   },
 )
 
@@ -42,7 +42,7 @@ export const programCards: Record<string, Definition> = {
               ...choiceLabel({ kind: 'lampades', cost, compact: false }),
               pickVerb: choiceText({ kind: 'lampades', cost, compact: true }),
               exec: function* () {
-                return yield* follow(g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }), lampadesAccessAbilitiesExecAfterFund, { g, p, cost, t })
+                return yield* follow(g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }), lampadesTrash, { g, p, cost, t })
               },
             },
           ]
@@ -61,7 +61,7 @@ export const programCards: Record<string, Definition> = {
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
     on: {
       beforeApproach: function* (g, p) {
-        return yield* bakerOnBeforeApproachChoice({ g, p })
+        return yield* bakerDestination({ g, p })
       },
     },
   },
@@ -74,12 +74,12 @@ export const programCards: Record<string, Definition> = {
     abilities: paid(
       'Shuffle hosted cards into the stack',
       function* (g, p) {
-        const held = g.hosted(p)
-        for (const q of held) {
+        const hostedCards = g.hosted(p)
+        for (const q of hostedCards) {
           q.host = undefined
           q.zone = 'aside'
         }
-        return yield* follow(g.trash(p), readWriteShareAbilitiesAfterTrash, { g, p, held })
+        return yield* follow(g.trash(p), readWriteRecycle, { g, p, hostedCards })
       },
       (g, p) => g.hosted(p).length > 0,
     ),
@@ -94,7 +94,7 @@ export const programCards: Record<string, Definition> = {
     },
     on: {
       passIce: orderAs((g, _p, t) => ice(g).some(q => q !== t) ? undefined : 'unavailable', function* (g, p, t) {
-        return yield* sipaOnPassIceTarget({ g, p, t })
+        return yield* sipaSwap({ g, p, t })
       }),
     },
   },
@@ -105,7 +105,7 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const vantagePointProgramTurnHandTarget = ask('vantage_point-program', 'turn-hand-target',
+const readWriteHost = ask({ card: 'read_write_share', choose: 'host-card-from-grip' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Host a card facedown to draw 1'), g.runner.hand, true, p, {
     purpose: 'host', declineLabel: 'Skip draw',
   }),
@@ -116,7 +116,7 @@ const vantagePointProgramTurnHandTarget = ask('vantage_point-program', 'turn-han
     }
   })
 
-const lampadesAccessAbilitiesExecAfterFund = after('lampades', 'access-abilities-exec-after-fund',
+const lampadesTrash = after({ card: 'lampades', do: 'spend-power-and-trash-accessed-card', power: 1 },
   function* ({ g, p, cost, t }: { g: Game; p: Piece; cost: number | null; t: Piece }): Flow {
     p.counters.power--
     const counter = L.counter(1, 'power')
@@ -125,7 +125,7 @@ const lampadesAccessAbilitiesExecAfterFund = after('lampades', 'access-abilities
     yield* g.trash(t, true)
   })
 
-const bakerOnBeforeApproachChoice = ask('baker', 'on-before-approach-choice',
+const bakerDestination = ask({ card: 'baker', choose: 'redirect-server', stealthCredits: 1 },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
@@ -139,19 +139,19 @@ const bakerOnBeforeApproachChoice = ask('baker', 'on-before-approach-choice',
   ),
   function* ({ g, p }, i): Flow {
     if (i) {
-      return yield* follow(pay(g, p, 1, true), bakerOnBeforeApproachAfterPay, { g, i })
+      return yield* follow(pay(g, p, 1, true), bakerRedirect, { g, server: i === 1 ? 'hq' : 'rd' })
     }
   })
 
-const readWriteShareAbilitiesAfterTrash = after('read_write_share', 'abilities-after-trash',
-  function* ({ g, p, held }: { g: Game; p: Piece; held: Piece[] }): Flow {
-    g.log(L.runner(L.text(held.length === 1 ? '{card} shuffled {n} hosted card into the stack'
-      : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: held.length })))
-    for (const q of held) g.move(q, 'deck', q.owner, 'hostedShuffle')
+const readWriteRecycle = after({ card: 'read_write_share', do: 'shuffle-hosted-cards-into-stack' },
+  function* ({ g, p, hostedCards }: { g: Game; p: Piece; hostedCards: Piece[] }): Flow {
+    g.log(L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'
+      : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: hostedCards.length })))
+    for (const q of hostedCards) g.move(q, 'deck', q.owner, 'hostedShuffle')
     g.shuffle('runner')
   })
 
-const sipaOnPassIceTarget = ask('sipa', 'on-pass-ice-target',
+const sipaSwap = ask({ card: 'sipa', choose: 'swap-with-outermost-ice' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
     'runner',
     msg('Swap the outermost ice with another ice'),
@@ -166,8 +166,8 @@ const sipaOnPassIceTarget = ask('sipa', 'on-pass-ice-target',
     }
   })
 
-const bakerOnBeforeApproachAfterPay = after('baker', 'on-before-approach-after-pay',
-  function* ({ g, i }: { g: Game; i: number }): Flow {
-    redirectRun(g, i === 1 ? 'hq' : 'rd', 'inside', L.run(L.text('{card} redirects the run to {server}',
-      { card: L.card('Baker'), server: L.msg(i === 1 ? 'HQ' : 'R&D') })))
+const bakerRedirect = after({ card: 'baker', do: 'redirect-run', position: 'inside' },
+  function* ({ g, server }: { g: Game; server: 'hq' | 'rd' }): Flow {
+    redirectRun(g, server, 'inside', L.run(L.text('{card} redirects the run to {server}',
+      { card: L.card('Baker'), server: L.msg(server === 'hq' ? 'HQ' : 'R&D') })))
   })

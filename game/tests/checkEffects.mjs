@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import ts from 'typescript'
+import '../engine.ts'
+import '../registry.ts'
+import { cards } from '../catalog.ts'
+import { declaredIntents } from '../engine/effects.ts'
+import { subroutineDefinitions } from '../engine/encounterSubs.ts'
 
 // We discard the iterator at a decision. A caller that still has work must
 // name it with follow(), including loop iterations and cleanup on unwinding.
@@ -33,10 +38,20 @@ const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile)
 const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.')
 const program = ts.createProgram(files, options)
 const checker = program.getTypeChecker()
-const links = new Set(['Match', 'Game', 'Piece', 'Site', 'Run', 'Effect', 'Card', 'Definition', 'Subroutine', 'CascadeRow'])
+const links = new Set(['Match', 'Game', 'Piece', 'Site', 'Run', 'Card', 'Subroutine', 'CascadeRow'])
 const presentation = new Set(['Decision', 'Option', 'Action', 'View', 'Message', 'PickDetails', 'RuleChoice', 'Offer'])
-const forbidden = /^(menu|prompt|caption|options|choices|label|declineLabel|pickGroup|pickHint|question|publicPurpose|handler|continuation)$|Message$/
-function invalidField(type, seen = new Set()) {
+const forbidden = new Set([
+  'menu', 'prompt', 'caption', 'options', 'choices', 'label', 'declineLabel', 'pickGroup', 'pickHint', 'question',
+  'publicPurpose', 'menuIndex', 'optionIndex', 'choiceIndex', 'selectedIndex', 'handler', 'handlerId', 'callback',
+  'continuation', 'resume', 'stage', 'programCounter', 'pc', 'exec', 'resolve', 'cleanup', 'functionName',
+])
+// A breach can have an access index, but a printed effect must identify
+// its selected card, server, amount or other rule value independently.
+const cardControl = /^(i|j|idx|index|step|phase|cursor|answer|action|mode|state)$/
+function controlField(key, printed) {
+  return forbidden.has(key) || key.endsWith('Message') || printed && cardControl.test(key)
+}
+function invalidField(type, printed, seen = new Set()) {
   if (!type || seen.has(type)) return
   seen.add(type)
   const name = type.aliasSymbol?.name ?? type.symbol?.name
@@ -44,30 +59,80 @@ function invalidField(type, seen = new Set()) {
   if (links.has(name)) return
   if (type.isUnionOrIntersection()) {
     for (const variant of type.types) {
-      const bad = invalidField(variant, seen)
+      const bad = invalidField(variant, printed, seen)
       if (bad) return bad
     }
   }
   if (!type.isClassOrInterface() && !(type.flags & ts.TypeFlags.Object)) return
   if (checker.isArrayType(type) || checker.isTupleType(type) || name === 'Map' || name === 'Set') {
     for (const item of checker.getTypeArguments(type)) {
-      const bad = invalidField(item, seen)
+      const bad = invalidField(item, printed, seen)
       if (bad) return bad
     }
     return
   }
-  if (type.isClass() || type.getCallSignatures().length) return
+  if (type.getCallSignatures().length) return 'callback'
+  if (type.isClass()) return
+  for (const index of checker.getIndexInfosOfType(type)) {
+    const bad = invalidField(index.type, printed, seen)
+    if (bad) return bad
+  }
   for (const field of type.getProperties()) {
-    if (forbidden.test(field.name)) return field.name
-    const bad = invalidField(checker.getTypeOfSymbol(field), seen)
+    if (controlField(field.name, printed)) return field.name
+    const bad = invalidField(checker.getTypeOfSymbol(field), printed, seen)
     if (bad) return field.name + '.' + bad
   }
 }
 
 const errors = []
+// Check instantiated declarations too. Shared factories can register many
+// print-specific instructions from a single syntactic call to ask or after.
+const intents = declaredIntents()
+const controlWord = /(^|-)(after|before|stage|exec|handler|step|resume|callback|menu|confirm|prompt|choice|question|then|done|finish|begin|continuation)(-|$)/
+function ruleName(name) {
+  return typeof name === 'string' && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) && !controlWord.test(name)
+}
+for (const intent of intents) {
+  const reject = reason => errors.push(JSON.stringify(intent) + ' ' + reason)
+  for (const [key, value] of Object.entries(intent)) {
+    if (controlField(key, true)) reject('Unexpected control field ' + key)
+    if (typeof value !== 'string' && typeof value !== 'boolean' && !Number.isFinite(value))
+      reject('Expected a scalar rule operand for ' + key)
+  }
+  if ('card' in intent && !Object.hasOwn(cards, intent.card)) reject('Unknown card print')
+  if ('choose' in intent || 'do' in intent || 'card' in intent) {
+    if (('choose' in intent) === ('do' in intent) || !ruleName(intent.choose ?? intent.do))
+      reject('Declare one game choice or consequence independent of its implementation')
+  }
+}
+
+// Printed arrows have one-based positions. Extra arrows name the rule
+// granting them, including generic variable and granted end-run arrows.
+const arrows = subroutineDefinitions()
+for (const [source, rule] of arrows.values()) {
+  const printed = Object.hasOwn(cards, source)
+  if (!printed && source !== 'granted' && source !== 'variable')
+    errors.push('Unknown subroutine source ' + source)
+  if (typeof rule === 'number' ? !printed || !Number.isInteger(rule) || rule < 1 : !ruleName(rule))
+    errors.push('Invalid subroutine reference ' + JSON.stringify([source, rule]))
+}
+
+const effects = program.getSourceFile(join('engine', 'effects.ts'))
+const ice = program.getSourceFile(join('engine', 'cards', 'shared', 'ice.ts'))
+function effectCall(node) {
+  // Resolve aliases and namespace imports as well as direct calls.
+  const declaration = checker.getResolvedSignature(node)?.declaration
+  if (!declaration) return
+  const module = declaration.getSourceFile()
+  const name = (ts.isVariableDeclaration(declaration.parent) ? declaration.parent : declaration).name?.getText()
+  if (module === effects) return name === 'result' ? 'after' : name
+  if (module === ice && ['chain', 'trashHandFor', 'expend'].includes(name)) return 'after'
+}
+
 let count = 0, questions = 0
 for (const file of files) {
   if (file === join('engine', 'effects.ts')) continue
+  const printed = file.startsWith(join('engine', 'cards') + sep) && !file.startsWith(join('engine', 'cards', 'shared') + sep)
   const source = program.getSourceFile(file)
   function reject(node, message) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart())
@@ -79,23 +144,33 @@ for (const file of files) {
       if (!tailDelegation(node)) reject(node, 'Use ask() for a decision or follow() for remaining work.')
     }
     if (ts.isCallExpression(node)) {
-      const callee = node.expression.getText()
+      const callee = effectCall(node)
       let data
+      if (printed && (callee === 'ask' || callee === 'domainQuestion' || callee === 'after')) {
+        const intent = node.arguments[0]
+        const fields = ts.isObjectLiteralExpression(intent) ? intent.properties : []
+        const action = fields.find(p => p.name?.getText() === (callee === 'after' ? 'do' : 'choose'))
+        if (!fields.some(p => p.name?.getText() === 'card' || p.name?.getText() === 'mechanic') ||
+            !action || !ts.isPropertyAssignment(action) || !ts.isStringLiteralLike(action.initializer))
+          reject(node, 'Declare the card or mechanic and the literal rule it owns.')
+      }
       if (callee === 'ask' || callee === 'domainQuestion') {
         questions++
         const [signature] = checker.getTypeAtLocation(node).getCallSignatures()
         if (!signature) reject(node, 'Missing typed question definition')
         else data = checker.getTypeOfSymbol(signature.parameters[0])
       } else if (callee === 'follow') data = checker.getTypeAtLocation(node.arguments[2])
-      const bad = invalidField(data)
+      const bad = invalidField(data, printed)
       if (bad) reject(node, 'Derive ' + bad + ' when opening the decision. Store rule facts only.')
     }
     ts.forEachChild(node, visit)
   }
   visit(source)
 }
+if (!questions || !intents.length) throw Error('No decision declarations found')
 if (errors.length) throw Error(errors.join('\n'))
-console.log('Checked ' + questions + ' decision definitions and ' + count + ' rule delegations.')
+console.log('Checked ' + intents.length + ' registered intents, ' + arrows.size + ' subroutines, ' +
+  questions + ' decision definitions and ' + count + ' rule delegations.')
 
 // Exercise actual saves too. Static checks cannot see a newly captured
 // callback or a lost reference to the same installed copy. Compare normal

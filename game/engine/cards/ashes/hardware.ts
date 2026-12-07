@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -188,8 +188,8 @@ export const hardwareCards: Record<string, Definition> = {
     when: { success: g => at('hq')(g) || at('rd')(g) },
     on: {
       success: optionalWhen((g, p) => money(g, p, true) >= (at('rd')(g) ? 2 : 1), function* (g, p) {
-        const n = at('rd')(g) ? 2 : 1
-        return yield* safecrackerPayStealthConfirm({ g, p, n })
+        const stealthCost = at('rd')(g) ? 2 : 1
+        return yield* safecrackerPayStealthConfirm({ g, p, stealthCost })
       }),
     },
   },
@@ -281,23 +281,17 @@ export const hardwareCards: Record<string, Definition> = {
   },
 }
 
-const flipSwitchJackOut = after('flip_switch', 'jack-out',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.jackOut()
-  })
+const flipSwitchJackOut = result({ card: 'flip_switch', do: 'jack-out' })
 
-const flipSwitchRemoveTag = after('flip_switch', 'remove-tag',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.removeTags(1, p)
-  })
+const flipSwitchRemoveTag = result({ card: 'flip_switch', do: 'remove-tags', amount: 1 })
 
-const flipSwitchReduceTrace = after('flip_switch', 'reduce-trace',
+const flipSwitchReduceTrace = after({ card: 'flip_switch', do: 'set-base-trace', amount: 0 },
   function* ({ g, tool }: { g: Game; tool: Piece }): Flow {
     g.flags.trace = 0
     prevented(g, tool, L.text('Base trace reduced to {n}', { n: 0 }))
   })
 
-const masterworkInstallTarget = ask('masterwork_v37', 'target-install',
+const masterworkInstallTarget = ask({ card: 'masterwork_v37', choose: 'hardware-to-install', surcharge: 1 },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Install hardware for 1 credit more?'),
@@ -310,21 +304,21 @@ const masterworkInstallTarget = ask('masterwork_v37', 'target-install',
     if (q) yield* g.install(q, undefined, -1)
   })
 
-const supercorridorGainCreditsConfirm = ask('supercorridor', 'confirm-gain-credits',
+const supercorridorGainCreditsConfirm = ask({ card: 'supercorridor', choose: 'gain-credits', side: 'runner', amount: 2 },
   ({ g, p }: CardContext) => g.yes('runner', msg('Gain 2 credits?'), p),
   function* ({ g }, answer): Flow {
     if (answer)
       g.gain('runner', 2)
   })
 
-const gachaponSetAside = after('gachapon', 'set-aside',
+const gachaponSetAside = after({ card: 'gachapon', do: 'set-aside-from-stack', amount: 6 },
   function* ({ g, p }: CardContext): Flow {
     const setAside = g.runner.deck.slice(0, 6)
     for (const t of setAside) faced(g, t)
     return yield* gachaponInstallTarget({ g, p, setAside })
   })
 
-const boomerangMarkIceTarget = ask('boomerang', 'target-mark-ice',
+const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Mark ice for Boomerang'), ice(g), false, p, { purpose: 'markIce' }),
   function* ({ p }, q): Flow {
     // Resolving the install ability restricts use even when there was
@@ -333,12 +327,12 @@ const boomerangMarkIceTarget = ask('boomerang', 'target-mark-ice',
     if (q) p.marks[q.uid] = 1
   })
 
-const boomerangDeferReturn = after('boomerang', 'defer-return',
+const boomerangDeferReturn = after({ card: 'boomerang', do: 'schedule-run-end-recovery' },
   function* ({ g, p }: CardContext): Flow {
     (g.run!.deferred ??= []).push({ ...p, marks: { returnCopy: 1 } })
   })
 
-const boomerangShuffleBackTarget = ask('boomerang', 'target-shuffle-back',
+const boomerangShuffleBackTarget = ask({ card: 'boomerang', choose: 'copy-to-shuffle-into-stack' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Shuffle a copy of Boomerang into the stack'),
@@ -353,13 +347,13 @@ const boomerangShuffleBackTarget = ask('boomerang', 'target-shuffle-back',
     }
   })
 
-const safecrackerPayStealthConfirm = ask('mu_safecracker', 'confirm-pay-stealth',
-  ({ g, p, n }: { g: Game; p: Piece; n: 1 | 2 }) => g.yes('runner', msg('Pay {0} for an extra access?', creditMessage(n, 'stealth')), p),
-  function* ({ g, p, n }, answer): Flow {
-    if (answer) return yield* follow(g.fund('runner', n, { purpose: 'stealth', target: p, receipt: 'included' }), safecrackerExtraAccess, { g, p, n })
+const safecrackerPayStealthConfirm = ask({ card: 'mu_safecracker', choose: 'pay-stealth-for-access' },
+  ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }) => g.yes('runner', msg('Pay {0} for an extra access?', creditMessage(stealthCost, 'stealth')), p),
+  function* ({ g, p, stealthCost }, answer): Flow {
+    if (answer) return yield* follow(g.fund('runner', stealthCost, { purpose: 'stealth', target: p, receipt: 'included' }), safecrackerExtraAccess, { g, p, stealthCost })
   })
 
-const qLoopLookAtStackConfirm = ask('prognostic_q_loop', 'confirm-look-at-stack',
+const qLoopLookAtStackConfirm = ask({ card: 'prognostic_q_loop', choose: 'inspect-stack', amount: 2 },
   ({ g, p }: CardContext) => g.yes('runner', msg('Privately look at the top 2 cards of your stack?'), p),
   function* ({ g }, answer): Flow {
     if (answer)
@@ -370,7 +364,7 @@ const qLoopLookAtStackConfirm = ask('prognostic_q_loop', 'confirm-look-at-stack'
       )
   })
 
-const qLoopRevealTop = after('prognostic_q_loop', 'reveal-top',
+const qLoopRevealTop = after({ card: 'prognostic_q_loop', do: 'reveal-stack-and-offer-install' },
   function* ({ g }: { g: Game }): Flow {
     const q = g.runner.deck[0]
     g.revealCards('runner', [q])
@@ -378,12 +372,12 @@ const qLoopRevealTop = after('prognostic_q_loop', 'reveal-top',
       return yield* installRevealedConfirm({ g, q })
   })
 
-const simulchipChooseProgram = after('simulchip', 'choose-program',
+const simulchipChooseProgram = after({ card: 'simulchip', do: 'install-program-from-heap', discount: 3 },
   function* ({ g, p }: CardContext): Flow {
     return yield* simulchipInstallTarget({ g, p })
   })
 
-const bufferDriveReturnToTopTarget = ask('buffer_drive', 'target-return-to-top',
+const bufferDriveReturnToTopTarget = ask({ card: 'buffer_drive', choose: 'heap-card-to-top-of-stack' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Return a card to the top of your stack'),
@@ -396,7 +390,7 @@ const bufferDriveReturnToTopTarget = ask('buffer_drive', 'target-return-to-top',
     if (q) g.move(q, 'deck')
   })
 
-const bufferDriveReturnToBottomTarget = ask('buffer_drive', 'target-return-to-bottom',
+const bufferDriveReturnToBottomTarget = ask({ card: 'buffer_drive', choose: 'trashed-card-to-bottom-of-stack' },
   ({ g, p }: CardContext) => {
     const cards = g.runner.discard.filter(c => c.marks.trashedFromHandOrDeck && c.marks.trashBatch === g.flags.firstStackOrGripTrash)
     return g.pick(
@@ -418,7 +412,7 @@ const bufferDriveReturnToBottomTarget = ask('buffer_drive', 'target-return-to-bo
     }
   })
 
-const gachaponInstallTarget = ask('gachapon', 'target-install',
+const gachaponInstallTarget = ask({ card: 'gachapon', choose: 'set-aside-card-to-install', discount: 2 },
   ({ g, p, setAside }: CardContext & { setAside: Piece[] }) => g.pick(
     'runner',
     msg('Install one for 2₡ less?'),
@@ -438,20 +432,20 @@ const gachaponInstallTarget = ask('gachapon', 'target-install',
     return yield* follow(g.install(q, undefined, 2), gachaponInstalled, { g, p, setAside })
   })
 
-const gachaponInstalled = after('gachapon', 'choose-kept-cards', chooseGachaponCards)
+const gachaponInstalled = after({ card: 'gachapon', do: 'shuffle-kept-cards-and-remove-rest', amount: 3 }, chooseGachaponCards)
 
 function* chooseGachaponCards({ g, p, setAside }: CardContext & { setAside: Piece[] }): Flow {
   return yield* gachaponKeep({ g, p, setAside })
 }
 
-const safecrackerExtraAccess = after('mu_safecracker', 'extra-access',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: 1 | 2 }): Flow {
-    g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(n, true)), L.card(p.card.title)))
+const safecrackerExtraAccess = after({ card: 'mu_safecracker', do: 'grant-extra-access', amount: 1 },
+  function* ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }): Flow {
+    g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(stealthCost, true)), L.card(p.card.title)))
     const key = 'bonus:' + g.run!.server
     g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
   })
 
-const simulchipInstallTarget = ask('simulchip', 'target-install',
+const simulchipInstallTarget = ask({ card: 'simulchip', choose: 'program-from-heap', discount: 3 },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Install from your heap for 3₡ less'),
@@ -484,7 +478,7 @@ const gachaponKeep = selectCards('gachapon',
 
 type Hardware = CardContext
 
-const selectSwitchTarget = ask('flip_switch', 'target-choose-copy',
+const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
     const prompt = t ? joinMessages([cardName(t.card.title), question]) : question
@@ -495,7 +489,7 @@ const selectSwitchTarget = ask('flip_switch', 'target-choose-copy',
     if (tool) return yield* follow(g.trash(tool), flipSwitchReduceTrace, { g, tool })
   })
 
-const confirmSwitchConfirm = ask('flip_switch', 'prevent-trace',
+const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
     const prompt = t ? joinMessages([cardName(t.card.title), question]) : question
@@ -505,7 +499,7 @@ const confirmSwitchConfirm = ask('flip_switch', 'prevent-trace',
     if (accepted) return yield* follow(g.trash(p), flipSwitchReduceTrace, { g, tool: p })
   })
 
-const removeLuckyCharmConfirm = ask('lucky_charm', 'confirm-prevent-run-end',
+const removeLuckyCharmConfirm = ask({ card: 'lucky_charm', choose: 'prevent-run-end' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', {
     prompt: msg('{0} would end the run. Remove Lucky Charm from the game to stop this effect only?', t ? cardName(t.card.title) : msg('The Corp')),
     yes: msg('Remove · continue'), no: msg('Keep Lucky Charm'),
@@ -516,7 +510,7 @@ const removeLuckyCharmConfirm = ask('lucky_charm', 'confirm-prevent-run-end',
     remove(g, p)
   })
 
-const removeDevilCharmConfirm = ask('devil_charm', 'confirm-reduce-strength',
+const removeDevilCharmConfirm = ask({ card: 'devil_charm', choose: 'reduce-ice-strength', amount: 6 },
   ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Remove Devil Charm to reduce ice strength by 6 this run?'), p),
   function* ({ g, p, t }, accepted): Flow {
     if (!accepted) return
@@ -526,7 +520,7 @@ const removeDevilCharmConfirm = ask('devil_charm', 'confirm-reduce-strength',
     runChoice(g, p, { card: t, rule: 'weaken' })
   })
 
-const simulchipProgramTarget = ask('simulchip', 'target-trash-program',
+const simulchipProgramTarget = ask({ card: 'simulchip', choose: 'program-to-trash' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program with Simulchip'), g.rig.filter(program), false, p, {
     purpose: 'trash',
     hint: msg('Then install a program from your heap for 3₡ less. You can pick the one you just trashed.'),
@@ -536,12 +530,12 @@ const simulchipProgramTarget = ask('simulchip', 'target-trash-program',
     return yield* trashSimulchip(state)
   })
 
-const simulchipCost = after('simulchip', 'trash-hardware', trashSimulchip)
+const simulchipCost = after({ card: 'simulchip', do: 'trash-simulchip' }, trashSimulchip)
 function* trashSimulchip({ g, p }: Hardware): Flow {
   return yield* follow(g.trash(p), simulchipChooseProgram, { g, p })
 }
 
-const installRevealedConfirm = ask('prognostic_q_loop', 'confirm-install-revealed',
+const installRevealedConfirm = ask({ card: 'prognostic_q_loop', choose: 'install-revealed-card' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes('runner', {
     prompt: msg('Install {0}?', cardName(q.card.title)),
     yes: msg('Install · {0}₡', installFee(g, q)),

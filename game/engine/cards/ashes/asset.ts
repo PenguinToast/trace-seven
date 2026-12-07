@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, follow, result } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { drawWarning, defineModes } from '../shared/events.ts'
@@ -118,7 +118,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: overwriter },
     advanceable: true,
     when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
-    access: paidTrap('cerebral_overwriter', overwriter.cost, function* (g, p) {
+    access: paidTrap({ card: 'cerebral_overwriter', do: 'damage-per-advancement', damageType: 'core', amount: 1 }, overwriter.cost, function* (g, p) {
       yield* g.damage(adv(p), 'core', p)
     }),
   },
@@ -147,8 +147,8 @@ export const assetCards: Record<string, Definition> = {
       },
     },
     abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
-      const n = p.counters.power || 0
-      return yield* follow(g.trash(p), pranaDealDamage, { g, p, n })
+      const amount = p.counters.power || 0
+      return yield* follow(g.trash(p), pranaDealDamage, { g, p, amount })
     }),
   },
   wall_to_wall: atStart(function* (g, p) {
@@ -157,24 +157,21 @@ export const assetCards: Record<string, Definition> = {
   }),
 }
 
-const calvinDrawConfirm = ask('calvin_b4l3y', 'confirm-draw',
+const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards', side: 'corp', amount: 2 },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(C, 2)
   })
 
-const nanoetchingGainCreditsConfirm = ask('nanoetching_matrix', 'confirm-gain-credits',
+const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 'gain-credits', side: 'corp', amount: 2 },
   ({ g, p }: CardContext) => g.yes(C, msg('Gain 2 credits?'), p),
   function* ({ g }, answer): Flow {
     if (answer) g.gain(C, 2)
   })
 
-const bassGainClicks = after('bass_ch1r180g4', 'gain-clicks',
-  function* ({ g, p }: CardContext): Flow {
-    g.changeClicks('corp', 2, p)
-  })
+const bassGainClicks = result({ card: 'bass_ch1r180g4', do: 'gain-clicks', side: 'corp', amount: 2 })
 
-const vaporframeChooseServerTarget = ask('vaporframe_fabricator', 'target-choose-server',
+const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose: 'free-install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Install from HQ ignoring costs?'),
@@ -190,24 +187,21 @@ const vaporframeChooseServerTarget = ask('vaporframe_fabricator', 'target-choose
       return yield* vaporframeInstallServer({ g, p, t })
   })
 
-const pranaDealDamage = after('prana_condenser', 'deal-damage',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }): Flow {
-    yield* g.damage(n, 'net', p)
-  })
+const pranaDealDamage = result({ card: 'prana_condenser', do: 'deal-damage', damageType: 'net', amount: 'variable' })
 
-const wallToWallAdvanceTarget = ask('wall_to_wall', 'target-advance',
+const wallToWallAdvanceTarget = ask({ card: 'wall_to_wall', choose: 'ice-to-advance' },
   ({ g, p }: CardContext) => g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }),
   function* ({ g, p }, q): Flow {
     if (q) g.placeAdvancement(q, 1, p)
   })
 
-const removeBadPublicityConfirm = ask('roughneck_repair_squad', 'confirm-remove-publicity',
+const removeBadPublicityConfirm = ask({ card: 'roughneck_repair_squad', choose: 'remove-bad-publicity' },
   ({ g, p }: CardContext) => g.yes(C, msg('Remove 1 bad publicity?'), p),
   function* ({ g }, accepted): Flow {
     if (accepted) return yield* g.badPublicity(-1)
   })
 
-const pranaPreventConfirm = ask('prana_condenser', 'confirm-prevent-damage',
+const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-damage' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('Prevent {0} to gain {1}₡ and add {2} power counter?', 1, 3, 1),
     yes: msg('Prevent {0}', 1), no: msg('Decline'),
@@ -219,7 +213,7 @@ const pranaPreventConfirm = ask('prana_condenser', 'confirm-prevent-damage',
     g.gain(C, 3)
   })
 
-const vaporframeInstallServer = ask('vaporframe_fabricator', 'server-install',
+const vaporframeInstallServer = ask({ card: 'vaporframe_fabricator', choose: 'install-server' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => {
     const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
     return g.installDestination(t, msg('Choose a server'), locations, Infinity)

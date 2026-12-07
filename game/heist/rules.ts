@@ -1,4 +1,4 @@
-import { after, ask, follow } from '../engine/effects.ts'
+import { reply, after, ask, follow } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
@@ -419,16 +419,16 @@ export class HeistRules {
       { value: 'push', mode: 'push', ...labeled(label) },
     ])
   }
-  private static readonly onPayout = after('heist', 'payout', function* ({ g, raid }: RaidChoice, publish: number): Flow {
+  private static readonly onPayout = reply(function* ({ g, raid }: RaidChoice, publish: number): Flow {
     raid.payload = publish ? 'publish' : 'sell'
     g.log(L.event(L.msg(publish ? 'Audit published' : 'Audit sold')))
     g.finish('runner', 'bonusSecured')
   })
-  private static readonly onTheft = after('heist', 'theft', function* ({ g, raid }: RaidChoice, take: number): Flow {
+  private static readonly onTheft = reply(function* ({ g, raid }: RaidChoice, take: number): Flow {
     raid.bonus = !!take
     g.finish('runner', take ? 'bonusSecured' : 'jobComplete')
   })
-  private static readonly onExit = after('heist', 'exit', function* (
+  private static readonly onExit = reply(function* (
     { g, raid }: RaidChoice, push: number,
   ): Flow {
     if (push) {
@@ -442,15 +442,15 @@ export class HeistRules {
     }
     g.finish('runner', 'jobComplete')
   })
-  private static readonly chooseExit = ask('heist', 'extraction',
+  private static readonly chooseExit = ask({ choose: 'extract' },
     ({ g, raid }: RaidChoice) => raid.exitOffer(g), HeistRules.onExit)
-  private static readonly choosePayout = ask('heist', 'audit-reward',
+  private static readonly choosePayout = ask({ choose: 'audit-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', raid.boardCards
       ? msg('Choose the Audit project payout.') : msg('Audit secured. Choose your reward for Headquarters.'), [
       { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
       { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
     ]), HeistRules.onPayout)
-  private static readonly chooseTheft = ask('heist', 'report-reward',
+  private static readonly chooseTheft = ask({ choose: 'report-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
       { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
       { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(systems[raid.site!.system].name))) },
@@ -463,7 +463,7 @@ export class HeistRules {
     if (this.job === 'evidence') return yield* follow(this.offerExit(g), HeistRules.afterExit, { g, raid: this })
     this.finishTurn(g)
   }
-  private static readonly afterExit = after('heist', 'turnExit', function* ({ g, raid }: RaidChoice): Flow {
+  private static readonly afterExit = after({ heist: 'extraction' }, function* ({ g, raid }: RaidChoice): Flow {
     raid.finishTurn(g)
   })
   private finishTurn(g: Game) {

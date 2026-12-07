@@ -1,5 +1,5 @@
 import type { CardContext } from '../../api.ts'
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { reply, ask, after, follow, resolved } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
@@ -60,22 +60,21 @@ function routes(filter: Filter, refund = 0, budget?: number): Effect['runTargets
 type RunChoice = {
   prompt?: Message
   before?: (g: Game, p: Piece) => undefined
-  after?: Effect
   refund?: number
   budget?: number
   // Gateway events track eligible servers across redirects, and may
   // host credits as soon as the player names the server.
   eligible?: boolean
   hosted?: number
-}
+} & ({ after: Effect; outcome: string } | { after?: undefined })
 
 type RunSource = CardContext
 
 // Register the card's route and consequences once. A paused run only needs
 // its source. In particular, opening the server menu never repeats a refund.
 function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice = {}): Effect {
-  const finish = choice.after && after(id, 'after-run', ({ g, p }: RunSource) => choice.after!(g, p))
-  const launch = after(id, 'run-server', function* (data: RunSource, i: number): Flow {
+  const finish = choice.after && after({ card: id, do: choice.outcome }, ({ g, p }: RunSource) => choice.after!(g, p))
+  const launch = reply(function* (data: RunSource, i: number): Flow {
     const { g, p } = data
     const sites = targets(g)
     if (choice.hosted) g.store(p, choice.hosted)
@@ -84,7 +83,8 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
     if (finish) return yield* follow(run, finish, data)
     return yield* run
   })
-  const destination = ask(id, 'select-server', ({ g, p }: RunSource) =>
+  const route = id === 'second-remote' || id === 'any-server' ? { route: id } : { card: id }
+  const destination = ask({ choose: 'run-server', ...route }, ({ g, p }: RunSource) =>
     g.choose('runner', choice.prompt ?? msg('Choose a server'),
       targets(g).map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run'), launch)
   return function* (g, p) {
@@ -97,8 +97,8 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
 // At run end bad publicity credits have expired. Aircheck can still pay
 // the next run's toll, but Trick Shot's credits are only live during runs.
 const remoteTargets = (g: Game) => affordableSites(g, site => !central(site.id))
-const anotherRemote = chooseRun('secondRemoteRun', remoteTargets)
-const offerRemote = ask('secondRemoteRun', 'offer', ({ g, p }: RunSource) => {
+const anotherRemote = chooseRun('second-remote', remoteTargets)
+const offerRemote = ask({ choose: 'second-remote-run' }, ({ g, p }: RunSource) => {
   const sites = remoteTargets(g)
   const question = msg('Run a remote server? {0} has {1}₡ left.', cardName(p.card.title), p.counters.credit ?? 0)
   return g.yes('runner', {
@@ -127,7 +127,7 @@ export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}):
   return effect
 }
 
-export const freeRun = runOn('freeRun')
+export const freeRun = runOn('any-server')
 export const run = freeRun
 
 export function runAt(id: string, before?: Effect, flags?: Record<string, number>): Effect {
@@ -141,7 +141,7 @@ export function runAt(id: string, before?: Effect, flags?: Record<string, number
 export const runEvent = (id: string, filter?: Filter, hosted = 0) =>
   runOn(id, filter, { prompt: msg('Choose a server to run'), eligible: true, hosted })
 
-const runAtEffectAfterBefore = after('runAt', 'effect-after-before',
+const runAtEffectAfterBefore = after({ do: 'make-run' },
   function* ({ g, p, id, flags }: { g: Game; p: Piece; id: string; flags: Record<string, number> | undefined }): Flow {
     yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
   })

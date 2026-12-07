@@ -31,7 +31,7 @@ const liveFields = /"(?:actions|nextAction|nextActions|responses|prepare|prepare
 function checkRuleState(value: unknown) {
   if (!value || typeof value !== 'object') return
   for (const [key, item] of Object.entries(value)) {
-    if (/^(menu|nextActions|responses|prompt|label|question|pickHint|pickGroup|effectChoices|logMessages|options|choices|caption|\$text|\$choice)$|Message$/.test(key))
+    if (/^(menu|nextActions|responses|prompt|label|question|pickHint|pickGroup|effectChoices|logMessages|options|choices|caption|stage|handler|continuation|consequences|waiting|\$rule|\$text|\$choice)$|Message$/.test(key))
       assert.fail('Persisted a live control or duplicate log in the rule state: ' + key)
     if (key === 'actions')
       assert.ok(!Array.isArray(item) && !item?.$array, 'Persisted a menu in the rule state')
@@ -104,7 +104,7 @@ test('one opening plus one delta per move preserves every perspective across res
     if (!frame.corp.winner) {
       const root = base.state.engine!.root
       for (const key of ['program', 'current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
-      assert.ok(base.state.engine!.resolution.waiting.rule)
+      assert.ok(base.state.engine!.resolution.choice.choose)
       assert.ok(!('pending' in base.state.engine!))
       assert.doesNotMatch(JSON.stringify(base.state.engine!.resolution),
         /"(stage|handler|cleanup|question|caption|choices|publicPurpose|options|key)"\s*:/)

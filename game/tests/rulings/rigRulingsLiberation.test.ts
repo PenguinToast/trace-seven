@@ -153,7 +153,7 @@ test('NRDB 858 · Audrey can trash Strike Fund outside a run and its boost expir
   assert.equal(m.runner.credits, 32)
   assert.equal(m.strength(b), b.card.strength)
 })
-const bannerToll = ask('fixture', 'banner-toll', ({ g, p }: { g: Game; p: Piece }) => g.yes('runner', msg('Pay 1?'), p),
+const bannerToll = ask({ choose: 'banner-toll' }, ({ g, p }: { g: Game; p: Piece }) => g.yes('runner', msg('Pay 1?'), p),
   function* (_, paid) { return paid })
 
 test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving unless costs, Corp gains and HQ trashes intact (fixture)', () => {

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { cards } from '../catalog.ts'
 import { Match as Game } from '../engine.ts'
-import { registry } from '../engine/api.ts'
-import { bounce, click, end, expel, lockAccess, selfTrash, trashNonSpecialist } from '../engine/cards/shared/ice.ts'
+import type { Subroutine } from '../engine/api.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
 import { serverLabel } from '../engine/state.ts'
 import { restoreView } from '../engine/recordedMessages.ts'
+import { verifyMatchedAbility } from '../engine/reactions.ts'
 import { restoreQuestion } from '../engine/effects.ts'
 import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
 import { Cascades, Resolution, LiveCascadeRow } from '../engine/cascades.ts'
@@ -18,8 +18,6 @@ import { Mission } from '../engine/mission.ts'
 import { Objective } from '../engine/puzzle.ts'
 import { HeistRules } from '../heist/rules.ts'
 import { Effects } from '../heist/effects.ts'
-import { thunderboltSub } from '../engine/cards/liberation/identity.ts'
-import { stickAndPokeSub } from '../engine/cards/vantage_point/resource.ts'
 import type { Match } from './model.ts'
 import { loadResolution, saveResolution, type ResolutionState } from './obligations.ts'
 
@@ -55,6 +53,8 @@ const hidden = new Set(['logMessages', 'events', 'count', 'previous', 'fatal'])
 const controls = new Set([
   'menu', 'prompt', 'question', 'options', 'choices', 'label', 'handler', 'continuation',
   'pickGroup', 'pickHint', 'declineLabel', 'effectChoices', 'publicPurpose', 'caption',
+  'handlerId', 'stage', 'callback', 'programCounter', 'menuIndex', 'optionIndex', 'choiceIndex', 'selectedIndex',
+  'consequences', 'waiting', 'cleanup', 'functionName',
 ])
 function site(row: Row) {
   return row.id === 'new' || (typeof row.id === 'string' && 'ice' in row && 'root' in row)
@@ -62,27 +62,22 @@ function site(row: Row) {
 function checkField(key: string) {
   if (controls.has(key) || key.endsWith('Message')) throw Error('Presentation in saved rules: ' + key)
 }
+// Short variable names in card code are private. These roles are reserved
+// in the wire format, so even a card with its own 'target' is unambiguous.
+const roles = new Map(Object.entries({ p: '$subject', q: '$selected', t: '$target', n: '$amount', r: '$run' }))
+const variables = new Map([...roles].map(([key, name]) => [name, key]))
 const className = (o: object) => names.get(Object.getPrototypeOf(o)?.constructor)
 
-// Printed rules are shared objects. Some effects explicitly check that
-// an installed card still has the same breaker definition after paying.
-// Reconstructing an equal copy would silently invalidate the second break.
-const definitions = new Map<string, object>()
-const definitionKeys = new WeakMap<object, string>()
-function rememberDefinition(key: string, def: unknown) {
-  if (!def || (typeof def !== 'object' && typeof def !== 'function') || definitionKeys.has(def)) return
-  definitions.set(key, def)
-  definitionKeys.set(def, key)
-  for (const [field, child] of Object.entries(def)) rememberDefinition(key + '/' + field, child)
+// Every live copy of a printed, granted or replacement subroutine refers
+// to the same immutable instruction. EncounterRow holds its separate
+// break/fired status. No callback or implementation field is addressable.
+const subroutines = subroutineDefinitions()
+const instructions = new Map<string, Subroutine>()
+for (const [instruction, ref] of subroutines) {
+  const key = JSON.stringify(ref)
+  if (instructions.has(key)) throw Error('Duplicate subroutine ' + key)
+  instructions.set(key, instruction)
 }
-// Shared consequences have identities of their own. Adding or removing
-// the first card to print "End the run" must not retarget another card.
-for (const [id, rule] of Object.entries({ bounce, click, end, expel, lockAccess, selfTrash, trashNonSpecialist }))
-  rememberDefinition('ice/' + id, rule)
-rememberDefinition('thunderbolt/granted', thunderboltSub)
-rememberDefinition('stick-and-poke/granted', stickAndPokeSub)
-for (const [id, sub] of subroutineDefinitions()) rememberDefinition('sub/' + id, sub)
-for (const [id, definition] of Object.entries(registry)) rememberDefinition(id, definition)
 
 export function captureEngine(game: Game, boards: Boards): EngineImage {
   if (!(game instanceof Game)) throw Error('The live match does not use resumable rules')
@@ -108,8 +103,8 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
     if (typeof value === 'symbol' || typeof value === 'bigint') throw Error('Invalid rule value')
     if (value === null || typeof value !== 'object' && typeof value !== 'function') return value
     if (value.id && cards[value.id] === value) return { $print: value.id }
-    const definition = definitionKeys.get(value)
-    if (definition) return { $rule: definition }
+    const subroutine = subroutines.get(value)
+    if (subroutine) return { $subroutine: subroutine }
     const earlier = refs.get(value)
     // Reactions may keep an independent, pre-trash copy of a card with
     // the very same uid. Such snapshots have distinct marks and lifetimes.
@@ -170,7 +165,14 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
     return piece ? { $piece: value.uid } : row
   }
   const root = encode(game)
-  const resolution = saveResolution(game, encode)
+  const resolution = saveResolution(game, data => {
+    const row = encode(data)
+    for (const [key, role] of roles) if (Object.hasOwn(row, key)) {
+      row[role] = row[key]
+      delete row[key]
+    }
+    return row
+  })
   return { schema: 1, deal: game.dealFingerprint(), root, pieces, resolution }
 }
 
@@ -187,7 +189,8 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   }
   index(image)
   const work: (() => void)[] = []
-  function read(row: any, obligation = false): any {
+  const matched: Parameters<typeof verifyMatchedAbility>[0][] = []
+  function read(row: any): any {
     if (row === null || typeof row !== 'object') return row
     if (objects.has(row)) return objects.get(row)
     if (row.$undefined) return undefined
@@ -196,10 +199,10 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
       if (!Object.hasOwn(cards, row.$print)) throw Error('Unknown print in saved match')
       return cards[row.$print]
     }
-    if (row.$rule) {
-      const rule = definitions.get(row.$rule)
-      if (!rule) throw Error('Missing card definition ' + row.$rule)
-      return rule
+    if (row.$subroutine) {
+      const instruction = instructions.get(JSON.stringify(row.$subroutine))
+      if (!instruction) throw Error('Unknown subroutine in saved match')
+      return instruction
     }
     if (row.$ref) {
       if (!ids.has(row.$ref)) throw Error('Dangling rule state reference')
@@ -220,6 +223,7 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
       value = Object.create(ctor.prototype)
     } else value = row.$dict ? Object.create(null) : {}
     objects.set(row,value)
+    if ('requiresActive' in row && 'trigger' in row) matched.push(value)
     work.push(() => {
       if (row.$pile) {
         const [side, zone] = row.$pile
@@ -232,8 +236,8 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
       if (row.$map) { for (const [k,v] of row.$map) value.set(read(k),read(v)); return }
       for (const key of Object.keys(row)) {
         if (key === '__proto__') throw Error('Invalid rule state')
-        if (obligation && (key === 'rule' || key === 'acting')) continue
-        if (!key.startsWith('$')) {
+        if (variables.has(key)) value[variables.get(key)!] = read(row[key])
+        else if (!key.startsWith('$')) {
           checkField(key)
           value[key] = read(row[key])
         }
@@ -259,6 +263,7 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   }
   const resume = loadResolution(game, image.resolution, read)
   for (const load of work) load()
+  for (const ability of matched) verifyMatchedAbility(ability)
   for (const side of ['corp','runner'] as const) {
     const player = boards[side]?.[side] as Row
     for (const key of balances[side]) (game[side] as Row)[key] = player[key]

@@ -577,7 +577,7 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 [Replay storage](REPLAY.md) explains how playback and recovery work. Replays show recorded outcomes alongside current card text and art. After an erratum, the wording can differ from the effect you see.
 
-[Live recovery](REPLAY.md#resuming-a-live-match), playback and rewind share one PostgreSQL history. Revision zero stores the opening position. Each later step stores the move and changes from its parent, including what each viewer could see and the private state needed to keep playing. The server checks the position hash, restores the pending effect and regenerates the live menu. If an update changes the offer, stale buttons stop working without rolling back a move.
+[Live recovery](REPLAY.md#resuming-a-live-match), playback and rewind share one PostgreSQL history. Revision zero stores the opening position. Each later step stores the move and changes from its parent, including what each viewer could see and the private state needed to keep playing. The server checks the position hash and restores the decision, interrupted game transactions and ordered card effects. It then builds the live menu from the rules. If an update changes the offer, stale buttons stop working without rolling back a move.
 
 Run `./with-bun npm run check:saves` to [check unfinished matches](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 

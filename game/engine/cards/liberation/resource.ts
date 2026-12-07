@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -30,6 +30,7 @@ import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { click } from '../shared/click.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const friendPayout = gainNine('friend_of_a_friend')
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
 const alternateRAndD = (bonus: number): Effect =>
@@ -194,7 +195,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 9 credits and take 1 tag',
           function* (g, p) {
-            return yield* follow(gainNine(g, p), friendOfAFriendAbilitiesAfterGainNine, { g })
+            return yield* follow(friendPayout(g, p), friendOfAFriendAbilitiesAfterGainNine, { g })
           },
           1,
           (g) => !g.runner.tags,
@@ -265,18 +266,15 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const eruAyasePessoaAbilitiesAfterTag = after('eru_ayase_pessoa', 'abilities-after-tag',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.makeRun('archives', p)
-  })
+const eruAyasePessoaAbilitiesAfterTag = result({ card: 'eru_ayase_pessoa', do: 'run-server', server: 'archives' })
 
-const hannahWheelsPilintraAbilitiesAfterTrash = after('hannah_wheels_pilintra', 'abilities-after-trash',
+const hannahWheelsPilintraAbilitiesAfterTrash = after({ card: 'hannah_wheels_pilintra', do: 'gain-clicks-and-remove-tag', side: 'runner', clicks: 2, tags: 1 },
   function* ({ g, p }: CardContext): Flow {
     g.changeClicks('runner', 2, p)
     yield* g.removeTags(1, p)
   })
 
-const urbanArtVernissageTarget = ask('urban_art_vernissage', 'return-trojan',
+const urbanArtVernissageTarget = ask({ card: 'urban_art_vernissage', choose: 'return-trojan-to-grip' },
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Return a non-virus trojan to the grip?'),
@@ -291,30 +289,27 @@ const urbanArtVernissageTarget = ask('urban_art_vernissage', 'return-trojan',
     }
   })
 
-const arruaceirasCrewAbilitiesAfterTag = after('arruaceiras_crew', 'abilities-after-tag',
+const arruaceirasCrewAbilitiesAfterTag = after({ card: 'arruaceiras_crew', do: 'lower-ice-strength', amount: 2 },
   function* ({ g }: { g: Game }): Flow {
     const r = g.run!,
       id = r.ice!.uid
     r.boosts[id] = (r.boosts[id] || 0) - 2
   })
 
-const arruaceirasCrewAbilitiesAfterFund = after('arruaceiras_crew', 'abilities-after-fund',
+const arruaceirasCrewAbilitiesAfterFund = after({ card: 'arruaceiras_crew', do: 'trash-self-to-trash-ice' },
   function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
-    return yield* follow(g.trash(p), arruaceirasCrewAbilitiesAfterTrash, { g, t })
+    return yield* follow(g.trash(p), arruaceirasCrewAbilitiesAfterTrash, { g, target: t })
   })
 
-const friendOfAFriendAbilitiesAfterTrash = after('friend_of_a_friend', 'abilities-after-trash',
+const friendOfAFriendAbilitiesAfterTrash = after({ card: 'friend_of_a_friend', do: 'gain-credits-and-remove-tag', side: 'runner', credits: 5, tags: 1 },
   function* ({ g, p }: CardContext): Flow {
     g.gain(R, 5)
     yield* g.removeTags(1, p)
   })
 
-const friendOfAFriendAbilitiesAfterGainNine = after('friend_of_a_friend', 'abilities-after-gain-nine',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.tag(1)
-  })
+const friendOfAFriendAbilitiesAfterGainNine = result({ card: 'friend_of_a_friend', do: 'give-tags', amount: 1 })
 
-const ameliaEarhartOnTurnStartConfirm = ask('amelia_earhart', 'on-turn-start-confirm',
+const ameliaEarhartOnTurnStartConfirm = ask({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -322,13 +317,13 @@ const ameliaEarhartOnTurnStartConfirm = ask('amelia_earhart', 'on-turn-start-con
     }
   })
 
-const prettyMaryDaSilvaOnAccessCountConfirm = ask('pretty_mary_da_silva', 'on-access-count-confirm',
+const prettyMaryDaSilvaOnAccessCountConfirm = ask({ card: 'pretty_mary_da_silva', choose: 'extra-rd-access' },
   ({ g, p }: CardContext) => g.yes(R, msg('Access an additional R&D card?'), p),
   function* ({ g }, answer): Flow {
     if (answer) g.run!.extra++
   })
 
-const valentinaFerreiraCarvalhoInstallChoice = ask('valentina_ferreira_carvalho', 'install-choice',
+const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_carvalho', choose: 'gain-credits-or-remove-tag' },
   ({ g, p }: CardContext) => {
     const choices = [
       { value: 'gain', ...labeled(msg('Gain 2 credits')) },
@@ -342,27 +337,16 @@ const valentinaFerreiraCarvalhoInstallChoice = ask('valentina_ferreira_carvalho'
     if (answer === 1 && g.runner.tags) yield* g.removeTags(1, p)
   })
 
-const urbanArtVernissageAfterUninstall = after('urban_art_vernissage', 'after-uninstall',
-  function* ({ g, p }: CardContext): Flow {
-    g.store(p, 2)
-  })
+const urbanArtVernissageAfterUninstall = result({ card: 'urban_art_vernissage', do: 'store-credits', amount: 2 })
 
-const arruaceirasCrewAbilitiesAfterTrash = after('arruaceiras_crew', 'abilities-after-trash',
-  function* ({ g, t }: { g: Game; t: Piece }): Flow {
-    yield* g.trash(t, true)
-  })
+const arruaceirasCrewAbilitiesAfterTrash = result({ card: 'arruaceiras_crew', do: 'trash-faceup' })
 
-const ameliaEarhartOnTurnStartAfterTrash = after('amelia_earhart', 'on-turn-start-after-trash',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(C, -10)
-  })
+const ameliaEarhartOnTurnStartAfterTrash = result({ card: 'amelia_earhart', do: 'lose-credits', side: 'corp', amount: 10 })
 
-const shelterDiscardConfirm = ask('lago_paranoa_shelter', 'confirm-trashTop',
+const shelterDiscardConfirm = ask({ card: 'lago_paranoa_shelter', choose: 'trash-top-of-stack-to-draw' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash the top of your stack to draw a card?'), p),
   function* ({ g }, accepted): Flow {
     if (accepted) return yield* follow(g.trash(g.runner.deck[0]), shelterDraw, { g })
   })
 
-const shelterDraw = after('lago_paranoa_shelter', 'draw', function* ({ g }: { g: Game }): Flow {
-  return yield* g.draw(R, 1)
-})
+const shelterDraw = result({ card: 'lago_paranoa_shelter', do: 'draw', side: 'runner', amount: 1 })

@@ -51,7 +51,7 @@ function committedBid(delta: StateDelta, { actor, contest }: Extract<PlaybackMov
   if (!isRecord(delta) || !isRecord(delta.engine)) return
   const { root, resolution } = delta.engine
   const change = contest === 'psi' ? isRecord(root) && root.sealedBids
-    : isRecord(resolution) && resolution.waiting
+    : isRecord(resolution) && resolution.facts
   // The delta either installs the entire record or patches one amount.
   if (Array.isArray(change) && change.length === 1 && isRecord(change[0])) return change[0][actor]
   const amount = isRecord(change) && change[actor]

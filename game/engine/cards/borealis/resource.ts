@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { ask, after, follow, resolved, result } from '../../effects.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -116,7 +116,7 @@ export const resourceCards: Record<string, Definition> = {
     // Only the fourth counter opens the self-trash and payout window.
     on: {
       install: orderAs((_g, p) => power(p) < 3 ? 'fixed' : undefined, placePower),
-      powerAdded: gainNine,
+      powerAdded: gainNine('environmental_testing'),
     },
   },
   stoneship_chart_room: {
@@ -217,12 +217,12 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const lightTheFirePayDamage = after('light_the_fire', 'pay-damage',
+const lightTheFirePayDamage = after({ card: 'light_the_fire', do: 'pay-damage', damageType: 'core', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(g.damage(1, 'core', p, true), lightTheFireChooseRemote, { g, p })
   })
 
-const twinningSpendForAccessChoice = ask('the_twinning', 'choice-spend-for-access',
+const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-counters-for-extra-access' },
   ({ g, p }: CardContext) => g.choose(
     R,
     msg('Spend power counters for extra accesses from {0}? You have {1}.', g.run!.flags['breaching:hq'] ? msg('HQ') : msg('R&D'), power(p)),
@@ -236,33 +236,24 @@ const twinningSpendForAccessChoice = ask('the_twinning', 'choice-spend-for-acces
     spendForAccess(g, p, n)
   })
 
-const backstitchingTrashResourceConfirm = ask('backstitching', 'confirm-trash-resource',
+const backstitchingTrashResourceConfirm = ask({ card: 'backstitching', choose: 'trash-to-bypass-ice' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Backstitching to bypass?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), backstitchingBypass, { g, p })
   })
 
-const lunchGainCredits = after('no_free_lunch', 'gain-credits',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(R, lunchCredits)
-  })
+const lunchGainCredits = result({ card: 'no_free_lunch', do: 'gain-credits', side: 'runner', amount: lunchCredits })
 
-const lunchRemoveTag = after('no_free_lunch', 'remove-tag',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.removeTags(1, p)
-  })
+const lunchRemoveTag = result({ card: 'no_free_lunch', do: 'remove-tags', amount: 1 })
 
-const chartRoomDraw = after('stoneship_chart_room', 'draw',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.draw(R, 2)
-  })
+const chartRoomDraw = result({ card: 'stoneship_chart_room', do: 'draw', side: 'runner', amount: 2 })
 
-const chartRoomCharge = after('stoneship_chart_room', 'charge',
+const chartRoomCharge = after({ card: 'stoneship_chart_room', do: 'charge-card', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     yield* chargeOne(g, p)
   })
 
-const bankharMarkServerChoice = ask('tsakhia_bankhar_gantulga', 'choice-mark-server',
+const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
   ({ g, p }: CardContext) => g.choose(
     R,
     msg('Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.'),
@@ -281,7 +272,7 @@ const bankharMarkServerChoice = ask('tsakhia_bankhar_gantulga', 'choice-mark-ser
     }
   })
 
-const pudlatTakeHostedTarget = ask('asmund_pudlat', 'target-take-hosted',
+const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' },
   ({ g, p }: CardContext) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
     verb: 'To grip', declineLabel: 'Leave hosted',
     hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p.card.title)) : undefined,
@@ -291,23 +282,20 @@ const pudlatTakeHostedTarget = ask('asmund_pudlat', 'target-take-hosted',
     if (!g.hosted(p).length) yield* g.trash(p)
   })
 
-const nukaDraw = after('dr_nuka_vrolyck', 'draw',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.draw(R, 3)
-  })
+const nukaDraw = result({ card: 'dr_nuka_vrolyck', do: 'draw', side: 'runner', amount: 3 })
 
-const lightTheFireChooseRemote = after('light_the_fire', 'choose-remote',
+const lightTheFireChooseRemote = after({ card: 'light_the_fire', do: 'run-remote-with-blank-root' },
   function* ({ g, p }: CardContext): Flow {
     return yield* lightTheFireRunChoice({ g, p })
   })
 
-const backstitchingBypass = after('backstitching', 'bypass',
+const backstitchingBypass = after({ card: 'backstitching', do: 'bypass-ice' },
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
   })
 
 const fireTargets = (g: Game) => g.servers.filter(s => remote(s.id))
-const lightTheFireRunChoice = ask('light_the_fire', 'choice-run',
+const lightTheFireRunChoice = ask({ card: 'light_the_fire', choose: 'remote-to-run' },
   ({ g }: CardContext) => {
     const sites = fireTargets(g)
     return g.choose(
@@ -327,7 +315,7 @@ function* findPudlatCard(g: Game, p: Piece, found: Piece[]): Flow {
   return yield* hostPudlatCardsTarget({ g, p, found })
 }
 
-const hostPudlatCardsTarget = ask('asmund_pudlat', 'target-host-cards',
+const hostPudlatCardsTarget = ask({ card: 'asmund_pudlat', choose: 'virus-or-weapon-to-host' },
   ({ g, p, found }: { g: Game; p: Piece; found: Piece[] }) => {
     const options = g.runner.deck.filter((t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id))
     return g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p.card.title)), options, true, undefined, {

@@ -62,7 +62,7 @@ export const agendaCards: Record<string, Definition> = {
   },
 }
 
-const elivagarDerezTarget = ask('elivagar_bifurcation', 'target-derez',
+const elivagarDerezTarget = ask({ card: 'elivagar_bifurcation', choose: 'card-to-derez' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Derez a card'),
@@ -74,7 +74,7 @@ const elivagarDerezTarget = ask('elivagar_bifurcation', 'target-derez',
     if (t) yield* derez(g, t)
   })
 
-const regenesisScoreAgendaTarget = ask('regenesis', 'target-score-agenda',
+const regenesisScoreAgendaTarget = ask({ card: 'regenesis', choose: 'facedown-agenda-to-score' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Add an agenda to your score area'),
@@ -86,7 +86,7 @@ const regenesisScoreAgendaTarget = ask('regenesis', 'target-score-agenda',
     if (t) g.addToScore(t)
   })
 
-const azefTrashCardTarget = ask('azef_protocol', 'target-trash-card',
+const azefTrashCardTarget = ask({ card: 'azef_protocol', choose: 'card-to-trash-as-scoring-cost' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash another installed card to score'),
@@ -99,7 +99,7 @@ const azefTrashCardTarget = ask('azef_protocol', 'target-trash-card',
     yield* g.trash(answer!)
   })
 
-const hybridInstallTarget = ask('hybrid_release', 'target-install',
+const hybridInstallTarget = ask({ card: 'hybrid_release', choose: 'facedown-card-to-install' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install from Archives'),
@@ -112,13 +112,13 @@ const hybridInstallTarget = ask('hybrid_release', 'target-install',
     if (t) yield* g.install(t)
   })
 
-const postTruthDrawConfirm = ask('post_truth_dividend', 'confirm-draw',
+const postTruthDrawConfirm = ask({ card: 'post_truth_dividend', choose: 'draw-cards', side: 'corp', amount: 1 },
   ({ g, p }: CardContext) => g.yes('corp', msg('Draw a card?'), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw('corp', 1)
   })
 
-const kimberliteTrashCorpCardTarget = ask('kimberlite_field', 'target-trash-corp-card',
+const kimberliteTrashCorpCardTarget = ask({ card: 'kimberlite_field', choose: 'rezzed-card-to-trash' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Trash one of your rezzed cards?'),
@@ -137,12 +137,12 @@ const kimberliteTrashCorpCardTarget = ask('kimberlite_field', 'target-trash-corp
     return yield* follow(g.trash(q), kimberliteChooseRunnerCard, { g, p, q })
   })
 
-const kimberliteChooseRunnerCard = after('kimberlite_field', 'choose-runner-card',
+const kimberliteChooseRunnerCard = after({ card: 'kimberlite_field', do: 'trash-runner-card-within-rez-cost' },
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     return yield* kimberliteTrashRunnerCardTarget({ g, p, q })
   })
 
-const kimberliteTrashRunnerCardTarget = ask('kimberlite_field', 'target-trash-runner-card',
+const kimberliteTrashRunnerCardTarget = ask({ card: 'kimberlite_field', choose: 'runner-card-to-trash' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.pick(
     'corp',
     msg('Trash a Runner card costing {0}₡ or less', q.card.cost ?? 0),

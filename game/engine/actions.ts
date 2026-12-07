@@ -1,4 +1,4 @@
-import { after, ask, follow } from './effects.ts'
+import { reply, after, ask, follow } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
@@ -158,10 +158,10 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   return options
 }
 
-const removeTag = after('basic-action', 'remove-tag', ({ g }: { g: Match }) => g.removeTags(1, undefined, 'basic'))
+const removeTag = after({ do: 'remove-tag', side: 'runner', amount: 1 }, ({ g }: { g: Match }) => g.removeTags(1, undefined, 'basic'))
 
 type Target = { g: Match; p: Piece }
-const advance = after('basic-action', 'advance',
+const advance = after({ do: 'advance', amount: 1 },
   function* ({ g, p }: Target, payer: Piece | 'pool'): Flow {
     p.marks.lastAdvance = g.serial
     g.placeAdvancement(p, 1, payer)
@@ -170,7 +170,7 @@ const advance = after('basic-action', 'advance',
     return yield* g.emit('advance', p)
   })
 
-const trashResource = after('basic-action', 'trash-resource', ({ g, p }: Target) => {
+const trashResource = after({ do: 'trash-resource' }, ({ g, p }: Target) => {
   g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
   return payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
@@ -183,15 +183,15 @@ function* payTrashCost(data: TrashCost): Flow {
   return yield* chooseTrash(data)
 }
 
-const selectedTrash = after('basic-action', 'selected-hq-trash', function* (data: TrashCost, card?: Piece): Flow {
+const selectedTrash = reply(function* (data: TrashCost, card?: Piece): Flow {
   data.remaining--
   return yield* follow(data.g.trash(card!), trashedFromHQ, data)
 })
 
-const chooseTrash = ask('basic-action', 'trash-from-hq',
+const chooseTrash = ask({ choose: 'trash-from-hq' },
   ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
 
-const trashedFromHQ = after('basic-action', 'trashed-from-hq', payTrashCost)
+const trashedFromHQ = after({ do: 'pay-resource-trash-cost' }, payTrashCost)
 
 export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boolean, allowScore: boolean): Option[] {
   const all: Option[] = []

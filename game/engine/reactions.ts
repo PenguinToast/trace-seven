@@ -1,10 +1,10 @@
-import { type Ability, type PendingEffect, after, domainQuestion, follow } from './effects.ts'
+import { reply, type Ability, type PendingEffect, after, domainQuestion, follow } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
 import { discardEvents } from '../registry.ts'
 import type { Side, View } from '../types.ts'
-import { promptFields, hintFields, choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
+import { registry, promptFields, hintFields, choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
 import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
@@ -22,8 +22,8 @@ export type ReactionWindow = Occurrence & {
 
 type Pending = {
   card: Piece
-  rule: string
-  effect: Effect
+  trigger: string
+  intrinsic?: true
   target?: Piece
   requiresActive: boolean
   marks?: Piece['marks']
@@ -32,16 +32,39 @@ type Pending = {
 
 function pending(
   card: Piece,
-  rule: string,
-  effect: Effect,
+  trigger: string,
   target: Piece | undefined,
   requiresActive: boolean,
+  intrinsic?: true,
 ): Pending {
   return {
-    card, rule, effect, target, requiresActive,
-    marks: requiresActive || rule === 'trash' ? card.marks : undefined,
+    card, trigger, intrinsic, target, requiresActive,
+    marks: requiresActive || (intrinsic && trigger === 'trash') ? card.marks : undefined,
     epoch: card.marks.derezzed,
   }
+}
+
+// The source has already matched. Read its printed text without asking
+// whether it could trigger again now. The saved marks and epoch decide
+// whether a later zone change or derez invalidated this occurrence.
+function matchedEffect({ card, trigger, intrinsic }: Pending): Effect {
+  const print = registry[card.id]
+  if (intrinsic) {
+    switch (trigger) {
+      case 'access': case 'empty': case 'encounter': case 'install':
+      case 'rez': case 'score': case 'steal': case 'trash': {
+        const effect = print[trigger]
+        if (effect) return effect
+      }
+    }
+  } else if (print.on && Object.hasOwn(print.on, trigger)) return print.on[trigger]
+  throw Error('Missing printed ability for ' + card.id + ' at ' + trigger)
+}
+
+// An ability in the opposing queue may be invisible throughout this
+// decision. A missing printed rule must still block a live handoff.
+export function verifyMatchedAbility(ability: Pending) {
+  matchedEffect(ability)
 }
 
 // An exception to the active-card rule must apply to this occurrence.
@@ -94,18 +117,19 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
 
   const queue: Pending[] = []
   const seen = new Set<Piece>()
-  for (const { event: e, target: t, extra } of batch ?? [window]) {
+  for (const { event: e, target: t, intrinsic } of batch ?? [window]) {
     const sources = eventSources(g, common, e, retained)
     noteOccurrence(g, e, t)
-    if (extra && t) {
+    if (intrinsic && t) {
       const index = sources.indexOf(t)
-      queue.push(pending(t, e, extra, t, e !== 'access' && index >= 0 && index < activeCount))
+      queue.push(pending(t, e, t, e !== 'access' && index >= 0 && index < activeCount, intrinsic))
     }
     for (let i = 0; i < sources.length; i++) {
       const p = sources[i]
       const d = def(p)
       const effect = d.on?.[e]
       if (!effect || d.when?.[e]?.(g, p, t) === false) continue
+      if (d.nonrecursiveTrigger === e && resolvingTrigger(g.resolving, p, e)) continue
       // "One or more" matches only once. Preserve the target of a trash
       // instruction even if it changes zones during subsequent reactions.
       if (d.oncePerTrash && e === 'trash') {
@@ -113,7 +137,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
         seen.add(p)
       }
       const subject = batch && event === 'trash' && t ? { ...t } : t
-      queue.push(pending(p, 'on/' + e, effect, subject, i < activeCount))
+      queue.push(pending(p, e, subject, i < activeCount))
     }
   }
   return queue
@@ -145,9 +169,11 @@ function windowClosed(g: Match, event: string) {
 // Decide one resolution at a time, after source validation. A missing target
 // may appear after another reaction, so only invariant no-ops can be taken
 // out of a group containing an unknown or interactive effect.
-function orderHint(g: Match, { effect, card, target, rule }: Pending) {
+function orderHint(g: Match, entry: Pending) {
   // An ice's own encounter instruction also opens an interrupt window.
-  if (rule === 'encounter') return undefined
+  if (entry.intrinsic && entry.trigger === 'encounter') return undefined
+  const { card, target } = entry
+  const effect = matchedEffect(entry)
   return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
 }
 
@@ -159,7 +185,7 @@ function readyReactions(g: Match, side: Side, list: Pending[]) {
 
 // Even a payout currently worth zero can increase before it resolves.
 function variableIncome(g: Match, p: Pending, list: Pending[]) {
-  return p.rule === 'on/turnStart' && def(p.card).usesAdvancementsAtTurnStart &&
+  return !p.intrinsic && p.trigger === 'turnStart' && def(p.card).usesAdvancementsAtTurnStart &&
     list.some(q => def(q.card).changesTurnStartAdvancements?.(g, q.card, p.card))
 }
 
@@ -208,11 +234,20 @@ function smartOrder(g: Match, list: Pending[]) {
 // A nested window suspends the current ability and any plan for its siblings.
 export type Resolving = {
   source?: string
+  activeCard: Piece
   pending?: Pending[]
   turnOrder?: TurnOrder
   owner: Side
   event: string
   parent?: Resolving
+}
+
+// Copies with the same title are independent. The ongoing trigger already
+// records its physical source, including when a nested choice is restored.
+export function resolvingTrigger(active: Resolving | undefined, card: Piece, event: string) {
+  for (let current = active; current; current = current.parent)
+    if (current.event === event && current.activeCard === card) return true
+  return false
 }
 
 export function suspendedOrder(g: Match, side: Side) {
@@ -309,10 +344,10 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
 }
 
 function reactionMenu(side: Side, list: Pending[]): Decision {
-  const options = list.map(({ card, target, rule }) => ({
+  const options = list.map(({ card, target, trigger, intrinsic }) => ({
     ...action('choice', cardName(title(card)), card), pickPurpose: 'order' as const,
-    trigger: rule.startsWith('on/') ? rule.slice(3) : rule,
-    [sourcePiece]: card, [choiceValue]: JSON.stringify([rule, target?.uid]),
+    trigger, [sourcePiece]: card,
+    [choiceValue]: JSON.stringify([intrinsic ? trigger : 'on/' + trigger, target?.uid]),
   }))
   return { side, phase: 'choice', ...promptFields(msg('Resolve which ability first?')), options }
 }
@@ -329,7 +364,7 @@ type Matched = {
 export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Flow {
   const { event, batch, conflicts } = window
   const matched: Matched = {
-    g, event, batch: !!batch, learnOrder: event === 'turnStart' && !batch && !window.extra,
+    g, event, batch: !!batch, learnOrder: event === 'turnStart' && !batch && !window.intrinsic,
     queue: matchReactions(g, window, delayed), changed: false,
   }
   // CR 10.3.1a / 9.2.4e. Match before checking uniqueness or memory.
@@ -342,7 +377,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
   return yield* removeConflicts(matched, conflicts)
 }
 
-const afterMemory = after('reactions', 'memory', function* (
+const afterMemory = after({ simultaneous: 'memory' }, function* (
   { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
 ): Flow {
   return yield* removeConflicts(matched, conflicts)
@@ -356,7 +391,7 @@ function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
   return yield* startReactions(matched)
 }
 
-const afterConflicts = after('reactions', 'conflicts', startReactions)
+const afterConflicts = after({ simultaneous: 'uniqueness' }, startReactions)
 
 type Reactions = Omit<Matched, 'queue'> & {
   side: Side
@@ -376,19 +411,21 @@ function* startReactions({ queue, ...window }: Matched): Flow {
   })
 }
 
-type ReactionOrder = { reactions: Reactions; subset?: number[] }
-function orderDecision({ reactions: { g, side, batch, turnOrder, list }, subset }: ReactionOrder): Decision {
-  const offered = subset?.map(i => list[i]) ?? list
+type ReactionOrder = { reactions: Reactions; ready?: Pending[] }
+function orderDecision({ reactions: { g, side, batch, turnOrder, list }, ready }: ReactionOrder): Decision {
+  const offered = ready ?? list
   const decision = explainOrder(g, reactionMenu(side, offered), offered, batch)
   if (turnOrder) decision.turnOrder = turnOrder
   return decision
 }
 
-const onOrder = after('reactions', 'ordered', function* ({ reactions, subset }: ReactionOrder, index: number): Flow {
-  return yield* takeReaction(reactions, subset?.[index] ?? index)
+const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, index: number): Flow {
+  const selected = ready ? reactions.list.indexOf(ready[index]) : index
+  if (selected < 0) throw Error('Missing matched ability')
+  return yield* takeReaction(reactions, selected)
 })
 
-const chooseOrder = domainQuestion('reactions', 'chooseOrder', orderDecision, onOrder)
+const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, onOrder)
 
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
@@ -422,8 +459,7 @@ function* nextReaction(reactions: Reactions): Flow {
     }, () => reactionMenu(side, list))
     if (automatic !== undefined) return yield* takeReaction(reactions, automatic)
     reactions.ordered = true
-    const subset = ready.length > 1 && ready.length < list.length ? ready.map(p => list.indexOf(p)) : undefined
-    const order = { reactions, subset }
+    const order = { reactions, ready: ready.length > 1 && ready.length < list.length ? ready : undefined }
     if (reactions.learnOrder)
       reactions.turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
     return yield* chooseOrder(order)
@@ -435,7 +471,7 @@ function* takeReaction(reactions: Reactions, index: number): Flow {
   const pending = list.splice(index, 1)[0]
   turnOrder?.take(pending.card.uid)
   reactions.changed = true
-  if (event === 'encounter' && pending.rule === 'encounter' && g.run) {
+  if (event === 'encounter' && pending.intrinsic && pending.trigger === 'encounter' && g.run) {
     // Interrupt the ice's own encounter instruction. An earlier bypass
     // may have closed the window before this ability ever triggered.
     g.run.flags.preventEncounter = 0
@@ -444,20 +480,22 @@ function* takeReaction(reactions: Reactions, index: number): Flow {
   return yield* resolveAbility(reactions, pending)
 }
 
-const afterInterrupt = after('event', 'beforeEncounter', function* (
+const afterInterrupt = after({ event: 'beforeEncounter' }, function* (
   { reactions, pending }: { reactions: Reactions; pending: Pending },
 ): Flow {
   if (reactions.g.run!.flags.preventEncounter) return yield* nextReaction(reactions)
   return yield* resolveAbility(reactions, pending)
 })
 
-function* resolveAbility(reactions: Reactions, { card, effect, target }: Pending): Flow {
+function* resolveAbility(reactions: Reactions, entry: Pending): Flow {
+  const { card, target } = entry
+  const effect = matchedEffect(entry)
   const { g, side, event, list, ordered, turnOrder } = reactions
   const parent = g.resolving
   g.resolving = {
     // Capture visibility now. Later movement must not reveal an
     // unrevealed R&D access or link a hidden card to an installed copy.
-    source: publicCard(card) ? card.id : undefined,
+    source: publicCard(card) ? card.id : undefined, activeCard: card,
     owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
   }
   const ability = g.controlled(card.owner, () => effect(g, card, target), card)
@@ -466,11 +504,11 @@ function* resolveAbility(reactions: Reactions, { card, effect, target }: Pending
 }
 
 type AfterAbility = { g: Match; remaining?: Reactions }
-const afterAbility = after('reactions', 'ability', function* (data: AfterAbility): Flow {
+const afterAbility = after({ trigger: true }, function* (data: AfterAbility): Flow {
   return yield* follow(data.g.resolveEndRun(), afterRunCheck, data)
 }, ({ g }) => { g.resolving = g.resolving!.parent })
 
-const afterRunCheck = after('reactions', 'endRun', function* ({ g, remaining }: AfterAbility): Flow {
+const afterRunCheck = after({ simultaneous: 'end-run' }, function* ({ g, remaining }: AfterAbility): Flow {
   g.check()
   if (remaining) return yield* nextReaction(remaining)
 })
@@ -483,10 +521,6 @@ type Trigger = Pick<Resolving, 'event' | 'pending' | 'turnOrder'> & {
   owner?: Side
   concealed?: true
   remaining?: Reactions
-}
-
-export function isTrigger(entry: Pick<PendingEffect, 'effect' | 'stage'>) {
-  return entry.effect === afterAbility.effect && entry.stage === afterAbility.stage
 }
 
 export function activeTrigger(current: Resolving, { data, ability }: PendingEffect): Trigger {
@@ -508,10 +542,10 @@ export function resumeTrigger(g: Match, active: Trigger): PendingEffect {
   if (!event || !from?.card) throw Error('Invalid active trigger')
   g.resolving = {
     event, pending, turnOrder, owner: active.owner ?? from.card.owner,
-    source: concealed ? undefined : from.card.id, parent: g.resolving,
+    source: concealed ? undefined : from.card.id, activeCard: from.card, parent: g.resolving,
   }
   return {
-    effect: afterAbility.effect, stage: afterAbility.stage,
+    intent: afterAbility.intent,
     data: { g, remaining }, ability: { g, side: from.card.owner, source: from },
   }
 }

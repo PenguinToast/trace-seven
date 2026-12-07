@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -60,9 +60,9 @@ export const eventCards: Record<string, Definition> = {
     when: { wouldEndRun: (g) => !g.run?.flags.runnerEnd && g.run?.flags.corpEndAttempts === 1 },
     on: {
       wouldEndRun: function* (g, p, t) {
-        const n = site(g)?.root.length ?? 0
-        if (n > g.corp.hand.length) return preventRunEnd(g, p, t)
-        return yield* shredPaymentConfirm({ g, p, n, t })
+        const trashCount = site(g)?.root.length ?? 0
+        if (trashCount > g.corp.hand.length) return preventRunEnd(g, p, t)
+        return yield* shredPaymentConfirm({ g, p, trashCount, t })
       },
     },
   },
@@ -88,7 +88,7 @@ export const eventCards: Record<string, Definition> = {
       success: function* (g) {
         const loss = Math.min(3, g.corp.credits)
         g.gain(C, -loss)
-        return yield* follow(g.tag(1), transferGainCredits, { g, loss })
+        return yield* follow(g.tag(1), transferGainCredits, { g, amount: 2 * loss })
       },
     },
   },
@@ -108,18 +108,18 @@ export const eventCards: Record<string, Definition> = {
   },
 }
 
-const charmOffensiveTrashCardTarget = ask('charm_offensive', 'target-trash-card',
+const charmOffensiveTrashCardTarget = ask({ card: 'charm_offensive', choose: 'rezzed-copy-to-trash' },
   ({ g, p }: CardContext) => g.pick(R, msg('Trash a rezzed copy?'), charmTargets(g, p), true, p),
   function* ({ g }, q): Flow {
     if (q) yield* g.trashMany([q], R)
   })
 
-const scroungeChooseProgram = after('scrounge', 'choose-program',
+const scroungeChooseProgram = after({ card: 'scrounge', do: 'offer-program-recycling' },
   function* ({ g }: { g: Game }): Flow {
     return yield* scroungeBottomCardTarget({ g })
   })
 
-const lieLowResolveModeChoice = ask('lie_low', 'choice-resolve-mode',
+const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-tags' },
   ({ g, p }: CardContext) => g.choose(
     R,
     msg('Choose one effect'),
@@ -135,12 +135,9 @@ const lieLowResolveModeChoice = ask('lie_low', 'choice-resolve-mode',
     return yield* g.removeTags(0, p)
   })
 
-const transferGainCredits = after('transfer_of_wealth', 'gain-credits',
-  function* ({ g, loss }: { g: Game; loss: number }): Flow {
-    g.gain(R, 2 * loss)
-  })
+const transferGainCredits = result({ card: 'transfer_of_wealth', do: 'gain-credits', side: 'runner', amount: 'variable' })
 
-const scroungeBottomCardTarget = ask('scrounge', 'target-bottom-card',
+const scroungeBottomCardTarget = ask({ card: 'scrounge', choose: 'program-for-bottom-of-stack' },
   ({ g }: { g: Game }) => g.pick(
     R,
     msg('Put a program on the bottom of the stack?'),
@@ -153,20 +150,20 @@ const scroungeBottomCardTarget = ask('scrounge', 'target-bottom-card',
     if (q) bottom(g, q)
   })
 
-const shredPaymentConfirm = ask('shred', 'confirm-end-run-cost',
-  ({ g, p, n }: { g: Game; p: Piece; n: number; t: Piece | undefined }) => {
-    const count = n === 1 ? msg('{0} random HQ card', n) : msg('{0} random HQ cards', n)
+const shredPaymentConfirm = ask({ card: 'shred', choose: 'reveal-and-trash-to-end-run' },
+  ({ g, p, trashCount }: { g: Game; p: Piece; trashCount: number; t: Piece | undefined }) => {
+    const count = trashCount === 1 ? msg('{0} random HQ card', trashCount) : msg('{0} random HQ cards', trashCount)
     return g.yes(C, {
-      prompt: n
+      prompt: trashCount
         ? msg('Reveal and trash {0} to get past Shred? That’s one card for each in the root.', count)
         : msg('The root is empty. Shred costs you no HQ cards. Let the run end?'),
-      yes: n ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
+      yes: trashCount ? msg('Reveal and trash {0}', count) : msg('Let the run end'),
       no: msg('Let the run continue'),
     }, p)
   },
-  function* ({ g, p, t, n }, pay): Flow {
+  function* ({ g, p, t, trashCount }, pay): Flow {
     if (!pay) return preventRunEnd(g, p, t)
-    const set = sample(g, g.corp.hand, n)
+    const set = sample(g, g.corp.hand, trashCount)
     g.revealCards(C, set)
     yield* g.trashMany(set, C, 'faceup')
   })
@@ -175,12 +172,12 @@ function* illuminationInstall(g: Game, remaining: number): Flow {
   return yield* follow(illuminationCard({ g }), illuminationInstalled, { g, remaining })
 }
 
-const illuminationInstalled = after('illumination', 'install-another',
+const illuminationInstalled = after({ card: 'illumination', do: 'offer-another-install' },
   function* ({ g, remaining }: { g: Game; remaining: number }, installed?: Piece): Flow {
     if (installed && remaining > 1) return yield* illuminationInstall(g, remaining - 1)
   })
 
-const lieLowAmount = ask('lie_low', 'select-amount',
+const lieLowAmount = ask({ card: 'lie_low', choose: 'tags-to-remove' },
   ({ g }: CardContext) => g.choose(R, msg('How many tags will you remove?'), amounts(Math.min(g.runner.tags, 2))),
   ({ g, p }, count) => g.removeTags(count, p))
 

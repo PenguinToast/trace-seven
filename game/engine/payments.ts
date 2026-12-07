@@ -1,4 +1,4 @@
-import { after, domainQuestion, follow } from './effects.ts'
+import { reply, after, domainQuestion, follow } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
@@ -291,7 +291,7 @@ export class Payments {
     this.events.clear()
     for (const p of this.emptied) {
       if (p.zone === 'installed' && !p.counters.credit)
-        batch.push({ event: 'empty', target: p, extra: def(p).empty })
+        batch.push({ event: 'empty', target: p, intrinsic: def(p).empty && true })
     }
     this.emptied.clear()
     return batch
@@ -351,12 +351,12 @@ export class Payments {
     return yield* follow(debit, Payments.advancePayer, { payer })
   }
 
-  private static readonly allocated = after('payment', 'assign-source', (data: Allocation, index: number) =>
+  private static readonly allocated = reply((data: Allocation, index: number) =>
     Payments.allocate(data, index))
 
-  private static readonly fundingSource = domainQuestion('payment', 'funding-source', fundingMenu, Payments.allocated)
+  private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated)
 
-  private static readonly advancePayer = after('payment', 'advance-payer',
+  private static readonly advancePayer = after({ receipt: 'advance' },
     function* ({ payer }: { payer: Account['source'] }): Flow<Piece | 'pool'> {
       return typeof payer === 'string' ? 'pool' : payer
     })
@@ -375,6 +375,6 @@ export class Payments {
   }
   // A steal fee imposed on an ordinary access counts after payment. A
   // Corp effect that initiated the access already counted the same cost.
-  private static readonly stealPaid = after('payment', 'steal-paid',
+  private static readonly stealPaid = after({ do: 'count-corp-demand' },
     function* ({ g }: { g: Match }): Flow { corpDemand(g) })
 }

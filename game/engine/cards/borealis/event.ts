@@ -1,8 +1,8 @@
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { ask, after, follow, resolved, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, Run } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -58,9 +58,9 @@ export const eventCards: Record<string, Definition> = {
   },
   carpe_diem: {
     play: function* (g, p) {
-      const s = mark(g)
+      const markedServer = mark(g)
       g.gain(R, 4)
-      return yield* carpeDiemRunConfirm({ g, p, s })
+      return yield* carpeDiemRunConfirm({ g, p, markedServer })
     },
   },
   pinhole_threading: {
@@ -68,10 +68,9 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       replaceBreach: function* (g, p) {
-        const r = g.run!
         replaceBreach(g, p)
-        if (r.flags.onlyAccess) return
-        return yield* pinholeAccessTarget({ g, p, r })
+        if (g.run!.flags.onlyAccess) return
+        return yield* pinholeAccessTarget({ g, p })
       },
     },
   },
@@ -163,72 +162,61 @@ export const eventCards: Record<string, Definition> = {
   },
 }
 
-const carpeDiemRunConfirm = ask('carpe_diem', 'confirm-run',
-  ({ g, p }: { g: Game; p: Piece; s: string }) => g.yes(R, msg('Run your mark?'), p),
-  function* ({ g, p, s }, answer): Flow {
-    if (answer) yield* g.makeRun(s, p)
+const carpeDiemRunConfirm = ask({ card: 'carpe_diem', choose: 'run-mark' },
+  ({ g, p }: { g: Game; p: Piece; markedServer: string }) => g.yes(R, msg('Run your mark?'), p),
+  function* ({ g, p, markedServer }, answer): Flow {
+    if (answer) yield* g.makeRun(markedServer, p)
   })
 
-const pinholeAccessTarget = ask('pinhole_threading', 'target-access',
-  ({ g, p, r }: { g: Game; p: Piece; r: Run }) => g.pick(
+const pinholeAccessTarget = ask({ card: 'pinhole_threading', choose: 'other-root-card-to-access' },
+  ({ g, p }: CardContext) => g.pick(
     R,
     msg('Access a card in the root of another server'),
-    g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
+    g.servers.filter((s) => s.id !== g.run!.server).flatMap((s) => s.root),
     false, p, { purpose: 'access', hint: msg('If you find an agenda, you can’t steal or trash it on this access.') },
   ),
-  function* ({ g, p, r }, q): Flow {
-    if (q) {
-      if (q.card.type === 'agenda') r.protectedAccess = { card: q, source: p.id }
-      return yield* follow(g.access(q), pinholeClearProtection, { r })
-    }
+  function* ({ g, p }, q): Flow {
+    if (q) yield* g.access(q, { protectAgenda: p })
   })
 
-const riggingOfferCharge = after('rigging_up', 'offer-charge',
+const riggingOfferCharge = after({ card: 'rigging_up', do: 'offer-charge-if-powered' },
   function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
     if (q && q.counters.power > 0)
       return yield* riggingChargeConfirm({ g, p, q })
   })
 
-const katorgaReturnCardTarget = ask('katorga_breakout', 'target-return-card',
+const katorgaReturnCardTarget = ask({ card: 'katorga_breakout', choose: 'heap-card-to-return-to-grip' },
   ({ g }: { g: Game }) => g.pick(R, msg('Return a card to the grip'), g.runner.discard, false, undefined, { purpose: 'recover' }),
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
 
-const raindropsGainCredits = after('raindrops_cut_stone', 'gain-credits',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(R, 3)
-  })
+const raindropsGainCredits = result({ card: 'raindrops_cut_stone', do: 'gain-credits', side: 'runner', amount: 3 })
 
-const repriseUninstallTarget = ask('reprise', 'target-uninstall',
+const repriseUninstallTarget = ask({ card: 'reprise', choose: 'corp-card-to-return-to-hq' },
   ({ g }: CardContext) => g.pick(R, msg('Return a Corp card to HQ'), g.installed(C)),
   function* ({ g, p }, q): Flow {
     return yield* follow(q ? g.uninstall(q, 'hand') : resolved(), repriseReturned, { g, p })
   })
 
-const sparkReturnCards = after('spark_of_inspiration', 'return-cards',
+const sparkReturnCards = after({ card: 'spark_of_inspiration', do: 'shuffle-remaining-cards-into-stack' },
   function* ({ g, set }: { g: Game; set: Piece[] }): Flow {
     for (const t of set) if (t.zone === 'other') g.move(t, 'deck')
     if (set.length) g.shuffle(R)
   })
 
-const pinholeClearProtection = after('pinhole_threading', 'clear-protection',
-  function* ({ r }: { r: Run }): Flow {
-    delete r.protectedAccess
-  })
-
-const repriseRunConfirm = ask('reprise', 'confirm-run',
+const repriseRunConfirm = ask({ card: 'reprise', choose: 'make-run' },
   ({ g, p }: CardContext) => g.yes(R, msg('Run a server?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* run(g, p)
   })
 
-const riggingChargeConfirm = ask('rigging_up', 'confirm-charge-installed',
+const riggingChargeConfirm = ask({ card: 'rigging_up', choose: 'charge-installed-card' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(R, msg('Charge {0}?', cardName(q.card.title)), p),
   function* ({ g, q }, charge): Flow {
     if (charge) yield* placePower(g, q)
   })
-const repriseReturned = after('reprise', 'offer-run',
+const repriseReturned = after({ card: 'reprise', do: 'offer-run' },
   function* ({ g, p }: CardContext): Flow {
     return yield* repriseRunConfirm({ g, p })
   })

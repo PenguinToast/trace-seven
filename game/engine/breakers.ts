@@ -44,7 +44,7 @@ function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
   const cost = g.fund('runner', fee, { purpose: 'ability', target: p, reason: { strength: amount } })
   return yield* follow(cost, strengthPaid, { g, p, amount })
 }
-const strengthPaid = after('breaker', 'boost-strength',
+const strengthPaid = after({ breaker: 'pump' },
   function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow { g.boost(p, amount) })
 
 export function outsidePumps(g: Game, all: boolean) {
@@ -129,8 +129,8 @@ function* resolveBreak({ g, p, ice, per, batch, price }: Activation): Flow {
   if (!batch || available(g, p, ice, batch)) return yield* g.breakSubs(p, per, batch, price)
 }
 
-const breakPaid = after('breaker', 'break-paid', resolveBreak)
-const perSubPaid = after('breaker', 'paid-per-subroutine', (data: Activation & { cost: PerSubCost }) => {
+const breakPaid = after({ breaker: 'break' }, resolveBreak)
+const perSubPaid = after({ breaker: 'per-subroutine' }, (data: Activation & { cost: PerSubCost }) => {
   const { g, p, cost } = data
   switch (cost) {
     case 'once-per-run': g.run!.flags[p.uid] = 1; break
@@ -195,7 +195,7 @@ function* useIce(data: IceBreak): Flow {
   return yield* follow(cost, icePaid, { ...data, batch })
 }
 
-const icePaid = after('breaker', 'ice-paid', function* ({ batch, ...data }: IceBreak & { batch?: Run['subs'] }): Flow {
+const icePaid = after({ breaker: 'ice' }, function* ({ batch, ...data }: IceBreak & { batch?: Run['subs'] }): Flow {
   const { g, ice, per, pending } = data
   if (batch && !available(g, ice, ice, batch)) {
     if (pending?.length) return yield* useIce(data)
@@ -206,7 +206,7 @@ const icePaid = after('breaker', 'ice-paid', function* ({ batch, ...data }: IceB
   return yield* breaking
 })
 
-const nextIceBreak = after('breaker', 'next-ice-break', useIce)
+const nextIceBreak = after({ do: 'break-with-ice' }, useIce)
 
 // Resolve only the quoted activations, one at a time. A reaction can change
 // strength, prices, the abilities in play or even the subroutines themselves.
@@ -237,7 +237,7 @@ function* plannedBoost(data: PlannedBreak): Flow {
   data.times--
   return yield* follow(boostStrength(g, p, pumpCost, pump), boosted, data)
 }
-const boosted = after('breaker', 'after-boost', plannedBoost)
+const boosted = after({ do: 'boost-to-ice-strength' }, plannedBoost)
 
 function* plannedActivation(data: PlannedBreak): Flow {
   const { g, p, ice, breaks, breakCost } = data
@@ -249,9 +249,9 @@ function* plannedActivation(data: PlannedBreak): Flow {
   const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
   return yield* follow(cost, activationPaid, data)
 }
-const nextActivation = after('breaker', 'next-activation', plannedActivation)
+const nextActivation = after({ do: 'use-breaker' }, plannedActivation)
 
-const activationPaid = after('breaker', 'activation-paid', function* (data: PlannedBreak): Flow {
+const activationPaid = after({ breaker: 'batch' }, function* (data: PlannedBreak): Flow {
   const { g, p, ice, pending, breaks, breakCost } = data
   if (!available(g, p, ice, pending)) return
   const breaking = g.breakSubs(p, breaks, pending.splice(0, breaks), breakCost)

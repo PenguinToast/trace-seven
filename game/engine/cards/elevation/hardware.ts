@@ -42,15 +42,15 @@ export const hardwareCards: Record<string, Definition> = {
         return yield* detenteHostCardConfirm({ g, p })
       }),
     },
-    abilities: (g, p, s, phase) =>
-      phase === 'action' && g[s].clicks && g.hosted(p).length >= 2
+    abilities: (g, p, side, phase) =>
+      phase === 'action' && g[side].clicks && g.hosted(p).length >= 2
         ? [
             {
               kind: 'ability',
               ...labeled(msg('Spend 1 click to return 2 cards to HQ · Runner may access 1')), pickVerb: 'Return',
               exec: function* () {
-                g.spendClicks(s, 1, p)
-                return yield* detenteCards({ g, p, s })
+                g.spendClicks(side, 1, p)
+                return yield* detenteCards({ g, p, side })
               },
             },
           ]
@@ -115,7 +115,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
 }
 
-const gameDragonHostBreakerTarget = ask('gamedragon_pro', 'target-host-breaker',
+const gameDragonHostBreakerTarget = ask({ card: 'gamedragon_pro', choose: 'icebreaker-host' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Give a non-AI icebreaker +1 strength and keep its boosts for the run?'),
@@ -128,7 +128,7 @@ const gameDragonHostBreakerTarget = ask('gamedragon_pro', 'target-host-breaker',
     if (q) p.host = q
   })
 
-const detenteHostCardConfirm = ask('detente', 'confirm-host-card',
+const detenteHostCardConfirm = ask({ card: 'detente', choose: 'host-random-hq-card' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Host a random HQ card faceup on Détente?'), p),
   function* ({ g, p }, answer): Flow {
     const h = g.corp.hand
@@ -137,8 +137,8 @@ const detenteHostCardConfirm = ask('detente', 'confirm-host-card',
   })
 
 const detenteCards = selectCards('detente',
-  ({ g, p, s }: { g: Game; p: Piece; s: 'corp' | 'runner' }) => ({
-    side: s, pieces: g.hosted(p), count: 2,
+  ({ g, p, side }: { g: Game; p: Piece; side: 'corp' | 'runner' }) => ({
+    side, pieces: g.hosted(p), count: 2,
     prompt: msg('Return 2 hosted cards to HQ'),
     focus: p, verb: 'Return', hint: msg('Then the Runner may access 1 random card from HQ.'),
   }),
@@ -147,14 +147,14 @@ const detenteCards = selectCards('detente',
     return yield* detenteAccessConfirm({ g, p })
   })
 
-const maglectricTrashHardwareConfirm = ask('maglectric_rapid_748_mod', 'confirm-trash-hardware',
+const maglectricTrashHardwareConfirm = ask({ card: 'maglectric_rapid_748_mod', choose: 'trash-to-derez' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Trash this hardware to derez a Corp card?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* follow(g.trash(p), maglectricChooseTarget, { g, p })
   })
 
-const madaniInstallTarget = ask('madani', 'target-install',
+const madaniInstallTarget = ask({ card: 'madani', choose: 'hosted-program-to-install' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Install one this turn'),
@@ -167,18 +167,18 @@ const madaniInstallTarget = ask('madani', 'target-install',
     if (q) yield* g.install(q)
   })
 
-const detenteAccessConfirm = ask('detente', 'confirm-access',
+const detenteAccessConfirm = ask({ card: 'detente', choose: 'access-random-hq-card' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Access a card from HQ at random?'), p),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.access(g.corp.hand[g.random(g.corp.hand.length)])
   })
 
-const maglectricChooseTarget = after('maglectric_rapid_748_mod', 'choose-target',
+const maglectricChooseTarget = after({ card: 'maglectric_rapid_748_mod', do: 'derez-corp-card' },
   function* ({ g, p }: CardContext): Flow {
     return yield* maglectricDerezTarget({ g, p })
   })
 
-const maglectricDerezTarget = ask('maglectric_rapid_748_mod', 'target-derez',
+const maglectricDerezTarget = ask({ card: 'maglectric_rapid_748_mod', choose: 'rezzed-card' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Derez a Corp card'),
@@ -190,7 +190,7 @@ const maglectricDerezTarget = ask('maglectric_rapid_748_mod', 'target-derez',
     if (q) yield* derez(g, q)
   })
 
-const blingHostConfirm = ask('bling', 'confirm-host-top-card',
+const blingHostConfirm = ask({ card: 'bling', choose: 'host-top-of-stack' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Host the top stack card on Bling?'), p),
   function* ({ g, p }, accepted): Flow {
     if (accepted) g.host(p, g.runner.deck[0])
@@ -200,7 +200,7 @@ function* hostOnMadani(g: Game, p: Piece, picked: string[]): Flow {
   return yield* madaniProgramTarget({ g, p, picked })
 }
 
-const madaniProgramTarget = ask('madani', 'target-host-program',
+const madaniProgramTarget = ask({ card: 'madani', choose: 'program-to-host' },
   ({ g, p, picked }: { g: Game; p: Piece; picked: string[] }) => {
     const programs = g.runner.hand.filter(t => is(t, 'program'))
     return g.pick(

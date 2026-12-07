@@ -1,8 +1,8 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
@@ -18,7 +18,7 @@ export const assetCards: Record<string, Definition> = {
     when: { turnStart: ownerTurn },
     on: {
       turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
-        return yield* follow(take(3, true)(g, p), nicoCampaignOnTurnStartAfterTake3true, { g, p })
+        return yield* follow(take(3, true)(g, p), nicoDraw, { g, p })
       }),
     },
   },
@@ -72,8 +72,8 @@ export const assetCards: Record<string, Definition> = {
     when: { turnStart: ownerTurn },
     on: {
       turnStart: function* (g, p) {
-        const n = p.counters.advancement || 0
-        return yield* clearinghouseOnTurnStartConfirm({ g, p, n })
+        const amount = p.counters.advancement || 0
+        return yield* clearinghouseTrash({ g, p, amount })
       },
     },
   },
@@ -84,22 +84,19 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const nicoCampaignOnTurnStartAfterTake3true = after('nico_campaign', 'on-turn-start-after-take3true',
+const nicoDraw = after({ card: 'nico_campaign', do: 'draw-if-trashed', side: 'corp', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     if (p.zone === 'discard') yield* g.draw('corp', 1)
   })
 
-const clearinghouseOnTurnStartConfirm = ask('clearinghouse', 'on-turn-start-confirm',
-  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', n), p),
-  function* ({ g, p, n }, answer): Flow {
+const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage', damageType: 'meat' },
+  ({ g, p, amount }: CardContext & { amount: number }) => g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', amount), p),
+  function* ({ g, p, amount }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(p), clearinghouseOnTurnStartAfterTrash, { g, p, n })
+      return yield* follow(g.trash(p), clearinghouseDamage, { g, p, amount })
     }
   })
 
-const clearinghouseOnTurnStartAfterTrash = after('clearinghouse', 'on-turn-start-after-trash',
-  function* ({ g, p, n }: { g: Game; p: Piece; n: number }): Flow {
-    yield* g.damage(n, 'meat', p)
-  })
+const clearinghouseDamage = result({ card: 'clearinghouse', do: 'deal-damage', damageType: 'meat', amount: 'variable' })
 
 const spinRecycle = shuffleIntoRD('spin_doctor', 'discard', () => ({ count: recycleArchives.count, optional: true }))

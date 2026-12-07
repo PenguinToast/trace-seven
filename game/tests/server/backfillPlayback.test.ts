@@ -134,13 +134,13 @@ test('conversion resumes a historical Sprint between its two individual moves in
     assert.ok(!('turn' in image.resolution))
     assert.ok(!('resolving' in image.root))
     assert.equal(image.root.currentAction?.kind, rev < 3 ? undefined : 'operation')
-    assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler)":/)
+    assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler|rule|waiting|consequences|continuation|\$rule)":/)
   }
-  const { waiting } = base!.state.engine!.resolution
-  assert.equal(waiting.rule, 'recycle:card')
+  const { choice, facts } = base!.state.engine!.resolution
+  assert.deepEqual(choice, { choose: 'recycle-card' })
   const returned = old.corp.deck.find(p => p.uid === 'N4rUdig4e8aUxP')
   assert.equal(returned?.id, 'palisade')
-  assert.deepEqual(waiting.targets, { $array: [{ $piece: returned!.uid }] })
+  assert.deepEqual(facts!.targets, { $array: [{ $piece: returned!.uid }] })
   assert.equal(replay.mock.callCount(), inputs.length)
   const store = matchStore(db)
   const match = await store.get('matches', m.id)

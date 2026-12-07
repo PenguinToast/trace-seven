@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved } from '../../effects.ts'
+import { ask, after, reply, follow, resolved, result } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { amounts } from '../shared/events.ts'
@@ -30,7 +30,7 @@ const phat: Effect = function* (g, p) {
   return yield* increaseDamage({ g, p }, 0)
 }
 
-const phatDamage = after('phat_gioan_baotixita', 'increase-damage', increaseDamage)
+const phatDamage = reply(increaseDamage)
 function* increaseDamage({ g, p }: CardContext, n: number): Flow {
   if (n) plus(p, 'power', -n)
   yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
@@ -60,7 +60,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: byte },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap('byte', byte.cost, function* (g, p) {
+    access: paidTrap({ card: 'byte', do: 'give-tag-and-deal-damage', tags: 1, damageType: 'net', amount: byte.base }, byte.cost, function* (g, p) {
       return yield* follow(g.tag(1), byteDealDamage, { g, p })
     }),
   },
@@ -76,8 +76,8 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     ...atStart(function* (g, p) {
-      const n = adv(p)
-      return yield* idiosyncresisTrashAssetConfirm({ g, p, n })
+      const advancements = adv(p)
+      return yield* idiosyncresisTrashAssetConfirm({ g, p, advancements })
     }),
   },
   public_access_plaza: {
@@ -111,39 +111,30 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const humanoidGainAndDraw = after('humanoid_resources', 'gain-and-draw',
+const humanoidGainAndDraw = after({ card: 'humanoid_resources', do: 'gain-credits-and-draw', side: 'corp', credits: 4, cards: 3 },
   function* ({ g, p }: CardContext): Flow {
     g.gain(C, 4)
     return yield* follow(g.draw(C, 3), humanoidFirstInstall, { g, p })
   })
 
-const ottoGainClicks = after('otto_campaign', 'gain-clicks',
-  function* ({ g, p }: CardContext): Flow {
-    g.changeClicks('corp', 2, p)
+const ottoGainClicks = result({ card: 'otto_campaign', do: 'gain-clicks', side: 'corp', amount: 2 })
+
+const byteDealDamage = result({ card: 'byte', do: 'deal-damage', amount: byte.base, damageType: 'net' })
+
+const idiosyncresisTrashAssetConfirm = ask({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' },
+  ({ g, p, advancements }: { g: Game; p: Piece; advancements: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * advancements, 2 * advancements), p),
+  function* ({ g, p, advancements }, answer): Flow {
+    if (answer) return yield* follow(g.trash(p), idiosyncresisChangeCredits, { g, advancements })
   })
 
-const byteDealDamage = after('byte', 'deal-damage',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.damage(byte.base, 'net', p)
-  })
+const anthillDraw = result({ card: 'anthill_excavation_contract', do: 'draw', side: 'corp', amount: 1 })
 
-const idiosyncresisTrashAssetConfirm = ask('idiosyncresis', 'confirm-trash-asset',
-  ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * n, 2 * n), p),
-  function* ({ g, p, n }, answer): Flow {
-    if (answer) return yield* follow(g.trash(p), idiosyncresisChangeCredits, { g, n })
-  })
-
-const anthillDraw = after('anthill_excavation_contract', 'draw',
-  function* ({ g }: { g: Game }): Flow {
-    yield* g.draw(C, 1)
-  })
-
-const plutusPayment = after('plutus', 'choose-cost', payPlutus)
+const plutusPayment = reply(payPlutus)
 function* payPlutus(data: CardContext, forfeit: boolean): Flow<RezPayment> {
   return yield* forfeit ? plutusForfeitTarget(data) : plutusCards(data)
 }
 
-const plutusForfeitTarget = ask('plutus', 'target-forfeit-agenda',
+const plutusForfeitTarget = ask({ card: 'plutus', choose: 'agenda-to-forfeit' },
   ({ g, p }: CardContext) => g.pick(C, msg('Forfeit an agenda'), g.corp.scored.filter(c => !c.marks.noForfeit), false, p,
     { purpose: 'forfeit', verb: 'Forfeit' }),
   function* (_, q?: Piece): Flow<RezPayment> { return { kind: 'forfeit', card: q! } })
@@ -155,7 +146,7 @@ const plutusCards = selectCards('plutus',
   }),
   function* (_: object, chosen: Piece[]): Flow<RezPayment> { return { kind: 'reveal-trash', cards: chosen } })
 
-const plutusPlayTransactionTarget = ask('plutus', 'target-play-transaction',
+const plutusPlayTransactionTarget = ask({ card: 'plutus', choose: 'play-transaction-from-archives' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Play a transaction from Archives?'),
@@ -168,28 +159,28 @@ const plutusPlayTransactionTarget = ask('plutus', 'target-play-transaction',
     if (q) yield* g.play(q, true)
   })
 
-const humanoidFirstInstall = after('humanoid_resources', 'first-install',
+const humanoidFirstInstall = after({ card: 'humanoid_resources', do: 'install-from-hq', limit: 2 },
   function* ({ g, p }: CardContext): Flow {
     return yield* follow(install(g, p), humanoidSecondInstall, { g, p })
   })
 
-const idiosyncresisChangeCredits = after('idiosyncresis', 'change-credits',
-  function* ({ g, n }: { g: Game; n: number }): Flow {
-    g.gain(C, n * 3)
-    g.gain(R, -2 * n)
+const idiosyncresisChangeCredits = after({ card: 'idiosyncresis', do: 'gain-and-drain-credits', gainPerAdvancement: 3, lossPerAdvancement: 2 },
+  function* ({ g, advancements }: { g: Game; advancements: number }): Flow {
+    g.gain(C, advancements * 3)
+    g.gain(R, -2 * advancements)
   })
 
-const humanoidSecondInstall = after('humanoid_resources', 'second-install',
+const humanoidSecondInstall = after({ card: 'humanoid_resources', do: 'install-another-from-hq-if-installed', limit: 1 },
   function* ({ g, p }: CardContext, answer: Piece | undefined): Flow {
     return yield* follow(answer ? install(g, p) : resolved(undefined), humanoidChooseOperation, { g, p })
   })
 
-const humanoidChooseOperation = after('humanoid_resources', 'choose-operation',
+const humanoidChooseOperation = after({ card: 'humanoid_resources', do: 'play-operation-from-hq' },
   function* ({ g, p }: CardContext): Flow {
     return yield* humanoidOperationTarget({ g, p })
   })
 
-const humanoidOperationTarget = ask('humanoid_resources', 'target-play-operation',
+const humanoidOperationTarget = ask({ card: 'humanoid_resources', choose: 'operation-from-hq' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Play an operation?'),
@@ -202,10 +193,10 @@ const humanoidOperationTarget = ask('humanoid_resources', 'target-play-operation
     if (q) yield* g.play(q)
   })
 
-const phatChoice = ask('phat', 'choice',
+const phatChoice = ask({ card: 'phat_gioan_baotixita', choose: 'power-for-damage' },
   ({ g, p }: CardContext) => g.choose(C, msg('Remove power to increase damage'), amounts(Math.min(2, p.counters.power)), p), phatDamage)
 
-const plutusConfirm = ask('plutus', 'confirm',
+const plutusConfirm = ask({ card: 'plutus', choose: 'additional-rez-cost' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('How will you pay the extra rez cost?'),
     yes: msg('Forfeit an agenda'), no: msg('Reveal and trash 3 from HQ'),

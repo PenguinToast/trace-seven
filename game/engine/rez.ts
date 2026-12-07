@@ -47,7 +47,7 @@ function* rezNext({ g, group, outcomes }: FreeRez): Flow {
   }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
-const nextFreeRez = after('rez', 'next-free-card', rezNext)
+const nextFreeRez = after({ do: 'rez-remaining-cards' }, rezNext)
 
 type Rez = { g: Match; p: Piece; batch?: Occurrence[] }
 type Price = Rez & { cost: number }
@@ -67,7 +67,7 @@ function* quoteRez({ g, p, batch, free }: Rez & { free: boolean }, cost: number)
   if (extra && !free) return yield* follow(extra(g, p), chosenCost, { g, p, batch, cost })
   return yield* fundRez({ g, p, batch, cost })
 }
-const quotedRez = after('rez', 'price', quoteRez)
+const quotedRez = after({ rez: 'discount' }, quoteRez)
 
 // CR 8.1.2e. Choose the additional cost first. Its reactions see the
 // credits paid and the card still facedown.
@@ -75,7 +75,7 @@ function* fundRez(price: Price, extra?: RezPayment): Flow {
   const { g, p, cost } = price
   return yield* follow(g.fund('corp', cost, { purpose: 'rez', target: p }), paidRez, { price, extra })
 }
-const chosenCost = after('rez', 'additional-cost', fundRez)
+const chosenCost = after({ rez: 'additional-cost' }, fundRez)
 
 function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   switch (cost.kind) {
@@ -92,12 +92,12 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   }
 }
 
-const paidRez = after('rez', 'paid', function* ({ price, extra }: { price: Price; extra?: RezPayment }): Flow {
+const paidRez = after({ rez: 'credits' }, function* ({ price, extra }: { price: Price; extra?: RezPayment }): Flow {
   const { g, p } = price
   if (extra) return yield* follow(g.controlled('corp', () => payExtra(g, p, extra), p, 'rez'), finishCost, price)
   return yield* reveal(price)
 })
-const finishCost = after('rez', 'paid-extra', function* (price: Price): Flow {
+const finishCost = after({ rez: 'payment-in-kind' }, function* (price: Price): Flow {
   if (price.p.zone === 'installed' && !price.p.rezzed) yield* reveal(price)
 })
 
@@ -124,8 +124,8 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
 }
 
 function* notifyRez({ g, p, batch }: Rez): Flow {
-  const d = g.abilitiesOf(p)
-  if (batch) batch.push({ event: 'rez', target: p, extra: d.rez })
-  else yield* g.triggers({ event: 'rez', target: p, extra: d.rez })
+  const occurrence: Occurrence = { event: 'rez', target: p, intrinsic: g.abilitiesOf(p).rez && true }
+  if (batch) batch.push(occurrence)
+  else yield* g.triggers(occurrence)
 }
-const conflictsCleared = after('rez', 'conflicts-cleared', notifyRez)
+const conflictsCleared = after({ rez: 'uniqueness' }, notifyRez)

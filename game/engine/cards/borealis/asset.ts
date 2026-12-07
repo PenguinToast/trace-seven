@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
@@ -138,7 +138,7 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const veraRevealHandConfirm = ask('vera', 'confirm-reveal-hand',
+const veraRevealHandConfirm = ask({ card: 'vera_ivanovna_shuyskaya', choose: 'reveal-grip-and-trash' },
   ({ g, p }: CardContext) => g.yes(C, msg('Reveal the grip and trash {0} card?', 1), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
@@ -146,7 +146,7 @@ const veraRevealHandConfirm = ask('vera', 'confirm-reveal-hand',
     return yield* veraTrashCardCard({ g, p })
   })
 
-const triesteMarkBioroidTarget = ask('trieste_model_bioroids', 'target-mark-bioroid',
+const triesteMarkBioroidTarget = ask({ card: 'trieste_model_bioroids', choose: 'rezzed-bioroid-to-mark' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Choose a rezzed bioroid'),
@@ -158,17 +158,17 @@ const triesteMarkBioroidTarget = ask('trieste_model_bioroids', 'target-mark-bior
     if (t) p.marks['trieste:' + t.uid] = 1
   })
 
-const bladderwortCheckDamage = after('bladderwort', 'check-damage',
+const bladderwortCheckDamage = after({ card: 'bladderwort', do: 'damage-if-credits-at-most', credits: 4, damageType: 'net', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
   })
 
-const moonPoolChooseFacedown = after('moon_pool', 'choose-facedown',
+const moonPoolChooseFacedown = after({ card: 'moon_pool', do: 'reveal-facedown-cards' },
   function* ({ g, p }: CardContext): Flow {
     return yield* moonPoolReveal({ g, p })
   })
 
-const excavatorTrashCardTarget = ask('svyatogor_excavator', 'target-trash-card',
+const excavatorTrashCardTarget = ask({ card: 'svyatogor_excavator', choose: 'card-to-trash-for-credits' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Trash another card for {0} credits?', 3),
@@ -181,7 +181,7 @@ const excavatorTrashCardTarget = ask('svyatogor_excavator', 'target-trash-card',
     if (t) return yield* follow(g.trash(t), excavatorGainCredits, { g })
   })
 
-const nightmareResolveAccessChoice = ask('nightmare_archive', 'choice-resolve-access',
+const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'negative-point-or-core-damage' },
   ({ g, p }: CardContext) => g.choose(
     R,
     cardName(p.card.title),
@@ -201,25 +201,25 @@ const nightmareResolveAccessChoice = ask('nightmare_archive', 'choice-resolve-ac
     }
   })
 
-const reaperTrashAssetConfirm = ask('reaper_function', 'confirm-trash-asset',
+const reaperTrashAssetConfirm = ask({ card: 'reaper_function', choose: 'trash-to-deal-net-damage' },
   ({ g, p }: CardContext) => g.yes(C, msg('Trash to do {0} net damage?', 2), p),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), reaperDealDamage, { g, p })
   })
 
-const gaslightTrashAssetConfirm = ask('gaslight', 'confirm-trash-asset',
+const gaslightTrashAssetConfirm = ask({ card: 'gaslight', choose: 'trash-to-search-for-operation' },
   ({ g, p }: CardContext) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* follow(g.trash(p), gaslightFindOperation, { g, p })
   })
 
-const boreholeCheckWin = after('superdeep_borehole', 'check-win',
+const boreholeCheckWin = after({ card: 'superdeep_borehole', do: 'remove-bad-publicity-counter-and-win-if-empty' },
   function* ({ g, p }: CardContext): Flow {
     if (plus(p, 'badPub', -1) === 0) g.finish(C, 'superdeep_borehole')
   })
 
-const veraTrashCardCard = ask('vera', 'card-trash-card',
+const veraTrashCardCard = ask({ card: 'vera_ivanovna_shuyskaya', choose: 'grip-card-to-trash' },
   ({ g, p }: CardContext) => choosePrints(C, msg('Trash {0} card', 1), g.runner.hand, p),
   function* ({ g }, i): Flow {
     yield* g.trash(g.runner.hand[i])
@@ -244,7 +244,7 @@ function* moonPoolCounter(g: Game, p: Piece, agendas: number, remaining: number)
   return yield* moonPoolAdvanceTarget({ g, p, agendas, remaining })
 }
 
-const moonPoolAdvanceTarget = ask('moon_pool', 'target-place-advancement',
+const moonPoolAdvanceTarget = ask({ card: 'moon_pool', choose: 'card-to-advance' },
   ({ g, p, agendas, remaining }: { g: Game; p: Piece; agendas: number; remaining: number }) => g.pick(
     C,
     agendas === 1 ? msg('Place 1 advancement counter?') : msg('Place advancement counter {0} of 2?', agendas - remaining + 1),
@@ -261,22 +261,16 @@ const moonPoolAdvanceTarget = ask('moon_pool', 'target-place-advancement',
     if (remaining > 1) return yield* moonPoolCounter(g, p, agendas, remaining - 1)
   })
 
-const excavatorGainCredits = after('svyatogor_excavator', 'gain-credits',
-  function* ({ g }: { g: Game }): Flow {
-    g.gain(C, 3)
-  })
+const excavatorGainCredits = result({ card: 'svyatogor_excavator', do: 'gain-credits', side: 'corp', amount: 3 })
 
-const reaperDealDamage = after('reaper_function', 'deal-damage',
-  function* ({ g, p }: CardContext): Flow {
-    yield* g.damage(2, 'net', p)
-  })
+const reaperDealDamage = result({ card: 'reaper_function', do: 'deal-damage', damageType: 'net', amount: 2 })
 
-const gaslightFindOperation = after('gaslight', 'find-operation',
+const gaslightFindOperation = after({ card: 'gaslight', do: 'search-rd-for-operation' },
   function* ({ g, p }: CardContext): Flow {
     return yield* gaslightTakeOperationTarget({ g, p })
   })
 
-const gaslightTakeOperationTarget = ask('gaslight', 'target-take-operation',
+const gaslightTakeOperationTarget = ask({ card: 'gaslight', choose: 'operation-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Reveal an operation'),

@@ -4,7 +4,7 @@ import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, EncounterSub, Flow, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, SmartContext, Subroutine } from '../../api.ts'
 import { def, prevented } from '../../pieces.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect, purge } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -134,12 +134,12 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-const mavirusTrashToPurge = after('mavirus', 'trash-to-purge',
+const mavirusTrashToPurge = after({ card: 'mavirus', do: 'purge-virus-counters' },
   function* ({ g, p }: CardContext): Flow {
     yield* purge(g, p)
   })
 
-const vladisibirskMoveCountersTarget = ask('vladisibirsk_city_grid', 'target-move-counters',
+const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', choose: 'card-to-receive-advancements', amount: 2 },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Move counters to another card'),
@@ -156,13 +156,13 @@ const vladisibirskMoveCountersTarget = ask('vladisibirsk_city_grid', 'target-mov
     }
   })
 
-const hendrikOfferPrevention = after('mr_hendrik', 'offer-prevention',
+const hendrikOfferPrevention = after({ card: 'mr_hendrik', do: 'deal-preventable-damage', damageType: 'core', amount: 1 },
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks > 0) return yield* hendrikPreventConfirm({ g, p })
     yield* g.damage(1, 'core', p)
   })
 
-const nanisivikRevealIceTarget = ask('nanisivik_grid', 'target-reveal-ice',
+const nanisivikRevealIceTarget = ask({ card: 'nanisivik_grid', choose: 'archives-ice-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Turn ice faceup in Archives?'),
@@ -179,7 +179,7 @@ const nanisivikRevealIceTarget = ask('nanisivik_grid', 'target-reveal-ice',
     if (g.subs(q).length) return yield* nanisivikFireSubroutineChoice({ g, q })
   })
 
-const zatoSelectSubroutineChoice = ask('zato_city_grid', 'choice-select-subroutine',
+const zatoSelectSubroutineChoice = ask({ card: 'zato_city_grid', choose: 'subroutine-to-fire' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.choose(
     C, msg('Choose a subroutine. You may then trash {0} to resolve it now.', cardName(t.card.title)),
     subChoices(t, g.run!.subs), p, 'fireSub',
@@ -189,38 +189,39 @@ const zatoSelectSubroutineChoice = ask('zato_city_grid', 'choice-select-subrouti
     g.run!.flags.preventEncounter = 0
     g.log(L.corp(L.text('{card} targets {effect}', { card: L.card('ZATO City Grid'), effect: describeSub(sub).labelMessage })))
     g.run!.encounterInstruction = { index: i, sub }
-    return yield* follow(g.emit('beforeEncounter', t), zatoOfferTrash, { g, p, t, i, sub })
+    return yield* follow(g.emit('beforeEncounter', t), zatoOfferTrash, { g, p, t })
   })
 
-const nanisivikFireSubroutineChoice = ask('nanisivik_grid', 'choice-fire-subroutine',
+const nanisivikFireSubroutineChoice = ask({ card: 'nanisivik_grid', choose: 'subroutine-to-fire' },
   ({ g, q }: { g: Game; q: Piece }) => g.choose(C, msg('Choose a subroutine to resolve now'), subChoices(q, g.subs(q)), q, 'fireSub'),
   function* ({ g, q }, i): Flow {
     yield* g.fireSub(q, g.subs(q)[i])
   })
 
-const zatoOfferTrash = after('zato_city_grid', 'offer-trash',
-  function* ({ g, p, t, i, sub }: { g: Game; p: Piece; t: Piece; i: number; sub: EncounterSub }): Flow {
+const zatoOfferTrash = after({ card: 'zato_city_grid', do: 'offer-trash-if-encounter-allowed' },
+  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+    const { index, sub } = g.run!.encounterInstruction!
     delete g.run!.encounterInstruction
     if (g.run!.flags.preventEncounter) return
-    return yield* zatoTrashIceConfirm({ g, p, t, i, sub })
+    return yield* zatoTrashIceConfirm({ g, p, t, subroutineNumber: index + 1, sub })
   })
 
-const zatoTrashIceConfirm = ask('zato_city_grid', 'confirm-trash-ice',
-  ({ g, p, t, i }: { g: Game; p: Piece; t: Piece; i: number; sub: EncounterSub }) => g.yes(C, {
-    prompt: msg('Trash {0} to resolve #{1} now?', cardName(t.card.title), i + 1),
-    yes: msg('Trash · fire #{0}', i + 1), no: msg('Keep ice'),
+const zatoTrashIceConfirm = ask({ card: 'zato_city_grid', choose: 'trash-ice-to-fire-subroutine' },
+  ({ g, p, t, subroutineNumber }: { g: Game; p: Piece; t: Piece; subroutineNumber: number; sub: Subroutine }) => g.yes(C, {
+    prompt: msg('Trash {0} to resolve #{1} now?', cardName(t.card.title), subroutineNumber),
+    yes: msg('Trash · fire #{0}', subroutineNumber), no: msg('Keep ice'),
   }, p),
   function* ({ g, t, sub }, answer): Flow {
     if (answer) return yield* follow(g.trash(t), zatoFireSubroutine, { g, t, sub })
   })
 
-const zatoFireSubroutine = after('zato_city_grid', 'fire-subroutine',
-  function* ({ g, t, sub }: { g: Game; t: Piece; sub: EncounterSub }): Flow {
+const zatoFireSubroutine = after({ card: 'zato_city_grid', do: 'fire-subroutine' },
+  function* ({ g, t, sub }: { g: Game; t: Piece; sub: Subroutine }): Flow {
     yield* g.fireSub(t, sub)
   })
 
 type Upgrade = CardContext
-const mavirusPurgeConfirm = ask('mavirus', 'confirm-access-purge',
+const mavirusPurgeConfirm = ask({ card: 'mavirus', choose: 'purge-virus-counters' },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: p.rezzed ? msg('Purge virus counters? Mavirus does 1 net damage either way.') : msg('Purge virus counters?'),
     yes: msg('Purge'), no: msg('Decline'),
@@ -230,12 +231,12 @@ const mavirusPurgeConfirm = ask('mavirus', 'confirm-access-purge',
     return yield* mavirusDamage(state)
   })
 
-const mavirusPurged = after('mavirus', 'access-damage', mavirusDamage)
+const mavirusPurged = after({ card: 'mavirus', do: 'deal-damage-if-rezzed', damageType: 'net', amount: 1 }, mavirusDamage)
 function* mavirusDamage({ g, p }: Upgrade): Flow {
   if (p.rezzed) yield* g.damage(1, 'net', p)
 }
 
-const hendrikPaymentConfirm = ask('mr_hendrik', 'confirm-pay-for-damage',
+const hendrikPaymentConfirm = ask({ card: 'mr_hendrik', choose: 'pay-to-deal-core-damage', cost: 2 },
   ({ g, p }: CardContext) => g.yes(C, {
     prompt: msg('Pay 2₡ to do 1 core damage? {0}', g.runner.clicks
       ? msg('The Runner can lose all remaining clicks to prevent it.')
@@ -246,7 +247,7 @@ const hendrikPaymentConfirm = ask('mr_hendrik', 'confirm-pay-for-damage',
     if (pay) return yield* follow(g.fund(C, 2), hendrikOfferPrevention, { g, p })
   })
 
-const hendrikPreventConfirm = ask('mr_hendrik', 'confirm-prevent-damage',
+const hendrikPreventConfirm = ask({ card: 'mr_hendrik', choose: 'lose-clicks-to-prevent-core-damage' },
   ({ g, p }: CardContext) => g.yes(R, {
     prompt: msg('Lose all remaining clicks to prevent 1 core damage?'),
     yes: g.runner.clicks === 1 ? msg('Lose {0} click', 1) : msg('Lose {0} clicks', g.runner.clicks),

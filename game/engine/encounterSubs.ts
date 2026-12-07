@@ -5,12 +5,15 @@ import { def } from './pieces.ts'
 
 // Printed and variable instructions are immutable rules. A live encounter
 // owns one independently breakable row per occurrence of a rule.
-const definitions = new Map<string, Subroutine>()
+// Printed arrows are numbered from 1 on the card. Variable, granted and
+// replacement instructions are named by the rule that supplies them.
+type SubroutineRef = readonly [source: string, instruction: number | string]
+const named = new Map<Subroutine, SubroutineRef>()
 const printed = new WeakMap<Effect[], Subroutine[]>()
 
-export function namedSub(id: string, sub: Subroutine) {
-  if (definitions.has(id)) throw Error('Duplicate subroutine ' + id)
-  definitions.set(id, sub)
+export function namedSub(ref: readonly [source: string, instruction: string], sub: Subroutine) {
+  if (named.has(sub)) throw Error('Subroutine already named')
+  named.set(sub, ref)
   return sub
 }
 
@@ -29,9 +32,12 @@ function printedRows(card: Card, effects: Effect[]) {
 }
 
 export function subroutineDefinitions() {
-  for (const [id, rule] of Object.entries(registry))
+  const definitions = new Map(named)
+  for (const [id, rule] of Object.entries(registry)) {
     if (Array.isArray(rule.subs) && cards[id])
-      printedRows(cards[id], rule.subs).forEach((row, i) => definitions.set(id + '/' + i, row))
+      printedRows(cards[id], rule.subs).forEach((row, i) => definitions.set(row, [id, i + 1]))
+    if (rule.replacementSub) definitions.set(rule.replacementSub, [id, 'replacement'])
+  }
   return definitions
 }
 

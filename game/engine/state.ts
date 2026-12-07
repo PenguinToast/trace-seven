@@ -1,5 +1,5 @@
 import type { Side } from '../types.ts'
-import type { Effect, Piece, Run } from './api.ts'
+import type { Piece, Run } from './api.ts'
 
 export const sides: Side[] = ['corp', 'runner']
 export const other = (s: Side): Side => (s === 'corp' ? 'runner' : 'corp')
@@ -14,7 +14,9 @@ export function serverLabel(id: string) {
   throw Error('Unknown server ' + id)
 }
 export const central = (id?: string) => !!id && centralIds.includes(id)
-export type Occurrence = { event: string; target?: Piece; extra?: Effect }
+// Snapshot whether the target's own text applied when the event occurred.
+// It may be blanked or in a different zone by the end of a batch.
+export type Occurrence = { event: string; target?: Piece; intrinsic?: true }
 export function remove<T>(list: T[], item: T) {
   const index = list.indexOf(item)
   if (index >= 0) list.splice(index, 1)

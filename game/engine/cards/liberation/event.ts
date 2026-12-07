@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, after, follow, result } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { choiceLabel } from '../../gameplayMessages.ts'
@@ -223,12 +223,12 @@ export const eventCards: Record<string, Definition> = {
   },
 }
 
-const thePricePlayAfterTrashMany = after('the_price', 'play-after-trash-many',
+const thePricePlayAfterTrashMany = after({ card: 'the_price', do: 'install-set-aside-card' },
   function* ({ g, p, set }: { g: Game; p: Piece; set: Piece[] }): Flow {
     yield* priceInstall({ g, p, set })
   })
 
-const chrysopoeianSkimmingPlayTarget = ask('chrysopoeian_skimming', 'play-target',
+const chrysopoeianSkimmingPlayTarget = ask({ card: 'chrysopoeian_skimming', choose: 'reveal-agenda-or-allow-rd-peek' },
   ({ g, p }: CardContext) => g.pick(C, msg('Reveal an agenda from HQ?'), g.corp.hand.filter(agenda), true, p, {
     verb: 'Reveal',
     declineLabel: 'Allow R&D peek',
@@ -247,20 +247,20 @@ const chrysopoeianSkimmingPlayTarget = ask('chrysopoeian_skimming', 'play-target
       )
   })
 
-const eyeForAnEyeOnSuccessAfterTag = after('eye_for_an_eye', 'on-success-after-tag',
+const eyeForAnEyeOnSuccessAfterTag = after({ card: 'eye_for_an_eye', do: 'increase-hq-access', amount: 1 },
   function* ({ g }: { g: Game }): Flow {
     if (g.run?.server === 'hq') g.run.extra++
   })
 
-const eyeForAnEyeAccessAbilitiesExecTarget = ask('eye_for_an_eye', 'access-abilities-exec-target',
+const eyeForAnEyeAccessAbilitiesExecTarget = ask({ card: 'eye_for_an_eye', choose: 'trash-from-grip' },
   ({ g, t }: { g: Game; t: Piece }) => g.pick(R, msg('Trash 1 from your grip to trash {0}', cardName(t.card.title)), g.runner.hand, false, undefined, { purpose: 'trash' }),
   function* ({ g, t }, q): Flow {
     if (q) {
-      return yield* follow(g.trash(q), eyeForAnEyeAccessAbilitiesExecAfterTrash, { g, t })
+      return yield* follow(g.trash(q), eyeForAnEyeAccessAbilitiesExecAfterTrash, { g, target: t })
     }
   })
 
-const meetingOfMindsPlayChoice = ask('meeting_of_minds', 'play-choice',
+const meetingOfMindsPlayChoice = ask({ card: 'meeting_of_minds', choose: 'resource-subtype' },
   ({ g, p }: CardContext) => g.choose(
     R,
     msg('Choose a subtype. You can fetch one resource, then reveal cards for 1₡ each.'),
@@ -271,18 +271,16 @@ const meetingOfMindsPlayChoice = ask('meeting_of_minds', 'play-choice',
     p,
   ),
   function* ({ g, p }, answer): Flow {
-    const sub = (answer)
-      ? 'virtual'
-      : 'connection'
-    return yield* meetingOfMindsPlayConfirm({ g, p, sub })
+    const subtype = answer ? 'virtual' : 'connection'
+    return yield* meetingOfMindsPlayConfirm({ g, p, subtype })
   })
 
-const windowOfOpportunityPlayAfterInstall = after('window_of_opportunity', 'play-after-install',
+const windowOfOpportunityPlayAfterInstall = after({ card: 'window_of_opportunity', do: 'run-server' },
   function* ({ g, p }: CardContext): Flow {
     yield* windowRun(g, p)
   })
 
-const windowOfOpportunityOnRunStartTarget = ask('window_of_opportunity', 'on-run-start-target',
+const windowOfOpportunityOnRunStartTarget = ask({ card: 'window_of_opportunity', choose: 'derez-protecting-ice' },
   ({ g }: CardContext) => g.pick(R, msg('Derez 1 ice on {0}', serverName(site(g)!.label)), site(g)!.ice.filter(t => t.rezzed), false, undefined, {
     purpose: 'derez', hint: msg('The Corp may pay to rez it again on approach, or rez it for free when the run ends.'),
   }),
@@ -294,7 +292,7 @@ const windowOfOpportunityOnRunStartTarget = ask('window_of_opportunity', 'on-run
     }
   })
 
-const spreeAbilitiesExecTarget = ask('spree', 'abilities-exec-target',
+const spreeAbilitiesExecTarget = ask({ card: 'spree', choose: 'trojan-to-move' },
   ({ g }: CardContext) => g.pick(
     R,
     msg('Move a trojan to ice on {0}', serverName(site(g)!.label)),
@@ -310,25 +308,22 @@ const spreeAbilitiesExecTarget = ask('spree', 'abilities-exec-target',
     }
   })
 
-const ashenEpiloguePlayAfterDraw = after('ashen_epilogue', 'play-after-draw',
+const ashenEpiloguePlayAfterDraw = after({ card: 'ashen_epilogue', do: 'remove-from-game' },
   function* ({ g, p }: CardContext): Flow {
     remove(g, p)
   })
 
-const eyeForAnEyeAccessAbilitiesExecAfterTrash = after('eye_for_an_eye', 'access-abilities-exec-after-trash',
-  function* ({ g, t }: { g: Game; t: Piece }): Flow {
-    yield* g.trash(t, true)
+const eyeForAnEyeAccessAbilitiesExecAfterTrash = result({ card: 'eye_for_an_eye', do: 'trash-faceup' })
+
+const meetingOfMindsPlayConfirm = ask({ card: 'meeting_of_minds', choose: 'search-stack-for-resource' },
+  ({ g, p, subtype }: { g: Game; p: Piece; subtype: 'connection' | 'virtual' }) => g.yes(R, msg('Search your stack for a {0} resource before revealing from your grip?', msg(subtype)), p),
+  function* ({ g, subtype }, answer): Flow {
+    if (!answer) return yield* revealResources({ g, subtype })
+    const find = meetingSearch({ g, subtype })
+    return yield* follow(find, meetingOfMindsPlayAfterSearch, { g, subtype })
   })
 
-const meetingOfMindsPlayConfirm = ask('meeting_of_minds', 'play-confirm',
-  ({ g, p, sub }: { g: Game; p: Piece; sub: 'connection' | 'virtual' }) => g.yes(R, msg('Search your stack for a {0} resource before revealing from your grip?', msg(sub)), p),
-  function* ({ g, sub }, answer): Flow {
-    if (!answer) return yield* revealResources({ g, sub })
-    const find = meetingSearch({ g, sub })
-    return yield* follow(find, meetingOfMindsPlayAfterSearch, { g, sub })
-  })
-
-const spreeAbilitiesExecTargetPrompt = ask('spree', 'host-ice',
+const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' },
   ({ g, q }: { g: Game; p: Piece; q: Piece }) => g.pick(R, msg('Host {0} on which ice?', cardName(q.card.title)), site(g)!.ice,
     false, undefined, { purpose: 'hostOnIce' }),
   function* ({ g, p, q }, host): Flow {
@@ -341,15 +336,15 @@ const spreeAbilitiesExecTargetPrompt = ask('spree', 'host-ice',
     }
   })
 
-const meetingOfMindsPlayAfterSearch = after('meeting_of_minds', 'play-after-search', revealResources)
-function* revealResources({ g, sub }: { g: Game; sub: 'virtual' | 'connection' }): Flow {
-  return yield* meetingReveal({ g, sub })
+const meetingOfMindsPlayAfterSearch = after({ card: 'meeting_of_minds', do: 'reveal-matching-resources' }, revealResources)
+function* revealResources({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }): Flow {
+  return yield* meetingReveal({ g, subtype })
 }
 
 const meetingReveal = selectCards('meeting_of_minds',
-  ({ g, sub }: { g: Game; sub: 'virtual' | 'connection' }) => ({
-    side: R, pieces: g.runner.hand.filter((q) => g.subtype(q, sub)), count: g.runner.hand.length,
-    prompt: msg('Reveal {0} cards for 1₡ each', msg(sub)),
+  ({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }) => ({
+    side: R, pieces: g.runner.hand.filter((q) => g.subtype(q, subtype)), count: g.runner.hand.length,
+    prompt: msg('Reveal {0} cards for 1₡ each', msg(subtype)),
     optional: true, verb: 'Reveal', gain: 1, hint: msg('Show them to the Corp. They stay in your grip.'),
   }),
   function* ({ g }: { g: Game }, list: Piece[]): Flow {
@@ -357,7 +352,7 @@ const meetingReveal = selectCards('meeting_of_minds',
     g.gain(R, list.length)
   })
 
-const sDobradoBypassConfirm = ask('s_dobrado', 'confirm-bypass',
+const sDobradoBypassConfirm = ask({ card: 's_dobrado', choose: 'spend-click-to-bypass' },
   ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click to bypass {0}?', cardName(g.run!.ice!.card.title)), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
@@ -365,7 +360,7 @@ const sDobradoBypassConfirm = ask('s_dobrado', 'confirm-bypass',
     bypass(g, p, L.amount('clicks', L.clicks(1)))
   })
 
-const windowRezConfirm = ask('window_of_opportunity', 'confirm-rez',
+const windowRezConfirm = ask({ card: 'window_of_opportunity', choose: 'rez-for-free' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Rez {0} for free?', cardName(q.card.title)), p),
   function* ({ g, q }, accepted): Flow {
     if (accepted) yield* g.rez(q, Infinity)
@@ -374,7 +369,7 @@ const windowRezConfirm = ask('window_of_opportunity', 'confirm-rez',
 type Burner = { g: Game; list: Piece[]; placed?: { piece: Piece; bottom: boolean } }
 type Placement = Burner & { q: Piece }
 
-const chooseBurner = ask('burner', 'choose-card',
+const chooseBurner = ask({ card: 'burner', choose: 'card-to-place-in-rd' },
   ({ placed, list }: Burner) => {
     const total = placed ? 2 : Math.min(2, list.length)
     const hint = !placed ? msg('Choose a card, then put it on top or bottom. Any card left over stays in HQ.')
@@ -387,7 +382,7 @@ const chooseBurner = ask('burner', 'choose-card',
     return yield* burnerPlacement({ ...data, q })
   })
 
-const burnerPlacement = ask('burner', 'choose-placement',
+const burnerPlacement = ask({ card: 'burner', choose: 'top-or-bottom-of-rd' },
   ({ g, q, placed }: Placement) => g.choose(R, msg('Where in R&D should {0} go?', cardName(q.card.title)), [
     { value: 'top', ...(placed && !placed.bottom
         ? choiceLabel({ kind: 'placement', bottom: false, card: placed.piece.card.title }) : { ...labeled(msg('Top')) }) },
@@ -444,9 +439,9 @@ const privilegedAccessModes = defineModes('privileged_access', (g, p) => ({
   first: () => msg('Choose the order. You can skip either install.'),
 })
 
-const meetingSearch = defineSearch('meeting_of_minds', R, ({ g, sub }: { g: Game; sub: 'virtual' | 'connection' }) => ({
-  matches: q => q.card.type === 'resource' && g.subtype(q, sub),
-  prompt: msg('Find a {0} resource', msg(sub)),
+const meetingSearch = defineSearch('meeting_of_minds', R, ({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }) => ({
+  matches: q => q.card.type === 'resource' && g.subtype(q, subtype),
+  prompt: msg('Find a {0} resource', msg(subtype)),
 }))
 
 const windowInstall = defineInstall('window_of_opportunity', R, ({ g }) => ({
@@ -463,12 +458,12 @@ const bahiaInstall = defineInstall('bahia_bands', R, ({ g }) => ({
   cards: g.runner.hand, discount: 1, optional: false,
 }))
 
-const privilegedResource = defineInstall('privileged_access_resource', R, ({ g }) => ({
+const privilegedResource = defineInstall({ card: 'privileged_access', cardType: 'resource' }, R, ({ g }) => ({
   cards: g.runner.discard.filter(q => q.card.type === 'resource'), discount: 2,
   prompt: msg('Install a resource from your heap?'),
 }))
 
-const privilegedProgram = defineInstall('privileged_access_program', R, ({ g }) => ({
+const privilegedProgram = defineInstall({ card: 'privileged_access', cardType: 'program' }, R, ({ g }) => ({
   cards: g.runner.discard.filter(prog), prompt: msg('Install a program from your heap?'),
 }))
 
