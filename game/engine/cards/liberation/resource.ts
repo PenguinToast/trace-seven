@@ -227,6 +227,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   manuel_lattes_de_moura: {
+    ai: { access: { when: 'tagged', cards: 1 } },
     accessBonus: (_g, _p, { tagged }) => Number(tagged),
     when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
     on: {
@@ -267,6 +268,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   pretty_mary_da_silva: {
+    ai: { access: { server: 'rd', when: 'multiaccess', cards: 1 } },
     extraOnMultiAccess: true,
     when: {
       accessCount: (g) => !!g.run?.flags['breaching:rd'] && g.run.extra + g.mod('access', undefined, R) >= 1,

@@ -103,6 +103,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   let_them_dream: {
+    ai: { stolenPoints: { adjustment: -1 } },
     stolenActive: true,
     scoreEffect: 'runner',
     mod: { points: (g, p, t) => (p === t && !isCorp(g, p) ? -1 : 0) },

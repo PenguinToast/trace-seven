@@ -38,6 +38,9 @@ const keiko: Effect = orderAs('fixed', function* (g, p) {
   p.marks.used = g.serial
 })
 
+const devilCharm = { kind: 'weaken', amount: 6, onEncounter: true } as const
+const boomerang = { kind: 'break', amount: 2, target: 'marked' } as const
+
 export const hardwareCards: Record<string, Definition> = {
   demolisher: {
     turnLimits: [turnLimit('Trash refund', g => g.flags.runnerTrash)],
@@ -142,13 +145,14 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   devil_charm: {
+    ai: { discount: devilCharm },
     on: {
       encounter: function* (g, p, t) {
         if (t && (yield* g.yes('runner', msg('Remove Devil Charm to reduce ice strength by 6 this run?'), p))) {
           remove(g, p)
           const key = 'strength:' + t.uid,
             r = g.run!
-          r.flags[key] = (r.flags[key] ?? 0) - 6
+          r.flags[key] = (r.flags[key] ?? 0) - devilCharm.amount
           runChoice(g, p, { card: t, effect: msg('This ice gets −6 strength for the rest of the run.') })
         }
       },
@@ -206,6 +210,7 @@ export const hardwareCards: Record<string, Definition> = {
     on: { install: keiko, spendInstalled: keiko },
   },
   boomerang: {
+    ai: { discount: boomerang },
     choice: (g, p) => {
       const card = ice(g).find(t => p.marks[t.uid])
       if (!card) return
@@ -224,7 +229,7 @@ export const hardwareCards: Record<string, Definition> = {
       if (q) p.marks[q.uid] = 1
     }),
     abilities: toolBreak(
-      'Trash Boomerang to break up to 2 subroutines', 2, 'Trash',
+      'Trash Boomerang to break up to 2 subroutines', boomerang.amount, 'Trash',
       function* (g, p) {
         yield* g.trash(p)
         ;(g.run!.deferred ??= []).push({ ...p, marks: { returnCopy: 1 } })

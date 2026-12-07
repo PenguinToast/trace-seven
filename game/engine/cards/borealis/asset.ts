@@ -14,7 +14,7 @@ const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p
 })
 
 export const assetCards: Record<string, Definition> = {
-  refuge_campaign: atStart(gain(2)),
+  refuge_campaign: { ...atStart(gain(2)), ai: { deferredIncome: true } },
   trieste_model_bioroids: {
     rezMarkPrefix: 'trieste:',
     choice: (g, p) => {

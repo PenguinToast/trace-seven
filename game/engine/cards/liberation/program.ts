@@ -22,6 +22,7 @@ import { poolAfter } from '../../payments.ts'
 // can put ice in range after the encounter has begun (CR 9.6.5d).
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
+const cupellationAccess = { cards: 2, cost: 1 }
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -230,8 +231,9 @@ export const programCards: Record<string, Definition> = {
     },
   },
   cupellation: {
+    ai: { access: { server: 'hq', when: 'hosting', ...cupellationAccess } },
     accessBonus: (g, p, { server }) =>
-      server === 'hq' && g.hosted(p).length ? { cards: 2, cost: 1 } : 0,
+      server === 'hq' && g.hosted(p).length ? cupellationAccess : 0,
     nonTrashAccess: true,
     accessAbilities: (g, p, t) =>
       !is(t, 'agenda') && money(g, p) > 0 && !g.hosted(p).length
@@ -254,10 +256,11 @@ export const programCards: Record<string, Definition> = {
     on: {
       breach: optionalWhen((g, p) => !!g.hosted(p).length && money(g, p) > 0, function* (g, p) {
         if (yield* g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p)) {
-          yield* g.fund('runner', 1, { purpose: 'ability', target: p, receipt: 'included' })
-          g.log(L.line('runner', 'economy', accessBonus(g, 2, L.credits(1)), L.card(p.card.title)))
+          const { cards, cost } = cupellationAccess
+          yield* g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' })
+          g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
           yield* g.trash(p)
-          g.run!.extra += 2
+          g.run!.extra += cards
         }
       }),
     },

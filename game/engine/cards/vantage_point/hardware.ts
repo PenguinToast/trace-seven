@@ -24,6 +24,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   rotary: {
+    ai: { access: { cards: 1 } },
     tagsBeforeAccess: () => true,
     accessBonus: () => 1,
     mod: { mu },

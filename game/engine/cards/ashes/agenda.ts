@@ -119,6 +119,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   vulnerability_audit: { canScore: (g, p) => p.installed !== g.serial },
   project_vacheron: {
+    ai: { stolenPoints: { delayedOutsideArchives: true } },
     stolenActive: true,
     scoreEffect: (_g, p, side) => side === 'runner' && p.counters.agenda > 0,
     addedToScore(g, p, s, origin) {

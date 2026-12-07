@@ -30,6 +30,10 @@ const hurt = (type: 'core' | 'meat', n = 1): Effect =>
   }
 
 const marked = (g: Game) => !!g.flags['mark:' + g.run?.server]
+const wakeAccess = 3
+
+const endurance = { kind: 'break', amount: 2, counter: 'power', cost: 2 } as const
+const poisonVial = { kind: 'break', amount: 2, counter: 'power', cost: 1, afterBreak: true } as const
 
 export const hardwareCards: Record<string, Definition> = {
   ghosttongue: { install: hurt('core'), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
@@ -48,6 +52,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   virtuoso: {
+    ai: { access: { server: 'hq', when: 'marked', once: true, cards: 1 } },
     turnLimits: [turnLimit('Extra HQ access', g => g.flags.markSuccess)],
     followUpBreach: (g, approach) =>
       approach !== 'hq' && !g.flags.markSuccess && g.flags['mark:' + approach] ? 'hq' : undefined,
@@ -75,17 +80,18 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   endurance: {
+    ai: { discount: endurance },
     turnLimits: [turnLimit('Power gain', g => g.flags.success)],
     mod: { mu: () => 2 },
     install: place(3),
     when: { success: first },
     on: { success: increment },
     abilities: toolBreak(
-      'Spend 2 power counters to break up to 2 subroutines', 2, '2 power',
+      'Spend 2 power counters to break up to 2 subroutines', endurance.amount, '2 power',
       function* (g, p) {
-        p.counters.power -= 2
+        p.counters.power -= endurance.cost
       },
-      (g, p) => p.counters.power >= 2,
+      (g, p) => p.counters.power >= endurance.cost,
     ),
   },
   time_bomb: {
@@ -99,19 +105,21 @@ export const hardwareCards: Record<string, Definition> = {
     })),
   },
   poison_vial: {
+    ai: { discount: poisonVial },
     install: place(3),
     abilities: toolBreak(
-      'Break up to 2 subroutines · 1 power counter', 2, '1 power',
+      'Break up to 2 subroutines · 1 power counter', poisonVial.amount, '1 power',
       (g, p) => expend(g, p),
-      (g, p) => p.counters.power > 0 && g.run!.subs.some((q) => q.broken),
+      (g, p) => p.counters.power >= poisonVial.cost && g.run!.subs.some((q) => q.broken),
     ),
   },
   wake_implant_v2a_jrj: {
+    ai: { access: { server: 'rd', cards: { counter: 'power', max: wakeAccess } } },
     accessBonus: (_g, p, { server, success }) =>
-      server === 'rd' ? Math.min(3, (p.counters.power || 0) + Number(success === 'hq')) : 0,
+      server === 'rd' ? Math.min(wakeAccess, (p.counters.power || 0) + Number(success === 'hq')) : 0,
     install: hurt('meat'),
     when: { success: at('hq'), breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
-    on: { success: increment, breach: extra(3) },
+    on: { success: increment, breach: extra(wakeAccess) },
   },
   zenit_chip_jz_2mj: {
     turnLimits: [turnLimit('Draw on central success', successes)],
