@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-skirmish-scoring-routes'
+const notesId = 'skirmish-practice-tiers'
 const notes: ReleaseNotes = {
-  title: 'Open decklists on Hard',
+  title: 'Skirmish practice',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'The Runner adapts its breakers, draws and tag removal to your deck. The Corp can switch from building remotes to scoring and recover agendas from Archives.',
+    'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'Replay files take up less space and skip changes to timing settings.',
     'Open an older replay and export it again to save it in the new format.',
   ],

@@ -18,6 +18,10 @@ import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } fr
 
 const incomeAssets = new Set(['nico_campaign', 'regolith_mining_license', 'public_health_portal', 'bladderwort'])
 
+// Medium Skirmish can budget for cards it has seen and remember which
+// card a limited breach missed. Hidden-card estimates stay on Hard.
+const usesAccessHistory = (x: Context) => x.hard || (x.skirmish && !x.easy)
+
 // These credits stay in the pool after the run, including a failed one.
 const slipstreamIncome = (v: View, via: string) =>
   systemReady(v, 'slipstream') && cards[via]?.type === 'event' && cards[via].subtypes.includes('run') ? slipstreamCredits : 0
@@ -119,7 +123,7 @@ function targetValue(x: Context, s: Server, via: string) {
     s.root.find(f => f.id === prize.id && spec(f).type === 'upgrade')
   // A lone, identified remote is worth revisiting only if we can pay
   // its trash cost. Express and Clean Getaway can still fund that access.
-  const knownTrash = hard && lone && !isAgenda(lone) && !has(v.rig, 'gourmand') &&
+  const knownTrash = usesAccessHistory(x) && lone && !isAgenda(lone) && !has(v.rig, 'gourmand') &&
     !has(v.rig, 'carnivore') && !has(v.rig, 'imp') ? spec(lone)?.trash : undefined
   const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : knownTrash ?? evidenceCost
   const trashCost = fee ? Math.max(0, fee - bank(v, 'azimat') - (systemReady(v, 'salvage') ? salvageDiscount : 0)) : 0
@@ -177,7 +181,7 @@ function targetValue(x: Context, s: Server, via: string) {
     // Adrian Seis can be the only card accessed on a successful run.
     // Once it is gone, allow one more attempt at the unchecked card.
     const retry = count === 1 && unknown.length === 1
-    if (repeat && !mission && !(hard && lone && (isAgenda(lone) || hostile || retry))) return
+    if (repeat && !mission && !(usesAccessHistory(x) && lone && (isAgenda(lone) || hostile || retry))) return
     if (s.root.some((f) => isAgenda(f) || m.agendas?.includes(f.uid))) reward = 20
     else if (unknown.length) {
       const placed = Math.max(...unknown.map((f) => counters(f)))
@@ -436,15 +440,15 @@ export function run(x: Context, s: Server, via = ''): Plan {
       risk += 10
   }
   // All pilots account for Bangun's printed damage. Operator also plans
-  // how to pay for the faceup agenda and clear the resulting tag.
+  // for that faceup agenda outside Skirmish.
   const bangun = facingBangun(v)
-  const installed = (hard || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
+  const installed = (usesAccessHistory(x) || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
   const budget = {
     hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
     afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
   }
   const steal = installed ? exposedAgenda(x, s, installed, budget)
-    : hard && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined
+    : usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined
   if (installed && (via === 'pinhole_threading' || !steal)) return skip
   if (steal) {
     reward += steal.score

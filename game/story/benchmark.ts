@@ -74,7 +74,7 @@ for (const level of ['medium', 'hard'] as const) {
         const cue = lesson?.steps[j]
         const scripted = cue?.pick(v)
         if (cue && !scripted) throw Error('Missing scripted action in ' + key + ', step ' + j)
-        g.apply(v.side, scripted?.key ?? choose(v, here ? level : levels[c.level], memory[v.side]))
+        g.apply(v.side, scripted?.key ?? choose(v, here ? level : levels[c.level], memory[v.side], undefined, false))
       }
       if (g.winner === c.side) sample.wins++
       if (g.winCondition === 'points' && g[g.winner].points >= 7) {

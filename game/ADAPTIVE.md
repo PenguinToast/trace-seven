@@ -2,6 +2,8 @@
 
 Choose **Opponent skill → Adaptive** in Skirmish or under **Deck, strategy & difficulty** in a campaign briefing. The opponent’s name shows the current difficulty. The result screen shows the final setting. Each seat starts at Medium until it has a qualifying game. The three fixed levels remain available and never adjust.
 
+In Skirmish, Adaptive shares the [hand management, scoring and access tactics](AI.md#which-skirmish-tactics-transfer) for its current planning depth. Even at Hard it plays without the opposing decklist. Fixed Hard is the open-decklist option.
+
 ## What changes during play
 
 The Corp can play at **Intro, Intro+, Easy, Easy+, Medium, Medium+ or Hard**. The Runner has the same steps from Easy through Hard. Easy, Medium and Hard are the usual Apprentice, Operator and Architect. During play, Adaptive can move by half a level at the start of its own turn. There are no free credits, altered draws or deliberate concessions. Taking the lead doesn’t make the opponent stronger. Losing an agenda to a lucky access doesn’t make it weaker.

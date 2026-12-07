@@ -12,7 +12,7 @@ import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.t
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
-import { practiceOpponentList } from './server/solo.ts'
+import { practiceOpponentList, skirmishBot } from './server/solo.ts'
 import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
@@ -278,7 +278,7 @@ async function playBot(scheduled: Match, side: Side) {
       if (key === undefined) {
         const started = performance.now()
         try {
-          key = choose(view, tier, current.memory, practiceOpponentList(current, side))
+          key = choose(view, tier, current.memory, practiceOpponentList(current, side), skirmishBot(current, side))
         } finally {
           telemetry.gameplay?.thought(current, side, performance.now() - started)
         }

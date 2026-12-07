@@ -21,11 +21,15 @@ function expandRemotes(v: View) {
 // Select the rules once per decision. New tactics belong to ordinary play
 // (Skirmish and open heist jobs). Story objectives, introductory bots, the
 // timed Relay keep their own policies. All heist editions use the same AI.
-export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?: CorpStyle) {
+export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?: CorpStyle, skirmish = !!opponent?.list) {
   const h = v.heist
   const shared = depth > 0 && !v.mission && h?.job !== 'relay'
   const finale = shared && h?.job === 'hq'
   const hard = shared && depth === 2 && v.side === 'corp'
+  // Own-card payoffs require the Corp's seat and its own deck, even
+  // when the Runner's list is closed. Apprentice keeps immediate plays.
+  const conserve = skirmish && depth >= 0 && v.side === 'corp'
+  const planFromDeck = conserve && shared
   const accesses = (id: string) => {
     const server = hard && v.servers.find(s => s.id === id)
     return server ? centralAccesses(v, server) : 1
@@ -45,10 +49,10 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?
   // Complete a remote before collecting its payout, leaving a click
   // and enough credits for the operation. The first ice installs free.
   return {
-    shared, breach,
-    expandRemotes: style?.horizontal && (!hard || !opponent?.list || expandRemotes(v)),
+    shared, breach, conserve, planFromDeck,
+    expandRemotes: style?.horizontal && (!planFromDeck || expandRemotes(v)),
     reserveRoom: shared && !remoteIncome.some(id => v.decklist?.[id]),
-    prepareIncome: !!opponent?.list && hard && v.corp.clicks >= 2 &&
+    prepareIncome: planFromDeck && v.corp.clicks >= 2 &&
       v.corp.hand.some(f => remoteIncome.includes(f.id!) && (spec(f).cost ?? 0) <= v.corp.credits),
     // A finale starts with a rig and a fortified site. Its accelerated
     // agenda race warrants accepting a breach risk earlier in the game.

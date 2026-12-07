@@ -10,7 +10,6 @@ import { corpInstall } from './install.ts'
 import { defaultServer, deferredScore, findScoringLine } from './scoring.ts'
 
 type Route = NonNullable<CardHints['advancedInstall']>
-const enabled = (x: Context) => x.opponent?.list && x.strategy.shared
 
 // Keep enough to rez the first ice and finish next turn. Spare clicks
 // next turn may buy credits. Do not count a future draw or a second install.
@@ -31,7 +30,7 @@ function cover(x: Context, target: Face, ice: Face, s: Server): Plan {
 }
 
 export function coverDeferredScore(x: Context, s: Server, f: Face) {
-  if (!enabled(x) || s.ice.length || spec(f).type !== 'ice') return
+  if (!x.strategy.planFromDeck || s.ice.length || spec(f).type !== 'ice') return
   const target = s.root.find(isAgenda)
   if (target && deferredScore(x, target)) return cover(x, target, f, s)
 }
@@ -98,7 +97,7 @@ function bestTarget(x: Context, route: Route) {
 
 export function advancedInstallPlay(x: Context, a: Action, f: Face) {
   const route = cardHints[f.id!]?.advancedInstall
-  if (!route || !enabled(x)) return
+  if (!route || !x.strategy.planFromDeck) return
   if (x.roots.some(isAgenda)) return skip
   const c = x.v.corp
   // A normal install behind an existing stop can finish on the same
@@ -122,7 +121,7 @@ export function advancedInstallPlay(x: Context, a: Action, f: Face) {
 }
 
 export function advancedInstallChoice(x: Context, a: Action, f?: Face) {
-  if (!enabled(x) || (a.pickPurpose !== 'install' && a.pickPurpose !== 'trash')) return
+  if (!x.strategy.planFromDeck || (a.pickPurpose !== 'install' && a.pickPurpose !== 'trash')) return
   const { v } = x
   const operation = v.corp.other.findLast(t => t.otherZone === 'resolving')
   const route = cardHints[operation?.id ?? '']?.advancedInstall

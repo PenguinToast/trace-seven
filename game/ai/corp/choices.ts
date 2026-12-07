@@ -253,7 +253,7 @@ function handChoice(x: Context, a: Action, f?: Face) {
   if (recycle && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle')) {
     // All HQ selections move at once. Count both the commitments still
     // in hand and the eligible agendas already waiting in Archives.
-    if (x.opponent?.list && a.pickPurpose === 'trash') {
+    if (x.strategy.conserve && a.pickPurpose === 'trash') {
       const picked = c.hand.filter(t => isAgenda(t) && v.pickProgress?.picked.includes(t.uid)).length
       if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= recycle) return skip
     }
@@ -268,7 +268,7 @@ function handChoice(x: Context, a: Action, f?: Face) {
     return plan(12 - keep(x, f), funds)
   }
   if (source === 'cohort_guidance_program' && a.pickPurpose === 'trash' && f?.id) {
-    if (x.opponent?.list) {
+    if (x.strategy.conserve) {
       if (c.discard.includes(f)) {
         if (!x.roots.some(t => isAgenda(t) && left(t) > 0)) return skip
         return plan(isAgenda(f) ? 18 : 22, 'Advance without revealing an agenda if possible.')
@@ -387,16 +387,16 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   if (a.answer && a.pickPurpose === 'draw') {
     if (c.deck <= 2) return skip
     const filter = cardHints[source ?? '']?.optionalStartFilter
-    if (x.hard && filter) {
+    if ((x.hard || x.strategy.conserve) && filter) {
       if (preserveArchives(x) || c.deck <= filter.look + 1) return skip
       // A full HQ can wait. With only a few activations left in R&D,
       // dig only when both the kept cards and the mandatory draw fit.
-      if (x.opponent?.list && (c.hand.length >= c.handSize ||
+      if (x.strategy.conserve && (c.hand.length >= c.handSize ||
           (c.deck <= 3 * filter.look && c.hand.length + filter.keep + 1 > c.handSize))) return skip
     }
     // Recheck after each payout. The mandatory draw can fill the last
     // slot in HQ, and ordering R&D is useful even if we decline to draw.
-    if (x.opponent?.list && cardHints[source ?? '']?.optionalStartDraw && c.hand.length + 2 > c.handSize)
+    if (x.strategy.conserve && cardHints[source ?? '']?.optionalStartDraw && c.hand.length + 2 > c.handSize)
       return skip
   }
   if (source === 'descent' && a.answer === false && x.hard &&

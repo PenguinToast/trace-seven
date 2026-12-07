@@ -99,11 +99,11 @@ function observeRun(x: Context, m: Memory) {
   }
 }
 
-export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory, opponentList?: OpponentList): Context {
+export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory, opponentList?: OpponentList, skirmish = true): Context {
   if (view.side === 'runner' && view.phase === 'action') m.seen = observe(view, m.seen)
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
-  const x = context(view, difficulty, m, opponentList)
+  const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
   if (view.side === 'runner') observeRun(x, m)
   return x

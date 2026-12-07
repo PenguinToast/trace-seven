@@ -2,6 +2,14 @@
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
+## Which Skirmish tactics transfer
+
+Easy and higher Corp pilots reserve room for the mandatory draw when considering optional draws and filters. They limit how many agendas they put into Archives for a payoff and avoid sacrificing an agenda to trash a resource. Easy keeps its simpler install priorities.
+
+At Medium depth and above, the Corp checks its own income and advancement payoffs before opening more remotes. It can prepare a payout, use a click refund or plan a protected score with Mitosis or Kakurenbo. Medium sees the rig and its own deck. Only fixed Hard can check for an unplayed breaker in the opposing list. Medium Runner budgets for known trash and steal costs, checks for a winning Archives run and remembers a missed card after limited access. Easy Runner keeps its previous policy.
+
+[Adaptive](ADAPTIVE.md) uses the tactics for its current depth. Intro and Intro+ keep their original priorities. The server checks the match type separately from the difficulty so the new Skirmish rules stay out of campaign games, lessons, puzzles, heists, human hints and the skill observer.
+
 ## Hard play under pressure
 
 In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threatens several agendas or the winning points. It checks the hand limit, remaining R&D, visible extra accesses and how much the Runner can pay. A useful ice install can still come first. When recovering cards from Archives, the Corp weighs a refill or a playable defense against more income. It avoids funding an extra layer on an empty remote when it cannot afford to rez that ice even after taking credits for the rest of the turn.
@@ -193,6 +201,33 @@ python3 bench/transfer.py "$results"/*.jsonl
 `PERTURB=1` remains an alias for `both`. A side's three replacements depend on the seed and side alone. Each replacement keeps the copy count, card type, agenda points and icebreaker flag and must pass Open validation. It can change advancement requirements, breaker subtype, economy and the deck's path to victory. The engine sorts card IDs before shuffling, so even unchanged cards can move when a list changes. The old and new policies see identical starting conditions within each comparison.
 
 Evaluation rows include the exact `swaps` for altered lists. With `CORP_REVIEW=1`, `offeredOperations` and `playedOperations` count each title once per game in ordinary Corp action menus. An offer says the play was legal. It may have had no useful target. The [report](bench/transfer.py) rejects incomplete pairs, duplicates and mismatched swaps. Its last line for each Corp compares the two policy gains on the same seeds. The approximate 95% intervals describe variation over those deals against a fixed Runner pilot.
+
+### Measuring what a scoring operation buys
+
+Run `./with-bun bun bench/routeReview.ts select-lists 15` from this directory. [The evaluator](bench/routeReview.ts) plays fixed Hard against fixed Hard on each constructed Runner and each test list with an advanced install operation. It emits one JSON line per deal. Use zero-based `SHARD` and `SHARDS` to partition repetitions.
+
+For each operation used, replay the seed up to its first play and remove that title's play options from then on. The card stays available for other purposes, including discards. Both seats make fresh decisions. The evaluator matches the targeted copy by its original hand or Archives slot and follows it through subsequent moves. Only the evaluator sees that physical identity. Compare `used` and `skipped` for the next action, turns to score or steal, resources at the end of the next Corp turn (or game end if earlier), final resources and winner. Each comparison includes any later uses of that operation. A deal with both titles can contribute to both comparisons.
+
+`offers` records the furthest stage reached per title in each deal. An operation can appear in the menu (`offered`), have no conflicting agenda in play (`free`), have a relevant agenda (`target`), have time and a potential site or ice (`setup`), pass a rough printed-cost screen (`funded`), receive a positive policy score but lose to another action (`outbid`), or be used (`played`). The budget screen ignores actual ice strength, breakers and equally fast normal installs. A funded line can still be a bad play.
+
+### Comparing lower difficulties
+
+These [matched trials](CHECKS.md#scoring-opportunity-costs-and-skirmish-difficulty--december-7-2026) keep the opposite seat at the previous fixed Hard. Adaptive starts each deal at Medium and observes the opposing pilot's actions. Each version uses the same skill estimator. Only the fixed Hard seat receives a registered opponent list.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive ca2040b3 game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1
+EXTRA_SCORING=1 ./with-bun bun league.ts evaluate levels 2 \
+  baseline-easy,baseline easy,baseline baseline-medium,baseline medium,baseline \
+  baseline-adaptive,baseline adaptive,baseline baseline,baseline > "$previous/levels.jsonl"
+EXTRA_SCORING=1 PERTURB=both ./with-bun bun league.ts evaluate levels-mix 2 \
+  baseline-easy,baseline easy,baseline baseline-medium,baseline medium,baseline > "$previous/levels-mix.jsonl"
+./with-bun bun league.ts evaluate access-check 2 baseline,baseline-medium baseline,medium \
+  baseline,baseline-adaptive baseline,adaptive > "$previous/access-check.jsonl"
+PERTURB=both ./with-bun bun league.ts evaluate access-mix 2 \
+  baseline,baseline-medium baseline,medium > "$previous/access-mix.jsonl"
+```
 
 ### Checking scoring routes and the income pivot
 

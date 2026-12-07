@@ -38,6 +38,44 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - **Migration** · Disposable PostgreSQL schemas covered pinned forks, stale replicas, hidden views, retired inputs, rollback across batches and repeat conversion. The [save check](tests/server/checkSaves.test.ts) rejected a mismatched seed and a corrupted ancestor. No production data was converted.
 - **Validation** · All 2,207 tests passed. The production Bun runtime also passed 48 targeted tests. Node and Bun generated identical code for 128 modules. TypeScript, the suspended program compatibility check, 473 campaign clips, all 12 language packs and the production build passed. Verified the local server on port 4310, its manifest, HTML, JS, CSS and WebSocket handshake. The local Docker daemon was unavailable. No UI changes.
 
+## Scoring opportunity costs and Skirmish difficulty · December 7, 2026
+
+### What the operation changed
+
+The [first-use comparison](AI.md#measuring-what-a-scoring-operation-buys) replayed 3,600 fixed Hard deals across 16 Corp lists and 15 Runners. Both pilots kept their lists and shuffles. When the Corp used a scoring operation, a second game disabled plays of that title from the same decision onward. This isolates the choice to play it with the card already in the deck. It cannot price replacing its deck slot. Count the first target once per game, including when a second copy of the operation was played later.
+
+| Operation | Games used | Target scored | Same copy scored without operation | Same copy scored both ways, control as fast or faster | Corp wins without → with | Gained / lost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mitosis | 57 | 48 | 30 | 4 | 35 → 31 | 8 / 12 |
+| Kakurenbo | 104 | 82 | 70 | 54 | 82 → 87 | 9 / 4 |
+
+**Mitosis bought real tempo.** At the end of the following Corp turn or earlier game end, the Corp averaged 1.58 extra points, 5.21 fewer credits, 0.84 fewer cards in HQ and 0.70 fewer ice on HQ and R&D combined. The Runner had gained 0.40 points. At game end the differences were +0.33 Corp and +0.37 Runner points. Nine of the 12 new losses still scored the target. Ten ended on a central, and in 11 the alternative first action was installing ice. For example, in `select-lists/bench-mitosis-spar-weyland/sidechannel/11` the Corp spent down from 13 credits to zero by the time it scored Send a Message, then lost on HQ. The alternative installed Pharos, kept five credits through the same turn and won without scoring that copy.
+
+**Kakurenbo mostly paid for an existing score.** The Corp had 2.39 more credits but only 0.14 more points by the same checkpoint. In 95 games the target was Stoke the Embers from HQ. Only nine recovered an agenda already in Archives, scoring six that the control never scored. Overall, 68 of the 82 successful targets also scored without the operation. In `select-lists/bench-kakurenbo-adv-nbn/nightshift/14` both lines scored Stoke next turn. Kakurenbo left 11 credits versus three and still lost on HQ. All four new losses ended on HQ. A final access identifies where a game ended, without proving that one more layer would have saved it.
+
+**When the AI passed.** Mitosis appeared in 1,453 games. In 446 unused games it passed a rough printed-cost screen and in only two more it earned a positive score but lost to another action. The first screen skips checks for actual stopping power and equally fast conventional installs. Of 1,889 games offering Kakurenbo, 1,592 reached an open board but lacked a relevant target. Another 102 stopped at the budget screen and 16 had a positive play outranked. The observed win changes come from small, selected samples.
+
+**Alternatives tested and left out.** Discounting possible breakers increased Mitosis uses from 35 to 54 in 1,200 deals and displaced 33 ice installs. Wins stayed at 512 (three gained and three lost). Dedicated ambush setups gained three wins in 450 games and lost three on 1,260 fresh deals. Retaining the last useful copy of either operation across 2,400 deals cost 24 ice installs and 125 extra basic credit clicks, with 1,102 → 1,101 wins. More conservative Mitosis rules also failed to repeat. Reserving five extra credits, preferring threatened central defense, or protecting only bare centrals gave 31, 33 and 33 wins against 31. In 82 fresh Mitosis games they gave 45, 43 and 47 against 48. Fixed Hard therefore retains its play thresholds.
+
+### What transfers to other difficulties
+
+[Matched deals against the previous Hard](AI.md#comparing-lower-difficulties) use `ca2040b3` as the baseline. Each seat has two deals per pairing with 15 Runner lists. Corp trials cover 18 stock and 20 additional Corp lists. Runner trials use the 18 stock Corps. Altered samples change three legal playsets on each side. Adaptive starts each game fresh. The final column counts Corp exhaustion for Corp pilots and Runner flatlines for Runner pilots.
+
+| Pilot | Lists | Deals | Wins before → after | Gained / lost | Losses by cause before → after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Easy Corp | Original | 1,140 | 371 → 379 | 30 / 22 | 59 → 33 |
+| Medium Corp | Original | 1,140 | 420 → 430 | 46 / 36 | 38 → 12 |
+| Adaptive Corp | Original | 1,140 | 463 → 483 | 48 / 28 | 31 → 20 |
+| Easy Corp | Both altered | 1,140 | 394 → 405 | 26 / 15 | 59 → 46 |
+| Medium Corp | Both altered | 1,140 | 450 → 468 | 44 / 26 | 51 → 26 |
+| Medium Runner | Original | 540 | 163 → 163 | 10 / 10 | 119 → 116 |
+| Adaptive Runner | Original | 540 | 204 → 206 | 11 / 9 | 85 → 81 |
+| Medium Runner | Both altered | 540 | 147 → 164 | 27 / 10 | 118 → 108 |
+
+Fixed Hard Corp won 555 of the same 1,140 original deals. Easy keeps only the Corp hand and discard safeguards. Adding income planning in a separate Easy trial gained two wins while exhaustion rose from 29 to 39. Medium also gets own-deck planning and known access costs. In screening, broader Medium Corp defense gained another 23 wins across 1,140 deals but broke even on stock decks and increased stalls with ample credits. Medium Runner results varied across sets, including an earlier altered sample that went from 146 to 138. Easy Runner gained nothing from those tactics in screening. Adaptive follows the current depth. Only fixed Hard sees the opponent list. These trials measure play against particular bots, with limited evidence about human practice difficulty.
+
+**Validation.** On the baseline plus these changes, all 2,210 game and server tests passed. The final AI suite passed all 281 tests, including the non-Skirmish control. TypeScript, continuation checks, 473 campaign clips, 12 language packs and the production build passed. All 70 release-note checks passed in Chromium and WebKit across the responsive matrix, including short landscape phones, all Duo sizes, safe areas and mixed input. Checked the translated text, scrolling, rotation, dismissal and focus in emulation. Physical devices were not tested.
+
 ## Dynamic Corp plans · December 7, 2026
 
 [Reproduce the matched comparisons](AI.md#checking-scoring-routes-and-the-income-pivot). Hard played the same shuffle and both open lists against the Hard Runner from `91373eb8`. Only the Corp policy changed. The [20 additional lists](bench/scoringLists.ts) pass deck validation and stay out of player deck selection. All samples use 15 Runner lists. Gains and losses count deals where the winner changed.

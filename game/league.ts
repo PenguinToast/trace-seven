@@ -1,6 +1,8 @@
 /** Offline self-play. Hard gets the opposing starting list in addition to
  * its seat view. Only the label collector and evaluator see hidden cards. */
 import { resolve } from 'node:path'
+import { observePlayer, startAdaptive, startOpponentTurn } from './ai/adaptive.ts'
+import { rival } from './protocol.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
@@ -52,7 +54,7 @@ const styles = variants.length
 // Compare a frozen Hard pilot on the same perturbed lists and shuffles.
 const baseline: typeof choose | undefined = process.env.BASELINE
   ? (await import(resolve(process.env.BASELINE))).choose : undefined
-if (styles.some(pair => pair.split(',').includes('baseline')) && typeof baseline !== 'function')
+if (styles.some(pair => pair.split(',').some(s => s === 'baseline' || s.startsWith('baseline-'))) && typeof baseline !== 'function')
   throw Error('Set BASELINE to an earlier ai.ts exporting choose')
 const shard = Number(process.env.SHARD || 0),
   shards = Number(process.env.SHARDS || 1)
@@ -113,7 +115,10 @@ function unfamiliar(deck: Deck, seed: string, swaps: Swap[]): Deck {
   if (done !== 3) throw Error('Insufficient legal variants for ' + deck.name)
   return d
 }
-function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck) {
+function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, tier?: number) {
+  if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory)
+  if (name === 'baseline-easy' || name === 'baseline-medium')
+    return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory)
   if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
   if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
   // Retain public scouting while withholding the list on just this seat.
@@ -131,6 +136,7 @@ function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: 
   }
   return choose(v, 'hard', memory, opposingDeck.cards)
 }
+const isAdaptive = (name: string) => name === 'adaptive' || name === 'baseline-adaptive'
 let errors = 0
 for (const c of corp)
   for (const r of runner)
@@ -141,6 +147,12 @@ for (const c of corp)
         rightDeck = unfamiliar(library[r], seed, swaps)
       for (const variant of styles) {
         const [left, right] = variant.split(',')
+        // Both versions start with fresh skill. Only the played actions of
+        // the other seat reach the observer. The pilot receives a tier.
+        const adaptive = {
+          corp: isAdaptive(left) ? startAdaptive(undefined, 'runner') : undefined,
+          runner: isAdaptive(right) ? startAdaptive(undefined, 'corp') : undefined,
+        }
         const g = new Match(seed, leftDeck, rightDeck)
         const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
@@ -179,12 +191,17 @@ for (const c of corp)
               v,
               mem[v.side],
               v.side === 'corp' ? rightDeck : leftDeck,
+              adaptive[v.side]?.tier,
             )
             const a = v.actions.find((a) => a.key === key)!
             tail.push(v.phase + ' ' + a.label)
             if (tail.length > 10) tail.shift()
             if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
+            const observer = adaptive[rival(v.side)]
+            if (observer) observePlayer(observer, v, key)
             g.apply(v.side, key)
+            const next = adaptive[g.active]
+            if (next && g.active !== v.active) startOpponentTurn(next, rival(g.active))
             review?.action(v, a, g)
             if (v.active === 'corp' && g.active === 'runner') {
               review?.endTurn(g)
@@ -224,6 +241,7 @@ for (const c of corp)
                     variant,
                     swaps: swaps.length ? swaps : undefined,
                     winner: g.winner,
+                    corpTier: adaptive.corp?.tier, runnerTier: adaptive.runner?.tier,
                     review: review?.finish(g),
                     steps,
                     turns,
