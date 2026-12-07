@@ -5,6 +5,7 @@ import { classes, encounterInstallCost } from '../encounters.ts'
 import { corpTraits } from '../traits.ts'
 import type { Context } from '../context.ts'
 import { isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { scoringDefense } from './defense.ts'
 import { corpInstall } from './install.ts'
 import { defaultServer, deferredScore, findScoringLine } from './scoring.ts'
@@ -41,14 +42,25 @@ export function coverDeferredScore(x: Context, s: Server, f: Face) {
   return tax > 0 ? plan(17 + Math.min(10, tax) / 10, 'Make the Runner pay to reach the exposed agenda.') : skip
 }
 
+// Short agendas can score on the same schedule by installing normally.
+// The second remote can still earn the extra click when it hides an ambush.
+function delayedTarget(hand: Face[], f: Face) {
+  return isAgenda(f) && (left(f) > 3 || hand.some(t => cardHints[t.id!]?.accessDamage?.perAdvancement))
+}
+
+export function strandedInstall(x: Context, f: Face) {
+  const route = cardHints[f.id!]?.advancedInstall
+  if (route?.from !== 'hq' || !route.delayed) return false
+  const { hand } = x.v.corp
+  return !hand.some(t => spec(t).type === 'ice') || !hand.some(t => delayedTarget(hand, t))
+}
+
 function destination(x: Context, route: Route, f: Face, s: Server): Plan {
   if (!isAgenda(f) || !remote(s)) return skip
   const target = { ...f, counters: { advancement: route.counters } }
   const { corp: c } = x.v
   if (route.from === 'hq') {
-    // Ordinary installs already leave a short agenda within three basic
-    // advances. Spend the double only if the second install also matters.
-    if (left(f) <= 3 && !c.hand.some(t => cardHints[t.id!]?.accessDamage?.perAdvancement)) return skip
+    if (!delayedTarget(c.hand, f)) return skip
     if (s.id !== 'new' || c.clicks < 1) return skip
     let ice: Face | undefined, best = 0
     for (const t of c.hand) {
@@ -141,6 +153,21 @@ export function advancedInstallPlay(x: Context, a: Action, f: Face) {
   return bestTarget(after, route)?.play ?? skip
 }
 
+// The agenda has left HQ, but the ice for its remote is still in hand.
+// Any one ice removes the same blank from the next HQ access.
+function exposesHQ(x: Context, asset: Face) {
+  const { v } = x
+  const hq = x.server('hq')
+  if (!x.opponent?.list || !hq) return false
+  const ice = v.corp.hand.find(t => spec(t).type === 'ice')
+  const hand = v.corp.hand.filter(t => t !== asset && t !== ice)
+  const after = { ...v, corp: { ...v.corp, hand } }
+  const risk = agendaRisk(after, hq, centralAccesses(v, hq))
+  if (!risk || risk.win < 0.5 || risk.win <= (x.strategy.breach(hq, ice)?.win ?? 0)) return false
+  const guard = scoringDefense({ ...x, v: after }, hq, v.corp.credits)
+  return !guard.stop && guard.tax <= v.runner.credits + 3
+}
+
 export function advancedInstallChoice(x: Context, a: Action, f?: Face) {
   if (!x.strategy.planFromDeck || (a.pickPurpose !== 'install' && a.pickPurpose !== 'trash')) return
   const { v } = x
@@ -167,6 +194,7 @@ export function advancedInstallChoice(x: Context, a: Action, f?: Face) {
   // agenda and never expose a second agenda as the decoy.
   const damage = cardHints[f.id!]?.accessDamage
   if (route.from === 'hq' && spec(f).type === 'asset') {
+    if (exposesHQ(x, f)) return skip
     if (damage?.perAdvancement && damage.cost <= v.corp.credits)
       return plan(8, 'Pair the agenda with an advanced ambush.')
     if (corpTraits.sustainedAssets.has(f.id!) && !spec(f).unique)

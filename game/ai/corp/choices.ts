@@ -5,7 +5,7 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
-import { advancedInstallChoice } from './advancedInstall.ts'
+import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { costsScore } from './recycling.ts'
@@ -32,7 +32,18 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (recovery) return recovery
   if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
     return retributionTarget(x, f)
-  if (x.hard && x.strategy.planFromDeck && a.discardCount && f &&
+  if (x.hard && x.strategy.planFromDeck && f?.id && x.v.corp.hand.includes(f) &&
+      (a.discardCount || x.v.focus?.id === 'hansei_review' || a.pickPurpose === 'returnToDeck')) {
+    // A card returned to R&D can come back with the missing piece.
+    // Avoid throwing away a future scoring route on a permanent discard.
+    if (a.pickPurpose === 'returnToDeck' && strandedInstall(x, f))
+      return plan(22, 'Keep useful cards while the delayed scoring route lacks a target or ice.')
+    // Keep a live accelerator over routine discards, but if forced to
+    // choose between it and the agenda itself, keep the agenda.
+    if (!isAgenda(f) && costsScore(x, f, a.pickPurpose === 'returnToDeck' ? 'deck' : 'discard'))
+      return plan(6, 'Keep the tool that makes the next score possible.')
+  }
+  if (x.hard && x.strategy.planFromDeck && a.discardCount && f && isAgenda(f) &&
       !has(x.roots, 'regenesis')) {
     const capacity = x.roots.reduce((n, t) =>
       t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
@@ -43,7 +54,7 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     const available = agendas.filter(t => x.v.actions.some(o => o.card === t.uid))
     const picked = agendas.length - available.length
     if (capacity && costsScore(x, f, 'discard')) return skip
-    if (capacity && isAgenda(f) && available.length > 1 && picked + c.discard.filter(isAgenda).length < capacity)
+    if (capacity && available.length > 1 && picked + c.discard.filter(isAgenda).length < capacity)
       return plan(24 + left(f), 'Keep a scoring target and recycle surplus agendas from Archives.')
   }
   if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)

@@ -34,7 +34,7 @@ export function protectCentral(x: Context, best: Pick, evaluate: (a: Action, f: 
   // ice and the accelerator also leave HQ, changing its agenda density.
   const steps = immediate ? Math.max(0, needed - (line?.amount ?? 0)) : Math.max(0, needed - 3 - bonusAdvance(x))
   const budget = reclaim ? c.credits - reclaim.cost : (action.poolAfter ?? c.credits - (action.creditCost ?? 0)) + (reward?.credits ?? 0) -
-    (line?.cost ?? 0) - steps + (steps && !line?.amount ? incomeOnAdvance(x) : 0)
+    (line?.cost ?? 0) - steps + (steps && !line?.amount && !route?.counters ? incomeOnAdvance(x) : 0)
   const hand = c.hand.filter(t => t !== card && t !== agenda && t !== install?.cover && t.uid !== (reclaim?.tool ?? line?.uid))
   const discard = c.discard.filter(t => t !== agenda)
   // Reclaiming a stolen agenda raises the points needed to win on a breach.

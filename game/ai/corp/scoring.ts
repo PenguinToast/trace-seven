@@ -330,8 +330,9 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const now = Math.max(0, needed - 3 - (x.easy ? 0 : bonusAdvance(x)))
   // Leave no more work than can be finished next turn. If that
   // requires an advance now, reserve the promised credits first.
-  if (now > c.clicks - Number(x.v.phase !== 'choice')) return skip
-  const income = now ? incomeOnAdvance(x) : 0
+  const spareClicks = c.clicks - Number(x.v.phase !== 'choice') - now
+  if (spareClicks < 0) return skip
+  const income = now && !counters(f) ? incomeOnAdvance(x) : 0
   const reserve = Math.max(0, c.credits - now + income)
   const guard = scoringDefense(x, s, reserve)
   if (!s.ice.length || guard.tax < 1.3) return skip
@@ -363,9 +364,23 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     if (f.id === 'regenesis') score += archivePrize(x)
     const later = needed - now
     const nextActions = Math.max(Math.ceil(later / 2), later - bonusAdvance(x))
-    const after = reserve - guard.paid + c.clicks - 1 - now + (incomeOnAdvance(x) ? 1 : 0)
-    if (after + 3 - nextActions < nextActions) {
+    // A spare click can earn one credit. The first basic advance pays
+    // its refund only once and requires a credit up front. A card that
+    // arrived with counters cannot earn a fresh-card refund.
+    const spare = spareClicks + 3 - nextActions
+    const bank = reserve - guard.paid + spare
+    const refund = !now && !counters(f) && bank > 0 && later > 0 ? incomeOnAdvance(x) : 0
+    if (bank + refund < nextActions) {
       if (narrow) return skip
+      // Passing twice gives the Runner another attack. Wait for income
+      // unless holding the agenda in HQ is itself dangerous.
+      if (x.opponent?.list && x.v.phase === 'action' && !split && !contest &&
+          c.deck >= drawReserve && c.hand.filter(isAgenda).length < 3) {
+        const hq = x.server('hq')
+        const risk = hq && x.strategy.breach(hq)
+        if (!hq || !risk || (!risk.win && risk.hit < 0.5) || scoringDefense(x, hq, c.credits).stop)
+          return skip
+      }
       score -= 3.2
     }
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45

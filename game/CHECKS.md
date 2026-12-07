@@ -46,6 +46,41 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Kikai and Mitosis Weyland · December 7, 2026
+
+### Is Mitosis causing the losses?
+
+The two [benchmark variants](bench/scoringLists.ts) replace three copies of Petty Cash in Kikai and three copies of Sprint in High Rise. Neither result describes the unmodified list. With the `6abcad8d` pilots the [route review](AI.md) ran 150 deals against each of 15 Runners per list, using `twin-audit`. After the first play it replayed that deal with further plays of the operation blocked starting at that same decision. Both pilots retained the same cards, legal discard options and opponent lists. The experiment measures using Mitosis when selected. It cannot measure the value of replacing a different card at deck construction.
+
+| Corp | Played / deals | Target scored by next turn | Wins with / without | Gained / lost |
+| --- | ---: | ---: | ---: | ---: |
+| Kikai | 16 / 2,250 | 16 | 7 / 4 | 5 / 2 |
+| Weyland | 84 / 2,250 | 68 | 53 / 54 | 14 / 15 |
+
+All 84 Weyland targets were Send a Message. The Corp was ahead by 1.88 points on average through the following turn, but held 7.13 fewer credits. Accepting an estimated grip answer risk up to 20% instead of checking for any affordable listed breaker increased use to 29 and 123 games respectively. That gained two wins on Kikai and cost four on Weyland. We kept the existing breaker check.
+
+### Different plans, same scoring budget
+
+The final comparison used new deals against the same Hard Runner from `6abcad8d`. Each Corp played 50 deals per Runner on the original benchmark lists (`final-pair`) and 50 with three legal playset changes per side (`final-varied`). Both pilots received the actual opposing list. The [league](league.ts) used `EXTRA_SCORING=1 CORP=bench-mitosis-nrdb92328,bench-mitosis-spar-weyland CORP_REVIEW=1 REMOTE_REVIEW=1` with `baseline,baseline new,baseline` and `PERTURB=both` for the second set.
+
+| Corp | Original wins | Both lists altered | Combined wins | Gained / lost |
+| --- | ---: | ---: | ---: | ---: |
+| Kikai | 313 → 313 | 329 → 331 | 642 → 644 | 27 / 25 |
+| Weyland | 441 → 456 | 472 → 485 | 913 → 941 | 71 / 43 |
+
+We replayed all 166 winner changes and matched winners and game lengths. First differences identify decision points. Later draws and responses can change the result.
+
+- **Weyland** won 850 of its original 913 wins on points. In all 114 flips the earlier pilot first installed an agenda, including 72 copies of Send a Message. In `final-varied/bench-mitosis-spar-weyland/nrdb99237/41`, three credits behind Whitespace left only one after the projected rez. The Runner stole the agenda. Waiting a turn left seven behind the same ice and the Corp scored. Across 1,500 games, first handoffs scored on the next Corp turn rose from 2,885/4,241 to 3,121/4,177. Immediate steals fell from 777 to 725. Turns waiting with agendas increased from 7,300 to 8,464.
+- **Kikai** won 521 of its original 642 wins by flatline. The first difference in 40 flips was the card returned to R&D, split 20 wins each. In `final-pair/bench-mitosis-nrdb92328/sidechannel/19`, discarding Diviner kept Moon Pool and let the Corp score Longevity Serum next turn. This is a real missed line. Two net wins are too few to establish a general gain. In a separate 600-deal trial, drawing for a recycling asset whenever the bank and hand had room cost six net wins. We kept normal draw priorities.
+
+A broader discard rule that also threw away delayed installs missing a piece lost seven net wins on 2,400 exploratory deals. The final pilot limits that preference to returns to R&D and protects usable accelerators on mandatory discards. It also checks the optional second Mitosis install against the chance of exposing a winning steal from HQ after the covering ice leaves.
+
+### Transfer beyond the two lists
+
+For 38 Corp lists × 15 Runners × six deals in each condition, wins rose from 1,700 to 1,712 on `full-clean` and 1,858 to 1,864 on `full-swaps`. Of 6,840 games, 241 changed to wins and 223 changed to losses. The gain was small and uneven across lists, with 18 up, 17 down and three tied. Kikai and Weyland variants went 74 → 74 and 126 → 124 on their smaller 180-deal slices. First handoffs scored next turn rose from 9,754/15,973 to 10,415/15,654, but HQ losses rose from 939 to 946 and exhaustion losses from 91 to 100. More successful scoring attempts do not guarantee more match wins.
+
+Checked the What’s new dialog in Chromium and WebKit at all 29 responsive sizes, including short landscape phones and all ten iPhone Duo layouts. Chromium also covered eight display and safe-area overrides and both mixed-input modes. Checked translated text, scrolling, rotation, dismissal, reopening and keyboard focus in emulation.
+
 ## Keeping scoring routes · December 7, 2026
 
 ### The nine Corp regressions
