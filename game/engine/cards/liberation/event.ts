@@ -139,6 +139,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   eye_for_an_eye: {
+    ai: { access: { server: 'hq', when: 'source', cards: 1 } },
     tagsBeforeAccess: success => success === 'hq',
     accessBonus: (_g, _p, { success }) => success === 'hq' ? 1 : 0,
     when: { success: (g) => g.run?.server === 'hq' },
@@ -342,6 +343,7 @@ export const eventCards: Record<string, Definition> = {
         : [],
   },
   trick_shot: {
+    ai: { access: { server: 'rd', when: 'source', cards: 1 } },
     accessBonus: (_g, p, { success }) => success === 'rd' && !p.marks.again ? 1 : 0,
     creditFor: duringRun,
     play: runAt('rd', function* (g, p) { g.store(p, 4) }),

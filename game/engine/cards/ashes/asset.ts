@@ -46,10 +46,13 @@ export const assetCards: Record<string, Definition> = {
       if (yield* g.yes(C, msg('Gain 2 credits?'), p)) g.gain(C, 2)
     }),
   },
-  public_health_portal: atStart(orderAs('revealRD', function* (g) {
-    g.revealCards(C, g.corp.deck.slice(0, 1))
-    g.gain(C, 2)
-  })),
+  public_health_portal: {
+    ...atStart(orderAs('revealRD', function* (g) {
+      g.revealCards(C, g.corp.deck.slice(0, 1))
+      g.gain(C, 2)
+    })),
+    ai: { deferredIncome: true },
+  },
   storgotic_resonator: {
     turnLimits: [turnLimit('Power gain', g => g.flags.firstFactionTrash, runnerHasFaction)],
     oncePerTrash: true,

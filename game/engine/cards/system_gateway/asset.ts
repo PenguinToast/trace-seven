@@ -6,6 +6,7 @@ import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.t
 
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
+    ai: { deferredIncome: true },
     orderText: { turnStart: (_g, p) => p.counters.credit > 3
       ? msg('Take 3₡.') : msg('Take the last {0}₡, trash Nico and draw 1.', p.counters.credit) },
     rez: load(9),
@@ -73,5 +74,9 @@ export const assetCards: Record<string, Definition> = {
       },
     },
   },
-  regolith_mining_license: { rez: load(15), abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)) },
+  regolith_mining_license: {
+    ai: { deferredIncome: true },
+    rez: load(15),
+    abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)),
+  },
 }

@@ -60,6 +60,7 @@ export const assetCards: Record<string, Definition> = {
         g.changeClicks('corp', 2, p)
       }
     })),
+    ai: { deferredIncome: true },
   },
   byte: {
     revealFromRD: true,
@@ -104,6 +105,7 @@ export const assetCards: Record<string, Definition> = {
       if (g.store(p, -4) <= 0) yield* g.trash(p)
       yield* g.draw(C, 1)
     })),
+    ai: { deferredIncome: true },
   },
   plutus: {
     canRez: (g, _p, discount) =>

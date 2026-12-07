@@ -1,3 +1,4 @@
+import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card } from '../catalog.ts'
@@ -278,7 +279,26 @@ export type AbilityLimit = {
   spent: (g: Game, p: Piece) => LimitState
   applies?: (g: Game, p: Piece, viewer: Viewer) => LimitState
 }
+// Public, serializable facts shared with browser hints. Conditions that
+// depend on a position are evaluated from the deciding seat's view.
+export type BreakDiscount = {
+  kind: 'weaken' | 'break'
+  amount: number
+  counter?: 'virus' | 'power'
+  cost?: number
+  target?: 'host' | 'marked'
+  afterBreak?: true
+  onEncounter?: true
+}
+export type CardHints = {
+  access?: AccessHint
+  discount?: BreakDiscount
+  deferredIncome?: true
+  stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }
+}
+
 export type Definition = {
+  ai?: CardHints
   turnLimits?: AbilityLimit[]
   runLimits?: AbilityLimit[]
   // Identities that count the first matching occurrence with a use stamp

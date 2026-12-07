@@ -26,6 +26,7 @@ import {
   trashHand,
 } from '../shared/events.ts'
 
+const finalityAccess = 3
 const coreCost: Effect = function* (g, p) {
   yield* g.damage(1, 'core', p, true)
 }
@@ -120,7 +121,8 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   finality: {
-    accessBonus: (_g, _p, { success }) => success === 'rd' ? 3 : 0,
+    ai: { access: { server: 'rd', when: 'source', cards: finalityAccess } },
+    accessBonus: (_g, _p, { success }) => success === 'rd' ? finalityAccess : 0,
     payExtra: coreCost,
     when: { success: g => g.run?.server === 'rd' },
     play: function* (g, p) {
@@ -128,7 +130,7 @@ export const eventCards: Record<string, Definition> = {
     },
     on: {
       success: orderAs('fixed', function* (g) {
-        g.run!.extra += 3
+        g.run!.extra += finalityAccess
       }),
     },
   },

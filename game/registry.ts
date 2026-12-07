@@ -2,7 +2,7 @@ import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { cards } from './catalog.ts'
-import { registry, type Definition } from './engine/api.ts'
+import { registry, type CardHints, type Definition } from './engine/api.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
 import { borealis } from './engine/cards/borealis/index.ts'
 import { elevation } from './engine/cards/elevation/index.ts'
@@ -31,6 +31,9 @@ for (const { sets, byType } of cycles) {
 // Their scenario text is evaluated by HeistRules and Effects.
 for (const print of systemPrintings) registry[print.card.id] = systemDefinition(print)
 export { registry }
+export const cardHints: Partial<Record<string, CardHints>> = Object.fromEntries(
+  Object.entries(registry).flatMap(([id, d]) => d.ai ? [[id, d.ai]] : []),
+)
 export const { icePreview, breakerRates } = encounterData(cards, registry)
 // Public triggers help both bots and browser hints recognize asset engines.
 const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>

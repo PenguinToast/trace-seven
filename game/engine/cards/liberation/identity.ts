@@ -52,6 +52,7 @@ export const identityCards: Record<string, Definition> = {
         !g.run!.flags.broken &&
         !!(g.run!.flags['breaching:rd'] || g.run!.flags['breaching:hq']),
     ),
+    ai: { access: { when: 'uniced', once: true, cards: 1 } },
   },
   arissana_rocha_nahu_street_artist: {
     smartBluff: (g, p, window) => duringRun(g) && once(g, p) && !!g.runner.hand.length &&

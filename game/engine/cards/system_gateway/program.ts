@@ -29,16 +29,20 @@ const virusCard = (fx = virus): Definition => ({
   on: { turnStart: fx },
 })
 
+const botulus = { kind: 'break', amount: 1, counter: 'virus', cost: 1, target: 'host' } as const
+const leech = { kind: 'weaken', amount: 1, counter: 'virus', cost: 1 } as const
+
 export const programCards: Record<string, Definition> = {
   botulus: {
+    ai: { discount: botulus },
     ...virusCard(),
     hostIce: true,
     abilities: toolBreak(
-      'Break 1 · spend a virus', 1, '1 virus',
+      'Break 1 · spend a virus', botulus.amount, '1 virus',
       function* (g, p) {
-        add(p, 'virus', -1)
+        add(p, botulus.counter, -botulus.cost)
       },
-      (g, p) => g.run?.ice === p.host && p.counters.virus > 0,
+      (g, p) => g.run?.ice === p.host && p.counters.virus >= botulus.cost,
     ),
   },
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
@@ -54,12 +58,13 @@ export const programCards: Record<string, Definition> = {
     }, undefined, { additionalCost: true }),
   },
   leech: {
+    ai: { discount: leech },
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p) => ({ reduction: p.counters.virus || 0 }),
     when: { success: (g) => central(g.run?.server) },
     on: { success: virus },
     abilities: (g, p, s, ph) =>
-      s === 'runner' && ph === 'encounter-ice' && p.counters.virus
+      s === 'runner' && ph === 'encounter-ice' && p.counters.virus >= leech.cost
         ? [
             {
               kind: 'ability',
@@ -67,8 +72,8 @@ export const programCards: Record<string, Definition> = {
               pickVerb: 'Weaken',
               exec: function* () {
                 const r = g.run!
-                add(p, 'virus', -1)
-                r.boosts[r.ice!.uid] = (r.boosts[r.ice!.uid] || 0) - 1
+                add(p, leech.counter, -leech.cost)
+                r.boosts[r.ice!.uid] = (r.boosts[r.ice!.uid] || 0) - leech.amount
               },
             },
           ]
@@ -87,6 +92,7 @@ export const programCards: Record<string, Definition> = {
     )),
   },
   conduit: {
+    ai: { access: { server: 'rd', when: 'source', cards: { counter: 'virus' } } },
     accessBonus: (g, p, { success, server }) =>
       success && server === 'rd' && source(g, p) ? p.counters.virus || 0 : 0,
     abilities: click('Run R&D · extra access per virus', msg('Run R&D'), runAt('rd')),

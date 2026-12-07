@@ -67,6 +67,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   jailbreak: {
+    ai: { access: { when: 'source', cards: 1 } },
     accessBonus: (g, p, { success }) => success && g.run?.source === p && g.run.flags['eligible:' + success] ? 1 : 0,
     readsStackOnSuccess: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server],
     play: runEvent(s => s.id === 'hq' || s.id === 'rd'),

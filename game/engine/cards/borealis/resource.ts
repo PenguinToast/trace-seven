@@ -31,6 +31,7 @@ const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + s
 const bankharTarget = (g: Game, p: Piece) => g.servers.find(s => bankharSite(g, p, s.id) &&
   (!g.flags['encountered:' + s.id] || g.firstEncounters.some(t => t.server === s.id)))
 const lunchCredits = 3
+const twinningAccess = 2
 
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
@@ -67,8 +68,9 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_twinning: {
+    ai: { access: { cards: { counter: 'power', max: twinningAccess } } },
     turnLimits: [turnLimit('Power gain', g => g.flags.spendInstalled)],
-    accessBonus: (_g, p) => Math.min(2, power(p)),
+    accessBonus: (_g, p) => Math.min(twinningAccess, power(p)),
     when: {
       spendInstalled: (g) => g.flags.spendInstalled === 1,
       breach: breachMain,
@@ -79,7 +81,7 @@ export const resourceCards: Record<string, Definition> = {
         const n = yield* g.choose(
           R,
           msg('Spend power counters for extra accesses from {0}? You have {1}.', g.run!.flags['breaching:hq'] ? msg('HQ') : msg('R&D'), power(p)),
-          amounts(Math.min(2, power(p))).map(o => ({
+          amounts(Math.min(twinningAccess, power(p))).map(o => ({
             ...o,
             ...labeled(msg(['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode])),
           })),

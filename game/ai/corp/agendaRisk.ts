@@ -1,6 +1,8 @@
 import { cards } from '../../catalog.ts'
+import { projectedAccesses } from '../../engine/accessHints.ts'
+import { cardHints } from '../../registry.ts'
 import type { Face, Server, View } from '../../types.ts'
-import { counters, has, isAgenda, spec } from '../shared.ts'
+import { isAgenda, spec } from '../shared.ts'
 
 function combinations(n: number, k: number) {
   if (k < 0 || k > n) return 0
@@ -10,8 +12,9 @@ function combinations(n: number, k: number) {
 }
 
 function stealValue(id: string, archives = false) {
-  if (id === 'project_vacheron' && !archives) return 0
-  return (cards[id].points ?? 0) - Number(id === 'let_them_dream')
+  const points = cardHints[id]?.stolenPoints
+  if (points?.delayedOutsideArchives && !archives) return 0
+  return (cards[id].points ?? 0) + (points?.adjustment ?? 0)
 }
 
 // Recover the multiset, never the order. Incomplete lists and scripted
@@ -78,35 +81,9 @@ export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face)
 // Estimate the next ordinary central run from public tools. Sources in
 // an unseen grip don't count. A declared event can replace a Conduit run.
 export function centralAccesses(v: View, s: Server) {
-  const hq = s.id === 'hq'
   const live = v.run?.server === s.id
-  const source = live ? v.runSource?.id : undefined
-  const available = (f: Face) => !live || !f.turnLimits?.[0]?.used
-  const id = v.runner.identity
-  let count = 1
-  if (id.id === 'mercury_chrome_libertador' && !id.suppressed && available(id) && !s.ice.length) count++
-  const system = hq ? 'switchboard' : 'index'
+  const system = s.id === 'hq' ? 'switchboard' : 'index'
   const systems = v.heist?.systems
-  if (systems?.runner.includes(system) && (!live || !systems.used.includes(system))) count++
-  let conduit = 0
-  for (const f of v.rig) {
-    const power = counters(f, 'power')
-    if (f.id === 'the_twinning') count += Math.min(2, power)
-    if (f.id === 'rotary' || (f.id === 'manuel_lattes_de_moura' && v.runner.tags)) count++
-    if (hq) {
-      if (f.id === 'docklands_pass' && available(f)) count++
-      if (f.id === 'virtuoso' && s.marked && available(f)) count++
-      if (f.id === 'cupellation' && f.hosted?.length && v.runner.credits) count += 2
-    } else {
-      if (f.id === 'conduit' && (!live || v.runSource?.uid === f.uid)) conduit = Math.max(conduit, counters(f, 'virus'))
-      if (f.id === 'devadatta_drone' && power) count++
-      if (f.id === 'wake_implant_v2a_jrj') count += Math.min(3, power)
-    }
-  }
-  if (source === 'jailbreak' || (hq ? source === 'eye_for_an_eye' : source === 'trick_shot')) count++
-  if (hq && source === 'tailgate') count += 2
-  if (!hq && source === 'finality') count += 3
-  count += conduit
-  if (!hq && count > 1 && has(v.rig, 'pretty_mary_da_silva')) count++
-  return count
+  const bonus = systems?.runner.includes(system) && (!live || !systems.used.includes(system))
+  return projectedAccesses(v, s, cardHints, bonus ? 2 : 1)
 }

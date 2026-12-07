@@ -1,4 +1,5 @@
 import { corpTraits } from '../traits.ts'
+import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -67,18 +68,13 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
   return room
 }
 
-const deferredIncome = new Set([
-  'regolith_mining_license', 'nico_campaign', 'otto_campaign', 'refuge_campaign',
-  'public_health_portal', 'anthill_excavation_contract',
-])
-
 // On the last click even a mine cannot pay before the Runner can
 // trash it. Keep the card as cover in HQ when money is plentiful.
 export function exposedIncome(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r, rig } = x.v
   if (!x.hard || !x.strategy.shared || x.v.phase !== 'action' || c.clicks !== 1 ||
       c.credits < 10 || c.hand.length > c.handSize || s.ice.length || s.root.length ||
-      !deferredIncome.has(f.id!)) return false
+      !cardHints[f.id!]?.deferredIncome) return false
   return has(rig, 'gourmand') || (r.identity.id === 'rene_loup_arcemont_party_animal' &&
     (has(rig, 'demolisher') || (has(rig, 'carnivore') && r.hand.length >= 2)))
 }
