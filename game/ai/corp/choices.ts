@@ -8,6 +8,7 @@ import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
+import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
 import { defaultServer, recoverable } from './scoring.ts'
@@ -30,6 +31,18 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (recovery) return recovery
   if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
     return retributionTarget(x, f)
+  if (x.hard && x.strategy.planFromDeck && a.pickPurpose === 'discard' && f && isAgenda(f) &&
+      !has(x.roots, 'regenesis')) {
+    const capacity = x.roots.reduce((n, t) =>
+      t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives ?? 0) : n, 0)
+    // Turn-end discards stay in HQ until the complete group is chosen.
+    // Count the commitments already missing from this menu.
+    const c = x.v.corp
+    const agendas = c.hand.filter(isAgenda)
+    const picked = agendas.filter(t => !x.v.actions.some(o => o.card === t.uid)).length
+    if (capacity && agendas.length - picked > 1 && picked + c.discard.filter(isAgenda).length < capacity)
+      return plan(24 + left(f), 'Keep a short agenda and recycle surplus agendas from Archives.')
+  }
   if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
   return (
@@ -254,6 +267,8 @@ function handChoice(x: Context, a: Action, f?: Face) {
     // All HQ selections move at once. Count both the commitments still
     // in hand and the eligible agendas already waiting in Archives.
     if (x.strategy.conserve && a.pickPurpose === 'trash') {
+      if (x.hard && v.run?.server === 'hq')
+        return hqRescue(x, recycle).includes(f) ? plan(16, protect) : skip
       const picked = c.hand.filter(t => isAgenda(t) && v.pickProgress?.picked.includes(t.uid)).length
       if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= recycle) return skip
     }

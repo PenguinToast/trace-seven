@@ -47,6 +47,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', gainNine, 3) },
   fransofia_ward: {
+    ai: { iceRezModifier: { amount: 1 } },
     mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },
     when: { encounter: (g) => g.corp.credits >= 15 },
     on: {

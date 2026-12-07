@@ -1,8 +1,9 @@
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
+import { counters, isAgenda, left, plan, type Plan, skip, spec, stealValue } from '../shared.ts'
 import { corpTraits } from '../traits.ts'
+import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { rezPrice } from './defense.ts'
 import { actionType } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
@@ -57,6 +58,30 @@ function clickAsset(x: Context, position: ScoringPosition, f: Face, mode?: strin
   }
 }
 
+// Hide the fewest agendas that minimize the chance of losing this breach.
+// Multiaccess can win on a pair even when neither agenda is lethal alone.
+export function hqRescue(x: Context, capacity: number) {
+  const { v } = x
+  const hq = x.server('hq')
+  let risk = hq && x.strategy.breach(hq)?.win
+  if (!hq || !risk) return []
+  const c = v.corp
+  const slots = capacity - c.discard.filter(t => t.facedown && isAgenda(t)).length
+  const agendas = c.hand.filter(isAgenda).sort((a, b) => stealValue(b.id!) - stealValue(a.id!))
+  const accesses = centralAccesses(v, hq)
+  let count = 0
+  for (let n = 1; n <= slots && n <= agendas.length && risk; n++) {
+    const hidden = agendas.slice(0, n)
+    const hand = c.hand.filter(t => !hidden.includes(t))
+    const after = agendaRisk({ ...v, corp: { ...c, hand } }, hq, accesses)!
+    if (after.win < risk) {
+      count = n
+      risk = after.win
+    }
+  }
+  return agendas.slice(0, count)
+}
+
 export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
   const { v } = x
   const { corp: c, runner: r } = v
@@ -72,6 +97,10 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
       if (c.deck < 2 || (c.deck === 2 && !c.discard.length)) return skip
       if (breach && ((site?.id === 'archives' && agendasInArchives(x)) || threatened(x, f)))
         return plan(16, 'Draw and recycle cards before the Runner can access them.')
+      if (action && c.clicks && x.hard && x.strategy.planFromDeck && !position.installed &&
+          c.hand.length > c.handSize - 2 && c.hand.filter(isAgenda).length >= 3 &&
+          c.deck > 6 && !agendasInArchives(x) && !decoy(x, f))
+        return plan(7.5, 'Draw for options and recycle excess agendas at discard.')
       return action && c.clicks && !decoy(x, f) && c.hand.length <= c.handSize - 2
         ? plan(9, 'Refill HQ while you still have clicks to play the cards.') : skip
     }
@@ -97,6 +126,10 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
         ? plan(12, 'Prevent breakers from breaking the approaching bioroid.') : skip
     }
     case 'moon_pool':
+      if (!f.rezzed && x.roots.some(t => t.id === f.id && t.rezzed && !t.suppressed)) return skip
+      if (x.hard && x.strategy.planFromDeck && breach && site?.id === 'hq' &&
+          hqRescue(x, cardHints[f.id]?.recycleAdvance ?? 0).length)
+        return plan(10, 'Recycle agendas before the Runner can win from HQ.')
       return breach && site?.id === 'archives' && c.discard.some(t => t.facedown && isAgenda(t))
         ? plan(10, 'Recycle facedown agendas before the Archives breach.') : skip
     case 'drago_ivanov':

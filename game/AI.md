@@ -16,7 +16,9 @@ Before committing to an agenda, fixed Hard Skirmish [compares scoring with defen
 
 The Corp keeps an immediate winning score. Otherwise it checks whether a winning steal is possible on a reachable central. A credit can keep a stop affordable. If the conditional win chance is at least 75%, or an install short of victory concentrates HQ to at least a 50% chance of hitting an agenda, it can spend the click on a legal, affordable layer that actually stops the projected run. An ordinary nonwinning steal alone does not justify delaying the score. The policy leaves paid choices and follow-up advances alone. It does not guarantee the Runner will choose that central or model the next turn's draws.
 
-[Remote and central defense](ai/corp/defense.ts) share a check for a lone layer removable with visible tools or answerable by a hosted program in the heap. The Corp does not assume a single answer will work on multiple layers. When a draw during a delayed install makes the planned ice breakable, the Corp can still install it to tax the run.
+[Remote and central defense](ai/corp/defense.ts) price one visible bypass or removal against the remaining layers and root upgrades. The Corp pays the rez fee even if the Runner trashes that ice. A fresh Flyswatter purge clears virus discounts before the encounter. A visible search or heap swap can bring in a matching breaker or a hosted answer to a single layer. When a draw during a delayed install makes the planned ice breakable, the Corp can still install it to tax the run.
+
+Hard uses the same forecast when choosing ice for a scoring remote. It counts visible rez modifiers and can pass on a payable outer break to keep an inner stop funded over an agenda. When choosing a first layer with alternatives in HQ, it discounts an apparent stop by the chance of an affordable matching program in the grip. The estimate samples unseen copies without replacement from grip and stack. It allows two basic credits after installing and running. It ignores tutors in hand, memory constraints and the Runner's preferences. This estimate alone cannot veto an ordinary scoring attempt.
 
 In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threatens several agendas or the winning points. It checks the hand limit, remaining R&D, visible extra accesses and how much the Runner can pay. A useful ice install can still come first. When recovering cards from Archives, the Corp weighs a refill or a playable defense against more income. It avoids funding an extra layer on an empty remote when it cannot afford to rez that ice even after taking credits for the rest of the turn.
 
@@ -59,6 +61,8 @@ The Corp checks its own asset supply before spreading out. The current heuristic
 ### Damage, recycling and protected remotes
 
 Hard Skirmish budgets optional turn-start filtering against HQ space and the mandatory draw. When R&D has at most three activations left, both the kept cards and the mandatory draw must fit. Cohort Guidance Program can use a spare card in Archives to advance, preferring to leave agendas facedown. Before trading a card from HQ it checks the remaining draws and keeps the pieces of a damage finish.
+
+With Spin Doctor active, Hard can discard surplus agendas while keeping a short scoring target. Existing Archives agendas and pending selections use up the same two recovery slots. When three or more agendas clog HQ, the Corp can also rez the Doctor to draw for options if R&D is deep enough. Before a winning HQ breach, Moon Pool can hide the smallest group of high-value agendas that minimizes the chance of losing, including on multiaccess. It reserves space for facedown agendas in Archives.
 
 The [scoring search](ai/corp/scoring.ts) can spend a click to install a recycling asset from HQ, pay its rez cost and convert spare agendas into counters on the same turn. The target itself and faceup Archives cards contribute nothing. Pending selections and facedown agendas count against the same capacity. The [damage search](ai/corp/tactics.ts) tries both orders of two operations and tracks tags spent. It can earn missing credits or draw for a single lethal operation if a copy remains in its own R&D and there is time to play it. Prevention can still save the Runner.
 
@@ -111,6 +115,20 @@ EXTRA_ASSETS=1 CORP=bench-palisade,bench-b_1001,bench-virtual_service_agent,benc
 ```
 
 League reviews count tags given, tags attributed to ice, basic tag clears, credits entering the Corp pool from assets, basic credit actions and accepted optional draw prompts. A positive asset payout is gross income. Basic clears exclude tags removed by other effects. Treat these counters as diagnostics because game lengths and opportunities vary.
+
+### Reviewing remote defense
+
+Run from `game/`. The [remote evaluator](bench/remoteReview.ts) follows each physical agenda from its first handoff to the Runner. It records a theft that turn or a score on the next Corp turn. A stop means the forecast sees no way through one layer with the visible tools it models. A high tax can also deter a run. The evidence includes turns when the Runner went elsewhere. Both pilots are evaluated with the same current forecast, including the baseline.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive e0156a0c game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" CORP_REVIEW=1 REMOTE_REVIEW=1 EXTRA_SCORING=1
+./with-bun bun league.ts evaluate lane-fresh 6 baseline,baseline new,baseline > /tmp/remote.jsonl
+PERTURB=both ./with-bun bun league.ts evaluate lane-remix 6 baseline,baseline new,baseline > /tmp/remote-remix.jsonl
+```
+
+`remotes.choices` counts ordinary remote ice placements with an agenda in HQ and multiple legal options. `missedStops` counts those where another option on that server would stop the projected run with the credits available immediately. It cannot say whether a different server, later income or a more expensive ice would win the game. See the [paired results](CHECKS.md#remote-defense-and-hq-recovery--december-7-2026).
 
 ### Reviewing Corp losses
 

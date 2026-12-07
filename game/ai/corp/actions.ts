@@ -1,6 +1,6 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, planBreak } from '../encounters.ts'
+import { iceEffects, iceFee, planBreak } from '../encounters.ts'
 import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
@@ -9,7 +9,7 @@ import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
-import { iceFee, upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
+import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
   bonusAdvance,
@@ -218,14 +218,14 @@ function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   const fee = rezPrice(a, f)
   // If we can only rez one layer, prefer a stop to a cheap break.
   // Quote the inner ice alone so the Runner retains every tool and
-  // can still search for a listed breaker. Keep substantial taxes.
+  // can still search for a listed breaker. Keep substantial taxes unless the agenda itself is at stake.
   const next = site?.ice[v.run.position - 2]
   if (x.opponent?.list && site && next && !next.rezzed && fee &&
       v.actions.some(t => t.kind === 'continue') && iceEffects(next, site).some(fx => fx?.end === 'run')) {
-    const reserve = iceFee(x, next)
+    const reserve = iceFee(x, next, site)
     if (reserve <= v.corp.credits && reserve > v.corp.credits - fee) {
       const { cost } = planBreak(x, f, site, v.runSource?.id)
-      if (cost < fee && cost <= v.runner.credits + (v.run.credits ?? 0) &&
+      if ((cost < fee || site.root.some(isAgenda)) && cost <= v.runner.credits + (v.run.credits ?? 0) &&
           scoringDefense(x, { ...site, root: [], ice: [next] }, v.corp.credits).stop) return skip
     }
   }

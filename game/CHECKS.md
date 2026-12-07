@@ -31,6 +31,45 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Remote defense and HQ recovery · December 7, 2026
+
+### Why the first layer failed
+
+We audited 6,840 Hard games at `e0156a0c` with seeds `watch` and `varied`. Each group paired 38 Corp and 15 Runner lists six times. The latter replaced three legal playsets on each side. Count each installed agenda once at its first handoff to the Runner, then follow that copy through the next Runner turn. These are theft rates per exposed agenda, including turns when the Runner never attacked the server.
+
+| Corp forecast at handoff | Stolen that turn | Rate |
+| --- | ---: | ---: |
+| Lone stop, cards in grip and a matching affordable breaker still unaccounted for | 525 / 2,135 | 24.6% |
+| Other lone stops | 232 / 2,142 | 10.8% |
+| Multiple layers with a stop | 399 / 3,824 | 10.4% |
+| No stop and estimated tax within three credits of the Runner's bank | 1,058 / 1,873 | 56.5% |
+
+Of 4,491 ordinary remote placements with agendas in HQ and a choice of ice, just 14 passed up a visible stop for a route without one at the current budget. In another 85 cases the chosen first stop had a potential affordable breaker while an alternative had none. This screen assumes the same server and available credits. It misses bad allocations to other servers, future income and answers the old forecast could not see. It does not prove the alternative would win.
+
+[Forced runs](tests/ai/remoteAnswers.test.ts) found six forecast errors in nine selected situations. An upgrade or another toll could hide visible ice removal, Self-modifying Code could find Botulus, and Malandragem could bypass the sole stop. The Corp also missed a real stop when a fresh Flyswatter would purge Audrey's counters. [Placement and rez checks](tests/ai/corpRezReview.test.ts) reproduced choosing Flyswatter over Palisade into Crew, missing Ward's rez surcharge, and spending the last three credits on a breakable Palisade instead of Afshar.
+
+Using the Runner's list to rank first layers was safer than broadly delaying ordinary scores. In a development comparison, declining single-layer attempts at 35% estimated grip risk with fewer than three agendas in HQ and enough R&D left cost 11 wins on original lists and eight on altered lists. The threshold was dropped.
+
+### Fresh comparison
+
+The [paired run](AI.md#reviewing-remote-defense) used new seeds and the same Hard Runner from `e0156a0c` throughout. The middle pilot uses all the remote and rez changes with the old hand policy. Both sides received their actual opponent list after any substitutions.
+
+| Sample | Deals | Previous wins | Remote changes | With hand recovery | Gained / lost overall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original lists | 3,420 | 1,677 | 1,678 | 1,708 | 173 / 142 |
+| Both lists altered | 3,420 | 1,811 | 1,831 | 1,848 | 150 / 113 |
+| Combined | 6,840 | 3,488 | 3,509 | 3,556 | 323 / 255 |
+
+The remote changes gained 21 wins (115 gained, 94 lost), including 20 on altered lists. Adding hand recovery gained another 47 (228 gained, 181 lost). This order includes interactions between the two changes. The combined gain was 0.99 percentage points. Across the two samples, 24 Corp lists gained wins, five tied and nine lost wins. First-turn steals behind ice fell from 3,008/15,588 (19.3%) to 2,944/15,676 (18.8%). The clearer shift was fewer attempts with no stop and a cheap route, down from 2,091 to 1,860. Even with the new evaluator, apparent stops still lost about 14% of agendas in both arms. Draws, installs, surprise run events and decisions to attack elsewhere matter. The samples describe these bot matchups and cannot establish gains against human players.
+
+### Spin Doctor and Moon Pool
+
+A separate 2,070-deal hand-only comparison (`hand-check`, six deals per pairing for stock Spin Doctor lists, 18 for lists with Moon Pool including the three custom Kikai variants) improved from 1,011 to 1,040 wins. The old Corp usually kept surplus agendas through mandatory discard. The new pilot planned 1,092 surplus discards across 684 deals with Spin Doctor active. Moon Pool was already used 1,072 times. The new pilot used it 1,074 times, including seven times to prevent a potential winning HQ steal. That is too few to estimate a win-rate effect. [Engine fixtures](tests/ai/handRecovery.test.ts) cover the subsequent Archives run, multiaccess and existing agendas waiting to be recycled.
+
+In the fresh comparison, turns ending with at least two agendas filling half or more of HQ fell from 35,205/97,520 to 33,095/97,845. Mitosis Kikai fell from 49 to 36 wins on 90 original deals but rose from 37 to 43 on the altered deals. A separate `pool-rematch` across stock Kikai and three variants (18 deals per pairing) gave 423 → 457 wins in 1,080 games, including 106 → 116 for Mitosis. Keeping a second agenda whenever Moon Pool was in hand or installed gave 454 wins, so we kept the simpler discard rule.
+
+**Validation.** The isolated candidate passed all 2,233 game and server tests, TypeScript, rule checks, 473 campaign clips, all 12 languages and the production build. Three art checks initially failed because of the isolated copy's media paths. All passed after linking the files into the expected directories and rerunning the full suite. All 70 Chromium and WebKit release-note checks passed, including short landscape phones, every Duo layout, rotation, scrolling, keyboard focus and mixed input. Physical devices were not tested.
+
 ## Archives recovery and central defense · December 7, 2026
 
 ### What Kakurenbo adds

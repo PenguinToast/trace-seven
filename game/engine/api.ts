@@ -325,6 +325,8 @@ export type CardHints = {
   outsideHQBonus?: { counters: number; credits: number }
   /** Remove this asset to recycle up to this many facedown agendas, advancing once per agenda. */
   recycleAdvance?: number
+  /** Remove this asset to shuffle up to this many cards from Archives into R&D. */
+  recycleArchives?: number
   /** Variable advancement based on the Runner's visible state. */
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
@@ -339,6 +341,10 @@ export type CardHints = {
   stackSearchCost?: number
   fracterOnly?: true
   untrashable?: true
+  /** Active in the rig, as the current run source or rezzed in this server. */
+  iceRezModifier?: { amount: number; subtype?: string }
+  purgeOnRez?: true
+  bypassIce?: { powerLimit: number; removeAtThreat: number }
   scoreAsAgenda?: number
   /** Operation scales with each remote with both ice and a card in its root. */
   protectedRemotePayoff?: 'economy' | 'advancement'

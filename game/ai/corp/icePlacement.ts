@@ -1,7 +1,8 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { addedDefense, iceThreat, protection, trap } from './defense.ts'
+import { iceFee } from '../encounters.ts'
+import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, trap } from './defense.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
 
@@ -117,7 +118,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     if (protect) return protect
     if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
   }
-  const cost = spec(f).cost ?? 0
+  const cost = x.opponent?.list ? iceFee(x, f, s) : spec(f).cost ?? 0
   // Don't pay to stack more ice on a vacant scoring server if we
   // couldn't even rez the new outer layer after installing it.
   if (hard && x.strategy.shared && v.phase === 'action' && remote(s) &&
@@ -148,18 +149,21 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   // after paying the installation fee, spending limited break tools in
   // encounter order. Horizontal decks also get value from covering a
   // remote for their operations, even before they can rez its ice.
-  const defense = protection(x, s, budget)
+  const scoring = x.opponent?.list && v.phase === 'action' && remote(s) &&
+    (s.root.some(isAgenda) || (!occupied && agendas.length > 0))
+  const defense = scoring ? scoringDefense(x, s, budget).tax : protection(x, s, budget)
+  const after = scoring ? scoringDefense(x, { ...s, ice: [...s.ice, f] }, budget - s.ice.length) : undefined
   let gain = 0
   if (x.opponent?.list && v.phase === 'action' && !(x.strategy.expandRemotes && remote(s))) {
     const remaining = budget - s.ice.length
     if (cost > remaining) return skip
     if (s.ice.length) {
-      gain = protection(x, { ...s, ice: [...s.ice, f] }, remaining) - defense
+      gain = (after?.tax ?? protection(x, { ...s, ice: [...s.ice, f] }, remaining)) - defense
       if (gain <= 0) return skip
     }
   }
   const duplicate = s.ice.some((i) => i.id === id)
-  const coverage = missionThreat ?? addedDefense(x, s, f, budget)
+  const coverage = after && !s.ice.length ? after.tax : missionThreat ?? addedDefense(x, s, f, budget)
   // Compare the chance of a steal after this ice leaves HQ. Give
   // extra weight to a breach that can end the game on the spot.
   const risk = remote(s) ? undefined : x.strategy.breach(s, f)
@@ -226,6 +230,8 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   score +=
     (attrition ? 0.85 : fortress(x) ? 0.16 : hard ? 0.2 : 0.31) * (coverage - 3.2) -
     Math.max(0, cost - budget) * 0.42
+  if (after?.stop && !s.ice.length && c.hand.some(t => t !== f && spec(t).type === 'ice'))
+    score -= gripAnswerRisk(x, f, s)
   score -= s.ice.length * 0.95 + (duplicate ? 1.3 : 0) + cost * 0.065
   return plan(
     score,

@@ -49,6 +49,7 @@ const installRez: Effect = function* (g, p) {
 
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
+    ai: { iceRezModifier: { amount: -2 } },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     mod: { rezCost: (g, p, t) => (t && t.server === p.server && (ice(t) || threat(g) >= 4) ? -2 : 0) },
     when: { turnEnd: own },

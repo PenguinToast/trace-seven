@@ -6,6 +6,7 @@ import type { Definition, Flow, Game, Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
+const recycleArchives = 2
 const urtica = { base: 2, cost: 0, installedOnly: true, perAdvancement: true } as const
 
 export const assetCards: Record<string, Definition> = {
@@ -30,6 +31,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   spin_doctor: {
+    ai: { recycleArchives },
     smartRez: ctx => {
       const { game: g, window } = ctx
       if (window !== 'approach-server' || g.corp.deck.length < 2) return false
@@ -55,7 +57,7 @@ export const assetCards: Record<string, Definition> = {
               ...labeled(msg('Remove from game · recycle up to 2 cards')), pickVerb: 'Remove',
               exec: function* () {
                 g.removeFromGame(p)
-                yield* shuffleIntoRD(g, p, 'discard', 2, { optional: true })
+                yield* shuffleIntoRD(g, p, 'discard', recycleArchives, { optional: true })
               },
             },
           ]
