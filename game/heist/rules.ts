@@ -465,7 +465,7 @@ export class HeistRules {
   }
   private static readonly extraction = mechanic('extraction', function* ({ g, raid }: RaidChoice): Flow {
     raid.finishTurn(g)
-  })
+  }, (child, state) => child.exit && state.raid === child.game.raid)
   private finishTurn(g: Game) {
     if (this.job === 'relay' && this.progress === 1) {
       this.progress = 0

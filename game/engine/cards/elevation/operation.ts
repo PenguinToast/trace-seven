@@ -26,8 +26,9 @@ import {
 const canPlayMeasuredResponse = (g: Game) => threat(g) >= 4 && !!g.flags.lastSuccess
 const preventionCost = 8
 
-const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', (g, p) => ({
+const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 'play', (g, p) => ({
   'draw-and-shuffle': {
+    during: child => child.card === 'key_performance_indicators' || child.choice === 'hq-card-for-rd',
     ...labeled(msg('Draw 1, then shuffle 1 from HQ into R&D')),
     warning: drawWarning(g, 1),
     effect: function* (g) {
@@ -35,6 +36,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
     },
   },
   'install-ice-for-free': {
+    during: child => child.install || child.choice === 'install-card',
     ...labeled(msg('Install ice from HQ for free')),
     warning: () => g.corp.hand.some(t => ice(t) && g.canInstall(t, Infinity)) ? undefined : msg('No eligible ice'),
     effect: function* (g) {
@@ -42,11 +44,12 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
     },
   },
   'place-1-advancement-counter': {
+    during: child => child.choice === 'place-advancement',
     ...labeled(msg('Place 1 advancement')),
     warning: () => g.installed(C).some(advanceable) ? undefined : msg('No target'),
     effect: advance(1),
   },
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
 }))
 
 export const operationCards: Record<string, Definition> = {
@@ -132,6 +135,7 @@ export const operationCards: Record<string, Definition> = {
 }
 
 type TopDownSolutionsProgress =
+  | { g: Game; action: 'install'; firstInstalled: true }
   | { g: Game; action: 'draw' }
   | { g: Game; action: 'install'; installed: Piece | null }
 const topDownSolutionsRule = cardRule('top_down_solutions', function* (state: TopDownSolutionsProgress): Flow {
@@ -142,13 +146,16 @@ const topDownSolutionsRule = cardRule('top_down_solutions', function* (state: To
     }
     case 'install': {
       const { g } = state
-      const answer = state.installed ?? undefined
-      if (answer) yield* installHQ({ g })
+      if ('installed' in state && state.installed)
+        return yield* topDownSolutionsRule.resolve({ g, action: 'install', firstInstalled: true }, installHQ({ g }))
       return
     }
   }
-}, undefined, (state, event) => {
-  if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
+}, { owns: child =>
+  child.draw ? { action: 'draw' } :
+  child.choice === 'install-card' || child.install ? { action: 'install' } :
+  false }, undefined, (state, event) => {
+  if ('installed' in state && event.kind === 'installed') state.installed = event.card
 })
 
 const peerReviewRevealHandTarget = ask({ card: 'peer_review', choose: 'card-to-keep-hidden' },
@@ -207,20 +214,17 @@ const touchUpsAdvanceTarget = ask({ card: 'touch_ups', choose: 'card-to-advance'
     return yield* touchUpsRevealGripChoice({ g })
   })
 
-const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators',
-  function* ({ g }: { g: Game }): Flow {
+const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators', function* ({ g }: { g: Game }): Flow {
     return yield* kpiShuffleBackTarget({ g })
-  })
+  }, child => child.draw)
 
-const pettyCashRule = cardRule('petty_cash',
-  function* ({ g, p }: CardContext): Flow {
+const pettyCashRule = cardRule('petty_cash', function* ({ g, p }: CardContext): Flow {
     if (p.marks.replay) g.changeClicks('corp', 1, p)
-  })
+  }, { owns: child => child.event === 'agendaOpCredit' })
 
-const peerReviewRule = cardRule('peer_review',
-  function* ({ g }: { g: Game }): Flow {
+const peerReviewRule = cardRule('peer_review', function* ({ g }: { g: Game }): Flow {
     yield* installRemote(g)
-  })
+  }, { owns: child => child.event === 'agendaOpCredit' })
 
 const biggerPictureRemoveTagsChoice = ask({ card: 'bigger_picture', choose: 'tags-to-remove' },
   ({ g }: CardContext) => {
@@ -248,7 +252,10 @@ const ipEnforcementRule = cardRule('ip_enforcement', function* (state: IpEnforce
       return
     }
   }
-})
+}, child =>
+  child.uninstall ? { action: 'uninstall' } :
+  child.install ? { action: 'install' } :
+  false)
 
 const touchUpsRevealGripChoice = ask({ card: 'touch_ups', choose: 'runner-card-type' },
   ({ g }: { g: Game }) => g.choose(C, msg('Choose a Runner card type'),
@@ -269,12 +276,11 @@ const kpiShuffleBackTarget = ask({ card: 'key_performance_indicators', choose: '
     }
   })
 
-const biggerPictureRule = cardRule('bigger_picture',
-  function* ({ g, p, tagsRemoved }: { g: Game; p: Piece; tagsRemoved: number }): Flow {
+const biggerPictureRule = cardRule('bigger_picture', function* ({ g, p, tagsRemoved }: { g: Game; p: Piece; tagsRemoved: number }): Flow {
     const before = g.runner.credits
     g.gain(R, -5 * tagsRemoved)
     yield* g.gainFrom(p, before - g.runner.credits)
-  })
+  }, child => child.event === 'removeTag')
 
 const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 'pay-to-prevent-meat-damage' },
   ({ g, p }: CardContext) => g.yes(R, {
@@ -286,10 +292,9 @@ const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 
     yield* g.damage(4, 'meat', p)
   })
 
-const measuredResponseRule = cardRule('measured_response',
-  function* ({ g, p }: CardContext): Flow {
+const measuredResponseRule = cardRule('measured_response', function* ({ g, p }: CardContext): Flow {
     prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(4, 'meat') }), R)
-  })
+  }, child => child.paying)
 
 type TouchUps = { g: Game; type: string; chosen: Piece[] }
 const touchUpsCandidates = ({ g, type, chosen }: TouchUps) =>

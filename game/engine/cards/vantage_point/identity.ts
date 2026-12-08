@@ -70,7 +70,7 @@ export const identityCards: Record<string, Definition> = {
 
 const virtualIntelligencePIYouCanCallMeVicRule = cardRule('virtual_intelligence_p_i_you_can_call_me_vic', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.removeTags(1, p)
-})
+}, { owns: child => child.draw })
 
 const meliesTrash = ask({ card: 'melies_u_only_the_brightest', choose: 'trash-top-card-of-rd' },
   ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top),
@@ -88,10 +88,9 @@ const editorialSearch = ask({ card: 'editorial_division_ad_nihilum', choose: 'se
     }
   })
 
-const meliesUOnlyTheBrightestRule = cardRule('melies_u_only_the_brightest',
-  function* ({ g, p }: CardContext): Flow {
+const meliesUOnlyTheBrightestRule = cardRule('melies_u_only_the_brightest', function* ({ g, p }: CardContext): Flow {
     return yield* meliesRecoveryTarget({ g, p })
-  })
+  }, child => child.trash)
 
 const editorialReveal = ask({ card: 'editorial_division_ad_nihilum', choose: 'card-to-reveal-from-rd' },
   ({ g, p }: CardContext) => g.pick(

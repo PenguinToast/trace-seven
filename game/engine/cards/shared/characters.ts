@@ -43,7 +43,7 @@ const activation = mechanic('identity-ability', ({ g, p, print, face }: Identity
   const ability = registry[print].paidIdentity
   if (ability?.face !== face) throw Error('Missing printed identity ability')
   return ability.effect(g, p)
-})
+}, child => child.paying)
 
 // The same terms govern the UI, affordability and payment. Only a genuine
 // once-per-turn activation can be spent. An unavailable target is different.

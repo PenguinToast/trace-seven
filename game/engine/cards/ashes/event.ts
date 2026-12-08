@@ -24,9 +24,9 @@ import {
   setAsideAccess,
 } from '../shared/events.ts'
 
-const inTheGrooveModes = defineModes('in_the_groove', (g, p) => ({
+const inTheGrooveModes = defineModes('in_the_groove', 'install', (g, p) => ({
   'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
-  'draw-1-card': { ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
+  'draw-1-card': { during: child => child.draw, ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
 }))
 
 export const eventCards: Record<string, Definition> = {
@@ -75,6 +75,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   khusyuk: {
+    interrupted: (_, child) => !child.access,
     breachPreview: {
       from: 'rd', single: 'rd',
       canAccess: g => !!g.corp.deck.length && g.rig.some(p => (printed(p)?.cost ?? 0) > 0),
@@ -92,10 +93,11 @@ export const eventCards: Record<string, Definition> = {
   direct_access: {
     blanksIdentities: true,
     play: runOn('direct_access', undefined, {
-      runEnd: cardRule('direct_access', (source: CardContext) => directAccessShuffleBackConfirm(source)),
+      runEnd: cardRule('direct_access', (source: CardContext) => directAccessShuffleBackConfirm(source), { owns: child => child.running }),
     }),
   },
   rejig: {
+    interrupted: (_, child) => child.choice !== 'free-memory',
     canPlay: (g) => g.rig.some(hwProg),
     payExtra: function* (g, p) {
       return yield* rejigReturnCardTarget({ g, p })
@@ -219,10 +221,10 @@ const harmonyCards = selectCards('harmony_ar_therapy',
     remove(g, p)
   })
 
-const alwaysHaveABackupPlanRule = cardRule('always_have_a_backup_plan',
-  function* ({ p, last }: { p: Piece; last: Piece | undefined }): Flow {
+const alwaysHaveABackupPlanRule = cardRule('always_have_a_backup_plan', function* ({ p, last }: { p: Piece; last: Piece | undefined }): Flow {
     if (last) delete last.marks['retry:' + p.uid]
-  })
+  }, { owns: child => child.origin === 'trigger' && child.running,
+    allows: child => child.running })
 
 const rejigInstall = defineInstall('rejig', R, ({ g, p }: CardContext) => ({
   cards: g.runner.hand.filter(hwProg), discount: p.marks.discount, optional: false,

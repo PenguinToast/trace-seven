@@ -48,7 +48,7 @@ function* rezNext({ g, group, outcomes }: FreeRez): Flow {
   }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
-const rezGroup = mechanic('rez-group', rezNext)
+const rezGroup = mechanic('rez-group', rezNext, child => child.rez)
 
 type Rez = { g: Match; p: Piece; batch?: Occurrence[] }
 type Price = Rez & { cost: number }
@@ -139,7 +139,11 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
     case 'in-kind':
       if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
   }
-}, undefined, (state, event) => {
+}, (child, state) =>
+  'rezzed' in state ? child.trash : state.payment === 'credits' ? child.paying :
+  child.choosing('select-cards', 'bad-publicity-or-remove-tag', 'harmonic-ice-to-derez', 'additional-rez-cost', 'forfeit-for-rez-discount', 'agenda-to-forfeit') ||
+  child.trash || child.event === 'forfeit' || child.event === 'derez' ||
+  child.event === 'badPub' || child.event === 'removeTag', undefined, (state, event) => {
   if ('rezzed' in state) return
   if (event.kind === 'rez-quote' && state.payment === 'discount') state.cost = event.cost
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment

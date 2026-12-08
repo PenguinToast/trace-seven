@@ -282,10 +282,9 @@ const ablativeBarrierRezTarget = ask({ card: 'ablative_barrier', choose: 'instal
   })
 
 const demandClick = spendOr('m_i_c', 'end')
-const mICRule = cardRule('m_i_c',
-  function* ({ g, p }: CardContext): Flow {
+const mICRule = cardRule('m_i_c', function* ({ g, p }: CardContext): Flow {
     yield* demandClick(g, p)
-  })
+  }, child => child.trash)
 
 const tatuBolaOnPassIceTarget = ask({ card: 'tatu_bola', choose: 'swap-with-ice-from-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -356,7 +355,8 @@ const tributaryOnRunStartConfirm = ask({ card: 'tributary', choose: 'move-to-out
 
 const tributaryRule = cardRule('tributary', function* ({ g, p }: CardContext & { arrow: 1 }): Flow {
   return yield* tributarySubsTarget({ g, p })
-})
+}, (child, state) =>
+  (child.choice === 'draw' && child.selection.p === state.p || child.draw) && { arrow: 1 })
 
 const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -391,10 +391,9 @@ const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-t
     else yield* g.tag(1, true, p)
   })
 
-const descentRule = cardRule('descent',
-  function* ({ g, p }: CardContext): Flow {
+const descentRule = cardRule('descent', function* ({ g, p }: CardContext): Flow {
     return yield* descentAgenda({ g, p, moved: 0 })
-  })
+  }, child => child.draw)
 
 const installElsewhereServer = ask({ mechanic: 'install', choose: 'different-server' },
   ({ g, p, q, discount }: { g: Game; p: Piece; q: Piece; discount?: number }) => {
@@ -435,4 +434,4 @@ const descentRevealTarget = ask({ card: 'descent', choose: 'agenda-to-shuffle-in
 
 const tatuBolaRule = cardRule('tatu_bola', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', 4)
-})
+}, { owns: child => child.placed })

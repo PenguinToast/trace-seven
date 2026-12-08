@@ -89,7 +89,8 @@ const reveal: Effect = function* (g, p) {
 // transaction is open. A copied arrow still belongs to its original print.
 const tyrRule = cardRule('tyr', function* ({ g }: CardContext & { arrow: 2 }): Flow {
   g.gain('corp', 3)
-})
+}, (child, state) =>
+  (child.choice === 'trash-runner-card' && child.selection.p === state.p || child.trash) && { arrow: 2 })
 
 const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   return yield* saisentanRule.resolve({ damage: [], g, p }, g.damage(1, 'net', p))
@@ -232,7 +233,9 @@ export const iceCards: Record<string, Definition> = {
         const n = g.run.subs.filter((s) => s.broken && s.native).length
         const paid = g.run.boosts['gold:' + p.uid] ?? 0
         g.run.boosts['gold:' + p.uid] = n
-        return yield* chargeGoldFarmer({ g, p, remaining: n - paid })
+        // Each broken printed arrow causes a separate loss and can
+        // independently reward a Corp demand for credits.
+        for (let i = paid; i < n; i++) g.gain('runner', -Math.min(1, g.runner.credits))
       },
     },
     subs: [payEnd('gold_farmer', 1, 3), payEnd('gold_farmer', 2, 3)],
@@ -280,12 +283,16 @@ const ashesIceRevealCard = ask({ card: 'engram_flush', choose: 'revealed-card-to
     if (q) yield* g.trash(q)
   })
 
-const saisentanRule = cardRule('saisentan', function* (state: CardContext & { damage: Piece[] }): Flow {
+// Both hits can be interrupted. Once the named card was hit, the bonus
+// damage can never qualify for another hit of its own.
+type Saisentan = CardContext & ({ damage: Piece[] } | { matched: Piece })
+const saisentanRule = cardRule('saisentan', function* (state: Saisentan): Flow {
+  if ('matched' in state) return
   const { g, p } = state
-  const hit = state.damage
-  if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
-}, undefined, (state, event) => {
-  if (event.kind === 'damage') state.damage = event.cards
+  const matched = state.damage.find(q => is(q, chosen(g, p)))
+  if (matched) return yield* saisentanRule.resolve({ g, p, matched }, g.damage(1, 'net', p))
+}, child => child.damage, undefined, (state, event) => {
+  if (event.kind === 'damage' && 'damage' in state) state.damage = event.cards
 })
 
 const drafterSubsTarget = ask({ card: 'drafter', choose: 'archives-card-to-return-to-hq' },
@@ -349,11 +356,6 @@ const lootBoxChoiceCard = ask({ card: 'loot_box', choose: 'stack-card-for-runner
     g.move(q, 'hand')
     return yield* emptyLootBox(g, p)
   })
-
-function* chargeGoldFarmer({ g, p, remaining }: { g: Game; p: Piece; remaining: number }): Flow {
-  if (remaining > 0) return yield* goldFarmerRule.resolve({ g, p, remaining: remaining - 1 }, loss(1)(g, p))
-}
-const goldFarmerRule = cardRule('gold_farmer', chargeGoldFarmer)
 
 type ColossusTargets = CardContext & { remaining: ('program' | 'resource')[]; targets: Piece[] }
 const colossusTrashTarget = ask({ card: 'colossus', choose: 'installed-card-to-trash' },

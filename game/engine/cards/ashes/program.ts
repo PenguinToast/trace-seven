@@ -210,6 +210,8 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   self_modifying_code: {
+    interrupted: (p, child) => child.origin === 'trigger' || (child.card === p.id ? child.selection.p === p :
+      child.ownChoice && child.choice === 'install-card' || child.install),
     ai: { stackSearchCost },
     responseInstall: 'search',
     smartStop: ctx => {
@@ -299,12 +301,15 @@ const selfModifyingCodeRule = cardRule('self_modifying_code', function* (state: 
       return
     }
   }
-})
+}, (child, state) =>
+  state.p.id === 'self_modifying_code' && (
+    child.pays('runner', state.p, stackSearchCost, 'ability') ? { cost: 'credits' } :
+    child.trash ? { cost: 'trash' } : false))
 
-const afterimageRule = cardRule('afterimage',
-  function* ({ g, p }: CardContext): Flow {
+const afterimageRule = cardRule('afterimage', function* ({ g, p }: CardContext): Flow {
     bypass(g, p, L.amount('credits', L.credits(2, true)))
-  })
+  }, { owns: child => child.pays('runner', child.source, 2, 'stealth'),
+    allows: (child, state) => child.pays('runner', state.p, 2, 'stealth') })
 
 const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
   ({ g, p, firstIce, site }: { g: Game; p: Piece; firstIce: Piece; site: Site }) => {

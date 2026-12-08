@@ -60,15 +60,13 @@ const seamlessLaunchTarget = ask({ card: 'seamless_launch', choose: 'place-advan
     if (t) g.placeAdvancement(t, 2, p)
   })
 
-const sprintRule = cardRule('sprint',
-  function* ({ g, p }: CardContext): Flow {
+const sprintRule = cardRule('sprint', function* ({ g, p }: CardContext): Flow {
     yield* sprintRecycle({ g, p })
-  })
+  }, child => child.draw)
 
-const hanseiReviewRule = cardRule('hansei_review',
-  function* ({ g, p }: CardContext): Flow {
+const hanseiReviewRule = cardRule('hansei_review', function* ({ g, p }: CardContext): Flow {
     return yield* hanseiTrash({ g, p })
-  })
+  }, { owns: child => child.event === 'agendaOpCredit' })
 
 const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-draw-order' },
   ({ g, p }: CardContext) => {
@@ -84,8 +82,8 @@ const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-d
     return g.choose('corp', g.runner.tags ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
   },
   function* ({ g, p }, i): Flow {
-    if (i === 0) return yield* gain(3)(g, p)
-    if (i === 1) return yield* g.draw('corp', 3)
+    if (i === 0) return yield* planogramBenefit(g, gain(3)(g, p))
+    if (i === 1) return yield* planogramBenefit(g, g.draw('corp', 3))
     if (i === 2) return yield* predictivePlanogramRule.resolve({ first: 'credits', g }, gain(3)(g, p))
     return yield* predictivePlanogramRule.resolve({ first: 'draw', g, p }, g.draw('corp', 3))
   })
@@ -96,22 +94,34 @@ const hanseiTrash = ask({ card: 'hansei_review', choose: 'card-to-trash-from-hq'
     if (t) yield* g.trash(t)
   })
 
+// A lone benefit and the last benefit of a pair have the same outcome.
+// Both can be interrupted by the same reaction as the first of a pair.
+function planogramBenefit(g: Game, benefit: Flow) {
+  return predictivePlanogramRule.resolve({ g, benefits: 1 }, benefit)
+}
+
 type PredictivePlanogramProgress =
+  | { g: Game; benefits: 1 }
   | { g: Game; first: 'credits' }
   | { g: Game; p: Piece; first: 'draw' }
 const predictivePlanogramRule = cardRule('predictive_planogram', function* (state: PredictivePlanogramProgress): Flow {
+  if ('benefits' in state) return
   switch (state.first) {
     case 'credits': {
       const { g } = state
-      yield* g.draw('corp', 3)
-      return
+      return yield* planogramBenefit(g, g.draw('corp', 3))
     }
     case 'draw': {
       const { g, p } = state
-      yield* g.gainFrom(p, 3)
-      return
+      return yield* planogramBenefit(g, g.gainFrom(p, 3))
     }
   }
+}, {
+  owns: child => child.event === 'agendaOpCredit' || child.draw,
+  allows: (child, state) => {
+    if (!child.draw && child.event !== 'agendaOpCredit') return false
+    return 'benefits' in state || { first: child.draw ? 'draw' : 'credits' }
+  },
 })
 
 const sprintRecycle = shuffleIntoRD('sprint', 'hand', () => ({ count: 2 }))

@@ -77,7 +77,7 @@ export const resourceCards: Record<string, Definition> = {
 
 const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
-})
+}, child => child.damage)
 
 const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
   ({ g, p }: CardContext) => g.choose(
@@ -98,4 +98,4 @@ const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-rem
 const wordOnTheStreetRule = cardRule('word_on_the_street', function* ({ g }: { g: Game }): Flow {
   g.gain('runner', 4)
   yield* g.draw('runner', 1)
-})
+}, child => child.trash)

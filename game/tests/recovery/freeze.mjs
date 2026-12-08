@@ -21,6 +21,7 @@ run('--test', ...observer, 'tests/{engine,rulings,heist,ai}/*.test.ts',
   ...['printedRules', 'continuations', 'priorOutcomes', 'position'].map(s => 'tests/server/' + s + '.test.ts'))
 run(...observer, 'tests/recovery/scenarios.mjs')
 run(...observer, 'tests/recovery/interruptions.mjs')
+run(...observer, 'tests/recovery/tables.mjs')
 run('tests/recovery/chains.mjs', dir)
 run('tests/recovery/select.mjs', dir)
-console.log('Review ' + join(dir, 'cases.json') + ' and positions.br together.')
+console.log('Review ' + join(dir, 'cases.json') + ' with coverage.json and positions.br.')

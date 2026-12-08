@@ -228,12 +228,14 @@ const arissanaRochaNahuStreetArtistRule = cardRule('arissana_rocha_nahu_street_a
       return yield* trashArissanaPrograms(state)
     }
   }
-})
+}, child =>
+  child.install ? { event: 'install' } :
+  child.trash ? { event: 'runEnd' } :
+  false)
 
-const aTeiaIpRecoveryRule = cardRule('a_teia_ip_recovery',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
+const aTeiaIpRecoveryRule = cardRule('a_teia_ip_recovery', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     preventScore(g, p, q)
-  })
+  }, child => child.install)
 
 const onNuvemConfirm = ask({ card: 'nuvem_sa_law_of_the_land', choose: 'trash-top-of-rd' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q),

@@ -151,7 +151,7 @@ const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choo
 
 const hoshikoShiroUntoldProtagonistRule = cardRule('hoshiko_shiro_untold_protagonist', function* ({ g }: { g: Game }): Flow {
   g.gain('runner', -1)
-})
+}, { owns: child => child.draw })
 
 const stationRemotes = (g: Game) => g.servers.filter(s => !central.includes(s.id))
 const earthStationTrashRemotesChoice = ask({ card: 'earth_station_sea_headquarters', choose: 'remote-to-keep' },

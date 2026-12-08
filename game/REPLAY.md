@@ -122,7 +122,11 @@ The database payload and portable download each use version 3. The private engin
 
 Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
 
-For example, Tyr’s second arrow can stop while trashing a program. The saved Tyr ability identifies its printed arrow. Its current rule awards the credits after the trash settles. No helper that started the arrow has to register a way back into it. Paid ambushes, modes, identity powers, traces and psi outcomes likewise belong to their prints. [Validation](engine/cards/shared/printed.ts) checks that the required rule exists and [checks relationships](server/resolutionChecks.ts) between a payment or install and its cause before saving and before reopening the decision.
+For example, Týr’s second arrow can stop while trashing a program. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
+
+Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](server/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader, preflight and historical converter all enforce these requirements. An isolated test can exercise a rule without a whole turn.
+
+A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. Damage prevention likewise keeps its offered order. During legacy conversion the acting seat’s recorded view supplies the original order. A conflict with the reconstructed choices or sources blocks conversion.
 
 A helper refactor can split or inline a function without changing the position. Changing what a saved quantity means, removing an ability or reassigning a printed arrow requires a compatible reader or migration for the affected positions. Check each playable rewind ancestor as well as the head. An invalid position blocks recovery even if its prompt would still look correct.
 
@@ -136,9 +140,18 @@ To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trus
 
 ### Compatibility fixtures
 
-CI opens [frozen synthetic saves](tests/recovery/positions.br) using only the candidate reader. It answers the saved questions, compares public and private outcomes to the [reviewed expectations](tests/recovery/cases.json), and plays from every recorded prefix of the Konjin, Winchester, Humanoid Resources and Heist histories. Separately labeled settlement probes exercise rules at the point a child finishes, including effects that complete synchronously in the example. These probes do not count as saved decisions. The [coverage check](tests/server/frozenPositions.test.ts) requires every registered choice, printed progress type and persistable mechanic. The isolated analysis phase cannot enter a save.
+CI opens [frozen synthetic saves](tests/recovery/positions.br) using the candidate reader and compares subsequent play with [reviewed outcomes](tests/recovery/cases.json). The [coverage inventory](tests/recovery/coverage.json) records the strongest evidence for each decision, printed ability and persistable mechanic. The [test](tests/server/frozenPositions.test.ts) rejects unreviewed coverage changes. Isolated AI analysis cannot enter a save.
 
-Keep the original inputs when correcting an unresolved effect. Review the specific outcome changes separately from changes to the serialized examples. Use Node 22.15 or newer and run `node --experimental-strip-types tests/recovery/freeze.mjs` from `game/` to generate synthetic candidates in a new temporary directory. Preserve prior samples as the catalog grows. For an intentional rules change, compare the relevant case and its source scenario before updating its expected answer. The [CI review pins](tests/checkEffects.mjs) for samples, expectations and historical IDs are independent of the recorder. The first baseline uses the v3 release candidate. Future readers have to open those bytes even if their own writer changes. No earlier v3 draft shipped.
+| Level | What the test exercises |
+| --- | --- |
+| History | Every recorded prefix of an opening and its deltas. Scenarios cover Konjin, Winchester, Humanoid Resources, Týr, Tributary, Self-modifying Code and Warehouse. |
+| Match | A complete prepared position. Each fork uses `Match.apply`, writes the successor delta, reopens it and continues to another action or the result. |
+| Isolated | A decision and its direct answers without requiring a whole turn. |
+| Settlement | How a rule finishes after a child returns. This alone establishes neither a playable interruption nor that the rule can only run synchronously. |
+
+The suite also tries dropping or duplicating owners and replacing a child with an impossible decision. Add an opening history or a prepared match whenever a new interruption becomes reachable. Preserve the distinction between real play and a unit probe.
+
+Keep the original inputs when correcting an unresolved effect. Review the specific outcome changes separately from changes to the serialized examples. Use Node 22.15 or newer and run `node --experimental-strip-types tests/recovery/freeze.mjs` from `game/` to generate synthetic candidates in a new temporary directory. Preserve prior samples as the catalog grows. For an intentional rules change, compare the relevant case and its source scenario before updating its expected answer. The [CI review pins](tests/checkEffects.mjs) for samples, coverage, expectations and historical IDs are independent of the recorder. The first baseline uses the v3 release candidate. Future readers have to open those bytes even if their own writer changes. No earlier v3 draft shipped.
 
 [Historical print IDs](tests/server/printIds.json) stay reserved. Add new prints to this list. When merging designs or retiring a card, register its old ID in the [catalog](catalog.ts) with a surviving display ID or its own display metadata. Historical entries retain the recorded ID for imports, board references and captions. They cannot enter a deck or live position. Migrate still-playable games before removing a rule they require.
 
@@ -196,21 +209,21 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 ### Production conversion scope · December 7, 2026
 
-A read-only candidate preview on deployment 181 processed 318 games. It read small repeatable-read pages while play continued. All 21,885 retained frames were compact v2. Another 749 step rows had already been pruned. There were no retained off-branch or reported frames in this pass. Local fixtures exercise legacy formats, retained forks, rollback, intervening writes and report pins.
+The release candidate read small repeatable-read pages from production while play continued. All 22,007 retained frames across 319 games were compact v2. Another 749 step rows had already been pruned. The latest saved rules release was 181.
 
 | Match class | Games | Preflight |
 | --- | ---: | --- |
-| Unfinished, including one live Heist | 86 | Live head plus eligible ancestors |
+| Unfinished, including one live Heist | 87 | Live head plus eligible ancestors |
 | Finished and rewindable | 213 | Eligible ancestors only |
 | Other finished games with rewind closed | 3 | Playback |
 | Completed Heist | 15 | Playback |
 | Abandoned Heist | 1 | Playback |
 
-A local candidate reader checked the original branches and applied the converter’s plan to in-memory copies only. It then checked the resulting v3 branches and planned a second conversion. All 86 live heads and 19,740 eligible ancestors passed. None of the 21,885 retained positions required a playback-only fallback. The second pass proposed zero updates. The combined size of frames, input keys and decision labels fell from 75,330,339 to 18,712,758 bytes. These figures measure encoded payloads, excluding database indexes, page overhead and write-ahead logs.
+The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 19,861 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 75,753,651 bytes before conversion and 18,805,789 bytes afterward, a 75.2% reduction. This excludes database indexes, page overhead and write-ahead logs.
 
-Of 299 playable games, 158 had unchanged offers throughout and 141 had at least one offer to refresh on their current branch. This counts any affected rewind target. It does not mean 141 current players would see a refresh. Fresh keys invalidate a click on an obsolete offer. No original recording, data or deployment changed.
+Of 300 playable branches, 141 would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Historical ancestors included 16 changed choice sets. Fresh keys reject clicks on obsolete offers.
 
-This rolling preview exercised conversion and recovery. A subsequent guard for a completely missing history was verified locally. Every match in this scan had retained rows. It did not rehearse production locks or writes. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
+The scan contained no retained off-branch or reported frames and no pending split funding or multi-source damage prevention. Local tests cover those cases, legacy formats, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
 
 ### Deployment order
 

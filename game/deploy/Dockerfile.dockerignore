@@ -22,6 +22,7 @@
 !game/tests/recovery/continuation.d.mts
 !game/tests/recovery/positions.br
 !game/tests/recovery/cases.json
+!game/tests/recovery/coverage.json
 !game/tests/checkEffects.mjs
 !game/tests/checkProgressSchema.mjs
 !game/tests/rulings/*.json

@@ -36,9 +36,10 @@ import {
   trashHand,
 } from '../shared/events.ts'
 
-const bahiaBandsModes = defineModes('bahia_bands', (g, p) => ({
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), effect: draw(R, 2) },
+const bahiaBandsModes = defineModes('bahia_bands', 'success', (g, p) => ({
+  'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), effect: draw(R, 2) },
   'install-at-a-1-credit-discount': {
+    during: child => child.install || child.choice === 'install-card',
     ...labeled(msg('Install from your grip for 1₡ less')),
     warning: () => g.runner.hand.some(t => g.canInstall(t, 1)) ? undefined : msg('Nothing to install'),
     effect: function* (g) {
@@ -46,6 +47,7 @@ const bahiaBandsModes = defineModes('bahia_bands', (g, p) => ({
     },
   },
   'remove-1-tag': {
+    during: child => child.event === 'removeTag',
     ...labeled(msg('Remove 1 tag')),
     warning: () => g.runner.tags ? undefined : msg('No tags'),
     effect: function* (g, p) {
@@ -60,8 +62,9 @@ const bahiaBandsModes = defineModes('bahia_bands', (g, p) => ({
   },
 }))
 
-const privilegedAccessModes = defineModes('privileged_access', (g, p) => ({
+const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => ({
   'install-a-resource': {
+    during: child => child.install || child.choice === 'install-card' && child.position.choice.cardType === 'resource',
     ...labeled(msg('Install a resource from the heap for 2₡ less')),
     warning: () => g.runner.discard.some(t => t.card.type === 'resource' && g.canInstall(t, 2)) ? undefined : msg('No eligible resource'),
     effect: function* () {
@@ -69,6 +72,7 @@ const privilegedAccessModes = defineModes('privileged_access', (g, p) => ({
     },
   },
   'install-a-program': {
+    during: child => child.install || child.choice === 'install-card' && child.position.choice.cardType === 'program',
     ...labeled(msg('Install a program from the heap')),
     warning: () => g.runner.discard.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('No eligible program'),
     effect: function* () {
@@ -161,6 +165,11 @@ export const eventCards: Record<string, Definition> = {
         : [],
   },
   privileged_access: {
+    interrupted: (_, child) => {
+      if (child.origin !== 'trigger') return true
+      if (child.trigger === 'replaceBreach') return child.tag
+      return true
+    },
     modes: privilegedAccessModes,
     breachPreview: { from: 'archives' },
     canPlay: (g) => !hasTag(g),
@@ -173,7 +182,7 @@ export const eventCards: Record<string, Definition> = {
       },
       tag: function* (g, p) {
         if (threat(g) >= 3) yield* privilegedAccessModes(g, p, 2)
-        else yield* privilegedAccessModes.build(g, p)['install-a-resource'].effect(g, p)
+        else yield* privilegedAccessModes.fixed(g, p, 'install-a-resource')
       },
     },
   },
@@ -269,10 +278,9 @@ export const eventCards: Record<string, Definition> = {
   },
 }
 
-const thePriceRule = cardRule('the_price',
-  function* ({ g, p, set }: { g: Game; p: Piece; set: Piece[] }): Flow {
+const thePriceRule = cardRule('the_price', function* ({ g, p, set }: { g: Game; p: Piece; set: Piece[] }): Flow {
     yield* priceInstall({ g, p, set })
-  })
+  }, { owns: child => child.trash })
 
 const chrysopoeianSkimmingPlayTarget = ask({ card: 'chrysopoeian_skimming', choose: 'reveal-agenda-or-allow-rd-peek' },
   ({ g, p }: CardContext) => g.pick(C, msg('Reveal an agenda from HQ?'), g.corp.hand.filter(agenda), true, p, {
@@ -309,7 +317,10 @@ const eyeForAnEyeRule = cardRule('eye_for_an_eye', function* (state: EyeForAnEye
       return
     }
   }
-})
+}, child =>
+  child.tag ? { event: 'success' } :
+  child.trash ? { event: 'access' } :
+  false)
 
 const eyeForAnEyeAccessAbilitiesExecTarget = ask({ card: 'eye_for_an_eye', choose: 'trash-from-grip' },
   ({ g, t }: { g: Game; t: Piece }) => g.pick(R, msg('Trash 1 from your grip to trash {0}', cardName(t.card.title)), g.runner.hand, false, undefined, { purpose: 'trash' }),
@@ -334,10 +345,9 @@ const meetingOfMindsPlayChoice = ask({ card: 'meeting_of_minds', choose: 'resour
     return yield* meetingOfMindsPlayConfirm({ g, p, subtype })
   })
 
-const windowOfOpportunityRule = cardRule('window_of_opportunity',
-  function* ({ g, p }: CardContext): Flow {
+const windowOfOpportunityRule = cardRule('window_of_opportunity', function* ({ g, p }: CardContext): Flow {
     yield* windowRun(g, p)
-  })
+  }, { owns: child => child.choice === 'install-card' || child.install })
 
 const windowOfOpportunityOnRunStartTarget = ask({ card: 'window_of_opportunity', choose: 'derez-protecting-ice' },
   ({ g }: CardContext) => g.pick(R, msg('Derez 1 ice on {0}', serverName(site(g)!.label)), site(g)!.ice.filter(t => t.rezzed), false, undefined, {
@@ -367,10 +377,9 @@ const spreeAbilitiesExecTarget = ask({ card: 'spree', choose: 'trojan-to-move' }
     }
   })
 
-const ashenEpilogueRule = cardRule('ashen_epilogue',
-  function* ({ g, p }: CardContext): Flow {
+const ashenEpilogueRule = cardRule('ashen_epilogue', function* ({ g, p }: CardContext): Flow {
     remove(g, p)
-  })
+  }, { owns: child => child.draw })
 
 const meetingOfMindsPlayConfirm = ask({ card: 'meeting_of_minds', choose: 'search-stack-for-resource' },
   ({ g, p, subtype }: { g: Game; p: Piece; subtype: 'connection' | 'virtual' }) => g.yes(R, msg('Search your stack for a {0} resource before revealing from your grip?', msg(subtype)), p),
@@ -393,7 +402,7 @@ const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' }
     }
   })
 
-const meetingOfMindsRule = cardRule('meeting_of_minds', revealResources)
+const meetingOfMindsRule = cardRule('meeting_of_minds', revealResources, { owns: child => child.choice === 'search-deck' })
 function* revealResources({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }): Flow {
   return yield* meetingReveal({ g, subtype })
 }

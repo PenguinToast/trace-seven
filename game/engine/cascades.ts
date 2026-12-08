@@ -1,7 +1,7 @@
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
 import { isVisible } from './projection.ts'
-import { describeSub, liveInstruction } from './encounterSubs.ts'
+import { describeSub, EncounterRow, liveInstruction } from './encounterSubs.ts'
 
 // A cascade may outlive its ice or an instruction that disappeared. Keep
 // the rule as it fired, and render a fresh public description on projection.
@@ -54,6 +54,25 @@ export class Resolution {
     }
   }
 
+  // A cascade can retain rows that disappeared from a variable-length
+  // encounter. Check the original occurrences, never a refreshed list.
+  matches(active?: CascadeRow) {
+    if (this.view.complete) return false
+    const { rows } = this.view
+    if (this.view.standalone)
+      return !this.rows.size && rows.length === 1 && rows[0] === active && active.status === 'resolving'
+    if (rows.length !== this.rows.size) return false
+    const pending = new Set(rows)
+    for (const [sub, row] of this.rows) {
+      if (!(sub instanceof EncounterRow) || !pending.delete(row)) return false
+      const fired = row.status === 'fired' || row.status === 'resolving'
+      if ((row.status === 'resolving') !== (row === active) || fired !== sub.fired ||
+          (row.status === 'broken') !== sub.broken) return false
+      if (fired && row.instruction !== (sub.settled?.replacement ?? sub)) return false
+    }
+    return true
+  }
+
   resolve(sub: Subroutine, instruction: Subroutine, noEnd?: number): CascadeRow {
     const row = this.rows.get(sub) ?? new LiveCascadeRow(instruction, noEnd, 'resolving')
     if (this.view.standalone) this.view.rows.push(row)
@@ -79,6 +98,8 @@ export class Cascades {
     this.open.push(resolution.view)
     return resolution
   }
+
+  get pending(): readonly Cascade[] { return this.open }
 
   finish(resolution?: Resolution) {
     if (!resolution) return

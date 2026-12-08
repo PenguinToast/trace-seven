@@ -119,10 +119,9 @@ const obInstallTarget = ask({ card: 'ob_superheavy_logistics_extract_export_exce
     if (replacement) return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'install', g, replacement }, g.install(replacement, undefined, Infinity))
   })
 
-const esaAfontovEcoInsurrectionistRule = cardRule('esa_afontov_eco_insurrectionist',
-  function* ({ g }: { g: Game }): Flow {
+const esaAfontovEcoInsurrectionistRule = cardRule('esa_afontov_eco_insurrectionist', function* ({ g }: { g: Game }): Flow {
     yield* sabotage(g, 2)
-  })
+  }, { owns: child => child.draw })
 
 type ObSuperheavyLogisticsExtractExportExcelProgress =
   | { g: Game; replacement: Piece; action: 'install' }
@@ -139,7 +138,7 @@ const obSuperheavyLogisticsExtractExportExcelRule = cardRule('ob_superheavy_logi
       return yield* revealIfUnrezzed(state)
     }
   }
-})
+}, { owns: child => child.install || child.rez })
 
 const obSearchConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'search-for-cheaper-card' },
   ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes(C, msg('Search, install and rez a cheaper card?'), p),

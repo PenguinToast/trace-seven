@@ -211,7 +211,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner!) })),
   )
   return yield* rule.resolve({ g, p }, corp !== runner)
-}, ({ g, outerBids }, aborted) => {
+}, child => !!child.funding || child.event === 'psi-corp-payment' || child.event === 'psi-runner-payment', ({ g, outerBids }, aborted) => {
   if (aborted) g.sealedBids = outerBids
 }, (contest, event) => {
   if (event.kind !== 'psi-debit') return
@@ -301,11 +301,15 @@ export const drawWarning = (g: Game, count: number) => () =>
 
 export type ModeOrder = Source & { count: number; taken: string[] }
 
-export function defineModes(id: string, build: CardModes['build'], options: Omit<CardModes, 'build'> = {}) {
+export function defineModes(id: string, event: CardModes['event'], build: CardModes['build'], options: Omit<CardModes, 'build' | 'event'> = {}) {
   function* start(g: Game, p: Piece, count: number): Flow {
     return yield* chooseMode({ g, p, ...(id !== p.id && { copiedFrom: id }), count, taken: [] })
   }
-  return Object.assign(start, { build, ...options })
+  function fixed(g: Game, p: Piece, mode: string) {
+    return modes.resolve({ g, p, count: 1, taken: [mode], ...(id !== p.id && { copiedFrom: id }) },
+      build(g, p)[mode].effect(g, p))
+  }
+  return Object.assign(start, { event, build, fixed, ...options })
 }
 
 function modeChoices({ g, p, copiedFrom, taken, count }: ModeOrder) {
@@ -359,12 +363,13 @@ function* chooseMode(order: ModeOrder): Flow {
 
 function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow {
   const { g, p, taken } = order
-  const { choices, available, limit, step, repeatAfterFirst } = modeChoices(order)
+  const { choices, available } = modeChoices(order)
   const mode = available[selected]
   if (!mode) return
   const choice = choices[mode]
   if (automatic) g.logSelection(p.owner, L.source(p.card.title, choice.labelMessage))
-  if (step === limit && !(repeatAfterFirst && step === 1)) return yield* choice.effect(g, p)
+  // A reaction to the last mode must remain distinguishable from a
+  // reaction to the same mode chosen first. Keep the actual choices.
   taken.push(mode)
   return yield* modes.resolve(order, choice.effect(g, p))
 }
@@ -372,7 +377,11 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
 const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
   const { repeatAfterFirst } = registry[order.copiedFrom ?? order.p.id].modes!
   if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
-  return yield* chooseMode(order)
+  if (order.taken.length < order.count) return yield* chooseMode(order)
+}, (child, { g, p, copiedFrom, taken }) => {
+  const current = taken.at(-1)
+  const modes = registry[copiedFrom ?? p.id]?.modes
+  return !!current && !!modes?.build(g, p)[current]?.during?.(child)
 })
 
 export const draw = (side: Side, n: number): Effect =>
@@ -519,7 +528,7 @@ const firstSetAside = ask({ choose: 'access-set-aside', ordinal: 1 }, ({ g, set,
 const aside = mechanic('set-aside-access', function* ({ clicksSpent, ...cards }: SetAside & { clicksSpent: 0 | 1 }): Flow {
   if (clicksSpent) return yield* shuffleBack(cards)
   return yield* offerSecond(cards)
-})
+}, child => child.access)
 
 function* offerSecond(data: SetAside): Flow {
   if (data.secondAccess && data.g.runner.clicks > 0) return yield* secondSetAside(data)
@@ -670,4 +679,5 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   if (success) return yield* traceRule(data.origin).success(g, p)
-})
+}, child => !!child.funding || child.event === 'beforeTrace' ||
+  child.event === 'trace-corp-payment' || child.event === 'trace-runner-payment')

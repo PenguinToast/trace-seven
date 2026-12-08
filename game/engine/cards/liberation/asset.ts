@@ -218,11 +218,11 @@ const balancedCoverageChoice = ask({ card: 'balanced_coverage', choose: 'predict
 
 const cybersandHarvesterRule = cardRule('cybersand_harvester', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   g.gain('corp', amount)
-})
+}, { owns: child => child.trash })
 
 const b1001Rule = cardRule('b_1001', function* ({ g }: { g: Game }): Flow {
   g.endRun()
-})
+}, child => child.event === 'removeTag')
 
 type WarmReceptionProgress =
   | CardContext & { action: 'install'; installed: Piece | null }
@@ -244,7 +244,9 @@ const warmReceptionRule = cardRule('warm_reception', function* (state: WarmRecep
       return
     }
   }
-}, undefined, (state, event) => {
+}, { owns: child => child.install || child.choice === 'install', allows: child =>
+  child.install || child.choice === 'install' ? { action: 'install' } :
+  child.event === 'derez' ? { action: 'derez' } : false }, undefined, (state, event) => {
   if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
 })
 
@@ -272,7 +274,7 @@ const charlotteCacadorConfirm = ask({ card: 'charlotte_cacador', choose: 'spend-
 
 const charlotteCacadorRule = cardRule('charlotte_cacador', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', 3)
-})
+}, { owns: child => child.trash })
 
 const cohortGuidanceProgramTarget = ask({ card: 'cohort_guidance_program', choose: 'trash-from-hq-or-reveal-in-archives' },
   ({ g, p }: CardContext) => {
@@ -362,10 +364,9 @@ const federalLookConfirm = ask({ card: 'federal_fundraising', choose: 'rearrange
     return yield* federalFundraisingRule.resolve(data, order)
   })
 
-const federalFundraisingRule = cardRule('federal_fundraising',
-  function* (data: Federal): Flow {
+const federalFundraisingRule = cardRule('federal_fundraising', function* (data: Federal): Flow {
   return yield* offerFederalDraw(data, true)
-})
+}, { owns: child => child.choice === 'arrange-rd' })
 
 function* offerFederalDraw({ g, p }: Federal, lookedAtTop = false): Flow {
   if (!bare(g, p)) return
@@ -402,7 +403,7 @@ const warmReceptionTarget = ask({ card: 'warm_reception', choose: 'derez-partner
 const cohortGuidanceProgramRule = cardRule('cohort_guidance_program', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', 2)
   yield* g.draw('corp', 1)
-})
+}, child => child.trash)
 
 const advanceRevealedTargetTarget = ask({ card: 'cohort_guidance_program', choose: 'place-advancement' },
   ({ g, p }: CardContext) => g.pick(

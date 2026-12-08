@@ -110,15 +110,14 @@ const divinerRule = cardRule('diviner', function* (state: { g: Game; damage: Pie
   const answer = state.damage
   const [lost] = answer
   if ((lost?.card.cost ?? 0) % 2) g.endRun()
-}, undefined, (state, event) => {
+}, child => child.damage, undefined, (state, event) => {
   if (event.kind === 'damage') state.damage = event.cards
 })
 
-const karunaRule = cardRule('karuna',
-  function* ({ g, p }: CardContext): Flow {
+const karunaRule = cardRule('karuna', function* ({ g, p }: CardContext): Flow {
     if (!g.run) return
     return yield* leaveKarunaConfirm({ g, p })
-  })
+  }, child => child.damage)
 
 const leaveKarunaConfirm = ask({ card: 'karuna', choose: 'jack-out' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut'),

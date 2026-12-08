@@ -304,7 +304,7 @@ const flipSwitchRule = cardRule('flip_switch', function* (state: FlipSwitchProgr
       return
     }
   }
-})
+}, child => child.trash)
 
 const masterworkInstallTarget = ask({ card: 'masterwork_v37', choose: 'hardware-to-install' },
   ({ g, p }: CardContext) => g.pick(
@@ -341,7 +341,10 @@ const gachaponRule = cardRule('gachapon', function* (state: GachaponProgress): F
       return yield* chooseGachaponCards(state)
     }
   }
-})
+}, child =>
+  child.trash ? { cost: 'trash' } :
+  child.install ? { cost: 'install' } :
+  false)
 
 const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Mark ice for Boomerang'), ice(g), false, p, { purpose: 'markIce' }),
@@ -352,10 +355,9 @@ const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
     if (q) p.marks[q.uid] = 1
   })
 
-const boomerangRule = cardRule('boomerang',
-  function* ({ g, p }: CardContext): Flow {
+const boomerangRule = cardRule('boomerang', function* ({ g, p }: CardContext): Flow {
     (g.run!.deferred ??= []).push({ ...p, marks: { returnCopy: 1 } })
-  })
+  }, child => child.trash)
 
 const boomerangShuffleBackTarget = ask({ card: 'boomerang', choose: 'copy-to-shuffle-into-stack' },
   ({ g, p }: CardContext) => g.pick(
@@ -389,13 +391,12 @@ const qLoopLookAtStackConfirm = ask({ card: 'prognostic_q_loop', choose: 'inspec
       )
   })
 
-const prognosticQLoopRule = cardRule('prognostic_q_loop',
-  function* ({ g }: { g: Game }): Flow {
+const prognosticQLoopRule = cardRule('prognostic_q_loop', function* ({ g }: { g: Game }): Flow {
     const q = g.runner.deck[0]
     g.revealCards('runner', [q])
     if ((program(q) || is(q, 'hardware')) && g.canInstall(q))
       return yield* installRevealedConfirm({ g, q })
-  })
+  }, { owns: child => child.paying })
 
 type SimulchipProgress =
   | CardContext & { cost: 'hardware' }
@@ -410,7 +411,7 @@ const simulchipRule = cardRule('simulchip', function* (state: SimulchipProgress)
       return yield* trashSimulchip(state)
     }
   }
-})
+}, child => child.trash)
 
 const bufferDriveReturnToTopTarget = ask({ card: 'buffer_drive', choose: 'heap-card-to-top-of-stack' },
   ({ g, p }: CardContext) => g.pick(
@@ -471,12 +472,12 @@ function* chooseGachaponCards({ g, p, setAside }: CardContext & { setAside: Piec
   return yield* gachaponKeep({ g, p, setAside })
 }
 
-const muSafecrackerRule = cardRule('mu_safecracker',
-  function* ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }): Flow {
+const muSafecrackerRule = cardRule('mu_safecracker', function* ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }): Flow {
     g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(stealthCost, true)), L.card(p.card.title)))
     const key = 'bonus:' + g.run!.server
     g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
-  })
+  }, { owns: child => child.pays('runner', child.source, undefined, 'stealth'),
+    allows: (child, state) => child.pays('runner', state.p, state.stealthCost, 'stealth') })
 
 const simulchipInstallTarget = ask({ card: 'simulchip', choose: 'program-from-heap' },
   ({ g, p }: CardContext) => g.pick(

@@ -5,7 +5,7 @@ import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
 import { answerQuestion } from '../../engine/effects.ts'
-import { EncounterRow } from '../../engine/encounterSubs.ts'
+import { EncounterRow, subroutineDefinitions } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
@@ -385,4 +385,161 @@ test('a stolen SDS agenda can interrupt for its program cost without a prior adv
   assert.deepEqual(restored.runner.discard.map(p => p.id), ['cleaver'])
   delete cost.progress!.lastAdvance
   assert.throws(() => restorePosition(base, table), /progress/)
+})
+
+test('a compound arrow needs exactly one matching printed ability under the actual firing ice', () => {
+  const granted = [...subroutineDefinitions()].find(([, [print]]) => print === 'stick_and_poke')![0]
+  for (const [id, ordinal] of [
+    ['tyr', 2], ['tributary', 1], ['empiricist', 2], ['karuna', 1], ['diviner', 1],
+    ['saisentan', 1], ['vicsek', 1], ['knowledge_seeker', 2], ['stick_and_poke', 1],
+  ] as const) {
+    const game = deal(table)
+    const ice = live(game, 'palisade', 'rd')
+    const origin = id === 'stick_and_poke' ? undefined : live(game, id, 'hq')
+    install(game, 'cleaver')
+    live(game, 'prana_condenser')
+    game.runner.tags = 1
+    game.active = 'runner'
+    game.run = createRun('rd', { ice, phase: 'encounter-ice', position: 1 })
+    const sub = origin ? game.subs(origin)[ordinal - 1] : granted
+    const offer = game.fireSub(ice, sub).next()
+    assert.ok(!offer.done, id)
+    Reflect.set(game, 'current', offer.value)
+    game.transcript.endStep()
+    const base = opening(game)
+    const active = base.state.engine!.resolution.active!
+    assert.ok('card' in active[1] && active[1].card === id)
+    assert.deepEqual(restorePosition(base, table).menu(), game.menu())
+    for (const mutate of [
+      (items: typeof active) => items.splice(0, 1),
+      (items: typeof active) => items.splice(1, 1),
+      (items: typeof active) => items.splice(1, 0, structuredClone(items[1])),
+      (items: typeof active) => { items[1] = { ...items[1], card: id === 'karuna' ? 'empiricist' : 'karuna' } },
+      (items: typeof active) => { items[0].control!.source = { $source: game.runner.identity.uid } },
+    ]) {
+      const wrong = structuredClone(base)
+      mutate(wrong.state.engine!.resolution.active!)
+      assert.throws(() => restorePosition(wrong, table), /subroutine|progress|interruption/i, id)
+    }
+    if (id !== 'tyr' && id !== 'tributary') continue
+    const changed = structuredClone(base)
+    changed.state.engine!.root.cascades.open[0].rows[0].instruction = { $subroutine: [id, ordinal === 1 ? 2 : 1] }
+    assert.throws(() => restorePosition(changed, table), /subroutine/, id)
+    const restored = restorePosition(base, table)
+    const decision: Decision = Reflect.get(restored, 'current')
+    const credits = restored.corp.credits
+    const answer = answerQuestion(decision, id === 'tyr' ? 0 : 1)
+    if (id === 'tyr') {
+      assert.equal(restored.corp.credits, credits + 3)
+      assert.equal(restored.runner.discard.filter(q => q.id === 'cleaver').length, 1)
+    } else {
+      assert.ok(!answer.done)
+      Reflect.set(restored, 'current', answer.value)
+      restored.transcript.endStep()
+      assert.equal(resume(restored).decisionState().choice.choose, 'install-ice-from-hq')
+    }
+    game.decisionState().active.splice(1, 1)
+    assert.throws(() => opening(game), /subroutine/, id)
+  }
+})
+
+test('Mycoweb can fire Týr during its own subroutine, with both rows settling once', () => {
+  const game = deal(table)
+  const ice = live(game, 'mycoweb', 'rd')
+  const tyr = live(game, 'tyr', 'hq')
+  install(game, 'cleaver')
+  game.active = 'runner'
+  game.run = createRun('rd', { ice, phase: 'encounter-ice', position: 1 })
+  const target = game.fireSub(ice, game.subs(ice)[2]).next()
+  assert.ok(!target.done)
+  const arrow = answerQuestion(target.value, target.value.options.findIndex(a => a.card === tyr.uid))
+  assert.ok(!arrow.done)
+  const trash = answerQuestion(arrow.value, 1)
+  assert.ok(!trash.done)
+  Reflect.set(game, 'current', trash.value)
+  game.transcript.endStep()
+  const base = opening(game)
+  const wrong = structuredClone(base)
+  wrong.state.engine!.resolution.active!.shift()
+  assert.throws(() => restorePosition(wrong, table), /subroutine/)
+  const restored = restorePosition(base, table)
+  const credits = restored.corp.credits
+  assert.ok(answerQuestion(Reflect.get(restored, 'current'), 0).done)
+  assert.equal(restored.corp.credits, credits + 3)
+  assert.deepEqual(restored.cascades.project()?.map(c => [c.ice.id, c.rows[0].status, c.complete]),
+    [['tyr', 'fired', true], ['mycoweb', 'fired', true]])
+})
+
+test('an interrupted Saisentan bonus hit can never grant itself another hit', () => {
+  const game = deal(table)
+  const ice = live(game, 'saisentan', 'rd')
+  live(game, 'prana_condenser')
+  game.active = 'runner'
+  game.run = createRun('rd', { ice, phase: 'encounter-ice', position: 1 })
+  game.run.boosts['cardType:' + ice.uid + ':event'] = 1
+  for (const card of [...game.runner.hand]) game.move(card, 'deck')
+  for (let i = 0; i < 4; i++) add(game, 'sure_gamble')
+  const initial = game.fireSub(ice, game.subs(ice)[0]).next()
+  assert.ok(!initial.done)
+  Reflect.set(game, 'current', initial.value)
+  game.transcript.endStep()
+  const first = resume(game)
+  const second = answerQuestion(Reflect.get(first, 'current'), 1)
+  assert.ok(!second.done)
+  assert.equal(first.runner.hand.length, 3)
+  Reflect.set(first, 'current', second.value)
+  first.transcript.endStep()
+  for (const prevent of [true, false]) {
+    const restored = resume(first)
+    assert.ok(answerQuestion(Reflect.get(restored, 'current'), prevent ? 0 : 1).done)
+    assert.equal(restored.runner.hand.length, prevent ? 3 : 2)
+  }
+})
+
+test('an arrow without a public cascade keeps its print through the private interruption', () => {
+  const game = deal(table)
+  const source = add(game, 'tyr')
+  install(game, 'cleaver')
+  game.active = 'runner'
+  const offer = game.fireSub(source, game.subs(source)[1]).next()
+  assert.ok(!offer.done)
+  Reflect.set(game, 'current', offer.value)
+  game.transcript.endStep()
+  const base = opening(game)
+  const { progress } = base.state.engine!.resolution.active![0]
+  assert.deepEqual(progress!.instruction, { $subroutine: ['tyr', 2] })
+  assert.equal(game.cascades.project(), undefined)
+  const restored = restorePosition(base, table)
+  const credits = restored.corp.credits
+  assert.ok(answerQuestion(Reflect.get(restored, 'current'), 0).done)
+  assert.equal(restored.corp.credits, credits + 3)
+  delete progress!.instruction
+  assert.throws(() => restorePosition(base, table), /subroutine/)
+})
+
+test('Flywheel cannot refire a completed or already resolving credit gain after a cold draw choice', () => {
+  const game = deal(table)
+  const ice = live(game, 'flywheel', 'rd')
+  game.active = 'runner'
+  game.run = createRun('rd', { ice, phase: 'approach-ice', position: 1 })
+  const credits = game.corp.credits
+  const encounter = game.encounterIce(ice)
+  let first = encounter.next()
+  while (!first.done && first.value.options.some(o => o.kind === 'continue'))
+    first = encounter.next(first.value.options.findIndex(o => o.kind === 'continue'))
+  assert.ok(!first.done)
+  const second = answerQuestion(first.value, 1)
+  assert.ok(!second.done)
+  Reflect.set(game, 'current', second.value)
+  game.transcript.endStep()
+  assert.equal(game.corp.credits, credits + 2)
+  const base = opening(game)
+  for (const index of [0, 1]) {
+    const corrupt = structuredClone(base)
+    delete corrupt.state.engine!.root.run!.subs[index].status
+    assert.throws(() => restorePosition(corrupt, table), /subroutine/)
+  }
+  const restored = restorePosition(base, table)
+  assert.ok(answerQuestion(Reflect.get(restored, 'current'), 1).done)
+  assert.equal(restored.corp.credits, credits + 2)
 })

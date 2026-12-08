@@ -3,12 +3,13 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { click, gain, load, once, take } from '../shared/gateway.ts'
+import { click, load, once, take } from '../shared/gateway.ts'
 
 const mu = () => 1
 
 const pantograph: Effect = function* (g, p) {
-  return yield* pantographRule.resolve({ g, p }, gain(1)(g, p))
+  g.gain('runner', 1)
+  return yield* pantographTarget({ g, p })
 }
 
 export const hardwareCards: Record<string, Definition> = {
@@ -56,14 +57,9 @@ export const hardwareCards: Record<string, Definition> = {
   t400_memory_diamond: { mod: { mu, handSize: () => 1 } },
 }
 
-const pantographRule = cardRule('pantograph',
-  function* ({ g, p }: CardContext): Flow {
-    return yield* pantographTarget({ g, p })
-  })
-
 const carnivoreRule = cardRule('carnivore', function* ({ g, target }: { g: Game; target: Piece }): Flow {
   yield* g.trash(target, true)
-})
+}, { owns: child => child.choice === 'trash-from-hand', allows: child => child.choice === 'trash-from-hand' || child.trash })
 
 const pantographTarget = ask({ card: 'pantograph', choose: 'install-from-grip' },
   ({ g, p }: CardContext) => g.pick(

@@ -2,15 +2,18 @@
 // The reader imports no capture helpers and never serializes a new baseline.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { answerQuestion, positionAt, settleActivity } from '../../engine/effects.ts'
+import { checkPlayable, Interruption } from '../../engine/interruption.ts'
+import { answerQuestion, checkInterruption, positionAt, settleActivity } from '../../engine/effects.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { semanticIds } from '../../engine/choices.ts'
 import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { projectFacts } from '../../engine/observables.ts'
-import { expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import { restoreBoard } from '../../server/engineState.ts'
+import { validateBoundary } from '../../server/obligations.ts'
 import { PositionLinks } from '../../server/positionLinks.ts'
 import { validateProgress } from '../../server/progressSchema.ts'
-import { restorePosition } from '../../server/recording.ts'
+import { restoreOffer, restorePosition } from '../../server/recording.ts'
 
 const identity = owner => owner.card ?? '@' + owner.mechanic
 const digest = value => createHash('sha256').update(JSON.stringify(value, (key, item) =>
@@ -55,7 +58,7 @@ export function position(g, d = g.winner ? null : g.current) {
   const view = v => [v.side, ...[v.corp, v.runner].map(p =>
     [p.hand.map(visible), p.discard.map(visible), p.other.map(visible), p.deckOrder]),
     v.servers.map(s => [s.id, s.ice.map(visible), s.root.map(visible)]), v.rig.map(visible),
-    v.psiBid?.corp, v.traceBid?.corp, v.heist?.progress]
+    v.psiBid?.corp, v.traceBid?.corp, v.funding?.sources, v.heist?.progress]
   const sides = ['corp', 'runner', 'omni', ...(g.spectators ? ['spectator'] : [])]
   const r = g.run
   return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, g.sealedBids, g.randomIndex,
@@ -81,10 +84,78 @@ function consequence(g, answer) {
   return { outcome, result: result.value }
 }
 
+function idsFor(g) {
+  const { choice, active } = g.decisionState()
+  return [selectionKey(choice), ...active.map(a => identity(a.owner))]
+}
+
 export function coverage(item) {
   if (item.settlement) return ['settle:' + identity(item.settlement.owner)]
-  const { choice, active } = decision(item).decisionState()
-  return [selectionKey(choice), ...active.map(a => identity(a.owner))]
+  return idsFor(decision(item))
+}
+
+export function complete(g) {
+  return !!g.winner || (!g.run && !g.actionInProgress && g.current.phase === 'action' &&
+    !g.decisionState().active.length && g.decisionState().choice.choose === 'action')
+}
+
+// Full-match inputs use the identity of the selected option. Wording and
+// wire order can change without redirecting the answer to a different card.
+export const inputId = (g, i) => digest(g.menu()[i])
+function resolveInput(g, token) {
+  const index = g.menu().findIndex(id => digest(id) === token)
+  assert.ok(index >= 0, 'Missing historical action ' + token)
+  return g.wireKey(index)
+}
+
+export function openBoundary(item) {
+  const stored = readStored(Buffer.from(item.frames[0], 'base64'))
+  const base = expandArchive(stored, 0)
+  const game = restoreOffer(base, match(item.match), stored)
+  return { base, game }
+}
+
+// The old bytes are immutable. The successor is the only position written
+// by this build. Require the next replica to load its actual parent delta.
+function applyCold(item, previous, game, token) {
+  const actor = game.actingSeat, key = resolveInput(game, token)
+  const move = playedMove(game.project(actor), key, {}, actor, game.playbackMode(actor, key))
+  game.apply(actor, key)
+  const frame = game.frame(false), rev = previous.rev + 1
+  const { bytes } = archiveStep({ frame, menu: game.winner ? undefined : game.menu(), build: 'successor' },
+    move, rev, previous, game)
+  const stored = readStored(bytes)
+  const base = expandArchive(stored, rev, previous)
+  verifyPosition(base, stored)
+  if (game.winner) {
+    assert.equal(base.state.engine, undefined)
+    assert.equal(base.boards.corp.winner, game.winner)
+    assert.equal(base.boards.runner.winner, game.winner)
+    return { base, game }
+  }
+  const restored = restoreOffer(base, match(item.match), stored)
+  assert.equal(position(restored), position(game), 'Successor changed on cold load')
+  return { base, game: restored }
+}
+
+function verifyMatch(item) {
+  const covered = new Set()
+  const before = position(openBoundary(item).game)
+  const answers = item.paths.map(inputs => {
+    let { game, base } = openBoundary(item)
+    assert.ok(inputs.length)
+    const outcomes = []
+    for (const input of inputs) {
+      for (const id of idsFor(game)) covered.add(id)
+      const child = applyCold(item, base, game, input)
+      game = child.game
+      base = child.base
+      outcomes.push(position(game))
+    }
+    assert.ok(complete(game), 'Unfinished match resolution')
+    return outcomes
+  })
+  return { before, covered: [...covered].sort(), answers }
 }
 
 // For an open choice answer every small menu, or representative distinct
@@ -100,6 +171,7 @@ export function observe(item) {
     return { settled: digest(values), ...(result.value !== undefined && { result: result.value }) }
   }
   if (item.line) return verifyLine(item)
+  if (item.paths) return verifyMatch(item)
   const g = decision(item)
   const options = g.current.options
   if (!options.length) throw Error('No legal answers')
@@ -122,17 +194,18 @@ export function observe(item) {
 // from the exact immutable opening + parent delta prefix under test.
 function verifyLine(item) {
   const { line, frames, inputs } = item
-  const before = [], answers = []
+  const before = [], answers = [], covered = new Set()
   assert.equal(frames.length, inputs.length)
   let base
   for (const [rev, bytes] of frames.entries()) {
     const stored = readStored(Buffer.from(bytes, 'base64'))
     base = expandArchive(stored, rev, base)
     verifyPosition(base, stored)
-    const load = () => restorePosition(base, match(item.match))
+    const load = () => restoreOffer(base, match(item.match), stored)
     const g = load()
     before.push(position(g))
-    if (rev === frames.length - 1 && (line === 'psi' || line === 'trace')) {
+    for (const id of idsFor(g)) covered.add(id)
+    if ((line === 'psi' || line === 'trace') && g.project('runner').funding) {
       assert.equal(stored.playback.kind, 'bid')
       assert.equal(stored.playback.credits, 2)
       assert.ok(g.project('runner').funding)
@@ -142,25 +215,185 @@ function verifyLine(item) {
         assert.ok(!view.events?.some(e => e.kind === line))
       }
       for (const runCredits of [0, 1]) {
-        const fork = load()
-        const option = fork.project('runner').actions.find(o => o.mode === runCredits)
-        assert.ok(option)
-        fork.apply('runner', option.key)
+        const index = g.project('runner').actions.findIndex(o => o.mode === runCredits)
+        assert.ok(index >= 0)
+        const { game: fork } = applyCold(item, base, load(), inputId(g, index))
         assert.deepEqual([fork.corp.credits, fork.runner.credits, fork.run.credits],
           [g.corp.credits, 3 + runCredits, 1 - runCredits])
         assert.equal(fork.sealedBids, undefined)
         assert.equal(fork.project('runner').events.filter(e => e.kind === line).length, 1)
       }
     }
-    g.apply(g.actingSeat, g.wireKey(inputs[rev]))
-    answers.push(position(g))
+    if (line === 'tributary' && g.decisionState().active.some(a => a.owner.card === 'tributary')) {
+      for (const draw of [true, false]) {
+        const offer = applyCold(item, base, load(), inputId(g, draw ? 0 : 1))
+        assert.equal(offer.game.corp.deck.length, g.corp.deck.length - Number(draw))
+        assert.equal(offer.game.corp.hand.length, g.corp.hand.length + Number(draw))
+        const decline = offer.game.project('corp').actions.findIndex(a => a.mode === 'decline')
+        const move = applyCold(item, offer.base, offer.game, inputId(offer.game, decline))
+        const exit = move.game.project('runner').actions.findIndex(a => a.kind === 'jack-out')
+        const { game: fork } = applyCold(item, move.base, move.game, inputId(move.game, exit))
+        assert.ok(complete(fork))
+        assert.equal(fork.installed('corp').length, 1)
+        assert.equal(fork.corp.deck.length, g.corp.deck.length - Number(draw))
+      }
+    }
+    if (line === 'tyr' && g.decisionState().active.some(a => a.owner.card === 'tyr')) {
+      assert.equal(g.rig.length, 2)
+      for (const [i, option] of g.project('corp').actions.entries()) {
+        const reordered = load()
+        const stale = reordered.wireKey(i)
+        reordered.restoreMenu([...reordered.menu()].reverse())
+        reordered.reissueMenu('new-presentation')
+        assert.throws(() => reordered.apply('corp', stale), /stale/)
+        const { game: fork } = applyCold(item, base, reordered, inputId(g, i))
+        assert.equal(fork.corp.credits, g.corp.credits + 3)
+        assert.deepEqual(fork.rig.map(p => p.uid), g.rig.filter(p => p.uid !== option.card).map(p => p.uid))
+        assert.ok(complete(fork))
+      }
+    }
+    if (line === 'smc' && g.decisionState().selection?.assigned?.length === 1) {
+      for (const amount of [0, 1]) {
+        const i = g.project('runner').actions.findIndex(o => o.mode === amount)
+        const search = applyCold(item, base, load(), inputId(g, i))
+        assert.equal(search.game.runner.credits, 2 + amount)
+        assert.deepEqual(search.game.rig.map(p => p.counters.credit), [0, 1 - amount])
+        assert.equal(search.game.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
+        for (const kind of ['select', 'decline']) {
+          const child = restorePosition(search.base, match(item.match))
+          const index = child.project('runner').actions.findIndex(a => a.kind === kind || a.mode === kind)
+          const { game: fork } = applyCold(item, search.base, child, inputId(child, index))
+          assert.ok(complete(fork))
+          assert.equal(fork.rig.length, kind === 'select' ? 3 : 2)
+          assert.equal(fork.runner.credits, 2 + amount - Number(kind === 'select'))
+          assert.equal(fork.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
+        }
+      }
+    }
+    const { game: child } = applyCold(item, base, g, inputs[rev])
+    answers.push(position(child))
     if (rev === frames.length - 1) {
-      if (line === 'warehouse') assert.deepEqual([g.winner, g.winCondition], ['runner', 'bonusSecured'])
+      assert.ok(complete(child), 'Unfinished ' + line)
+      if (line === 'warehouse') assert.deepEqual([child.winner, child.winCondition], ['runner', 'bonusSecured'])
       if (line === 'installs') {
-        assert.equal(g.installed('corp').length, 2)
-        assert.equal(g.corp.discard.filter(p => p.id === 'hedge_fund').length, 1)
+        assert.equal(child.installed('corp').length, 2)
+        assert.equal(child.corp.discard.filter(p => p.id === 'hedge_fund').length, 1)
       }
     }
   }
-  return { line, before: digest(before), answers }
+  return { line, before: digest(before), covered: [...covered].sort(), answers }
+}
+
+// Report the strongest exercised boundary per registered choice, printed
+// ability and shared mechanic. A synchronous probe cannot satisfy a prior
+// match-level requirement. CI compares the complete map, including new IDs.
+export function inventory(cases) {
+  const categories = { decisions: {}, abilities: {}, mechanics: {} }
+  for (const tier of ['settlement', 'isolated', 'match', 'history']) {
+    for (const { ids, expected } of cases) {
+      const level = expected.line ? 'history' : expected.covered ? 'match' :
+        Object.hasOwn(expected, 'settled') ? 'settlement' : 'isolated'
+      if (level !== tier) continue
+      for (const id of expected.covered ?? ids) {
+        const key = id.replace(/^settle:/, '')
+        if (key.includes('/')) categories.decisions[key] = tier
+        else if (key.startsWith('@')) categories.mechanics[key.slice(1)] = tier
+        else categories.abilities[key] = tier
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(categories).map(([category, entries]) =>
+    [category, Object.fromEntries(Object.keys(entries).sort().map(key => [key, entries[key]]))]))
+}
+
+// Do not treat a crash, an unsupported rule, or an unrelated decoder
+// error as evidence of a rejected game invariant.
+const invalid = { name: 'Error', message: /^(?:Invalid |Missing firing subroutine$)/ }
+
+function rejectMulligan(g, active, index) {
+  const graft = {
+    active: active.slice(0, index + 1), choice: { choose: 'mulligan' },
+    selection: { g, side: 'corp' },
+  }
+  const child = new Interruption(g, graft, index)
+  assert.throws(() => checkInterruption(child, false), invalid,
+    'Unexpected mulligan during ' + identity(child.parent.owner))
+}
+
+function inspect(g, playable, checked) {
+  const position = g.decisionState()
+  const { active } = position
+  const validate = () => {
+    validateBoundary(g, position)
+    if (playable) checkPlayable(g)
+  }
+  // First establish that this exact, unmodified boundary really is valid.
+  validate()
+  for (const [index, parent] of active.entries()) {
+    const id = identity(parent.owner)
+    rejectMulligan(g, active, index)
+    const context = active.map(a => identity(a.owner)).join(' > ') + ' > ' + selectionKey(position.choice)
+    const reject = (change, replacement) => {
+      // Both validators must see the same mutation. Restore before the next
+      // trial or input so no corrupt data enters a subsequent position.
+      position.active = active.toSpliced(index, 1, ...replacement)
+      try {
+        assert.throws(validate, invalid, change + ' ' + id + ' was accepted in ' + context)
+      } finally {
+        position.active = active
+      }
+    }
+    // Distinct activity and progress records. Real game references (pieces,
+    // run, attribution and matched reactions) must still point to this table.
+    const copy = { owner: { ...parent.owner }, state: { ...parent.state },
+      control: parent.control && { ...parent.control } }
+    reject('Duplicate', [parent, copy])
+    const edge = new Interruption(g, position, index)
+    if (id === '@trigger' && edge.source && edge.selection.p === edge.source) {
+      // Another card controlled by the same seat still cannot take credit.
+      const other = g[edge.source.owner].identity
+      if (other !== edge.source) {
+        const source = { ...parent.control.source, card: other }
+        reject('Wrong source', [{ ...copy, control: { ...copy.control, source } }])
+      }
+    }
+    if (id === '@priority' && ['planned-break', 'break'].includes(parent.state.interrupt)) {
+      const interrupt = parent.state.interrupt === 'break' ? 'planned-break' : 'break'
+      reject('Changed break commitment', [{ ...copy, state: { ...copy.state, interrupt } }])
+    }
+    // A standalone rules probe has no enclosing turn. Only a playable
+    // match can prove that its outermost owner is required as well.
+    if (playable) reject('Missing', [])
+    checked.add(id)
+  }
+}
+
+// Keep negative trials separate from the continuity oracle. Test every
+// occurrence, including ones only reached by a consequential fork. Inline
+// settlements have no interrupted child, so only the impossible graft applies.
+export function rejectInvalidChildren(samples) {
+  const checked = new Set()
+  for (const item of samples) {
+    if (item.settlement) {
+      const { g, owner, state } = settlement(item)
+      rejectMulligan(g, [{ owner, state }], 0)
+      checked.add(identity(owner))
+    } else if (item.line) {
+      let base
+      for (const [rev, bytes] of item.frames.entries()) {
+        const stored = readStored(Buffer.from(bytes, 'base64'))
+        base = expandArchive(stored, rev, base)
+        inspect(restorePosition(base, match(item.match)), true, checked)
+      }
+    } else if (item.paths) {
+      for (const path of item.paths) {
+        const { game } = openBoundary(item)
+        for (const token of path) {
+          inspect(game, true, checked)
+          game.apply(game.actingSeat, resolveInput(game, token))
+        }
+      }
+    } else inspect(decision(item), false, checked)
+  }
+  return [...checked].sort()
 }

@@ -1,4 +1,5 @@
 import type { Message } from '../engine/messages.ts'
+import { checkPlayable } from '../engine/interruption.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
@@ -22,6 +23,7 @@ import {
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
 import { archiveStep, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
 import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
+import { validateBoundary } from './obligations.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playbackBoard } from '../engine/playback.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -171,6 +173,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const cached = game && bases.get(game)
     const legacy = parent < 0 ? await needsLegacyWriter(db) : game ? !cached : !isStored(
       (await db.query<Step>('SELECT frame FROM steps WHERE id=$1 AND rev=$2', [m.id, parent])).rows[0].frame)
+    // Overlap writers do not call captureEngine. Give their nonterminal
+    // decisions the same checks before committing the legacy digest.
+    if (game && !game.winner) {
+      checkPlayable(game)
+      if (legacy) validateBoundary(game, game.decisionState())
+    }
     const digest = legacy ? game?.recoveryDigest() : undefined
     const previous = legacy || parent < 0 ? undefined :
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)

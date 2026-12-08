@@ -278,11 +278,11 @@ const synapseInstallTarget = ask({ card: 'synapse_global_faster_than_thought', c
 
 const synapseGlobalFasterThanThoughtRule = cardRule('synapse_global_faster_than_thought', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', 2)
-})
+}, { owns: child => child.event === 'removeTag' })
 
 const bangunWhenDisasterStrikesRule = cardRule('bangun_when_disaster_strikes', function* ({ g }: { g: Game }): Flow {
   yield* g.tag(1)
-})
+}, { owns: child => child.damage })
 
 const zwickyDrawConfirm = ask({ card: 'the_zwicky_group_invisible_hands', choose: 'draw' },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} card?', 1), p, 'draw'),
@@ -290,14 +290,13 @@ const zwickyDrawConfirm = ask({ card: 'the_zwicky_group_invisible_hands', choose
     if (answer) yield* g.draw(C, 1)
   })
 
-const topanOrmasLeaderRule = cardRule('topan_ormas_leader',
-  function* ({ c }: { c: Piece }): Flow {
+const topanOrmasLeaderRule = cardRule('topan_ormas_leader', function* ({ c }: { c: Piece }): Flow {
     delete c.marks.topan
-  })
+  }, { owns: child => child.install })
 
 const leoConstructionLaborSolutionsRule = cardRule('leo_construction_labor_solutions', function* ({ g }: { g: Game }): Flow {
   g.endRun()
-})
+}, child => child.trash)
 
 const auCoTrashCardTarget = ask({ card: 'au_co_the_gold_standard_in_clones', choose: 'rd-card-to-trash' },
   ({ g, p }: CardContext) => {
@@ -315,7 +314,7 @@ const auCoTrashCardTarget = ask({ card: 'au_co_the_gold_standard_in_clones', cho
 
 const ptUntaianLifesBuildingBlocksRule = cardRule('pt_untaian_lifes_building_blocks', function* ({ g, p, target }: { g: Game; p: Piece; target: Piece }): Flow {
   g.placeAdvancement(target, 1, p)
-})
+}, child => child.pays('corp', undefined, 1))
 
 const muslihatRevealConfirm = ask({ card: 'muslihat_multifarious_marketeer', choose: 'reveal-and-add-to-grip' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q),
@@ -344,7 +343,6 @@ const bangunFaceupConfirm = ask({ card: 'bangun_when_disaster_strikes', choose: 
     g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
   })
 
-const auCoTheGoldStandardInClonesRule = cardRule('au_co_the_gold_standard_in_clones',
-  function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {
+const auCoTheGoldStandardInClonesRule = cardRule('au_co_the_gold_standard_in_clones', function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {
     for (const c of cards) g.move(c, 'hand')
-  })
+  }, child => child.trash)

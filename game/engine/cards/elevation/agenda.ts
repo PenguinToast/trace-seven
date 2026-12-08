@@ -148,10 +148,9 @@ const reportingRevealOperationTarget = ask({ card: 'embedded_reporting', choose:
     }
   })
 
-const nextBigThingRule = cardRule('next_big_thing',
-  function* ({ g, p }: CardContext): Flow {
+const nextBigThingRule = cardRule('next_big_thing', function* ({ g, p }: CardContext): Flow {
     yield* bigThingRecycle({ g, p })
-  })
+  }, child => child.draw)
 
 const offTheBooksRevealTarget = ask({ card: 'off_the_books', choose: 'reveal-from-rd' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Reveal a card from R&D'), g.corp.deck, true, p, {

@@ -332,19 +332,17 @@ const waveRevealTarget = ask({ card: 'wave', choose: 'ice-to-reveal' },
 
 const vasilisaRule = cardRule('vasilisa', function* ({ g, p, target }: { g: Game; p: Piece; target: Piece }): Flow {
   g.placeAdvancement(target, 1, p)
-})
+}, child => child.pays('corp', undefined, 1))
 
-const stavkaRule = cardRule('stavka',
-  function* ({ g, p }: CardContext): Flow {
+const stavkaRule = cardRule('stavka', function* ({ g, p }: CardContext): Flow {
     strengthen(g, p, 5)
     if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p.card.title), n: 5 })))
-  })
+  }, { owns: child => child.trash })
 
-const anvilRule = cardRule('anvil',
-  function* ({ g, p }: CardContext): Flow {
+const anvilRule = cardRule('anvil', function* ({ g, p }: CardContext): Flow {
     g.run!.boosts['printedLimit:' + p.uid] = 0
     g.log(L.source(p.card.title, L.msg('Runner can’t break printed subroutines this encounter')))
-  })
+  }, child => child.trash)
 
 const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-advancement-to-drain-credits' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Remove 1 advancement to drain 3 credits?'), p, 'optional'),

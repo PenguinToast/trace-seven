@@ -34,17 +34,17 @@ const archiveInstall = { from: 'archives', counters: 2, trashFromHQ: true } as c
 const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.includes('lockdown'))
 const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
 
-const fullyOperationalModes = defineModes('fully_operational', (g, p) => ({
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) => ({
+  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
 }), {
   first: () => msg('Choose once, then once per remote with ice and a card in its root'),
   repeatAfterFirst: defended,
 })
 
-const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+const redLevelClearanceModes = defineModes('red_level_clearance', 'play', (g, p) => ({
+  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
   'gain-1-click': {
     ...labeled(msg('Gain 1 click')),
     effect: function* (g) {
@@ -52,6 +52,7 @@ const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
     },
   },
   'install-a-non-agenda': {
+    during: child => child.install || child.choice === 'install-card',
     ...labeled(msg('Install a non-agenda from HQ')),
     warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : msg('Nothing to install'),
     effect: function* (g) {
@@ -231,7 +232,10 @@ const gameOverRule = cardRule('game_over', function* (state: GameOverProgress): 
       return
     }
   }
-})
+}, child =>
+  child.paying ? { cost: 'payment' } :
+  child.trash ? { cost: 'trash' } :
+  false)
 
 function* trashGameOverCards({ g, targets, spared }: GameOver): Flow {
   return yield* gameOverRule.resolve({ cost: 'trash', g }, g.trashMany(
@@ -296,14 +300,16 @@ const kakurenboRule = cardRule('kakurenbo', function* (state: KakurenboProgress)
       return
     }
   }
-}, undefined, (state, event) => {
+}, { owns: child =>
+  child.choice === 'trash-from-hand' || child.trash ? { action: 'trash' } :
+  child.choosing('install-in-remote', 'remote-destination') || child.install ? { action: 'install' } :
+  false }, undefined, (state, event) => {
   if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
 })
 
-const digitalRightsManagementRule = cardRule('digital_rights_management',
-  function* ({ g }: { g: Game }): Flow {
+const digitalRightsManagementRule = cardRule('digital_rights_management', function* ({ g }: { g: Game }): Flow {
     yield* installRemote(g)
-  })
+  }, { owns: child => child.choice === 'search-deck' })
 
 const focusGroupAmount = ask({ card: 'focus_group', choose: 'advancement-count' },
   ({ g, max }: { g: Game; p: Piece; max: number }) => g.choose(C, msg('Pay for how many advancements?'), amounts(max)),
@@ -346,7 +352,7 @@ const focusGroupPayTarget = ask({ card: 'focus_group', choose: 'card-to-advance'
 
 const focusGroupRule = cardRule('focus_group', function* ({ g, p, target, amount }: { g: Game; p: Piece; target: Piece; amount: number }): Flow {
   g.placeAdvancement(target, amount, p)
-})
+}, (child, state) => child.pays('corp', undefined, state.amount))
 
 function* nameRunnerCard(g: Game, p: Piece): Flow {
   return yield* runnerLibrary({ g, p })
@@ -370,7 +376,7 @@ const completeImageRule = cardRule('complete_image', function* (state: { g: Game
   const { g, p, namedCard } = state
   const damaged = state.damage
   if (damaged.some(q => q.id === namedCard)) return yield* nameRunnerCard(g, p)
-}, undefined, (state, event) => {
+}, { owns: child => child.damage }, undefined, (state, event) => {
   if (event.kind === 'damage') state.damage = event.cards
 })
 

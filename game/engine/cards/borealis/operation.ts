@@ -28,6 +28,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mitosis: {
+    interrupted: (p, child) => child.card === p.id && child.selection.p === p,
     ai: { advancedInstall: splitInstall },
     playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))
       ? undefined : msg('Nothing to install'),
@@ -57,6 +58,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   trust_operation: {
+    interrupted: (_, child) => !child.install,
     ai: { tagTarget: 'resource' },
     canPlay: hasTag,
     play: function* (g) {
@@ -127,21 +129,25 @@ const bigDealAdvanceTarget = ask({ card: 'big_deal', choose: 'card-to-advance' }
   })
 
 type ExtractProgress =
+  | { g: Game; action: 'income'; bonus: true }
   | CardContext & { action: 'income' }
   | { g: Game; p: Piece; action: 'trash' }
 const extractRule = cardRule('extract', function* (state: ExtractProgress): Flow {
   switch (state.action) {
     case 'income': {
+      if ('bonus' in state) return
       const { g, p } = state
       return yield* extractTrashCardTarget({ g, p })
     }
     case 'trash': {
       const { g, p } = state
-      yield* g.gainFrom(p, 3)
-      return
+      return yield* extractRule.resolve({ g, action: 'income', bonus: true }, g.gainFrom(p, 3))
     }
   }
-})
+}, { owns: child =>
+  child.event === 'agendaOpCredit' ? { action: 'income' } :
+  child.trash ? { action: 'trash' } :
+  false })
 
 const madTargets = selectCards('mutually_assured_destruction',
   ({ g }: { g: Game }) => ({
@@ -168,11 +174,10 @@ const trustTrashCardTarget = ask({ card: 'trust_operation', choose: 'resource-to
     return yield* trustOperationRule.resolve({ g }, q ? g.trash(q) : resolved())
   })
 
-const hypoxiaRule = cardRule('hypoxia',
-  function* ({ g, p }: CardContext): Flow {
+const hypoxiaRule = cardRule('hypoxia', function* ({ g, p }: CardContext): Flow {
     actionChange(g, p, -1)
     remove(g, p)
-  })
+  }, { owns: child => child.damage })
 
 type SimulationResetProgress =
   | CardContext & { action: 'trash'; trashed: Piece[] }
@@ -195,14 +200,17 @@ const simulationResetRule = cardRule('simulation_reset', function* (state: Simul
       return
     }
   }
-}, undefined, (state, event) => {
+}, { owns: child =>
+  child.choice === 'trash-from-hand' || child.trash ? { action: 'trash' } :
+  child.choice === 'recycle' ? { action: 'recycle' } :
+  child.draw ? { action: 'draw' } :
+  false }, undefined, (state, event) => {
   if (state.action === 'trash' && event.kind === 'trashed') state.trashed = event.cards
 })
 
-const nonequivalentExchangeRule = cardRule('nonequivalent_exchange',
-  function* ({ g, p }: CardContext): Flow {
+const nonequivalentExchangeRule = cardRule('nonequivalent_exchange', function* ({ g, p }: CardContext): Flow {
     return yield* exchangeGainCreditsConfirm({ g, p })
-  })
+  }, { owns: child => child.event === 'agendaOpCredit' })
 
 const extractTrashCardTarget = ask({ card: 'extract', choose: 'card-to-trash-for-credits' },
   ({ g }: CardContext) => g.pick(
@@ -219,12 +227,11 @@ const extractTrashCardTarget = ask({ card: 'extract', choose: 'card-to-trash-for
 
 const mutuallyAssuredDestructionRule = cardRule('mutually_assured_destruction', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   yield* g.tag(amount)
-})
+}, child => child.trash)
 
-const trustOperationRule = cardRule('trust_operation',
-  function* ({ g }: { g: Game }): Flow {
+const trustOperationRule = cardRule('trust_operation', function* ({ g }: { g: Game }): Flow {
     return yield* trustInstallAndRezTarget({ g })
-  })
+  }, child => child.trash)
 
 const exchangeGainCreditsConfirm = ask({ card: 'nonequivalent_exchange', choose: 'give-credits-to-both-players' },
   ({ g, p }: CardContext) => g.yes(C, msg('Give both players {0} credits?', sharedIncome.amount), p, 'optional'),
@@ -265,7 +272,11 @@ const mitosisRule = cardRule('mitosis', function* (state: { g: Game; p: Piece; t
     q.marks.noScoreRez = g.serial
     turnChoice(g, p, { card: q, rule: 'scoreRezLock' })
   }
-}, undefined, (state, event) => {
+}, (child, state) =>
+  state.p.id === 'mitosis' && state.targets?.length <= 1 && !state.targets.includes(state.installed!) &&
+  (child.placed ? !!state.installed :
+    state.installed === null && (child.installing || child.choice === 'install-card' &&
+      child.position.choice.card === 'mitosis' && state.targets === child.selection.targets)), undefined, (state, event) => {
   if (event.kind === 'installed') state.installed = event.card
 })
 
@@ -289,7 +300,7 @@ const bigDealScoreConfirm = ask({ card: 'big_deal', choose: 'score-agenda' },
   function* ({ g, p, q }, score): Flow {
     return yield* bigDealRule.resolve({ g, p }, score ? g.score(q) : resolved())
   })
-const bigDealRule = cardRule('big_deal', function* ({ g, p }: CardContext): Flow { remove(g, p) })
+const bigDealRule = cardRule('big_deal', function* ({ g, p }: CardContext): Flow { remove(g, p) }, child => child.agenda)
 
 const mitosisCard = defineInstall('mitosis', C, ({ g, targets }: { g: Game; targets: Piece[] }) => ({
   cards: g.corp.hand, server: 'new',

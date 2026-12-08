@@ -1,5 +1,7 @@
 import { cards } from '../catalog.ts'
 import { Match } from '../engine.ts'
+import type { Piece } from '../engine/api.ts'
+import { def } from '../engine/pieces.ts'
 import { LiveCascadeRow, Resolution } from '../engine/cascades.ts'
 import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
 import type { Owner } from '../engine/effects.ts'
@@ -89,6 +91,14 @@ function check(shapes: Record<string, Schema>, key: string, data: Data) {
 export function validateSelection(choice: Choice, data: Data) {
   check(contracts.selections, selectionKey(choice), data)
   if (choice.contest === 'psi' && data.outerBids !== undefined) outerBids.read(data.outerBids)
+  if (choice.choose === 'prevent-damage') {
+    const { g, offered, side, type, asked, pending, passes } = data
+    const active = new Set(g.activeCards(side))
+    expect((passes === 0 || passes === 1) && g.flags['damage:' + type] > 0 &&
+      offered.length > 1 && new Set(offered).size === offered.length &&
+      offered.every((p: Piece) => active.has(p) && !asked.has(p) && def(p).on?.beforeDamage &&
+        (def(p).paidPrevention || pending.get(p) === p.marks)), 'offered damage prevention')
+  }
   if (choice.choose === 'trigger-order') {
     const { ready, reactions: { list } } = data
     const offered = ready ?? list
@@ -105,6 +115,4 @@ export function validateProgress(owner: Owner, data: Data) {
     return
   }
   check(contracts.cards, owner.card, data)
-  if (owner.card === 'mitosis')
-    expect(data.targets.length <= 1 && !data.targets.includes(data.installed), 'installed Mitosis targets')
 }

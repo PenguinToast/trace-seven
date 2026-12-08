@@ -124,7 +124,7 @@ export const programCards: Record<string, Definition> = {
 
 const fermenterRule = cardRule('fermenter', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   g.gain('runner', amount)
-})
+}, child => child.trash)
 
 const conduitCounter = ask({ card: 'conduit', choose: 'add-virus-counter' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p),

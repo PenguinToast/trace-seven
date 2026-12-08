@@ -78,7 +78,7 @@ export function* install(
 }
 
 type Trap = CardContext & { print: 'byte' | 'behold' | 'cerebral_overwriter' }
-const ambush = mechanic('ambush', ({ g, p, print }: Trap) => registry[print].ambush!(g, p))
+const ambush = mechanic('ambush', ({ g, p, print }: Trap) => registry[print].ambush!(g, p), child => child.paying)
 
 export const paidTrap = (print: Trap['print'], cost: number): Effect => {
   const payment = reply(function* (data: CardContext, pay: boolean): Flow {

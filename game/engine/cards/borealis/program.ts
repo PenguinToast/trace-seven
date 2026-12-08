@@ -200,10 +200,9 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const hyperbaricRule = cardRule('hyperbaric',
-  function* ({ g, p }: CardContext): Flow {
+const hyperbaricRule = cardRule('hyperbaric', function* ({ g, p }: CardContext): Flow {
     g.boost(p, () => counter(p, 'power', 1))
-  })
+  }, (child, state) => child.pays(state.p.owner, state.p, 2, 'ability'))
 
 const abaasyTrashCardTarget = ask({ card: 'abaasy', choose: 'card-to-trash-for-draw' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a card to draw 1'), g.runner.hand, true, p, { purpose: 'trash' }),
@@ -252,18 +251,17 @@ const worldTreeTrashCardTarget = ask({ card: 'world_tree', choose: 'card-to-tras
 
 const abaasyRule = cardRule('abaasy', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
-})
+}, child => child.trash)
 
-const ngaRule = cardRule('nga',
-  function* ({ g, p }: CardContext): Flow {
+const ngaRule = cardRule('nga', function* ({ g, p }: CardContext): Flow {
     yield* sabotage(1)(g, p)
-  })
+  }, child => child.trash)
 
 type WorldTree = { g: Game; p: Piece; type?: string; old: Piece }
 
 // The trash window enforces memory (including the minimal-set rule)
 // before granting priority or returning to this ability.
-const worldTreeRule = cardRule('world_tree', (state: WorldTree) => replaceWorldTreeCard(state))
+const worldTreeRule = cardRule('world_tree', (state: WorldTree) => replaceWorldTreeCard(state), { owns: child => child.trash })
 
 const replaceWorldTreeCard = searchAndInstall('world_tree', ({ g, p, type, old }: WorldTree) => ({
   cards: g.runner.deck.filter(t => type === t.card.type), discount: 3, source: p,

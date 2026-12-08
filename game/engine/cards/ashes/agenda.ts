@@ -31,6 +31,7 @@ const sting = { base: 1, perCorpCopy: true } as const
 
 export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
+    interrupted: (_, child) => !child.install,
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
       g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title), ' / ')), 'corp')
@@ -236,10 +237,9 @@ const sdsTrashProgramTarget = ask({ card: 'sds_drone_deployment', choose: 'progr
     if (t) yield* g.trash(t)
   })
 
-const flowerSermonRule = cardRule('flower_sermon',
-  function* ({ g, p }: CardContext): Flow {
+const flowerSermonRule = cardRule('flower_sermon', function* ({ g, p }: CardContext): Flow {
     return yield* sermonReturnCardTarget({ g, p })
-  })
+  }, child => child.draw)
 
 const cyberdexPurgeConfirm = ask({ card: 'cyberdex_sandbox', choose: 'purge-virus-counters' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Purge virus counters?'), p, 'purge'),
@@ -247,10 +247,9 @@ const cyberdexPurgeConfirm = ask({ card: 'cyberdex_sandbox', choose: 'purge-viru
     if (answer) yield* purge(g, p)
   })
 
-const falseLeadRule = cardRule('false_lead',
-  function* ({ g, p }: CardContext): Flow {
+const falseLeadRule = cardRule('false_lead', function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)
-  })
+  }, child => child.event === 'forfeit')
 
 const yagiSwapCardsTarget = ask({ card: 'project_yagi_uda', choose: 'replacement-from-hq' },
   ({ g, p, outgoing, site }: { g: Game; p: Piece; outgoing: Piece; site: Site }) => {
@@ -273,10 +272,9 @@ const sermonReturnCardTarget = ask({ card: 'flower_sermon', choose: 'card-to-top
   })
 
 type YagiReplacement = CardContext & { site: Site; row: 'ice' | 'root'; position: number }
-const projectYagiUdaRule = cardRule('project_yagi_uda',
-  function* (replacement: YagiReplacement): Flow {
+const projectYagiUdaRule = cardRule('project_yagi_uda', function* (replacement: YagiReplacement): Flow {
     return yield* yagiJackOutConfirm(replacement)
-  })
+  }, { owns: child => child.placed })
 
 const yagiJackOutConfirm = ask({ card: 'project_yagi_uda', choose: 'jack-out' },
   ({ g, p, row, position, site }: YagiReplacement) => g.yes('runner', msg('Corp replaced {0} in {1}. Jack out?',
@@ -291,8 +289,7 @@ const divestTrustConfirm = ask({ card: 'divested_trust', choose: 'forfeit-agenda
     if (accepted) return yield* divestedTrustRule.resolve(data, forfeit(data.g, data.p))
   })
 
-const divestedTrustRule = cardRule('divested_trust',
-  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+const divestedTrustRule = cardRule('divested_trust', function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
     g.move(t, 'hand')
     return yield* g.gainFrom(p, 5)
-  })
+  }, child => child.event === 'forfeit')

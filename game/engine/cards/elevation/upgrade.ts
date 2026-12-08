@@ -49,16 +49,14 @@ const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-instal
     if (q) return yield* merciaB4ll4rdRule.resolve({ g, p, q }, g.install(q, undefined, 1))
   })
 
-const mitraAmanRule = cardRule('mitra_aman',
-  function* ({ g, old }: { g: Game; old: Piece }): Flow {
+const mitraAmanRule = cardRule('mitra_aman', function* ({ g, old }: { g: Game; old: Piece }): Flow {
     g.gain(C, 3)
     return yield* mitraSwapIceTarget({ g, old })
-  })
+  }, child => child.trash)
 
-const merciaB4ll4rdRule = cardRule('mercia_b4ll4rd',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
+const merciaB4ll4rdRule = cardRule('mercia_b4ll4rd', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     if (q.zone === 'installed') yield* moveGrid(g, p, q.server)
-  })
+  }, { owns: child => child.install })
 
 const mitraSwapIceTarget = ask({ card: 'mitra_aman', choose: 'replacement-ice' },
   ({ g, old }: { g: Game; old: Piece }) => g.pick(

@@ -274,13 +274,12 @@ export const resourceCards: Record<string, Definition> = {
 
 const eruAyasePessoaRule = cardRule('eru_ayase_pessoa', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.makeRun('archives', p)
-})
+}, child => child.tag)
 
-const hannahWheelsPilintraRule = cardRule('hannah_wheels_pilintra',
-  function* ({ g, p }: CardContext): Flow {
+const hannahWheelsPilintraRule = cardRule('hannah_wheels_pilintra', function* ({ g, p }: CardContext): Flow {
     g.changeClicks('runner', 2, p)
     yield* g.removeTags(1, p)
-  })
+  }, child => child.trash)
 
 const urbanArtVernissageTarget = ask({ card: 'urban_art_vernissage', choose: 'return-trojan-to-grip' },
   ({ g, p }: CardContext) => g.pick(
@@ -320,7 +319,11 @@ const arruaceirasCrewRule = cardRule('arruaceiras_crew', function* (state: Arrua
       return
     }
   }
-})
+}, child =>
+  child.tag ? { cost: 'tag' } :
+  child.paying ? { cost: 'credits' } :
+  child.trash ? { cost: 'trash' } :
+  false)
 
 type FriendOfAFriendProgress =
   | CardContext & { ability: 'remove-tag' }
@@ -340,7 +343,7 @@ const friendOfAFriendRule = cardRule('friend_of_a_friend', function* (state: Fri
       return
     }
   }
-})
+}, child => child.trash)
 
 const ameliaEarhartOnTurnStartConfirm = ask({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
@@ -372,11 +375,11 @@ const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_c
 
 const urbanArtVernissageRule = cardRule('urban_art_vernissage', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.store(p, 2)
-})
+}, child => child.uninstall)
 
 const ameliaEarhartRule = cardRule('amelia_earhart', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', -10)
-})
+}, child => child.trash)
 
 const shelterDiscardConfirm = ask({ card: 'lago_paranoa_shelter', choose: 'trash-top-of-stack-to-draw' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash the top of your stack to draw a card?'), p, 'optional'),
@@ -386,4 +389,4 @@ const shelterDiscardConfirm = ask({ card: 'lago_paranoa_shelter', choose: 'trash
 
 const lagoParanoaShelterRule = cardRule('lago_paranoa_shelter', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
-})
+}, { owns: child => child.trash })

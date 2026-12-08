@@ -116,7 +116,7 @@ const dropRatesResolveCostConfirm = ask({ card: 'increased_drop_rates', choose: 
   ({ g, p }: CardContext) => g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p, 'optional'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.tag(1, true)
-    else yield* g.badPublicity(-1)
+    else g.removeBadPublicity(1)
   })
 
 const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-counters-to-buy' },
@@ -196,20 +196,18 @@ const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-t
     return yield* letheiaNiseiRule.resolve({ g, position }, g.trash(p))
   })
 
-const reducedServiceRule = cardRule('reduced_service',
-  function* ({ p, amount }: { p: Piece; amount: number }): Flow {
+const reducedServiceRule = cardRule('reduced_service', function* ({ p, amount }: { p: Piece; amount: number }): Flow {
     increase(p, 'power', amount)
-  })
+  }, (child, state) => child.pays('corp', undefined, state.amount))
 
 const gankedRule = cardRule('ganked', function* ({ g, target }: { g: Game; target: Piece }): Flow {
   yield* g.encounterIce(target)
-})
+}, child => child.trash)
 
-const letheiaNiseiRule = cardRule('letheia_nisei',
-  function* ({ g, position }: { g: Game; position: number }): Flow {
+const letheiaNiseiRule = cardRule('letheia_nisei', function* ({ g, position }: { g: Game; position: number }): Flow {
     g.run!.position = position
     return yield* letheiaJackOutConfirm({ g })
-  })
+  }, child => child.trash)
 
 const letheiaJackOutConfirm = ask({ card: 'letheia_nisei', choose: 'jack-out' },
   ({ g }: { g: Game }) => g.yes(R, msg('Letheia Nisei sent you back outside the server. Jack out?'), undefined, 'jackOut'),

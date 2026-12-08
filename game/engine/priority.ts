@@ -219,15 +219,29 @@ export function discardContext(g: Game, beforeDraw = false, corpCredits = g.corp
   ])
 }
 
+// Keep the original spelling of the pass in v2 digests. Only compare
+// membership here: the order activeCards enumerates the two sides is not
+// itself a change to the public board.
+function sameDiscardContext(saved: string, current: string) {
+  if (saved === current) return true
+  const normalize = (context: string) => {
+    const facts = JSON.parse(context)
+    facts[7].sort(([a]: [string], [b]: [string]) => a < b ? -1 : a > b ? 1 : 0)
+    facts[8].sort()
+    return JSON.stringify(facts)
+  }
+  return normalize(saved) === normalize(current)
+}
+
 // Compare only after the useful option keys (including targets) match.
 // A routine payout alone need not repeat a declined install. Keep the
 // original serialized context because pending passes are part of the save.
 export function changedBeforeAction(g: Game, context: string, options: Option[]) {
   if (g.flags.score || g.flags.revealed) return true
-  if (context === discardContext(g)) return false
+  if (sameDiscardContext(context, discardContext(g))) return false
   if (g.active !== 'corp') return true
   const credits: number = JSON.parse(context)[5]
-  return credits >= g.corp.credits || context !== discardContext(g, false, credits) ||
+  return credits >= g.corp.credits || !sameDiscardContext(context, discardContext(g, false, credits)) ||
     newlyFundedDamage(g, credits, true) ||
     options.some(a => smartStop(g, 'runner', a, 'response') && !(a[sourcePiece] && def(a[sourcePiece]).responseInstall))
 }
@@ -253,7 +267,7 @@ export function passAfterDiscard(g: Game, options: Option[], withInstalls = fals
 export function passedInstallBeforeTurn(g: Game, pass: { key: string; context: string }, options: Option[]) {
   // A reset once-per-turn ability, newly rezzed source or impending damage
   // deserves a fresh decision before turn-start effects resolve.
-  if (pass.context !== discardContext(g, true)) return false
+  if (!sameDiscardContext(pass.context, discardContext(g, true))) return false
   const useful = options.filter(a => smartStop(g, 'runner', a, 'start-window'))
   if (!useful.length || !useful.every(a => a[sourcePiece] && def(a[sourcePiece]).responseInstall)) return false
   return pass.key === responseKey(g, 'runner', options)

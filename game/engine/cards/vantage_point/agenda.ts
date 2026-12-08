@@ -117,7 +117,10 @@ const witchHuntRule = cardRule('witch_hunt', function* (state: WitchHuntProgress
       return
     }
   }
-})
+}, { owns: child =>
+  child.event === 'removeTag' ? { action: 'remove-tags' } :
+  child.tag ? { action: 'give-tags' } :
+  false })
 
 const sacrificeDamage = ask({ card: 'sacrifice_zone_expansion', choose: 'spend-advancement-for-damage' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Remove an advancement to do 1 meat damage?'), p),

@@ -4,7 +4,8 @@ import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { choiceValue, sourcePiece, type Flow, type Piece, type Option } from './api.ts'
-import { breakers, outsidePumps, rankPumps } from './breakers.ts'
+import type { Interruption } from './interruption.ts'
+import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { Stop } from './timing.ts'
@@ -24,6 +25,40 @@ export function actionKind(o: Option) {
     return type === 'operation' || type === 'event' ? type : 'install'
   }
   return o.kind
+}
+
+// A score or rez opens the same transactions from either kind of window.
+// The paid origin survives even after the cost finishes and a different
+// card is responding to the event.
+export function paidOrigin(option: Option) {
+  return option.kind === 'score' || option.kind === 'rez' ? option.kind : 'paid-ability'
+}
+
+export function priorityOrigin(option: Option, planned: boolean) {
+  if (planned) return 'planned-break'
+  if (option.breakCount !== undefined) return 'break'
+  if (option.dynamic === 'pump') return option[choiceValue] === 'stealth' ? 'stealth' : 'pump'
+  return paidOrigin(option)
+}
+
+export type PaidOrigin = ReturnType<typeof paidOrigin>
+export type PriorityOrigin = ReturnType<typeof priorityOrigin>
+
+export function checkActivation(child: Interruption, side: Side, origin: PriorityOrigin) {
+  if (child.parent.control?.side !== side) return false
+  const { source, selection, mechanic, event } = child
+  switch (origin) {
+    case 'score':
+      // A score selected during priority need not attribute a paid card.
+      return side === 'corp' && (!source || source.card.type === 'agenda') &&
+        (event === 'score' || mechanic === 'mission' || mechanic === 'agenda' &&
+          (!source || selection.p === source) && selection.side !== 'runner')
+    case 'rez':
+      return side === 'corp' && source?.owner === 'corp' &&
+        (event === 'rez' || mechanic === 'rez' && selection.p === source)
+    case 'paid-ability': return !!source && child.ability
+    default: return side === 'runner' && checkBreakerActivation(child, origin)
+  }
 }
 
 // Some cards offer the same paid ability during both the paid window and
@@ -180,7 +215,10 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
   return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
-}, undefined, (data, event) => {
+}, (child, state) =>
+  state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :
+  state.kind === 'remove-tag' ? child.pays('runner', undefined, 2) :
+  state.remaining !== undefined ? child.trash : child.pays('corp', undefined, 2), undefined, (data, event) => {
   if (data.kind === 'advance' && event.kind === 'advance-payer') data.payer = event.payer
 })
 

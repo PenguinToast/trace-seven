@@ -337,8 +337,7 @@ const audreyV2AbilitiesExecTarget = ask({ card: 'audrey_v2', choose: 'grip-card-
     }
   })
 
-const bannerRule = cardRule('banner',
-  function* ({ g, p }: CardContext): Flow {
+const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.run!.flags.noEtr = 1
     const ice = g.run!.ice
     g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
@@ -347,7 +346,8 @@ const bannerRule = cardRule('banner',
     const encounter = g.run!.boosts
     runChoice(g, p, { card: g.run!.ice!, rule: 'noEnd' },
       { encounter, noEtr: true })
-  })
+  }, { owns: child => child.pays('runner', child.source, 2, 'ability'),
+    allows: (child, state) => child.pays(state.p.owner, state.p, 2, 'ability') })
 
 const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-to-bypass' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p, 'optional'),
@@ -383,7 +383,7 @@ const umbrellaSecondChoiceConfirm = ask({ card: 'umbrella', choose: 'active-play
 
 const heliamphoraRule = cardRule('heliamphora', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.trash(p)
-})
+}, child => child.trash)
 
 type CupellationProgress =
   | { g: Game; p: Piece; t: Piece; payment: 'access' }
@@ -410,7 +410,9 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
       return yield* clearCupellationHost(state)
     }
   }
-})
+}, (child, state) =>
+  state.payment === 'access' ? child.pays('runner', state.p, 1, 'ability') :
+  state.payment === 'breach' ? child.pays('runner', state.p, state.cost, 'ability') : child.trash)
 
 const cupellationOnBreachConfirm = ask({ card: 'cupellation', choose: 'pay-and-trash-for-extra-accesses' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p),
@@ -470,20 +472,19 @@ const museInstallChoice = ask({ card: 'muse', choose: 'search-zone' },
     return yield* museInstallTarget({ g, p, zone: museZones[i].value })
   })
 
-const pressureSpikeRule = cardRule('pressure_spike',
-  function* ({ g, p }: CardContext): Flow {
+const pressureSpikeRule = cardRule('pressure_spike', function* ({ g, p }: CardContext): Flow {
     g.run!.flags[p.uid] = 1
     g.boost(p, 9)
-  })
+  }, { owns: child => child.pays('runner', child.source, 2, 'ability'),
+    allows: (child, state) => child.pays(state.p.owner, state.p, 2, 'ability') })
 
 const audreyV2Rule = cardRule('audrey_v2', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.boost(p, audrey.gripPump)
-})
+}, { owns: child => child.trash })
 
-const laserPointerRule = cardRule('laser_pointer',
-  function* ({ g, p }: CardContext): Flow {
+const laserPointerRule = cardRule('laser_pointer', function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
-  })
+  }, child => child.trash)
 
 const umbrellaDrawConfirm = ask({ card: 'umbrella', choose: 'inactive-player-draw' },
   ({ g, p, second }: { g: Game; p: Piece; second: 'corp' | 'runner'; firstDraws: boolean; first: Side }) => g.yes(second, msg('Draw {0} card?', 1), p, 'draw'),
@@ -492,10 +493,9 @@ const umbrellaDrawConfirm = ask({ card: 'umbrella', choose: 'inactive-player-dra
     else if (firstDraws || secondDraws) yield* g.draw(firstDraws ? first : second, 1)
   })
 
-const physarumEntanglerRule = cardRule('physarum_entangler',
-  function* ({ g, p, cost }: { g: Game; p: Piece; cost: number }): Flow {
+const physarumEntanglerRule = cardRule('physarum_entangler', function* ({ g, p, cost }: { g: Game; p: Piece; cost: number }): Flow {
     bypass(g, p, cost ? L.amount('credits', L.credits(cost)) : undefined)
-  })
+  }, (child, state) => child.pays('runner', state.p, state.cost, 'ability'))
 
 const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
   ({ g, p, zone }: MuseSearch) => {
@@ -519,10 +519,9 @@ const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
     }
   })
 
-const museRule = cardRule('muse',
-  function* ({ q }: { q: Piece }): Flow {
+const museRule = cardRule('muse', function* ({ q }: { q: Piece }): Flow {
     if (q.zone !== 'installed') q.host = undefined
-  })
+  }, { owns: child => child.install })
 
 const heliamphoraHostConfirm = ask({ card: 'heliamphora', choose: 'host-instead-of-access' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Host {0} instead of accessing it?', t.faceup ? cardName(t.card.title) : msg('a facedown card')), p),

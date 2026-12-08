@@ -35,7 +35,7 @@ const twinningAccess = 2
 
 const environmentalTestingRule = cardRule('environmental_testing', function* ({ g }: { g: Game }): Flow {
   g.gain(R, 9)
-})
+}, child => child.trash)
 function* environmentalTesting(g: Game, p: Piece): Flow {
   return yield* environmentalTestingRule.resolve({ g }, g.trash(p))
 }
@@ -238,7 +238,9 @@ const lightTheFireRule = cardRule('light_the_fire', function* (state: LightTheFi
       return yield* lightTheFireRunChoice({ g, p })
     }
   }
-})
+}, (child, state) =>
+  state.cost === 'trash' && (child.trash) ||
+  state.cost === 'damage' && (child.damage))
 
 const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-counters-for-extra-access' },
   ({ g, p }: CardContext) => g.choose(
@@ -276,7 +278,7 @@ const noFreeLunchRule = cardRule('no_free_lunch', function* (state: NoFreeLunchP
       return
     }
   }
-})
+}, child => child.trash)
 
 type StoneshipChartRoomProgress =
   | { g: Game; ability: 'draw' }
@@ -294,7 +296,7 @@ const stoneshipChartRoomRule = cardRule('stoneship_chart_room', function* (state
       return
     }
   }
-})
+}, child => child.trash)
 
 const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
   ({ g, p }: CardContext) => g.choose(
@@ -327,12 +329,11 @@ const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card
 
 const drNukaVrolyckRule = cardRule('dr_nuka_vrolyck', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 3)
-})
+}, child => child.trash)
 
-const backstitchingRule = cardRule('backstitching',
-  function* ({ g, p }: CardContext): Flow {
+const backstitchingRule = cardRule('backstitching', function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
-  })
+  }, child => child.trash)
 
 const fireTargets = (g: Game) => g.servers.filter(s => remote(s.id))
 const lightTheFireRunChoice = ask({ card: 'light_the_fire', choose: 'remote-to-run' },
