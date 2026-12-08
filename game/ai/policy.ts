@@ -98,7 +98,7 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number): (
   }
   const scorePlay: ScorePlay = x.v.side === 'corp' ? corpPolicy(x) : (a, f) => runner(x, a, f)
   let best: (Plan & { action: Action }) | undefined
-  const options: (Plan & { action: Action })[] | undefined = roll !== undefined && x.opponent?.list &&
+  const options: (Plan & { action: Action })[] | undefined = roll !== undefined && x.skirmish &&
     x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run ? [] : undefined
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)

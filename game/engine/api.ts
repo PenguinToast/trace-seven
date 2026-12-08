@@ -321,6 +321,8 @@ export type BreakDiscount = {
 export type CardHints = {
   /** What a different bid buys, before paying for either secret bid. */
   psi?: 'endRun' | 'accessOnlySource' | 'repeatIce' | 'forceEncounter' | 'coreInsteadOfNet'
+  /** Payoff for the first core damage this turn, if the Runner survives. */
+  firstCore?: { draw: number; sabotage: number }
   /** Where a yes/no run offer can go after resolving the preceding effect. */
   optionalRun?: 'mark' | 'any' | 'hq'
   /** Only for the marked yes/no prompt, where focus is the effect's source. */

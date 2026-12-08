@@ -4,6 +4,8 @@ Each matchup asks two questions. How well does Hard play this list, and how well
 
 The results below describe the original Worlds release (`92a13086`). The [Magdalene follow-up](magdalene.md) checks identity use, hosted programs and the different R&D plans against both versions of the Corp. The [Deep Dive study](deep-dive.md) replays missed opportunities and checks how the Runner survives successful runs.
 
+The [psi study](psi.md) tests whether an opponent can predict the bid. The [follow-up](psi-losses.md) replays losses to uniform bidding and checks variation at each Skirmish difficulty.
+
 ## Field
 
 The [official top 16](https://tournaments.nullsignal.games/tournaments/5132/standings) supplied 32 registrations. [The cut](cut.json) maps every placing to the [playable decks](../../data/worlds.json). They account for 1,519 cards excluding identities. All lists passed Standard validation. Three Corporation registrations share Crunchums’s list. Peter M and London share a Runner list. Counting each distinct deck once gives 14 Corps, 15 Runners and 210 matchups.

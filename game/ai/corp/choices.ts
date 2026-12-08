@@ -30,10 +30,10 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
-  if (x.opponent?.list) {
+  if (x.skirmish) {
     const follow = psiFollowUp(x, a, f)
     if (follow) return follow
-    if (a.pickPurpose === 'targetServer' && typeof a.mode === 'string' && !x.v.focus &&
+    if (x.opponent?.list && a.pickPurpose === 'targetServer' && typeof a.mode === 'string' && !x.v.focus &&
         x.v.corp.other.some(t => t.otherZone === 'resolving' && cardHints[t.id!]?.psi === 'endRun' &&
           !x.v.choices?.some(p => p.source === t.uid))) {
       const server = x.server(a.mode)

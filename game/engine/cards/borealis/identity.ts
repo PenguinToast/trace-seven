@@ -16,15 +16,20 @@ import {
 } from '../shared/characters.ts'
 import { charge, identifyMark, placePower, sabotage } from '../shared/events.ts'
 
+const firstCore = { draw: 1, sabotage: 2 }
+
 export const identityCards: Record<string, Definition> = {
-  esa_afontov_eco_insurrectionist: first(
-    'Draw and sabotage',
-    'damage',
-    function* (g, p) {
-      return yield* esaDrawConfirm({ g, p })
-    },
-    (g) => !!g.flags.coreDamage,
-  ),
+  esa_afontov_eco_insurrectionist: {
+    ai: { firstCore },
+    ...first(
+      'Draw and sabotage',
+      'damage',
+      function* (g, p) {
+        return yield* esaDrawConfirm({ g, p })
+      },
+      (g) => !!g.flags.coreDamage,
+    ),
+  },
   nyusha_sable_sintashta_symphonic_prodigy: {
     turnLimits: [turnLimit('Extra click on mark', g => g.flags.markSuccess)],
     when: { turnStart: own, success: g => !!g.flags['mark:' + g.run!.server] && g.flags.markSuccess === 1 },
@@ -83,7 +88,7 @@ export const identityCards: Record<string, Definition> = {
 const esaDrawConfirm = ask({ card: 'esa_afontov_eco_insurrectionist', choose: 'draw-and-sabotage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Draw 1 card and sabotage 2?'), p),
   function* ({ g }, answer): Flow {
-    if (answer) return yield* esaAfontovEcoInsurrectionistRule.resolve({ g }, g.draw(R, 1))
+    if (answer) return yield* esaAfontovEcoInsurrectionistRule.resolve({ g }, g.draw(R, firstCore.draw))
   })
 
 const pravdivostAdvanceTarget = ask({ card: 'pravdivost_consulting_political_solutions', choose: 'card-to-advance' },
@@ -117,7 +122,7 @@ const obInstallTarget = ask({ card: 'ob_superheavy_logistics_extract_export_exce
   })
 
 const esaAfontovEcoInsurrectionistRule = cardRule('esa_afontov_eco_insurrectionist', function* ({ g }: { g: Game }): Flow {
-    yield* sabotage(g, 2)
+    yield* sabotage(g, firstCore.sabotage)
   }, { owns: child => child.draw })
 
 type ObSuperheavyLogisticsExtractExportExcelProgress =

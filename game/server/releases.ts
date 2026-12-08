@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'ice-break-log'
+const notesId = 'skirmish-variety'
 const notes: ReleaseNotes = {
-  title: 'Breaking ice',
+  title: 'More varied opponents',
   changes: [
-    'Expand a full break to see strength boosts, broken subroutines and where the credits came from.',
-    'See payments, refunds and card movements together in the match log.',
+    'At every Skirmish difficulty, opponents can vary where they run or install ice and assets when the options are close.',
+    'Both sides weigh psi bids against the value of access and the threat of core damage.',
   ],
 }
 

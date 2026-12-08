@@ -4,6 +4,8 @@ Choose **Opponent skill → Adaptive** in Skirmish or under **Deck, strategy & d
 
 In Skirmish, Adaptive shares the [hand management, scoring and access tactics](AI.md#which-skirmish-tactics-transfer) for its current planning depth. Even at Hard it plays without the opposing decklist. Fixed Hard is the open-decklist option.
 
+Every Adaptive Skirmish tier can [vary a close choice or mix psi bids](AI.md#psi-games-and-close-decisions). The observer still ranks the player’s moves without a random draw. Rewinding to the same decision restores the same choice.
+
 ## What changes during play
 
 The Corp can play at **Intro, Intro+, Easy, Easy+, Medium, Medium+ or Hard**. The Runner has the same steps from Easy through Hard. Easy, Medium and Hard are the usual Apprentice, Operator and Architect. During play, Adaptive can move by half a level at the start of its own turn. There are no free credits, altered draws or deliberate concessions. Taking the lead doesn’t make the opponent stronger. Losing an agenda to a lucky access doesn’t make it weaker.

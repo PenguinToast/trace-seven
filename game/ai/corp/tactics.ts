@@ -16,7 +16,7 @@ export const acceleration = 'Keep a way to score without leaving the agenda expo
 export const tags = (x: Context) => x.v.runner.tags ?? 0
 export const agendasInArchives = (x: Context) => x.v.corp.discard.some(isAgenda)
 
-function tagDamage(id: string, count: number) {
+export function tagDamage(id: string, count: number) {
   const effect = cardHints[id]?.tagDamage
   if (!count || !effect || effect.onScore) return 0
   return effect.perTag ? Math.min(effect.max, count) : effect.max

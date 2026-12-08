@@ -9,6 +9,7 @@
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { Match } from './engine.ts'
+import { policyRoll } from './policyRoll.ts'
 import { constructedPairs, library, sparringPool } from './lists.ts'
 import worlds from './data/worlds.json' with { type: 'json' }
 import { choose, type Memory, type Difficulty } from './ai.ts'
@@ -74,7 +75,7 @@ for (const level of levels)
           const v = m.project(seat)
           const list = level === 'hard' ? lists[seat === 'corp' ? r : c].cards : undefined
           const t = performance.now(),
-            key = agent[seat](v, level, mem[seat], list)
+            key = agent[seat](v, level, mem[seat], list, true, policyRoll(seed, v, process.env.AI_SALT))
           ms += performance.now() - t
           const a = v.actions.find((a) => a.key === key)!
           if (seed === process.env.TRACE)

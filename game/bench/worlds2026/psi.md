@@ -2,6 +2,8 @@
 
 December 8, 2026 · [Policy](../../AI.md#psi-games-and-close-decisions) · [Worlds decks](README.md)
 
+The [follow-up study](psi-losses.md) replays the first bid that differed, tests the hand-limit adjustment and checks play variation across Skirmish difficulties. The original comparisons below used `c7da91a4`.
+
 The old Corp bid was a public function of its credits, HQ size and turn number. The old Runner always chose zero. Randomizing a bid hides those patterns, but can spend the credits needed to win the run. For example, if a visible Bellona would win the game, five available credits leave the Runner just one live bid. At six the Corp can guarantee a block with two. At seven the Runner can afford every bid and the steal.
 
 ## Testing the old tells
