@@ -22,6 +22,7 @@ const decks = { ...library, ...worlds2026().decks }
 const corp = Object.keys(decks).filter(id => decks[id].side === 'corp')
 const runner = Object.keys(decks).filter(id => decks[id].side === 'runner')
 const played = new Set<string>()
+const series = process.argv[2] ?? 'receipts'
 const viewers = ['corp', 'runner', 'spectator', 'omni'] as const
 const coverage = new Map(viewers.map(viewer => [viewer, {
   events: new Set<BoardEvent['kind']>(), resources: new Set<ResourceChange['kind']>(), facts: new Set<BoardReceipt['kind']>(),
@@ -78,12 +79,13 @@ function checkDisplay(view: View, batch: ChangeStep, lines: ReturnType<typeof lo
 }
 
 function game(c: string, r: string, index: number) {
-  const seed = 'receipts/' + c + '/' + r + '/' + index
+  const seed = series + '/' + c + '/' + r + '/' + index
   const g = new Match(seed, decks[c], decks[r], undefined, undefined, true)
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
   const tape = [previous.omni!], summaries: ChangeStep[] = []
+  const near: View['side'] = index % 2 ? 'corp' : 'runner'
   for (let step = 1; !g.winner; step++) {
     assert.ok(step <= 2200, 'Stalled game ' + seed)
     const side = g.actingSeat, turn = previous[side]
@@ -94,7 +96,8 @@ function game(c: string, r: string, index: number) {
     checkPaymentClaims(g)
     const frame = g.frame()
     for (const viewer of viewers) {
-      const view = frame[viewer]!
+      const recorded = frame[viewer]!
+      const view = viewer === 'omni' && recorded.side !== near ? { ...recorded, side: near } : recorded
       const prior = previous[viewer]!
       const before = prior.side === view.side ? prior : { ...prior, side: view.side }
       try {
@@ -133,7 +136,7 @@ function game(c: string, r: string, index: number) {
           }
         }
         if (viewer === 'omni') {
-          tape.push(view)
+          tape.push(recorded)
           if (rows.length || cascades?.length) summaries.push(batch)
           breaks += grouped.length
         }
@@ -150,7 +153,7 @@ function game(c: string, r: string, index: number) {
   for (const index of [tape.length - 1, Math.floor(tape.length / 2)]) {
     const end = tape[index].logCount!
     for (const count of [end, Math.min(end, 12)]) {
-      const earlier = earlierReplaySteps(tape, index, count).reverse()
+      const earlier = earlierReplaySteps(tape, index, count, near).reverse()
       assert.deepEqual(earlier, summaries.filter(b => b.step < index && b.logCount! >= end - count))
     }
   }

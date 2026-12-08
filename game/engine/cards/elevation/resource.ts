@@ -20,8 +20,8 @@ import {
   trash,
 } from '../shared/resources.ts'
 
-const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, function* (g, p) {
-  g.store(p, 1)
+const loadSide = (action: 'install' | 'runStart'): Effect => orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, function* (g, p) {
+  g.store(p, 1, action)
   if (credit(p) >= 6) {
     g.withdraw(p, credit(p), 'poolFirst')
     return yield* sideHustleRule.resolve({ g }, g.trash(p))
@@ -81,7 +81,7 @@ export const resourceCards: Record<string, Definition> = {
       }),
     },
   },
-  side_hustle: { install: loadSide, on: { runStart: loadSide } },
+  side_hustle: { install: loadSide('install'), on: { runStart: loadSide('runStart') } },
 }
 
 const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {

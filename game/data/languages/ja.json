@@ -10859,5 +10859,6 @@
   "Runner puts {card} on top of {server}": "ランナーが{card}を{server}の一番上に置いた",
   "Runner puts {card} on the bottom of {server}": "ランナーが{card}を{server}の一番下に置いた",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "対戦ログで、カードがアーカイブからHQに戻ったタイミング、カウンターを置いた効果、アクセス回数が増えたタイミングを確認できるようになりました。",
-  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "再接続した後も、対戦ログの過去の項目を開いて、支払いやドロー、アイスのブレイクの詳細を確認できます。"
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "再接続した後も、対戦ログの過去の項目を開いて、支払いやドロー、アイスのブレイクの詳細を確認できます。",
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "両者の手札が見えるリプレイでは、盤面を反転しながら対戦を一手ずつたどり、どちらのプレイヤーが引いたカードも確認できます。"
 }

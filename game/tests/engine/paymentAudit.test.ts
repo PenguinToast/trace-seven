@@ -42,6 +42,61 @@ test('Equal-price boosts and breaks cannot swap owners, combine or attach to a r
     assert.throws(() => checkPayments(before, { ...view, resources }, action), /Reordered payment|Wrong total/)
 })
 
+test('A manual break can pay before target selection but cannot detach its debit when it resolves immediately', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'karuna', 'hq')
+  install(g, 'bukhgalter')
+  start(g)
+  function choose(label: string) {
+    const before = g.project('runner')
+    const action = before.actions.find(a => a.label.startsWith(label))!
+    g.apply('runner', action.key)
+    const view = g.project('runner')
+    checkPayments(before, view, action)
+    return { before, view, action }
+  }
+  choose('Run HQ')
+  choose('+1 strength')
+  choose('+1 strength')
+  assert.equal(choose('Break 1').view.resources![0].owner, 'payment')
+  choose('↳ ')
+  const { before, view, action } = choose('Break 1')
+  const [paid, refund] = view.resources!
+  assert.throws(() => checkPayments(before, { ...view, resources: [{ ...paid, owner: 'payment' }, refund] }, action), /Wrong total/)
+})
+
+test('Both psi bids attach to the reveal, while the Corp pays for a trace before the Runner bids', () => {
+  for (const kind of ['psi', 'trace']) {
+    const g = fixture(true)
+    if (kind === 'psi') {
+      g.active = 'runner'
+      live(g, 'adrian_seis', 'hq')
+      start(g)
+      g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+      step(g, 'continue')
+    } else {
+      install(g, 'simulchip')
+      const op = add(g, 'scapenet')
+      start(g)
+      g.flags.lastSuccess = 1
+      step(g, 'credit')
+      step(g, 'play', op)
+    }
+    for (const side of ['corp', 'runner'] as const) {
+      const before = g.project(side)
+      g.apply(side, before.actions.find(a => a.mode === 1)!.key)
+      const view = g.project(side)
+      checkPayments(before, view)
+      if (side !== 'runner') continue
+      for (const paid of view.resources!) {
+        const resources = view.resources!.map(d => d === paid ? { ...d, owner: 'payment' as const } : d)
+        assert.throws(() => checkPayments(before, { ...view, resources }), /Wrong total/)
+      }
+    }
+  }
+})
+
 test('The payment audit checks every split account independently of the quoted total', () => {
   const g = fixture(true)
   live(g, 'funhouse', 'rd')

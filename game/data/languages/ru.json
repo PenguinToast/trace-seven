@@ -10868,5 +10868,6 @@
   "Runner puts {card} on top of {server}": "Раннер кладёт {card} на верх {server}",
   "Runner puts {card} on the bottom of {server}": "Раннер кладёт {card} под {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "В журнале партии теперь видно, когда карты возвращаются из Архивов в HQ, какие эффекты добавляют жетоны и когда вы получаете дополнительные доступы.",
-  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "После повторного подключения разверните предыдущие записи журнала партии, чтобы увидеть платежи, добор карт и взлом льда."
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "После повторного подключения разверните предыдущие записи журнала партии, чтобы увидеть платежи, добор карт и взлом льда.",
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "В повторах, где видны обе руки, поворачивайте поле, чтобы шаг за шагом проследить, какие карты добирал каждый игрок."
 }

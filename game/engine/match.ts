@@ -450,10 +450,11 @@ export class Match implements Game {
     if (owner) withdrawal.owner = owner
     return p.counters.credit
   }
-  store(p: Piece, n: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run') {
+  store(p: Piece, n: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run' | 'runStart') {
     const previous = p.counters.credit || 0
     p.counters.credit = Math.max(0, previous + n)
-    const owner = action === 'run' ? 'bank' : this.resources.bankOwner(p, action)
+    const owner = action === 'runStart' ? this.resources.runStart(this.run)
+      : action === 'run' ? 'bank' : this.resources.bankOwner(p, action)
     const entry = this.resources.record(owner, p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), { bank: p })
     if (action === 'run' && entry) this.resources.launch(p, entry)
     return p.counters.credit

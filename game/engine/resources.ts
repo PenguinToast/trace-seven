@@ -93,6 +93,7 @@ export class Resources {
   // Only the current decision can claim an unannounced debit. If the
   // game pauses first, its bank line or standalone payment is final.
   private launches = new Map<Piece, Entry>()
+  private starts = new WeakMap<Run, LogRef>()
   private ends = new WeakMap<Run, LogRef>()
   private pending: Pending[] = []
   private included = new Map<Activity, Entry[]>()
@@ -106,6 +107,7 @@ export class Resources {
 
   reset() {
     this.launches.clear()
+    this.starts = new WeakMap()
     this.ends = new WeakMap()
     this.pending.length = 0
     this.included.clear()
@@ -211,10 +213,19 @@ export class Resources {
     this.launches.set(card, entry)
   }
 
-  started(card: Piece, owner: LogRef) {
+  // Launch costs precede the run. Triggered deposits follow it, sometimes
+  // on a different card. Both can refer to this run within the decision.
+  started(run: Run, owner: LogRef) {
+    this.starts.set(run, owner)
+    const card = run.source
+    if (!card) return
     const entry = this.launches.get(card)
     if (entry) entry.owner = owner
     this.launches.delete(card)
+  }
+
+  runStart(run?: Run): Owner {
+    return run && this.starts.get(run) || 'bank'
   }
 
   endRun(run: Run, owner: LogRef) {

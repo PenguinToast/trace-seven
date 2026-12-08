@@ -1,4 +1,3 @@
-import { breakCaptions } from './breakLog.ts'
 import { useLiveLog, type LogStart } from './useLiveLog.ts'
 import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -38,19 +37,11 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const advancing = before && before.scope === scope && before.tape === tape && step > before.step
   // A seek still explains the selected move, but only forward play animates it.
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
-  const { batch, previous, targets, lines } = projectStep(
+  const { batch, previous, targets, lines, incoming } = projectStep(
     tape ? tape.views[step - 1] : advancing ? before.view : undefined, view, step, mode,
     !!tape || !!before && step === before.step + 1,
   )
   const { rows } = batch
-  const captions = breakCaptions(batch.breaks ?? [])
-  const incoming = mode === 'live' && previous && view.phase !== 'mulligan'
-    ? lines.flatMap((line, i) => {
-        const at = (view.logCount ?? 0) - lines.length + i + 1
-        const group = captions.get(at)
-        return !group ? [line] : group.last === at ? [group.caption] : []
-      }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
-    : undefined
   const history = changeHistory(before?.history ?? [], batch)
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []

@@ -10836,5 +10836,6 @@
   "Runner puts {card} on top of {server}": "El Runner pone {card} encima de {server}",
   "Runner puts {card} on the bottom of {server}": "El Runner pone {card} debajo de {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "El registro de la partida ahora muestra cuándo vuelven cartas de Archivos a HQ, qué efectos colocan fichas y cuándo obtienes accesos adicionales.",
-  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Al volver a conectarte, despliega las entradas anteriores del registro de la partida para ver los pagos, las cartas robadas y las subrutinas rotas."
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Al volver a conectarte, despliega las entradas anteriores del registro de la partida para ver los pagos, las cartas robadas y las subrutinas rotas.",
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "En las repeticiones con ambas manos a la vista, gira el tablero para ver qué cartas ha robado cada jugador mientras repasas la partida paso a paso."
 }

@@ -81,11 +81,20 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       const cost = uid && selected?.card === uid && selected.kind === 'play' ? selected.creditCost : undefined
       check(event.side, typeof cost === 'number' ? cost : undefined, event.id)
     } else if (event?.kind === 'psi' || event?.kind === 'trace') {
-      for (const side of ['corp', 'runner'] as const)
-        if (debits.some(d => d.side === side)) check(side, event[side])
+      // Psi charges both players when bids are revealed. A trace charges
+      // the Corp before asking the Runner. A reaction can pause either.
+      for (const side of ['corp', 'runner'] as const) {
+        const bidding = event.kind === 'psi' ? previous.psiBid?.uid === event.uid
+          : previous.traceBid?.uid === event.uid && (side === 'runner' || previous.traceBid.corp === undefined)
+        if (bidding || debits.some(d => d.side === side)) check(side, event[side])
+      }
     } else if (event?.kind === 'run' && (event.break || event.bypass)) {
       const cost = clauses.map(price).find(n => n !== undefined)
-      if (debits.length || selected?.dynamic === 'auto-pump-and-break')
+      // A selected activation resolving here must own its cost. Answering
+      // a later subroutine choice can finish a break that was already paid.
+      const activated = event.break && selected?.card === event.break.source.uid &&
+        (selected.breakCount || selected.breakQuote || selected.dynamic === 'auto-pump-and-break')
+      if (debits.length || activated)
         check('runner', cost ?? 0, event.break?.source.id)
       checkOrder()
     } else if (debits.length && event?.kind === 'prevent' && event.effectMessage && price(event.effectMessage) !== undefined) {

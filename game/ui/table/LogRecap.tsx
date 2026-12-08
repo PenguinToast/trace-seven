@@ -25,7 +25,7 @@ export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: Struc
   const [pending, setPending] = useState<Line[]>()
   useLayoutEffect(() => setPending(undefined), [timeline])
   useLayoutEffect(() => {
-    if (incoming?.length) setPending(old => append(old ?? [], incoming))
+    if (incoming) setPending(old => incoming.length ? append(old ?? [], incoming) : [])
   }, [incoming])
   useLayoutEffect(() => {
     if (reading) setPending(undefined)
