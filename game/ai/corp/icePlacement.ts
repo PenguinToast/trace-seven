@@ -3,6 +3,7 @@ import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, trap } from './defense.ts'
+import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
 
@@ -124,6 +125,18 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (hard && x.strategy.shared && v.phase === 'action' && remote(s) &&
       s.ice.length >= 2 && !occupied && s.ice.length + cost > budget) return skip
   const redTeam = has(v.rig, 'red_team')
+  const via = x.opponent?.list && v.phase === 'action' && alternateAccesses(v, s)
+  if (via && cost + s.ice.length <= budget) {
+    const rd = x.server('rd')
+    const risk = rd && agendaRisk(v, rd, via)
+    if (risk?.hit && (risk.win || via > 1)) {
+      const before = scoringDefense(x, s, budget)
+      const after = scoringDefense(x, { ...s, ice: s.ice.concat(f) }, budget - s.ice.length)
+      if (!before.stop && before.tax <= v.runner.credits + 2 && (after.stop || after.tax >= before.tax + 2))
+        return plan(10 + 2 * risk.win + Math.min(8, after.tax) * 0.15,
+          'Protect the route the Runner can use to breach R&D.')
+    }
+  }
   if (s.id === 'archives') {
     if (!hard || s.ice.length || cost > budget) return skip
     const risk = x.strategy.breach(s)

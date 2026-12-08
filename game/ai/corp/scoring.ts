@@ -300,7 +300,8 @@ function relieveHQ(x: Context, f: Face, tax: number, reserve: number) {
 }
 
 export function scoringPoints(x: Context, f: Face) {
-  const bonus = f.id === 'kingmaking' && x.v.corp.hand.some(t => isAgenda(t) && spec(t).points === 1)
+  const limit = cardHints[f.id!]?.drawForAgenda
+  const bonus = !!limit && x.v.corp.hand.some(t => t.uid !== f.uid && isAgenda(t) && (spec(t).points ?? 0) <= limit)
   return (spec(f).points ?? 0) + Number(bonus)
 }
 

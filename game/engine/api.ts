@@ -327,6 +327,8 @@ export type CardHints = {
     | { kind: 'terminalTags'; base: number; extra: number; cost: number }
     | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
   access?: AccessHint
+  /** An installed run ability that breaches R&D through another central. */
+  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number }
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
   runTag?: 'rez' | 'passWithoutDecoder'
