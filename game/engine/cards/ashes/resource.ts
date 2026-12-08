@@ -38,8 +38,8 @@ const cafeDiscount = (g: Game, p: Piece) => once(g, p) && own(g, p)
   ? g.rig.filter(t => t.card.unique && g.subtype(t, 'connection')).length : 0
 
 const companionLimit = 3
-const companion = (allowed: Definition['creditFor'], excess: Effect, ai?: Definition['ai']): Definition => ({
-  ai,
+const companion = (allowed: Definition['creditFor'], excess: Effect, cost?: 'tag' | 'credit' | 'grip'): Definition => ({
+  ai: cost && { optional: { kind: 'upkeep', cost, threshold: companionLimit, atStart: 1 } },
   creditFor: allowed,
   when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= companionLimit },
   on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
@@ -63,7 +63,7 @@ export const resourceCards: Record<string, Definition> = {
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, function* (g, p) {
     if (g.money(R) < 1) return yield* g.trash(p)
     return yield* companionPaymentConfirm({ g, p })
-  }),
+  }, 'credit'),
   the_nihilist: {
     turnLimits: nihilist.turnLimits,
     purgeBefore: { 'start-window': canSpendViruses },
@@ -84,7 +84,7 @@ export const resourceCards: Record<string, Definition> = {
     function* (g, p) {
       return yield* takaPayUpkeepConfirm({ g, p })
     },
-    { upkeepTag: { threshold: companionLimit, atStart: 1 } },
+    'tag',
   ),
   baklan_bochkin: {
     runLimits: [runLimit('Power on first encounter', encountersThisRun)],
@@ -250,6 +250,7 @@ export const resourceCards: Record<string, Definition> = {
       if (!g.runner.hand.length) return yield* g.trash(p)
       return yield* maemiCostConfirm({ g, p })
     },
+    'grip',
   ),
   cybertrooper_talut: {
     mod: { link: () => 1 },
@@ -318,7 +319,7 @@ const nihilistDrawConfirm = ask({ card: 'the_nihilist', choose: 'trash-from-rd-t
   })
 
 const takaPayUpkeepConfirm = ask({ card: 'trickster_taka', choose: 'take-tag-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* g.tag(1)
     else yield* g.trash(p)
@@ -466,14 +467,14 @@ const whistleblowerMarkAgenda = after({ card: 'whistleblower', do: 'grant-free-s
   })
 
 const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep', cost: 1 },
-  ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p.card.title)), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p.card.title)), p, 'optional'),
   function* ({ g, p }, pay): Flow {
     if (pay) yield* g.fund(R, 1)
     else yield* g.trash(p)
   })
 
 const maemiCostConfirm = ask({ card: 'mystic_maemi', choose: 'trash-random-grip-card-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p, 'optional'),
   function* ({ g, p }, pay): Flow {
     yield* g.trash(pay ? g.runner.hand[g.random(g.runner.hand.length)] : p)
   })

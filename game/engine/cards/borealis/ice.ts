@@ -79,6 +79,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [net(2), end],
   },
   mestnichestvo: {
+    ai: { optional: { kind: 'drain', amount: 3 } },
     advanceable: true,
     encounter: function* (g, p) {
       if (adv(p)) return yield* removeAdvancementConfirm({ g, p })
@@ -345,7 +346,7 @@ const anvilBlockBreaks = after({ card: 'anvil', do: 'protect-printed-subroutines
   })
 
 const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-advancement-to-drain-credits' },
-  ({ g, p }: CardContext) => g.yes('corp', msg('Remove 1 advancement to drain 3 credits?'), p),
+  ({ g, p }: CardContext) => g.yes('corp', msg('Remove 1 advancement to drain 3 credits?'), p, 'optional'),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     counter(p, 'advancement', -1)

@@ -153,6 +153,7 @@ export const programCards: Record<string, Definition> = {
   rezeki: turn(earn(1)),
   odore: { ...breaker('sentry', 2, 999, 3, 3), abilities: virtualBreak('sentry', 0) },
   afterimage: {
+    ai: { optional: { kind: 'bypass', cost: { credits: 2 } } },
     turnLimits: [turnLimit('Sentry bypass')],
     ...breaker('sentry', 1, 2, 0, 0),
     abilities: stealthPump('sentry', 2),
@@ -261,7 +262,7 @@ const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' 
   })
 
 const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass', cost: 2 },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!.card.title)), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       p.marks.used = g.serial

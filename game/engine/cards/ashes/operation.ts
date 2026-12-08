@@ -99,6 +99,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   sync_rerouting: {
+    ai: { optional: { kind: 'avoidTag', credits: 4 } },
     canPlay: lockdown,
     on: {
       runStart: function* (g, p) {
@@ -319,7 +320,7 @@ const completeImageHit = after({ card: 'complete_image', do: 'repeat-if-named-ca
   })
 
 const reroutingPaymentConfirm = ask({ card: 'sync_rerouting', choose: 'pay-to-avoid-tag', cost: 4 },
-  ({ g, p }: CardContext) => g.yes(R, msg('Pay 4 credits to avoid 1 tag?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Pay 4 credits to avoid 1 tag?'), p, 'optional'),
   function* ({ g }, pay): Flow {
     if (pay) yield* g.fund(R, 4, { reason: 'avoidTag' })
     else yield* g.tag(1)

@@ -54,6 +54,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Optional choices · December 7, 2026
+
+The [prompt inventory](OPTIONAL_CHOICES.md) tracks generic yes answers across 38 Corp lists and 29 Runner lists. Both seats used Hard. Compare the `15c36e10` pilots with the revised pair on the same engine and deals. Set `BASELINE` to the archived `game/ai.ts` and enable `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1 OPTIONAL_REVIEW=1`. Run `./with-bun bun league.ts evaluate optional-audit 3 baseline,baseline new,new`, then repeat with `PERTURB=both` and `optional-mix 6`. The archived pilot had a temporary marker on its generic affirmative branch to count that choice. The marker was observational.
+
+| Lists | Matched deals | Runner wins before → after | Gained / lost | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 3,306 | 1,566 → 1,584 | 62 / 44 | 311 → 292 |
+| Both changed | 6,612 | 2,895 → 2,943 | 107 / 59 | 627 → 601 |
+| Combined | 9,918 | 4,461 → 4,527 | 169 / 103 | 938 → 893 |
+
+With the old Runner held fixed on the 6,612 changed deals, the new Corp won 3,718 games compared with 3,717. Lightning Laboratory was the first difference in all seven flips. A separate 912-deal comparison tested making an exception for last-click Rotary with a possible winning steal and no known tag payoff outside a tag strategy. That gained seven Runner wins and lost ten, so the exception was left out. These comparisons measure self-play and include later changes in decisions and draws.
+
+The type, language and build checks passed. All 2,285 tests passed in the working checkout. In the isolated AI snapshot, 2,270 of 2,272 passed on the full run. Both remaining media cases passed on rerun with local art files because the server rejects symlinks. The release dialog passed 70 emulated Chromium and WebKit checks across phones, short landscape, all ten iPhone Duo layouts, tablets, desktop, fold and safe-area layouts and mixed input. The checks exercised localized content, opening, closing, rotation and focus. Physical devices were untested.
+
 ## Trickster Taka upkeep · December 7, 2026
 
 The [last-tag comparison](#when-to-spend-the-last-tag--december-7-2026) measured a weakness in the opposing pilot. The Runner assigned the generic optional-effect scores of 5 for yes and −0.5 for no. On the same 1,152 `pressure-late` deals it accepted **all 1,719 offers** in 621 games. In 174 games the Runner was clean at the prompt, took the tag and died to End of the Line on the next Corp turn. In 118 of those games End was the first action. The revised Runner won 73 of those 174 deals. Avoiding a flatline still leaves a game to win.

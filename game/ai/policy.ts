@@ -85,13 +85,13 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   }
 }
 
-export function rank(x: Context, scores?: Map<string, number>) {
+export function rank(x: Context, scores?: Map<string, number>): (Plan & { action: Action }) | undefined {
   if (x.v.side === 'runner' && (x.v.focus?.id === 'tao_salonga_telepresence_magician' || x.v.focus?.id === 'sipa')) {
     const swap = taoSwap(x)
     if (swap) return swap
   }
   const scorePlay: ScorePlay = x.v.side === 'corp' ? corpPolicy(x) : (a, f) => runner(x, a, f)
-  let best: { action: Action; reason: string; score: number } | undefined
+  let best: (Plan & { action: Action }) | undefined
   // Preserve queue order on ties, including when restoring a saved menu.
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)

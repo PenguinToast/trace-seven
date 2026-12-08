@@ -92,6 +92,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   slash_and_burn_agriculture: { handAbilities: handAbility },
   lightning_laboratory: {
+    ai: { optional: { kind: 'rezIce', count: 2 } },
     choice: (g, p) => {
       const site = p.marks.used === g.serial && laboratorySite(g, p)
       if (site) return { server: site.id, effect: msg('Derez 2 ice here at the end of this turn.') }
@@ -212,7 +213,7 @@ const oracleThinktankAbilitiesExecAfterRemoveTags = after({ card: 'oracle_thinkt
   })
 
 const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory', choose: 'rez-ice-for-agenda-counter' },
-  ({ g, p }: { g: Game; p: Piece; server: string }) => g.yes('corp', msg('Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.'), p),
+  ({ g, p }: { g: Game; p: Piece; server: string }) => g.yes('corp', msg('Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.'), p, 'optional'),
   function* ({ g, p, server }, answer): Flow {
     if (!answer) return
     p.counters.agenda--

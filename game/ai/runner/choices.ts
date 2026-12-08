@@ -106,10 +106,6 @@ function accessChoice(x: Context, a: Action, source: string) {
 
 function abilityChoice(x: Context, a: Action, source: string, id: string) {
   const { v } = x, r = v.runner
-  // No basic clear remains. The Corp can use the tag before we can
-  // spend the hosted credits, including to trash the companion itself.
-  if (a.answer !== undefined && cardHints[source]?.upkeepTag)
-    return a.answer ? skip : plan(10, 'Let this card go instead of ending the turn with another tag.')
   if (a.pickPurpose === 'preventDamage' && typeof a.mode === 'number')
     return plan(a.mode * 5, 'Spend power counters to protect the grip.')
   if (x.hard && v.heist?.job === 'hq' && source === 'airbladex_jsrf_ed' && a.answer === false) {

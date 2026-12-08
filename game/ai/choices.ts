@@ -1,3 +1,6 @@
+import { cardHints } from '../registry.ts'
+import { optionalRun, runnerOptional } from './runner/optional.ts'
+import { corpOptional } from './corp/optional.ts'
 import { cards } from '../catalog.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
@@ -30,6 +33,19 @@ function retain(x: Context, id: string) {
   return cards[id]?.type === 'ice' ? 3 : 2
 }
 export function choice(x: Context, a: Action, f?: Face): Plan {
+  // Other prompts can focus a target instead of the source, including
+  // a reveal or a toll on a run initiated by the same card.
+  if (a.answer !== undefined && a.pickPurpose === 'accessLimit')
+    return plan(a.answer ? -1 : 10, 'Another access cannot reach a new card.')
+  if (a.answer !== undefined && x.v.focus?.id) {
+    const id = x.v.focus.id, hint = cardHints[id]
+    let value: Plan | undefined
+    if (a.pickPurpose === 'run' && hint?.optionalRun && x.v.side === 'runner')
+      value = optionalRun(x, id, hint.optionalRun)
+    if (a.pickPurpose === 'optional' && hint?.optional)
+      value = x.v.side === 'corp' ? corpOptional(x, hint.optional) : runnerOptional(x, hint.optional)
+    if (value) return a.answer ? value : plan(0, value.reason)
+  }
   if (x.v.side === 'corp') {
     const result = corpChoice(x, a, f)
     if (result) return result
@@ -95,7 +111,7 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   if (id === 'overclock')
     return plan(8, 'Use temporary hosted credits before your own pool.')
   if (a.answer === false || a.mode === 'done') return plan(-0.5, 'Finish the selection.')
-  if (a.answer) return plan(5, 'Use the optional effect this card offers.')
+  if (a.answer) return { ...plan(5, 'Use the optional effect this card offers.'), genericYes: true }
   return plan(1, 'Resolve this effect to continue play.')
 }
 

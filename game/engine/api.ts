@@ -312,6 +312,17 @@ export type BreakDiscount = {
   gripPump?: number
 }
 export type CardHints = {
+  /** Where a yes/no run offer can go after resolving the preceding effect. */
+  optionalRun?: 'mark' | 'any' | 'hq'
+  /** Only for the marked yes/no prompt, where focus is the effect's source. */
+  optional?:
+    | { kind: 'tag'; benefit: 'access' | 'badPub' }
+    | { kind: 'avoidTag'; credits: number }
+    | { kind: 'upkeep'; cost: 'grip' | 'credit' | 'tag'; threshold: number; atStart: number }
+    | { kind: 'millToDraw'; mill: number }
+    | { kind: 'bypass'; cost: 'trash' | 'power' | 'perSub' | { clicks: number } | { credits: number } }
+    | { kind: 'rezIce'; count: number }
+    | { kind: 'drain'; amount: number }
   access?: AccessHint
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
@@ -344,8 +355,6 @@ export type CardHints = {
   firstAgendaDamage?: { base: number; maxPower: number }
   /** Terminal tags, with an optional second payment at threat 3. */
   terminalTags?: { base: number; extra: number; cost: number }
-  /** Hosted credits at which the Runner must take a tag or lose the card at turn end. */
-  upkeepTag?: { threshold: number; atStart: number }
   /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
   drawOnGripTrash?: number
   extraBasicDraw?: number

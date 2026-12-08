@@ -115,6 +115,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   alarm_clock: {
+    ai: { optionalRun: 'hq', optional: { kind: 'bypass', cost: { clicks: 2 } } },
     runLimits: [runLimit('First ice bypass', encountersThisRun, isRunSource)],
     when: { turnStart: own, encounter: (g, p) => isRunSource(g, p) && encountersThisRun(g) === 1 },
     on: {
@@ -237,13 +238,13 @@ const theWizardsChestAbilitiesAfterTrash = after({ card: 'the_wizards_chest', do
   })
 
 const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Run HQ?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Run HQ?'), p, 'run'),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* g.makeRun('hq', p)
   })
 
 const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-clicks-to-bypass', clicks: 2 },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!.card.title)), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.changeClicks('runner', -2, p, 'included')

@@ -6,6 +6,8 @@ import type { Action, Face, Server, View } from '../types.ts'
 export type Plan = {
   score: number
   reason: string
+  /** The last-resort affirmative score, after any card-specific vetoes. */
+  genericYes?: true
   // An operation can commit cards other than the one named by the action.
   install?: { agenda: Face; cover?: Face; reclaim?: { cost: number; tool: string } }
 }
@@ -14,8 +16,8 @@ export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
 export function upkeepTag(f: Face) {
-  const rule = cardHints[f.id!]?.upkeepTag
-  return !!rule && !f.suppressed && !f.facedown && counters(f, 'credit') + rule.atStart >= rule.threshold
+  const rule = cardHints[f.id!]?.optional
+  return rule?.kind === 'upkeep' && rule.cost === 'tag' && !f.suppressed && !f.facedown && counters(f, 'credit') + rule.atStart >= rule.threshold
 }
 export function firstAgendaDamage(f: Face) {
   const effect = cardHints[f.id!]?.firstAgendaDamage

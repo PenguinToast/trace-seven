@@ -6,12 +6,17 @@ import { clicksToClear, tagDamage } from './targets.ts'
 
 const tagDiscounts = Object.keys(cardHints).filter(id => cardHints[id]?.advancement === 'discountPerTag')
 
+export function tagThreat(x: Context, tags: number) {
+  const scout = x.opponent
+  return !!(tagDamage(x, tags) || scout?.tagPlan ||
+    tagDiscounts.some(id => scout?.possible(id) || x.roots.some(f => f.id === id)))
+}
+
 export function openTagDefense(x: Context, a: Action): Plan | undefined {
   if (a.kind !== 'remove-tag' || !x.opponent?.list) return
   const { rig, runner: r } = x.v
   const tags = r.tags ?? 0
-  const { possible } = x.opponent
-  if (x.opponent.tagPlan || tagDamage(x, tags) || tagDiscounts.some(id => possible(id) || x.roots.some(f => f.id === id))) return
+  if (tagThreat(x, tags)) return
   // Partial payment leaves resources just as vulnerable. Give income
   // cards a chance to fund the whole clear before spending their cost.
   if (tags > 1 && clicksToClear(tags, r.credits) > r.clicks)

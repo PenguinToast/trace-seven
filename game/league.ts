@@ -11,7 +11,7 @@ import { damageLists } from './bench/damageLists.ts'
 import { recoveryLists, scoringLists } from './bench/scoringLists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
-import { choose, type Memory } from './ai.ts'
+import { choose, decide, type Memory } from './ai.ts'
 import { choose as guarded } from './bench/guarded.ts'
 import { choose as old } from './bench/previous.ts'
 import { features, observe, type Observed } from './ai/remoteBelief.ts'
@@ -124,7 +124,11 @@ function unfamiliar(deck: Deck, seed: string, swaps: Swap[]): Deck {
   if (done !== 3) throw Error('Insufficient legal variants for ' + deck.name)
   return d
 }
-function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, tier?: number) {
+type OptionalChoice = {
+  turn: number; side: Side; focus?: string; prompt?: string; answer: boolean; genericYes: boolean
+}
+
+function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, tier?: number, optional?: OptionalChoice[]) {
   if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory)
   if (name === 'baseline-easy' || name === 'baseline-medium')
     return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory)
@@ -143,7 +147,13 @@ function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: 
     memory.beliefWeight = Number(name)
     if (!Number.isFinite(memory.beliefWeight)) throw Error('Unknown policy ' + name)
   }
-  return choose(v, 'hard', memory, opposingDeck.cards)
+  const selected = decide(v, 'hard', memory, opposingDeck.cards)
+  if (optional && selected.action.answer !== undefined)
+    optional.push({
+      turn: v.turn, side: v.side, focus: v.focus?.id, prompt: v.promptMessage?.key,
+      answer: selected.action.answer, genericYes: !!selected.genericYes,
+    })
+  return selected.action.key
 }
 const isAdaptive = (name: string) => name === 'adaptive' || name === 'baseline-adaptive'
 let errors = 0
@@ -163,6 +173,7 @@ for (const c of corp)
           runner: isAdaptive(right) ? startAdaptive(undefined, 'corp') : undefined,
         }
         const g = new Match(seed, leftDeck, rightDeck)
+        const optional: OptionalChoice[] | undefined = !collect && process.env.OPTIONAL_REVIEW === '1' ? [] : undefined
         const remotes = !collect && process.env.REMOTE_REVIEW === '1' ? remoteReview(rightDeck.cards) : undefined
         const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
@@ -202,6 +213,7 @@ for (const c of corp)
               mem[v.side],
               v.side === 'corp' ? rightDeck : leftDeck,
               adaptive[v.side]?.tier,
+              optional,
             )
             const a = v.actions.find((a) => a.key === key)!
             tail.push(v.phase + ' ' + a.label)
@@ -255,6 +267,7 @@ for (const c of corp)
                     corpTier: adaptive.corp?.tier, runnerTier: adaptive.runner?.tier,
                     remotes: remotes?.finish(),
                     review: review?.finish(g),
+                    optional,
                     steps,
                     turns,
                     open,

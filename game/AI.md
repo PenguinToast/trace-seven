@@ -52,7 +52,7 @@ The Runner prioritizes a breaker for an exposed stop. When preparing for unknown
 
 [Tag decisions](ai/runner/tags.ts) consider exposed resources, cards in hand that need a clean turn, tag-based Runner strategies and the Corp’s remaining payoffs. Removing one of several tags leaves resources vulnerable. When a full clear would take too many clicks including basic credits, leave room to play income first. A tagged Runner with fewer than two credits and at most three cards also values drawing when at least a quarter of the remaining stack is run or economy events. This is a measure of deck composition. It does not assume a particular draw will be playable. The [same counting routine](ai/remaining.ts) supplies the Corp’s R&D estimate. It checks the visible zones against the starting list and the size of the draw pile.
 
-At every difficulty the Runner trashes Trickster Taka when asked to take an upkeep tag. This choice comes after the last chance to clear the tag with a basic action. The Corp can play damage operations or even trash the companion before the Runner spends those credits. Clearing the tag next turn also costs a click and two credits. The choice follows the card’s `upkeepTag` hint and leaves the normal spending of hosted credits during runs unchanged.
+At every difficulty the Runner trashes Trickster Taka when asked to take an upkeep tag. This choice comes after the last chance to clear the tag with a basic action. The Corp can play damage operations or even trash the companion before the Runner spends those credits. Clearing the tag next turn also costs a click and two credits. The choice follows the card’s `optional` upkeep hint with a tag cost and leaves the normal spending of hosted credits during runs unchanged.
 
 With no registered list, Hard scouting remembers the most copies seen together, so repeated accesses to one card do not inflate the count. Minimum observed imports bound remaining influence from above. The estimate also applies faction and copy limits and requires a relevant reveal or faction evidence before taking precautions. Adaptive uses this fallback at Hard strength. Missions and Heists skip ordinary scouting.
 
@@ -143,6 +143,14 @@ PERTURB=both ./with-bun bun league.ts evaluate lane-remix 6 baseline,baseline ne
 ```
 
 `remotes.choices` counts ordinary remote ice placements with an agenda in HQ and multiple legal options. `missedStops` counts those where another option on that server would stop the projected run with the credits available immediately. It cannot say whether a different server, later income or a more expensive ice would win the game. See the [paired results](CHECKS.md#remote-defense-and-hq-recovery--december-7-2026).
+
+### Reviewing optional choices
+
+Cards describe the offer in `ai.optional` or `ai.optionalRun`. Only a marked question uses that hint. A different card may be asking about the same target. The Runner compares optional runs with the usual server forecasts and bypass costs with the cost of breaking normally. Companion upkeep checks the grip after payment and whether the remaining deck can spend the credits. Before accepting a tag, the Runner budgets clicks and pool credits for a clear, reserves steal costs and compares its own tag plan with known Corp payoffs. Hard uses both registered lists and public information about spent cards. Other difficulties use the information available to their seat.
+
+The Corp checks the Runner’s actual pool before paying to drain it. For temporary ice rezzes it checks the value of the threatened server, the ice already online, the cost of a normal rez and whether a breaker search can defeat the existing defense. The card implementation still controls which options are legal.
+
+Run `EXTRA_DAMAGE=1 EXTRA_SCORING=1 OPTIONAL_REVIEW=1 ./with-bun bun league.ts evaluate optional-audit 3 new,new` in `game/`. Each game’s `optional` array records the current Hard pilot’s boolean answers, seat, turn, focus, message key and whether the selected plan used the generic yes score. External baselines need their own instrumentation. A specific veto may already have screened some of these prompts. The [prompt inventory](OPTIONAL_CHOICES.md) separates the two seats and records the limits of this audit.
 
 ### Reviewing surviving hits
 

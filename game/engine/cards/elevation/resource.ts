@@ -47,7 +47,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', gainNine('rent_rioters'), 3) },
   fransofia_ward: {
-    ai: { iceRezModifier: { amount: 1 } },
+    ai: { optional: { kind: 'bypass', cost: 'trash' }, iceRezModifier: { amount: 1 } },
     mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },
     when: { encounter: (g) => g.corp.credits >= 15 },
     on: {
@@ -91,7 +91,7 @@ const cacophonySpendPowerConfirm = ask({ card: 'cacophony', choose: 'spend-power
   })
 
 const fransofiaTrashResourceConfirm = ask({ card: 'fransofia_ward', choose: 'trash-to-bypass' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), fransofiaBypass, { g, p })
   })
