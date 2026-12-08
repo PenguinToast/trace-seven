@@ -51,7 +51,7 @@ import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from 
 import { Transcript } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
 import { Cascades } from './cascades.ts'
-import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
+import { Payments, committedPsiBids, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
@@ -277,7 +277,6 @@ export class Match implements Game {
   private reversible = false
   private agendaWin?: View['agendaWin']
   private incoming?: { type: DamageType; amount: number; id?: string; audience?: Viewer }
-  sealedBids?: Game['sealedBids']
   private failedDraw?: number
   goal: number
   corp: PlayerState
@@ -1402,7 +1401,7 @@ export class Match implements Game {
   }, (child, state) =>
     state.claiming === 'beforeScore' ? child.event === 'beforeScore' :
     state.claiming === 'cost' ? child.ability :
-    state.claiming === 'heist' ? child.mechanic === 'backup' || child.draw : child.uninstall)
+    state.claiming === 'heist' ? !!state.g.heistEffects?.collecting(child) : child.uninstall)
   private *agendaCost(p: Piece, side: Side, ignoreCosts: boolean): Flow {
     const score = side === 'corp'
     const counters = p.counters.advancement ?? 0
@@ -2727,6 +2726,8 @@ export class Match implements Game {
     if (!answers) throw Error('Missing v2 answer history')
     return stateDigest({
       ...state, current: pendingState(current), run: run && runState(run, this.resolving),
+      // V2 kept a single private slot for the most recent commitments.
+      sealedBids: this.winner ? undefined : committedPsiBids(this.decisionState()),
       servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
     }, answers.copy().digest('hex'), captions)
   }

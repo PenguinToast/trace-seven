@@ -45,7 +45,7 @@ export const runnerTrash = (fx: Effect): Effect =>
 
 export const ability =
   (
-    label: string,
+    label: string | Message,
     badge: Message,
     n: number,
     fx: Effect,
@@ -56,7 +56,7 @@ export const ability =
       ? [
           {
             kind: 'ability',
-            ...labeled(msg(label)),
+            ...labeled(typeof label === 'string' ? msg(label) : label),
             pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               g.spendClicks('corp', n, p)

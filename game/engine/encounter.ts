@@ -1,3 +1,4 @@
+import { ruleIndex } from './ruleIndex.ts'
 import { reply, domainQuestion, mechanic, type Position } from './effects.ts'
 import type { Interruption } from './interruption.ts'
 import type { CascadeRow } from '../types.ts'
@@ -8,7 +9,7 @@ import type { Match } from './match.ts'
 import { def, encounterAbility, sub, title } from './pieces.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
-import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub, subroutineDefinitions } from './encounterSubs.ts'
+import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
@@ -158,8 +159,6 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encoun
 
 type Fired = Encounter & { standaloneIce?: Piece; standalone?: Resolution; row?: CascadeRow; instruction?: Subroutine }
 
-let definitions: ReturnType<typeof subroutineDefinitions> | undefined
-
 // A copied or granted arrow is identified by the rule that supplied it,
 // independently of the ice that fired it. Never rebuild the list of subs.
 function checkFired(child: Interruption, state: Fired) {
@@ -170,9 +169,9 @@ function checkFired(child: Interruption, state: Fired) {
       !!view.standalone !== !!standaloneIce)) return false
   const fired = instruction ?? (row as LiveCascadeRow).instruction
   const rule = fired instanceof EncounterRow ? fired.instruction : fired
-  const ref = (definitions ??= subroutineDefinitions()).get(rule)
-  if (!ref) return false
-  const [print, arrow] = ref
+  const definition = ruleIndex().subroutines.get(rule)
+  if (!definition) return false
+  const { ref: [print, arrow], during } = definition
   const { control } = child.parent
   if (!control) {
     // A pending run stop has already left the ability's control.
@@ -189,7 +188,7 @@ function checkFired(child: Interruption, state: Fired) {
   const owner = child.child ? child.card : child.position.choice.card
   if (owner && (owner !== print || child.selection.p && child.selection.p !== source.card)) return false
   if (child.card && 'arrow' in child.selection && child.selection.arrow !== arrow) return false
-  if (rule.during) return rule.during(child, source.card)
+  if (during) return during(child, source.card)
   return !child.card && (!!owner || child.ability)
 }
 

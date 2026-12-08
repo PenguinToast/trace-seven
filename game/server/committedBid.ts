@@ -8,19 +8,15 @@ type Bid = Extract<PlaybackMove, { kind: 'bid' }>
 // amount in the private delta, even if funding interrupted settlement.
 // Only this writer knows which game entity holds the commitment.
 export function linkBid(image: EngineImage, { actor, contest, credits }: Bid) {
-  const { root, resolution } = image
+  const { resolution } = image
   const ref = { $bid: actor }
-  if (contest === 'psi') {
-    if (root.sealedBids?.[actor] !== credits) return image
-    return { ...image, root: { ...root, sealedBids: { ...root.sealedBids, [actor]: ref } } }
-  }
   const { choice, selection, active } = resolution
-  if (choice.choose === 'bid' && choice.contest === 'trace' && selection?.[actor] === credits)
+  if (choice.choose === 'bid' && choice.contest === contest && selection?.[actor] === credits)
     return { ...image, resolution: { ...resolution, selection: { ...selection, [actor]: ref } } }
-  const trace = active?.findLast(owner => 'mechanic' in owner && owner.mechanic === 'trace')
-  if (!active || !trace || trace.progress?.[actor] !== credits) return image
-  const payment = { ...trace, progress: { ...trace.progress, [actor]: ref } }
-  return { ...image, resolution: { ...resolution, active: active.map(owner => owner === trace ? payment : owner) } }
+  const pending = active?.findLast(owner => 'mechanic' in owner && owner.mechanic === contest)
+  if (!active || !pending || pending.progress?.[actor] !== credits) return image
+  const payment = { ...pending, progress: { ...pending.progress, [actor]: ref } }
+  return { ...image, resolution: { ...resolution, active: active.map(owner => owner === pending ? payment : owner) } }
 }
 
 // Resolve a row-local reference before applying the delta or verifying

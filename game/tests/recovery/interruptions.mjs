@@ -1,3 +1,4 @@
+import { ruleIndex } from '../../engine/ruleIndex.ts'
 // Additional real nested interruptions. Stop at the child decision, before
 // the native generator can continue. The frozen reader exercises the forks.
 import assert from 'node:assert/strict'
@@ -6,7 +7,6 @@ import { decks } from '../../catalog.ts'
 import { planHeist } from '../../heist/model.ts'
 import { registry } from '../../registry.ts'
 import { positionAt } from '../../engine/effects.ts'
-import { subroutineDefinitions } from '../../engine/encounterSubs.ts'
 import { add, fixture, next, options, put, rez, run } from '../rulings/rigCases.ts'
 
 function interrupt(owner, flow, answer = next) {
@@ -78,7 +78,7 @@ for (const id of ['diviner', 'empiricist', 'stick_and_poke', 'hypoxia', 'bangun_
     const ice = rez(g, id === 'stick_and_poke' ? 'palisade' : id)
     run(g, ice).phase = 'encounter-ice'
     const sub = id === 'stick_and_poke'
-      ? [...subroutineDefinitions()].find(([, [source, name]]) => source === id && name === 'granted')[0]
+      ? ruleIndex().subroutine([id, 'granted'])
       : g.subs(ice)[id === 'empiricist' ? 1 : 0]
     interrupt(id, g.fireSub(ice, sub))
   }

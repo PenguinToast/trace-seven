@@ -1,5 +1,5 @@
 import * as L from './logMessages.ts'
-import { systems } from '../heist/systems.ts'
+import { systemSources } from '../heist/systems.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
 import type { Piece } from './api.ts'
 import type { Match } from './match.ts'
@@ -12,7 +12,8 @@ const costs = {
 const basic = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance', 'trash-resource': 'Trash resource', run: 'Run',
 }
-const abilities = { ...basic, backup: systems.backup.name }
+const abilities = { ...basic, ...systemSources }
+export const abilitySource = (kind: string): kind is AbilityName => Object.hasOwn(abilities, kind)
 export type AbilityName = keyof typeof abilities
 export type HiddenCost = keyof typeof costs
 export function basicSource(kind: string) {

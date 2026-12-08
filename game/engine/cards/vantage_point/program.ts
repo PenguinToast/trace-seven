@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -129,7 +130,7 @@ const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
     'runner',
     msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
     [
-      { value: 'archives', mode: 'stay', ...labeled(msg('Stay on Archives')) },
+      { value: 'archives', mode: 'stay', ...labeled(choiceLabels.baker.stay) },
       { value: 'hq', ...labeled(msg('HQ')) },
       { value: 'rd', ...labeled(msg('R&D')) },
     ],

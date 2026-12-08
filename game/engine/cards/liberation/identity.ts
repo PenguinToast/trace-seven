@@ -24,7 +24,7 @@ import {
 } from '../shared/characters.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
-import { grantSub, strengthen } from '../shared/ice.ts'
+import { arrow, grantSub, strengthen } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, function* (g, ice) {
@@ -33,8 +33,9 @@ export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, funct
 
 const thunderbolt = namedSub(['thunderbolt_armaments_peace_through_power', 'granted'], {
   ...labeled(msg('End the run unless the Runner trashes an installed card')),
-  native: false, origin: 'run', effect: thunderboltSub,
-  during: (child, ice) => child.trash || child.choice === 'trash-to-continue-run' && Reflect.get(child.selection, 'ice') === ice,
+  native: false, origin: 'run',
+  effect: arrow(thunderboltSub, (child, ice) =>
+    child.trash || child.choice === 'trash-to-continue-run' && Reflect.get(child.selection, 'ice') === ice),
 })
 
 const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable', function* (g, p) {

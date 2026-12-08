@@ -5,7 +5,7 @@ import { cardName, creditMessage, joinMessages, labeled, msg, type Message } fro
 import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
-import { choiceValue, duringRun, orderAs, registry } from '../../api.ts'
+import { choiceValue, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -15,7 +15,7 @@ export { is }
 // Keep a printed arrow's interruption with its effect. The declaration
 // outlives an individual call, including when another ice copies the arrow.
 export function arrow(effect: Effect, during: NonNullable<Effect['during']>) {
-  return Object.assign((g: Game, p: Piece, t?: Piece) => effect(g, p, t), effect, { during })
+  return Object.assign(wrapEffect(effect), { during })
 }
 
 export const attacked = (g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server
@@ -114,12 +114,10 @@ type IceSource = CardContext
 // An immediate gain cannot open a reaction window. The second effect
 // owns any choices and never needs to remember that the gain happened.
 export function gainThen(amount: number, effect: Effect): Effect {
-  const gainFirst = risk(combined([gain(amount), effect]), function* (g, p) {
+  return risk(combined([gain(amount), effect]), wrapEffect(effect, function* (g, p) {
     g.gain('corp', amount)
     return yield* effect(g, p)
-  })
-  gainFirst.during = effect.during
-  return gainFirst
+  }))
 }
 
 export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
@@ -128,15 +126,13 @@ export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
 })
 
 export function when(test: (g: Game, p: Piece) => boolean, fx: Effect): Effect {
-  const conditionalEffect = orderAs((g, p) => {
+  return orderAs((g, p) => {
     if (test(g, p)) return
     // Gaining credits or counters cannot change the attacked server.
     return test === attacked ? 'noTargets' : 'dormant'
-  }, risk(conditional(fx, 'conditional'), function* (g, p) {
+  }, risk(conditional(fx, 'conditional'), wrapEffect(fx, function* (g, p) {
     if (test(g, p)) return yield* fx(g, p)
-  }))
-  conditionalEffect.during = fx.during
-  return conditionalEffect
+  })))
 }
 
 export const mayDraw = (n = 1): Effect =>

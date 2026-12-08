@@ -52,7 +52,7 @@ export type FundingOptions =
   | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
   | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
   | { purpose: 'psi' | 'trace' }
-export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect; during?: Effect['during'] }
+export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
   fired: boolean
@@ -264,12 +264,13 @@ export type Effect = {
   // still rechecks the server and pays any run fees during resolution.
   runTargets?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) => string[]
 }
+// A wrapper changes execution while preserving the effect's printed
+// restrictions and public hints. Never mutate a shared declaration.
+export function wrapEffect(effect: Effect, run: Effect = (g, p, target) => effect(g, p, target)) {
+  return Object.assign(run, effect)
+}
 export function orderAs(order: OrderHint, effect: Effect): Effect {
-  // Another card may reuse the same effect under different conditions.
-  const annotated: Effect = (g, p, target) => effect(g, p, target)
-  annotated.order = order
-  if (effect.subEffect) annotated.subEffect = effect.subEffect
-  return annotated
+  return Object.assign(wrapEffect(effect), { order })
 }
 // An optional instruction can become usable during the same reaction window.
 // Leave it pending until then. Its controller can still decline it later.
@@ -613,7 +614,6 @@ export interface Game {
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
   readonly effectSource?: Piece
-  sealedBids?: { corp: number; runner?: number }
   active: Side
   turn: number
   serial: number

@@ -71,7 +71,6 @@ export type Settlement =
   | { kind: 'trashed' | 'damage' | 'ordered'; cards: Piece[] }
   | { kind: 'rez-quote'; cost: number }
   | { kind: 'rez-extra'; payment: RezPayment }
-  | { kind: 'psi-debit'; side: Side; amount: number }
   | { kind: 'advance-payer'; payer: Piece | 'pool' }
   | { kind: 'combined-window' }
 

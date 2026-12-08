@@ -5,7 +5,7 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-winning-steal'
+const notesId = 'winning-steal-replay-choices'
 const notes: ReleaseNotes = {
   title: 'The winning steal',
   changes: [
@@ -16,6 +16,7 @@ const notes: ReleaseNotes = {
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
     'Replay files take up less space and skip changes to timing settings.',
+    'Replays now distinguish giving, taking and removing a tag.',
     'Open an older replay and export it again to save it in the new format.',
   ],
 }

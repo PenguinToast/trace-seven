@@ -1,4 +1,4 @@
-import { ruleIndex } from './engine/ruleIndex.ts'
+import { installRules } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
@@ -31,6 +31,7 @@ for (const { sets, byType } of cycles) {
 // The ordinary agenda, hardware and upgrade rules handle interactions.
 // Their scenario text is evaluated by HeistRules and Effects.
 for (const print of systemPrintings) registry[print.card.id] = systemDefinition(print)
+export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal
 // from that pile. Keep the engine's position-dependent callbacks private.
@@ -48,6 +49,5 @@ export const { icePreview, breakerRates } = encounterData(cards, registry)
 const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>
   Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
 export const assetTriggers = { turnStart: assetsOn('turnStart'), turnEnd: assetsOn('turnEnd'), rez: assetsOn('rez') }
-export const { rezBluffs, discardEvents } = ruleIndex()
 export const advanceable = new Set(Object.keys(registry).filter(id => registry[id].advanceable))
 export const supported = new Set(Object.keys(registry))

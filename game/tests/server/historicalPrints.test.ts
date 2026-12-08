@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards, decks, registerHistoricalPrint, validate } from '../../catalog.ts'
-import { playbackTape } from '../../engine/playback.ts'
+import { playbackTape, visibleMove } from '../../engine/playback.ts'
+import { english } from '../../engine/messages.ts'
+import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
+import { historicalMove } from '../../server/historicalMove.ts'
+import { registry } from '../../registry.ts'
+import { add, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 import type { View } from '../../types.ts'
 import { Match } from '../../engine.ts'
 import { replayFormatVersion } from '../../protocol.ts'
@@ -52,5 +57,37 @@ test('retiring a print preserves old board and move references without admitting
     }
   } finally {
     Object.defineProperty(cards, 'hedge_fund', old)
+  }
+})
+
+test('the same tag mode keeps its printed meaning in live and converted recordings', () => {
+  for (const [id, label] of [
+    ['bigger_picture', 'Give 1 tag'], ['seraph', 'Take 1 tag'],
+    ['piranhas', 'Remove 1 tag'], ['valentao', 'Remove 1 tag'],
+  ]) {
+    const game = fixture()
+    game.runner.tags = 1
+    game.corp.credits = 20
+    const flow = id === 'bigger_picture' ? game.play(add(game, id)) :
+      id === 'seraph' ? registry.seraph.encounter!(game, live(game, id, 'hq')) : game.rez(install(game, id, 'rd'))
+    const pending = flow.next()
+    assert.ok(!pending.done)
+    Reflect.set(game, 'current', pending.value)
+    game.transcript.endStep()
+    const actor = game.actingSeat
+    const frame = game.frame(false)
+    const view = frame[actor]
+    const index = view.actions.findIndex(a => a.label === label)
+    assert.ok(index >= 0)
+    const { key } = view.actions[index]
+    const move = playedMove(view, key, {}, actor, game.playbackMode(actor, key))
+    assert.ok(move.kind === 'choice' && move.mode === 'tag')
+    assert.equal(english(moveMessage(move)), cards[id].title + ' · ' + label)
+    assert.deepEqual(visibleMove(move, actor === 'corp' ? 'runner' : 'corp'), { kind: 'private', actor })
+    const menu = game.menu()
+    const input = { choice: menu[index], route: [] }
+    view.actions[index].label = 'Old button'
+    assert.deepEqual(historicalMove({ frame, menu },
+      { rev: 1, side: actor, key: JSON.stringify({ key, input }), label: null }), move)
   }
 })

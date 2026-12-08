@@ -1,10 +1,11 @@
 import { validateFiredParents } from '../engine/encounter.ts'
 import { Interruption } from '../engine/interruption.ts'
-import { allocatedBid, validatePrintedRules } from '../engine/cards/shared/printed.ts'
+import { bidFunding } from '../engine/cards/shared/events.ts'
+import { validatePrintedRules } from '../engine/cards/shared/printed.ts'
 import { validateAllocation, type Allocation } from '../engine/payments.ts'
 import { checkInterruption, projectDecision, type Ability, type Activity, type Owner, type Position } from '../engine/effects.ts'
 import { decisionKind, type Choice } from '../engine/decisionIdentity.ts'
-import { basicSource } from '../engine/resources.ts'
+import { abilitySource } from '../engine/resources.ts'
 import { restoreReaction } from '../engine/reactions.ts'
 import type { Match } from '../engine.ts'
 import { validateSelection, validateProgress } from './progressSchema.ts'
@@ -33,8 +34,6 @@ function names(row: Data, saving: boolean) {
   return row
 }
 
-// Each suspended psi payment has two commitments. Opening another
-// contest moves the prior pair into that contest only after its first bid.
 export function validateBoundary(game: Match, position: Position, loading = false) {
   const { choice, selection, active } = position
   validateSelection(choice, selection)
@@ -45,7 +44,7 @@ export function validateBoundary(game: Match, position: Position, loading = fals
       implied[i] = checkInterruption(new Interruption(game, position, i), loading)
   }
   if (loading) checkEdges()
-  let paying = false, plannedBreak = false
+  let plannedBreak = false
   for (const { owner, state, control } of active) {
     validateProgress(owner, state)
     if ('mechanic' in owner) {
@@ -54,22 +53,12 @@ export function validateBoundary(game: Match, position: Position, loading = fals
       if (owner.mechanic === 'agenda' && facts.claiming === 'cost' ||
           owner.mechanic === 'play' && ['additional-cost', 'ability'].includes(facts.playing))
         expect(typeof control?.source === 'object' && control.source.card === facts.p, 'card attribution')
-      if (owner.mechanic === 'backup') expect(control?.side === 'corp' && control.source === 'backup', 'Backup')
       if (control?.subroutine)
         expect(owner.mechanic === 'subroutine' && control.side === 'corp' &&
           control.subroutine.row === facts.row, 'firing subroutine')
     }
-    if ('mechanic' in owner && owner.mechanic === 'psi') {
-      expect(paying === !!(state as Data).outerBids, 'nested psi payment')
-      paying = true
-    }
   }
   expect(game.hasBreakPlan === plannedBreak, 'break plan')
-  const bidding = choice.choose === 'bid' && choice.contest === 'psi'
-  const loneBid = !!game.sealedBids && game.sealedBids.runner === undefined
-  expect(!loneBid || bidding, 'unfinished psi bid')
-  expect(paying === (loneBid ? !!(selection as Data).outerBids : !!game.sealedBids), 'psi commitments')
-  if (bidding && !loneBid) expect(!(selection as Data).outerBids, 'uncommitted psi bid')
   validatePrintedRules(game, position)
   if (choice.choose === 'funding-source') validateAllocation(selection as Allocation, active.at(-1)?.owner)
   if (!loading) checkEdges()
@@ -88,7 +77,7 @@ export function saveResolution(game: Match, encode: (value: object) => Data): Re
     for (const key of implied[i]) delete progress[key]
     return { ...owner, progress: names(progress, true), ...(control && { control: encode(control) }) }
   })
-  if (allocatedBid(position) !== undefined) delete result.selection!.payment.amount
+  if (choice.choose === 'funding-source' && bidFunding(active.at(-1))) delete result.selection!.payment
   // A later owner can reference a previously empty record.
   if (!Object.keys(result.selection!).length) delete result.selection
   for (const entry of result.active ?? []) if (!Object.keys(entry.progress!).length) delete entry.progress
@@ -104,7 +93,7 @@ function controlOf(row: Data, game: Match): Ability {
   record(row)
   expect(Object.keys(row).every(k => ['side', 'source', 'subroutine'].includes(k)), 'control')
   expect(row.side === undefined || row.side === 'corp' || row.side === 'runner', 'controller')
-  if (typeof row.source === 'string') expect(row.source === 'backup' || basicSource(row.source), 'source name')
+  if (typeof row.source === 'string') expect(abilitySource(row.source), 'source name')
   else if (row.source !== undefined) {
     record(row.source)
     const { card, ...visibility } = row.source
@@ -148,10 +137,10 @@ export function loadResolution(game: Match, state: ResolutionState, read: (row: 
     return { owner, state: data, control: control === undefined ? undefined : controlOf(read(control), game) }
   })
   const position: Position = { choice, selection, active }
-  const bid = allocatedBid(position)
-  if (bid !== undefined) {
-    expect(!Object.hasOwn(selection.payment, 'amount'), 'duplicate bid amount')
-    selection.payment.amount = bid
+  const terms = choice.choose === 'funding-source' && bidFunding(active.at(-1))
+  if (terms) {
+    expect(!Object.hasOwn(selection, 'payment'), 'duplicate bid funding')
+    selection.payment = terms
   }
   validateBoundary(game, position, true)
   game.restoreActivities(position)

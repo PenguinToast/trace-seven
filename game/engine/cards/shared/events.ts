@@ -1,4 +1,7 @@
 import { pickGroup } from './selection.ts'
+import type { Activity } from '../../effects.ts'
+import type { Interruption } from '../../interruption.ts'
+import { bidPaymentEvent } from '../../payments.ts'
 import { reply, ask, domainQuestion, mechanic, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
@@ -137,8 +140,43 @@ export { amounts }
 // A copied ability uses the original print's rules but the current source
 // for attribution. Most abilities need only the source.
 type Source = { g: Game; p: Piece; copiedFrom?: string }
-type Psi = { g: Game; p?: Piece; copiedFrom?: string; outerBids?: Game['sealedBids'] }
-export type PsiPayment = Source & { paid: 'neither' | 'corp' | 'both'; outerBids?: Game['sealedBids'] }
+type PsiBid = 0 | 1 | 2
+type Psi = { g: Game; p?: Piece; copiedFrom?: string; corp?: PsiBid }
+type PsiPayment = Source & { corp: PsiBid; runner: PsiBid; payer: Side }
+
+// During a split payment the contest supplies all the funding terms.
+// Only the actual allocations belong to the open choice.
+export function bidFunding(parent?: Activity) {
+  if (!parent || !('mechanic' in parent.owner)) return
+  const purpose = parent.owner.mechanic
+  if (purpose === 'psi') {
+    const bids = parent.state as PsiPayment
+    return { purpose, side: bids.payer, amount: bids[bids.payer] } as const
+  }
+  if (purpose === 'trace') {
+    const bids = parent.state as ActiveTrace
+    if ('base' in bids) return bids.runner === undefined
+      ? { purpose, side: C, amount: bids.corp } as const
+      : { purpose, side: R, amount: bids.runner } as const
+  }
+}
+
+// An allocation still owes the bid. A reaction means the debit has
+// happened, even when both players committed exactly the same amount.
+function payingBid(child: Interruption) {
+  const terms = bidFunding(child.parent)
+  if (!terms || !(terms.amount > 0)) throw Error('Invalid committed bid')
+  if (child.funding) {
+    if (!child.pays(terms.side, undefined, terms.amount, terms.purpose)) throw Error('Invalid bid funding')
+  } else if (child.event !== bidPaymentEvent(terms.purpose, terms.side)) throw Error('Invalid payment reaction')
+  return true
+}
+
+export function psiRule(print: string) {
+  const rule = registry[print]?.psi
+  if (!rule?.resolve) throw Error('Missing printed psi game')
+  return rule
+}
 
 export function psi(id: string): Effect {
   return function* (g, p) {
@@ -154,14 +192,12 @@ function psiSource({ g, p }: Psi) {
   return card
 }
 
-// A nested contest can interrupt payment only after both outer bids were
-// committed. A lone Corp bid (including zero) means the Runner is up.
-function bidder({ g }: Psi) { return g.sealedBids && g.sealedBids.runner === undefined ? R : C }
+function bidder({ corp }: Psi) { return corp === undefined ? C : R }
 
 const onPsiBid = reply(commitPsi)
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
   const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
-  const stakes = registry[copiedFrom ?? p.id].psi!
+  const stakes = psiRule(copiedFrom ?? p.id)
   const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
@@ -178,47 +214,32 @@ function* askPsi(data: Psi): Flow {
   return yield* psiBid(data)
 }
 
-// Only the contest owns the bid. No public credit total changes until
-// both players have committed. Restore an outer contest even on a payment halt.
+// A nested game owns its own bids. Neither credit pool changes until
+// both sides commit, and the first (possibly zero) bid stays private.
 function* commitPsi(data: Psi, bid: number): Flow {
-  const { g, copiedFrom, outerBids } = data
-  if (bidder(data) === C) {
-    const outerBids = g.sealedBids
-    g.sealedBids = { corp: bid }
-    return yield* askPsi({ ...data, outerBids })
-  }
-  const bids = g.sealedBids!
-  bids.runner = bid
+  if (bid !== 0 && bid !== 1 && bid !== 2) throw Error('Invalid psi bid')
+  const { g, copiedFrom, corp } = data
+  if (corp === undefined) return yield* askPsi({ ...data, corp: bid })
   g.disclose()
-  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, outerBids, paid: 'neither' },
-    g.fund(C, bids.corp, { purpose: 'psi' }))
+  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, corp, runner: bid, payer: C },
+    g.fund(C, corp, { purpose: 'psi' }))
 }
 
-// Keep the current bids in one place, including during payment reactions.
-// A nested contest restores the enclosing contest's commitments on exit.
 const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
-  const { g, p, copiedFrom } = data
-  const { corp, runner } = g.sealedBids!
-  if (data.paid === 'neither') throw Error('Missing Corp bid payment')
-  if (data.paid === 'corp') return yield* psiGame.resolve(data,
-    g.fund(R, runner!, { purpose: 'psi' }))
-  g.sealedBids = data.outerBids
-  const rule = registry[copiedFrom ?? p.id].psi!
+  const { g, p, copiedFrom, corp, runner } = data
+  if (data.payer === C) return yield* psiGame.resolve({ ...data, payer: R },
+    g.fund(R, runner, { purpose: 'psi' }))
+  const rule = psiRule(copiedFrom ?? p.id)
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
-    { kind: 'psi', id: p.id, uid: p.uid, corp, runner: runner!, effect: english(effectMessage), effectMessage },
+    { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: english(effectMessage), effectMessage },
     L.source(p.card.title, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
-      L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner!) })),
+      L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   return yield* rule.resolve({ g, p }, corp !== runner)
-}, child => !!child.funding || child.event === 'psi-corp-payment' || child.event === 'psi-runner-payment', ({ g, outerBids }, aborted) => {
-  if (aborted) g.sealedBids = outerBids
-}, (contest, event) => {
-  if (event.kind !== 'psi-debit') return
-  const expected = contest.paid === 'neither' ? C : R
-  if (contest.paid === 'both' || expected !== event.side || contest.g.sealedBids?.[expected] !== event.amount)
-    throw Error('Invalid psi payment')
-  contest.paid = expected === C ? 'corp' : 'both'
+}, (child, { p, copiedFrom }) => {
+  psiRule(copiedFrom ?? p.id)
+  return payingBid(child)
 })
 
 type InstallOffer = {
@@ -625,11 +646,17 @@ export const link = (g: Game) =>
 export type TraceOrigin = { print: string; arrow: number } | { print: string }
 type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
 export type Trace = TraceSource & { base: number; corp?: number }
-export type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
+type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
 export function traceRule(origin: TraceOrigin) {
   const rule = registry[origin.print]?.traces?.['arrow' in origin ? origin.arrow : 'play']
   if (!rule) throw Error('Missing printed trace')
   return rule
+}
+
+export function checkTrace(trace: Trace | ActiveTrace) {
+  if (!traceRule(trace.origin).success) throw Error('Missing printed trace')
+  if ('base' in trace && (trace.base < 0 || (trace.corp ?? 0) < 0 || 'runner' in trace && (trace.runner ?? 0) < 0))
+    throw Error('Invalid trace commitments')
 }
 
 export function resolveTrace(origin: TraceOrigin, printed: number): Effect {
@@ -690,5 +717,7 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   if (success) return yield* traceRule(data.origin).success(g, p)
-}, child => !!child.funding || child.event === 'beforeTrace' ||
-  child.event === 'trace-corp-payment' || child.event === 'trace-runner-payment')
+}, (child, data) => {
+  checkTrace(data)
+  return 'base' in data ? payingBid(child) : child.event === 'beforeTrace'
+})

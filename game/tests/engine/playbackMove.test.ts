@@ -96,3 +96,19 @@ test('only public choice codes reach playback, never recovery identities or an o
   for (const key of ['hold', 'funding', 'windows', 'stop/response/smart'])
     assert.deepEqual(playedMove(view, key), { kind: 'preference', actor: 'runner' })
 })
+
+test('a hidden or unrelated source cannot borrow a printed replay description', () => {
+  const choice = { kind: 'choice', actor: 'runner', mode: 'remove' } as const
+  assert.equal(english(moveMessage({ ...choice, source: { id: 'malandragem' } })), 'Malandragem · Remove Malandragem from game')
+  assert.equal(english(moveMessage({ ...choice, source: { hidden: true } })), 'Facedown card · Decision')
+  assert.equal(english(moveMessage({ ...choice, source: { id: 'cleaver' } })), 'Cleaver · Decision')
+  assert.equal(english(moveMessage({ ...choice, mode: 'extract' })), 'Take the safe exit')
+  assert.equal(english(moveMessage({ ...choice, mode: 'unmatched' })), 'No match · No access')
+  for (const mode of ['extract', 'unmatched']) {
+    assert.equal(english(moveMessage({ ...choice, mode, source: { hidden: true } })), 'Facedown card · Decision')
+    assert.equal(english(moveMessage({ ...choice, mode, kind: 'ability' })), 'Ability')
+  }
+  const pump = { actor: 'runner', source: { id: 'pressure_spike' }, mode: 'threat-pump' } as const
+  assert.equal(english(moveMessage({ ...pump, kind: 'ability', credits: 2 })), 'Pressure Spike · +9 strength · 2₡')
+  assert.equal(english(moveMessage({ ...pump, kind: 'choice' })), 'Pressure Spike · Decision')
+})

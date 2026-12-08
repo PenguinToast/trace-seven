@@ -1,4 +1,4 @@
-import { reply, mechanic, domainQuestion, publish, type Owner } from './effects.ts'
+import { reply, mechanic, domainQuestion, publish, type Owner, type Position } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
@@ -205,7 +205,7 @@ function allocation(data: Charge | Allocation) {
 // own interruption rule checks the target and any already-established price.
 const paymentOwner: Partial<Record<NonNullable<Payment['purpose']>, string>> = {
   advance: 'basic-action', install: 'installation', play: 'play', rez: 'rez',
-  run: 'run', steal: 'access', trash: 'access',
+  run: 'run', steal: 'access', trash: 'access', psi: 'psi', trace: 'trace',
 }
 
 export function validateAllocation(data: Allocation, owner?: Owner) {
@@ -260,6 +260,18 @@ function paymentMessage(side: Side, reason: CostReason | { strength: number } | 
     case 'shuffle': return L.text('Corp pays {credits} to shuffle another card away', { credits })
     default: return count ? L.text(side === 'corp' ? 'Corp spends {clicks} and {credits}' : 'Runner spends {clicks} and {credits}', { clicks, credits })
       : L.text(side === 'corp' ? 'Corp pays {credits}' : 'Runner pays {credits}', { credits })
+  }
+}
+
+// The most recent open contest with a commitment owns the private bid.
+// A nested game that has yet to receive its first bid has no amount of its own.
+export function committedPsiBids({ active, choice, selection }: Position) {
+  if (choice.choose === 'bid' && choice.contest === 'psi' && 'corp' in selection && selection.corp !== undefined)
+    return { corp: selection.corp }
+  const payment = active.findLast(a => 'mechanic' in a.owner && a.owner.mechanic === 'psi')
+  if (payment) {
+    const { corp, runner } = payment.state as { corp: number; runner: number }
+    return { corp, runner }
   }
 }
 
@@ -379,11 +391,7 @@ export class Payments {
   }
 
   *fund(g: Match, payment: Payment): Flow {
-    if (payment.amount <= 0) {
-      // A zero bid is a commitment even when no credit leaves the pool.
-      if (payment.purpose === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: 0 })
-      return
-    }
+    if (payment.amount <= 0) return
     return yield* Payments.allocate({ g, payment })
   }
 
@@ -430,7 +438,6 @@ export class Payments {
     const corpEffect = payment.side === 'runner' && g.effectController === 'corp'
     if (corpEffect) corpDemand(g)
     g.payments.spend(g, payment, accounts)
-    if (payment.purpose === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: payment.amount })
     const demand = payment.purpose === 'steal' && !corpEffect
     if (g.payments.pending) {
       if (payment.purpose === 'play' && def(payment.target).payExtra) g.payments.playCost = g.payments.outcomes()

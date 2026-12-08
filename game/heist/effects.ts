@@ -1,3 +1,4 @@
+import type { Interruption } from '../engine/interruption.ts'
 import { mechanic } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { central } from '../engine/state.ts'
@@ -185,9 +186,12 @@ export class Effects {
       this.trigger(g, 'express', 'once', L.gain('runner', expressCredits)))
       g.gain('runner', expressCredits, systems.express.name)
   }
+  collecting(child: Interruption) {
+    return child.mechanic === 'backup' || child.draw
+  }
   *collected(g: Match, steal = false): Flow {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
-      g.log(L.source('Backup', L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
+      g.log(L.source(systems.backup.name, L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
       const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, 'backup')
       return yield* Effects.backup.resolve({ g, effects: this }, damage)
     }
@@ -195,7 +199,7 @@ export class Effects {
   }
   private static readonly backup = mechanic('backup', function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
     return yield* effects.collectBackup(g)
-  }, child => child.damage)
+  }, child => child.damage && child.parent.control?.side === 'corp' && child.parent.control.source === 'backup')
   private *collectBackup(g: Match): Flow {
     if (this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))) return yield* g.draw('runner', backupCards)
   }

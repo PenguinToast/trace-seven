@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -76,8 +77,8 @@ const caveatReward = ask({ card: 'caveat_emptor', choose: 'credits-and-runner-cl
     C,
     msg('Adjust the Runner’s next turn'),
     [
-      { value: 'lose-click', ...labeled(msg('Gain 6₡ · Runner gets 1 fewer click')) },
-      { value: 'gain-click', ...labeled(msg('Gain 10₡ · Runner gets 1 extra click')) },
+      { value: 'lose-click', ...labeled(choiceLabels.caveat_emptor['lose-click']) },
+      { value: 'gain-click', ...labeled(choiceLabels.caveat_emptor['gain-click']) },
     ],
     p,
   ),

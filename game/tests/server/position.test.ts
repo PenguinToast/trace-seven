@@ -73,10 +73,10 @@ test('the contracts reject missing and inconsistent progress before a later pare
   assert.throws(() => validateProgress({ mechanic: 'draw' }, { g, drawing: 'individual', side: 'runner' }), /progress/)
   assert.throws(() => validateSelection({ card: 'mitosis', choose: 'install-card' }, { g, targets: [p.uid] }), /progress/)
   const bid = { choose: 'bid', contest: 'psi' } as const
-  validateSelection(bid, { g, p, outerBids: { corp: 0, runner: 2 } })
-  assert.throws(() => validateSelection(bid, { g, p, outerBids: { corp: 0 } }), /runner/)
+  validateSelection(bid, { g, p, corp: 0 })
+  assert.throws(() => validateSelection(bid, { g, p, corp: 3 }), /progress/)
   assert.throws(() => validateProgress({ mechanic: 'psi' },
-    { g, p, outerBids: { corp: 1, runner: 3 }, paid: 'neither' }), /0\/1\/2/)
+    { g, p, corp: 1, runner: 3, payer: 'corp' }), /progress/)
 })
 
 test('distinct actions keep the original copy and mode even when the source returns to a private zone', () => {

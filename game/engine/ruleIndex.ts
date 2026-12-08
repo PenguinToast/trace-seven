@@ -1,9 +1,51 @@
-import { cards } from '../catalog.ts'
-import { registry } from './api.ts'
+import { cards, type Card } from '../catalog.ts'
+import { registry, type Effect, type Subroutine } from './api.ts'
 
-// Build public indexes once, after the application has installed its packs.
+type SubroutineRef = readonly [source: string, instruction: number | string]
+const named: [Subroutine, SubroutineRef][] = []
+
+// Variable and granted arrows have names instead of printed ordinals.
+export function namedSub(ref: readonly [string, string], sub: Subroutine) {
+  named.push([sub, ref])
+  return sub
+}
+
+// Only the pack assembler builds these indexes. An early import of a
+// save codec must never take a snapshot of a partly populated registry.
 // Reading these never examines a player's deck or any unrevealed card.
 function indexDefinitions() {
+  // Resolve interruptions from the installed declaration even if the
+  // function that starts a new occurrence is subsequently replaced.
+  const subroutines = new Map<Subroutine, { ref: SubroutineRef; during: Effect['during'] }>()
+  const byRef = new Map<string, Subroutine>()
+  function register(sub: Subroutine, ref: SubroutineRef) {
+    const key = JSON.stringify(ref)
+    if (byRef.has(key) || subroutines.has(sub)) throw Error('Duplicate subroutine: ' + key)
+    subroutines.set(sub, { ref, during: sub.effect.during })
+    byRef.set(key, sub)
+  }
+
+  // Each printed arrow has one declaration. Encounter rows hold the
+  // separate broken/fired status of every occurrence of that declaration.
+  const printed = new WeakMap<Effect[], Subroutine[]>()
+  function printedRows(card: Card, effects: Effect[]) {
+    if (!effects.length) return []
+    const known = printed.get(effects)
+    if (known) return known
+    const arrow = '[subroutine]'
+    const labels = card.text.split('\n').filter(line => line.startsWith(arrow))
+    const rows = effects.map((effect, i) => ({
+      label: labels[i]?.slice(arrow.length).trim() ?? 'Subroutine ' + (i + 1), effect,
+    }))
+    printed.set(effects, rows)
+    return rows
+  }
+  for (const [sub, ref] of named) register(sub, ref)
+  for (const [id, rule] of Object.entries(registry)) {
+    if (Array.isArray(rule.subs)) printedRows(cards[id], rule.subs).forEach((sub, i) => register(sub, [id, i + 1]))
+    if (rule.replacementSub) register(rule.replacementSub, [id, 'replacement'])
+  }
+
   // Index possible defenses by window, independently of what is installed.
   const defenses = Object.entries(registry).flatMap(([id, d]) =>
     d.rezBluff ? [{ card: cards[id], ...d.rezBluff }] : [])
@@ -17,8 +59,17 @@ function indexDefinitions() {
   const discardEvents = new Set(Object.values(registry).flatMap(d => d.discardTriggers ?? []))
   const damageOperations = Object.entries(registry).flatMap(([id, d]) =>
     d.damageThreat ? [{ ...d.damageThreat, cost: cards[id].cost! }] : [])
-  return { rezBluffs, discardEvents, damageOperations }
+  const subroutine = (ref: unknown) => byRef.get(JSON.stringify(ref))
+  return { rezBluffs, discardEvents, damageOperations, subroutines, subroutine, printedRows }
 }
 
 let index: ReturnType<typeof indexDefinitions> | undefined
-export const ruleIndex = () => index ??= indexDefinitions()
+export function installRules() {
+  if (index) throw Error('Rules already installed')
+  return index = indexDefinitions()
+}
+
+export function ruleIndex() {
+  if (!index) throw Error('Rules have not been installed')
+  return index
+}

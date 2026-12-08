@@ -1,3 +1,4 @@
+import { choiceLabels, liabilityLabels } from '../modeLabels.ts'
 import { expend } from '../shared/expend.ts'
 import { publishRez } from '../../effects.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -50,8 +51,8 @@ const onLiabilityChoice = ask({ mechanic: 'rez', choose: 'bad-publicity-or-remov
     'corp',
     cardName(p.card.title),
     [
-      { value: 'publicity', ...labeled(msg('Take 1 bad publicity')) },
-      { value: 'tag', ...labeled(msg('Remove 1 tag')) },
+      { value: 'publicity', ...labeled(liabilityLabels.publicity) },
+      { value: 'tag', ...labeled(liabilityLabels.tag) },
     ],
     p,
   ),
@@ -330,9 +331,9 @@ const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash
     'runner',
     cardName(p.card.title),
     [
-      { value: 'trash', ...labeled(msg('Let the Corp trash a card')) },
-      { value: 'tags', ...labeled(msg('Take 2 tags')), subEffect: { tag: true } },
-      { value: 'net', ...labeled(msg('Suffer 3 net damage')), subEffect: { damage: 3 } },
+      { value: 'trash', ...labeled(choiceLabels.cloud_eater.trash) },
+      { value: 'tags', ...labeled(choiceLabels.cloud_eater.tags), subEffect: { tag: true } },
+      { value: 'net', ...labeled(choiceLabels.cloud_eater.net), subEffect: { damage: 3 } },
     ],
     p,
     'mode',
@@ -381,9 +382,9 @@ const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-t
     'runner',
     cardName(p.card.title),
     [
-      { value: 'credits', ...labeled(msg('Lose 3 credits')) },
-      { value: 'net', ...labeled(msg('Suffer 2 net damage')), subEffect: { damage: 2 } },
-      { value: 'tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
+      { value: 'credits', ...labeled(choiceLabels.seraph.credits) },
+      { value: 'net', ...labeled(choiceLabels.seraph.net), subEffect: { damage: 2 } },
+      { value: 'tag', ...labeled(choiceLabels.seraph.tag), subEffect: { tag: true } },
     ],
     p,
     'mode',

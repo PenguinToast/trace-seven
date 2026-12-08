@@ -32,7 +32,6 @@ export const literal = <const T extends readonly (string | boolean | number | nu
   single((v): v is T[number] => values.includes(v as T[number]), 'value for ' + values.join('/'))
 export const side = literal('corp', 'runner')
 export const damage = literal('net', 'meat', 'core')
-export const psiBid = literal(0, 1, 2)
 
 export function list<T>(item: Codec<T>): Codec<T[]> {
   return {

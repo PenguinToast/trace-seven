@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -50,7 +51,7 @@ const commandmentBonus = threatOffer('sudden_commandment', 'gainClick',
 const mindscapingModes = defineModes('mindscaping', 'play', (g, p) => ({
   'gain-4-credits-draw-2-return-1-to-r-d': {
     during: child => child.card === 'mindscaping' || child.choice === 'card-for-top-of-rd',
-    ...labeled(msg('Gain 4₡, draw 2, then put 1 on top of R&D')),
+    ...labeled(choiceLabels.mindscaping['gain-4-credits-draw-2-return-1-to-r-d']),
     warning: drawWarning(g, 2),
     effect: function* (g) {
       g.gain(C, 4)
@@ -293,7 +294,7 @@ const businessEffects = ['advance', 'remove-virus'] as const
 type BusinessEffect = typeof businessEffects[number]
 function businessLabel(g: Game, effect: BusinessEffect) {
   if (effect === 'remove-virus') return virusTargets(g).length
-    ? msg('Remove all virus counters from 1 card') : msg('Remove virus counters (none on the board)')
+    ? choiceLabels.business_as_usual['remove-virus'] : msg('Remove virus counters (none on the board)')
   return g.installed(C).some(advanceable)
     ? msg('Place 1 advancement on each of up to 2 cards') : msg('Place advancements (no eligible cards)')
 }

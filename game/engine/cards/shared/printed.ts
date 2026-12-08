@@ -1,70 +1,14 @@
 import type { Match } from '../../match.ts'
 import { Interruption } from '../../interruption.ts'
 import { cards } from '../../../catalog.ts'
-import { registry, type Game, type Piece } from '../../api.ts'
-import { requiresProgress, type Activity, type Position } from '../../effects.ts'
-import { bidPaymentEvent, type Allocation } from '../../payments.ts'
-import { directReactionEvent } from '../../reactions.ts'
-import type { Side } from '../../../types.ts'
-import { checkModes, traceRule, type ActiveTrace, type ModeOrder, type PsiPayment, type Trace } from './events.ts'
+import { registry, type Piece } from '../../api.ts'
+import { requiresProgress, type Position } from '../../effects.ts'
+import { checkModes, checkTrace, psiRule, type ModeOrder, type Trace } from './events.ts'
 
 // Check the actual print, independently of which helpers supplied the
 // original ability. An outer contest may remain open for many more choices.
 function requireRule(valid: unknown, rule: string): asserts valid {
   if (!valid) throw Error('Invalid saved ' + rule)
-}
-
-function checkPsi(print?: string) {
-  requireRule(print && registry[print]?.psi?.resolve, 'printed psi game')
-}
-
-function checkTrace(trace: Trace | ActiveTrace) {
-  requireRule(traceRule(trace.origin).success, 'printed trace')
-  if ('base' in trace) requireRule(trace.base >= 0 && (trace.corp === undefined || trace.corp >= 0) &&
-    (!('runner' in trace) || trace.runner === undefined || trace.runner >= 0), 'trace commitments')
-}
-
-function contest(owner?: Activity) {
-  if (owner && 'mechanic' in owner.owner) {
-    const name = owner.owner.mechanic
-    if (name === 'psi' || name === 'trace') return name
-  }
-}
-
-// The allocation owns the chosen accounts. The contest owns the price.
-// On the wire there is no second amount that could disagree with the bid.
-export function allocatedBid({ active, choice, selection }: Position) {
-  if (choice.choose !== 'funding-source') return
-  const owner = active.at(-1)
-  const { payment } = selection as Allocation
-  requireRule(payment, 'payment')
-  const kind = contest(owner)
-  if (payment.purpose !== 'psi' && payment.purpose !== 'trace') {
-    requireRule(!kind, 'contest funding')
-    return
-  }
-  requireRule(owner && payment.purpose === kind, 'bid owner')
-  let amount: number | undefined
-  if (kind === 'psi') amount = (owner.state as PsiPayment).g.sealedBids?.[payment.side]
-  else {
-    const trace = owner.state as ActiveTrace
-    if ('base' in trace) amount = trace[payment.side]
-  }
-  requireRule(amount !== undefined && amount > 0, 'committed bid')
-  return amount
-}
-
-// Reactions are delivered only after the credits have left their sources.
-// The order of bids, the debit and the allocation must all agree.
-function checkPayment(position: Position, child: Activity | undefined, kind: 'psi' | 'trace', payer: Side | undefined,
-  amount: number | undefined) {
-  requireRule(payer && amount !== undefined && amount > 0, 'contest payer')
-  if (child || position.choice.choose !== 'funding-source') {
-    requireRule(directReactionEvent(child, position) === bidPaymentEvent(kind, payer), 'payment reaction')
-    return
-  }
-  const { payment } = position.selection as Allocation
-  requireRule(payment.side === payer && payment.amount === amount && payment.purpose === kind, 'bid funding')
 }
 
 export function validatePrintedRules(game: Match, position: Position) {
@@ -84,17 +28,13 @@ export function validatePrintedRules(game: Match, position: Position) {
   if (choice.choose === 'card-mode') checkModes(selection as ModeOrder, false)
   if (choice.choose === 'bid' && choice.contest === 'trace') checkTrace(selection as Trace)
   const bid = choice.choose === 'bid' && choice.contest === 'psi'
-    ? selection as { p?: Piece; copiedFrom?: string; outerBids?: Game['sealedBids'] } : undefined
+    ? selection as { p?: Piece; copiedFrom?: string } : undefined
   if (bid) {
     const source = active.findLast(a => a.control?.side)?.control?.source
-    checkPsi(bid.copiedFrom ?? bid.p?.id ?? (typeof source === 'object' ? source.card.id : undefined))
+    const card = bid.p ?? (typeof source === 'object' ? source.card : undefined)
+    requireRule(card, 'psi source')
+    psiRule(bid.copiedFrom ?? card.id)
   }
-  const amount = allocatedBid(position)
-  if (amount !== undefined) requireRule((selection as Allocation).payment.amount === amount, 'bid amount')
-
-  // Walk from inside out. An inner psi owns the outer commitments while
-  // the inner contest occupies the game's sealed-bid slot.
-  let outerBids = bid?.outerBids
   for (let i = active.length - 1; i >= 0; i--) {
     const { owner, state } = active[i]
     if ('card' in owner) {
@@ -119,31 +59,7 @@ export function validatePrintedRules(game: Match, position: Position) {
       requireRule(!requiresProgress(print, edge), 'missing printed progress for ' + print)
       requireRule(registry[print]?.interrupted?.(source.card, edge) !== false, 'ability interruption')
     }
-    const child = active[i + 1]
-    const allocating = !child && choice.choose === 'funding-source'
     switch (owner.mechanic) {
-      case 'psi': {
-        const data = state as PsiPayment
-        checkPsi(data.copiedFrom ?? data.p.id)
-        const bids = outerBids ?? data.g.sealedBids
-        requireRule(bids && bids.runner !== undefined, 'psi commitments')
-        const payer = allocating
-          ? data.paid === 'neither' ? 'corp' : data.paid === 'corp' ? 'runner' : undefined
-          : data.paid === 'both' ? 'runner' : data.paid === 'corp' ? 'corp' : undefined
-        checkPayment(position, child, 'psi', payer, payer && bids[payer])
-        outerBids = data.outerBids
-        break
-      }
-      case 'trace': {
-        const trace = state as ActiveTrace
-        checkTrace(trace)
-        if (!('base' in trace)) requireRule(directReactionEvent(child, position) === 'beforeTrace', 'trace interrupt')
-        else {
-          const payer = trace.runner === undefined ? 'corp' : 'runner'
-          checkPayment(position, child, 'trace', payer, trace[payer])
-        }
-        break
-      }
       case 'ambush': requireRule(registry[(state as { print: string }).print]?.ambush, 'ambush'); break
       case 'ice-trash-cost': requireRule(registry[(state as { print: string }).print]?.trashHQ, 'ice trash ability'); break
       case 'identity-ability': {

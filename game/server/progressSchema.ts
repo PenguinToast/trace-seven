@@ -1,23 +1,21 @@
+import { ruleIndex } from '../engine/ruleIndex.ts'
 import { cards } from '../catalog.ts'
 import { Match } from '../engine.ts'
 import type { Piece } from '../engine/api.ts'
 import { def } from '../engine/pieces.ts'
 import { LiveCascadeRow, Resolution } from '../engine/cascades.ts'
-import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
+import { EncounterRow } from '../engine/encounterSubs.ts'
 import type { Owner } from '../engine/effects.ts'
 import { selectionKey, type Choice } from '../engine/decisionIdentity.ts'
 import { TurnOrder } from '../engine/turnOrder.ts'
 import { Effects } from '../heist/effects.ts'
 import { HeistRules } from '../heist/rules.ts'
-import { both, expect, psiBid, type Data } from './positionSchema.ts'
+import { expect, type Data } from './positionSchema.ts'
 import contracts from './progressContracts.json' with { type: 'json' }
 
 // These are closed data shapes, produced by tests/checkProgressSchema.mjs.
 // All fields must be present unless marked optional. Validate after resolving
 // owner links, before the current choice or any parent ability can execute.
-const arrows = subroutineDefinitions()
-// A nested contest can interrupt payment only after both outer bids.
-const outerBids = both(psiBid)
 const isRecord = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Map || v instanceof Set)
 function atom(type: string, v: any): boolean {
   switch (type) {
@@ -32,7 +30,7 @@ function atom(type: string, v: any): boolean {
     case 'Card': return !!v && v === cards[v.id]
     case 'Run': return matches(contracts.records.Run, v)
     case 'Site': return !!v?.id && Array.isArray(v.ice) && Array.isArray(v.root)
-    case 'Subroutine': return arrows.has(v) || v instanceof EncounterRow
+    case 'Subroutine': return ruleIndex().subroutines.has(v) || v instanceof EncounterRow
     case 'EncounterSub': return v instanceof EncounterRow
     case 'CascadeRow': return v instanceof LiveCascadeRow
     case 'Resolution': return v instanceof Resolution
@@ -90,7 +88,6 @@ function check(shapes: Record<string, Schema>, key: string, data: Data) {
 
 export function validateSelection(choice: Choice, data: Data) {
   check(contracts.selections, selectionKey(choice), data)
-  if (choice.contest === 'psi' && data.outerBids !== undefined) outerBids.read(data.outerBids)
   if (choice.choose === 'prevent-damage') {
     const { g, offered, side, type, asked, pending, passes } = data
     const active = new Set(g.activeCards(side))
@@ -110,7 +107,6 @@ export function validateSelection(choice: Choice, data: Data) {
 export function validateProgress(owner: Owner, data: Data) {
   if ('mechanic' in owner) {
     check(contracts.mechanics, owner.mechanic, data)
-    if (owner.mechanic === 'psi' && data.outerBids !== undefined) outerBids.read(data.outerBids)
     if (owner.mechanic === 'draw' && data.drawing === 'individual') expect(data.n > 0, 'draw count')
     return
   }

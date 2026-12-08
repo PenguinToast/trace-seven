@@ -1,3 +1,4 @@
+import { raidChoices } from './playback.ts'
 import { reply, mechanic, ask } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
@@ -415,13 +416,13 @@ export class HeistRules {
       label = msg('Risk it for {0}', cardName(prize))
     }
     return g.choose('runner', prompt, [
-      { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
+      { value: 'extract', mode: 'extract', ...labeled(raidChoices.extract) },
       { value: 'push', mode: 'push', ...labeled(label) },
     ])
   }
   private static readonly onPayout = reply(function* ({ g, raid }: RaidChoice, publish: number): Flow {
     raid.payload = publish ? 'publish' : 'sell'
-    g.log(L.event(L.msg(publish ? 'Audit published' : 'Audit sold')))
+    g.log(L.event(raidChoices[raid.payload]))
     g.finish('runner', 'bonusSecured')
   })
   private static readonly onTheft = reply(function* ({ g, raid }: RaidChoice, take: number): Flow {
@@ -452,7 +453,7 @@ export class HeistRules {
     ]), HeistRules.onPayout)
   private static readonly chooseTheft = ask({ choose: 'report-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [
-      { value: 'extract', mode: 'extract', ...labeled(msg('Take the safe exit')) },
+      { value: 'extract', mode: 'extract', ...labeled(raidChoices.extract) },
       { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(systems[raid.site!.system].name))) },
     ]), HeistRules.onTheft)
   rezDiscount(g: Game, target?: Piece) {

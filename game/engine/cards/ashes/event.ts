@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -178,7 +179,7 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
       ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
       : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
         ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
-    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(msg('No match · No access')) }])
+    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(choiceLabels.khusyuk.unmatched) }])
   },
   function* ({ g }, selected): Flow {
     const cost = khusyukCosts(g)[selected]
