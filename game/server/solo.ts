@@ -15,17 +15,12 @@ import { lessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
-import { id, matchChoices, priorChoices, type Match, type Seat } from './model.ts'
+import { id, matchChoices, priorChoices, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
 import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
 
-// Count maps belong to the bot call only. Never add them to a seat view,
-// replay frame, human hint or adaptive skill observation.
-type PracticeMatch = Pick<Match, 'level' | 'chapter' | 'lesson' | 'puzzle' | 'heist' | 'seats' | 'room'>
+export { skirmishBot }
 
-export function skirmishBot(m: PracticeMatch, side: Side) {
-  return !m.room && m.seats[side].owner === 'AI' && !m.chapter && !m.lesson && !m.puzzle && !m.heist
-}
-
+// Players can inspect every Skirmish list. Only fixed Hard uses it to plan.
 export function practiceOpponentList(m: PracticeMatch, side: Side) {
   if (!skirmishBot(m, side) || m.level !== levels.indexOf('hard')) return
   return m.seats[rival(side)].deck?.cards

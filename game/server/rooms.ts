@@ -17,6 +17,7 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
   check(p.title === undefined || plain(p.title, roomTitleLimit),
     'Use up to ' + roomTitleLimit + ' characters for the room name, without control characters.')
   check(p.private === undefined || typeof p.private === 'boolean')
+  check(p.openDecklists === undefined || typeof p.openDecklists === 'boolean')
   check(p.spectators === undefined || typeof p.spectators === 'boolean')
   check(p.publicSpectators === undefined || typeof p.publicSpectators === 'boolean')
   check(p.allowSpectatorChat === undefined || typeof p.allowSpectatorChat === 'boolean')
@@ -38,6 +39,7 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
     title: title || tableName(player.name),
     format: p.format,
     private: p.private ?? true,
+    openDecklists: p.openDecklists || undefined,
     spectators,
     chatId: spectators ? id() : undefined,
     publicSpectators: p.publicSpectators || undefined,
@@ -56,9 +58,13 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
   check(ready || us.ready, 'You are already unready.')
-  const consent = room.publicFullInfo ? 'lobbyFull'
+  const viewing = room.publicFullInfo ? 'lobbyFull'
     : room.publicSpectators ? (room.fullInfo ? 'publicFull' : 'publicBoard')
     : room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
+  // A ready action on an older replica rewrites this same field, so it
+  // cannot preserve stale consent to share a previous deck.
+  const consent = room.openDecklists ? `openDecklists:${viewing ?? 'off'}` as const : viewing
+  check(!ready || !room.openDecklists || p.openDecklists === true, 'Both players must agree to open decklists.')
   check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
   check(!ready || !room.publicSpectators || p.publicSpectators === true, 'Both players must agree to public spectators.')
   check(!ready || !room.publicFullInfo || (p.publicFullInfo === true && p.fullInfo === true),
@@ -83,6 +89,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   await quota.start(us.owner, opponent.owner)
   const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
     room: room.id, spectators: room.spectators, listed: !room.private,
+    openDecklists: room.openDecklists,
     publicSpectators: room.publicSpectators,
     publicFullInfo: room.publicFullInfo,
     allowSpectatorChat: room.allowSpectatorChat,

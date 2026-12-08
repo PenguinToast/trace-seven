@@ -7,6 +7,20 @@ import './roomSettings.css'
 
 type Policy = Partial<Pick<RoomInfo, 'private' | 'viewing' | 'fullInfo' | 'publicFullInfo' | 'allowSpectatorChat'>>
 
+export function DecklistBadge({ open }: { open: boolean }) {
+  const { t } = useLanguage()
+  return <span className="mpDecklistBadge" data-open={open}>
+    <Glyph name="deck" />{t(open ? 'Open decklists' : 'Closed decklists')}
+  </span>
+}
+
+export function DecklistNote({ open }: { open: boolean }) {
+  const { t } = useLanguage()
+  return <span className="mpDecklistNote">{t(open
+    ? 'Both players can see each other’s starting list before mulligans.'
+    : 'Each player can see only their own starting list.')}</span>
+}
+
 export function RoomSettings({ room }: { room: Policy }) {
   const { t } = useLanguage()
   const { viewing, fullInfo, publicFullInfo } = room
@@ -100,6 +114,7 @@ export function RoomListing({ room, children }: { room: RoomInfo; children: Reac
       onBeforeToggle={e => { if (e.newState === 'closed') tracking.current?.abort() }}>
       <strong><Glyph name="settings" />{t('Room settings')}</strong>
       <RoomSettings room={room} />
+      <div className="mpDecklistSetting"><DecklistBadge open={!!room.openDecklists} /></div>
     </div>
   </div>
 }

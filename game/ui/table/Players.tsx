@@ -106,7 +106,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
           {passiveRow && <div className="identityAbilityStatus">{t(passiveRow)}</div>}
         </div>}
         <ScoreArea controls={controls} side={s} scores={scores} />
-        <SeatResources side={s} controls={controls} />
+        <SeatResources side={s} controls={controls}
+          openList={s === them && !match.review && !!match.snap.opponentDecklist} />
         {!intro && <div className="seatInfo">
           <SeatStats player={p} side={s} />
           <ExtraPiles side={s} controls={controls} />

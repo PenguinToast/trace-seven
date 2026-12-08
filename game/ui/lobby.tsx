@@ -14,7 +14,7 @@ import { playerName, sideName } from './playerName.ts'
 import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
-import { RoomListing } from './lobby/RoomSettings.tsx'
+import { DecklistBadge, RoomListing } from './lobby/RoomSettings.tsx'
 import { RoomIdentity } from './lobby/identity.tsx'
 import { RoomSpectators } from './lobby/spectators.tsx'
 import { LobbySound } from './audio/LobbySound.tsx'
@@ -38,6 +38,7 @@ function RoomRow({ table, side, detail, action, open }: {
     <strong dir="auto">{title}</strong>
     <span className="mpDetail">
       <span>{detail}</span>
+      {room?.openDecklists && <DecklistBadge open />}
       {room?.publicFullInfo && <span className="mpFullBadge">{t('Full info')}</span>}
       {room?.viewing && room.viewing !== 'off' && <span className="mpCount" data-count={count} key={count}>
         {t('{count} watching', { count })}

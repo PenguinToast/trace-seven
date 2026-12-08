@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { runnerPuzzles } from '../../puzzles/runner.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
-import { remainingCards } from '../../ui/table/deckInventory.ts'
+import { knownLocations, remainingCards } from '../../ui/table/deckInventory.ts'
 import { exercise, step } from '../rulings/corpRulingsHelpers.ts'
 
 function position() {
@@ -52,7 +52,11 @@ test('Stack counts exclude programs hosted on concealed ice and are private even
   const v = g.project('runner')
   assert.ok(v.servers.some(s => s.ice.some(f => !f.id && f.hosted?.[0]?.id === 'physarum_entangler')))
   assert.deepEqual(remainingCards(v, 'runner', v.decklist), { physarum_entangler: 1, sure_gamble: 1 })
-  assert.equal(remainingCards(g.project('corp'), 'runner', v.decklist), undefined)
+  const opponent = g.project('corp')
+  assert.equal(remainingCards(opponent, 'runner', v.decklist), undefined)
+  const hosted = knownLocations(opponent, 'runner', v.decklist!).get('physarum_entangler')
+  assert.equal(hosted?.length, 1)
+  assert.equal(hosted?.[0].zone, 'hosted')
 })
 
 test('Accessing Behold! leaves it in R&D and never gives the Runner a Corp inventory', () => {
@@ -64,4 +68,41 @@ test('Accessing Behold! leaves it in R&D and never gives the Runner a Corp inven
   assert.equal(v.focus?.id, 'behold')
   assert.deepEqual(remainingCards(v, 'corp', v.decklist), { behold: 1, hedge_fund: 2, offworld_office: 1 })
   assert.equal(remainingCards(g.project('runner'), 'corp', v.decklist), undefined)
+})
+
+test('the opponent list locates only currently disclosed copies, across both score areas and outside the game', () => {
+  const g = position()
+  const list = g.project('corp').decklist!
+  const locations = () => knownLocations(g.project('runner'), 'corp', list)
+  assert.deepEqual(locations().get('offworld_office'), [{ zone: 'scored' }, { zone: 'stolen' }])
+  assert.equal(locations().has('nico_campaign'), false)
+  const ice = g.servers.find(s => s.id === 'hq')!.ice[0]
+  const visible = locations().get('palisade') ?? []
+  ice.rezzed = true
+  assert.deepEqual(locations().get('palisade'), [...visible, { zone: 'installed', server: 'HQ', ice: true }])
+  ice.rezzed = false
+  assert.deepEqual(locations().get('palisade') ?? [], visible)
+
+  const hedge = g.corp.hand[0]
+  assert.equal(locations().has('hedge_fund'), false)
+  g.move(hedge, 'other')
+  assert.deepEqual(locations().get('hedge_fund'), [{ zone: 'aside' }])
+  hedge.marks.resolving = 1
+  assert.deepEqual(locations().get('hedge_fund'), [{ zone: 'resolving' }])
+  g.removeFromGame(hedge)
+  assert.deepEqual(locations().get('hedge_fund'), [{ zone: 'removed' }])
+})
+
+test('temporary HQ disclosure expires and duplicate references do not locate another copy', () => {
+  const g = position()
+  const list = g.project('corp').decklist!
+  const v = g.project('runner')
+  const revealed = { uid: 'accessed', id: 'hedge_fund' }
+  v.focus = revealed
+  const found = () => knownLocations(v, 'corp', list).get('hedge_fund')
+  assert.equal(found(), undefined)
+  v.corp.hand = [revealed, revealed]
+  assert.deepEqual(found(), [{ zone: 'hand' }])
+  v.corp.hand = [{ uid: 'hidden-0' }]
+  assert.equal(found(), undefined)
 })

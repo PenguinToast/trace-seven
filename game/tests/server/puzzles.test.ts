@@ -13,6 +13,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const game = session(match)
   const opening = await game.watch(player)
   assert.equal(opening.brief.side, 'corp')
+  assert.equal(opening.opponentDecklist, undefined)
   assert.equal(opening.brief.level, 2)
   assert.ok(!opening.brief.solved)
   assert.equal(opening.undo, false)

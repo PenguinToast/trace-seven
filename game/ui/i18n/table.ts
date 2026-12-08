@@ -2,6 +2,24 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const table = messages({
+  'Starting list': ['Llista inicial','Startdeckliste','Lista inicial','Liste de départ','Lista iniziale','開始時のデッキリスト','시작 덱 목록','Początkowy skład talii','Lista inicial','Исходный список','初始牌表','初始牌表'],
+  'View opponent decklist': [
+    'Mostra la llista del rival','Gegnerische Deckliste ansehen','Ver la lista rival','Voir la liste adverse','Vedi la lista avversaria',
+    '相手のデッキリストを見る','상대 덱 목록 보기','Zobacz talię przeciwnika','Ver a lista do oponente','Посмотреть колоду соперника','查看对手牌表','查看對手牌表',
+  ],
+  'Select this counter to see the starting list and known card locations.': [
+    'Selecciona aquest comptador per veure la llista inicial i la ubicació de les cartes conegudes.',
+    'Wähle diesen Zähler, um die Startdeckliste und die bekannten Kartenpositionen zu sehen.',
+    'Selecciona este contador para ver la lista inicial y las ubicaciones conocidas de las cartas.',
+    'Sélectionnez ce compteur pour voir la liste de départ et les emplacements connus des cartes.',
+    'Seleziona questo contatore per vedere la lista iniziale e le posizioni note delle carte.',
+    'このカウンターを選ぶと、開始時のデッキリストと判明しているカードの場所を確認できます。',
+    '이 카운터를 선택하면 시작 덱 목록과 위치가 확인된 카드를 볼 수 있습니다.',
+    'Wybierz ten licznik, aby zobaczyć początkowy skład talii i znane położenie kart.',
+    'Selecione este contador para ver a lista inicial e as localizações conhecidas das cartas.',
+    'Выберите этот счётчик, чтобы увидеть исходный список карт и их известное местоположение.',
+    '选择此计数器查看初始牌表和已知的卡牌位置。','選擇此計數器查看初始牌表和已知的卡牌位置。',
+  ],
   '{n}₡ to go': [
     'Falten {n}₡', 'Noch {n}₡', 'Faltan {n}₡', 'Reste à payer : {n}₡', 'Mancano {n}₡',
     'あと{n}₡', '남은 금액 {n}₡', 'Brakuje {n}₡', 'Faltam {n}₡', 'Ещё {n}₡', '还需{n}₡', '還需{n}₡',

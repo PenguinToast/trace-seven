@@ -7,6 +7,7 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
   icon?: IconName
   label: string
   localizedLabel?: boolean
+  heading?: ReactNode
   help: ReactNode
   open?: () => void
   passive?: boolean
@@ -56,7 +57,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
 // click or Enter. A stationary hold reads it without opening the pile.
 // Inside an action, a passive span supports hover and hold. A sibling
 // help button offers the same definitions by keyboard or a single tap.
-export function Readout({ icon, label, localizedLabel, help, open, passive, preferAbove, children, ...button }: Props) {
+export function Readout({ icon, label, localizedLabel, heading, help, open, passive, preferAbove, children, ...button }: Props) {
   const { t } = useLanguage()
   const caption = localizedLabel ? label : t(label)
   const id = useId()
@@ -150,6 +151,14 @@ export function Readout({ icon, label, localizedLabel, help, open, passive, pref
         // A scroll can arrive before the deferred toggle event. Start
         // tracking now, and dismiss only when the anchor's panel moves.
         const { signal } = tracking.current = new AbortController()
+        // WebKit can dismiss the parent dialog along with the popover.
+        // A single Escape should leave the player on the same row.
+        anchor.closest('dialog')?.addEventListener('keydown', event => {
+          if (event.key !== 'Escape' || event.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          hide()
+        }, { signal })
         window.addEventListener('resize', hide, { signal })
         window.addEventListener('scroll', e => {
           if (e.target instanceof Node && e.target.contains(anchor)) hide()
@@ -158,7 +167,7 @@ export function Readout({ icon, label, localizedLabel, help, open, passive, pref
       onToggle={e => {
         if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
       }}>
-      <strong>{icon && <Icon name={icon} />}{caption}</strong>
+      <strong>{icon && <Icon name={icon} />}{heading ?? caption}</strong>
       <span id={id + '-help'}>{typeof help === 'string' ? t(help) : help}</span>
     </span>
   </>

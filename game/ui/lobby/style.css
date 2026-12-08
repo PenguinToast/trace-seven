@@ -221,6 +221,33 @@
 .mpSetup input { color: #f0f6f3; }
 .mpSetup input::placeholder { color: #93a9b9; }
 .mpSetup legend { padding: 0 0 6px; color: var(--dim); }
+.mpDecklists { grid-column: 1 / -1; }
+.mpDecklistNote {
+  display: block;
+  margin-top: 5px;
+  color: var(--dim);
+  font-size: .91rem;
+  line-height: 1.3;
+}
+.mpDecklistBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font: 1rem/1.2 cond;
+  color: var(--dim);
+  background: #091b2688;
+  border: 1px solid var(--line);
+}
+.mpDecklistBadge svg { flex: none; }
+.mpDecklistBadge[data-open=true] {
+  color: var(--mint);
+  background: #73f5d70c;
+  border-color: #73f5d74d;
+}
+.mpDetail .mpDecklistBadge { font-size: .94rem; }
+.mpMeta .mpDecklistBadge { background: #091b26c9; }
+.mpDecklistSetting { margin-top: 10px; }
 .mpAccessNote { color: var(--dim); font-size: .94rem; line-height: 1.35; }
 .mpAccessNote > div:first-child { min-height: 2lh; }
 .mpAccessNote > div > span { display: block; }
@@ -251,7 +278,7 @@
   box-shadow: inset 0 -3px var(--c);
   background: color-mix(in srgb, var(--c) 10%, #081928);
 }
-.mpMeta { color: var(--dim); row-gap: 0; justify-content: start; }
+.mpMeta { color: var(--dim); row-gap: 4px; justify-content: start; }
 .mpSeat {
   position: relative;
   isolation: isolate;
@@ -370,7 +397,7 @@
   .mpSeat .seatBack { top: auto; bottom: 9px; transform: none; width: 35px; right: 10px; }
   .mpSeat:has(.seatBack) > [data-online] { margin-top: auto; min-height: 50px; padding-right: 39px; align-content: center; }
   .seatBack > svg { width: 20px; height: 20px; }
-  .mpViewers button { font-family: cond; }
+  .mpViewers button, .mpDecklists button { font-family: cond; }
   .mpReady button, .mpChoose, .mpEnter button { width: 100%; }
   .mpRoom footer { flex-wrap: nowrap; font: 1rem cond; }
   .mpReady { grid-template-columns: minmax(0, 1fr); font-size: .9rem; text-align: center; }
