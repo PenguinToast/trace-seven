@@ -1105,7 +1105,9 @@ export class Match implements Game {
     // Count only direct trashes, once the entire simultaneous batch has moved.
     if (this.objective?.trashed(direct)) this.finish(this.objective.position.side, 'puzzleSolved')
     this.check()
-    const window = { event: 'trash', batch: receipts, retained }
+    // Both instructions trash cards, but only a trash instruction can
+    // interrupt the source's trash cost. Keep the cause on the window.
+    const window = { event: mode === 'damage' ? 'damage' : 'trash', batch: receipts, retained }
     if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash))
       return yield* Match.reactionsResolution.resolve({ g: this, window, cause: 'collection' }, this.heist.effects.collected(this))
     return yield* this.triggers(window)

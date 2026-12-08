@@ -278,10 +278,10 @@ for (let i = first; i < first + count; i++) {
         const base = archive(recovered)
         move = playedMove(v, a.key, {}, v.side, m.playbackMode(v.side, a.key))
         const resumed = cold.restorePosition(base, match)
-        // A valid menu can mask a lost enclosing reaction or payment.
+        // A valid menu can mask a lost reaction, payment or shared
+        // installation. Include references outside the active resolution.
         const encoded = cold.captureEngine(resumed, base.boards)
-        assert.deepEqual(cold.outstandingRules(encoded), cold.outstandingRules(base.state.engine!),
-          'Changed pending obligations on restore')
+        assert.ok(sameJSON(encoded, base.state.engine), 'Changed saved position on restore')
         // Only the legacy oracle digest uses the running answer hash.
         resumed.copyLegacyAnswers(recovered)
         recovered = resumed

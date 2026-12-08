@@ -12,7 +12,7 @@ import { archiveStep, expandArchive, readStored } from '../../server/boardStorag
 import type { Match } from '../../server/model.ts'
 import { registry } from '../../engine/api.ts'
 import { deal, restorePosition, restoreGame } from '../../server/recording.ts'
-import { add, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
   id: 'abilities', title: 'Printed rules', seed: 'rules', version: 'test', at: 0,
@@ -132,6 +132,68 @@ function act(game: Game, command: string) {
   assert.ok(action, command + ' / ' + actions.map(a => a.label))
   game.apply(side, action.key)
 }
+
+test('Ob and Buffer Drive resume on either side of turn-start damage without repeating it', () => {
+  const identity = 'ob_superheavy_logistics_extract_export_excel'
+  for (const [id, type] of [['clearinghouse', 'meat'], ['reaper_function', 'net']]) {
+    const match = { ...table, seats: {
+      corp: { ...table.seats.corp, deck: { ...decks['starter-corp'], identity, cards: { [id]: 20 } } },
+      runner: { ...table.seats.runner, deck: { ...decks['starter-runner'], cards: { buffer_drive: 20 } } },
+    } }
+    let game = deal(match)
+    const click = id === 'clearinghouse' ? 'advance' : 'credit'
+    for (const command of ['keep', 'keep', 'play', 'rez', click, click, 'end-turn',
+      'play', 'credit', 'credit', 'credit', 'end-turn']) act(game, command)
+    const yes = () => game.apply('corp', game.project('corp').actions.find(a => a.answer === true)!.key)
+    assert.equal(game.decisionState().choice.card, id)
+    yes()
+    const trash = opening(game)
+    assert.equal(trash.state.engine!.resolution.choice.card, identity)
+    game = restorePosition(trash, match)
+    assert.equal(game.corp.discard.length, 1)
+    assert.equal(game.runner.hand.length, 4)
+    yes()
+    const damage = opening(game)
+    assert.equal(damage.state.engine!.resolution.choice.card, 'buffer_drive')
+    game = restorePosition(damage, match)
+    const hits = game.project('runner').events?.flatMap(e => e.kind === 'damage' ? [[e.source, e.type, e.amount]] : [])
+    assert.deepEqual(hits, [[id, type, 2]])
+    assert.equal(game.runner.discard.length, 2)
+    act(game, 'select')
+    assert.equal(game.decisionState().choice.choose, 'action')
+    assert.equal(game.corp.discard.length, 1)
+    assert.equal(game.runner.hand.length, 2)
+    assert.equal(game.runner.discard.length, 1)
+  }
+})
+
+test('Biawak resumes its discounted rez after Greenmail pays out and Zwicky offers a draw', () => {
+  const identity = 'the_zwicky_group_invisible_hands'
+  const match = { ...table, seats: { ...table.seats,
+    corp: { ...table.seats.corp, deck: { ...decks['starter-corp'], identity, cards: { biawak: 20 } } },
+  } }
+  const game = deal(match)
+  scored(game, 'greenmail')
+  for (const command of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez']) act(game, command)
+  const credits = game.corp.credits
+  const hand = game.corp.hand.length
+  assert.equal(game.decisionState().choice.choose, 'forfeit-for-rez-discount')
+  act(game, 'select')
+  const draw = opening(game)
+  assert.equal(draw.state.engine!.resolution.choice.card, identity)
+  for (const answer of [true, false]) {
+    const fork = restorePosition(draw, match)
+    assert.equal(fork.corp.scored.length, 0)
+    assert.equal(fork.corp.credits, credits + 4)
+    assert.equal(fork.run!.ice!.rezzed, false)
+    fork.apply('corp', fork.project('corp').actions.find(a => a.answer === answer)!.key)
+    const settled = restorePosition(opening(fork), match)
+    assert.equal(settled.run!.phase, 'encounter-ice')
+    assert.equal(settled.run!.ice!.rezzed, true)
+    assert.equal(settled.corp.credits, credits + 4 - (14 - 10))
+    assert.equal(settled.corp.hand.length, hand + Number(answer))
+  }
+})
 
 test('Humanoid Resources owns only its direct installs across a nested A Teia choice and forks', () => {
   const match = { ...table, seed: 'swap-sample', seats: {

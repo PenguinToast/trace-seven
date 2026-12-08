@@ -122,11 +122,22 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
     case 'in-kind':
       if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
   }
-}, (child, state) =>
-  'rezzed' in state ? child.trash : state.payment === 'credits' ? child.pays('corp', state.p, state.cost, 'rez') :
-  child.choosing('select-cards', 'bad-publicity-or-remove-tag', 'harmonic-ice-to-derez', 'additional-rez-cost', 'forfeit-for-rez-discount', 'agenda-to-forfeit') ||
-  child.trash || child.event === 'forfeit' || child.event === 'derez' ||
-  child.event === 'badPub' || child.event === 'removeTag', undefined, (state, event) => {
+}, (child, state) => {
+  if ('rezzed' in state) return child.trash
+  switch (state.payment) {
+    case 'credits': return child.pays('corp', state.p, state.cost, 'rez')
+    case 'in-kind':
+      return child.trash || child.event === 'forfeit' || child.event === 'derez' ||
+        child.event === 'badPub' || child.event === 'removeTag'
+    case 'discount': case 'additional-cost': {
+      // The printed cost can ask a question directly or remain active
+      // while resolving its own nested reactions before quoting the price.
+      const { choice } = child.position
+      return child.child ? child.card === state.p.id :
+        child.selection.p === state.p && (choice.card === state.p.id || choice.mechanic === 'rez')
+    }
+  }
+}, undefined, (state, event) => {
   if ('rezzed' in state) return
   if (event.kind === 'rez-quote' && state.payment === 'discount') state.cost = event.cost
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
