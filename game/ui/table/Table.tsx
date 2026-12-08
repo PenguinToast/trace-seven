@@ -36,7 +36,7 @@ export function Table(match: TableProps) {
   useChoiceEcho(board, motion.table)
   const lessonBoard = review ? undefined : match.snap.lessonBoard
   const side = v.side
-  const changes = useChangeFeedback(match.snap, motion, review?.playback)
+  const changes = useChangeFeedback(match.snap, motion, controls.popup === 'log', review?.playback)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
   const impact = motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {

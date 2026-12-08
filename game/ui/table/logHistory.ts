@@ -1,4 +1,8 @@
-import { newLogMessages } from '../../logEvents.ts'
+import type { LogPage } from '../../protocol.ts'
+import type { StructuredLog } from '../../engine/logMessages.ts'
+import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
+import { restoreView } from '../../engine/recordedMessages.ts'
+import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { groupBreakLog } from './breakLog.ts'
 import { summarizeChanges, type ChangeStep } from './changeSummary.ts'
@@ -6,7 +10,7 @@ import { summarizeChanges, type ChangeStep } from './changeSummary.ts'
 // Project an observed move once for both the board and the transcript.
 // Omniscient recordings can change which seat is nearest between frames.
 export function projectStep(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode'], consecutive = true) {
-  if (mode === 'replay' && previous && previous.side !== view.side)
+  if (mode !== 'live' && previous && previous.side !== view.side)
     previous = { ...previous, side: view.side }
   const { rows, targets } = summarizeChanges(previous, view)
   const lines = previous ? newLogMessages(previous, view) : []
@@ -38,4 +42,28 @@ export function earlierReplaySteps(views: readonly View[], index: number, count:
     if (batch.rows.length || batch.cascades?.length || batch.breaks?.length) earlier.push(batch)
   }
   return earlier
+}
+
+// Decode one page at a time. Keep only the caption and detail projections.
+// The preceding board gives the first draw, transfer or break its context.
+export function projectLogPage(page: LogPage, near?: View['side']) {
+  const lines: StructuredLog[] = [], history: ChangeStep[] = []
+  let board = page.previous?.board
+  const restore = (raw: Board) => {
+    const view = restoreView({ ...structuredClone(raw), actions: [] })
+    // A full-information viewer can flip the table independently of
+    // the recorded acting seat. Only the displayed orientation changes.
+    if (near) view.side = near
+    return view
+  }
+  let previous = board && restore(board)
+  for (const entry of page.steps) {
+    board = applyBoard(board, entry.board)
+    const view = restore(board)
+    const { batch, lines: added } = projectStep(previous, view, entry.step, 'history')
+    lines.push(...(previous ? added : logWindow(view)))
+    if (batch.rows.length || batch.cascades?.length || batch.breaks?.length) history.push(batch)
+    previous = view
+  }
+  return { lines, history: history.reverse() }
 }

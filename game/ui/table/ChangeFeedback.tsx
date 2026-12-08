@@ -1,4 +1,5 @@
 import { breakCaptions } from './breakLog.ts'
+import { useLiveLog, type LogStart } from './useLiveLog.ts'
 import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
 import { changeDescription, changeLabel, paymentText, receiptFaces, resourceLabel } from './feedbackText.ts'
@@ -11,7 +12,7 @@ import type { View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
-import { boardEvents } from '../../logEvents.ts'
+import { boardEvents, logWindow } from '../../logEvents.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
@@ -27,11 +28,12 @@ import { showEffectRelays } from './effectRelay.ts'
 import type { useTableMotion } from './motion.tsx'
 import './changes.css'
 
-export type Feedback = { history: ChangeStep[]; incoming?: StructuredLog[] }
+type Observed = { history: ChangeStep[]; incoming?: StructuredLog[] }
+export type Feedback = Observed & { log: ReturnType<typeof useLiveLog> }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
 
-function stepChanges(position: Position, language: Language, before?: Position & Feedback) {
+function stepChanges(position: Position, language: Language, before?: Position & Observed & { start?: LogStart; added: StructuredLog[] }) {
   const { scope, tape, step, view } = position
   const advancing = before && before.scope === scope && before.tape === tape && step > before.step
   // A seek still explains the selected move, but only forward play animates it.
@@ -56,10 +58,15 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const tags = from && statusChange(from, view, 'tags', language.translate)
   const badPub = from && statusChange(from, view, 'badPub', language.translate)
   const pass = from && runCreditChange(from, view, events)
-  return { ...position, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
+  // Freeze the history request at the join point. Later snapshots append
+  // locally even while the first request is in flight. A gap starts over.
+  const follow = advancing && step === before.step + 1
+  const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
+  const added = !tape && follow ? before.added.concat(lines) : []
+  return { ...position, start, added, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
-export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
+export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, open: boolean, replay?: Playback): Feedback {
   const language = useLanguage()
   const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
@@ -138,7 +145,8 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
     } else counters.clear()
   }, [frame])
-  return { history: frame.history, incoming: frame.incoming }
+  const log = useLiveLog(snap, open, frame.start, frame.added, frame.history)
+  return { history: frame.history, incoming: frame.incoming, log }
 }
 
 export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode

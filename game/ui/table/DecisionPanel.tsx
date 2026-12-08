@@ -262,7 +262,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
-  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} open={() => open('log')} />
+  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
@@ -557,7 +557,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}

@@ -48,7 +48,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   // A final payout can remove its own source before the balance renders.
   const origins = useRef(positions.current)
   const [rows] = useState(() => new CardRows())
-  const timeline = [b.id, b.branch, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
+  const timeline = [b.id, b.branch, snap.admin ? 'admin' : snap.perspective, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())

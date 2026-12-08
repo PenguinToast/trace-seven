@@ -11,6 +11,11 @@ import type { Brief, Lobby, ReleaseInfo, Snapshot, SpectatorRoom, WatchTarget } 
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
+// Reauthorization, not the handshake, makes spectator history readable.
+// Follow snapshots by their brief since WatchScreen reorients the view.
+const spectatorSessions = new WeakMap<Brief, string>()
+export const spectatorSession = (brief: Brief) => spectatorSessions.get(brief)
+
 const pending = new Map<string, { op: string; raw: string; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
   if (!ready) return Promise.reject(Error('Reconnecting. Please try again in a moment.'))
@@ -73,6 +78,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   function update(snapshot: Snapshot) {
     const g = snapshot.brief
     if (snapshot.spectator) {
+      if (connectionId) spectatorSessions.set(g, connectionId)
       observe(snapshot)
       return
     }
@@ -101,6 +107,11 @@ export function useConnection({ session, check: changed }: SessionControl) {
         // Watching belongs to this socket. Navigation will resubscribe if
         // the viewer is still at the table when the connection returns.
         for (const [id, job] of pending) {
+          if (job.op === 'spectatorLog') {
+            pending.delete(id)
+            job.reject(Error('Reconnecting. Please try again in a moment.'))
+            continue
+          }
           if (job.op === 'adminDirectory' || job.op === 'adminLog') {
             pending.delete(id)
             job.reject(Error('Reconnect to refresh the dashboard.'))

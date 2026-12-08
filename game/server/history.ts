@@ -2,12 +2,13 @@ import type { Client } from 'pg'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
-import { playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { boardDelta, type Board } from '../engine/playbackDelta.ts'
+import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { expandArchive, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { newLogMessages } from '../logEvents.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
-import { canViewReplay, maxReplayBytes, replayFormatVersion, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, type LogPage, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
 import type { FrameRow, Recording, Step } from './recording.ts'
@@ -138,6 +139,61 @@ export function matchHistory(db: Client) {
     return structured ? entries : entries.map(entry => entry.raw)
   }
 
+  // Load the live ribbon from the tail, then stream the missing prefix
+  // forward only when the full log opens. Keep a single parent per reader
+  // so a long match needn't be replayed from the opening for every page.
+  const readers = new Map<string, {
+    branch: number; epoch?: number; read: ReturnType<typeof recordingReader>
+    last: NonNullable<LogPage['previous']>
+  }>()
+  async function logPage(m: Match, side: Side | 'spectator' | 'omni', through: number, after?: number): Promise<LogPage> {
+    const path = (await timeline(m)).filter(d => d.rev <= through)
+    const start = after === undefined ? Math.max(0, path.length - 64) : path.findIndex(d => d.parent === after)
+    check(start >= 0 && start < path.length, 'This recording is incomplete.')
+    const key = m.id + '/' + side
+    const cached = readers.get(key)
+    readers.delete(key)
+    const cursor = cached && cached.branch === m.branch && cached.epoch === m.recordingEpoch &&
+      cached.last.step === path[start].parent ? cached : undefined
+    const read = cursor?.read ?? recordingReader(db, m.id)
+    const page: LogPage = { previous: cursor?.last, steps: [] }
+    let previous: Board | undefined = cursor?.last.board
+    const end = Math.min(path.length, start + 1024)
+    let bytes = 0
+    for (let i = start; i < end; i += 64) {
+      const batch = path.slice(i, Math.min(i + 64, end))
+      const steps = batch.map(d => d.rev)
+      if (i === start && start && !cursor) steps.unshift(path[start].parent)
+      const records = await read(steps)
+      for (const step of steps) {
+        const { frame } = records.get(step)!
+        const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
+        check(view, 'Public log unavailable')
+        // Strip menus and plans with the same allowlist as playback. This
+        // feed also needs no move, selected choice, deck order or decklist.
+        const board = packBoard(view)
+        delete board.choices
+        delete board.decklist
+        delete board.corp.deckOrder
+        delete board.runner.deckOrder
+        if (step === path[start].parent) page.previous = { step, board }
+        else {
+          const entry = { step, board: boardDelta(previous, board) }
+          bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
+          page.steps.push(entry)
+        }
+        previous = board
+      }
+      if (bytes >= 1024 * 1024) break
+    }
+    const step = page.steps.at(-1)!.step
+    if (step < path.at(-1)!.rev) {
+      readers.set(key, { branch: m.branch, epoch: m.recordingEpoch, read, last: { step, board: previous! } })
+      if (readers.size > 16) readers.delete(readers.keys().next().value!)
+    }
+    return page
+  }
+
   async function history(m: Match, s: Side) {
     const fullPath = await timeline(m)
     const { firstEvent, moveCaptions } = await eventLog(m, s, m.head, fullPath)
@@ -247,5 +303,5 @@ export function matchHistory(db: Client) {
     return result
   }
 
-  return { frames, timeline, matchLog, history, replay, recording, playback, playbackRecording }
+  return { frames, timeline, matchLog, logPage, history, replay, recording, playback, playbackRecording }
 }

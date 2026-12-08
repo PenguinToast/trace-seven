@@ -6,10 +6,8 @@ import { cards } from '../../catalog.ts'
 import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
-import { rpc } from '../client.ts'
 import { displayLog } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
-import { legacyLog } from '../../engine/legacyLog.ts'
 import { collectLog, logWindow, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
@@ -20,7 +18,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
-import { FullChange, type ReceiptLink } from './ChangeFeedback.tsx'
+import { FullChange, type ReceiptLink, type Feedback } from './ChangeFeedback.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
@@ -297,47 +295,13 @@ export function RecentLog({ view, history, heist, replay, open, detailed, unread
   )
 }
 
-// History is loaded only when opened. During play use the seat's event count
-// to append new messages without fetching the entire match on each action.
-function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playback) {
-  const { id: match, branch, revision } = brief
-  const [history, save] = useState<{ lines: StructuredLog[]; revision: number }>()
-  const [failed, fail] = useState(false)
-  const [retry, again] = useState(0)
-  const tape = useMemo(
-    () => replay && collectLog(replay.tape.views.slice(0, replay.index + 1), true),
-    [replay?.tape.views, replay?.index],
-  )
-  useEffect(() => {
-    if (tape || history?.revision === revision) return
-    fail(false)
-    if (history && view.logCount !== undefined) {
-      const added = view.logCount - history.lines.length
-      if (added >= 0 && added <= view.log.length) {
-        save({ revision, lines: added ? history.lines.concat(logWindow(view).slice(-added)) : history.lines })
-        return
-      }
-    }
-    let live = true
-    rpc<(StructuredLog | string)[]>(admin ? 'adminLog' : perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective, structured: true })
-      .then((lines) => {
-        if (live) save({ revision, lines: lines.map(line => typeof line === 'string' ? legacyLog(line) : line) })
-      })
-      .catch(() => {
-        if (live) fail(true)
-      })
-    return () => {
-      live = false
-    }
-  }, [match, branch, revision, tape, retry])
-  const full = tape ?? (failed || history?.revision !== revision ? undefined : history.lines)
-  return { lines: full ?? logWindow(view), partial: !full, failed, retry: () => again((n) => n + 1) }
-}
-
-export function MatchLog({ snap, history, replay, close, detailed, setDetailed }: { detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; history: ChangeStep[]; replay?: Playback; close: () => void }) {
+export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; replay?: Playback; close: () => void }) {
   const language = useLanguage()
   const { t, title, card } = language
-  const { lines, partial, failed, retry } = useEvents(snap, replay)
+  const { history, failed, retry } = log
+  const partial = !replay && log.partial
+  const lines = useMemo(() => replay ? collectLog(replay.tape.views.slice(0, replay.index + 1), true) : log.lines,
+    [replay?.tape.views, replay?.index, log.lines])
   const [chosenTurn, select] = useState('')
   const [query, search] = useState('')
   const [only, highlight] = useState(false)

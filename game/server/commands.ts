@@ -241,11 +241,16 @@ type CommandContext = {
   spectatorNames: (id: string) => string[] | undefined
 }
 
-function logRevision(m: Match, p: Fields) {
+async function logReply(store: MatchStore, m: Match, side: Side | 'spectator' | 'omni', p: Fields) {
   check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
   const { revision } = p
   check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
-  return revision
+  if (p.details === true) {
+    const { after } = p
+    check(after === undefined || (typeof after === 'number' && Number.isSafeInteger(after) && after >= -1 && after < revision))
+    return { value: await store.logPage(m, side, revision, after) }
+  }
+  return { value: await store.matchLog(m, side, revision, p.structured === true) }
 }
 
 // A subscription belongs to one socket. It never grants seat permissions.
@@ -381,7 +386,7 @@ export async function handleCommand(
   }
   if (op === 'adminLog') {
     check(connection.adminWatch?.match === m.id, 'Open the live board first')
-    return { value: await store.matchLog(m, 'omni', logRevision(m, p), p.structured === true) }
+    return logReply(store, m, 'omni', p)
   }
   if (op === 'linkedReplay') {
     const grant = linkedPerspective(m, p.key, user)
@@ -404,7 +409,7 @@ export async function handleCommand(
     if (op === 'spectatorLog') {
       const s = connection.following
       check(s && permitsViewing(m, s) && s.perspective === p.perspective, 'Open the live board first')
-      return { value: await store.matchLog(m, s.perspective === 'public' ? 'spectator' : s.perspective, logRevision(m, p), p.structured === true) }
+      return logReply(store, m, s.perspective === 'public' ? 'spectator' : s.perspective, p)
     }
     const sub = subscribe(m, p)
     const value = viewingSnapshot(m, await store.head(m), sub)
@@ -441,7 +446,7 @@ export async function handleCommand(
       return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
     }
     case 'log':
-      return { value: await store.matchLog(m, side, logRevision(m, p), p.structured === true) }
+      return logReply(store, m, side, p)
     case 'history':
       return { value: await store.history(m, side) }
     case 'replayLink':

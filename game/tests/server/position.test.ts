@@ -3,11 +3,14 @@ import assert from 'node:assert/strict'
 import { enrichReceipts } from '../../server/enrichReceipts.ts'
 import { fixture, live, step } from '../rulings/corpRulingsHelpers.ts'
 import { decks } from '../../catalog.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import { withSavedPosition } from './savedPosition.ts'
 import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
-import type { Match } from '../../server/model.ts'
-import type { Action, ResourceChange } from '../../types.ts'
+import { privateBoard, type Match } from '../../server/model.ts'
+import type { Action, MovePlan, ResourceChange } from '../../types.ts'
 import { validateProgress, validateSelection } from '../../server/progressSchema.ts'
 import { PositionLinks } from '../../server/positionLinks.ts'
 import { currentAction, turnFlags } from '../../server/positionActions.ts'
@@ -99,15 +102,108 @@ test('migration links both campaign payouts only when every perspective matches'
     return enrichReceipts(parent, expandArchive(saved, 1, parent), saved, m)
   }
   const recovered = backfill()
-  assert.ok(recovered)
+  assert.ok(typeof recovered !== 'string')
   for (const side of seats) {
     const owners: ResourceChange['owner'][] = recovered[side]!.resources!.map(change => change.owner)
     assert.deepEqual(owners, expected[side]!.resources!.map(change => change.owner))
     assert.equal(new Set(owners).size, 2)
   }
   frame.spectator!.corp.credits++
-  assert.equal(backfill(), undefined)
+  assert.equal(backfill(), 'boardMismatch')
   assert.equal(frame.spectator!.receipts, undefined)
+})
+
+// Preserve the actual move descriptor and decision, then write the
+// resulting board as a historical build without action links would.
+function historicalMove(game: ReturnType<typeof deal>, key: string, plan: MovePlan, table = match) {
+  const actor = game.actingSeat
+  const before = privateBoard(game.project(actor, false, !!table.room), actor)
+  const parent = archiveStep({ frame: game.frame() }, { kind: 'opening' }, 0, undefined, game).base
+  const move = playedMove(before, key, plan, actor, game.playbackMode(actor, key))
+  game.apply(actor, key, plan)
+  const expected = game.frame(!!table.room)
+  const frame = structuredClone(expected)
+  for (const view of [frame.corp, frame.runner, frame.omni!]) {
+    delete view.receipts
+    delete view.boardReceipts
+    for (const change of view.resources ?? []) delete change.owner
+    for (const event of view.events ?? []) {
+      if (event.kind === 'play') Reflect.deleteProperty(event, 'clickCost')
+      if (event.kind === 'resolve') Reflect.deleteProperty(event, 'owner')
+    }
+  }
+  function recover(playback = move) {
+    const { bytes } = archiveStep({ frame }, playback, 1, parent, game)
+    const saved = readStored(bytes)
+    return enrichReceipts(parent, expandArchive(saved, 1, parent), saved, table)
+  }
+  return { expected, frame, move, recover }
+}
+
+test('historical numeric slots and absent Runner run lists keep exact amounts, sources and log identity', () => {
+  const game = deal(match)
+  for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn']) step(game, kind)
+  const { expected, frame, recover } = historicalMove(game, game.project('runner').actions.find(a => a.kind === 'credit')!.key, {})
+  const last = frame.runner.logMessages!.at(-1)!
+  const credits = last.message.args!.credits
+  assert.ok(typeof credits === 'object')
+  credits.args!.n = '1'
+  delete frame.runner.centralRuns
+  const original = structuredClone(frame)
+  assert.deepEqual(recover(), expected)
+  assert.deepEqual(frame, original)
+  frame.runner.centralRuns = ['rd']
+  assert.equal(recover(), 'boardMismatch')
+  delete frame.runner.centralRuns
+  last.side = 'corp'
+  assert.equal(recover(), 'boardMismatch')
+  last.side = 'runner'
+  frame.corp.resources![0].sourceUid = 'another-card'
+  assert.equal(recover(), 'boardMismatch')
+  delete frame.corp.resources![0].sourceUid
+  frame.corp.resources![0].amount++
+  assert.equal(recover(), 'boardMismatch')
+})
+
+test('an explicit empty install and a replacement recover the actual ice and payment', () => {
+  for (const replace of [false, true]) {
+    const game = deal(match)
+    for (const kind of ['keep', 'keep', 'play']) step(game, kind)
+    const view = game.project('corp')
+    const first = view.servers.find(s => s.id === 'hq')!.ice[0]
+    const action = view.actions.find(a => a.serverInstall?.server === 'hq')!
+    const { expected, recover } = historicalMove(game, action.key, { trashInstalled: replace ? [first.uid] : [] })
+    assert.equal(expected.corp.servers.find(s => s.id === 'hq')!.ice.length, replace ? 1 : 2)
+    assert.deepEqual(recover(), expected)
+  }
+})
+
+test('discard recovery preserves private copy choices and refuses hidden or duplicate targets', () => {
+  const game = deal(match)
+  for (const kind of ['keep', 'keep', 'draw', 'credit', 'credit']) step(game, kind)
+  const view = game.project('corp')
+  const action = view.actions.find(a => a.discardCount === 2)!
+  const discards = [view.corp.hand[2].uid, view.corp.hand[0].uid]
+  const { expected, move, recover } = historicalMove(game, action.key, { discards })
+  assert.ok(move.kind === 'discard')
+  assert.deepEqual(recover(), expected)
+  assert.ok(expected.runner.corp.discard.every(card => !card.id && !discards.includes(card.uid)))
+  assert.equal(recover({ ...move, targets: [{ hidden: true }, move.targets[1]] }), 'noChoice')
+  assert.equal(recover({ ...move, targets: [move.targets[0], move.targets[0]] }), 'invalidPlan')
+})
+
+test('a grouped Business As Usual selection restores both advances and the operation resolution', () => {
+  const puzzle = findPuzzle('low-tide')!
+  const { corp, runner } = puzzleDecks(puzzle)
+  const table = { ...match, puzzle: puzzle.id, seed: puzzleSeed(puzzle),
+    seats: { corp: { ...match.seats.corp, deck: corp }, runner: { ...match.seats.runner, deck: runner } } }
+  const game = deal(table)
+  game.apply('corp', game.project('corp').actions.find(a => a.id === 'business_as_usual')!.key)
+  game.apply('corp', game.project('corp').actions.find(a => a.mode === 'advance')!.key)
+  const pickKeys = game.project('corp').actions.filter(a => a.kind === 'select').map(a => a.key)
+  assert.equal(pickKeys.length, 2)
+  const { expected, recover } = historicalMove(game, pickKeys[0], { pickKeys }, table)
+  assert.deepEqual(recover(), expected)
 })
 
 test('a restored encounter keeps its own declarations and distinguishes earlier installations of the same piece', () => {

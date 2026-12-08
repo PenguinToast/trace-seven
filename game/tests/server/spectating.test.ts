@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { RawData } from 'ws'
 import { decks } from '../../catalog.ts'
-import type { RoomInfo, Snapshot } from '../../protocol.ts'
+import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
+import type { RoomInfo, Snapshot, LogPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, nextRevision, session, type Peer, verifiedSignup } from './testServer.ts'
@@ -102,12 +103,26 @@ test('public rooms always offer public viewing with consent and follow only the 
   assert.ok((await log(before)).includes('corp gains 1 credit'))
   const messages = await viewer.send('spectatorLog', { ...stamp(before), perspective: 'public', structured: true })
   assert.deepEqual(messages, before.view.logMessages)
+  const details = { ...stamp(before), perspective: 'public', details: true }
+  const page: LogPage = await viewer.send('spectatorLog', details)
+  assert.deepEqual(page.steps.map(s => s.step), [0, 1, 2, 3])
+  let board: Board | undefined
+  for (const step of page.steps) {
+    board = applyBoard(board, step.board)
+    assert.doesNotMatch(JSON.stringify(board), /"(?:actions|choices|deckOrder|decklist|prompt|prepare|prepared|focus)":/)
+    for (const side of ['corp', 'runner']) assert.ok((board[side] as Snapshot['view']['corp']).hand.every(f => !f.id))
+  }
+  await assert.rejects(viewer.send('spectatorLog', { ...details, perspective: 'omni' }), /live board/)
+  await assert.rejects(viewer.send('spectatorLog', { ...details, after: -2 }))
   const rewound = nextRevision(viewer.ws, match, 4)
   await move(corp, 'undo')
   const after = await rewound
   assert.equal(after.brief.branch, 1)
   assert.equal(after.step, 2)
   await assert.rejects(log(before), /rewound/i)
+  await assert.rejects(viewer.send('spectatorLog', details), /rewound/i)
+  const rewoundPage: LogPage = await viewer.send('spectatorLog', { ...details, ...stamp(after) })
+  assert.deepEqual(rewoundPage.steps.map(s => s.step), [0, 1, 2])
   assert.ok(!(await log(after)).includes('corp gains 1 credit'))
   await viewer.send('unfollow', { match })
   await assert.rejects(log(after))

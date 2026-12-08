@@ -5,6 +5,7 @@ import pg from 'pg'
 import { choose } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactView, compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
@@ -194,6 +195,9 @@ test('one opening plus one delta per move preserves every perspective across res
   assert.equal(child.parent, target)
   assert.equal(readStored(child.frame).base, target)
   const fork = restorePlayback(await store.playback(game, 'corp', 'omni'))
+  const log = await store.logPage(game, 'corp', game.head)
+  assert.deepEqual(log.steps.map(s => s.step), [...Array.from({ length: target + 1 }, (_, i) => i), game.head])
+  await assert.rejects(store.logPage(game, 'corp', game.head, target + 1), /incomplete/)
   assert.equal(fork.views.length, target + 2)
   assert.equal(fork.views.at(-1)!.winner, winner === 'corp' ? 'runner' : 'corp')
   assert.deepEqual(await adminReplay(db, { match, report }, true), pinned)
@@ -332,6 +336,26 @@ test('long logs and both replay formats carry the board across batches without r
   assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
   assert.deepEqual(await reader.matchLog(game, 'corp', game.head), expected)
   assert.deepEqual(frameReads(), revisions.slice(through + 1))
+
+  // In a resumed game an arbitrary number of silent steps can separate
+  // the first visible entry from its opening. The context must not replay it.
+  const tail = await reader.logPage(game, 'corp', game.head)
+  assert.ok(tail.previous)
+  assert.equal(tail.steps.length, 64)
+  const prefix = await reader.logPage(game, 'corp', tail.previous.step, -1)
+  assert.equal(prefix.previous, undefined)
+  assert.deepEqual([...prefix.steps, ...tail.steps].map(s => s.step), revisions)
+  let board: Board | undefined
+  for (const page of [prefix, tail]) {
+    assert.deepEqual(page.previous && persisted(page.previous.board), board)
+    for (const { step, board: patch } of page.steps) {
+      board = applyBoard(board, persisted(patch))
+      const expected = packBoard(legacy.views[step])
+      delete expected.decklist
+      delete expected.choices
+      assert.deepEqual(board, persisted(expected))
+    }
+  }
 
   const end = (await readRecordings(db, game.id, [game.head])).get(game.head)!
   assert.deepEqual(packBoard(end.frame.corp), packBoard(legacy.views.at(-1)!))
