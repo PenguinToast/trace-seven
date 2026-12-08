@@ -6,6 +6,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { click, load, once, take } from '../shared/gateway.ts'
 
 const mu = () => 1
+const firstProgramDiscount = 1
 
 const pantograph: Effect = function* (g, p) {
   g.gain('runner', 1)
@@ -46,11 +47,12 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   dzmz_optimizer: {
+    ai: { firstProgramDiscount },
     turnLimits: [turnLimit('Program discount', g => g.flags['install:program'])],
     installCostResets: g => !!g.flags['install:program'],
     mod: {
       mu,
-      installCost: (g, p, t) => (t?.card.type === 'program' && !g.flags['install:program'] ? -1 : 0),
+      installCost: (g, p, t) => (t?.card.type === 'program' && !g.flags['install:program'] ? -firstProgramDiscount : 0),
     },
   },
   pantograph: { mod: { mu }, on: { steal: pantograph, score: pantograph } },

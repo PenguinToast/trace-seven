@@ -6,6 +6,8 @@ import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { uncoveredIceShare } from './ice.ts'
 import { bestRun } from './runs.ts'
+import { lethalTagOperation, responseRisk } from './targets.ts'
+import { canRefreshIncome, programFits, programPrice, worthProgramDiscount } from './programs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes, threat } from '../shared.ts'
 
@@ -21,6 +23,17 @@ export function installValue(x: Context, id: string): number {
     rig = v.rig
   if (!q) return 1
   if (q.unique && has(rig, id)) return -8
+  if (worthProgramDiscount(x, id)) return 8.6
+  if (x.opponent?.list && cardHints[id]?.batchPrograms && !subtypes(v, 'console')) return 8.3
+  const boost = x.opponent?.list && cardHints[id]?.extraClicks
+  if (boost) {
+    // The smaller hand limit persists. Check a future turn where the
+    // Corp can afford a full hit and we spend down to zero on a run.
+    const r = v.runner, limit = r.handSize - boost.coreDamage
+    if (limit < 3 || r.tags || r.hand.length < boost.coreDamage + 2 || r.deck < 4 ||
+        lethalTagOperation(x, limit, Infinity) || responseRisk(x, limit, 0, Infinity)) return -12
+    return 7.2 + 2 * boost.clicks
+  }
   const income = x.opponent?.list && cardHints[id]?.powerIncome
   if (income && income.initial * income.gain > (q.cost ?? 0))
     return v.runner.credits < 8 ? 7.5 : 5.5
@@ -121,8 +134,10 @@ export function discardInstallValue(x: Context, id: string) {
   const { runner: r, rig } = x.v
   const types = x.opponent?.list && !r.identity.suppressed && cardHints[r.identity.id!]?.discardInstall
   const card = cards[id]
-  if (!types || !types.includes(card.type) || has(rig, id) || card.subtypes.includes('trojan') ||
-      (card.cost ?? 0) > r.credits || (card.memory ?? 0) > (r.maxMemory ?? 4) - (r.memory ?? 0) ||
+  if (!types || !types.includes(card.type) || card.subtypes.includes('trojan')) return 0
+  if ((has(rig, id) || has(x.breakers, id)) && !worthProgramDiscount(x, id) && !canRefreshIncome(x.v, id)) return 0
+  const cost = card.type === 'program' ? programPrice(x.v, id) : card.cost ?? 0
+  if (cost > r.credits || !programFits(x.v, id) ||
       (card.subtypes.includes('console') && subtypes(x.v, 'console')) ||
       delayCore(x, id) || lethalCore(r, id, true)) return 0
   return classes[id] ? 6 : installValue(x, id)
@@ -134,6 +149,14 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   const hand = r.hand.length, money = r.credits
   if (lethalCore(r, id, true)) return plan(-200, 'Draw first so you can survive the core damage.')
   if (delayCore(x, id)) return plan(-2, 'Save the core damage for a turn when it is worth losing hand size.')
+  // Mag can draw into another card and keep the hardware install. Recheck
+  // affordability after every action, including the final discard itself.
+  if (x.opponent?.list && cards[id].type === 'hardware' && hand >= r.handSize && money >= 3 &&
+      (hand > r.handSize || r.deck) && discardInstallValue(x, id) >= 5)
+    return plan(1, 'Save the hardware for the end-of-turn install.')
+  if (worthProgramDiscount(x, id)) return plan(8.6, 'Discount the programs still in your grip and stack.')
+  if (x.opponent?.list && cardHints[id]?.extraClicks)
+    return plan(installValue(x, id), 'Trade hand size for more clicks on future turns.')
   if (x.opponent?.list && cardHints[id]?.drawRemainingClicks) {
     const draw = Math.min(r.deck, r.clicks - 1)
     if (draw < 2 || (hand > r.handSize && !cardHints[r.identity.id!]?.discardInstall)) return skip
@@ -289,12 +312,40 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   }
 }
 
+// Save installation-turn breaker bonuses for the encounter. An economy
+// program or tutor can instead use the install on either player's turn.
+export function batchValue(x: Context, id: string) {
+  const q = cards[id]
+  if (q.type !== 'program' || q.subtypes.includes('trojan') || (has(x.v.rig, id) && !canRefreshIncome(x.v, id)) ||
+      !programFits(x.v, id) || lethalCore(x.v.runner, id, false)) return 0
+  if (classes[id]) return x.breakers.some(f => classes[f.id!] === classes[id]) ? 0 : 6
+  const value = installValue(x, id)
+  return value >= 6 ? value : 0
+}
+
+function batchPrograms(x: Context, a: Action, f: Face) {
+  const { v } = x, r = v.runner
+  const ready = (id: string) => !classes[id] && batchValue(x, id) && programPrice(v, id) <= r.credits
+  if (a.abilityMode === 'install')
+    return f.hosted?.some(t => t.hostedState === 'held' && t.id && ready(t.id))
+      ? plan(9.7, 'Install a hosted program without spending a click.') : skip
+  if (a.abilityMode !== 'host' || r.tags || r.hand.length < 4 || (f.hosted?.length ?? 0) >= 2 ||
+      (x.m.success && responseRisk(x, r.hand.length - 2, r.credits))) return skip
+  const batch = r.hand.filter(t => batchValue(x, t.id!) && !has(f.hosted ?? [], t.id!))
+  if (new Set(batch.map(t => t.id)).size < 2 || !batch.some(t => ready(t.id!))) return skip
+  return plan(8.1, 'Store several programs with one click and install them on separate turns.')
+}
+
 export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   if (!f) return skip
   const { v } = x, r = v.runner
   const money = r.credits
   const id = f.id ?? ''
   if (x.opponent?.list && cardHints[id]?.alternateAccess) return bestRun(x, id)
+  if (x.opponent?.list && cardHints[id]?.batchPrograms) return batchPrograms(x, a, f)
+  const limit = x.opponent?.list && cardHints[id]?.hostDrawLimit
+  if (limit && f.hosted?.length && (f.hosted.length >= limit || r.deck <= 2))
+    return plan(10, 'Recover the stored cards and free the memory for another program.')
   switch (id) {
     case 'topan_ormas_leader':
       if (r.hand.length < 4 || r.credits >= 6 || r.tags || v.heist?.plan === 'damage') return skip

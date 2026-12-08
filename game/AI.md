@@ -21,6 +21,14 @@ The [top-cut registrations and self-play report](bench/worlds2026/README.md) cov
 - The Runner plays draw events whose yield depends on remaining clicks early. It uses click-free credit counters and can install another copy after spending them if memory allows. A discard-install identity can draw beyond hand size to install a useful program or hardware during cleanup. The policy nominates one affordable card and protects the rest of the grip. It keeps a payoff like Deep Dive without committing to an unaffordable sweep.
 - A successful run can enable a tag and damage on the next Corp turn. The Runner budgets for a mandatory draw and one credit click. Both operations must still be possible. If the threat is live, the Runner can protect its grip or reserve the avoidance cost. At the actual tag choice it checks the remaining Corp clicks and credits again.
 
+### Magdalene and hosted programs
+
+The [Magdalene comparison](bench/worlds2026/magdalene.md) separates creating a discard opportunity, accepting it and seeing the card enter play. Fixed Hard can draw through a full grip, reserve useful hardware and use the install even with a spare copy in hand. It checks the cost, including unused program discounts, and protects enough memory and grip to finish the install. Another copy of a discount is valuable only if programs still available to this deck can use the extra savings. Before accepting permanent hand-size loss for extra clicks, it checks the opponent's remaining damage options.
+
+Both seats use the public installation state at every difficulty. For example, a breaker installed on Muse already works. A card stored on Madani does nothing yet. In open-list play the Runner can store several programs for one click, install income between runs and save a breaker for its installation bonus. Each proposed route spends the host's unused install at most once and budgets for installation and breaking. When freeing memory, prefer spent income over an active host, a charged virus or a needed breaker.
+
+The Runner keeps the payoff that fits its own deck. Deep Dive needs a funded run at all three centrals. For Khusyuk the Runner counts faceup installed cards by printed cost, chooses the deepest legal search and values the chance to select one card. A previous ordinary run on R&D need not rule out a deeper search.
+
 ### When to purge
 
 In fixed Hard Skirmish the [Corp](ai/corp/purge.ts) prices the next run with and without the public virus counters. It checks the agendas at risk, how much ice it can afford to rez, the strongest visible R&D access and the cost of breaking through. A Leech counter can help on several possible runs but can only be spent once. Botulus gets a counter back at turn start, which can still cover a one-subroutine ice.

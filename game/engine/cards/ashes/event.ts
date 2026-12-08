@@ -31,6 +31,7 @@ const inTheGrooveModes = defineModes('in_the_groove', 'install', (g, p) => ({
 }))
 
 const bravado = { after: 6, perIce: 1 }
+const matchCostLimit = 6
 
 export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
@@ -78,6 +79,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   khusyuk: {
+    ai: { matchCostLimit },
     interrupted: (_, child) => !child.access,
     breachPreview: {
       from: 'rd', single: 'rd',
@@ -170,7 +172,7 @@ function khusyukCosts(g: Game) {
     if (cost > 0) counts.set(cost, (counts.get(cost) ?? 0) + 1)
   }
   return [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
-    const count = Math.min(6, matches, g.corp.deck.length)
+    const count = Math.min(matchCostLimit, matches, g.corp.deck.length)
     return { value, count, ...labeled(joinMessages([msg('{0}₡', value), msg('Set aside {0}', count)])) }
   })
 }
@@ -182,7 +184,7 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
       ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
       : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
         ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
-    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(choiceLabels.khusyuk.unmatched) }])
+    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(choiceLabels.khusyuk.unmatched) }], undefined, 'mode')
   },
   function* ({ g }, selected): Flow {
     const cost = khusyukCosts(g)[selected]

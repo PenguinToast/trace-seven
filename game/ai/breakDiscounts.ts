@@ -2,10 +2,10 @@ import type { BreakDiscount } from '../engine/api.ts'
 import { cardHints } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters, strength } from './shared.ts'
+import { counters, strength, visitRig } from './shared.ts'
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
-export type BreakPool = { tools: Tool[]; grip: number }
+export type BreakPool = { tools: Tool[]; grip: number; usedHost?: boolean }
 export type Spend = Record<string, number>
 
 // One inventory per route. Keep copies separate so a host, mark or
@@ -22,8 +22,7 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
     const uses = rule.counter ? Math.floor(counters(f, rule.counter) / (rule.cost ?? 1)) : 1
     if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
   }
-  for (const f of x.v.rig) add(f)
-  for (const s of x.v.servers) for (const ice of s.ice) for (const f of ice.hosted ?? []) add(f, ice)
+  visitRig(x.v, add)
   return { tools, grip: Math.max(0, grip) }
 }
 

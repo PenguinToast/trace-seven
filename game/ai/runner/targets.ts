@@ -6,7 +6,7 @@ import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, systemReady } from './systems.ts'
-import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, remote, spec, stealValue, threat } from '../shared.ts'
+import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, remote, spec, stealValue, threat, visitRig } from '../shared.ts'
 
 const fixed: Record<string, string> = {
   illumination: 'rd',
@@ -102,6 +102,22 @@ export function centralBonus(x: Context, s: Server, via: string) {
   if (!m.success && !x.easy) bonus += has(rig, 'dreamnet') ? 1.2 : has(rig, 'leech') ? 0.5 : 0
   return bonus
 }
+
+// Count the faceup cards that are actually installed, including programs
+// on other programs or on ice. The install discount paid is irrelevant.
+export function matchingDepth(v: View, limit: number, chosen?: number) {
+  const counts = new Map<number, number>()
+  let best = 0
+  visitRig(v, f => {
+    const card = spec(f), cost = card?.cost
+    if (!cost || card.side !== 'runner' || f.facedown || (chosen !== undefined && cost !== chosen)) return
+    const count = (counts.get(cost) ?? 0) + 1
+    counts.set(cost, count)
+    best = Math.max(best, count)
+  })
+  return Math.min(best, v.corp.deck, limit)
+}
+
 export function runBonus(x: Context, s: Server, id: string) {
   const { v, m } = x,
     r = v.runner
@@ -113,6 +129,13 @@ export function runBonus(x: Context, s: Server, id: string) {
   ) {
     const needed = ['rd', 'hq', 'archives'].filter((k) => !m.reached?.[k]).length
     if (r.clicks > needed) return s.id === 'archives' ? 7 : 4
+  }
+  const limit = x.opponent?.list && cardHints[id]?.matchCostLimit
+  if (limit) {
+    const depth = matchingDepth(v, limit)
+    // A shallow search rarely justifies paying for a run event. Inspecting
+    // more cards improves selection but still offers only one steal.
+    return depth < 3 ? -5 : 1.65 * depth
   }
   switch (id) {
     case 'transfer_of_wealth':

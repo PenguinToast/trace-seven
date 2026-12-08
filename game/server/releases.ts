@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'worlds-2026-practice'
+const notesId = 'hard-runner-hosted-programs'
 const notes: ReleaseNotes = {
-  title: 'Practice with Worlds decks',
+  title: 'Hard Runner upgrades',
   changes: [
-    'In Skirmish, play with or against any of the 29 distinct decks from the 2026 Worlds top 16.',
-    'The Hard Runner plans installs for the end of the turn. The Hard Corp can cut off alternate routes into R&D.',
+    'On Hard, Magdalene uses more of her end-of-turn discards to install programs and hardware.',
+    'The Runner can install breakers from Madani mid-run and use Khusyuk to look deeper into R&D.',
   ],
 }
 

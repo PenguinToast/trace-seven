@@ -5,6 +5,7 @@ import { observePlayer, startAdaptive, startOpponentTurn } from './ai/adaptive.t
 import { rival } from './protocol.ts'
 import { remoteReview } from './bench/remoteReview.ts'
 import { corpReview } from './bench/corpReview.ts'
+import { runnerReview } from './bench/runnerReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
 import { accessLists, damageLists } from './bench/damageLists.ts'
@@ -183,6 +184,7 @@ for (const c of corp)
         const optional: OptionalChoice[] | undefined = !collect && process.env.OPTIONAL_REVIEW === '1' ? [] : undefined
         const remotes = !collect && process.env.REMOTE_REVIEW === '1' ? remoteReview(rightDeck.cards) : undefined
         const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
+        const rig = !collect && process.env.RUNNER_REVIEW === '1' ? runnerReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
         let seen: Observed = {},
           seenTurn = -1
@@ -238,6 +240,7 @@ for (const c of corp)
             if (next && g.active !== v.active) startOpponentTurn(next, rival(g.active))
             remotes?.action(v, a, g, mem.corp)
             review?.action(v, a, g)
+            rig?.action(v, a, g)
             if (v.active === 'corp' && g.active === 'runner') {
               review?.endTurn(g)
               turns++
@@ -279,6 +282,7 @@ for (const c of corp)
                     corpTier: adaptive.corp?.tier, runnerTier: adaptive.runner?.tier,
                     remotes: remotes?.finish(),
                     review: review?.finish(g),
+                    runnerReview: rig?.stats,
                     optional,
                     steps,
                     turns,
