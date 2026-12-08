@@ -1,3 +1,26 @@
+import type { View } from '../types.ts'
+
+// Deliberately opt in to board facts. Adding an action, preparation,
+// timing preference or new field to a live projection cannot publish it.
+export const playbackFields = [
+  'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
+  'mission', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
+  'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
+  'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
+  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',
+] as const satisfies readonly (keyof View)[]
+const boardFields = new Set<string>(playbackFields)
+
+// Known live controls remain invalid in recordings. Require a decision about
+// each new View field at build time, but ignore additions from later builds.
+const liveFields = {
+  successfulRun: true, actions: true, responses: true, responding: true, nextActions: true,
+  nextAction: true, turnPasses: true, prepare: true, prepared: true, log: true,
+  prompt: true, promptMessage: true, reaction: true, effectChoices: true, funding: true,
+  pickGroup: true, pickHint: true, pickHintMessage: true, pickSteps: true, pickProgress: true,
+  pause: true, holding: true, manualFunding: true, manualWindows: true, stops: true, window: true,
+} satisfies Record<Exclude<keyof View, typeof playbackFields[number]>, true>
+
 // A closed, shallow patch language. No arbitrary paths, references or
 // operations. Replace changed zones and advance rolling windows.
 export type Board = Record<string, unknown>
@@ -101,9 +124,22 @@ function roll(old: unknown, drop: unknown, append: unknown, limit: number) {
   return old.slice(drop).concat(append)
 }
 
-export function applyBoard(previous: Board | undefined, patch: unknown, allowed: Set<string>): Board {
-  if (!record(patch) || Object.keys(patch).some(k => !allowed.has(k) && !(previous && derived.has(k))))
-    throw Error('Invalid board')
+// Keep the original facts intact for verifying and applying later storage
+// deltas. Only fields understood by this build reach a viewer or re-export.
+export function readBoard(value: unknown, patch = false): Board {
+  if (!record(value)) throw Error('Invalid board')
+  let filtered: Board | undefined
+  for (const key of Object.keys(value)) {
+    if (boardFields.has(key) || (patch && derived.has(key))) continue
+    if (key in liveFields || key === '$v' || derived.has(key)) throw Error('Invalid board')
+    filtered ??= { ...value }
+    delete filtered[key]
+  }
+  return filtered ?? value
+}
+
+export function applyBoard(previous: Board | undefined, input: unknown): Board {
+  const patch = readBoard(input, !!previous)
   if (!previous) return patch
   const { logDrop = 0, logMessages = [], eventDrop, events = [], serverChanges } = patch
   const result = merge(previous, patch, true)

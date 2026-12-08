@@ -348,7 +348,6 @@ const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
       publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
         : L.msg('This ice’s subroutines can’t end the run this encounter')))
-    g.claimPayment(p)
     const encounter = g.run!.boosts
     runChoice(g, p, { card: g.run!.ice!, rule: 'noEnd' },
       { encounter, noEtr: true })
@@ -405,7 +404,6 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
     case 'breach': {
       const { g, p, cards, cost } = state
       g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
-      g.claimPayment(p)
       return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
     }
     case 'hardware': {

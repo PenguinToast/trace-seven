@@ -44,7 +44,7 @@ export type MatchOptions = Partial<Pick<Match,
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const { timeline, matchLog, history, replay, playback } = matchHistory(db)
   const archive = matchArchive(db)
-  const live = new Map<string, { head: number; branch: number; game: Game }>()
+  const live = new Map<string, Pick<Match, 'head' | 'branch' | 'recordingEpoch'> & { game: Game }>()
   const botErrors = new Map<string, string>()
   let writing = false
   let observations: ((metrics: GameplayTelemetry) => void)[] | undefined
@@ -241,7 +241,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   function cache(m: Match, game: Game) {
     if (writing) changedEngine = m.id
     live.delete(m.id)
-    live.set(m.id, { head: m.head, branch: m.branch, game })
+    live.set(m.id, { head: m.head, branch: m.branch, recordingEpoch: m.recordingEpoch, game })
     if (live.size > 64) release(live.keys().next().value!)
   }
   async function write<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
@@ -311,7 +311,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   function cachedEngine(m: Match) {
     const cached = live.get(m.id)
-    if (!cached || cached.branch !== m.branch || cached.head > m.head) return
+    if (!cached || cached.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.head > m.head) return
     // Reopen a position from another build once under the installed rules.
     // A projection in this request already verified the exact head.
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return

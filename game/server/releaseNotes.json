@@ -18,5 +18,12 @@
     "changes": [
       "The New badge stays on until you open the latest highlights. Maintenance builds no longer bring it back."
     ]
+  },
+  {
+    "id": "replay-log-details",
+    "title": "Match log",
+    "changes": [
+      "In replays, expand earlier log entries without stepping back."
+    ]
   }
 ]

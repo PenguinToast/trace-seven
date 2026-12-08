@@ -1,3 +1,4 @@
+import { currentActivity, settlingActivity, type Activity } from './effects.ts'
 import * as L from './logMessages.ts'
 import { systemSources } from '../heist/systems.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
@@ -30,7 +31,7 @@ type Owner = Exclude<ResourceChange['owner'], number | undefined> | Mark
 type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
   source: Cause; bank?: Name; owner: Owner; funding?: Mark
 }
-export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'included'
+export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'break'
 type Pending = { purpose: Charge; card?: Piece; entries: Entry[] }
 type BankAction = 'install' | 'rez' | 'play' | 'click' | 'expire'
 type ClickEntry = ClickChange & { pending?: Piece }
@@ -94,6 +95,8 @@ export class Resources {
   private launches = new Map<Piece, Entry>()
   private ends = new WeakMap<Run, Mark>()
   private pending: Pending[] = []
+  private included = new Map<Activity, Entry[]>()
+  private boosts = new Map<Activity, Mark>()
   private anchors = new Map<Piece, Partial<Record<BankAction, Mark>>>()
   private board: Pick<Match, 'sourceAudience' | 'transcript'>
 
@@ -105,6 +108,8 @@ export class Resources {
     this.launches.clear()
     this.ends = new WeakMap()
     this.pending.length = 0
+    this.included.clear()
+    this.boosts.clear()
     this.anchors.clear()
     this.entries.length = 0
     this.placements.length = 0
@@ -232,15 +237,28 @@ export class Resources {
 
   // The payer can be an entirely different card. Match the transaction
   // target by object identity, including across an install changing its uid.
-  claim(purpose: Charge, card?: Piece, activation?: 'break') {
+  claim(purpose: Charge, card?: Piece) {
     const index = this.pending.findLastIndex(p => p.purpose === purpose && p.card === card)
     if (index < 0) return
     const [charge] = this.pending.splice(index, 1)
     const owner = this.board.transcript.mark()
-    for (const entry of charge.entries) {
-      entry.owner = owner
-      if (activation) entry.activation = activation
-    }
+    for (const entry of charge.entries) entry.owner = owner
+  }
+
+  // The first public result of the action owns its included cost. Neither
+  // a private choice nor an intervening payment trigger can claim it.
+  publicResult() {
+    const action = settlingActivity()
+    const entries = action && this.included.get(action)
+    if (!entries) return
+    this.included.delete(action)
+    const owner = this.board.transcript.mark()
+    for (const entry of entries) entry.owner = owner
+  }
+
+  boostPayment() {
+    const action = settlingActivity()
+    return action && this.boosts.get(action)
   }
 
   paymentEntries() {
@@ -256,10 +274,16 @@ export class Resources {
       },
       announce: (boost: boolean) => {
         const owner = this.board.transcript.mark()
-        for (const entry of entries) {
-          entry.owner = owner
-          if (boost) entry.activation = 'boost'
-        }
+        for (const entry of entries) entry.owner = owner
+        const action = currentActivity()
+        if (boost && action) this.boosts.set(action, owner)
+      },
+      included: (card?: Piece) => {
+        const action = currentActivity()
+        // Breaking can resolve through another choice of subroutines.
+        if (action && 'mechanic' in action.owner && action.owner.mechanic === 'breaker')
+          this.pending.push({ entries, purpose: 'break', card })
+        else if (action) this.included.set(action, entries)
       },
       defer: (purpose: Charge, card?: Piece) => this.pending.push({ entries, purpose, card }),
     }
@@ -296,9 +320,8 @@ export class Resources {
     this.entries.push(entry)
     return {
       name: visible && title(visible.card),
-      announce: (activation?: 'credit' | 'system' | 'refund') => {
+      announce: () => {
         entry.owner = this.board.transcript.mark()
-        if (activation) entry.activation = activation
         return entry.owner
       },
     }
@@ -326,7 +349,7 @@ export class Resources {
   }
 
   restoreOwners(viewer: Viewer, changes: ResourceChange[]) {
-    for (const [i, { owner, activation, fundingAt }] of changes.entries()) {
+    for (const [i, { owner, fundingAt }] of changes.entries()) {
       const entry = this.entries[i]
       if (!entry) continue
       if (typeof owner === 'number') {
@@ -334,13 +357,12 @@ export class Resources {
         if (typeof entry.owner === 'object') entry.owner[viewer] = owner
       } else entry.owner = owner ?? 'legacy'
       if (fundingAt) (entry.funding ??= { corp: 0, runner: 0, omni: 0, spectator: 0 })[viewer] = fundingAt
-      if (activation) entry.activation = activation
     }
   }
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, activation, funding }) => {
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, funding }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
       const sourceMessage = causeMessage(source, viewer)
@@ -351,7 +373,6 @@ export class Resources {
       return {
         side, kind, amount,
         owner: typeof owner === 'object' ? owner[viewer] : owner ?? 'legacy',
-        ...(activation && { activation }),
         ...(funding && { fundingAt: funding[viewer] }),
         source: L.english(sourceMessage), sourceMessage,
         ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),

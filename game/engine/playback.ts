@@ -3,19 +3,9 @@ import type { Face, Player, View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
 import { moveMessage, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
-import { applyBoard, boardDelta, type Board } from './playbackDelta.ts'
+import { applyBoard, boardDelta, playbackFields as fields, type Board } from './playbackDelta.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
 
-// Deliberately opt in to board facts. Adding an action, preparation,
-// timing preference or new field to a live projection cannot publish it.
-const fields = [
-  'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
-  'mission', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
-  'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
-  'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
-  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',
-] as const satisfies readonly (keyof View)[]
-export const boardFields = new Set<string>(fields)
 const utf8 = new TextEncoder()
 
 function visibleCard({ selected, hosted, ...face }: Face): Face {
@@ -140,7 +130,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard?: (board: unkn
     const { board, move } = step
     let view: View
     try {
-      previous = applyBoard(previous, board, boardFields)
+      previous = applyBoard(previous, board)
       const compact = { ...previous, actions: [] }
       validateBoard?.(compact, i)
       remaining -= boardBytes(previous)

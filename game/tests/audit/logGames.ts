@@ -7,8 +7,11 @@ import { Match } from '../../engine.ts'
 import { canPair, library } from '../../lists.ts'
 import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
-import type { BoardDetail, BoardEvent, ResourceChange, View } from '../../types.ts'
-import { groupBreakLog, logRows, replayBreaks, type BreakLog } from '../../ui/table/breakLog.ts'
+import { runnerExpert } from '../../puzzles/runnerExpert.ts'
+import { move, start as startPuzzle } from '../puzzles/play.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, View } from '../../types.ts'
+import { groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
+import { earlierReplaySteps } from '../../ui/table/logHistory.ts'
 import { summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkOwners, ledger } from './receiptChecks.ts'
@@ -19,7 +22,7 @@ const runner = Object.keys(decks).filter(id => decks[id].side === 'runner')
 const played = new Set<string>()
 const viewers = ['corp', 'runner', 'spectator', 'omni'] as const
 const coverage = new Map(viewers.map(viewer => [viewer, {
-  events: new Set<BoardEvent['kind']>(), resources: new Set<ResourceChange['kind']>(), facts: new Set<BoardDetail['kind']>(),
+  events: new Set<BoardEvent['kind']>(), resources: new Set<ResourceChange['kind']>(), facts: new Set<BoardReceipt['kind']>(),
 }]))
 let decisions = 0, details = 0, breaks = 0
 
@@ -78,7 +81,7 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
-  const tape = [previous.omni!], summaries: BreakLog[] = []
+  const tape = [previous.omni!], summaries: ChangeStep[] = []
   for (let step = 1; !g.winner; step++) {
     assert.ok(step <= 2200, 'Stalled game ' + seed)
     const side = g.actingSeat, turn = previous[side]
@@ -100,10 +103,11 @@ function game(c: string, r: string, index: number) {
         assert.ok(!rows.some(r => r.inferred), 'Unrecorded pool, tag or bad publicity change')
         const grouped = groupBreakLog(before, view, added, rows)
         const cascades = view.cascades?.filter(c => c.complete)
-        if (rows.length || cascades?.length) checkDisplay(view, {
+        const batch: ChangeStep = {
           mode: viewer === 'omni' ? 'replay' : 'live', step, turn: view.turn, rows, cascades,
           logCount: view.logCount, newLines: added.length, breaks: grouped,
-        }, all)
+        }
+        if (rows.length || cascades?.length) checkDisplay(view, batch, all)
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
         for (const d of view.resources ?? []) {
@@ -124,7 +128,7 @@ function game(c: string, r: string, index: number) {
         }
         if (viewer === 'omni') {
           tape.push(view)
-          summaries.push(...grouped)
+          if (rows.length || cascades?.length) summaries.push(batch)
           breaks += grouped.length
         }
       } catch (error) {
@@ -139,12 +143,37 @@ function game(c: string, r: string, index: number) {
   // the original viewer changes, clipped windows and multiple encounters.
   for (const index of [tape.length - 1, Math.floor(tape.length / 2)]) {
     const end = tape[index].logCount!
-    const earlier = replayBreaks(tape, index, end).reverse().flatMap(b => b.breaks ?? [])
-    assert.deepEqual(earlier, summaries.filter(b => b.last <= tape[index - 1].logCount!))
+    for (const count of [end, Math.min(end, 12)]) {
+      const earlier = earlierReplaySteps(tape, index, count).reverse()
+      assert.deepEqual(earlier, summaries.filter(b => b.step < index && b.logCount! >= end - count))
+    }
   }
   played.add(c)
   played.add(r)
 }
+
+// The seeded opponents don't use Pelangi. Exercise the actual subtype
+// choice between two consecutive puzzle frames, including the public view.
+function checkSubtype() {
+  const g = startPuzzle(runnerExpert.find(p => p.id === 'leapfrog')!, true)
+  move(g, 'play', 'into_the_depths')
+  move(g, /^R&D$/)
+  move(g, /^Install a program during the run/)
+  move(g, 'select', 'palisade')
+  move(g, /^Spend a virus/, 'pelangi')
+  const before = g.frame()
+  move(g, /^barrier$/)
+  const after = g.frame()
+  for (const viewer of viewers) {
+    const view = after[viewer]!
+    const { rows } = summarizeChanges(before[viewer]!, view)
+    checkOwners(viewer, view, rows)
+    assert.match(view.log.at(-1)!, /Tithe gains barrier this encounter/)
+    assert.deepEqual(rows.map(r => [r.label, r.logAt]), [['Tithe · barrier / sentry', view.logCount]])
+    for (const fact of view.boardReceipts ?? []) coverage.get(viewer)!.facts.add(fact.kind)
+  }
+}
+checkSubtype()
 
 // Preserve the two original seeded rounds. Rotate opponents within each
 // compatible pool, then deal any new Corp lists the stride missed.
@@ -168,8 +197,7 @@ const eventKinds: Record<BoardEvent['kind'], true> = {
   damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
 }
 const detailKinds: Record<BoardDetail['kind'], true> = {
-  boost: true, clicks: true, clickCost: true, counter: true, derez: true, flip: true, mark: true,
-  move: true, resolve: true, rez: true, transfer: true,
+  clicks: true, counter: true, derez: true, flip: true, mark: true, move: true, rez: true, subtype: true,
 }
 const resourceKinds: Record<ResourceChange['kind'], true> = {
   credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,
@@ -179,6 +207,6 @@ for (const [viewer, { events, resources, facts }] of coverage) {
   assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
   assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')
 }
-console.log({ games, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
+console.log({ games, targetedDecisions: 1, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
   boardEvents: Object.keys(eventKinds).length, boardDetails: Object.keys(detailKinds).length,
   resources: Object.keys(resourceKinds).length })

@@ -125,11 +125,24 @@ export function checkInterruption(child: Interruption, loading: boolean) {
 // Only synchronous execution has a current owner. Suspended generators
 // and their locals are never required to answer the next decision.
 let active: Activity[] = []
-function advance(owners: Activity[], flow: Flow<unknown>, input?: number) {
-  const previous = active
+let settling: Activity | undefined
+export function currentActivity() { return active.at(-1) }
+export function settlingActivity() { return settling }
+
+function advance<R>(owners: Activity[], flow: Flow<R>, input?: number, outcome?: Activity) {
+  const previous = active, prior = settling
   active = owners
+  settling = outcome
   try { return flow.next(input!) }
-  finally { active = previous }
+  finally { active = previous; settling = prior }
+}
+
+// The direct outcome of a paid action can be separated from its payment
+// by nested effects. A child has its own scope, including after a restore.
+function* outcome<R>(activity: Activity, flow: Flow<R>): Flow<R> {
+  let step = advance(active, flow, undefined, activity)
+  while (!step.done) step = advance(active, flow, yield step.value, activity)
+  return step.value
 }
 
 export function publish(event: Settlement) {
@@ -161,7 +174,7 @@ function register<S extends object, R>(
       } finally {
         close?.(state, !completed)
       }
-      return yield* settle(state)
+      return yield* outcome(owners.at(-1)!, settle(state))
     },
   }
 }
@@ -255,8 +268,8 @@ export function projectDecision(position: Position) {
   return reprojectDecision(position)
 }
 
-export function settleActivity({ owner, state }: Activity): Flow<unknown> {
-  return domain(owner).settle(state)
+export function settleActivity(activity: Activity): Flow<unknown> {
+  return outcome(activity, domain(activity.owner).settle(activity.state))
 }
 
 // Settle one active game entity at a time. A new decision retains only

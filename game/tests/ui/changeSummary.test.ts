@@ -351,7 +351,7 @@ test('Silent decisions stay in order at the same log position without repeating 
   const receipts = logReceipts(logWindow(view), view.logCount, history)
   assert.deepEqual(receipts.get(view.log.length)?.map(r => [r.step, r.standalone]), [[2, true], [3, true]])
   for (let step = 4; step <= 41; step++) history = changeHistory(history, { ...silent, step })
-  assert.deepEqual(history.map(b => b.step), Array.from({ length: 20 }, (_, i) => 41 - i))
+  assert.deepEqual(history.map(b => b.step), Array.from({ length: 41 }, (_, i) => 41 - i))
   assert.equal(changeHistory(history, { ...silent, step: 42, rows: [] }), history)
 })
 

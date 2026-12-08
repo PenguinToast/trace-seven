@@ -120,6 +120,7 @@ const outcome = opt(shape({ ...run, kind: oneOf('success', 'jack', 'stop', 'ice'
 const piece = shape({ id: card, uid: token })
 const replacement = opt(shape({ server: token, source: piece, target: opt(token), total: opt(count) }))
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
+const clickCost = (v: unknown) => pips(v) && Number(v) > 0
 const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), ...fields })
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
@@ -130,10 +131,10 @@ const events = {
   reveal: event({ side, source: opt(card), ids: opt(list(card)), from: opt(oneOf('deck', 'hand', 'discard', 'installed', 'aside')) }),
   aside: event({ side, from: opt(oneOf('deck')) }),
   shuffle: event({ side, source: opt(card), from: opt(oneOf('hand', 'discard')), count: opt(count) }),
-  purge: event({ side, removed: opt(list(shape({ uid: token, amount: count }))) }),
+  purge: event({ side, clickCost: opt(clickCost), removed: opt(list(shape({ uid: token, amount: count }))) }),
   iceSwap: event({ side, first: token, second: token }),
-  play: event({ ...movement, id: card }),
-  resolve: event({ side, id: card, uid: token, destination: oneOf('discard', 'removed') }),
+  play: event({ ...movement, id: card, clickCost: opt(clickCost) }),
+  resolve: event({ side, id: card, uid: token, owner: opt(ordinal), destination: oneOf('discard', 'removed') }),
   forfeit: event({ side, id: card, uid: opt(token) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
@@ -142,7 +143,7 @@ const events = {
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
   recover: event({ side, source: opt(card), handUid: opt(token), revealed: opt(v => v === true) }),
   transfer: event({ side, source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
-    destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true) }),
+    destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal) }),
   discard: event({ side, count }),
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),
@@ -155,7 +156,7 @@ const events = {
     side, outcome, start: opt(shape({ ...run, badPub: opt(count) })), blockedSteal: opt(card), bypass: opt(bool),
     redirect: opt(shape({ from: token, fromIceAhead: count, server: token, iceAhead: count })),
     replacement,
-    boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer) })),
+    boost: opt(shape({ source: token, ice: token, from: integer, to: integer, matched: opt(integer), paymentAt: opt(ordinal) })),
     break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
     access: cardAccess,
   }),
@@ -170,7 +171,7 @@ const resourceReasons = {
 } satisfies Record<Extract<ResourceChange['owner'], string>, true>
 const slotReceipt = shape({ kind: token, at: ordinal, uid: token })
 const boardReceipt = byKind({
-  rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, move: slotReceipt, flip: slotReceipt, resolve: slotReceipt,
+  rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, move: slotReceipt, flip: slotReceipt, resolve: slotReceipt, subtype: slotReceipt,
   counter: shape({ kind: token, at: ordinal, uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement'), amount: nonzero }),
   clicks: shape({ kind: token, at: ordinal, side, amount: nonzero }),
   clickCost: shape({ kind: token, at: ordinal, side, amount: v => pips(v) && Number(v) < 0 }),
@@ -274,11 +275,17 @@ const viewShape = shape({
 // Reject future lines, and missing owners on boards declaring full receipts.
 const view: Rule = (value, budget) => {
   if (!viewShape(value, budget)) return false
-  const { receipts, logCount, resources, cascades, boardReceipts } = value as View
+  const { receipts, logCount, resources, cascades, boardReceipts, events } = value as View
   const visible = (at: number) => logCount !== undefined && at <= logCount
   const owned = ({ owner }: { owner?: string | number }) =>
     typeof owner === 'number' ? visible(owner) : owner !== undefined || !receipts
   return (!receipts || logCount !== undefined) &&
+    !events?.some(e => {
+      if (e.kind === 'transfer' && e.revealAt !== undefined) return !e.revealed || e.revealAt > e.at || !visible(e.revealAt)
+      if (e.kind === 'resolve' && e.owner !== undefined) return !e.offset || e.owner > e.at || !visible(e.owner)
+      if (e.kind === 'run' && e.boost?.paymentAt !== undefined) return e.boost.paymentAt > e.at || !visible(e.boost.paymentAt)
+      return false
+    }) &&
     !resources?.some(r => !owned(r) || (r.fundingAt !== undefined && !visible(r.fundingAt))) &&
     !cascades?.some(c => !owned(c)) && !boardReceipts?.some(r =>
       !visible(r.at) || (r.kind === 'transfer' && (r.eventAt < r.at || !visible(r.eventAt))))

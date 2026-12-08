@@ -746,13 +746,19 @@ test('Playback files validate semantic moves, private perspectives and bounded b
   tape.moves = [{ kind: 'opening' }, { kind: 'private', actor: 'corp' }]
   const file = JSON.parse(await replayJSON(tape).text())
   assert.deepEqual(file.steps.map((s: { move: unknown }) => s.move), tape.moves)
+  const newer = structuredClone(tape)
+  Object.assign(newer.views[0], { futureControl: 'private' })
+  assert.deepEqual(JSON.parse(await replayJSON(newer).text()), file)
   assert.equal((await openReplay({ ...structuredClone(file), reportedMove: 1 })).tape.reportedMove, 1)
   const imported = structuredClone(file)
   imported.reportedMove = 1
   imported.steps[0].board.runner.unknown = 'private data'
+  imported.steps[0].board.futureOverlay = { label: 'newer build' }
+  imported.steps[1].board.futureOverlay = { label: 'another move' }
   const fromDisk = await importReplay(new Blob([new Uint8Array(gzipSync(JSON.stringify(imported)))]))
   assert.equal(fromDisk.gzip, undefined)
   assert.equal(fromDisk.tape.reportedMove, undefined)
+  for (const view of fromDisk.tape.views) assert.ok(!('futureOverlay' in view))
   assert.deepEqual(JSON.parse(await replayJSON(fromDisk.tape).text()), file)
 
   const invalid = (move: object, board = file.steps[1].board) =>
@@ -763,6 +769,13 @@ test('Playback files validate semantic moves, private perspectives and bounded b
   await invalid({ kind: 'legacy', actor: 'corp', message: msg('Hidden card') })
   await invalid(move, { ...board, actions: [] })
   await invalid(move, { ...board, stops: {} })
+  await invalid(move, { ...board, constructor: {} })
+  await invalid(move, { ...board, eventDrop: -1 })
+  for (const change of [{ logDrop: 0 }, { prepared: 'private' }, { corp: undefined }]) {
+    const changed = structuredClone(file)
+    Object.assign(changed.steps[0].board, change)
+    await assert.rejects(importReplay(json(changed)), /move 0/)
+  }
   await invalid(move, { ...board, rig: [{ uid: 'selected', selected: true }] })
   await invalid(move, { ...board, runner: { ...board.runner, identityAbility: { caption: 'Live', clickCost: 1, used: false } } })
   await invalid(move, { ...board, corp: { ...board.corp, deckOrder: [] } })

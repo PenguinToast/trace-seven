@@ -149,6 +149,26 @@ test('Hush allows payment on Attini at threat 3 until it leaves the host', () =>
   assert.equal(g.money('runner'), 28)
 })
 
+test('Afterimage owns the bypass payment across The Twinning’s intervening gain', () => {
+  const g = fixture()
+  const ice = rez(g, 'lethe')
+  put(g, 'afterimage')
+  put(g, 'penumbral_toolkit')
+  put(g, 'the_twinning')
+  run(g, ice)
+  play(g.encounterIce(ice))
+  for (const side of ['corp', 'runner'] as const) {
+    const view = g.project(side)
+    const payment = view.resources!.find(d => d.reason === 'paid')!
+    const at = (n: number) => view.log[view.log.length + n - view.logCount! - 1]
+    assert.equal(payment.amount, -2)
+    assert.equal(typeof payment.owner, 'number')
+    assert.equal(at(payment.fundingAt!), 'Spent 2 from Penumbral Toolkit')
+    assert.match(at(payment.fundingAt! + 1), /^The Twinning/)
+    assert.equal(at(Number(payment.owner)), 'Bypassed Lethe · Afterimage · 2 stealth credits')
+  }
+})
+
 test('Afterimage bypasses Lethe with stealth credits but does not avoid its tag', () => {
   const g = fixture()
   const ice = rez(g, 'lethe')

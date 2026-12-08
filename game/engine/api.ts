@@ -721,8 +721,7 @@ export interface Game {
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
-  gain(side: Side, n: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund'): void
-  claimPayment(target?: Piece): void
+  gain(side: Side, n: number, source?: Piece | string, receipt?: 'included'): void
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void

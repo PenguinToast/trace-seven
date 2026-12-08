@@ -331,7 +331,7 @@ While your opponent plays, the decision panel shows the side and remaining click
 
 Open **Match log** or press **L** by default to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Hover over a card name for a preview or select it for rules. Consecutive identical events can share a repeat count.
 
-Tap an entry with a chevron to see its details. For example, expand **Corp gains 3 credits · Nico Campaign** to see 3 credits leave the card and enter the Corp’s pool. Tap the card name itself to read the card. Turn on **Detailed log** to expand all available details in both the sidebar and the full log. This browser remembers your choice. Search also shows the details of matching entries.
+Tap an entry with a chevron to see its details. For example, expand **Corp gains 3 credits · Nico Campaign** to see 3 credits leave the card and enter the Corp’s pool. Tap the card name itself to read the card. Turn on **Detailed log** to expand all available details in both the sidebar and the full log. This browser remembers your choice. Search also shows the details of matching entries. During a replay you can expand earlier entries without stepping back. Older files may have fewer details.
 
 If two actions cost the same, expand each one to check its own payment. A card that pays out twice gets two sets of details. A refund or another ability that triggers after payment keeps its own entry.
 

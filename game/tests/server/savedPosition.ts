@@ -28,9 +28,16 @@ export async function earlierOffer(db: Client, match: Match, edit: (frame: Frame
 export function withHistoricalResolution(
   step: Pick<Step, 'rev' | 'frame'>, prior: ArchiveBase | undefined, change: (resolution: ResolutionState) => void,
 ) {
+  return withSavedPosition(step, prior, state => change(state.engine!.resolution))
+}
+
+// Model a different writer while retaining the production integrity check.
+export function withSavedPosition(
+  step: Pick<Step, 'rev' | 'frame'>, prior: ArchiveBase | undefined, change: (state: ArchiveBase['state']) => void,
+) {
   const saved = readStored(step.frame)
   const state = structuredClone(expandArchive(saved, step.rev, prior).state)
-  change(state.engine!.resolution)
+  change(state)
   const { hash, delta, ...header } = saved
   const canonical = JSON.stringify({ ...header, rev: step.rev, state }, (_key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)

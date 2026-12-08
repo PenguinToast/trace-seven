@@ -23,9 +23,9 @@ export const firstHQ = (g: Game) => at('hq')(g) && g.flags['success:hq'] === 1
 
 export const mu = () => 1
 
-export const earn = (n: number, receipt?: 'refund'): Effect =>
+export const earn = (n: number): Effect =>
   orderAs('fixed', function* (g) {
-    g.gain('runner', n, undefined, receipt)
+    g.gain('runner', n)
   })
 
 export const place = (n: number, type: 'power' | 'virus' = 'power'): Effect =>

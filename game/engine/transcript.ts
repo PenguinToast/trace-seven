@@ -40,9 +40,7 @@ export class History {
   }
 
   silent(event: SeatEvent) {
-    const entry = Object.freeze({ ...event, at: this.count, offset: ++this.offset })
-    this.events.push(entry)
-    return entry
+    this.events.push(Object.freeze({ ...event, at: this.count, offset: ++this.offset }))
   }
 
   endStep() {
@@ -83,6 +81,8 @@ function shuffleMessage(side: Side, { count: n, from }: ShuffleBatch, card?: L.M
 }
 
 export class Transcript {
+  // A resumed frame retains the capabilities of the recording that made it.
+  hasReceipts = true
   private seats = { corp: new History('corp'), runner: new History('runner'), omni: new History('omni') }
   private publicHistory?: History
   private histories = Object.values(this.seats)
@@ -115,6 +115,12 @@ export class Transcript {
   }
 
   append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
+    const cost = this.basicCost
+    if (!audience && cost && event?.kind === cost.kind && event.side === cost.side &&
+        (event.kind === 'purge' || event.uid === cost.uid)) {
+      event = { ...event, clickCost: cost.amount }
+      this.basicCost = undefined
+    }
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
@@ -123,14 +129,10 @@ export class Transcript {
       this.detail(this.breakCost)
       this.breakCost = undefined
     }
-    const cost = this.basicCost
-    if (!audience && cost && event?.kind === cost.kind && (event.kind === 'purge' || event.uid === cost.uid)) {
-      this.detail({ kind: 'clickCost', side: cost.side, amount: cost.amount })
-      this.basicCost = undefined
-    }
   }
 
   resetDetails() {
+    this.hasReceipts = true
     for (const history of this.histories) history.boardReceipts.length = 0
     this.resolutions = undefined
     this.basicCost = undefined
@@ -165,20 +167,25 @@ export class Transcript {
   movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: L.StructuredLog) {
     if (text) this.append(text, undefined, event)
     else for (const history of this.histories) {
-      history.silent(event)
-      if (event.kind !== 'resolve') continue
+      if (event.kind !== 'resolve') {
+        history.silent(event)
+        continue
+      }
       const play = history.events.findLast(e => e.kind === 'play' && e.uid === event.uid)
-      // An immediate cleanup already shares the typed play event. For
-      // paused plays, prefer their own final effect to the original play.
-      if (play && play.at > history.previous) continue
-      const at = this.resolutions?.get(event.uid)?.[history.viewer] ?? play?.at
-      if (at) history.boardReceipts.push(Object.freeze({ kind: 'resolve', uid: event.uid, at }))
+      // Immediate cleanup shares the play. Paused plays may have a more
+      // recent effect of their own, even with intervening nested triggers.
+      const owner = play && play.at > history.previous ? undefined : this.resolutions?.get(event.uid)?.[history.viewer] ?? play?.at
+      history.silent(owner ? { ...event, owner } : event)
     }
   }
 
-  boost(change: BreakerBoost) {
+  boost(change: BreakerBoost, payment?: Record<Viewer, number>) {
     const boost = Object.freeze(change)
-    for (const history of this.histories) history.silent({ kind: 'run', side: 'runner', boost })
+    for (const history of this.histories) {
+      const paymentAt = payment?.[history.viewer]
+      history.silent({ kind: 'run', side: 'runner', boost: paymentAt && paymentAt !== history.count
+        ? Object.freeze({ ...boost, paymentAt }) : boost })
+    }
   }
 
   draw(side: Side, uids: string[], source?: string) {
@@ -217,10 +224,9 @@ export class Transcript {
   private transfer(move: TransferEvent, reveal?: Record<Viewer, number>) {
     const { handUid, ...publicMove } = move
     for (const history of this.histories) {
-      const { at, offset } = history.silent(history.hasSeatView(move.side) && handUid ? move : publicMove)
-      if (reveal) history.boardReceipts.push(Object.freeze({
-        kind: 'transfer', side: move.side, at: reveal[history.viewer], eventAt: at, offset,
-      }))
+      const event = history.hasSeatView(move.side) && handUid ? move : publicMove
+      const revealAt = reveal?.[history.viewer]
+      history.silent(revealAt && revealAt !== history.count ? { ...event, revealAt } : event)
     }
   }
 

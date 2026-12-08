@@ -13,9 +13,9 @@ function respond(g: Match) {
     g.apply(seat, choose(g.project(seat), 'hard', memory))
   }
 }
-export function start(p: Puzzle) {
+export function start(p: Puzzle, spectators = false) {
   const { corp, runner } = puzzleDecks(p)
-  const g = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  const g = new Match(puzzleSeed(p), corp, runner, undefined, p, spectators)
   attempts.set(g, { player: p.side, memory: {} })
   respond(g)
   return g

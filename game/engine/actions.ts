@@ -91,7 +91,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       exec: function* () {
         g.changeClicks(side, -cost, undefined, 'included')
         if (o.kind === 'purge' || (o.kind === 'play' && actionKind(o) !== 'install'))
-          g.transcript.basicCost = { side, amount: -cost, kind: o.kind, uid: o.card }
+          g.transcript.basicCost = { side, amount: cost, kind: o.kind, uid: o.card }
         return yield* resolve()
       },
     })
@@ -99,7 +99,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   add(
     action('credit', msg('Gain 1 credit'), undefined, function* () {
       g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
-      g.gain(side, 1, undefined, 'credit')
+      g.gain(side, 1, undefined, 'included')
       return yield* g.emit('basicCredit', pl.identity)
     }),
   )
@@ -217,7 +217,6 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
   g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
-  g.claimPayment()
   return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
 }, (child, state) =>
   state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :

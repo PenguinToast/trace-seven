@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { enrichReceipts } from '../../server/enrichReceipts.ts'
+import { fixture, live, step } from '../rulings/corpRulingsHelpers.ts'
 import { decks } from '../../catalog.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
+import { withSavedPosition } from './savedPosition.ts'
+import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
 import type { Match } from '../../server/model.ts'
-import type { Action } from '../../types.ts'
+import type { Action, ResourceChange } from '../../types.ts'
 import { validateProgress, validateSelection } from '../../server/progressSchema.ts'
 import { PositionLinks } from '../../server/positionLinks.ts'
 import { currentAction, turnFlags } from '../../server/positionActions.ts'
@@ -17,6 +20,95 @@ const match: Match = {
     runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   },
 }
+
+test('a new board fact remains checksummed across cold reads and rewind without entering an older export', () => {
+  const game = deal(match)
+  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const opening = { rev: 0, parent: -1, side: game.actingSeat, frame: bytes }
+  const future = withSavedPosition(opening, undefined, state => {
+    state.facts.board.preview = { $v: [1, { hidden: 'corp only' }] }
+  })
+  const start = { ...opening, frame: future.bytes }
+  const { base, game: resumed } = restoreGame(match, [start])
+  for (const board of Object.values(base.boards)) assert.ok(!('preview' in board))
+  assert.deepEqual(base.state.facts.board.preview, { $v: [1, { hidden: 'corp only' }] })
+  const actor = resumed.actingSeat
+  resumed.apply(actor, resumed.project(actor).actions.find(a => a.kind === 'keep')!.key)
+  const next = archiveStep({ frame: resumed.frame(), menu: resumed.menu() }, { kind: 'private', actor }, 1, base, resumed)
+  const path = [start, { rev: 1, parent: 0, side: actor, frame: next.bytes }]
+  const head = restoreGame({ ...match, head: 1, revision: 1 }, path)
+  assert.deepEqual(head.game.menu(), resumed.menu())
+  assert.deepEqual(restorePosition(base, match).menu(), game.menu())
+
+  const damaged = expandArchive(readStored(start.frame), 0)
+  delete damaged.state.facts.board.preview
+  assert.throws(() => damaged.boards, /incomplete/)
+  const malformed = withSavedPosition(opening, undefined, state => {
+    state.facts.board.preview = { $v: [16, 'invalid audience'] }
+  })
+  assert.throws(() => malformed.base.boards, /audience/)
+})
+
+test('resuming a pre-receipt credit preserves its original attribution until the next decision', () => {
+  const game = deal(match)
+  for (const kind of ['keep', 'keep', 'credit']) {
+    const actor = game.actingSeat
+    game.apply(actor, game.project(actor).actions.find(a => a.kind === kind)!.key)
+  }
+  const frame = game.frame()
+  for (const board of [frame.corp, frame.runner, frame.omni!]) {
+    delete board.receipts
+    delete board.boardReceipts
+    for (const entry of board.resources!) delete entry.owner
+  }
+  const { bytes } = archiveStep({ frame, menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const restored = restorePosition(expandArchive(readStored(bytes), 0), match)
+  for (const side of ['corp', 'runner'] as const) {
+    const view = restored.project(side)
+    assert.equal(view.receipts, undefined)
+    assert.deepEqual(view.resources, frame[side].resources)
+  }
+  restored.apply('corp', restored.project('corp').actions.find(a => a.kind === 'credit')!.key)
+  const view = restored.project('corp')
+  assert.equal(view.receipts, true)
+  assert.equal(view.resources![0].owner, view.logCount)
+})
+
+test('migration links both campaign payouts only when every perspective matches', () => {
+  const m = { ...match, seed: 'rules', room: 'table', spectators: false, seats: {
+    ...match.seats, corp: { ...match.seats.corp, deck: decks['starter-corp'] },
+  } }
+  const game = fixture(true)
+  live(game, 'nico_campaign').counters.credit = 3
+  live(game, 'nico_campaign')
+  step(game, 'keep')
+  const parent = archiveStep({ frame: game.frame() }, { kind: 'opening' }, 0, undefined, game).base
+  step(game, 'keep')
+  const frame = game.frame()
+  const seats = ['corp', 'runner', 'spectator', 'omni'] as const
+  const expected = game.frame()
+  for (const side of seats) {
+    const view = frame[side]!
+    delete view.receipts
+    delete view.boardReceipts
+    for (const change of view.resources!) delete change.owner
+  }
+  function backfill() {
+    const { bytes } = archiveStep({ frame }, { kind: 'keep', actor: 'runner' }, 1, parent, game)
+    const saved = readStored(bytes)
+    return enrichReceipts(parent, expandArchive(saved, 1, parent), saved, m)
+  }
+  const recovered = backfill()
+  assert.ok(recovered)
+  for (const side of seats) {
+    const owners: ResourceChange['owner'][] = recovered[side]!.resources!.map(change => change.owner)
+    assert.deepEqual(owners, expected[side]!.resources!.map(change => change.owner))
+    assert.equal(new Set(owners).size, 2)
+  }
+  frame.spectator!.corp.credits++
+  assert.equal(backfill(), undefined)
+  assert.equal(frame.spectator!.receipts, undefined)
+})
 
 test('a restored encounter keeps its own declarations and distinguishes earlier installations of the same piece', () => {
   const game = deal(match)
