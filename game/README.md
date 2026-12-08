@@ -738,7 +738,7 @@ The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. T
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
 
-From the repository root, run `python3 -B game/monitoring/publish_dashboards.py check` before committing. Pull requests validate the definitions. When changes reach `main`, the home runner publishes both dashboards and waits for Grafana to return the matching definitions from the **Trace Seven** folder. To restore an earlier dashboard, revert its JSON change in Git. [Dashboard workflow](../.github/workflows/dashboards.yml)
+From the repository root, run `python3 -B game/monitoring/publish_dashboards.py check` before committing. Pull requests validate the definitions. When changes reach `main`, the home runner publishes the complete dashboard directory and verifies it in Grafana's **Trace Seven** folder. Add, split or remove dashboards by editing that directory. To restore an earlier dashboard, revert its JSON change in Git. [Dashboard publishing guide](monitoring/README.md#refactor-the-dashboards) · [Dashboard workflow](../.github/workflows/dashboards.yml)
 
 The public HTTPS probe checks whether the game accepts traffic. The guest probe obtains a temporary guest cookie, connects over WebSocket, and reads the serving release. It closes the connection after the hello reply, without creating an account or starting a match.
 
