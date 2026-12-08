@@ -5,19 +5,19 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-remote-contests'
+const notesId = 'skirmish-saves-replays'
 const notes: ReleaseNotes = {
-  title: 'A costly run',
+  title: 'Skirmish, saves and replays',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'On Hard, the Corp plans its draws to avoid filling HQ with agendas. It uses both decklists to order cards in R&D and decide when to pay for traps or extra tags.',
-    'On Hard, the Corp times damage based on how fast you can refill your grip. The Runner weighs whether an optional effect is worth taking a tag.',
-    'On Hard, the Corp may risk an agenda to make you spend clicks and credits. The Runner can save up to challenge a remote or access more cards at once.',
+    'On Hard, the Corp picks ice to counter your breakers and looks for chances to score or win by dealing damage.',
+    'On Hard, the Runner saves up for expensive steals and weighs whether an extra access is worth taking a tag.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
-    'Replay files take up less space and skip changes to timing settings.',
-    'Replays now distinguish giving, taking and removing a tag.',
-    'Replays show which effect you chose on a revealed card, even when it stays facedown.',
+    'New games can resume mid-effect after an update. Changes to Smart timing apply to later decisions.',
+    'Replays keep the original board and result even if card rules change. Older links still open at the right move.',
+    'Replay moves show which effect you chose on a revealed card and distinguish giving, taking and removing tags.',
+    'Replay files are smaller and skip changes to timing and payment settings.',
     'Open an older replay and export it again to save it in the new format.',
   ],
 }

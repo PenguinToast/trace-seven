@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## What’s new after build 181 · December 7, 2026
+
+Compared the 44 commits from live build 181 (`0b3a7e5d`) through `6858cdd0` with the [upcoming release notes](server/releases.ts). A read-only ledger check confirmed the release ID was unused. The production build, static checks, 12 translation packs and all 11 initialization and release tests passed.
+
+The What’s new dialog passed all 68 emulated configurations above. Each opened the notes in English as a guest and in a second language as a signed-in player, rotating through all 12 translations. Checked the title and every bullet, scrolling to the end, closing the dialog, touch rotation, desktop keyboard focus and mixed touch and mouse input. No physical devices were tested.
+
 ## Full recovery rerun and fresh seeds · December 7, 2026
 
 The stronger [recovery checks](fuzz.ts) passed on the first attempt for all 6,000 seeds at `8d68d1a4`. Repeated the [original seven groups](#cold-recovery-under-nested-effects--december-7-2026) with the same settings, then added 1,000,000 to each seed for the fresh games. Both sets used Bun with `NODE_ENV=production CHECK_CONTINUATIONS=1`. Checked the seed lists, exit codes, wins and frame counts for all 400 batches of 15.
