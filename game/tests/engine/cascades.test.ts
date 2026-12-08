@@ -50,7 +50,7 @@ test('Pharos distinguishes an unbroken end-the-run row from a broken or skipped 
     faceIce(g)
     if (breakOne) {
       const action = g.project('runner').actions.find(a => a.breakQuote)!
-      g.record('runner', action.key, { breakPlan: { ice: action.breakQuote!.ice, subs: [1] } })
+      g.apply('runner', action.key, { breakPlan: { ice: action.breakQuote!.ice, subs: [1] } })
     }
     step(g, 'continue')
     const rows = result(g).rows

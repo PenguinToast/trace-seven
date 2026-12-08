@@ -126,7 +126,7 @@ test('Yakov pays for each trashed copy and manual timing distinguishes the two t
   }
 })
 
-test('Vera selects the exact revealed copy even with a restored menu, without exposing grip UIDs', () => {
+test('Vera selects the exact revealed copy without exposing grip UIDs', () => {
   const g = fixture()
   const vera = live(g, 'vera_ivanovna_shuyskaya')
   const scorer = agenda(g, 'offworld_office')
@@ -139,12 +139,10 @@ test('Vera selects the exact revealed copy even with a restored menu, without ex
   const menu = g.menu()
   const chosen = menu[g.runner.hand.indexOf(second)]
   assert.ok(chosen)
-  g.restoreMenu(menu.toReversed())
   const actions = g.project('corp').actions
   assert.ok(actions.every((a) => !a.card && !Object.getOwnPropertySymbols(a).length))
   assert.deepEqual(g.project('runner').actions, [])
-  const input = g.record('corp', actions[g.menu().indexOf(chosen)].key)
-  assert.ok('choice' in input && input.choice === chosen)
+  g.apply('corp', actions[g.menu().indexOf(chosen)].key)
   assert.equal(second.zone, 'discard')
   assert.equal(first.zone, 'hand')
 })

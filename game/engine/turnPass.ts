@@ -19,7 +19,7 @@ const rootPrice = Math.max(...Object.values(cards)
   .filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0))
 
 // This is a quote for the *first* paid opportunity, before refills, triggers
-// and the mandatory draw. Only the private replay stores the fingerprint.
+// and the mandatory draw. Only the private game state stores the fingerprint.
 export function turnPassQuote(g: Game, side: Side, options: Option[], stackChanges: number) {
   const decision = { side, phase: 'start-window', window: 'start-window' as const, options }
   const menu = options.flatMap(o => {

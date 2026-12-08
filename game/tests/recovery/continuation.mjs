@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { checkPlayable, Interruption } from '../../engine/interruption.ts'
 import { answerQuestion, checkInterruption, positionAt, settleActivity } from '../../engine/effects.ts'
-import { committedPsiBids } from '../../engine/payments.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { semanticIds } from '../../engine/choices.ts'
 import { selectionKey } from '../../engine/decisionIdentity.ts'
@@ -15,6 +14,14 @@ import { validateBoundary } from '../../server/obligations.ts'
 import { PositionLinks } from '../../server/positionLinks.ts'
 import { validateProgress } from '../../server/progressSchema.ts'
 import { restoreOffer, restorePosition } from '../../server/recording.ts'
+
+// Part of the frozen observation, independent of how rules execute.
+function committedPsiBids({ active, choice, selection }) {
+  if (choice.contest === 'psi' && choice.choose === 'bid' && selection.corp !== undefined)
+    return { corp: selection.corp }
+  const contest = active.findLast(a => a.owner.mechanic === 'psi')
+  if (contest) return { corp: contest.state.corp, runner: contest.state.runner }
+}
 
 const identity = owner => owner.card ?? '@' + owner.mechanic
 const digest = value => createHash('sha256').update(JSON.stringify(value, (key, item) =>
@@ -242,12 +249,11 @@ function verifyLine(item) {
     if (line === 'tyr' && g.decisionState().active.some(a => a.owner.card === 'tyr')) {
       assert.equal(g.rig.length, 2)
       for (const [i, option] of g.project('corp').actions.entries()) {
-        const reordered = load()
-        const stale = reordered.wireKey(i)
-        reordered.restoreMenu([...reordered.menu()].reverse())
-        reordered.reissueMenu('new-presentation')
-        assert.throws(() => reordered.apply('corp', stale), /stale/)
-        const { game: fork } = applyCold(item, base, reordered, inputId(g, i))
+        const reissued = load()
+        const stale = reissued.wireKey(i)
+        reissued.reissueMenu('new-presentation')
+        assert.throws(() => reissued.apply('corp', stale), /stale/)
+        const { game: fork } = applyCold(item, base, reissued, inputId(g, i))
         assert.equal(fork.corp.credits, g.corp.credits + 3)
         assert.deepEqual(fork.rig.map(p => p.uid), g.rig.filter(p => p.uid !== option.card).map(p => p.uid))
         assert.ok(complete(fork))

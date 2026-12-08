@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { type Match } from '../../server/model.ts'
-import { deal, decode, restoreGame, type Step } from '../../server/recording.ts'
-import { encode } from './legacyRecording.ts'
+import { deal, restoreGame, type Step } from '../../server/recording.ts'
+import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
+import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
 import { version } from '../../version.ts'
 
@@ -78,41 +79,55 @@ test('public access reports HQ without order or handles and hides unrevealed R&D
   }
 })
 
-test('revoking spectators preserves saved play and never falls back to another view', async () => {
+test('revoking spectators preserves saved play and never falls back to another view', () => {
   const m = table(), g = deal(m)
   const frame = g.frame()
   const head = { rev: 0, parent: -1, frame }
-  const opening: Step = { ...head, side: 'corp', key: '', frame: encode(frame, g.menu(), g.recoveryDigest()) }
-  const restore = () => restoreGame(m, [opening], async () => new Map([[0, opening]]))
-  const restored = await restore()
+  const { bytes } = archiveStep({ frame, menu: g.menu(), build: version }, { kind: 'opening' }, 0, undefined, g)
+  const opening: Step = { ...head, side: 'corp', frame: bytes }
+  const restore = () => restoreGame(m, [opening]).game
+  const restored = restore()
   assert.deepEqual(restored.frame().spectator, frame.spectator)
   assert.throws(() => spectatorSnapshot(m, { ...head, frame: { ...frame, spectator: undefined } }))
   m.spectators = false
   assert.throws(() => spectatorSnapshot(m, head))
-  const closed = await restore()
+  const closed = restore()
   assert.equal(closed.frame().spectator, undefined)
   assert.deepEqual(closed.frame().corp, frame.corp)
   assert.deepEqual(closed.frame().runner, frame.runner)
+  // The first delta after revocation must not inherit the public board.
+  closed.apply('corp', frame.corp.actions.find(a => a.kind === 'keep')!.key)
+  const base = expandArchive(readStored(bytes), 0)
+  const next = archiveStep({ frame: closed.frame(), menu: closed.menu(), build: version },
+    { kind: 'keep', actor: 'corp' }, 1, base, closed)
+  const saved = readStored(next.bytes)
+  assert.equal(saved.base, 0)
+  assert.equal(expandArchive(saved, 1, base).boards.spectator, undefined)
+  assert.ok(base.boards.spectator)
 })
 
 function recording(m: Match) {
   const g = deal(m), path: Step[] = []
-  function save(side: Step['side'], key: string) {
+  let base: ArchiveBase | undefined
+  function save(side: Step['side'], move: PlaybackMove) {
     const rev = path.length
-    path.push({ rev, parent: rev - 1, side, key, frame: encode(g.frame(), g.menu(), g.recoveryDigest()) })
+    const next = archiveStep({ frame: g.frame(true), menu: g.menu(), build: version }, move, rev, base, g)
+    base = next.base
+    path.push({ rev, parent: rev - 1, side, frame: next.bytes })
     m.head = rev
   }
-  save('corp', '')
+  save('corp', { kind: 'opening' })
   function record(key: string) {
-    const side = g.actingSeat, parentDigest = g.recoveryDigest()
-    const input = g.record(side, key)
-    save(side, JSON.stringify({ key, input, parentDigest }))
+    const side = g.actingSeat
+    const move = playedMove(g.project(side), key, {}, side, g.playbackMode(side, key))
+    g.apply(side, key)
+    save(side, move)
   }
-  const restore = () => restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
-  return { g, path, record, restore }
+  const restore = () => restoreGame(m, path).game
+  return { g, record, restore }
 }
 
-test('a save between trace bids restores the public strengths and the Runner’s pending keys', async () => {
+test('a save between trace bids restores the public strengths and the Runner’s pending keys', () => {
   const m = table()
   m.seats.corp.deck = { ...decks['starter-corp'], cards: { winchester: 20 } }
   const { g, record, restore } = recording(m)
@@ -122,7 +137,7 @@ test('a save between trace bids restores the public strengths and the Runner’s
     assert.ok(a)
     record(a.key)
   }
-  const restored = await restore()
+  const restored = restore()
   const { runner, corp, spectator } = restored.frame()
   assert.deepEqual(runner.traceBid, {
     id: 'winchester', uid: runner.run!.ice, base: 4, corp: 1, link: 0, consequence: 'Trash 1 installed program',
@@ -141,16 +156,16 @@ test('a save between trace bids restores the public strengths and the Runner’s
   assert.equal(event.runner, 5)
 })
 
-test('a Cultivate save resumes mid-order and still checks the selected copy', async () => {
+test('a Cultivate save resumes mid-order and still checks the selected copy', () => {
   const m = table()
   m.seats.corp.deck = { ...decks['starter-corp'], cards: { cultivate: 20 } }
-  const { g, path, record, restore } = recording(m)
+  const { g, record, restore } = recording(m)
   for (const kind of ['keep', 'keep', 'play', 'select', 'select', 'select']) {
     const v = g.project(g.actingSeat)
     const a = v.actions.find(a => a.kind === kind)!
     record(a.key)
   }
-  const restored = await restore()
+  const restored = restore()
   const { corp, runner, spectator } = restored.frame()
   assert.deepEqual(corp.pickProgress?.orderedPrints, ['cultivate'])
   assert.deepEqual(corp.pickSteps?.map(step => step.id), ['cultivate', 'cultivate', undefined])
@@ -160,15 +175,9 @@ test('a Cultivate save resumes mid-order and still checks the selected copy', as
   assert.equal(spectator!.pickProgress, undefined)
   const next = corp.actions.at(-1)!
   const copy = restored.corp.deck.find(p => p.uid === next.card)
-  assert.deepEqual(restored.record('corp', next.key), g.record('corp', g.project('corp').actions.at(-1)!.key))
+  restored.apply('corp', next.key)
+  g.apply('corp', g.project('corp').actions.at(-1)!.key)
   assert.equal(restored.corp.deck[1], copy)
-  // Replacing the selected copy with an equally legal one must fail verification.
-  const step = path.at(-1)!, previous = decode(path.at(-2)!)
-  const other = previous.frame.corp.actions.findIndex(a => a.card === next.card)
-  assert.ok(other >= 0)
-  const move = JSON.parse(step.key!)
-  move.key = previous.frame.corp.actions[other].key
-  move.input.choice = previous.menu![other]
-  step.key = JSON.stringify(move)
-  await assert.rejects(restore(), /revision 6/)
+  assert.deepEqual(restored.corp.deck.map(p => p.uid), g.corp.deck.map(p => p.uid))
+  assert.deepEqual(restored.frame(), g.frame())
 })

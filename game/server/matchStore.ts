@@ -20,14 +20,11 @@ import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
-import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
-import { archiveStep, isStored, readArchiveBase, readRecordings, readStored, type ArchiveBase } from './boardStorage.ts'
-import { encodeV2, needsLegacyWriter } from './recordingRollout.ts'
-import { validateBoundary } from './obligations.ts'
+import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
+import { archiveStep, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
-import { playbackBoard } from '../engine/playback.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { actionMessage, historyPoint, matchHistory } from './history.ts'
+import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
@@ -126,7 +123,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   // Bind the last recorded board to the verified engine instance. Rollback
   // and branch changes evict that instance along with its cached base.
   const bases = new WeakMap<Game, ArchiveBase>()
-  const heads = new WeakMap<Match, Head & { archived: boolean; digest?: string; build?: string; projected?: boolean }>()
+  const heads = new WeakMap<Match, Head & { projected?: boolean }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
@@ -137,7 +134,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
-  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, move?: Move, caption?: Message) {
+  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, caption?: Message) {
     const f = game.frame(!!m.room)
     summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
@@ -163,45 +160,34 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    const base = await append(m, f, game.menu(), fact, side, move, game, caption)
-    if (base) bases.set(game, base)
+    const base = await append(m, f, fact, side, game, caption)
+    bases.set(game, base)
     cache(m, game)
     return f
   }
-  async function append(m: Match, f: Frame, menu: string[], fact: PlaybackMove, side?: Side, move?: Move, game?: Game, caption?: Message) {
+  async function append(m: Match, f: Frame, fact: PlaybackMove, side?: Side, game?: Game, caption?: Message) {
     const parent = m.head
     const cached = game && bases.get(game)
-    const legacy = parent < 0 ? await needsLegacyWriter(db) : game ? !cached : !isStored(
-      (await db.query<Step>('SELECT frame FROM steps WHERE id=$1 AND rev=$2', [m.id, parent])).rows[0].frame)
-    // Overlap writers do not call captureEngine. Give their nonterminal
-    // decisions the same checks before committing the legacy digest.
-    if (game && !game.winner) {
-      checkPlayable(game)
-      if (legacy) validateBoundary(game, game.decisionState())
-    }
-    if (parent < 0 && !legacy) game?.endLegacyVerification()
-    const digest = legacy ? game?.recoveryDigest() : undefined
-    const previous = legacy || parent < 0 ? undefined :
+    if (game && !game.winner) checkPlayable(game)
+    const previous = parent < 0 ? undefined :
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
-    const record = { frame: f, menu, digest, build: version, caption }
-    const archived = legacy ? undefined : archiveStep(record, fact, m.revision, previous, game)
-    const bytes = archived?.bytes ?? encodeV2(record)
+    const { bytes, base } = archiveStep({ frame: f, menu: game?.menu(), build: version, caption },
+      fact, m.revision, previous, game)
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
     else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
     m.head = m.revision
-    await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
+    await db.query('INSERT INTO steps(id,rev,parent,side,frame) VALUES ($1,$2,$3,$4,$5)', [
       m.id,
       m.head,
       parent,
       side || null,
-      legacy && move ? JSON.stringify(move) : null,
       bytes,
     ])
-    heads.set(m, { rev: m.head, parent, side, frame: f, digest, build: version, archived: !legacy })
+    heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
     await save(m)
-    return archived?.base
+    return base
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
   // keeping each perspective, the original recording and any prior raid loot.
@@ -218,62 +204,33 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       omni: frame.omni && end(frame.omni) }
     summarize(m, finished.runner)
     m.revision++
-    await append(m, finished, [], playedMove(frame.runner, 'concede'), 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
+    await append(m, finished, playedMove(frame.runner, 'concede'), 'runner')
     release(m.id)
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
   async function head(m: Match) {
     const cached = heads.get(m)
-    // A legacy head can be replaced in place by the maintenance transaction.
-    // Re-read until the match is on the immutable writer, even if a caller
-    // holds the same Match object and revision across commands.
-    if (cached?.rev === m.head && cached.archived) return cached
-    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
+    if (cached?.rev === m.head) return cached
+    const { rows } = await db.query<Step>('SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
-    const archived = isStored(rows[0].frame)
-    if (archived && !m.winner) {
-      // Only a verified engine can supply live controls. Divergent saves
-      // still have an inspectable, read-only board and can be rewound.
-      const stored = readStored(rows[0].frame)
+    if (!m.winner) {
       try {
         const game = await restore({ ...m }, rows[0])
-        const current = { rev, parent, side, frame: game.frame(!!m.room), digest: undefined, build: stored.build, projected: true, archived }
+        const current = { rev, parent, side, frame: game.frame(!!m.room), projected: true }
         heads.set(m, current)
         return current
       } catch (error) {
+        if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
         if (!(error instanceof Invalid)) throw error
       }
     }
-    const { frame, digest, build } = archived
-      ? (await readRecordings(db, m.id, [rev])).get(rev)!
-      : decode(rows[0])
-    const current = { rev, parent, side, frame, digest, build, archived }
+    // Finished or incompatible games still have a board for inspection.
+    // Recorded perspectives contain no controls.
+    const { frame } = (await readRecordings(db, m.id, [rev])).get(rev)!
+    const current = { rev, parent, side, frame, projected: false }
     heads.set(m, current)
     return current
-  }
-  // A resumed or rewound game can point to a frame written before new
-  // action hints existed. Rebuild the live view with the verified menu
-  // order. Leave the recording and the stored version untouched.
-  const needsProjection = (m: Match, board: { build?: string; projected?: boolean }) =>
-    !board.projected && (m.version !== version || board.build !== version || m.head !== m.revision)
-  async function displayHead(m: Match) {
-    const prev = await head(m)
-    if (m.winner || !needsProjection(m, prev)) return prev
-    try {
-      const game = await restore({ ...m })
-      return { ...prev, frame: game.frame(!!m.room) }
-    } catch (error) {
-      if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
-      // A divergent match is still inspectable and can be rewound.
-      if (error instanceof Invalid) {
-        const inspect = (view: View): View => ({ ...playbackBoard(view), log: view.log, actions: [] })
-        const { corp, runner, omni, spectator, reversible } = prev.frame
-        return { ...prev, frame: { corp: inspect(corp), runner: inspect(runner), reversible,
-          omni: omni && inspect(omni), spectator: spectator && inspect(spectator) } }
-      }
-      throw error
-    }
   }
   function release(key: string) {
     live.delete(key)
@@ -342,32 +299,28 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         SELECT s.rev,s.parent FROM line l JOIN steps s ON s.id=$1 AND s.rev=l.parent
         WHERE l.parent>$3 AND l.parent<l.rev
       )
-      SELECT rev,parent,side,key,frame FROM line JOIN steps USING(rev,parent)
+      SELECT rev,parent,side,frame FROM line JOIN steps USING(rev,parent)
       WHERE id=$1 ORDER BY rev`, [m.id, through, after])).rows
     if (head) path.push(head)
     const last = path.at(-1)
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
-    const rows = new Map(path.map(step => [step.rev, step]))
-    return restoreGame(m, path, async () => rows, {
-      rulesRelease, checkpoint: cached?.game, base: cached && bases.get(cached.game),
-      remember: (game, base) => bases.set(game, base),
-    })
+    const { game, base } = restoreGame(m, path, cached && bases.get(cached.game), rulesRelease)
+    bases.set(game, base)
+    return game
   }
-  function cachedEngine(m: Match, head?: Step) {
+  function cachedEngine(m: Match) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head) return
     // An older build normally requires full verification. A v3 projection
     // already verified this exact head within the current request.
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
-    // A backfill can replace a legacy chain without advancing the head.
-    if (head && isStored(head.frame) !== bases.has(cached.game)) return
     return cached
   }
   async function restore(m: Match, head?: Step) {
     const started = performance.now()
-    const cached = cachedEngine(m, head)
+    const cached = cachedEngine(m)
     let outcome: RestoreOutcome
     let game: Game
     try {
@@ -467,13 +420,13 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       restoreCheckpoint(m, rows[0]?.memory)
     }
     // The target frame may itself contain a prepared response. Clear it
-    // on the new branch without changing the historical recovery digest.
+    // on the new branch without changing the recorded position.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
     // Parent revisions only increase. Keep the parent/label index and
     // any frames linked to a submitted bug report on the abandoned line.
     await preserveDecisionCaptions(db, m.id, to)
-    await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
+    await db.query(`UPDATE steps SET frame=''::bytea
       WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])
     await db.query(`UPDATE decisions SET memory=NULL, memory_rev=NULL
       WHERE id=$1 AND rev>$2 AND (memory IS NOT NULL OR memory_rev IS NOT NULL)`, [m.id, to])
@@ -510,7 +463,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const { runServer, iceHost, rigHost } = plan
     if (key.startsWith('next/') || !(runServer || iceHost || rigHost)) return moveOne(m, s, key, plan)
     check(s === 'runner')
-    const before = (await displayHead(m)).frame.runner
+    const before = (await head(m)).frame.runner
     const play = before.actions.find(a => a.key === key)
     target(play, plan)
     const guided = guidedLesson(m)
@@ -558,7 +511,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
         // A rewind or update can leave us on a frame with an older offer.
-        const board = needsProjection(m, parent) ? (await restore(m)).project(s, false) : v
+        const board = !parent.projected ? (await restore(m)).project(s, false) : v
         const live = liveTiming(m, board)
         if (preparing) check(key === 'prepare/cancel' ? live.prepared :
           live.prepare?.actions.some(a => a.key === key), 'That response is unavailable.')
@@ -583,7 +536,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         await save(m)
         return
       }
-      const refresh = needsProjection(m, parent) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
+      const refresh = !parent.projected || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       let game: Game
       try {
@@ -628,12 +581,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
         'Keep at least one of each breaker named in this lesson',
       )
-      if (m.pendingTiming) m.pendingTiming = game.applyTiming(m.pendingTiming)
+      if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
-      // Only a pre-migration match still needs the exact timing transcript.
-      // The live writer saves the resulting position at the next boundary.
-      const input = bases.has(game) ? undefined : game.record(s, key, plan)
-      if (!input) game.apply(s, key, plan)
+      game.apply(s, key, plan)
       const playbackMove = playedMove(privateBoard(before, s), key, plan, s, mode)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
@@ -641,10 +591,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const preference = stop || key === 'hold' || key === 'funding' || key === 'windows'
       if (cancelPlan || (!preference && next !== 'waiting'))
         delete m.nextAction
-      if (m.pendingTiming) {
-        if (input) input.timing = m.pendingTiming
-        delete m.pendingTiming
-      }
+      delete m.pendingTiming
       trackAdaptive(m, before, key, plan, game.active, game.winCondition)
       if (guided) {
         if (key === step?.key) m.lessonPos = pos + 1
@@ -653,7 +600,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.revision++
       // Reuse only the actual parent's checkpoint, following at most one
       // reference. A numerically adjacent revision may be on a discarded fork.
-      const labelMessage = actionMessage(before, key, plan)
       await db.query(`INSERT INTO decisions(id,rev,turn,phase,memory,memory_rev)
         SELECT $1,$2,$3,$4, CASE WHEN source.memory=$5 THEN NULL ELSE $5 END,
           CASE WHEN source.memory=$5 THEN source.rev END
@@ -667,10 +613,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         checkpoint(m),
         m.head,
       ])
-      // A rewind can change the parent. Bind the move to the verified branch.
-      check(bases.has(game) || parent.digest, 'Could not reproduce this save. The recorded match was preserved.')
-      const legacy = input && { key, input, parentDigest: parent.digest, labelMessage }
-      const frame = await add(m, game, playbackMove, s, legacy, extraCaption(playbackMove, { input: plan, labelMessage }))
+      const frame = await add(m, game, playbackMove, s, extraCaption(playbackMove, before, key, plan))
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.
@@ -718,7 +661,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   return {
     get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms, spectatorRoom,
-    head, displayHead, read, write, create, move, release,
+    head, read, write, create, move, release,
     matchLog, history, replay, playback, requestRewind, answerRewind, botErrors,
   }
 }

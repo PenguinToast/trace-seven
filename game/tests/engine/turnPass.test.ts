@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Match } from '../../engine.ts'
@@ -19,51 +20,51 @@ function choose(g: Match, kind: string, keep = false) {
   const a = v.actions.find(a => a.kind === kind)
   assert.ok(a, kind + ' at ' + v.side + ' ' + v.phase)
   if (keep) assert.equal(a.keepTurnPass, true)
-  return g.record(v.side, a.key, keep ? { keepTurnPass: true } : {})
+  return g.apply(v.side, a.key, keep ? { keepTurnPass: true } : {})
 }
 
 function finish(g: Match) {
   const side = g.active
   while (g[side].clicks) choose(g, 'credit')
-  const input = choose(g, 'end-turn')
+  choose(g, 'end-turn')
   if (side === 'corp' && g.project(side).phase === 'choice') return choose(g, 'select')
-  return input
 }
 
-test('Kept passes repeat by seat and turn owner, still draw, carry to Respond and replay privately', () => {
-  const g = opening(), restored = opening(), normal = opening()
-  const replay = (kind: string, keep = false) => {
-    const side = g.actingSeat, input = choose(g, kind, keep)
-    restored.resume(side, JSON.parse(JSON.stringify(input)))
-    assert.equal(g.recoveryDigest(), restored.recoveryDigest())
-    return input
+test('Kept passes repeat by seat and turn owner, still draw, carry to Respond and stay private across restarts', () => {
+  const g = opening(), normal = opening()
+  let restored = reopen(g)
+  const advance = (kind: string, keep = false) => {
+    choose(g, kind, keep)
+    choose(restored, kind, keep)
+    assert.deepEqual(g.frame(), restored.frame())
+    restored = reopen(restored)
   }
   assert.ok(!g.project('omni').actions.some(a => a.keepTurnPass))
   assert.ok(!g.project('runner').prepare?.actions.some(a => a.keepTurnPass))
-  replay('continue', true)
-  assert.ok(!choose(normal, 'continue').route.some(([site]) => site === 'keep/turn'))
+  advance('continue', true)
+  choose(normal, 'continue')
+  assert.equal(normal.project('corp').turnPasses, undefined)
   for (const seat of ['runner', 'omni', 'spectator'] as const)
     assert.deepEqual(g.project(seat), normal.project(seat))
   assert.deepEqual(g.project('corp').turnPasses, ['corp'])
-  replay('continue', true)
+  advance('continue', true)
   choose(normal, 'continue')
   assert.deepEqual(g.project('spectator'), normal.project('spectator'))
   assert.deepEqual(g.project('omni'), normal.project('omni'))
 
   for (let i = 0; i < 3; i++) {
-    while (g.corp.clicks) replay('credit')
-    replay('end-turn')
-    replay('select')
+    while (g.corp.clicks) advance('credit')
+    advance('end-turn')
+    advance('select')
     if (!i) {
       assert.equal(g.project('runner').window, 'start-window')
-      replay('continue', true)
+      advance('continue', true)
     }
     assert.deepEqual(g.project('runner').turnPasses, ['corp', 'runner'])
     assert.equal(g.project('runner').phase, 'action')
-    while (g.runner.clicks) replay('credit')
+    while (g.runner.clicks) advance('credit')
     const deck = g.corp.deck.length
-    const input = replay('end-turn')
-    assert.equal(input.route.filter(([site, kept]) => site === 'pass/turn' && kept).length, 2)
+    advance('end-turn')
     assert.equal(g.frame().reversible, false)
     assert.equal(g.corp.deck.length, deck - 1)
     assert.equal(g.project('corp').phase, 'action')
@@ -75,11 +76,11 @@ test('Kept passes repeat by seat and turn owner, still draw, carry to Respond an
 test('Only an eligible pass opts in, and either seat can forget it between turns without creating another', () => {
   const g = opening()
   const rez = g.project('corp').actions.find(a => a.kind === 'rez')!
-  const before = g.recoveryDigest()
-  assert.throws(() => g.record('corp', rez.key, { keepTurnPass: true }))
-  assert.throws(() => g.record('corp', 'hold', { keepTurnPass: true }))
-  assert.throws(() => g.record('runner', 'forget-turn/corp'))
-  assert.equal(g.recoveryDigest(), before)
+  const before = g.frame()
+  assert.throws(() => g.apply('corp', rez.key, { keepTurnPass: true }))
+  assert.throws(() => g.apply('corp', 'hold', { keepTurnPass: true }))
+  assert.throws(() => g.apply('runner', 'forget-turn/corp'))
+  assert.deepEqual(g.frame(), before)
   choose(g, 'continue', true)
   choose(g, 'continue', true)
   const menu = g.menu()

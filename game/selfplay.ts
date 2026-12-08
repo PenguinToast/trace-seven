@@ -80,8 +80,8 @@ for (const c of levels)
                 view.phase,
                 view.actions.find((a) => a.key === key),
               )
-            if (digest) digest.update(JSON.stringify([side, game.record(side, key)]) + '\n')
-            else game.apply(side, key)
+            digest?.update(JSON.stringify([side, key, view.actions.find(a => a.key === key)]) + '\n')
+            game.apply(side, key)
           }
         } catch (e) {
           const view = game.project(game.actingSeat)

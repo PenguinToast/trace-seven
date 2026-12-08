@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidPick } from '../../engine/groupPick.ts'
@@ -10,7 +11,7 @@ function runnerTurn(g: ReturnType<typeof fixture>) {
   while (g.actingSeat === 'corp') step(g, 'select')
 }
 
-test('A private Cataloguer order restores identical copies even with a different wire menu', () => {
+test('A private Cataloguer order preserves exact copies across a restart', () => {
   function setup() {
     const g = fixture(true)
     install(g, 'cataloguer')
@@ -24,7 +25,7 @@ test('A private Cataloguer order restores identical copies even with a different
     }
     return g
   }
-  const g = setup(), copy = setup()
+  const g = setup(), copy = reopen(g)
   const top = g.corp.deck.slice(0, 4)
   assert.equal(g.project('spectator').pickGroup, undefined)
   assert.equal(g.project('corp').pickHint, undefined)
@@ -33,13 +34,12 @@ test('A private Cataloguer order restores identical copies even with a different
   const keys = [4, 2, 3, 1].map(n => actions.find(a => a.deckPosition === n)!.key)
   const before = g.frame()
   for (const pickKeys of [keys.slice(0, 3), [...keys.slice(0, 3), keys[1]], keys.slice().reverse()])
-    assert.throws(() => g.record('runner', keys[0], { pickKeys }), InvalidPick)
+    assert.throws(() => g.apply('runner', keys[0], { pickKeys }), InvalidPick)
   assert.deepEqual(g.frame(), before)
-  const input = g.record('runner', keys[0], { pickKeys: keys })
+  g.apply('runner', keys[0], { pickKeys: keys })
   assert.deepEqual(g.corp.deck.slice(0, 4), [top[3], top[1], top[2], top[0]])
   assert.equal(g.run, undefined)
-  copy.restoreMenu(copy.menu().reverse())
-  copy.resume('runner', JSON.parse(JSON.stringify(input)))
+  copy.apply('runner', keys[0], { pickKeys: keys })
   assert.deepEqual(copy.frame(), g.frame())
 })
 

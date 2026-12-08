@@ -75,7 +75,9 @@ export function* breachCards(g: Match, server: string): Flow {
 
 type Breaching = { g: Match; site: Site }
 type Breach = Breaching & {
-  remaining: number; start: number; individualOrder?: boolean; visited: Set<string>; priorAccess?: PriorAccess
+  remaining: number; start: number; visited: Set<string>; priorAccess?: PriorAccess
+  // A breach already in progress on release 183 can require individual accesses.
+  individualOrder?: boolean
 }
 
 type BreachProgress = (Breaching & { event: 'breach' | 'accessCount' }) | Breach
@@ -88,10 +90,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   const r = g.run!
   const n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
-  // A migrated input can reopen the original Archives ordering for this
-  // breach only, including when a player rewinds to the suspended question.
-  const individualOrder = (server === 'archives' && g.replayRule === 'archives-order') || undefined
-  const breach: Breach = { g, site, remaining: n, start, individualOrder, visited: new Set() }
+  const breach: Breach = { g, site, remaining: n, start, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) p.faceup = true
@@ -160,15 +159,13 @@ function* nextAccess(breach: Breach): Flow {
   if (r.replacement?.target === server && r.replacement.total !== total)
     r.replacement = Object.freeze({ ...r.replacement, total })
   if (visible.length + Number(!!hidden.length) > 1) {
-    // Older recordings that stopped for an order reopen that exact question.
-    const selected = independent ? g.effectOrder('runner', () => 0, () => orderMenu(order)) : undefined
-    if (selected === undefined) {
+    if (!independent) {
       // Preserve the automatic Archives partition. Reopening an order must
       // not reapply timing policy or copy either central pile into the save.
       const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
       return yield* chooseOrder(pending)
     }
-    return yield* takeAccess(order, selected)
+    return yield* takeAccess(order, 0)
   }
   return yield* takeAccess(order, 0)
 }

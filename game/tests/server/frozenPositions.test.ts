@@ -7,7 +7,6 @@ import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { english } from '../../engine/messages.ts'
 import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
 import { visibleMove } from '../../engine/playback.ts'
-import { historicalMove } from '../../server/historicalMove.ts'
 import { coverage, decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
 
 // Only successor deltas use today's writer. Each starting position comes
@@ -87,7 +86,7 @@ for (const [title, indices] of Object.entries({
   }
 }
 
-test('live and historical choices use the private reveal without tracking a facedown copy', () => {
+test('replay choices use the private reveal without tracking a facedown copy', () => {
   for (const [id, option, mode, caption] of [
     ['nightmare_archive/negative-point-or-core-damage', 'score', 'score', 'Nightmare Archive · Add to score area · −1 point'],
     ['nightmare_archive/negative-point-or-core-damage', 'damage', 'damage', 'Nightmare Archive · Suffer 1 core damage'],
@@ -95,7 +94,7 @@ test('live and historical choices use the private reveal without tracking a face
       'Business As Usual · Remove virus counters (none on the board)'],
   ]) {
     const game = decision(samples[cases.findIndex(row => row.ids[0] === id)])
-    const frame = game.frame(false), actor = game.actingSeat, menu = game.menu()
+    const frame = game.frame(false), actor = game.actingSeat
     const view = frame[actor], index = view.actions.findIndex(a => a.mode === option)
     const action = view.actions[index], key = action.key
     action.label = 'An obsolete translation'
@@ -103,9 +102,6 @@ test('live and historical choices use the private reveal without tracking a face
     const move = playedMove(view, key, {}, actor, game.playbackMode(actor, key))
     assert.ok(move.kind === 'choice' && move.mode === mode)
     assert.equal(english(moveMessage(move)), caption)
-    const input = { choice: menu[index], route: [] }
-    assert.deepEqual(historicalMove({ frame, menu },
-      { rev: 1, side: actor, key: JSON.stringify({ key, input }), label: null }), move)
     assert.deepEqual(visibleMove(move, actor === 'corp' ? 'runner' : 'corp'), { kind: 'private', actor })
     if (option === 'remove-virus') {
       const host = view.servers.flatMap(site => site.root)[0] ?? view.rig[0]

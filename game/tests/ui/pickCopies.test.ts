@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { reopen } from '../engine/restore.ts'
 import { cardChoices } from '../../ui/table/board.ts'
 import { pickDraft } from '../../ui/cards/pickDraft.ts'
 import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -17,7 +18,7 @@ function runnerTurn(g: Game) {
   while (g.actingSeat === 'corp') step(g, 'select')
 }
 
-test('A search offers each title once, can still fail to find, and replays the exact selected copy', () => {
+test('A search offers each title once, can still fail to find, and resumes with the exact selected copy', () => {
   function search() {
     const g = fixture(true)
     const event = add(g, 'mutual_favor')
@@ -27,18 +28,18 @@ test('A search offers each title once, can still fail to find, and replays the e
     step(g, 'play', event)
     return g
   }
-  const g = search(), resumed = search(), declined = search()
-  g.restoreMenu(g.menu().toReversed())
+  const g = search(), resumed = reopen(g), declined = search()
   const { items } = picker(g)
-  assert.deepEqual(items.map(({ a, copies }) => [a.id, copies.length]), [['cleaver', 3], ['buzzsaw', 1]])
+  assert.deepEqual(items.map(({ a, copies }) => [a.id, copies.length]), [['buzzsaw', 1], ['cleaver', 3]])
   assert.ok(items.every(item => !item.a.deckPosition))
   assert.deepEqual(g.project('corp').actions, [])
   assert.deepEqual(g.project('spectator').actions, [])
-  const chosen = g.runner.deck.find(p => p.uid === items[0].a.card)!
-  const move = g.record('runner', items[0].a.key)
+  const { card, key } = items.find(item => item.a.id === 'cleaver')!.a
+  const chosen = g.runner.deck.find(p => p.uid === card)!
+  g.apply('runner', key)
   assert.equal(chosen.zone, 'hand')
   assert.equal(g.runner.deck.filter(p => p.id === 'cleaver').length, 2)
-  resumed.resume('runner', move)
+  resumed.apply('runner', key)
   assert.deepEqual(resumed.frame(), g.frame())
   const before = declined.runner.deck.map(p => p.uid)
   declined.apply('runner', picker(declined).alternatives[0].key)

@@ -8,23 +8,20 @@ import { validMessageData, type Message } from '../engine/messages.ts'
 import { captureFacts, projectFacts, type Facts } from '../engine/observables.ts'
 import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { type compactFrame, restoreFrame, restoreView } from '../engine/recordedMessages.ts'
-import { promoteFrame } from '../engine/promoteReplay.ts'
+import { restoreView } from '../engine/recordedMessages.ts'
 import { winLabels } from '../outcomes.ts'
-import { compactReplayVersion } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
 import { check, isRecord } from './validation.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
-// The prefix distinguishes v3 from independent legacy DEFLATE streams.
 export const storageVersion = 3
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
 // Only nonterminal legacy boards without saved decisions may omit playable
-// state on a rewindable branch. Keep the distinction through repeated previews.
+// state on a rewindable branch. They remain viewable after conversion.
 type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true }
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
@@ -42,16 +39,12 @@ type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
 const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
 
-export function isStored(bytes: Uint8Array) {
-  return signature.every((b, i) => bytes[i] === b)
-}
-
 function compress(value: Archived) {
   return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
 }
 
 export function readStored(bytes: Uint8Array): Archived {
-  check(isStored(bytes), broken)
+  check(signature.every((b, i) => bytes[i] === b), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
   const { base, delta } = value
@@ -105,7 +98,7 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   return { rev, boards, state: { facts: captureFacts(boards) } }
 }
 
-export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
+export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
@@ -115,7 +108,6 @@ export function archiveStep(record: Recording, playback: PlaybackMove, rev: numb
     base.state.playbackOnly = true
   }
   if (game && !game.winner) {
-    // Legacy matches stay on their original writer through atomic conversion.
     // A delta must never silently install a new engine snapshot mid-branch.
     check(!rev || previous?.state.engine, broken)
     base.state.engine = captureEngine(game, base.boards)
@@ -158,38 +150,6 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
   }
 }
 
-// Legacy snapshots are self-contained, including the original pending offer.
-type LegacyRecording = (Recording & { formatVersion?: undefined })
-  | (Omit<Recording, 'frame'> & { formatVersion: typeof compactReplayVersion; frame: ReturnType<typeof compactFrame> })
-
-export function unpack({ frame }: Pick<Step, 'frame'>): LegacyRecording {
-  check(!isStored(frame), broken)
-  const value = JSON.parse(inflateSync(frame).toString()) as Frame | LegacyRecording
-  // A few historical report branches predate the recording envelope.
-  // Accept only a complete two-seat frame. Without a digest this position
-  // is playback-only, and cannot satisfy a live branch's recovery check.
-  if (isRecord(value) && 'corp' in value) {
-    check(value.corp?.side === 'corp' && value.runner?.side === 'runner' &&
-      typeof value.reversible === 'boolean' &&
-      Object.keys(value).every(k => k === 'reversible' || seats.some(side => side === k)), broken)
-    return { frame: value } satisfies Recording
-  }
-  check(value && 'frame' in value && value.frame, 'Missing recorded board')
-  check(value.formatVersion === undefined || value.formatVersion === compactReplayVersion,
-    'This replay format version is unsupported. Try a newer version of Trace Seven.')
-  return value
-}
-
-export function decode(row: Pick<Step, 'frame'>): Recording {
-  return decodeUnpacked(unpack(row))
-}
-
-export function decodeUnpacked(value: ReturnType<typeof unpack>, verify = false): Recording {
-  const frame = value.formatVersion === undefined ? value.frame : restoreFrame(value.frame)
-  promoteFrame(frame, verify)
-  return { ...value, frame }
-}
-
 function restored(board: Board): View {
   // Unchanged zones can be shared by multiple positions in a batch.
   const view = restoreView({ ...structuredClone(board), actions: [] })
@@ -198,16 +158,15 @@ function restored(board: Board): View {
 }
 
 function recording(saved: Archived, { boards }: ArchiveBase): Recording {
-  const { build, playback, caption, reversible } = saved
+  const { playback, caption, reversible } = saved
   const frame: Frame = { reversible, corp: restored(boards.corp), runner: restored(boards.runner) }
   if (boards.omni) frame.omni = restored(boards.omni)
   if (boards.spectator) frame.spectator = restored(boards.spectator)
-  return { frame, build, playback, caption }
+  return { frame, playback, caption }
 }
 
 // Follow actual parents, including pinned forks and gaps after rewind.
-// A previously materialized parent stops the walk. Legacy rows contain
-// their whole frame, so an unconverted prefix needs only its last row.
+// A cached parent stops the walk across consecutive batches.
 async function readBatch(db: Client, id: string, revisions: number[], {
   cached, basesOnly, rewindTo,
 }: { cached?: ArchiveBase; basesOnly?: boolean; rewindTo?: number } = {}) {
@@ -219,9 +178,9 @@ async function readBatch(db: Client, id: string, revisions: number[], {
       UNION
       SELECT s.rev,s.parent,s.frame FROM line l
       JOIN steps s ON s.id=$1 AND s.rev=l.parent
-      WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$4
-        AND substring(l.frame FROM 1 FOR 3)=$3::bytea AND NOT (l.parent=ANY($2::int[]))
-    ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, signature, cached?.rev ?? -1])
+      WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$3
+        AND NOT (l.parent=ANY($2::int[]))
+    ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, cached?.rev ?? -1])
   const requested = new Set(revisions)
   // Keep only live branch tips. A seek may traverse thousands of deltas
   // but a linear path needs just one materialized parent at a time.
@@ -233,18 +192,11 @@ async function readBatch(db: Client, id: string, revisions: number[], {
     const { rev, parent } = row
     check(row.frame.length, missing)
     const wanted = requested.delete(rev) && !basesOnly
-    if (isStored(row.frame)) {
-      const saved = readStored(row.frame)
-      check(rev === 0 ? parent === -1 : saved.base === parent, broken)
-      base = expandArchive(saved, rev, bases.get(parent))
-      if (rev === rewindTo) check(base.state.engine, broken)
-      if (wanted) records.set(rev, recording(saved, base))
-    } else {
-      const record = decode(row)
-      if (rev === rewindTo) check(record.digest && record.build && record.menu, broken)
-      base = archiveBase(record.frame, rev)
-      if (wanted) records.set(rev, record)
-    }
+    const saved = readStored(row.frame)
+    check(rev === 0 ? parent === -1 : saved.base === parent, broken)
+    base = expandArchive(saved, rev, bases.get(parent))
+    if (rev === rewindTo) check(base.state.engine, broken)
+    if (wanted) records.set(rev, recording(saved, base))
     if (lastChild.has(rev)) bases.set(rev, base)
     if (lastChild.get(parent) === rev) bases.delete(parent)
   }
@@ -268,7 +220,7 @@ export function recordingReader(db: Client, id: string) {
 }
 
 // Recover the exact recorded parent. A new engine can project different
-// facts after a rules update, even when its private state digest agrees.
+// facts after a rules update.
 export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
   const { base } = await readBatch(db, id, [rev], { cached, basesOnly: true })
   check(base?.rev === rev, broken)

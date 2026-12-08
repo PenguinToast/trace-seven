@@ -1,4 +1,3 @@
-import { sequentialRecycle } from '../../legacy/recycle.ts'
 import { reply, ask, publish } from '../../effects.ts'
 import { msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
@@ -88,7 +87,7 @@ export function trashFromHand<D extends Source>(id: string, options: (data: D) =
 }
 
 export function shuffleIntoRD<D extends Source>(id: string, zone: 'hand' | 'discard', options: (data: D) => PileChoice) {
-  const select = selectCards(id, (data: D) => {
+  return selectCards(id, (data: D) => {
     const { count, optional, hint } = options(data)
     const pieces = data.g.corp[zone]
     const limit = Math.min(count, pieces.length)
@@ -100,18 +99,10 @@ export function shuffleIntoRD<D extends Source>(id: string, zone: 'hand' | 'disc
     for (const t of targets) g.move(t, 'deck')
     return finishRecycle(g, zone, targets)
   }, 'recycle')
-
-  return function* (data: D): Flow<Piece[]> {
-    const { g, p } = data
-    // The two legacy rules moved each card before asking for the next.
-    if (g.replayRule === 'sequential-recycle' && sequentialRecycle(p.id)) {
-      const { count, optional } = options(data)
-      return yield* recycleNext({ g, p, zone, count, optional: !!optional, targets: [] })
-    }
-    return yield* select(data)
-  }
 }
 
+// Release 183 could save a selection after the first card had already
+// moved. Only an existing interrupted decision can enter this rule.
 type SequentialRecycle = Source & {
   zone: 'hand' | 'discard'; count: number; optional: boolean; targets: Piece[]
 }

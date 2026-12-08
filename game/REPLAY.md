@@ -2,7 +2,7 @@
 
 ## What ships today
 
-PostgreSQL keeps one history for watching, resuming and rewinding a match. The opening contains the full position. Every later step stores the changes from its parent. Playback reads the recorded facts visible to the viewer. To keep playing, the server also restores active abilities and opens the outstanding decision. Neither operation repeats historical inputs in v3.
+PostgreSQL keeps one history for watching, resuming and rewinding a match. The opening contains the full position. Every later step stores the changes from its parent. Playback reads the recorded facts visible to the viewer. To keep playing, the server also restores active abilities and opens the outstanding decision. All stored recordings use v3. Playback and recovery never repeat historical inputs.
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
@@ -10,7 +10,7 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
 | `steps.frame` | One move and one [position delta](engine/stateDelta.ts), plus the producing build, parent revision, reversibility, SHA-256 position hash and any offer fingerprint or extra decision detail | Playback, inspection, rewind and live recovery |
-| `steps.key` | Null in v3. Older recordings carry a private input transcript here until conversion. | Temporary compatibility with existing matches |
+| `steps.key` | Always null | Unused column retained for schema compatibility |
 | `decisions` | Turn, phase and AI memory references. A discarded step can keep its caption here after its frame is cleared. | History index, rewind and AI recovery |
 | Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
@@ -61,7 +61,7 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 ## Resuming a live match
 
-[Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](server/engineState.ts). The same single checksum covers the private rules, each fact’s audience, the revision and parent, recorded move, extra caption, producing build, format, reversibility and offer fingerprint. It catches reconstruction bugs such as applying a valid move to the wrong parent or substituting a mulligan for a keep. PostgreSQL is trusted. This is an accidental error check with no secret or chain of hashes. Sharing grants, retention and other mutable match metadata stay outside it. Ordinary reads check the requested position. Maintenance can verify each row. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if the installed rules can no longer resume play.
+[Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](server/engineState.ts). The same single checksum covers the private rules, each fact’s audience, the revision and parent, recorded move, extra caption, producing build, format, reversibility and offer fingerprint. It catches reconstruction bugs such as applying a valid move to the wrong parent or substituting a mulligan for a keep. PostgreSQL is trusted. This is an accidental error check with no secret or chain of hashes. Sharing grants, retention and other mutable match metadata stay outside it. Ordinary reads check the requested position. The save preflight checks playable positions along the branch. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if the installed rules can no longer resume play.
 
 A click action lasts until its last effect finishes. The match records the kind of action in `root.currentAction`, plus its target or attribution where needed. The active player owns the action. The turn rules count it once, after all of its effects finish. On a Corp turn an earlier Runner pass may depend on what changed during the action. Only that case needs a separate `responseBaseline` for timing.
 
@@ -119,7 +119,7 @@ The direct install succeeded before its reactions began. A Teia owns any extra i
 
 The [engine](engine/effects.ts) executes these rules synchronously until the next decision or terminal result. When a child completes, the innermost active domain rule uses its own progress to settle. Any new interruption must resolve first. Shared mutable values use local ownership links only when more than one record needs the same value. If an encounter and a lingering effect refer to the same installation after the ice is trashed, they still share that retired installation. A later install of that card has a new identity. The checked-in [contracts](server/progressContracts.json) describe the allowed data shapes. They contain no executable rules.
 
-The database payload and portable download each use version 3. The private engine image has a separate schema. The [match version](version.ts) retains its schema 4 prefix and build ID until legacy conversion and rollout are complete.
+The database payload and portable download each use version 3. The private engine image has a separate schema. The [match version](version.ts) uses a schema 4 prefix and a build ID. These numbers evolve independently.
 
 ### An update while someone is choosing
 
@@ -133,9 +133,9 @@ Future play uses the installed rules. Changing Smart timing affects future stops
 
 For example, [Týr’s second arrow](engine/cards/ashes/ice.ts) can stop while trashing a program. The printed arrow supplies the mandatory choice and its targeting restrictions. The position identifies the choice without repeating mutable flags for optionality and card type. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
 
-Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](server/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader, preflight and historical converter all enforce these requirements. An isolated test can exercise a rule without a whole turn.
+Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](server/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader and save preflight all enforce these requirements. An isolated test can exercise a rule without a whole turn.
 
-A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. The kind of cost determines the applicable terms. The debit uses the controller of the enclosing effect. A Runner who activates Self-modifying Code during a run therefore cannot trigger GameNET by paying for that ability. Damage prevention likewise keeps its offered order. During legacy conversion the acting seat’s recorded view supplies the original order. A conflict with the reconstructed choices or sources blocks conversion.
+A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. The kind of cost determines the applicable terms. The debit uses the controller of the enclosing effect. A Runner who activates Self-modifying Code during a run therefore cannot trigger GameNET by paying for that ability. Damage prevention likewise keeps its offered order.
 
 A helper refactor can split or inline a function without changing the position. Changing what a saved quantity means, removing an ability or reassigning a printed arrow requires a compatible reader or migration for the affected positions. Check each playable rewind ancestor as well as the head. An invalid position blocks recovery even if its prompt would still look correct.
 
@@ -145,7 +145,7 @@ From the game directory, run `./with-bun npm run check:saves` against the checko
 
 Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
-To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both schema 4 engines’ private digests, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
+To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior v3 game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. The [sampler](fuzz.ts) compares private positions and visible outcomes in both engines after each answer. By default it checks archive recovery every twentieth game. Set `CHECK_CONTINUATIONS=1` to check every game. Review intentional differences and exercise both sides of a changed rule in a focused test.
 
 ### Compatibility fixtures
 
@@ -171,8 +171,8 @@ Keep the original inputs when correcting an unresolved effect. Review the specif
 - Keep lasting game data on the match or a component it owns. Use ordinary rule values and registered types. The codec preserves shared references, including a particular installation’s marks and nested effect scopes.
 - Use `ask` to register an offer builder and its answer together. Use `domainQuestion` for a rule that builds a complete decision. Reopening must be safe even after changing the wording or Smart timing policy. Keep prompts, legal menus, localized messages and callbacks out of the saved facts. The [codec](server/engineState.ts) rejects presentation fields and unregistered functions.
 - Delegate a final action with `return yield* action`. For an active ability, define its typed game progress and settle it with `cardRule` or a shared `mechanic`. See [active card abilities](engine/cards/README.md#active-card-abilities). [CI](tests/checkProgressSchema.mjs) compares all registered schemas against the checked-in contract. [Rule checks](tests/checkEffects.mjs) guard decision boundaries and compare subsequent play after a cold restore.
-- Give each answer a stable [semantic identity](engine/choices.ts) for offer checks and legacy compatibility. Retain only the choices needed by subsequent effects. When adding a field derived from the board, decide what historical fact and visibility the replay must preserve.
-- Exercise the new effect across a save and restore while a choice, reaction or payment is pending. Compare the result of the next answer with uninterrupted play. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts), [history checks](tests/server/playback.test.ts) and [visibility tests](tests/engine/observables.test.ts). The [frozen positions](tests/engine/recovery.test.ts) protect the old digest until conversion is complete.
+- Give each answer a stable [semantic identity](engine/choices.ts) for offer checks across builds. Retain only the choices needed by subsequent effects. When adding a field derived from the board, decide what historical fact and visibility the replay must preserve.
+- Exercise the new effect across a save and restore while a choice, reaction or payment is pending. Compare the result of the next answer with uninterrupted play. See the [card audit](CARD_AUDIT.md#choices-held-across-prompts), [history checks](tests/server/playback.test.ts) and [visibility tests](tests/engine/observables.test.ts). The [frozen positions](tests/server/frozenPositions.test.ts) check that prior saves still open and resolve correctly.
 
 ## Retention
 
@@ -192,7 +192,7 @@ Match history shows 30 results per page, newest start first, with the match ID b
 
 The [archive reader](server/matchArchive.ts) checks the player's current row ownership and PostgreSQL row version on every request. It caches up to 8,192 seat-specific summaries per server process and fetches changed match rows in batches. The cache contains no private decks or frames. Search and sorting run on the server across that player's summaries, so cost can still grow with lifetime history. The browser receives only the requested page.
 
-[Replay descriptions](engine/playbackMove.ts) use the visible source, action kind and mode. For example, the same `tag` mode can give, take or remove a tag. The [card descriptions](engine/cards/modeLabels.ts) and [Heist descriptions](heist/playback.ts) contain presentation data only. Retain the labels for historical prints when retiring their executable rules. A server slot normally identifies a hidden card. When the acting seat sees its print during access, the move can name the card without retaining its physical handle. Other seats still receive a private decision. For Business As Usual, the visible counters at the time of the choice distinguish a selection with no eligible target. Live recording and conversion use the same projection.
+[Replay descriptions](engine/playbackMove.ts) use the visible source, action kind and mode. For example, the same `tag` mode can give, take or remove a tag. The [card descriptions](engine/cards/modeLabels.ts) and [Heist descriptions](heist/playback.ts) contain presentation data only. Retain the labels for historical prints when retiring their executable rules. A server slot normally identifies a hidden card. When the acting seat sees its print during access, the move can name the card without retaining its physical handle. Other seats still receive a private decision. For Business As Usual, the visible counters at the time of the choice distinguish a selection with no eligible target.
 
 ## Portable file format
 
@@ -210,85 +210,38 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 - `version` identifies the recovery schema and build at the match head. A different build does not prevent playback.
 - [The file reader](ui/table/importReplay.ts) accepts older exports without `formatVersion` when they match the original layout. It checks the uncompressed size and board structure before playback. Unsupported format versions, missing catalog cards and invalid board positions are rejected. Re-exporting an imported file produces validated JSON and omits unknown fields. For a future breaking change, increment the format version, add a reader that maps previous versions to the new display model, and keep a round-trip test for the previous layout.
 
-## Upgrading stored recordings
-
-The [backfill](server/backfillPlayback.ts) converts pre-v2 and v2 snapshots directly to v3 in one pass. Some old report branches contain a bare two-seat board. These remain watchable, and the lack of a private digest blocks conversion if such a position is needed for live play. It promotes captions in memory and writes the new frame and any updated decision metadata together. Skip the standalone v2 promotion command when upgrading to v3.
-
-The [old input reader](server/legacy/recording.ts) and [v2 digest projection](engine/legacy/recovery.ts) preserve how the old engine recorded a decision, including the original Saisentan type order. The v3 writer skips the old digest. A cold v3 load reads position data directly.
+### Older downloads and browser clients
 
 The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
 The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
 
-When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move. To recover a selection from an older save, the migration checks the recorded parent digest when present, the menu generation, the ordered choices and the remaining selection limit against the acting seat’s view. It leaves the caption alone if the evidence conflicts.
+When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move.
+
+## Upgrading stored recordings
+
+This build reads and writes only v3 positions. A fresh database needs no recording conversion. For a database with pre-v3 positions, use the [release 183 tools](https://github.com/PenguinToast/trace-seven/tree/1dba96b2ae6daffa53cbcc8588ea16f456c49f4f/game/server) on an isolated restored copy before starting the current game server. Keep that image or its source available for as long as those backups exist. Downloaded replay files use the [browser importer](#older-downloads-and-browser-clients) and need no database migration.
+
+1. Keep an untouched backup. Use the release 183 image with its original build and release number. Point `DATABASE_URL` at the restored database, with no serving replicas attached. The converter requires PostgreSQL schema migration 10. For live saves predating match schema 4, use their corresponding historical upgrade tools first.
+2. From the release 183 game directory, run `bun --no-env-file --no-install server/checkSaves.ts` and `bun --no-env-file --no-install server/backfillPlayback.ts --dry-run`. Resolve any blocked or invalid games. Review any playback-only positions, which can still be viewed but cannot become a live rewind target.
+3. Run `bun --no-env-file --no-install server/backfillPlayback.ts --apply` on that copy. Each match commits separately, including retained report branches. An interrupted conversion can be rerun. Pruned positions stay empty.
+4. Repeat the release 183 dry run and require zero `needsBackfill`, `busy` and `invalid`. Run the [save preflight](#checking-an-update) with the intended serving build and release number. Resolve any blocked games before admitting players.
+
+### Rollback
+
+Release 183 (`1dba96b2`) is the first compatible fallback for the converted database. During a rolling update each replica still identifies itself as a v3 reader on the PostgreSQL session holding its shared maintenance lease. This keeps a concurrent release 183 replica from starting games in v2. Remove this marker once all serving and rollback builds write only v3.
+
+The release number also protects games advanced under newer rules. To resume those matches with earlier code, publish the compatible code under a new release number and verify the saves. Never point a pre-183 server at the converted database. Restoring an older backup loses play after that backup.
 
 ### Production conversion scope · December 7, 2026
 
-The release candidate read small repeatable-read pages from production while play continued. All 22,547 retained frames across 322 games were compact v2. Another 751 step rows had already been pruned. One worker imported storage first. The other imported the migration first. The highest rules release in match metadata was 181.
+Release 183 converted all 22,547 retained positions across 322 games after a successful test restore. The 751 already pruned rows stayed empty. The combined size of frames, input keys and indexed captions fell from 77,647,940 to 19,381,384 bytes. This measures payloads only. PostgreSQL can reuse freed space after vacuum.
 
-| Match class | Games | Preflight |
-| --- | ---: | --- |
-| Unfinished, including one live Heist | 87 | Live head plus eligible ancestors |
-| Finished and rewindable | 216 | Eligible ancestors only |
-| Other finished games with rewind closed | 3 | Playback |
-| Completed Heist | 15 | Playback |
-| Abandoned Heist | 1 | Playback |
-
-The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 20,398 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,647,940 bytes before conversion and 19,304,392 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
-
-Before conversion, preflight found refreshed offers on 19 live and nine finished branches. After conversion, 141 of 303 playable branches would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Of the 3,018 refreshed ancestors, 16 included changed choice sets. Fresh keys reject clicks on obsolete offers.
-
-All 204 moves with an explicitly revealed focus over a hidden server slot kept the visible print. These included three Nightmare Archive choices without a physical handle. All four Business As Usual offers had no viruses, but the Corp chose advancement each time. Four psi moves yielded two pending numeric commitments, both matching the move. No trace bids were recorded.
-
-Local tests cover choosing virus removal with no target, traces, nested console replacement, shared references to retired installations, copied psi games, split funding, damage prevention, reported forks, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
-
-### Deployment order
-
-1. Verify a database backup. Run [the save preflight](#checking-an-update) with the candidate build and release number on a restored copy.
-2. Deploy readers and writers together. During the first rollout [each new replica](server/recordingRollout.ts) marks its PostgreSQL session before taking the shared maintenance lease. New deals use v2 while any older replica holds that lease. After the last old session drains, new deals use v3. Standalone play holds an exclusive lease and starts new games in v3.
-3. Existing matches keep their original writer until conversion commits for the whole match. This keeps every branch on one format. The server does no bulk work at startup. Apply refuses to run while an older replica holds the shared lease.
-4. After the first v3 write, roll back only to an image that understands these positions and their active abilities. Returning to a pre-v3 binary requires restoring a compatible backup and loses later play. Older browser RPCs remain independent.
-
-### Running the one-time conversion
-
-Use the deployed game directory, schema migration 10 or later, an explicit `DATABASE_URL` and a verified backup. Use the deployed release number. Run the preview, review the counts, then apply and verify.
-
-```sh
-bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
-bun --no-env-file --no-install server/backfillPlayback.ts --apply
-bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
-```
-
-The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution, action and response baseline against the same recorded boards. The round trip must preserve the choice, all interrupted transactions and ordered effects, including the controller and visibility of each active source. Repeat runs reopen and re-encode every required position on the current branch, including eligible ancestors of a finished game. There is no compatibility reader for earlier undeployed v3 drafts.
-
-- An unfinished match needs recoverable state at its head and every position that players can rewind to. A live Heist permits only the free rewind window. Reconstructing pre-v3 inputs can require the entire earlier path. The same protection applies to v2 rewind targets in eligible finished games, including solved puzzles. If any of them fails, the entire match stays on the old format.
-- Final Heists, closed branches and old recordings that predate v2 can contain playback-only positions when their old inputs or rules are unavailable. Continuing play requires an eligible rewind target with verified rule state. A terminal result itself needs no active resolution. A pre-semantic board without a playable position carries an explicit playback-only marker. A missing v2 digest or missing required engine on a repeat pass is an error.
-- Mixed formats within a match, broken ancestry, malformed data and a failed round trip are errors. Already converted matches are checked and left untouched. Pruned steps stay empty.
-
-Planning releases the snapshot before processing the match. Apply takes the [recording maintenance lock](server/recordingMaintenance.ts), locks the match and rechecks the match, step and decision row versions. It updates each retained legacy step once in batches of 64 within one transaction per match. It clears `steps.key` and redundant indexed labels, preserving the structured move, any extra [decision detail](server/decisionCaptions.ts), branch links, report pins and AI memory. A busy or changed match is skipped in full. Restart the command after interruption.
-
-| Report field | Meaning |
-| --- | --- |
-| `scanned`, `needsBackfill`, `updated` | Retained positions examined, planned for conversion and committed |
-| `busy` | Positions skipped because the match was locked or changed during apply |
-| `invalid` | Matches that failed validation or could not be safely converted |
-| `playbackOnly` | Nonterminal positions retained without resumable effects, including previously converted ones |
-| `legacy`, `masked` | Moves retaining historical wording or lacking a safe description. These counts concern the move caption. |
-| `plannedByteChange` | Net change to compressed frames, keys and cleared labels before database overhead |
-
-A nonzero `busy` or `invalid` count sets exit status 1. Retry busy matches and investigate invalid ones. Review `playbackOnly` before applying, especially for games whose players may want to rewind. A clean final preview has zero `needsBackfill`, `busy` and `invalid`. Run the save preflight again to verify ongoing games.
-
-### Retiring the legacy path
-
-After all databases pass and deployment and rollback builds can read and write v3, retire the rollout bridge, old database readers and writer, input replay for recovery, historical adapter and conversion commands together. Remove the v2 digest projection of outstanding psi bids along with the database compatibility modules under `server/legacy` and `engine/legacy` and their callers at that point. Keep a compatible migration image for older backups. Preserve support for the stored playback-only positions, pruned captions, legacy move messages, older client RPCs, imported files and bookmarked move indexes. Those formats have independent lifetimes.
+All 87 live games and 216 finished games with eligible rewinds passed preflight. The remaining 19 games had no available rewind. The rehearsal checked 20,398 eligible ancestors. After conversion 141 of the 303 playable branches would issue fresh choice keys at one or more positions. No game was blocked or reduced to playback only. A second full scan found no remaining conversions or invalid positions.
 
 ## Compression
 
-Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field. Legacy independent level-1 and level-6 streams remain readable. The older compactor below handles retention, AI checkpoints and legacy compression independently of the v3 conversion.
-
-To compact an existing database, initialize migration 10 and use the matching or newer release image with its runtime `DATABASE_URL`. Older compactors can discard reported boards. Run `bun --no-env-file --no-install server/compactRecordings.ts --dry-run` to measure eligible recordings. After verifying a recovery backup, run the same command with `--apply`, then repeat the dry run to check for remaining work. Use a release whose live and rollback versions both understand `decisions.memory_rev`.
-
-The tool preserves the exact decoded bytes of every position on the current replay path and retains reported branches. It stores repeated AI checkpoints once, keeps revision links and captions on discarded branches, and clears the discarded payloads as an ordinary rewind would. Each match commits separately, so an interrupted pass can be rerun. PostgreSQL can reuse freed space after vacuum. The database and volume size counters may stay above the size of the live records.
+Each v3 payload has a three-byte prefix (`T7` and version 3) and a level-6 DEFLATE stream. Each change identifies its base revision, which must match the row’s parent. Only the opening omits this field.
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access, filtering the whole active path and closing the read transaction, the server compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.
 
@@ -316,9 +269,9 @@ If paging is introduced, follow the active parent path and filter for the author
 
 ### PostgreSQL storage
 
-The [CI fixture](tests/server/playback.test.ts) uses a PostgreSQL trigger to count every insert and update, including transient row versions. It requires one insert per decision, zero ordinary rewrites, null input keys and a single opening state. It compares logical bytes written and retained `pg_column_size` values for `frame` and `key` against an independent v2 recording. Both totals must stay below half the v2 baseline. These measurements exclude other tables and columns, indexes, WAL and physical disk overhead.
+The [CI fixture](tests/server/playback.test.ts) uses a PostgreSQL trigger to count every insert and update, including transient row versions. It requires one insert per decision, zero ordinary rewrites, null input keys and a single opening state. It compares logical bytes written and retained `pg_column_size` values against full snapshots of the same perspectives compressed independently at level 6. Both totals must stay below half the snapshot baseline. These measurements exclude other tables and columns, indexes, WAL and physical disk overhead.
 
-The same fixture compares restored prompts and recorded views with an uninterrupted game. Two clients alternate writes to check that a one-move handoff reads just the head on each replica. Larger gaps and cold restores must fetch each missing position only once. [Migration checks](tests/server/backfillPlayback.test.ts) cover locks, stale snapshots, reported forks, pruned steps, repeat runs and rollback.
+The same fixture compares restored prompts and recorded views with an uninterrupted game. Two clients alternate writes to check that a one-move handoff reads just the head on each replica. Larger gaps and cold restores must fetch each missing position only once.
 
 ### Portable file sizes
 

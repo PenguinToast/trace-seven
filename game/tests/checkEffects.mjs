@@ -273,7 +273,7 @@ console.log('Checked ' + prints.length + ' cards, ' + mechanics.length + ' mecha
 
 // Exercise actual saves too. Static checks cannot see a newly captured
 // callback or a lost reference to the same installed copy. Compare normal
-// live answers after every restore against uninterrupted legacy recording.
+// live answers after every restore against uninterrupted play.
 for (const [seed, settings] of [
   [8, {}], [301, { BOT: 'hard', MANUAL: '1' }],
   [10109, {}], // A trash cost and damage both open reactions.

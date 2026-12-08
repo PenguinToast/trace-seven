@@ -3,7 +3,7 @@ import {
   type Codec, type Wire, type Data, bool, count, either, expect, integer, list, literal, shape, side, string, textOr,
 } from './positionSchema.ts'
 
-// Comparison keys are private to the running rules and the pre-v3 digest.
+// Comparison keys are private to the running rules.
 // Store the player's actual selection, including any agreed price. The
 // enclosing plan already identifies the side and timing window.
 const playFields = {

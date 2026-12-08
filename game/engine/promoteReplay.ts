@@ -1,6 +1,6 @@
 import type { Message } from './messages.ts'
 import type { Tape } from '../protocol.ts'
-import type { Frame, View } from '../types.ts'
+import type { View } from '../types.ts'
 import { legacyLog } from './legacyLog.ts'
 import { legacyMessage, validMessage } from './legacyMessages.ts'
 import { visitCaptions } from './recordedMessages.ts'
@@ -8,7 +8,7 @@ import { validLog } from './logMessages.ts'
 import { mappedReplayMessage } from './replayPhraseMap.ts'
 import { replaySelection } from './replaySelection.ts'
 
-export function replayCaption(source: string, recorded = legacyMessage(source)): Message {
+function replayCaption(source: string, recorded = legacyMessage(source)): Message {
   const mapped = mappedReplayMessage(recorded, 'caption')
   if (mapped === recorded || !validMessage(recorded, source)) return recorded
   if (!validMessage(mapped, source)) throw Error('Replay translation changed a recorded caption')
@@ -55,14 +55,6 @@ export function promoteView(view: View, verify = false, inspect?: (message: Mess
     }
     inspect?.(view.logMessages[i].message)
   }
-  return changed
-}
-
-export function promoteFrame(frame: Frame, verify = false) {
-  if (verify && (frame.corp.side !== 'corp' || frame.runner.side !== 'runner')) throw Error('Invalid recorded seats')
-  let changed = promoteView(frame.corp, verify)
-  for (const view of [frame.runner, frame.omni, frame.spectator])
-    if (view && promoteView(view, verify)) changed = true
   return changed
 }
 

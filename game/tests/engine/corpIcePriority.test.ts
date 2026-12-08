@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
@@ -50,15 +51,16 @@ test('A recorded second Yagi window still restores the original choice and can c
   add(g, 'diviner')
   step(g, 'credit')
   const run = g.project('runner').actions.find(a => a.kind === 'run' && a.server === server)!
-  g.record('runner', run.key)
+  g.apply('runner', run.key)
   assert.equal(g.project('corp').window, 'initiation')
-  const view = g.project('corp')
-  const i = view.actions.findIndex(a => a.kind === 'continue')
-  g.resume('corp', { choice: g.menu()[i], route: [['runner/approach-ice', false], ['corp/approach-ice', true]] })
+  g.apply('corp', 'stop/approach-ice/always')
+  step(g, 'continue')
+  const restored = reopen(g)
+  assert.deepEqual(restored.frame(), g.frame())
   assert.equal(g.project('corp').window, 'approach-ice')
   assert.ok(g.project('corp').actions.some(a => a.card === yagi.uid))
-  step(g, 'continue')
-  assert.equal(g.project('runner').window, 'encounter-ice')
+  step(restored, 'continue')
+  assert.equal(restored.project('runner').window, 'encounter-ice')
 })
 
 test('Approach reopens after a Runner play or a matching Mitra trigger and respects manual stops', () => {

@@ -1,5 +1,5 @@
 import { compactReplayVersion, replayFormatVersion, type CompactTape, type Tape } from '../protocol.ts'
-import type { Action, Face, Frame, View } from '../types.ts'
+import type { Action, Face, View } from '../types.ts'
 import { compactLog, restoreLog } from './logMessages.ts'
 import { english, validMessageData } from './messages.ts'
 
@@ -125,21 +125,6 @@ export function restoreView(value: unknown): View {
   view.logMessages = view.logMessages.map(restoreLog)
   view.log = view.logMessages.map(entry => entry.raw)
   return view
-}
-
-export function compactFrame(frame: Frame) {
-  return {
-    ...frame, corp: compactView(frame.corp), runner: compactView(frame.runner),
-    ...(frame.omni && { omni: compactView(frame.omni) }),
-    ...(frame.spectator && { spectator: compactView(frame.spectator) }),
-  }
-}
-
-export function restoreFrame(value: unknown): Frame {
-  const frame = value as Frame
-  if (frame.corp.side !== 'corp' || frame.runner.side !== 'runner') throw Error('Invalid recorded seats')
-  for (const view of [frame.corp, frame.runner, frame.omni, frame.spectator]) if (view) restoreView(view)
-  return frame
 }
 
 export function compactTape(tape: Tape): CompactTape {

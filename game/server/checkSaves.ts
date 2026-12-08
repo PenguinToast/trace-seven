@@ -1,11 +1,10 @@
 import { pathToFileURL } from 'node:url'
 import pg from 'pg'
 import { releaseNumber, version } from '../version.ts'
-import { expandArchive, isStored, readStored, unpack, verifyPosition, type ArchiveBase } from './boardStorage.ts'
+import { expandArchive, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 import { matchHistory } from './history.ts'
 import { playableHistory, type Match } from './model.ts'
-import { legacyPlaybackOnly } from './legacy/recording.ts'
-import { restoreGame, restoreOffer, type Step } from './recording.ts'
+import { restoreOffer, type Step } from './recording.ts'
 import { check } from './validation.ts'
 
 // The terminal result is a recording. Verify every decision the player can
@@ -17,37 +16,22 @@ export async function checkLine(m: Match, line: Step[]) {
   check(m.version === version || (m.rulesRelease ?? 0) <= releaseNumber)
   const path = scope.live ? line : line.slice(0, -1)
   if (!path.length) return
-  if (isStored(path[0].frame)) {
-    let base: ArchiveBase | undefined
-    let result: 'unchanged' | 'refreshed' | undefined
-    for (const step of path) {
-      check(step.parent === (base?.rev ?? -1))
-      const saved = readStored(step.frame)
-      base = expandArchive(saved, step.rev, base)
-      if (!scope.includes(step.rev)) continue
-      if (!scope.live && base.state.playbackOnly) {
-        verifyPosition(base, saved)
-        continue
-      }
-      const game = restoreOffer(base, m, saved)
-      if (game.reissuedMenu) result = 'refreshed'
-      else result ??= 'unchanged'
-    }
-    return result
-  }
-  // Trim only a recording-only suffix. Every parent of a playable v2
-  // position must be verified. Decode those rows once in restoreGame.
-  while (!scope.live && path.length && legacyPlaybackOnly(unpack(path.at(-1)!))) path.pop()
-  const rows = new Map<number, Step>()
-  let head: number | undefined
+  let base: ArchiveBase | undefined
+  let result: 'unchanged' | 'refreshed' | undefined
   for (const step of path) {
-    check(step.parent === (head ?? -1))
-    rows.set(step.rev, step)
-    head = step.rev
+    check(step.parent === (base?.rev ?? -1))
+    const saved = readStored(step.frame)
+    base = expandArchive(saved, step.rev, base)
+    if (!scope.includes(step.rev)) continue
+    if (!scope.live && base.state.playbackOnly) {
+      verifyPosition(base, saved)
+      continue
+    }
+    const game = restoreOffer(base, m, saved)
+    if (game.reissuedMenu) result = 'refreshed'
+    else result ??= 'unchanged'
   }
-  if (head === undefined) return
-  const game = await restoreGame({ ...m, head }, path, async () => rows, { verifyAll: true })
-  return game.reissuedMenu ? 'refreshed' : 'unchanged'
+  return result
 }
 
 // Keep a consistent view of one branch. Release the snapshot before

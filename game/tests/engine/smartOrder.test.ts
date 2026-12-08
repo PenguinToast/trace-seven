@@ -1,3 +1,5 @@
+import { reopen } from './restore.ts'
+import { InvalidPick } from '../../engine/groupPick.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, exercise, fixture, idx, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -23,43 +25,34 @@ test('La Costa and Vig can resolve in either order, including at zero advancemen
   }
 })
 
-function payouts(withDraw = false) {
+function payouts() {
   const g = fixture(true)
   const vig = live(g, 'ubiquitous_vig')
   vig.counters.advancement = 1
   const grid = live(g, 'la_costa_grid', vig.server)
   live(g, 'refuge_campaign')
   live(g, 'nico_campaign')
-  if (withDraw) live(g, 'csr_campaign')
   step(g, 'keep')
   step(g, 'keep')
   return { g, vig, grid, actions: () => g.project('corp').actions }
 }
 
-test('Collect leaves adjustable Vig income pending and older bulk selections still replay', () => {
+test('Collect leaves adjustable Vig income pending across a restart', () => {
   const { g, vig, grid, actions } = payouts()
   const before = g.corp.credits
   const income = actions().filter(a => a.triggerIncome)
   assert.deepEqual(income.map(a => a.triggerIncome), [2, 3])
   const keys = income.map(a => a.key)
-  const move = g.record('corp', keys[0], { pickKeys: keys })
-  const copy = payouts().g
-  copy.resume('corp', move)
+  const variable = actions().find(a => a.card === vig.uid)!
+  assert.throws(() => g.apply('corp', keys[0], { pickKeys: [...keys, variable.key] }), InvalidPick)
+  const copy = reopen(g)
+  for (const game of [g, copy]) game.apply('corp', keys[0], { pickKeys: keys })
   assert.deepEqual(copy.frame(), g.frame())
   assert.equal(g.corp.credits, before + 5)
   assert.deepEqual(actions().map(a => a.card), [vig.uid, grid.uid])
   g.apply('corp', actions().find(a => a.card === grid.uid)!.key)
   g.apply('corp', actions().find(a => a.card === vig.uid)!.key)
   assert.equal(g.corp.credits, before + 7)
-
-  // CSR also caused an order prompt before this change. That prompt let
-  // the Corp explicitly include Vig in Collect at its original amount.
-  const old = payouts(true)
-  const actionsBefore = old.actions()
-  const picks = old.g.menu().filter((_, i) => actionsBefore[i].triggerIncome || actionsBefore[i].card === old.vig.uid)
-  old.g.resume('corp', { choice: picks[0], picks, route: [] })
-  assert.equal(old.g.corp.credits, before + 6)
-  assert.deepEqual(old.actions().map(a => a.id), ['la_costa_grid', 'csr_campaign'])
 })
 
 test('Collect checks which advancement effects can actually change this Vig', () => {
@@ -76,25 +69,6 @@ test('Collect checks which advancement effects can actually change this Vig', ()
     const quote = g.project('corp').actions.find(a => a.card === vig.uid)!
     assert.equal(quote.triggerIncome, source === 'la_costa_grid' ? 2 : undefined)
   }
-})
-
-test('Recorded automatic Vig payouts still precede the original La Costa target prompt', () => {
-  function setup() {
-    const g = fixture()
-    const vig = live(g, 'ubiquitous_vig')
-    live(g, 'la_costa_grid', vig.server)
-    step(g, 'keep')
-    return g
-  }
-  const g = setup(), old = setup()
-  const move = g.record('runner', g.project('runner').actions.find(a => a.kind === 'keep')!.key)
-  const i = g.project('corp').actions.findIndex(a => a.id === 'ubiquitous_vig')
-  old.resume('runner', { ...move, route: [...move.route, ['order', g.menu()[i]]] })
-  const advance = old.project('corp').actions.find(a => a.id === 'ubiquitous_vig')!
-  assert.equal(advance.pickPurpose, 'advance')
-  const credits = old.corp.credits
-  old.record('corp', advance.key)
-  assert.equal(old.corp.credits, credits)
 })
 
 test('Independent reveals or draws resolve with fixed income, but a draw changes the next reveal', () => {
@@ -153,7 +127,7 @@ test('Only an entirely dormant Archives group skips order and every card still c
   }
 })
 
-test('An older pending Archives order reopens while new automatic accesses replay by copy', () => {
+test('An explicit Archives order reopens after switching to Smart', () => {
   function approach() {
     const g = fixture(true)
     g.active = 'runner'
@@ -161,19 +135,19 @@ test('An older pending Archives order reopens while new automatic accesses repla
     add(g, 'mavirus', 'discard')
     add(g, 'esca', 'discard')
     start(g)
-    g.record('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
     return g
   }
-  const g = approach(), copy = approach(), old = approach()
-  const move = g.record('runner', g.project('runner').actions.find(a => a.kind === 'continue')!.key)
-  copy.resume('runner', move)
-  assert.deepEqual(copy.frame(), g.frame())
-  const index = move.route.findIndex(([site]) => site === 'order')
-  assert.ok(index >= 0)
-  old.resume('runner', { ...move, route: move.route.slice(0, index) })
-  const options = old.project('runner').actions
+  const g = approach(), manual = approach()
+  step(g, 'continue')
+  assert.equal(g.project('runner').phase, 'action')
+  manual.apply('runner', 'windows')
+  for (let i = 0; i < 5 && manual.project('runner').phase !== 'choice'; i++) step(manual, 'continue')
+  manual.apply('runner', 'windows')
+  const restored = reopen(manual)
+  const options = restored.project('runner').actions
   assert.deepEqual(options.map(a => a.id), ['esca', 'mavirus'])
   assert.ok(options.every(a => a.pickPurpose === 'access'))
-  old.record('runner', options[1].key)
-  assert.equal(old.project('runner').phase, 'action')
+  restored.apply('runner', options[1].key)
+  assert.equal(restored.project('runner').phase, 'action')
 })

@@ -96,8 +96,7 @@ test('Devil Charm and the encounter still refer to one installation after Arruac
   assert.equal(run.ice!.zone, 'discard')
   assert.equal(run.lastEncountered, run.declarations![0].installation)
   assert.notEqual(run.lastEncountered, run.ice!.marks)
-  restored.copyLegacyAnswers(game)
-  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.frame())), JSON.parse(JSON.stringify(game.frame())))
 })
 
 test('the contracts reject missing and inconsistent progress before a later parent ability can run', () => {
@@ -178,20 +177,18 @@ test('A Teia and a trashed AMAZE Amusements retain one installation until the br
 
   const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
   const restored = restorePosition(expandArchive(readStored(bytes), 0), table)
-  restored.copyLegacyAnswers(game)
   for (const g of [game, restored]) {
     const snapshot = g.run!.persistent![0]
     assert.equal(snapshot.uid, target)
     assert.equal(g.turnChoices![0].installation, snapshot.marks)
     assert.notEqual(snapshot.marks, g.corp.discard.find(p => p.uid === target)!.marks)
   }
-  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
+  assert.deepEqual(restored.frame(), game.frame())
   const leave = game.project('runner').actions.find(a => a.access === 'leave')!
   for (const g of [game, restored]) {
     g.apply('runner', leave.key)
     assert.equal(g.run, undefined)
     assert.equal(g.runner.credits, 2)
   }
-  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
   assert.deepEqual(restored.frame(), game.frame())
 })

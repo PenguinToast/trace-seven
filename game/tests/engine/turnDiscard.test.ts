@@ -27,14 +27,10 @@ for (const side of ['corp', 'runner'] as const) {
       assert.throws(() => game.apply(side, a.key, { discards }), InvalidDiscard)
       assert.deepEqual(game.project(side), before)
     }
-    const input = game.record(side, a.key, { discards: ids })
-    assert.deepEqual(input.discards, ids)
+    game.apply(side, a.key, { discards: ids })
     assert.deepEqual(game[side].hand.map(f => f.uid), hand.filter(f => !ids.includes(f.uid)).map(f => f.uid))
     assert.deepEqual(game[side].discard.map(f => f.id), [hand[6].id, hand[1].id])
     assert.ok(game[side].discard.every(f => f.faceup === (side === 'runner')))
-    const restored = turn({ side })
-    restored.resume(side, input)
-    assert.deepEqual(restored.frame(), game.frame())
   })
 }
 

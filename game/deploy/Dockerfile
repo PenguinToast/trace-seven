@@ -51,7 +51,7 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
 
 FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
-COPY --link game/server/mediaManifest.ts game/server/obligations.ts game/server/positionSchema.ts \
+COPY --link game/server/mediaManifest.ts game/server/engineState.ts game/server/obligations.ts game/server/position*.ts \
     game/server/progressSchema.ts game/server/progressContracts.json ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link game/deploy/media-paths.mjs ./deploy/
@@ -113,7 +113,7 @@ ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/objects/ ./media-objects/
 COPY --link game/tests/server/ ./tests/server/
 COPY --link game/tests/recovery/ ./tests/recovery/
-COPY --link game/tests/rulings/corpRulingsHelpers.ts game/tests/rulings/rigCases.ts ./tests/rulings/
+COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
 # Exercise the private resume codec with the same runtime and packaged
 # dependencies that will serve the next move. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.

@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidInstall, type Match } from '../../engine.ts'
@@ -119,7 +120,10 @@ test('planning an ice install trashes the same copies in one batch as manual sel
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 3, minimum: 1 })
   assert.equal(destination(g, incoming, 'hq').serverInstall, undefined)
   assert.deepEqual(g.project('runner').actions, [])
-  const planned = g.record('corp', a.key, { trashInstalled: [outer.uid, inner.uid] })
+  const restored = reopen(g)
+  const trashInstalled = [outer.uid, inner.uid]
+  for (const game of [g, restored]) game.apply('corp', a.key, { trashInstalled })
+  assert.deepEqual(restored.frame(), g.frame())
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [middle, incoming])
   assert.equal(hosted.zone, 'discard')
   assert.equal(hosted.marks.byGame, 1)
@@ -128,8 +132,7 @@ test('planning an ice install trashes the same copies in one batch as manual sel
   assert.equal(g.corp.credits, 1)
 
   const old = manual.g
-  const input = old.record('corp', destination(old, manual.incoming).key)
-  assert.equal('trashInstalled' in input, false)
+  old.apply('corp', destination(old, manual.incoming).key)
   assert.match(old.project('corp').prompt!, /afford/)
   step(old, 'select', manual.outer)
   step(old, 'select', manual.inner)
@@ -140,14 +143,6 @@ test('planning an ice install trashes the same copies in one batch as manual sel
     assert.deepEqual(plannedBoard, oldBoard)
   }
   assert.deepEqual(g.menu(), old.menu())
-  const restored = layered().g
-  restored.restoreMenu(restored.menu().reverse())
-  restored.resume('corp', JSON.parse(JSON.stringify(planned)))
-  assert.deepEqual(restored.frame(), g.frame())
-  const legacy = layered().g
-  assert.ok('choice' in planned)
-  legacy.resume('corp', { choice: planned.choice, route: planned.route, trashIce: planned.trashInstalled })
-  assert.deepEqual(legacy.frame(), g.frame())
 })
 
 test('invalid or unaffordable ice plans leave the action, click, and board intact', () => {
@@ -163,7 +158,7 @@ test('invalid or unaffordable ice plans leave the action, click, and board intac
   const a = destination(g, incoming)
   a.serverInstall!.minimum = 0 // A projected quote cannot change the live menu.
   for (const uids of [[], [elsewhere.uid], [upgrade.uid], [incoming.uid], [inner.uid, inner.uid], ['missing']])
-    assert.throws(() => g.record('corp', a.key, { trashInstalled: uids }), InvalidInstall)
+    assert.throws(() => g.apply('corp', a.key, { trashInstalled: uids }), InvalidInstall)
   assert.throws(() => g.apply('runner', a.key, { trashInstalled: [inner.uid] }))
   assert.throws(() => g.apply('corp', 'concede', { trashInstalled: [inner.uid] }))
   assert.throws(() => g.apply('corp', before.corp.actions.find((o) => o.kind === 'credit')!.key, { trashInstalled: [] }))
@@ -190,8 +185,7 @@ test('keep-all includes Cybersand credits, preserves manual funding, and expires
   g.apply('corp', 'funding')
   const a = destination(g, incoming)
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 2, minimum: 0 })
-  const input = g.record('corp', a.key, { trashInstalled: [] })
-  assert.deepEqual(input.trashInstalled, [])
+  g.apply('corp', a.key, { trashInstalled: [] })
   const payment = g.project('corp')
   assert.match(payment.prompt!, /How many from Cybersand Harvester/)
   g.apply('corp', payment.actions.find((o) => o.mode === 1)!.key)
@@ -254,7 +248,7 @@ test('a region replaces only the old region and can trash other root cards in th
   const before = g.frame()
   a.serverInstall!.required!.length = 0
   for (const selection of [[], [asset.uid], [old.uid, guard.uid], [old.uid, old.uid]]) {
-    assert.throws(() => g.record('corp', a.key, { trashInstalled: selection }), InvalidInstall)
+    assert.throws(() => g.apply('corp', a.key, { trashInstalled: selection }), InvalidInstall)
     assert.deepEqual(g.frame(), before)
   }
   g.apply('corp', a.key, { trashInstalled: [asset.uid, old.uid] })
@@ -348,14 +342,14 @@ test('Even a single required sacrifice stays visible unless the install already 
     start(g)
     const installHere = destination(g, incoming)
     assert.equal(installHere.serverInstall?.minimum, 1)
-    g.record('corp', installHere.key, planned ? { trashInstalled: [old.uid] } : {})
+    g.apply('corp', installHere.key, planned ? { trashInstalled: [old.uid] } : {})
     if (!planned) {
       assert.equal(old.zone, 'installed')
       const [sacrifice] = g.project('corp').actions
       assert.equal(sacrifice.pickPurpose, 'replace')
       assert.equal(sacrifice.card, old.uid)
       assert.deepEqual(g.project('runner').actions, [])
-      g.record('corp', sacrifice.key)
+      g.apply('corp', sacrifice.key)
     }
     assert.equal(old.zone, 'discard')
     assert.equal(incoming.zone, 'installed')

@@ -66,7 +66,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   adaptiveFinished?: number
   allowSpectatorChat?: boolean
   messages?: ChatMessage[]
-  pendingTiming?: import('../engine/replay.ts').PendingTiming
+  pendingTiming?: import('../engine/api.ts').PendingTiming
   nextAction?: { side: Side; action: Action; quote: string; plan: BoardPlan }
   rewind?: Rewind & { count?: number }
   // Earliest eligible parent on the active branch. Never project the

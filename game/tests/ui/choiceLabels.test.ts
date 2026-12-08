@@ -60,7 +60,7 @@ test('Duplicate break options keep their original positions when some copies can
   assert.deepEqual([...choiceLabels(v, actions).values()], ['Subroutine 3', 'Subroutine 1'])
 })
 
-test('Cultivate shows the viewed order, then builds a private new order despite a reordered wire menu', () => {
+test('Cultivate shows the viewed order, then builds a private new order after the offer is refreshed', () => {
   const g = new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, true)
   const op = add(g, 'cultivate')
   start(g)
@@ -74,7 +74,7 @@ test('Cultivate shows the viewed order, then builds a private new order despite 
   assert.deepEqual(choices().map(a => a.card), top.map(p => p.uid))
   step(g, 'select', top[0])
   step(g, 'select', top[1])
-  g.restoreMenu(g.menu().reverse())
+  g.reissueMenu('updated')
   const order = choices()
   assert.deepEqual(order.map(a => a.card), top.slice(2).map(p => p.uid))
   const labels = choiceLabels(g.project('corp'), order)

@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Match } from '../../engine.ts'
@@ -63,25 +64,26 @@ function pass(g: Match, shortcut = false) {
   const v = g.project(g.actingSeat)
   const a = v.actions.find(a => a.kind === 'continue')!
   if (shortcut) assert.ok(a.passOnApproach)
-  return g.record(v.side, a.key, shortcut ? { passOnApproach: true } : {})
+  return g.apply(v.side, a.key, shortcut ? { passOnApproach: true } : {})
 }
 
 test('A prepared rez is private, pays the quoted cost once and keeps the ordinary post-rez priority', () => {
   const setup = () => movement({ yagi: true })
-  const g = setup(), manual = setup(), restored = setup()
+  const g = setup(), manual = setup()
   const before = g.corp.credits
   const offer = g.project('corp').prepare!
   assert.equal(offer.when, 'continue')
   assert.equal(offer.window, 'approach-ice')
   const rez = offer.actions.find(a => a.kind === 'rez')!
   assert.equal(rez.creditCost, 3)
-  const timing = prepare(g, 'corp', 'rez', 'palisade')
+  prepare(g, 'corp', 'rez', 'palisade')
   for (const seat of ['runner', 'spectator', 'omni'] as const)
     assert.deepEqual(g.project(seat), manual.project(seat))
   assert.equal(g.corp.credits, before)
-  const input = pass(g)
-  restored.resume('runner', { ...input, timing })
-  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  const restored = reopen(g)
+  pass(g)
+  pass(restored)
+  assert.deepEqual(g.frame(), restored.frame())
   pass(manual)
   step(manual, 'rez')
   assert.equal(g.corp.credits, before - rez.creditCost)
@@ -236,18 +238,19 @@ test('An inward preparation replaces Approach & pass and leaves the install choi
 })
 
 test('A prepared Stoneship draw gives the Corp priority again before the mandatory draw', () => {
-  const { g, card } = beforeDraw(), manual = beforeDraw(), replay = beforeDraw()
+  const { g, card } = beforeDraw(), manual = beforeDraw()
   const bluff = beforeDraw('stoneship_chart_room', 'offworld_office')
   assert.deepEqual(g.project('runner'), bluff.g.project('runner'))
   const hq = g.corp.hand.length, grip = g.runner.hand.length
-  const timing = prepare(g, 'runner', 'ability', card.id)
+  prepare(g, 'runner', 'ability', card.id)
   assert.deepEqual(g.project('corp'), manual.g.project('corp'))
-  const input = pass(g)
+  const restored = reopen(g)
+  pass(g)
   prepare(bluff.g, 'runner', 'ability', card.id)
   pass(bluff.g)
   assert.deepEqual(g.project('runner'), bluff.g.project('runner'))
-  replay.g.resume('corp', { ...input, timing })
-  assert.equal(g.recoveryDigest(), replay.g.recoveryDigest())
+  pass(restored)
+  assert.deepEqual(g.frame(), restored.frame())
   manual.g.apply('runner', 'hold')
   pass(manual.g)
   step(manual.g, 'ability', manual.card)

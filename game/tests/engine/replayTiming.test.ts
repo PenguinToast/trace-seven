@@ -1,20 +1,17 @@
-import { msg } from '../../engine/messages.ts'
+import { reopen, save } from './restore.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
-import type { ReplayInput } from '../../engine/replay.ts'
 import type { Action, Side } from '../../types.ts'
 import { add, agenda, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
-type Step = { side: Side; input: ReplayInput }
-
-function act(game: Match, match: string | ((a: Action) => boolean)): Step {
+function act(game: Match, match: string | ((a: Action) => boolean)) {
   const { side, actions } = game.project('omni')
   const action = actions.find((a) => (typeof match === 'string' ? a.kind === match : match(a)))
   assert.ok(action)
-  return { side, input: game.record(side, action.key) }
+  game.apply(side, action.key)
 }
 
 function place(game: Match, id: string, server?: string) {
@@ -45,10 +42,9 @@ test('An explicit discard pass covers the same draw and tag options, including a
     assert.equal(g.project('runner').window, 'end-window')
     return g
   }
-  const g = position(), restored = position()
-  const pass = act(g, 'continue')
-  restored.resume(pass.side, pass.input)
-  assert.equal(restored.recoveryDigest(), g.recoveryDigest())
+  const g = position()
+  act(g, 'continue')
+  const restored = reopen(g)
   for (const game of [g, restored]) {
     assert.equal(game.project('corp').phase, 'action')
     act(game, 'credit')
@@ -57,14 +53,6 @@ test('An explicit discard pass covers the same draw and tag options, including a
     assert.equal(game.project('runner').window, 'response')
     assert.ok(game.project('runner').actions.some(a => a.abilityMode === 'draw'))
   }
-
-  // Older recordings explicitly opened that first response.
-  const old = position()
-  old.resume(pass.side, { ...pass.input, route: [
-    ['corp/end-window', false], ['corp/start-window', false], ['runner/start-window', false],
-    ['reset/corp', true], ['split/corp', true], ['corp/response', false], ['runner/response', true],
-  ] })
-  assert.equal(old.project('runner').window, 'response')
 })
 
 test('A skipped discard or manual stop still gets the first Corp response', () => {
@@ -100,10 +88,10 @@ test('Stoneship still answers early damage and a score enabling Neurospike befor
   }
   for (const timing of ['rez', 'early score', 'late score']) {
     const score = timing !== 'rez'
-    const original = position(score), g = position(score)
-    const before = act(original, 'continue')
-    g.resume(before.side, before.input)
-    assert.equal(g.recoveryDigest(), original.recoveryDigest())
+    const original = position(score)
+    act(original, 'continue')
+    const g = reopen(original)
+    assert.deepEqual(g.frame(), original.frame())
     assert.equal(g.project('corp').window, 'start-window')
     if (timing === 'late score') act(g, 'continue')
     act(g, score ? 'score' : 'rez')
@@ -183,11 +171,9 @@ test('A saved response pass survives a credit click but expires after Hypoxia ch
     return g
   }
   const g = position()
-  const prior = [act(g, 'keep'), act(g, 'keep'), act(g, 'continue'), act(g, 'credit')]
+  for (const kind of ['keep', 'keep', 'continue', 'credit']) act(g, kind)
   assert.equal(g.project('corp').phase, 'action')
-  const h = position()
-  for (const { side, input } of prior) h.resume(side, input)
-  assert.equal(h.recoveryDigest(), g.recoveryDigest())
+  const h = reopen(g)
   for (const game of [g, h]) {
     act(game, a => a.kind === 'play' && a.id === 'hypoxia')
     assert.equal(game.runner.hand.length, 3)
@@ -216,11 +202,12 @@ test('Historic run passes and combined action menus survive Smart changes, then 
     for (const side of ['corp', 'runner'] as const) {
       registry.buffer_drive.smartStop = () => false
       const original = buffered(side)
-      const past = [act(original, 'keep'), act(original, 'keep')]
-      if (side === 'runner') past.push(act(original, (a) => a.kind === 'run' && a.server === 'rd'))
-      const restored = buffered(side)
+      act(original, 'keep')
+      act(original, 'keep')
+      if (side === 'runner') act(original, a => a.kind === 'run' && a.server === 'rd')
+      const load = save(original)
       registry.buffer_drive.smartStop = () => true
-      for (const { side, input } of past) restored.resume(side, input)
+      const restored = load()
       assert.deepEqual(restored.frame(), original.frame())
       act(restored, side === 'runner' ? 'continue' : 'credit')
       const d = restored.project('runner')
@@ -233,19 +220,12 @@ test('Historic run passes and combined action menus survive Smart changes, then 
   }
 })
 
-test('A pending key keeps its original action even if the menu order changes', () => {
+test('A stale key cannot answer the next decision after reopening', () => {
   const game = buffered('corp')
-  const initial = game.menu()
-  assert.throws(() => game.restoreMenu([initial[0], initial[0]]), /menu/)
-  game.restoreMenu([...initial].reverse())
-  assert.equal(game.project('corp').actions[0].kind, 'mulligan')
-  const input = game.record('corp', '0.0')
-  const restored = buffered('corp')
-  restored.resume('corp', input)
-  assert.deepEqual(restored.frame(), game.frame())
-  assert.throws(() => game.record('runner', '0.0'), /stale/)
-  const hold = game.record('runner', 'hold')
-  restored.resume('runner', hold)
+  const key = game.project('corp').actions[0].key
+  game.apply('corp', key)
+  const restored = reopen(game)
+  assert.throws(() => restored.apply('runner', key), /stale/)
   assert.deepEqual(restored.frame(), game.frame())
 })
 
@@ -265,12 +245,11 @@ test('Saved simultaneous payouts keep their original order and pending menu acro
     for (const automatic of [true, false]) {
       effect.order = automatic ? hint : undefined
       const original = campaigns()
-      const { side, input } = act(original, 'keep')
+      act(original, 'keep')
       assert.equal(original.project('corp').phase, automatic ? 'action' : 'choice')
-      assert.equal(input.route.some(([site]) => site === 'order'), automatic)
-      const restored = campaigns()
+      const load = save(original)
       effect.order = automatic ? undefined : hint
-      restored.resume(side, input)
+      const restored = load()
       const expected = original.frame()
       // A newly classified payout gets a quote in the restored menu.
       // Both original copy keys and every other field must still match.
@@ -279,9 +258,7 @@ test('Saved simultaneous payouts keep their original order and pending menu acro
       }
       assert.deepEqual(restored.frame(), expected)
       if (!automatic) {
-        const next = act(original, o => o.card === original.installed('corp')[1].uid)
-        restored.restoreMenu(restored.menu().reverse())
-        restored.resume(next.side, next.input)
+        for (const game of [original, restored]) act(game, o => o.card === game.installed('corp')[1].uid)
         assert.deepEqual(restored.frame(), original.frame())
       }
       assert.deepEqual(restored.installed('corp').map(p => p.counters.credit), [6, 6])
@@ -291,67 +268,14 @@ test('Saved simultaneous payouts keep their original order and pending menu acro
   }
 })
 
-test('An automatic Buffer Drive pick must recover the same copy from the heap on replay', () => {
+test('An automatic Buffer Drive pick moves the exact copy in the heap after a restart', () => {
   const game = buffered('runner')
-  const opening = [act(game, 'keep'), act(game, 'keep')]
-  const target = game.runner.discard[0]
-  const recover = act(game, (a) => a.id === 'buffer_drive')
-  assert.equal(game.runner.deck[0], target)
-
-  const restored = buffered('runner')
-  for (const { side, input } of opening) restored.resume(side, input)
-  const substitute = restored.runner.hand[0]
-  assert.equal(substitute.id, target.id)
-  restored.move(restored.runner.discard[0], 'hand')
-  restored.move(substitute, 'discard')
-  assert.throws(() => restored.resume(recover.side, recover.input), /timing/)
-  assert.equal(substitute.zone, 'discard')
-})
-
-test('A saved decline skips repeated Shackleton responses even if the new prompts have different wording', () => {
-  function deal() {
-    const g = new Match(
-      'quick',
-      { ...decks['starter-corp'], cards: { shackleton_grid: 1, pharos: 1, hedge_fund: 12 } },
-      { ...decks['starter-runner'], cards: { cleaver: 1, overclock: 10 } },
-    )
-    g.active = 'runner'
-    place(g, 'shackleton_grid', 'rd')
-    place(g, 'pharos', 'rd')
-    place(g, 'cleaver')
-    return g
-  }
-  const g = deal()
-  const past = [
-    act(g, 'keep'),
-    act(g, 'keep'),
-    act(g, 'play'),
-    act(g, (a) => a.label === 'R&D'),
-    act(g, (a) => a.dynamic === 'auto-pump-and-break'),
-    act(g, (a) => a.label === 'No'),
-  ]
-  const restored = deal()
-  let asks = 0
-  restored.yes = (side, question, focus) => {
-    const prompt = 'prompt' in question ? question.prompt : question
-    return Match.prototype.yes.call(restored, side, msg('{0} {1}', prompt, ++asks), focus)
-  }
-  for (const { side, input } of past) restored.resume(side, input)
-  assert.ok(asks > 1)
-  assert.ok(restored.run?.subs.every((s) => s.broken))
-  assert.deepEqual(restored.frame(), g.frame())
-})
-
-test('Replay rejects missing or misaligned timing decisions', () => {
-  const g = buffered('runner')
-  const first = act(g, 'keep'),
-    second = act(g, 'keep')
-  assert.ok(second.input.route.length)
-  for (const route of [second.input.route.slice(1), second.input.route.concat(second.input.route)]) {
-    const restored = buffered('runner')
-    restored.resume(first.side, first.input)
-    assert.throws(() => restored.resume(second.side, { ...second.input, route }), /timing/)
-  }
+  act(game, 'keep')
+  act(game, 'keep')
+  const restored = reopen(game)
+  const target = restored.runner.discard[0]
+  act(restored, a => a.id === 'buffer_drive')
+  assert.equal(restored.runner.deck[0], target)
 })
 
 test('Privileged Access skips a forced second effect in Smart but preserves both optional installs and a saved manual stop', () => {
@@ -374,10 +298,10 @@ test('Privileged Access skips a forced second effect in Smart but preserves both
     return g
   }
   for (const manual of [false, true]) {
-    const g = offer(), restored = offer()
+    const g = offer()
     g.manualWindows.runner = manual
-    const { side, input } = act(g, a => a.mode === 'decline')
-    restored.resume(side, input)
+    act(g, a => a.mode === 'decline')
+    const restored = reopen(g)
     assert.deepEqual(restored.menu(), g.menu())
     if (manual) act(restored, a => a.mode === 'install-a-program')
     assert.ok(restored.project('runner').actions.some(a => a.mode === 'decline'))

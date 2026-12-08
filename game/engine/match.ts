@@ -2,7 +2,7 @@ import { cardName, english, joinMessages, labeled, msg, serverName, type Message
 import * as L from './logMessages.ts'
 /** Native generators run one obligation at a time. The named stages
  * registered below carry the game forward across decision boundaries. */
-import { createHash, createHmac, type Hash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
@@ -18,6 +18,7 @@ import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
+  PendingTiming,
   FundingOptions,
   ModifierObserver,
   Piece,
@@ -51,7 +52,7 @@ import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from 
 import { Transcript } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
 import { Cascades } from './cascades.ts'
-import { Payments, committedPsiBids, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
+import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
@@ -74,10 +75,8 @@ import {
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './damageThreats.ts'
-import { offerKey, pricedChoice, publicMode, semanticId, semanticIds } from './choices.ts'
+import { offerKey, pricedChoice, publicMode, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
-import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
-import { pendingState, runState, siteState, stateDigest } from './legacy/recovery.ts'
 
 const noop = function* () {}
 const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
@@ -201,7 +200,7 @@ export { InvalidInstall }
 export type AnalysisPosition = { position: Puzzle; restore: (game: Match) => void }
 
 export class Match implements Game {
-  // Suspension and replay state stays private to the match. Rules modules
+  // The active decision stays private to the match. Rules modules
   // share the live board through Match. Cards receive the narrower Game API.
   private seed: string
   private lists: Record<Side, Record<string, number>>
@@ -243,23 +242,12 @@ export class Match implements Game {
   private turnPasses?: TurnPasses
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
-  // The overlap writer is selected after the opening deal. Once a game
-  // uses v3, stop computing v2 answers and RNG commitments altogether.
-  private answers?: Hash = createHash('sha256')
-  endLegacyVerification() { this.answers = undefined }
-  copyLegacyAnswers(from: Match) {
-    if (!from.answers) throw Error('Missing v2 answer history')
-    this.answers = from.answers.copy()
-  }
   // An explicit flow drives opening deals and isolated rule sequences.
   // Between live decisions only the pending domain effects remain.
   private program?: Flow
   private current!: Decision
   decisionState() { return positionAt(this.current) }
   get actionInProgress() { return this.currentAction }
-  private route?: TimingRoute
-  get replayRule() { return this.route?.legacyRule }
-  private order?: number[]
   private reissued?: string
   private accessing?: AccessContext
   private get reveal() { return this.accessing?.piece }
@@ -339,7 +327,6 @@ export class Match implements Game {
         .readUInt32LE(0)
     } while (v >= 4294967296 - (4294967296 % n))
     if (visible) this.disclose()
-    this.answers?.update(JSON.stringify(['random', n, v % n]))
     return v % n
   }
   shuffle(side: Side, batch?: ShuffleBatch | 'opening') {
@@ -711,8 +698,7 @@ export class Match implements Game {
     const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
     return offer(build, index => index, () => {
       if (publicPurpose !== 'run' || choices.length !== 1) return
-      const forced = this.effectOrder(side, () => 0, build)
-      if (forced !== undefined) return { value: forced }
+      if (!this.manualTiming(side)) return { value: 0 }
     })
   }
   private usedOptional(side: Side, focus?: Piece) {
@@ -738,10 +724,7 @@ export class Match implements Game {
       else declined?.add(key)
       return index === 0
     }, () => {
-      const skip = this.route && focus && this.declinedDuringBreak
-        ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
-        : declined?.has(key)
-      if (skip) return { value: false }
+      if (declined?.has(key)) return { value: false }
     })
   }
   hiddenName(p: Piece) { return english(this.hiddenMessage(p)) }
@@ -836,14 +819,6 @@ export class Match implements Game {
   }
   manualTiming(side: Side) {
     return this.manualWindows[side] || this.holds[side]
-  }
-  effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
-    const choose = () => this.manualTiming(side) ? undefined : smart()
-    let ids: string[] | undefined
-    const identities = () => ids ??= semanticIds(menu())
-    const selected = this.route ? this.route.order(choose, identities) : choose()
-    if (selected !== undefined) this.answers?.update(identities()[selected])
-    return selected
   }
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
@@ -1672,7 +1647,7 @@ export class Match implements Game {
       throw error
     }
     const index = d.options.indexOf(matches[0])
-    return this.wireKey(this.order ? this.order.indexOf(index) : index)
+    return this.wireKey(index)
   }
   private paid(side: Side, phase: string, allowRez: boolean, allowScore: boolean) {
     return paidAbilities(this, side, phase, allowRez, allowScore)
@@ -1719,33 +1694,24 @@ export class Match implements Game {
       throw new InvalidPick('Missing approach pass')
     this.next(pass)
   }
-  // The pass itself participates in the recovery digest. Earlier recordings
-  // omitted Runner install targets and covered every possible hidden purge.
-  private recordedResponseKey(side: Side, options: Option[]) {
-    const key = responseKey(this, side, options)
-    if (!this.route) return key
-    const previous = responseKey(this, side, options, true)
-    return this.route.remember('response/options', () => previous !== key) ? key : previous
-  }
   private rememberPass(side: Side, phase: string, options: Option[]) {
     if (phase === 'end-window' && side === 'runner' && this.active === side) {
       const prior = passAfterDiscard(this, options)
-      if (prior && (this.route?.remember('carry/runner') ?? true)) this.responsePass = prior
+      if (prior) this.responsePass = prior
       const pass = passAfterDiscard(this, options, true)
-      const sameCost = () => !this.activeCards('runner').some(p => def(p).installCostResets?.(this, p))
-      if (pass && pass.key !== prior?.key && (this.route?.remember('carry/install', sameCost) ?? sameCost()))
+      if (pass && pass.key !== prior?.key && !this.activeCards('runner').some(p => def(p).installCostResets?.(this, p)))
         this.responsePass = pass
     } else if (phase === 'start-window' && side === 'runner' && this.active === 'corp') {
       const key = responseKey(this, side, options)
-      if (key && (this.route?.remember('carry/start') ?? true))
+      if (key)
         this.responsePass = { key, context: discardContext(this, true) }
     } else if (phase === 'start-window' && side === 'corp' && this.active === 'runner') {
       const pass = passAtRunnerStart(this, options)
       // Even a trigger that leaves the board unchanged can interrupt this pass.
-      if (pass && (this.route?.remember('carry/corp') ?? true))
+      if (pass)
         this.responsePass = { ...pass, generation: this.generation }
     } else if (phase === 'response' && side !== this.active) {
-      this.responsePass = this.recordedResponseKey(side, options)
+      this.responsePass = responseKey(this, side, options)
     }
   }
   private splitActionWindow() {
@@ -1753,28 +1719,23 @@ export class Match implements Game {
     const opponent = other(side)
     const mode = this.policy(opponent, 'response')
     const carry = typeof this.responsePass !== 'string' ? this.responsePass : undefined
-    if (carry) this.responsePass = carry.key
+    this.responsePass = typeof this.responsePass === 'string' ? this.responsePass : this.responsePass.key
     if (this.current?.side === side && privateTiming(this, opponent, mode, 'response')) this.disclose()
-    // Historical splits and resets are authoritative. Only rebuild a saved
-    // menu if the recording explicitly remembered a smaller purge offer.
-    const paid = () => this.paid(opponent, 'response', !this[side].clicks || beforeVirusCashOut(this), false)
-    const options = !this.route?.restoring && mode === 'smart' ? paid() : undefined
+    const options = mode === 'smart'
+      ? this.paid(opponent, 'response', !this[side].clicks || beforeVirusCashOut(this), false) : undefined
     const inactive = options ? responseKey(this, opponent, options) : ''
-    const narrowed = () => typeof this.responsePass === 'string' && samePurge(this, this.responsePass, inactive)
-    if (side === 'runner' && (this.route?.remember('response/purge', narrowed) ?? narrowed()))
-      this.responsePass = this.recordedResponseKey(opponent, options ?? paid())
-    const reset = () => inactive !== this.responsePass || (!!inactive && !!options && (
+    if (side === 'runner' && samePurge(this, this.responsePass, inactive)) this.responsePass = inactive
+    if (inactive !== this.responsePass || (!!inactive && !!options && (
       (carry && ((carry.generation !== undefined && carry.generation !== this.generation) ||
         changedBeforeAction(this, carry.context, options))) ||
       (!!this.responseBaseline && this.riskChanged(this.responseBaseline, options))
-    ))
-    if (this.route?.decide('reset/' + side, reset) ?? reset()) this.responsePass = ''
-    const split = () =>
+    ))) this.responsePass = ''
+    return (
       this.policy(side, 'response') !== 'smart' ||
       mode === 'always' ||
       mode === 'able' ||
       (!!inactive && !this.responsePass)
-    return this.route?.decide('split/' + side, split) ?? split()
+    )
   }
   window(window: 'response'): Flow<'combine' | undefined>
   window(window: Stop, offer?: IceOffer): Flow
@@ -1926,16 +1887,14 @@ export class Match implements Game {
     // The responder acted and has now passed back. The active seat can
     // take its last paid play or spend a click in the same menu. A
     // separate pass here could also give away an unrezzed asset.
-    if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready &&
-        (requested || (this.route?.remember('response/combine') ?? true)))
+    if (window === 'response' && side === this.active && passes === 1 && mode === 'smart' && !ready)
       return 'combine'
     const options = windowAbilities(this, side, window, mode === 'always' || mode === 'able', displaced)
     // A kept pass is never a second pass after anyone plays. A one-off
     // preparation or an explicit timing override also gets first refusal.
     const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
-    const same = () => untouched && mode === 'smart' && !plan &&
+    const kept = saved && untouched && mode === 'smart' && !plan &&
       saved === turnPassQuote(this, side, options, this.stackInfo.changes)
-    const kept = saved && (this.route?.decide('pass/turn', same) ?? same())
     if (saved && !kept) delete this.turnPasses![side]![this.active]
     const afterOpponent = side === this.active && passes === 1
     const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
@@ -1947,27 +1906,18 @@ export class Match implements Game {
       : window === 'start-window' && side === 'runner' && this.active === 'corp' && mode === 'smart' &&
         typeof this.responsePass !== 'string' && passedInstallBeforeTurn(this, this.responsePass, options) ? undefined
       : priorityStop(this, side, mode, window, options, displaced, afterOpponent, offer)
-    let stop: Decision['pause']
-    const pause = () => {
-      if (kept) return false
-      // On the combined menu both seats can act. If Respond arrives first,
-      // Smart counts the active seat's first pass here. A hold still wins.
-      // Replaying the recorded stop preserves any pending first decision.
-      if (requested && side === this.active && this.current.phase === 'action' && mode === 'smart') return false
-      return !!(stop = reason())
-    }
-    const paused = this.route?.decide(side + '/' + window, pause) ?? pause()
+    // On the combined menu both seats can act. If Respond arrives first,
+    // Smart counts the active seat's first pass here. A hold still wins.
+    const combined = requested && side === this.active && this.current.phase === 'action' && mode === 'smart'
+    const stop = kept || combined ? undefined : reason()
     if (kept) {
       this.disclose()
       this.rememberPass(side, phase, options)
     }
     const actor = this.current?.side
-    if (actor && actor !== side && !displaced && (!paused || mode === 'able') &&
+    if (actor && actor !== side && !displaced && (!stop || mode === 'able') &&
         privateTiming(this, side, mode, window)) this.disclose()
-    if (!paused) return
-    // The recorded route owns the stop. Restore its explanation when
-    // today's policy still calls for it, before consuming Pause next.
-    if (!stop) stop = reason()
+    if (!stop) return
     // Undo must look the same for a manual bluff and an unseen rez.
     // Keep it available if the public board already warrants the stop.
     if (actor && actor !== side) {
@@ -1998,19 +1948,15 @@ export class Match implements Game {
       this.disclose()
     }
     let use = selected.length === 1 ? selected[0] : undefined
-    if (ready && ready.choice !== 'ask') {
-      const same = () => quoteWindow(this, decision) === ready.quote
-      if (this.route?.decide('prepare/match', same) ?? same()) {
-        const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
-          pricedChoice(decision, a) === ready.choice)
-        if (matches.length === 1) {
-          use = matches[0]
-          this.disclose()
-        }
+    if (ready && ready.choice !== 'ask' && quoteWindow(this, decision) === ready.quote) {
+      const matches = options.filter(a => ready.choice === 'pass' ? a.kind === 'continue' :
+        pricedChoice(decision, a) === ready.choice)
+      if (matches.length === 1) {
+        use = matches[0]
+        this.disclose()
       }
     }
     if (!use) return context
-    this.answers?.update(semanticId(decision, use))
     return this.takePriority(context, decision, use, offer)
   }
   private priorityMenu(context: PriorityMenu, existing?: Option[]): Decision {
@@ -2662,8 +2608,6 @@ export class Match implements Game {
     if (step) return yield* advanceBreach(step, p.id, result)
   }
   private advance(d: Decision | undefined, input: number) {
-    // The initial next() and -1 (refresh priority) don't answer a prompt.
-    if (d && input >= 0) this.answers?.update(semanticId(d, d.options[input]))
     if (this.program) return this.program.next(input)
     if (!d) throw Error('Missing live decision')
     try {
@@ -2693,12 +2637,7 @@ export class Match implements Game {
         n.value.options[0].kind === 'select'
       ) {
         const d = n.value
-        const auto = () =>
-          !d.reviewTarget &&
-          !d.options[0].replaces?.length &&
-          !d.options[0].serverInstall &&
-          !this.manualTiming(d.side)
-        if (!(this.route?.decide('select/' + semanticIds(d)[0], auto) ?? auto())) break
+        if (d.reviewTarget || d.options[0].replaces?.length || d.options[0].serverInstall || this.manualTiming(d.side)) break
         this.logSelection(d.side, L.event(d.promptMessage ?? L.msg('Select'), d.options[0].labelMessage!))
         n = this.advance(d, 0)
       }
@@ -2722,50 +2661,17 @@ export class Match implements Game {
     return createHash('sha256').update(JSON.stringify([this.seed, lists])).digest('base64url')
   }
 
-  /** Legacy v2 verification and differential tests only. */
-  recoveryDigest(captions: 'localized' | 'original' = 'localized') {
-    const {
-      // Playback, UI receipts and the prior turn's ordering suggestions.
-      spectators, publicFormat, stackInfo, transcript, resources, cascades, turnOrders, reason, agendaWin, failedDraw,
-      // V2 held the Runner’s pass comparison in a local variable.
-      responseBaseline, currentAction,
-      // Per-input guards and the server's separate undo eligibility.
-      transitions, disclosure, reversible, responsePlayed,
-      // Opening flow, transient input and the wire permutation.
-      program, route, selectedBreak, order, reissued, answers,
-      current, run, servers, objective, payments, ...state
-    } = this
-    if (!answers) throw Error('Missing v2 answer history')
-    return stateDigest({
-      ...state, current: pendingState(current), run: run && runState(run, this.resolving),
-      // V2 kept a single private slot for the most recent commitments.
-      sealedBids: this.winner ? undefined : committedPsiBids(this.decisionState()),
-      servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
-    }, answers.copy().digest('hex'), captions)
-  }
-  // A v2 recording may straddle the localization release. Check each
-  // historical commitment independently, including parents after rewind.
-  matchesRecoveryDigest(expected?: string) {
-    if (!expected) return false
-    if (this.recoveryDigest() === expected) return true
-    return !!(this.turnChoices?.length || this.run?.declarations?.length) &&
-      this.recoveryDigest('original') === expected
-  }
   /** Private identities of the pending actions, in the order sent to players. */
   menu(): string[] {
-    const ids = semanticIds(this.current)
-    return this.order ? this.order.map((i) => ids[i]) : ids
+    return semanticIds(this.current)
   }
   // Read a visible rule mode directly before applying the move. Recovery
   // identities and the rest of the menu stay private to the engine.
   playbackMode(side: Side, key: string) {
     if (control(key)) return
     const index = this.wireIndex(side, key)
-    const option = this.current.options[this.order?.[index] ?? index]
+    const option = this.current.options[index]
     if (option.kind === 'choice') return publicMode(option[choiceValue])
-  }
-  restoreMenu(saved: string[]) {
-    this.order = wireOrder(saved, semanticIds(this.current))
   }
   // A refreshed offer must never interpret a click from an older tab.
   // Reserve leading zeroes for these temporary keys. Keep the logical
@@ -2784,9 +2690,8 @@ export class Match implements Game {
     return i
   }
   // The offered menu stays valid. These preferences first affect automatic
-  // decisions reached after the outstanding choice, including on replay.
-  applyTiming(change: PendingTiming): PendingTiming {
-    const { side, settings, preparation, forget } = change
+  // decisions reached after the outstanding choice.
+  applyTiming({ side, settings, forget }: PendingTiming) {
     // Both seats can privately revoke a pass while one menu is open.
     // Only an actual start-window pass may authorize a new one.
     if (forget) for (const seat of sides)
@@ -2797,80 +2702,9 @@ export class Match implements Game {
     if (settings.manualFunding !== undefined) this.manualFunding[side] = settings.manualFunding
     if (settings.manualWindows !== undefined) this.manualWindows[side] = settings.manualWindows
     if (settings.stops) this.policies[side] = { ...settings.stops }
-    const { prepared, ...rest } = settings
-    if (prepared !== undefined || preparation !== undefined) {
-      this.prepared = preparation !== undefined ? preparation ?? undefined :
-        prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared!)
-      return { ...change, settings: rest, preparation: this.prepared ?? null }
-    }
-    return { ...change, settings: rest }
-  }
-  /** Temporary v2 writer and differential tests. V3 uses apply directly. */
-  record(side: Side, key: string, plan: MovePlan = {}): ReplayInput {
-    const input = control(key) ? { control: key } : { choice: this.menu()[this.wireIndex(side, key)] }
-    this.route = new TimingRoute()
-    try {
-      const { trashInstalled, breakPlan, discards } = plan
-      const keys = plan.pickKeys ?? plan.orderKeys
-      const menu = keys && this.menu()
-      const picks = keys?.map(k => menu![this.wireIndex(side, k)])
-      this.apply(side, key, plan)
-      if (input.choice !== undefined && plan.keepTurnPass)
-        return { choice: input.choice, keepTurnPass: true, route: this.route.points }
-      if (input.choice !== undefined && plan.passOnApproach)
-        return { choice: input.choice, passOnApproach: true, route: this.route.points }
-      if (input.choice !== undefined && picks)
-        return { choice: input.choice, ...(plan.orderKeys ? { order: picks } : { picks }), route: this.route.points }
-      if (input.choice !== undefined && discards !== undefined)
-        return { choice: input.choice, discards: discards.slice(), route: this.route.points }
-      if (input.choice !== undefined && breakPlan !== undefined)
-        return { choice: input.choice, breakPlan: { ice: breakPlan.ice, subs: breakPlan.subs.slice() }, route: this.route.points }
-      if (input.choice !== undefined && trashInstalled !== undefined)
-        return { choice: input.choice, trashInstalled: trashInstalled.slice(), route: this.route.points }
-      return { ...input, route: this.route.points }
-    } finally {
-      this.route = undefined
-    }
-  }
-  /** Only the recorded action must match at an intermediate decision. The
-   * pending head separately requires a match for every published wire key. */
-  resume(side: Side, input: ReplayInput) {
-    if (!Array.isArray(input.route)) throw Error('Missing timing history')
-    if (input.timing) this.applyTiming(input.timing)
-    let key: string
-    if ('control' in input) {
-      if ('choice' in input || !control(input.control)) throw Error('Invalid saved control')
-      key = input.control
-    } else {
-      const index = this.menu().indexOf(input.choice)
-      if (index < 0) throw Error('Saved action is no longer legal')
-      if (
-        input.trashIce !== undefined &&
-        (input.trashInstalled !== undefined ||
-          this.current.options[this.order?.[index] ?? index].serverInstall?.zone !== 'ice')
-      )
-        throw new InvalidInstall('Invalid saved ice install')
-      key = this.wireKey(index)
-    }
-    this.route = new TimingRoute(input.route, input.legacyRule)
-    try {
-      if (input.legacyRule) this.answers?.update(JSON.stringify(['legacyRule', input.legacyRule]))
-      const keys = (ids?: string[]) => {
-        if (!ids) return
-        const menu = this.menu()
-        return ids.map(id => this.wireKey(menu.indexOf(id)))
-      }
-      this.apply(side, key, {
-        pickKeys: 'picks' in input ? keys(input.picks) : undefined,
-        orderKeys: 'order' in input ? keys(input.order) : undefined,
-        trashInstalled: input.trashInstalled ?? input.trashIce,
-        breakPlan: input.breakPlan, discards: input.discards, passOnApproach: input.passOnApproach,
-        keepTurnPass: input.keepTurnPass,
-      })
-      this.route.finish()
-    } finally {
-      this.route = undefined
-    }
+    const { prepared } = settings
+    if (prepared !== undefined)
+      this.prepared = prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared)
   }
   apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
     if (keepTurnPass !== undefined && (keepTurnPass !== true || control(key) || passOnApproach || orderKeys ||
@@ -2901,7 +2735,6 @@ export class Match implements Game {
       this.responseRequest = { side, choice: choice && this.responseChoice(side, choice) }
     }
     if (control(key)) {
-      this.answers?.update(JSON.stringify(['control', side, key]))
       this.resources.reset()
       this.cascades.reset(key === 'concede')
     }
@@ -2930,26 +2763,20 @@ export class Match implements Game {
       this.policies[side][policy.name] = policy.mode
     } else {
       const d = this.current
-      const wire = this.wireIndex(side, key)
-      const i = this.order?.[wire] ?? wire
+      const i = this.wireIndex(side, key)
       const option = d.options[i]
       if (keepTurnPass) {
-        if (option.kind !== 'continue' || d.window !== 'start-window' || (!this.route?.restoring && !this.canKeepTurnPass(d)))
+        if (option.kind !== 'continue' || d.window !== 'start-window' || !this.canKeepTurnPass(d))
           throw new InvalidPick('This turn pass cannot be kept')
-        const current = this.route?.restoring ? undefined : turnPassQuote(this, side, d.options, this.stackInfo.changes)
-        const quote = this.route ? this.route.carry('keep/turn', current) : current
+        const quote = turnPassQuote(this, side, d.options, this.stackInfo.changes)
         if (!quote) throw new InvalidPick('Missing saved turn pass')
         const saved = (this.turnPasses ??= {})[side] ??= {}
         saved[this.active] = quote
-        this.answers?.update(JSON.stringify(['keep/turn', quote]))
       }
-      const shortcut = passOnApproach && !this.route?.restoring ? this.approachShortcut() : undefined
-      if (passOnApproach && !this.route?.restoring && shortcut?.option !== option)
+      const shortcut = passOnApproach ? this.approachShortcut() : undefined
+      if (passOnApproach && shortcut?.option !== option)
         throw new InvalidPick('This approach cannot be passed automatically')
-      const selected = (k: string) => {
-        const pos = this.wireIndex(side, k)
-        return d.options[this.order?.[pos] ?? pos]
-      }
+      const selected = (k: string) => d.options[this.wireIndex(side, k)]
       const picks = pickKeys && planPicks(d, pickKeys.map(selected))
       if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(selected))
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
@@ -2960,11 +2787,6 @@ export class Match implements Game {
       this.pendingApproach = undefined
       this.resources.reset()
       this.cascades.reset()
-      // These plans can bypass individual prompts. Other grouped picks
-      // and discards use the ordinary answer path below.
-      if (orderKeys) this.answers?.update(JSON.stringify(['order', orderKeys.map(k => semanticId(d, selected(k)))]))
-      if (breakPlan) this.answers?.update(JSON.stringify(['break', breakPlan.ice, breakPlan.subs]))
-      if (trashInstalled) this.answers?.update(JSON.stringify(['trash', trashInstalled]))
       if (picks) {
         for (let step = 0; ; step++) {
           const target = picks(this.current, step)
@@ -2988,13 +2810,9 @@ export class Match implements Game {
         const inwardPlay = this.prepared?.window === 'inward' &&
           this.prepared.choice !== 'pass' && this.prepared.choice !== 'ask'
         this.next(i)
-        // Record the outcome so a later change to Smart cannot turn an
-        // interrupted plan into a pass when replaying this move.
-        const matches = () => !inwardPlay && !!shortcut?.matches(this.current)
-        if (this.route?.decide('pass/approach', matches) ?? matches()) this.passApproach(side)
+        if (!inwardPlay && shortcut?.matches(this.current)) this.passApproach(side)
         else if (side === 'runner' && this.current.side === 'corp' && this.current.window === 'inward') {
-          const quote = !inwardPlay && shortcut?.window === 'approach-ice' ? shortcut.expected : undefined
-          this.pendingApproach = this.route ? this.route.carry('carry/approach', quote) : quote
+          if (!inwardPlay && shortcut?.window === 'approach-ice') this.pendingApproach = shortcut.expected
         }
       } else if (pending && side === 'corp' && d.window === 'inward' && option.kind === 'continue') {
         // A hold can be consumed by next(). Check the Runner's preferences
@@ -3002,9 +2820,8 @@ export class Match implements Game {
         const run = this.run, ice = nextIce(this)
         const smart = this.policy('runner', 'inward') === 'smart' && this.policy('runner', 'approach-ice') === 'smart'
         this.next(i)
-        const matches = () => smart && !!run && this.run === run && run.ice === ice &&
-          this.disclosure === barrier && offerKey(run, this.current) === pending
-        if (this.route?.decide('pass/kept', matches) ?? matches()) {
+        if (smart && run && this.run === run && run.ice === ice &&
+          this.disclosure === barrier && offerKey(run, this.current) === pending) {
           // The Corp just learned how the Runner responded.
           this.disclose()
           this.passApproach('runner')
@@ -3035,7 +2852,6 @@ export class Match implements Game {
     this.transcript.endStep()
     this.generation++
     this.reissued = undefined
-    this.order = undefined
   }
   get actingSeat(): Side {
     return this.current.side
@@ -3057,7 +2873,7 @@ export class Match implements Game {
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
     const decision = viewer === 'spectator' ? { actions: [] } :
-      decisionView(this, d, side, face, this.reveal, this.wireGeneration, this.order)
+      decisionView(this, d, side, face, this.reveal, this.wireGeneration)
     const turnPasses = viewer === side && !this.winner && this.turnPasses?.[side]
       ? sides.filter(owner => this.turnPasses?.[side]?.[owner]) : undefined
     if (viewer === side && side === d.side && this.canKeepTurnPass(d)) {
@@ -3068,7 +2884,7 @@ export class Match implements Game {
       const shortcut = this.approachShortcut()
       if (shortcut) {
         const index = d.options.indexOf(shortcut.option)
-        decision.actions[this.order ? this.order.indexOf(index) : index].passOnApproach = true
+        decision.actions[index].passOnApproach = true
       }
     }
     return {

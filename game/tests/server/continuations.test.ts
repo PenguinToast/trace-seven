@@ -304,8 +304,7 @@ test('a nested psi interrupts two split bids without taking either payment twice
 })
 
 // Isolate the encounter so we can inspect its outcome before the run continues.
-test('cold recovery inside Konjin keeps the bid sealed and returns from nested ice exactly once', t => {
-  t.mock.method(Game.prototype, 'resume', () => assert.fail('replayed an input'))
+test('cold recovery inside Konjin keeps the bid sealed and returns from nested ice exactly once', () => {
   for (const bid of [1, 2]) {
     let { game, program } = encounter()
     const { credits: corp } = game.corp, { credits: runner, hand } = game.runner

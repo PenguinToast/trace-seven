@@ -1,25 +1,16 @@
 import type { Client } from 'pg'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
-import { cards } from '../catalog.ts'
-import { cardName, english, joinMessages, labeled, msg, named, serverName, type Message } from '../engine/messages.ts'
-import { legacyMessage } from '../engine/legacyMessages.ts'
-import { validPlaybackMove } from '../engine/playbackMove.ts'
-import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { archiveBase, expandArchive, isStored, recordingReader, readStored, storageVersion, type ArchiveBase } from './boardStorage.ts'
-import { decisionCaption, prunedCaption } from './decisionCaptions.ts'
-import { historicalMove } from './historicalMove.ts'
-import { replayCaption } from '../engine/promoteReplay.ts'
-import { decisionMessage } from '../decisionLabels.ts'
-import { breakCost } from '../engine/breakPlan.ts'
-import { parseStop } from '../engine/timing.ts'
+import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
+import { playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { expandArchive, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
+import { decisionCaption } from './decisionCaptions.ts'
 import { newLogMessages } from '../logEvents.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
-import type { MovePlan, Side, Frame, View } from '../types.ts'
+import type { Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
-import { moveFrom } from './legacy/recording.ts'
-import { decode, unpack, type FrameRow, type Recording, type Step } from './recording.ts'
+import type { FrameRow, Recording, Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
 // Old URLs counted every entry on the selected branch, including changes
@@ -37,7 +28,7 @@ export async function compressReplay(tape: Tape | CompactTape | PlaybackTape): P
   return { encoding: 'gzip', data: zipped.toString('base64') }
 }
 
-type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
+type Decision = Omit<Step, 'frame'> & { turn: number; phase: string }
 // Rows arrive newest first and can include abandoned lines. Replay indexes
 // always count from the opening deal on the specified head's parent path.
 export function branchPath<T extends Pick<Step, 'rev' | 'parent'>>(rows: T[], head: number) {
@@ -58,99 +49,20 @@ type EventLog = {
   moveCaptions: Map<number, Message>
 }
 
-export function actionMessage(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach }: MovePlan = {}): Message {
-  const find = (key: string) => v.actions.find(o => o.key === key)
-  const a = find(key)
-  const label = (item: View['actions'][number]) => item.labelMessage ?? legacyMessage(item.label)
-  const prompt = v.promptMessage ?? (v.prompt && legacyMessage(v.prompt))
-  if (a && passOnApproach) return joinMessages([decisionMessage(v, a), msg('Pass if unchanged')])
-  if (key === 'respond' || key.startsWith('respond/')) return msg('Respond between clicks')
-  if (key === 'cancel-order') return msg('Stop planned order')
-  if (orderKeys) return joinMessages([msg('Resolve in order'), joinMessages(orderKeys.map(k => label(find(k)!)), ' → ')])
-  if (pickKeys && a?.triggerIncome) {
-    const sources = v.actions.filter(o => pickKeys.includes(o.key))
-    const total = sources.reduce((sum, o) => sum + (o.triggerIncome ?? 0), 0)
-    return joinMessages([msg('Collect {0}₡', total), joinMessages(sources.map(label), ', ')])
-  }
-  if (pickKeys && v.pickGroup) {
-    const picked = pickKeys.map(k => label(find(k)!))
-    return joinMessages([v.pickProgress?.orderedPrints ? msg('R&D order') : v.pickGroup.commitMessage ?? legacyMessage(v.pickGroup.commit), joinMessages(picked, ', ')])
-  }
-  if (discards) {
-    const hand = v[v.side].hand
-    const names = discards.map(uid => cardName(cards[hand.find(f => f.uid === uid)!.id!].title))
-    const discard = msg('Discard {0}', joinMessages(names, ', '))
-    return a?.kind === 'end-turn' ? joinMessages([msg('End turn'), discard]) : discard
-  }
-  if (a?.breakQuote && breakPlan) {
-    const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === breakPlan.ice)
-    const title = ice?.title ?? cards[ice?.id ?? '']?.title
-    const target = title ? cardName(title) : msg('ice')
-    const source = a.card !== breakPlan.ice && a.id && cardName(cards[a.id].title)
-    const numbers = breakPlan.subs.map(i => '#' + (i + 1)).join(', ')
-    const { credits, clicks } = breakCost(a.breakQuote, breakPlan.subs.length)
-    const cost = a.breakQuote.otherCostMessage ?? (a.breakQuote.otherCost ? legacyMessage(a.breakQuote.otherCost) : clicks
-      ? named(clicks === 1 ? '{n} click' : '{n} clicks', { n: clicks }) : msg('{0}₡', credits))
-    return joinMessages([source ? joinMessages([source, target], ' → ') : target, msg('Break {0}', numbers), cost])
-  }
-  if (a?.subIndex !== undefined) return joinMessages([...(prompt ? [prompt] : []), msg('#{0} {1}', a.subIndex + 1, label(a))])
-  if (a?.serverInstall && trashInstalled) {
-    const { server, zone } = a.serverInstall
-    const site = v.servers.find(s => s.id === server)!
-    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title
-    const removed = site[zone].flatMap((f, i) => {
-      const title = f.title ?? cards[f.id ?? '']?.title
-      return trashInstalled.includes(f.uid) ? [msg('#{0} {1}', i + 1, title ? cardName(title) : msg('card'))] : []
-    })
-    const plan = removed.length ? msg('Trash {0}', joinMessages(removed, ', ')) : msg(zone === 'ice' ? 'Keep all ice' : 'Keep all root cards')
-    const install = msg('Install {0}', incoming ? cardName(incoming) : msg('card'))
-    return joinMessages([joinMessages([install, serverName(site.label)], ' → '), plan])
-  }
-  if (a) return joinMessages([...(prompt ? [prompt] : []), decisionMessage(v, a)])
-  if (key === 'concede') return msg('Concede')
-  if (key === 'windows') return msg('Change priority stops')
-  if (key === 'funding') return msg('Change credit sources')
-  if (key === 'hold') return msg('Change next priority stop')
-  if (parseStop(key)) return msg('Change window preference')
-  return msg('Decision')
-}
-// Read the stored caption without inflating the previous board. Older
-// writers used decisions.label and some of their move formats are retired.
-function recordedMove(key: string | null) {
-  if (key === null) return
-  try { return moveFrom(key) } catch (error) {
-    if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
-  }
-}
-function recordedCaption(label: string | null, saved?: Message) {
-  if (label !== null) return prunedCaption(label) ?? replayCaption(label, saved)
-  if (saved) return replayCaption(english(saved), saved)
-}
-function indexedPoint({ parent: rev, side, key, turn, phase, label }: Decision, caption?: Message): HistoryPoint | undefined {
-  if (turn == null || phase == null) return
-  if (caption) return { rev, side, turn, phase, ...labeled(caption) }
-  const move = recordedMove(key)
-  const message = recordedCaption(label, move?.labelMessage)
-  if (!message) return
-  const corrected = move?.key === 'concede' && message.key === 'Decision' ? msg('Concede') : message
-  return { rev, side, turn, phase, ...labeled(corrected) }
-}
-// Only pre-index saves need the acting seat's original offer. The rewind
-// target is the parent of the decision, never its own revision.
-function unindexedPoint(d: Decision, before: Frame, caption?: Message): HistoryPoint {
-  const v = seatView(before, d.side)
-  const message = caption ?? actionMessage(v, moveFrom(d.key).key)
-  return { rev: d.parent, side: d.side, turn: v.turn, phase: v.phase, ...labeled(message) }
-}
-function recordedDecision(record: Recording, side: Side): Message | undefined {
-  const { playback } = record
-  if (!playback) return
+function recordedDecision({ playback, caption }: Recording, side: Side): Message {
   check(playback.kind !== 'opening' && playback.actor === side, 'This recording is incomplete.')
-  return decisionCaption(playback, record.caption)
+  return decisionCaption(playback, caption)
 }
+
+// Converted recordings can predate the turn/phase index. The target is
+// always the parent of the selected move.
+function decisionPoint({ parent: rev, side, turn, phase }: Decision, caption: Message, before?: Frame): HistoryPoint {
+  const view = before && seatView(before, side)
+  return { rev, side, turn: turn ?? view!.turn, phase: phase ?? view!.phase, ...labeled(caption) }
+}
+
 export function historyPoint(d: Decision, before: Frame, after: Recording): HistoryPoint {
-  const caption = recordedDecision(after, d.side)
-  return indexedPoint(d, caption) ?? unindexedPoint(d, before, caption)
+  return decisionPoint(d, recordedDecision(after, d.side), before)
 }
 
 // Use the store's connection and transaction snapshot to follow one branch.
@@ -167,7 +79,7 @@ export function matchHistory(db: Client) {
   }
   async function timeline(m: Match) {
     const { rows: all } = await db.query<Decision>(
-      `SELECT rev,parent,side,key,turn,phase,label FROM steps
+      `SELECT rev,parent,side,turn,phase FROM steps
        LEFT JOIN decisions USING(id,rev) WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
       [m.id, m.head],
     )
@@ -184,7 +96,6 @@ export function matchHistory(db: Client) {
         moveCaptions: new Map(), read: recordingReader(db, m.id) }
     }
     logs.delete(key)
-    let immutable = true
     const through = Math.min(revision, m.head)
     if (cached.head < through) {
       const after = cached.head
@@ -200,10 +111,9 @@ export function matchHistory(db: Client) {
         for (const rev of batch) {
           const record = rows.get(rev)!
           const { frame, playback } = record
-          if (!playback) immutable = false
           // Reuse the same read for the rewind index. Keep private choices
           // only in the actor's cache, never in the other seat's log.
-          if (playback && playback.kind !== 'opening' && (side === 'corp' || side === 'runner'))
+          if (playback.kind !== 'opening' && (side === 'corp' || side === 'runner'))
             cached.moveCaptions.set(rev, playback.actor === side ? decisionCaption(playback, record.caption) : msg('Decision'))
           const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
           check(view, 'Public log unavailable')
@@ -218,9 +128,7 @@ export function matchHistory(db: Client) {
         }
       }
     }
-    // The migration may replace every legacy row without changing the head
-    // or branch. Retain a reader across requests only for immutable rows.
-    if (immutable) logs.set(key, cached)
+    logs.set(key, cached)
     if (logs.size > 64) logs.delete(logs.keys().next().value!)
     return cached
   }
@@ -237,17 +145,18 @@ export function matchHistory(db: Client) {
     const read = recordingReader(db, m.id)
     for (let i = 0; i < path.length; i += 128) {
       const batch = path.slice(i, i + 128)
-      const indexed = batch.map(d => indexedPoint(d, moveCaptions.get(d.rev)))
-      const legacy = await read(batch.flatMap((d, i) => indexed[i] ? [] : [d.parent]))
-      for (const [i, d] of batch.entries()) {
-        const point = scopedPoint(indexed[i] ?? unindexedPoint(d, legacy.get(d.parent)!.frame, moveCaptions.get(d.rev)), s)
+      const parents = await read(batch.filter(d => d.turn == null || d.phase == null).map(d => d.parent))
+      for (const d of batch) {
+        const caption = moveCaptions.get(d.rev)
+        check(caption, 'This recording is incomplete.')
+        const entry = scopedPoint(decisionPoint(d, caption, parents.get(d.parent)?.frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
-          point.eventMessage = firstEvent.get(d.rev)
-          point.event = point.eventMessage?.raw
+          entry.eventMessage = firstEvent.get(d.rev)
+          entry.event = entry.eventMessage?.raw
         }
-        else if (canRewindFree(m, s, point.rev)) point.free = true
-        history.push(point)
+        else if (canRewindFree(m, s, entry.rev)) entry.free = true
+        history.push(entry)
       }
     }
     return { history }
@@ -266,39 +175,28 @@ export function matchHistory(db: Client) {
     return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark)
   }
 
-  // Read one projection only. Once historical rows have been backfilled,
-  // neither private recovery inputs nor live menus participate in playback.
+  // Project only the authorized perspective of the recorded branch.
   async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number, bookmark?: LegacyBookmark) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const writer = playbackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
-    let parent: FrameRow | undefined, base: ArchiveBase | undefined
+    let base: ArchiveBase | undefined
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
       const rows = await frames(m, batch.map(d => d.rev))
       for (const d of batch) {
         const step = rows.get(d.rev)
         check(step?.frame.length, 'This position was removed when the match was rewound.')
-        const saved = isStored(step.frame) ? readStored(step.frame) : unpack(step)
-        if (saved.formatVersion === storageVersion) {
-          check(d.rev === 0 ? d.parent === -1 : saved.base === d.parent, 'This recording is incomplete.')
-          if (!base && parent) base = archiveBase(decode(parent).frame, parent.rev)
-          base = expandArchive(saved, d.rev, base)
-        } else base = undefined
-        const move = saved.formatVersion === storageVersion ? saved.playback : historicalMove(parent && decode(parent), d)
-        check(validPlaybackMove(move) && (d.rev === 0 ? move.kind === 'opening'
-          : move.kind !== 'opening' && move.actor === d.side), 'This recording is incomplete.')
-        parent = base ? undefined : step
+        const saved = readStored(step.frame)
+        check(d.rev === 0 ? d.parent === -1 : saved.base === d.parent, 'This recording is incomplete.')
+        base = expandArchive(saved, d.rev, base)
+        const move = saved.playback
+        check(d.rev === 0 ? move.kind === 'opening'
+          : move.kind !== 'opening' && move.actor === d.side, 'This recording is incomplete.')
         writer.append(move, () => {
-          const raw = saved.formatVersion === storageVersion ? base!.boards[perspective] : saved.frame[perspective]
+          const raw = base!.boards[perspective]
           check(raw, 'This recording lacks that perspective')
-          if (saved.formatVersion === undefined) {
-            const { frame } = decode(step)
-            return packBoard(perspective === 'omni' ? { ...frame.omni!, side: s } : seatView(frame, perspective))
-          }
-          // The compact frame already stores the board's structured
-          // messages. Only the authorized seat's public fields are needed.
           const projected = playbackBoard(raw as View)
           if (perspective === 'omni') return { ...projected, side: s }
           const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
@@ -317,31 +215,10 @@ export function matchHistory(db: Client) {
     const decisions: string[] = []
     const decisionMessages: Message[] = []
     const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions, decisionMessages }
-    function describe({ side, key, label }: Decision, record: Recording) {
-      const previous = views.at(-1)
-      if (!previous) return msg('Opening deal')
-      const hidden = msg(side === 'corp' ? 'corp decision' : 'runner decision')
-      const visible = (caption: Message) => joinMessages([msg(side), caption])
-      // Only the acting seat may see its private menu. Never reconstruct
-      // the opponent's input from a privileged frame for a limited tape.
-      if (side !== perspective && perspective !== 'omni') return hidden
-      const played = recordedDecision(record, side)
-      if (played) return visible(played)
-      // A retired recovery format must not make the recorded board
-      // unreadable. Use the saved caption and never echo an opaque key.
-      const move = recordedMove(key)
-      if (!move) return label ? visible(replayCaption(label)) : hidden
-      const { key: original, input } = move
-      const action = previous.actions.find((a) => a.key === original)
-      const saved = recordedCaption(label, move.labelMessage)
-      // For a selection or trigger order the action key identifies only
-      // the first option. The saved caption describes the complete move.
-      const grouped = typeof input === 'object' && 'choice' in input && (input.picks || input.order)
-      if (saved && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards ||
-          input?.passOnApproach || grouped || action?.subIndex !== undefined))
-        return visible(saved)
-      const caption = action ? decisionMessage(previous, action) : original === 'concede' ? msg('Concede') : saved
-      return caption ? visible(caption) : hidden
+    function describe({ side, rev }: Decision, record: Recording) {
+      if (!rev) return msg('Opening deal')
+      if (side !== perspective && perspective !== 'omni') return msg(side === 'corp' ? 'corp decision' : 'runner decision')
+      return joinMessages([msg(side), recordedDecision(record, side)])
     }
     // Limit the requested perspective only. Private menu size must not
     // affect the other player's export. Reserve room for the RPC envelope.

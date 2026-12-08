@@ -119,7 +119,7 @@ test('The encounter, pass action and resolution agree when Bankhar or Banner cha
   }
 })
 
-test('Smart identifies the tag-removal play across a reordered menu without exposing it to the Corp', () => {
+test('Smart identifies the tag-removal play after refreshing the offer without exposing it to the Corp', () => {
   for (const id of ['flip_switch', 'no_free_lunch']) {
     const { m, choose, view } = game()
     put(m, id)
@@ -130,7 +130,7 @@ test('Smart identifies the tag-removal play across a reordered menu without expo
     choose(view().actions[0].kind)
     m.runner.tags = 1
     choose('run', 'rd')
-    m.restoreMenu(m.menu().reverse())
+    m.reissueMenu('updated')
     const v = m.project('runner')
     assert.equal(v.window, 'initiation')
     const action = v.actions.find(a => a.key === v.pause?.key)!

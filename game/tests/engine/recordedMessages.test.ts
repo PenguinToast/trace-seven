@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compactAction, compactFrame, restoreAction, restoreFrame } from '../../engine/recordedMessages.ts'
-import { promoteFrame } from '../../engine/promoteReplay.ts'
+import { compactAction, compactView, restoreAction, restoreView } from '../../engine/recordedMessages.ts'
+import { promoteView } from '../../engine/promoteReplay.ts'
 import { cardName, english, msg } from '../../engine/messages.ts'
 import { compactLog, concede, event, restoreLog, turn } from '../../engine/logMessages.ts'
 import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
@@ -16,9 +16,12 @@ test('stored positions drop captions without changing live views or exposing ano
   corp.prompt = english(corp.promptMessage)
   corp.log.push('Retired private Corp wording')
   delete corp.logMessages
-  assert.ok(promoteFrame(frame, true))
+  assert.ok(promoteView(corp, true))
   const before = JSON.stringify(frame)
-  const stored = JSON.parse(JSON.stringify(compactFrame(frame)))
+  const stored = JSON.parse(JSON.stringify({
+    corp: compactView(corp), runner: compactView(frame.runner),
+    omni: compactView(frame.omni!), spectator: compactView(frame.spectator!),
+  }))
   assert.equal(JSON.stringify(frame), before)
   assert.equal(stored.corp.prompt, undefined)
   assert.deepEqual(stored.corp.promptMessage, corp.promptMessage)
@@ -32,7 +35,8 @@ test('stored positions drop captions without changing live views or exposing ano
     if (view !== stored.corp) assert.ok(!JSON.stringify(view).includes('Retired private Corp wording'))
   }
   assert.equal(stored.corp.logMessages.at(-1).message.key, '@legacy')
-  assert.deepEqual(restoreFrame(stored), JSON.parse(before))
+  for (const side of ['corp', 'runner', 'omni', 'spectator'] as const)
+    assert.deepEqual(restoreView(stored[side]), JSON.parse(before)[side])
 })
 
 test('compact logs reproduce historical spelling and reject invalid or competing text', () => {
