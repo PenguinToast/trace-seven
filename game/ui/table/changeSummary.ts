@@ -1,4 +1,4 @@
-import type { BoardEvent, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
+import type { BoardEvent, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import { gain, type StructuredLog } from '../../engine/logMessages.ts'
@@ -8,9 +8,10 @@ import { identityName } from '../cards/names.ts'
 import type { Award } from './agendaFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
-import { cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { cardName, english, joinMessages, labeled, mentionsCard, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
+type Activation = { at: number; cost: number; boost?: BreakerBoost }
 export type ChangeRow = {
   side: Side
   label: string
@@ -30,6 +31,9 @@ export type ChangeRow = {
   blockedSteal?: string
   drawAt?: number
   logAt?: number
+  costAt?: number
+  activations?: Activation[]
+  captioned?: boolean
   faces?: Face[]
   revealed?: readonly string[]
   advanceSource?: string
@@ -42,20 +46,29 @@ export type ChangeStep = {
   turn: number
   rows: ChangeRow[]
   cascades?: View['cascades']
+  breaks?: import('./breakLog.ts').BreakLog[]
   mode: 'live' | 'replay' | 'history'
 }
 
 // Keep only receipts observed from this perspective. The transcript itself
 // can be loaded independently, including turns before we joined.
 export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
-  const changed = batch.rows.length || batch.cascades?.length
+  const changed = batch.rows.length || batch.cascades?.length || batch.breaks?.length
   if (batch.mode !== 'live') return changed ? [batch] : []
-  return changed ? [batch, ...history.slice(0, 19)] : history
+  if (!changed) return history
+  // Keep observed break captions stable when the private detail window
+  // rolls over. Retain only their public lines and breakdowns.
+  const earlier = history.slice(19).filter(step => step.breaks?.length)
+  if (earlier[0]?.rows.length) {
+    const old = earlier[0]
+    earlier[0] = { ...old, rows: [], cascades: undefined, breaks: old.breaks!.map(b => ({ ...b, replaced: [] })) }
+  }
+  return [batch, ...history.slice(0, 19), ...earlier]
 }
 
 // Consecutive payments can share a line, but never net gains against
 // losses, or card balances against the pool. Keep the engine's order.
-function resourceRows(previous: View | undefined, current: View) {
+function resourceRows(previous: View | undefined, current: View, targets: BoardChange[]) {
   const receipts = current.resources ?? []
   const missing: ResourceChange[] = []
   if (previous) {
@@ -75,6 +88,13 @@ function resourceRows(previous: View | undefined, current: View) {
     if (!row || !!row.inferred !== inferred || row.side !== r.side || row.label !== r.source ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid') ||
+        (!r.reason && r.kind !== 'storedCredits' && row.deltas.some(d => !d.reason && d.kind !== 'storedCredits')) ||
+        // Loading a bank and paying out from it can happen in one step,
+        // with the pool gain recorded either before or after the withdrawal.
+        (!r.reason && r.kind === 'credits' && row.deltas.some(d => d.kind === 'storedCredits' && !d.reason && d.amount > 0)) ||
+        (r.kind === 'storedCredits' && !r.reason && r.amount < 0 && row.deltas.some(d => d.kind === r.kind && !d.reason)) ||
+        (r.reason === 'paid' && row.deltas.some(d => d.kind === 'credits' || (d.kind === r.kind && d.bankUid === r.bankUid)) &&
+          !targets.some(t => t.break && t.break.source.id === r.sourceId)) ||
         (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid))) {
       const labelMessage = r.sourceMessage ?? (r.sourceId ? cardName(r.source) : msg(r.source))
       row = { side: r.side, label: r.source, labelMessage, deltas: [] }
@@ -93,21 +113,8 @@ function resourceRows(previous: View | undefined, current: View) {
   }
   for (const r of missing) append(r, true)
   for (const r of receipts) append(r)
-  if (rows.length && current.logCount !== undefined) {
-    const lines = newLogMessages(previous, current)
-    locateResources(rows, lines, current.logCount, !previous)
-    // A bank may lose its remaining counters when it leaves play. Match
-    // the old public slot, since another copy may have the same title.
-    for (const row of rows) {
-      const [delta] = row.deltas
-      if (row.logAt !== undefined || row.deltas.length !== 1 || delta.kind !== 'storedCredits' ||
-          delta.amount >= 0 || delta.reason || !delta.sourceUid || delta.source !== delta.bank) continue
-      const movement = (previous ? boardEvents(previous, current) : current.events)?.findLast(e =>
-        (e.kind === 'trash' || e.kind === 'remove') && !e.offset && e.side === row.side &&
-        e.uid === delta.sourceUid && e.id === delta.sourceId)
-      if (movement) row.logAt = movement.at
-    }
-  }
+  if (rows.length && current.logCount !== undefined)
+    locateResources(rows, newLogMessages(previous, current), current.logCount, previous && boardEvents(previous, current), targets)
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
@@ -123,31 +130,172 @@ function resourceRows(previous: View | undefined, current: View) {
   return rows
 }
 
-// Resources have no event ordinal. Match only the projected source and
-// amount on the same side. Scan backwards so an initial snapshot uses the
-// latest matching payout and repeated copies retain their resolution order.
-function locateResources(rows: ChangeRow[], lines: StructuredLog[], end: number, initial: boolean) {
-  const first = initial ? lines.findLastIndex(line => line.turn !== undefined) + 1 : 0
+// A payment lists the causes before its funding sources. A bank that
+// paid the cost must never become the reason for the cost.
+function clauses(message: Message): Message[] {
+  if (message.key !== '@join') return [message]
+  return Object.values(message.args ?? {}).filter((v): v is Message => typeof v === 'object')
+}
+
+function amount(message: Message, slot: string) {
+  const value = message.args?.[slot]
+  return typeof value === 'object' ? value.args?.n : undefined
+}
+
+// A trigger between boosts and breaks prevents collapsing the transcript.
+// Require the exact same encounter, breaker and total before showing the
+// combined debit with its final activation. Keep intervening rewards intact.
+function activationCosts(events: BoardEvent[], lines: StructuredLog[], base: number, hit: SubroutineBreak, rows: ChangeRow[]) {
+  const name = cards[hit.source.id].title
+  const prices: Activation[] = []
+  let last = 0
+  for (const event of events) {
+    if (event.kind !== 'run' || !(event.boost || event.break)) continue
+    if (event.boost ? event.boost.source !== hit.source.uid || event.boost.ice !== hit.ice.uid
+      : event.break?.source.uid !== hit.source.uid || event.break.ice.uid !== hit.ice.uid) return
+    // A boost reports after its cost triggers. A break reports its own
+    // priced caption. Never reuse the preceding activation's payment.
+    let at = event.at
+    if (event.boost) {
+      at = 0
+      for (let i = Math.max(last - base, 0); i < Math.min(lines.length, event.at - base); i++) {
+        const { message } = lines[i]
+        if (clauses(message)[0].key !== 'Runner pays {credits} for +{n} strength' || !mentionsCard(message, name)) continue
+        if (at) return
+        at = base + i + 1
+      }
+    } else if (event.offset) return
+    const line = lines[at - base - 1]
+    if (!line || line.side !== 'runner' || line.turn !== undefined || !mentionsCard(line.message, name)) return
+    const [head, price] = clauses(line.message)
+    const cost = event.boost ? amount(head, 'credits')
+      : head.key.startsWith('{card} breaks ') && price ? amount(price, 'credits') : undefined
+    if (typeof cost !== 'number' || cost <= 0 || at <= last) return
+    prices.push({ at, cost, boost: event.boost })
+    last = event.at
+  }
+  // A triggered payout can split the ledger into several debits of
+  // identical value. Reconcile them in order before assigning any row.
+  const assignments = []
+  let next = 0
+  for (const row of rows) {
+    if (row.side !== 'runner' || row.deltas[0]?.sourceId !== hit.source.id) continue
+    if (row.deltas.some(d => d.reason === 'paid' && d.sourceUid && d.sourceUid !== hit.source.uid)) return
+    let cost = row.deltas.reduce((sum, d) => d.reason === 'paid' ? sum - d.amount : sum, 0)
+    if (!cost) continue
+    const start = next
+    while (cost > 0 && next < prices.length) cost -= prices[next++].cost
+    if (cost !== 0) return
+    assignments.push({ row, activations: prices.slice(start, next) })
+  }
+  if (next !== prices.length) return
+  for (const { row, activations } of assignments) {
+    row.costAt = activations.at(-1)!.at
+    row.activations = activations
+  }
+}
+
+// Keep viewer-relative positions from the original projection, before the
+// compact log can scroll away or a replay can load a wider transcript.
+function locateResources(rows: ChangeRow[], lines: StructuredLog[], end: number, events: BoardEvent[] | undefined, targets: BoardChange[]) {
+  const base = end - lines.length
+  const entries = lines.map(line => {
+    const parts = clauses(line.message)
+    const [action, ...rest] = parts
+    const sources = rest.filter(m => m.key === '@card').map(m => m.args?.[0]).join(' + ')
+    return { line, action, sources, parts }
+  })
+  const hit = targets.find(t => t.break)?.break
+  if (hit && events) activationCosts(events, lines, base, hit, rows)
   let before = lines.length
   for (const row of rows.toReversed()) {
-    if (row.inferred || !row.deltas[0]?.sourceId) continue
+    if (row.inferred) continue
+    let bankAt: number | undefined
+    const [first] = row.deltas
     const pool = row.deltas.findLast(d => d.kind === 'credits' && !d.reason)
+    const status = row.deltas.find(d => d.kind === 'tags' || d.kind === 'badPub')
     const paid = row.deltas.reduce((total, d) => d.reason === 'paid' ? total - d.amount : total, 0)
-    if (!pool && !paid) continue
-    const gainKey = pool && gain(row.side, pool.amount).key
-    for (let i = before - 1; i >= first; i--) {
-      const { side, kind, message } = lines[i]
-      if (side !== row.side || kind !== 'economy' || message.key !== '@join') continue
-      const action = message.args?.[0], source = message.args?.[1]
-      if (typeof action !== 'object' || typeof source !== 'object' ||
-          source.key !== '@card' || source.args?.[0] !== row.label) continue
-      const credits = action.args?.credits
-      if (typeof credits !== 'object' || credits.args?.n !== (pool ? Math.abs(pool.amount) : paid)) continue
-      if (pool ? action.key !== gainKey : !/^(Corp|Runner) (pays|spends) /.test(action.key)) continue
-      row.logAt = end - lines.length + i + 1
+    // A silent activation can leave the preceding boost as the last line
+    // with exactly the same source and price. Joining gives no boundary.
+    if (!events && paid && !pool) continue
+    const breaking = targets.findLast(t => t.break && t.break.source.id === first.sourceId)?.break
+    // On arrival the preceding decision boundary is unknown. A completed
+    // payment followed by a break can look just like an earlier boost.
+    // Only a paired withdrawal can reach back past the final line.
+    const withdrawal = pool && row.deltas.some(d => d.kind === 'storedCredits' && !d.reason &&
+      d.sourceUid && d.sourceUid === pool.sourceUid && d.amount === -pool.amount)
+    const start = events ? 0 : withdrawal ? lines.findLastIndex(l => l.turn !== undefined) + 1 : lines.length - 1
+    for (let i = before - 1; i >= Math.max(0, start); i--) {
+      const { line, action, sources, parts } = entries[i]
+      const same = line.side === row.side
+      const named = sources === row.label
+      const credits = amount(action, 'credits')
+      const at = base + i + 1
+      if (action.key === '@card' && action.args?.[0] === row.label && parts[1] &&
+          ((pool && parts[1].key.startsWith(gain(row.side, pool.amount).key) && amount(parts[1], 'credits') === Math.abs(pool.amount)) ||
+           (first.kind === 'runCredits' && parts[1].key === '{credits} for this run' && amount(parts[1], 'credits') === first.amount))) {
+        row.logAt = at
+      } else if (pool && !row.logAt && same && line.kind === 'economy' &&
+          action.key === gain(row.side, pool.amount).key && credits === Math.abs(pool.amount) &&
+          (named || (!sources && row.label === 'Gain credit'))) {
+        row.logAt = at
+        if (!sources || (breaking && pool.amount > 0 && pool.sourceUid === breaking.source.uid &&
+            row.deltas.every(d => d.reason === 'paid' || d === pool))) row.captioned = true
+      } else if (events && same && first.kind === 'storedCredits' && !first.reason && first.amount > 0 &&
+          ((named && action.key === (row.side === 'runner' ? 'Runner spends {clicks}' : 'Corp spends {clicks}')) ||
+            (action.key === 'Corp rezzes {card} for {credits}' && mentionsCard(action, row.label)))) {
+        row.logAt = at
+      } else if (status?.kind === 'tags' && !row.logAt && line.kind === 'tags' &&
+          line.tagChange === (status.amount > 0 ? 'gain' : 'loss') &&
+          parts.some(m => amount(m, 'tags') === Math.abs(status.amount)) &&
+          (named || (row.label === 'Remove tag' && action.key === 'Runner removes {tags}') ||
+            (action.key.endsWith('uses {card}') && mentionsCard(action, row.label)))) {
+        row.logAt = at
+      } else if (status?.kind === 'badPub' && same && named &&
+          action.key === (status.amount > 0 ? 'Corp takes {counter}' : 'Corp removes {counter}') &&
+          amount(action, 'counter') === Math.abs(status.amount)) {
+        row.logAt = at
+      } else if (breaking && !row.costAt && paid && same && line.kind === 'ice' && mentionsCard(line.message, row.label) &&
+          ((action.key.startsWith('{card} breaks ') && parts[1] && amount(parts[1], 'credits') === paid) ||
+           (action.key.startsWith('Runner spends {credits} and breaks ') && credits === paid))) {
+        row.costAt = at
+      } else if (same && paid && credits === paid && !row.costAt &&
+          ((line.kind === 'economy' && /^(Corp|Runner) (pays|spends) /.test(action.key) &&
+            (named || (!sources && (row.label === 'Payment' || action.key === 'Runner pays {credits} on access' ||
+              action.key === 'Corp spends {clicks} and {credits} to expend')) ||
+              (row.label === 'Trash resource' && action.key.endsWith('to trash a resource')))) ||
+           (action.key === 'Corp rezzes {card} for {credits}' && mentionsCard(action, row.label)))) {
+        row.costAt = at
+      } else if (!breaking && paid && first.bank && action.key === 'Spent {credits} from {card}' &&
+          credits === paid && -first.amount === paid && mentionsCard(action, first.bank)) {
+        bankAt ??= at
+        continue
+      } else if (same && row.label === 'Advance' && action.key.startsWith('Corp advances ')) {
+        row.costAt = at
+      } else continue
       before = i
-      break
+      if (!paid || !pool || row.costAt) break
     }
+    // Movement and run events carry exact public slots or an explicit
+    // grant. Never infer a hidden card title from the current board.
+    if (events && !row.logAt && !row.costAt) {
+      const matches = events.filter(e => {
+        if (e.offset) return false
+        if (e.kind === 'psi') return paid && e[row.side] === paid && first.sourceId === e.id
+        if (e.kind === 'install') return paid && e.side === row.side &&
+          (e.id ? e.id === first.sourceId : row.label === 'Install')
+        if (e.kind === 'trash' || e.kind === 'remove') return first.kind === 'storedCredits' &&
+          first.amount < 0 && !first.reason && first.sourceUid && first.source === first.bank &&
+          e.side === row.side && e.uid === first.sourceUid && e.id === first.sourceId
+        if (e.kind !== 'run' || !e.start) return false
+        return first.kind === 'runCredits' && first.source === 'Bad publicity' && e.start.badPub === first.amount ||
+          first.kind === 'storedCredits' && first.amount > 0 && first.bankUid && e.start.sourceUid === first.bankUid
+      })
+      if (matches.length === 1) row.logAt = matches[0].at
+    }
+    if (bankAt && !row.costAt && !events?.some(e => (e.kind === 'play' || e.kind === 'install') &&
+        e.id === first.sourceId && e.side === row.side)) row.costAt = bankAt
+    if (row.costAt) row.logAt ??= row.costAt
   }
 }
 
@@ -241,29 +389,47 @@ export function statusChange(previous: View, current: View, kind: 'tags' | 'badP
 
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
-  const rows = resourceRows(previous, current)
+  const rows = resourceRows(previous, current, targets)
   // A printed ID doesn't disambiguate copies. If a skipped decision or
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, faces, revealed, advanceFrom, destination } of targets) {
+  // Run credits and the resolving run event can both leave after the
+  // final access. A triggered gain or trash at that point is incidental.
+  let ended: number | undefined
+  const source = previous?.runSource
+  if (previous?.run && !current.run && current.logCount !== undefined) {
+    const lines = newLogMessages(previous, current)
+    const end = lines.findLastIndex(l => l.kind === 'run' && (l.message.key === 'Run ends' || l.message.key === 'Run ends · successful'))
+    ended = end >= 0 ? current.logCount - lines.length + end + 1 : targets.findLast(t => t.outcome && t.outcome.kind !== 'success')?.logAt
+    if (ended) for (const row of rows) {
+      if (row.deltas.every(d => d.reason === 'expired' && (d.kind === 'runCredits' || source && d.bankUid === source.uid)))
+        row.logAt = ended
+    }
+  }
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, faces, revealed, advanceFrom, destination, uid } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
       rows.find(r => r.side === side && r.deltas[0]?.sourceId === played)
     if (paid) {
       if (destination) paid.destination = destination
-      if (logAt !== undefined) paid.logAt ??= logAt
+      if (logAt !== undefined) {
+        paid.logAt ??= logAt
+        if (paid.deltas.some(d => d.reason === 'paid')) paid.costAt ??= logAt
+      }
       continue
     }
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
+    if (captioned) row.captioned = true
     if (drawAt !== undefined) row.drawAt = drawAt
     if (logAt !== undefined) row.logAt = logAt
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination
+      if (ended && source && source.uid === uid) row.logAt = ended
       if (played) Object.assign(row, labeled(cardName(cards[played].title)))
     }
     if (outcome) row.outcome = outcome

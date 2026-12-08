@@ -55,9 +55,12 @@ export function paymentText(row: ChangeRow, language: Language) {
   const payment = paymentReceipt(row)
   if (!payment) return
   const { shares, total } = payment
-  const names = shares.length === 1 ? language.translate(shares[0].message)
-    : shares.map(s => language.translate(s.message) + ' ' + s.amount + '₡').join(' + ')
-  return { amount: '−' + total + '₡', from: language.t('from') + ' ' + names }
+  const sources = shares.map(s => ({
+    name: language.translate(s.message), message: s.message,
+    price: shares.length > 1 ? ' ' + s.amount + '₡' : '',
+  }))
+  const names = sources.map(s => s.name + s.price).join(' + ')
+  return { amount: '−' + total + '₡', from: language.t('from') + ' ' + names, sources }
 }
 
 // Search both printed names and the localized, compact amounts shown on screen.

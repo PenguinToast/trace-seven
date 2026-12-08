@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-psi-bids'
+const notesId = 'ice-break-log'
 const notes: ReleaseNotes = {
-  title: 'Smarter psi bids',
+  title: 'Breaking ice',
   changes: [
-    'On Hard, both sides weigh the cost of a psi bid against what’s at stake.',
-    'When plays look equally good, the Hard Runner can vary its target and the Corp can vary where it installs ice and assets.',
+    'Expand a full break to see strength boosts, broken subroutines and where the credits came from.',
+    'See payments, refunds and card movements together in the match log.',
   ],
 }
 

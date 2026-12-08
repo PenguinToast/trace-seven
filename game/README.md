@@ -325,9 +325,11 @@ Open **Match log** or press **L** by default to see events in play order, search
 
 Tap an entry with a chevron to see its details. For example, expand **Corp gains 3 credits · Nico Campaign** to see 3 credits leave the card and enter the Corp’s pool. Tap the card name itself to read the card. Turn on **Detailed log** to expand all available details in both the sidebar and the full log. This browser remembers your choice. Search also shows the details of matching entries.
 
+A full break in one uninterrupted action appears once, with its total cost. Expand **Bukhgalter fully breaks Karunā · 4₡** to see the 2₡ strength boost, 2₡ for subroutines #1 and #2, and any split between funding sources. Select a funding card to read it. Bukhgalter’s first full break each turn earns 2₡ in a separate entry. Manual steps and effects that interrupt a break stay in play order.
+
 When the log is hidden, a short preview shows up to two recent actions from your opponent. Tap it to open the log or close it to return to the board. The preview fades after six seconds. A dot stays on the log button until you open the log or the list becomes visible.
 
-The log includes extra details for up to the last 20 decisions with visible changes since you opened the table or rewound. For example, you can inspect the cards you just drew while your opponent sees only the count. Earlier events remain in the log. In a replay, only the selected decision shows these extra details.
+The log includes extra details for up to the last 20 decisions with visible changes since you opened the table or rewound. For example, you can inspect the cards you just drew while your opponent sees only the count. Earlier events remain in the log. In a replay, the selected decision shows these extra details. Full breaks you watched live or can review in a replay keep their breakdowns when you move on. If a recording or a reconnect lacks the information to group a break, the log shows the original actions.
 
 Search for **Precision Design** to find cards returned from Archives to HQ. The Corp sees the card's name. The Runner and spectators see the name only if the card was public. Declining the return leaves no entry. You can also follow counter changes, extra accesses, derezzes and placements on top of or under a deck. An extra access can still be prevented or replaced.
 

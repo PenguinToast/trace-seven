@@ -34,14 +34,61 @@ async function overclock(width) {
     assert.equal(g.runner.credits, 29)
     assert.equal(event.counters.credit, 4)
     for (const s of [runner, corp]) {
-      const split = (await s.receipts()).at(-1)
-      assert.match(split, /−2₡ from Run 1₡ \+ Overclock 1₡/)
+      const log = await s.openLog()
+      const action = log.locator('.eventLine').filter({ hasText: /Unity fully breaks Whitespace/i })
+      await action.waitFor()
+      assert.match(await action.innerText(), /2₡/)
+      assert.doesNotMatch(await log.innerText(), /Unity breaks 1 subroutine|Run 1₡ \+ Overclock 1₡/)
+      await s.press(action.locator('.eventExpand'))
+      const details = await action.locator('.eventReceipt').innerText()
+      assert.match(details, /−2₡ from Run 1₡ \+ Overclock 1₡/)
+      assert.match(details, /#1.*#2/s)
+      const source = action.locator('.paidFrom button')
+      if (width === 1440) {
+        await source.hover()
+        await log.locator('.eventPreview img[alt="Overclock"]').waitFor()
+      }
+      await s.press(source)
+      const inspector = s.p.locator('dialog[open] .details')
+      assert.equal(await inspector.locator('h2').first().textContent(), 'Overclock')
+      await s.p.keyboard.press('Escape')
+      await inspector.waitFor({ state: 'hidden' })
+      assert.equal(await action.locator('.eventExpand').getAttribute('aria-expanded'), 'true')
+      await s.p.keyboard.press('Escape')
+      await log.waitFor({ state: 'hidden' })
     }
     await runner.pick(a => a.kind === 'jack-out')
     assert.equal(event.zone, 'discard')
     const details = (await runner.receipts()).join('\n')
     assert.match(details, /4₡ expired/)
     assert.match(details, /Run 1₡ \+ Overclock 1₡/)
+  } finally { await t.close() }
+}
+
+// The full price and the subsequent reward are separate transactions.
+// Both seats should see them before opening the strength and break details.
+async function breakReward(width) {
+  const g = fixture()
+  put(g, 'bukhgalter')
+  rez(g, 'karuna', 'rd')
+  g.corp.badPub = 1
+  const t = await start(g, width, g.makeRun('rd'))
+  try {
+    await t.runner.pick(a => a.dynamic === 'auto-pump-and-break')
+    assert.equal(g.runner.credits, 29)
+    for (const s of [t.runner, t.corp]) {
+      const log = await s.openLog()
+      const lines = log.locator('.eventLine')
+      const last = (await lines.allInnerTexts()).slice(-2).map(text => text.trim())
+      assert.deepEqual(last, ['Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2 credits · Bukhgalter'])
+      const action = lines.nth(-2)
+      await s.press(action.locator('.eventExpand'))
+      const details = await action.locator('.eventReceipt').innerText()
+      assert.match(details, /Strength 1 → 3 · 2₡/)
+      assert.match(details, /Break #1, #2 · 2₡/)
+      assert.match(details, /Run 1₡ \+ Pool 3₡/)
+      assert.doesNotMatch(details, /Refund|\+2₡/)
+    }
   } finally { await t.close() }
 }
 
@@ -167,6 +214,7 @@ try {
   for (const width of [390, 568, 1440]) {
     await stealth(width)
     await overclock(width)
+    await breakReward(width)
     await trash(width)
     await grid(width)
     await aircheck(width)

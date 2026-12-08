@@ -1,17 +1,17 @@
+import { breakCaptions, groupBreakLog } from './breakLog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { changeDescription, changeLabel, paymentText, receiptFaces, resourceLabel } from './feedbackText.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
-import { useFaceArt } from './presentation.ts'
 import { richText } from '../shared.tsx'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, summarizeChanges, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
@@ -41,12 +41,18 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const cascades = view.cascades?.filter(c => c.complete)
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
   const lines = previous ? newLogMessages(previous, view) : []
+  const breaks = previous && (tape || (before && step === before.step + 1)) ? groupBreakLog(previous, view, lines, rows) : []
+  const captions = breakCaptions(breaks)
   const incoming = mode === 'live' && previous && view.phase !== 'mulligan'
-    ? lines.filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
+    ? lines.flatMap((line, i) => {
+        const at = (view.logCount ?? 0) - lines.length + i + 1
+        const group = captions.get(at)
+        return !group ? [line] : group.last === at ? [group.caption] : []
+      }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
     : undefined
   const history = changeHistory(before?.history ?? [], {
     step, turn: view.turn, rows, cascades, mode, logCount: view.logCount,
-    newLines: lines.length,
+    newLines: lines.length, breaks,
   })
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []
@@ -139,14 +145,21 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
   return { history: frame.history, incoming: frame.incoming }
 }
 
-function Deltas({ row, concise }: { row: ChangeRow; concise?: boolean }) {
+export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode
+
+function Deltas({ row, concise, link }: {
+  row: ChangeRow; concise?: boolean; link?: ReceiptLink
+}) {
   const language = useLanguage()
   const payment = paymentText(row, language)
   const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
   return <>
     {payment && <b className="changeDelta paymentAmount" data-loss>
       {payment.amount}
-      <span className="paidFrom"> {payment.from}</span>
+      <span className="paidFrom"> {language.t('from')} {payment.sources.map(({ name, message, price }, i) => {
+        const part = causeCard({ labelMessage: message })
+        return <Fragment key={i}>{i > 0 && ' + '}{link && part?.id ? link(part) : name}{price}</Fragment>
+      })}</span>
     </b>}
     {deltas.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
@@ -156,7 +169,7 @@ function Deltas({ row, concise }: { row: ChangeRow; concise?: boolean }) {
   </>
 }
 
-function causeCard({ labelMessage }: ChangeRow) {
+function causeCard({ labelMessage }: Pick<ChangeRow, 'labelMessage'>) {
   const title = labelMessage?.key === '@card' && labelMessage.args?.[0]
   return typeof title === 'string' ? namedCard(title) : undefined
 }
@@ -170,33 +183,22 @@ export function ChangeAnnouncement({ changes }: { changes: Feedback }) {
   </span>
 }
 
-export function FullChange({ row, inspect, inline, mentioned }: {
-  row: ChangeRow; inspect?: (part: LogPart) => void; inline?: boolean; mentioned?: LogPart[]
+export function FullChange({ row, link, inline, mentioned }: {
+  row: ChangeRow; link?: ReceiptLink; inline?: boolean; mentioned?: LogPart[]
 }) {
   const language = useLanguage()
-  const { title, t } = language
-  const faceArt = useFaceArt()
-  const award = inspect && row.award?.points !== undefined ? row.award : undefined
-  const faces = inspect && receiptFaces(row)
-  const cause = (row.deltas.length || row.destination) && inspect ? causeCard(row) : undefined
+  const { t } = language
+  const award = link && row.award?.points !== undefined ? row.award : undefined
+  const faces = link && receiptFaces(row)
+  const cause = (row.deltas.length || row.destination) && link ? causeCard(row) : undefined
   const captioned = inline && (row.drawAt !== undefined || (cause?.id && mentioned?.some(p => p.id === cause.id)))
   return <div className={'fullChange ' + row.side}>
     <small>{t(row.side === 'corp' ? 'Corp' : 'Runner')}</small>
     <div>
-      {captioned ? null : cause?.id && inspect ? (
-        <button className="card-mention" aria-haspopup="dialog" aria-label={t('Inspect') + ' ' + title(cause)}
-          data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
-          {title(cause)}
-        </button>
-      ) : <span>{award ? language.translate(awardMessage(award)) : richText(changeLabel(row, language))}</span>}
-      {inspect && faces?.map(f => (
-        <button key={f.uid} className="card-mention" aria-haspopup="dialog"
-          aria-label={t('Inspect') + ' ' + title(f)} data-preview={faceArt(f)}
-          onClick={() => inspect({ kind: 'card', text: title(f), id: f.id, face: f.face })}>
-          {title(f)}
-        </button>
-      ))}
-      <Deltas row={row} concise={inline} />
+      {captioned ? null : cause?.id && link ? link(cause)
+        : <span>{award ? language.translate(awardMessage(award)) : richText(changeLabel(row, language))}</span>}
+      {link && faces?.map(f => link({ kind: 'card', text: language.title(f), id: f.id, face: f.face }, f.uid))}
+      <Deltas row={row} concise={inline} link={link} />
       {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {t(destinationName(row))}</span>}
     </div>
   </div>
