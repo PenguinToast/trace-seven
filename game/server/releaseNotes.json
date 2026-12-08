@@ -1,0 +1,22 @@
+[
+  {
+    "id": "ice-breaks-lockdowns-skirmish",
+    "title": "Clearer match details",
+    "changes": [
+      "Expand a full break to see strength boosts, broken subroutines and where the credits came from.",
+      "See payments, refunds and card movements together in the match log.",
+      "Follow card payouts, counters and triggered gains in order, even when several effects happen at once.",
+      "Each of the five lockdowns flips into view and stays on the board until the next Corp turn. Select it to read the card.",
+      "See which servers are affected and how the lockdown changes runs, ice or the cost to steal agendas.",
+      "At every Skirmish difficulty, opponents can vary where they run or install ice and assets when the options are close.",
+      "Both sides weigh psi bids against the value of access and the threat of core damage."
+    ]
+  },
+  {
+    "id": "unread-highlights",
+    "title": "Unread highlights",
+    "changes": [
+      "The New badge stays on until you open the latest highlights. Maintenance builds no longer bring it back."
+    ]
+  }
+]

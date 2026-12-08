@@ -87,7 +87,7 @@ The lockfile pins npm versions and integrity checksums. The build reads card art
 
 ## What’s new
 
-Select **Build #** next to the logo on the home screen to see the connected server’s build number, commit, first live time in your time zone and player-facing changes. **New** stays visible until you open the notes in this browser. Local development shows **Local**, the UI fingerprint and the time the server started.
+Select **Build #** next to the logo on the home screen to see the connected server’s build number, commit, first live time in your time zone and player-facing changes. **New** stays visible until you open the latest highlights in this browser. A maintenance build shows the most recent highlights with their original build number and date. It keeps your read status. Local development shows **Local**, the UI fingerprint and the time the server started.
 
 If the connected server has different game files for your browser, **Update available** floats at the top of the screen. It leaves the board and keyboard focus in place. Choose **Refresh** to reload the current page, or **×** to dismiss the notice for that update in this tab. You can still refresh from **What’s new** on the home screen. Refreshing an imported replay closes it, so keep the original file. Server-only changes don’t trigger the notice.
 
@@ -95,11 +95,15 @@ If the connected server has different game files for your browser, **Update avai
 
 Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and pushes automatically by default. To handle pushes yourself on a particular Mac, run `git config --global --bool traceseven.manualPush true` on that Mac. This setting only guides Codex in this project. Pushes to `main` that change the game trigger the production workflow.
 
-- Compare the pending changes with the last build that served in production. After a failed or skipped build, check the latest `number` and `commit_sha` in `game_releases` and review `git log -p <commit_sha>..HEAD -- game/server/releases.ts`. Combine all unshipped player-facing changes in one entry. Only the final title and bullets ship, so replacing the list can lose earlier highlights.
-- Give that entry a fresh `notesId` in [server/releases.ts](server/releases.ts). Check it against the entire `notes_id` history. Reusing any published ID gives the build a timestamp and commit with no notes, even if the text changed. Keep the ID for infrastructure-only rebuilds. Local builds show the authored list directly and cannot reveal an ID collision.
-- The [production workflow](../.github/workflows/production.yml) supplies `GAME_RELEASE_NUMBER` and `GAME_COMMIT_SHA` to the tested and shipped image. The commit identifies the recovery build. The release number orders deployments independently of the browser bundle.
-- Online migration 3 prepares `game_releases`. In replicated mode the first numbered server to bind its listener records the build just before passing readiness. Its timestamp marks the start of serving, and does not certify that every pod has updated. Restarts keep the original timestamp and highlights. CI builds that never start here leave no entry.
-- On connect or reconnect the authenticated game socket reports its own build and up to seven preceding releases. During a rollout or rollback this can differ between replicas. History starts with the first deployment of this feature. Online migration 6 rewrites old cumulative entries once, removing verbatim repeats from the preceding build and keeping the original order and build stamps. The first entry has no earlier baseline. After migration the app reads the stored notes directly. There is no polling or automatic reload.
+Append one entry per player-facing change to [releaseNotes.json](server/releaseNotes.json). Give it a unique lowercase hyphenated `id`, a short `title` and a nonempty `changes` list. Describe what players can see or do. Translate the title and each bullet in all 12 languages. Leave the file alone for maintenance work.
+
+Keep committed entries in order and unchanged. From the repository root, run `python3 -B game/deploy/check_release_notes.py` to check the list against Git history. In `game/`, run `npm run check` to check translations. Local builds preview the last entry without publishing it.
+
+The [production workflow](../.github/workflows/production.yml) stamps each image with its run number and commit. When the first numbered replica binds its socket, it records the build and its unpublished entries in one transaction before passing readiness. A single entry uses its own title. Multiple entries appear under **Highlights** in file order. If builds 193–195 never start serving, build 196 includes all their pending entries. No manual carryover is needed.
+
+Online migration 11 copies the existing release IDs into `game_release_changes` and preserves the original notes and timestamps in `game_releases`. Restarts keep the recorded entry. Rebuilding the same changes adds only a build stamp. Publication records the first serving replica, so a later rollout failure can still leave an entry.
+
+On connect or reconnect the game socket reports its own build and up to seven earlier builds. If the entire window contains only maintenance builds, the latest earlier highlights take the oldest slot. During a rollout or rollback the history can differ between replicas.
 
 ## Play
 

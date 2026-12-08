@@ -34,7 +34,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.receipts, public.accounts, public.sessions, public.account_attempts,
      public.email_verifications TO netrunner;
 GRANT SELECT ON public.netrunner_migrations TO netrunner;
-GRANT SELECT, INSERT ON public.game_releases TO netrunner;
+GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 GRANT SELECT, UPDATE (resolved_at) ON public.admin_reports TO netrunner;
@@ -71,6 +71,8 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 - New guest matches expire in full after 30 days without a move. Pre-policy games retain their previous deadlines. For accounts, finished recordings expire after 90 days and unfinished matches and result metadata remain. Expired matches stop counting toward the per-player limit at the deadline, even before cleanup. See [retention and exports](REPLAY.md).
 
 ### Temporary state and rolling upgrades
+
+Online migration 11 records which build first published each change in `game_release_changes`. The initializer copies existing release IDs and leaves the original notes and timestamps intact. Older replicas can keep serving during the upgrade. The runtime can read and append to both release tables.
 
 Run the usual database initializer before deploying a build with lobby chat. Migration 8 adds the shared lobby_messages table and grants the runtime SELECT, INSERT and DELETE. Older writers can stay online during the upgrade. Public chat is for signed-in players subscribed to the directory. It is limited to six messages per account and 32 overall in ten seconds. Only the latest 32 messages under 24 hours old are returned. The transient-data sweep removes expired rows. Room chat follows the viewing permissions below.
 

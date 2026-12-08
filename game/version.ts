@@ -18,7 +18,7 @@ function checkoutId() {
   for (const dir of ['ai', 'data', 'engine', 'heist', 'puzzles', 'server', 'story']) {
     for (const file of readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })) {
       if (file.endsWith('.ts') || (dir === 'data' && file.endsWith('.json')) ||
-          (dir === 'server' && file === 'progressContracts.json'))
+          (dir === 'server' && (file === 'progressContracts.json' || file === 'releaseNotes.json')))
         files.push(dir + '/' + file.replaceAll('\\', '/'))
     }
   }

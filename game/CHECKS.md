@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Release notes across skipped builds · December 8, 2026
+
+- Verified that builds 193–195 can be skipped and 196 publishes all pending highlights once. The 13 initialization tests passed in Node and Bun, including concurrent replicas, transaction failure and retry, rollback, migration from legacy IDs and ten maintenance builds. A separate database check confirmed that a reused legacy slug cannot suppress a new catalog entry.
+- The staged-media build, static checks, 12 language packs and 58 deployment tests passed. A shallow, sparse Git fixture rejected a removed entry on both the initial push and a retry, then accepted the restored list. Verified health, page, script, stylesheet, manifest, WebSocket versions and the latest local highlight on port 4310.
+- All 68 [responsive configurations](#responsive-ui-checks) passed in emulated Chromium and WebKit, including every iPhone Duo layout, short landscape phones, safe areas, folds and mixed input. Used simulated build histories on the game socket for guests and signed-in players across English and all translations. Checked empty and unread states, maintenance builds, rollback, Refresh, earlier highlights and their build numbers, scrolling, rotation, keyboard focus and dismissal. A tap on Earlier builds timed out at 382×580 in Chromium and passed on retry. No physical devices were tested.
+
 ## Skipped production builds · December 8, 2026
 
 - Builds 193–195 failed before deployment because the release image lacked `policyRoll.ts`. The production ledger ended at 192. In disposable PostgreSQL, simulated build 196 showed seven highlights followed by 192 and 191. Restarting preserved the entry. Reusing 191’s ID produced a build stamp with empty notes.

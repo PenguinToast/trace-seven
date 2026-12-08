@@ -743,6 +743,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Unread highlights': [
+    'Novetats pendents', 'Ungelesene Neuigkeiten', 'Novedades sin leer', 'Nouveautés non lues',
+    'Novità da leggere', '未読の更新情報', '읽지 않은 소식', 'Nieprzeczytane nowości',
+    'Novidades por ler', 'Непрочитанные новости', '未读更新', '未讀更新',
+  ],
+  'The New badge stays on until you open the latest highlights. Maintenance builds no longer bring it back.': [
+    'L’indicador de novetats es manté fins que obris les últimes novetats. Les versions de manteniment ja no el fan reaparèixer.',
+    'Der Hinweis auf Neuigkeiten bleibt, bis du die neuesten Änderungen öffnest. Wartungsversionen lösen ihn nicht mehr aus.',
+    'El indicador de novedades se mantiene hasta que abras las últimas novedades. Las versiones de mantenimiento ya no lo reactivan.',
+    'Le badge reste visible jusqu’à ce que vous ouvriez les dernières nouveautés. Les versions de maintenance ne le réactivent plus.',
+    'Il badge resta visibile finché non apri le ultime novità. Le versioni di manutenzione non lo fanno più ricomparire.',
+    '最新の更新情報を開くまで、新着マークが表示されます。メンテナンスのみの更新では再表示されません。',
+    '최신 소식을 열어 볼 때까지 새 소식 표시가 유지됩니다. 유지 보수만 하는 업데이트에는 다시 나타나지 않습니다.',
+    'Oznaczenie nowości pozostaje widoczne do otwarcia najnowszych zmian. Wersje serwisowe już go nie przywracają.',
+    'O aviso de novidades fica visível até abrires as últimas novidades. As versões de manutenção já não o reativam.',
+    'Значок новых событий остаётся, пока вы не откроете последние новости. После технических обновлений он больше не появляется снова.',
+    '打开最新更新内容后，新消息标记才会消失。后续的维护版本不会让它再次出现。',
+    '開啟最新更新內容後，新消息標記才會消失。後續的維護版本不會讓它再次出現。',
+  ],
   'What’s new': ['Novetats', 'Neuigkeiten', 'Novedades', 'Nouveautés', 'Novità', '新着情報', '새 소식', 'Nowości', 'Novidades', 'Что нового', '更新内容', '更新內容'],
   'What’s new in build {number}': [
     'Novetats de la versió {number}', 'Neu in Version {number}', 'Novedades de la versión {number}',
