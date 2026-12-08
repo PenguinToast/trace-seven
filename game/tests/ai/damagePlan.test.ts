@@ -73,7 +73,7 @@ test('Hard keeps the last tag unless the available damage goes past the grip', (
 })
 
 test('Hard funds extra terminal tags only when the play is live and the payment reachable', () => {
-  function oppo(credits: number, threat: boolean) {
+  function oppo(credits: number, threat: boolean, payoff = true) {
     const g = fixture()
     g.active = 'corp'
     g.corp.clicks = 2
@@ -81,12 +81,13 @@ test('Hard funds extra terminal tags only when the play is live and the payment 
     g.flags.lastTrash = 1
     if (threat) g.addToScore(add(g, 'send_a_message'), 'runner')
     g.check()
-    const hand = ['oppo_research', 'bladderwort']
+    const hand = ['oppo_research', 'bladderwort', ...(payoff ? ['hypoxia'] : [])]
     for (const id of hand) add(g, id)
     const { actions } = pilot(g, hand)
     return { first: actions[0], tags: g.runner.tags }
   }
   assert.deepEqual(oppo(6, true), { first: 'credit', tags: 4 })
+  assert.deepEqual(oppo(6, true, false), { first: 'bladderwort', tags: 2 })
   assert.notEqual(oppo(5, true).first, 'credit')
   assert.notEqual(oppo(6, false).first, 'credit')
 })
@@ -146,7 +147,7 @@ test('A charged companion cannot promise a second tag even with a follow-up in H
 })
 
 test('A legal terminal follow-up can force more clears and draws than the Runner has clicks', () => {
-  function first(live: boolean, credits: number, scarring = 0, discarded = 0, plasticity = false) {
+  function first(live: boolean, credits: number, scarring = 0, discarded = 0, plasticity = false, badge = false) {
     const g = fixture()
     g.active = 'corp'
     g.corp.clicks = 2
@@ -154,6 +155,7 @@ test('A legal terminal follow-up can force more clears and draws than the Runner
     g.runner.tags = 1
     if (live) g.flags.lastTrash = 1
     if (plasticity) put(g, 'verbal_plasticity')
+    if (badge) put(g, 'solidarity_badge').counters.power = 1
     for (let i = 0; i < discarded; i++) add(g, 'steelskin_scarring', 'discard').faceup = true
     for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
     const hand = ['end_of_the_line', 'end_of_the_line', 'oppo_research']
@@ -163,6 +165,7 @@ test('A legal terminal follow-up can force more clears and draws than the Runner
   assert.notEqual(first(true, 6, 3)[0], 'end_of_the_line')
   assert.equal(first(true, 6, 3, 3)[0], 'end_of_the_line')
   assert.notEqual(first(true, 6, 1, 0, true)[0], 'end_of_the_line')
+  assert.notEqual(first(true, 6, 0, 0, false, true)[0], 'end_of_the_line')
   assert.deepEqual(first(true, 6).slice(0, 2), ['end_of_the_line', 'oppo_research'])
   assert.notEqual(first(false, 6)[0], 'end_of_the_line')
   assert.notEqual(first(true, 5)[0], 'end_of_the_line')

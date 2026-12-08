@@ -4,6 +4,7 @@ import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
+import { buyTags, clearWindow } from './pressure.ts'
 import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
@@ -51,10 +52,11 @@ export function fundTags(x: Context) {
   const { corp: c, actions } = x.v
   if (!x.hard || !x.strategy.shared || c.clicks < 2 || threat(x.v) < 3) return false
   return actions.some(a => {
-    const extra = a.kind === 'play' && a.id && cardHints[a.id]?.terminalTags?.cost
-    if (!extra) return false
-    const gap = extra - (a.poolAfter ?? c.credits - (a.creditCost ?? cards[a.id!].cost ?? 0))
-    return gap > 0 && gap <= c.clicks - (a.clickCost ?? 1)
+    const offer = a.kind === 'play' && a.id && cardHints[a.id]?.optional
+    if (!offer || offer.kind !== 'terminalTags') return false
+    const gap = offer.cost - (a.poolAfter ?? c.credits - (a.creditCost ?? cards[a.id!].cost ?? 0))
+    return gap > 0 && gap <= c.clicks - (a.clickCost ?? 1) &&
+      buyTags(x, tags(x) + offer.base, offer.extra, offer.cost, offer.cost, true)
   })
 }
 
@@ -68,11 +70,12 @@ function pressureAfterHit(x: Context, f: Face, hit: number) {
   // Count only an offered tag play we can pay for after this hit.
   let forced = 0, reserve = bank
   for (const a of actions) {
-    const tags = a.kind === 'play' && a.id && cardHints[a.id]?.terminalTags
-    if (!tags || c.clicks < 1 + (a.clickCost ?? 1)) continue
+    const tags = a.kind === 'play' && a.id && cardHints[a.id]?.optional
+    if (!tags || tags.kind !== 'terminalTags' || c.clicks < 1 + (a.clickCost ?? 1)) continue
     const left = bank - (a.creditCost ?? cards[a.id!].cost ?? 0)
     if (left < 0) continue
-    const boost = threat(x.v) >= 3 && left >= tags.cost
+    const boost = threat(x.v) >= 3 && left >= tags.cost &&
+      buyTags(x, tags.base, tags.extra, left, tags.cost, true, f.uid)
     const count = tags.base + (boost ? tags.extra : 0)
     if (count > forced) {
       forced = count
@@ -95,9 +98,10 @@ function pressureAfterHit(x: Context, f: Face, hit: number) {
   for (const t of c.hand)
     if (t.uid !== f.uid && (spec(t).cost ?? 0) <= reserve + 2)
       follow = Math.max(follow, tagDamage(t.id!, 1))
-  // Require a second hit and more draws and clears than four basic clicks.
+  // Even with ample income, does the fastest visible clear leave
+  // enough time to redraw? A charged badge can save the critical click.
   const rebuild = follow - grip - Math.min(refill, r.deck)
-  return rebuild > 0 && rebuild + forced > 4
+  return rebuild > clearWindow(x, forced, true, Infinity).clicks
 }
 
 // A basic draw must leave a click to play the hit. Spare clicks can

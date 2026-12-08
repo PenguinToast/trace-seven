@@ -41,6 +41,8 @@ const installRez: Effect = function* (g, p) {
   return yield* liberationUpgradeInstallRezConfirm({ g, p })
 }
 
+const angelique = { kind: 'ambush', cost: 2, base: 2 } as const
+
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
     ai: { iceRezModifier: { amount: -2 } },
@@ -65,13 +67,14 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   angelique_garza_correa: {
+    ai: { optional: angelique },
     ...expend((g, p) => g.damage(1, 'meat', p), {
       label: msg('Expend for 1 meat damage'),
       available: g => threat(g) >= 3,
     }),
     when: { access: (_g, p) => p.rezzed },
     access: function* (g, p) {
-      if (g.money(C) >= 2) return yield* angeliquePaymentConfirm({ g, p })
+      if (g.money(C) >= angelique.cost) return yield* angeliquePaymentConfirm({ g, p })
     },
   },
   tucana: {
@@ -140,7 +143,7 @@ function* adrianSeisOnSuccessAfterPsi({ g, p }: CardContext, answer: boolean): F
 }
 
 const angeliqueGarzaCorreaRule = cardRule('angelique_garza_correa',
-  ({ g, p }: CardContext) => g.damage(2, 'meat', p))
+  ({ g, p }: CardContext) => g.damage(angelique.base, 'meat', p))
 
 const brasiliaGovernmentGridOnRezTarget = ask({ card: 'brasilia_government_grid', choose: 'derez-to-strengthen-ice' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
@@ -198,10 +201,10 @@ const theHoloManRule = cardRule('the_holo_man',
 
 const angeliquePaymentConfirm = ask({ card: 'angelique_garza_correa', choose: 'pay-to-deal-meat-damage' },
   ({ g, p }: CardContext) => g.yes(C, {
-    prompt: msg('Pay 2₡ to do 2 meat damage?'), yes: msg('Pay {0}₡', 2), no: msg('Skip damage'),
-  }, p),
+    prompt: msg('Pay 2₡ to do 2 meat damage?'), yes: msg('Pay {0}₡', angelique.cost), no: msg('Skip damage'),
+  }, p, 'optional'),
   function* (
     { g, p }, accepted,
   ): Flow {
-    if (accepted) return yield* angeliqueGarzaCorreaRule.resolve({ g, p }, g.fund(C, 2))
+    if (accepted) return yield* angeliqueGarzaCorreaRule.resolve({ g, p }, g.fund(C, angelique.cost))
   })

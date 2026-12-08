@@ -8,6 +8,11 @@ import type { View } from '../types.ts'
 
 const centralPayoffs = Object.keys(cardHints).filter(id => cardHints[id]?.allCentrals)
 
+const tagEngines = Object.keys(cardHints).filter(id => cardHints[id]?.playsTagged && cards[id].type !== 'identity')
+export function welcomesTags(identity: string | undefined, available: (id: string) => boolean) {
+  return !!cardHints[identity!]?.playsTagged || tagEngines.some(id => available(id))
+}
+
 // A deck can pursue several plans. Never infer its contents from the
 // opponent's list or the ordering of an unseen stack.
 export function runnerStyle(v: View) {
@@ -16,7 +21,7 @@ export function runnerStyle(v: View) {
   const owns = (...ids: string[]) => ids.some((id) => !!pool[id])
   const id = v.runner.identity.id || ''
   return {
-    tags: id === 'sebastiao_souza_pessoa_activist_organizer' || owns('manuel_lattes_de_moura', 'eru_ayase_pessoa'),
+    tags: welcomesTags(id, owns),
     trash: owns('audrey_v2', 'solidarity_badge', 'gourmand', 'demolisher'),
     stealth: owns('afterimage', 'corsair', 'mu_safecracker', 'penrose'),
     sabotage: id === esa || owns('chastushka', 'marrow'),

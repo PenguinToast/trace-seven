@@ -323,6 +323,9 @@ export type CardHints = {
     | { kind: 'bypass'; cost: 'trash' | 'power' | 'perSub' | { clicks: number } | { credits: number } }
     | { kind: 'rezIce'; count: number }
     | { kind: 'drain'; amount: number }
+    | { kind: 'sharedIncome'; amount: number }
+    | { kind: 'terminalTags'; base: number; extra: number; cost: number }
+    | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
   access?: AccessHint
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
@@ -353,8 +356,12 @@ export type CardHints = {
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
   scoreDamage?: { base: number; perRunnerCopy?: true }
   firstAgendaDamage?: { base: number; maxPower: number }
-  /** Terminal tags, with an optional second payment at threat 3. */
-  terminalTags?: { base: number; extra: number; cost: number }
+  /** One installed use removes one tag. Gains are net of the activation click. */
+  clearTag?: 'startPower' | { clicks: number; credits: number }
+  preventRunNetWithPower?: true
+  playsTagged?: true
+  /** Required target of a tag payoff, checked against the public board. */
+  tagTarget?: 'hardwareOrProgram' | 'resource' | 'ice' | 'stolenAgenda' | 'advanceAgenda'
   /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
   drawOnGripTrash?: number
   extraBasicDraw?: number

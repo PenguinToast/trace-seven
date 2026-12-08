@@ -38,7 +38,7 @@ function* increaseDamage({ g, p }: CardContext, n: number): Flow {
   yield* g.damage({ base: firstAgendaDamage.base, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
-const byte = { base: 3, cost: 4 } as const
+const byte = { kind: 'ambush', tags: 1, net: true, base: 3, cost: 4 } as const
 
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
@@ -59,11 +59,11 @@ export const assetCards: Record<string, Definition> = {
     ai: { deferredIncome: true },
   },
   byte: {
-    ai: { accessDamage: byte },
+    ai: { accessDamage: byte, optional: byte },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
     access: paidTrap('byte', byte.cost, function* (g, p) {
-      return yield* byteRule.resolve({ g, p }, g.tag(1))
+      return yield* byteRule.resolve({ g, p }, g.tag(byte.tags))
     }),
   },
   phat_gioan_baotixita: {

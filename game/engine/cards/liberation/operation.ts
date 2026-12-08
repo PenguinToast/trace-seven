@@ -20,7 +20,7 @@ import {
 } from '../shared/events.ts'
 
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
-const terminalTags = { base: 2, extra: 2, cost: 5 }
+const terminalTags = { kind: 'terminalTags', base: 2, extra: 2, cost: 5 } as const
 const mindscapingCap = 3
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
@@ -28,7 +28,8 @@ function threatOffer(
   card: string, reason: keyof typeof threatBenefits, pay: (source: CardContext, payment: Flow) => Flow,
 ): (g: Game, p: Piece, fee: number) => Flow {
   const confirm = ask({ card, choose: 'pay-for-bonus' },
-    ({ g, p, fee }: CardContext & { fee: number }) => g.yes(C, msg('Pay {0} credits to {1}?', fee, threatBenefits[reason]), p),
+    ({ g, p, fee }: CardContext & { fee: number }) => g.yes(C, msg('Pay {0} credits to {1}?', fee, threatBenefits[reason]), p,
+      reason === 'giveTags' ? 'optional' : undefined),
     function* ({ g, p, fee }, accepted): Flow {
       if (accepted) return yield* pay({ g, p }, g.fund(C, fee, { reason }))
     })
@@ -60,7 +61,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   oppo_research: {
-    ai: { terminalTags },
+    ai: { optional: terminalTags },
     canPlay: interfered,
     play: function* (g, p) {
       return yield* oppoResearchRule.resolve({ cost: 'tags', g, p }, g.tag(terminalTags.base))

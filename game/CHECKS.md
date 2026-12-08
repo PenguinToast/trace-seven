@@ -63,6 +63,23 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Paid traps and extra tags · December 7, 2026
+
+The [Corp payment audit](OPTIONAL_CHOICES.md#corp-payments-after-the-first-audit) includes the first-payment experiment, two example deals and counts for the revised choices. The old policy funded the bonus when it could afford it and accepted every Oppo Research payment. The new policy rechecks the marginal benefit at each decision. It also evaluates damage traps, pure tag traps and an optional shared payout.
+
+| Hard self-play | Deals | Corp wins before → after | Gained / lost | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Original lists | 3,306 | 1,722 → 1,726 | 9 / 5 | 292 → 293 |
+| Both lists changed | 6,612 | 3,669 → 3,678 | 26 / 17 | 601 → 600 |
+| Fresh deals, ten selected Corps, both lists changed | 3,480 | 2,017 → 2,025 | 26 / 18 | 466 → 470 |
+| Combined | 13,398 | 7,408 → 7,429 | 61 / 40 | 1,359 → 1,363 |
+
+The gain was small at 0.16 percentage points. The samples reuse archetypes, and the last group deliberately overrepresents decks with these decisions. Kikai gained one win across its 609 deals and its Mitosis variant gained six. The `nrdb92415` list lost two. The first version of the new policy undervalued extra tags when a base tag would stick. Checking remaining per-tag damage, accounting for spare funding clicks on a discounted agenda and including installed clears in damage planning together gained nine wins and lost five against that version.
+
+To reproduce the win comparison, set `BASELINE` to an archived `67d95682` pilot’s `game/ai.ts` and enable `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1 OPTIONAL_REVIEW=1`. Keep the Runner fixed. Run `./with-bun bun league.ts evaluate optional-audit 3 baseline,new new,new` for the first group, then set `PERTURB=both` and repeat with `optional-mix 6`. For `payoffs-new 12` also set `CORP=nrdb92328,nrdb92415,blackout,adv-nbn,bench-kakurenbo-blackout,bench-mitosis-nrdb92328,undertow,adv-jinteki,bench-income-adv-hb,bench-income-adv-nbn`. The original prompt counts come from running the archived pilot as `new,new` in its own snapshot because external baselines do not emit the optional review. The first-payment experiment used a temporary evaluator override.
+
+All 2,291 tests, the type and language checks, the rule and progress schema checks and the build passed. The updated release dialog passed 70 emulated Chromium and WebKit checks covering localized text, opening, closing, rotation, focus, mixed inputs, short landscape phones, all ten iPhone Duo layouts, safe areas, folds, tablets and desktop. Physical devices were untested.
+
 ## Optional choices · December 7, 2026
 
 The [prompt inventory](OPTIONAL_CHOICES.md) tracks generic yes answers across 38 Corp lists and 29 Runner lists. Both seats used Hard. Compare the `15c36e10` pilots with the revised pair on the same engine and deals. Set `BASELINE` to the archived `game/ai.ts` and enable `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1 OPTIONAL_REVIEW=1`. Run `./with-bun bun league.ts evaluate optional-audit 3 baseline,baseline new,new`, then repeat with `PERTURB=both` and `optional-mix 6`. The archived pilot had a temporary marker on its generic affirmative branch to count that choice. The marker was observational.

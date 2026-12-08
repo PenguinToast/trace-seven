@@ -26,6 +26,8 @@ function heartsReady(g: Game, p: Piece) {
   return possible.length > 0 && (bare(g, p) || !!advancementSources(g, possible).length)
 }
 
+const behold = { kind: 'ambush', tags: 2, cost: 4 } as const
+
 export const assetCards: Record<string, Definition> = {
   wage_workers: {
     ai: { repeatClick },
@@ -58,10 +60,11 @@ export const assetCards: Record<string, Definition> = {
     return yield* balancedCoverageChoice({ g, p })
   })),
   behold: {
+    ai: { optional: behold },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap('behold', 4, function* (g) {
-      yield* g.tag(2)
+    access: paidTrap('behold', behold.cost, function* (g) {
+      yield* g.tag(behold.tags)
     }),
   },
   federal_fundraising: {
