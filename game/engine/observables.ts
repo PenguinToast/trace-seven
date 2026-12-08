@@ -140,11 +140,12 @@ function project(value: unknown, bit: number, audience: number): unknown {
   return result
 }
 
-export function projectFacts({ audience, board }: Facts): Boards {
+export function projectFacts({ audience, board }: Facts, only?: Viewer): Boards {
   if (!Number.isInteger(audience) || audience < 1 || audience > 15 ||
       !board || typeof board !== 'object' || Array.isArray(board) || '$v' in board)
     throw Error('Invalid observable facts')
   const boards: Boards = {}
-  for (const seat of viewers) if (audience & bits[seat]) boards[seat] = project(board, bits[seat], audience) as Board
+  for (const seat of viewers) if ((!only || seat === only) && (audience & bits[seat]))
+    boards[seat] = project(board, bits[seat], audience) as Board
   return boards
 }

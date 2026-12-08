@@ -10850,5 +10850,7 @@
   "Translations and replays": "Übersetzungen und Aufzeichnungen",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Lies Deckanforderungen, Warnungen im Raubzug und weitere Rätselhinweise in deiner Sprache.",
   "Card links show the correct Heist system or active identity.": "Kartenlinks zeigen das richtige Raubzug-System oder die aktive Identität.",
-  "Replays can open even when they include extra details from a newer version.": "Aufzeichnungen lassen sich auch öffnen, wenn sie zusätzliche Angaben aus einer neueren Version enthalten."
+  "Replays can open even when they include extra details from a newer version.": "Aufzeichnungen lassen sich auch öffnen, wenn sie zusätzliche Angaben aus einer neueren Version enthalten.",
+  "Faster rewinds": "Schneller zurückspulen",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "Wenn du in langen Partien zurückspulst, laden die Entscheidungsliste und das Spielprotokoll schneller."
 }

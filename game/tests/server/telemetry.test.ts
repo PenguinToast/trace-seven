@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { AggregationTemporality, DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
+import { commandPolicy } from '../../server/commands.ts'
 import { createTelemetry, type CloseReason, type HttpRoute } from '../../server/telemetry.ts'
 
 test('the OTLP batch uses bounded labels, per-pod identity and cumulative second buckets', async t => {
@@ -30,8 +31,11 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   telemetry.storage!({ bytes: 9000, estimates: true, sizes: { steps: 8123, receipts: 0, accounts: null, 'test-secret': 7 } })
   telemetry.liveStorage!({ game: 4100, steps: 3700, reusable: 2600 })
   telemetry.queueWait(25)
-  telemetry.command('write', 'ok', 550)
-  telemetry.command('write', 'ok', 150)
+  telemetry.command(commandPolicy('move', true), 'ok', 550)
+  telemetry.command(commandPolicy('rewind', true), 'ok', 150)
+  telemetry.command(commandPolicy('history', true), 'ok', 1250)
+  telemetry.command(commandPolicy('history', true), 'rejected', 5)
+  telemetry.command('invalid', 'rejected', 10)
   // A failed maintenance job must propagate to the queue's normal handler.
   // The next job is waiting and has consumed no queue time yet.
   const failed = telemetry.queued('maintenance', async () => { throw Error('test-secret') })
@@ -95,6 +99,12 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   assert.equal(command.aggregationTemporality, AggregationTemporality.CUMULATIVE)
   assert.equal(command.dataPoints[0].value.count, 2)
   assert.ok(Math.abs(command.dataPoints[0].value.sum! - 0.7) < 1e-12)
+  const operations = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_operation_duration_seconds')
+  assert.ok(operations?.dataPointType === DataPointType.HISTOGRAM)
+  assert.deepEqual(operations.dataPoints.map(p => [p.attributes, p.value.count, p.value.sum]), [
+    [{ path: 'move' }, 1, 0.55], [{ path: 'rewind' }, 1, 0.15],
+    [{ path: 'history' }, 2, 1.255], [{ path: 'invalid' }, 1, 0.01],
+  ])
 })
 
 test('an unconfigured exporter is inert and a stalled receiver cannot delay shutdown', { timeout: 5000 }, async t => {

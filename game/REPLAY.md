@@ -14,6 +14,10 @@ The browser decides which entries to combine, how to label subtotals and which d
 
 A rewind, gap or change of perspective starts a new read. A disconnected spectator retries after the new connection receives an authorized board. During a rolling deploy an older server may return captions alone. The browser keeps any details it already received. Paging bounds the data sent to the browser, though a cold server still follows the delta chain from the opening.
 
+The [rewind picker](server/history.ts) caches the decision captions and visible log entries separately for each match and perspective. On a rewind, it keeps the common sequence of recorded revisions and drops the abandoned suffix. A recording rewrite changes the epoch and discards the whole entry. The picker recalculates which decisions can be undone for free on every request.
+
+For history and detailed log pages, the [reader](server/boardStorage.ts) verifies the full position checksum, reusing the sorted form of unchanged data shared by successive deltas. It projects only the requested audience. Detailed pages use the compact board directly, with the same private card masking and playback field restrictions. See [local timings](CHECKS.md#rewind-history-and-log-performance--december-8-2026).
+
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |

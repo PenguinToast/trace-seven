@@ -10898,5 +10898,7 @@
   "Translations and replays": "Переводы и повторы",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Читайте требования к колодам, предупреждения в ограблениях и больше подсказок к задачам на своём языке.",
   "Card links show the correct Heist system or active identity.": "Ссылки на карты показывают нужную систему ограбления или действующую личность.",
-  "Replays can open even when they include extra details from a newer version.": "Повторы открываются, даже если в них есть дополнительные данные из более новой версии."
+  "Replays can open even when they include extra details from a newer version.": "Повторы открываются, даже если в них есть дополнительные данные из более новой версии.",
+  "Faster rewinds": "Быстрая перемотка",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "При перемотке назад в долгих партиях список решений и журнал партии загружаются быстрее."
 }

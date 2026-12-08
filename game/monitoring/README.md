@@ -9,7 +9,7 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 | Symptom | Investigate |
 | --- | --- |
 | Unknown status or gaps | **Game telemetry** requires a connection sample from at least one replica within 90 seconds. **Gameplay feed** in Monitor collection checks for a fresh skirmish counter on every replica with fresh connection data. An idle replica still exports zero. Check Sample age by replica for missing pods. |
-| Moves feel slow | Compare queue wait and command p95. The two percentiles cannot be added. If jobs are piling up, check which tasks occupy the queue. For slow bots compare think time with overall bot queue time. |
+| Moves feel slow | Compare queue wait and command p95. The two percentiles cannot be added. Open **WebSocket commands by operation** in Gameplay and AI to identify slow reads or writes and check their sample counts. If jobs are piling up, check which tasks occupy the queue. For slow bots compare think time with overall bot queue time. |
 | Players cannot connect | Check upgrades before looking at hello outcomes. A refusal at the origin, rate or capacity check never becomes a command. The guest probe contributes regular upgrades and closes. |
 | Frequent disconnects | Compare closes with upgrades and rollout times. Look for hello or heartbeat timeouts, frame limits and send backpressure. An abnormal close alone does not identify the cause. |
 | A saved board opens without controls | Check **Save recovery** in Gameplay and AI for the serving release. Failed verification can leave a recording readable even when play cannot resume. |
@@ -55,6 +55,14 @@ The final section uses long-term, five-minute service rollups. All other panels,
 | Adaptive tiers | Number of decisions at each effective tier. Higher is stronger. A long game can contribute more decisions and span multiple tiers. |
 
 Production win rates reflect the people, decks and formats actually played. Player skill, repeated games by one player, rewinds, early concessions and small samples can all affect them. Use controlled self-play to investigate a suspected imbalance.
+
+### WebSocket commands by operation
+
+Compare **Operation p95 · 5m** with **Commands by operation · 5m** over the same interval and release. For rewind spikes, check `history` when a player opens the picker, `rewind` when a rewind is requested and `log` when the client loads the new branch. A `move` can also undo a decision. Compare `watch` and `replay` with engine restores to separate opening a board from watching a recording.
+
+`trace7_websocket_operation_duration_seconds` covers the same dequeued work as the command histogram in Service health. Its `path` label comes from the server's command allowlist, plus `hello` and `invalid`. Requests that fail before command policy accepts an operation count as `invalid`. The histogram pools outcomes to keep the scrape small. Use Service health for the outcome breakdown by command kind.
+
+A single 1.9-second operation can yield a p95 of 2.45 seconds because Prometheus interpolates inside the 1.5–2.5 second bucket. For a sparse operation, divide the increase in `_sum` by the increase in `_count` over the same window to check the mean. An operation's first observation establishes its baseline and can be missing from both charts.
 
 ### Save recovery
 

@@ -10855,5 +10855,7 @@
   "Translations and replays": "Traductions et rediffusions",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Consultez les règles de construction des decks, les avertissements du Casse et davantage d’indices pour les défis dans votre langue.",
   "Card links show the correct Heist system or active identity.": "Les liens vers les cartes affichent le bon système du Casse ou l’identité active.",
-  "Replays can open even when they include extra details from a newer version.": "Les rediffusions s’ouvrent même s’ils contiennent des informations supplémentaires provenant d’une version plus récente."
+  "Replays can open even when they include extra details from a newer version.": "Les rediffusions s’ouvrent même s’ils contiennent des informations supplémentaires provenant d’une version plus récente.",
+  "Faster rewinds": "Retours en arrière plus rapides",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "Dans les longues parties, la liste des décisions et le journal de la partie se chargent plus vite quand vous revenez en arrière."
 }

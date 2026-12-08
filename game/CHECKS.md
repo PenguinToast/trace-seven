@@ -31,6 +31,26 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Rewind history and log performance · December 8, 2026
+
+The [benchmark](bench/rewindHistory.ts) plays a deterministic 220-decision Skirmish, rewinds to decision 208 and plays four more moves. From `game/`, run `./with-bun ./postgres run bun bench/rewindHistory.ts 7`. It creates a temporary schema inside a transaction and rolls it back. Each round uses a fresh match store. Fixture generation, AI decisions and result comparisons are outside the timers.
+
+Local medians in milliseconds with Bun 1.4.4 and PostgreSQL 14.17. Each version ran twice, in baseline, optimized, optimized, baseline order. Each run discarded one warm-up and measured seven rounds. The baseline used the same recording code as `7245f63d` and the same benchmark script.
+
+| Server operation | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| Open rewind picker with an empty cache | 179.40 | 68.57 | 2.62× |
+| Reopen unchanged picker | 1.20 | 0.74 | 1.61× |
+| Load recent log with an empty cache | 76.46 | 30.98 | 2.47× |
+| Apply rewind | 13.36 | 13.64 | 0.98× |
+| Load recent log after rewind | 75.93 | 30.19 | 2.52× |
+| Load earlier log pages | 128.69 | 49.71 | 2.59× |
+| Reopen picker after four new decisions | 171.54 | 11.71 | 14.66× |
+
+All four runs returned the same SHA-256 digest of the normalized picker and log responses, `1801766ef139639d0d293599fa4a3d1820bc3029c92b333377ae395e440b1867`. Each round also checked the fork against a fresh reader. The unchanged picker and rewind write serve as controls. Their small timing differences can come from run-to-run variation. These measurements exclude network and queue delays. Check the [production operation metrics](monitoring/README.md#websocket-commands-by-operation) after rollout to assess player impact.
+
+All 2,520 tests passed with isolated PostgreSQL, including two missed rewinds, private draws, log cutoffs, recording replacement, corrupted positions and telemetry export. The staged-media build, `npm run check`, 12 translations, append-only release check, both dashboard definitions and five publisher tests passed. The restarted server on port 4310 returned matching assets, manifest, WebSocket version and release notes. The game UI and wire format were unchanged, so the responsive browser matrix was not rerun.
+
 ## PostgreSQL storage monitoring · December 8, 2026
 
 - The build, static checks, 18 telemetry, schema and replica tests, dashboard validator, five publisher tests and infrastructure provisioner checks passed. The restarted game on port 4310 served the built index and returned a healthy response.

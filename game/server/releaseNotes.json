@@ -56,5 +56,12 @@
       "Card links show the correct Heist system or active identity.",
       "Replays can open even when they include extra details from a newer version."
     ]
+  },
+  {
+    "id": "faster-rewind-history",
+    "title": "Faster rewinds",
+    "changes": [
+      "In long matches, the list of decisions and the match log load faster when you rewind."
+    ]
   }
 ]

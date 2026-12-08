@@ -10907,5 +10907,7 @@
   "Translations and replays": "번역과 리플레이",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "선택한 언어로 덱 구성 조건, 강탈 경고와 더 많은 퍼즐 힌트를 읽을 수 있습니다.",
   "Card links show the correct Heist system or active identity.": "카드 링크에서 올바른 강탈 시스템이나 현재 활성화된 ID를 확인할 수 있습니다.",
-  "Replays can open even when they include extra details from a newer version.": "최신 버전에서 추가된 정보가 들어 있는 리플레이도 열 수 있습니다."
+  "Replays can open even when they include extra details from a newer version.": "최신 버전에서 추가된 정보가 들어 있는 리플레이도 열 수 있습니다.",
+  "Faster rewinds": "더 빠른 되감기",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "긴 대전에서 되감기를 할 때 결정 목록과 대전 기록이 더 빠르게 표시됩니다."
 }

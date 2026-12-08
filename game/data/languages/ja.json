@@ -10889,5 +10889,7 @@
   "Translations and replays": "翻訳とリプレイ",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "デッキ構築の条件、強奪の警告、これまで未翻訳だったパズルのヒントを選択した言語で読めます。",
   "Card links show the correct Heist system or active identity.": "カードのリンクから、強奪の該当システムや現在有効なIDを確認できます。",
-  "Replays can open even when they include extra details from a newer version.": "新しいバージョンで追加された情報を含むリプレイも開けます。"
+  "Replays can open even when they include extra details from a newer version.": "新しいバージョンで追加された情報を含むリプレイも開けます。",
+  "Faster rewinds": "巻き戻しの高速化",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "長い対戦で巻き戻すときに、選択肢の履歴と対戦ログがより速く読み込まれるようになりました。"
 }

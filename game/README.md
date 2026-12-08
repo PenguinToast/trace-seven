@@ -734,7 +734,7 @@ The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. T
 | Dashboard | Definition | Coverage |
 | --- | --- | --- |
 | [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL allocation, estimated live and reusable space, daily growth, disk headroom and backups |
-| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors and save recovery |
+| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors, save recovery and WebSocket latency and counts by operation |
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
 
@@ -744,7 +744,7 @@ The public HTTPS probe checks whether the game accepts traffic. The guest probe 
 
 Set `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` to the collector's full `/v1/metrics` URL to enable game instrumentation. The game sends cumulative metrics over OTLP/HTTP to a collector inside the DigitalOcean cluster. In Kubernetes, set `POD_UID` from `metadata.uid` to distinguish overlapping replicas and `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production` to identify the environment. The existing `GAME_RELEASE_NUMBER` identifies the revision. Local games run with telemetry disabled when the endpoint is unset.
 
-The game records HTTP duration by route group, method and status class, plus open WebSockets, command queue wait and command duration by operation category and outcome. Use the queue histogram to distinguish a slow command from time spent waiting behind earlier work. The socket gauge counts connections, so a player with two tabs can appear twice. Metrics use fixed categories and omit player identifiers, request URLs, OAuth parameters and command contents.
+The game records HTTP duration by route group, method and status class, plus open WebSockets, command queue wait and command duration by operation category and outcome. Use the queue histogram to distinguish a slow command from time spent waiting behind earlier work. To investigate spikes, compare the [per-operation p95 and count](monitoring/README.md#websocket-commands-by-operation) for the same release and five-minute window. The socket gauge counts connections, so a player with two tabs can appear twice. Metrics use fixed categories and omit player identifiers, request URLs, OAuth parameters and command contents.
 
 Match activity counts after the database commits. Balance panels count only the first result and separate concessions from played outcomes. AI and restore attempts include work that never commits. Timings for AI decisions exclude scripted choices and animation delays. See the [monitoring guide](monitoring/README.md) for panel definitions, sampling limits and rollout checks.
 

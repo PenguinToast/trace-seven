@@ -10908,5 +10908,7 @@
   "Translations and replays": "翻译与回放",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "现在可以用所选语言阅读牌组要求、劫案警告和更多谜题提示。",
   "Card links show the correct Heist system or active identity.": "卡牌链接会显示对应的劫案系统或当前生效的身份。",
-  "Replays can open even when they include extra details from a newer version.": "即使回放包含较新版本添加的信息，也能打开。"
+  "Replays can open even when they include extra details from a newer version.": "即使回放包含较新版本添加的信息，也能打开。",
+  "Faster rewinds": "回溯更快",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "在较长的对局中回溯时，决策列表和对局日志的加载速度更快。"
 }

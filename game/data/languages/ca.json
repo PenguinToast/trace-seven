@@ -10855,5 +10855,7 @@
   "Translations and replays": "Traduccions i repeticions",
   "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Llegeix els requisits de les baralles, els avisos del Cop i més pistes dels reptes en la teva llengua.",
   "Card links show the correct Heist system or active identity.": "Els enllaços a les cartes mostren el sistema del Cop o la identitat activa que correspon.",
-  "Replays can open even when they include extra details from a newer version.": "Pots obrir repeticions encara que incloguin dades addicionals d’una versió més recent."
+  "Replays can open even when they include extra details from a newer version.": "Pots obrir repeticions encara que incloguin dades addicionals d’una versió més recent.",
+  "Faster rewinds": "Retrocesos més ràpids",
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "En partides llargues, la llista de decisions i el registre de la partida es carreguen més de pressa quan retrocedeixes."
 }

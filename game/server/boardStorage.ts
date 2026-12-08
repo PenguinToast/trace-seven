@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client } from 'pg'
 import { packBoard } from '../engine/playback.ts'
+import { restoreLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
 import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
@@ -72,10 +73,23 @@ type Header = Omit<Archived, 'hash' | 'delta'>
 // One checksum catches reconstruction and attribution mistakes. PostgreSQL
 // is trusted. Nothing mutable on the match (sharing, retention, head) enters
 // the digest.
-function positionHash(rev: number, state: Position, header: Header) {
+function positionHash(rev: number, state: Position, header: Header, sorted?: WeakMap<object, unknown>) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   const record = { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
-  return createHash('sha256').update(JSON.stringify(record, (_key, value) => ordered(value))).digest('base64url')
+  const json = sorted ? JSON.stringify(canonical(record, sorted)) : JSON.stringify(record, (_key, value) => ordered(value))
+  return createHash('sha256').update(json).digest('base64url')
+}
+
+// Stored deltas share unchanged JSON subtrees. During a read, sort each
+// immutable subtree only once. The digest still covers the entire position.
+function canonical(value: unknown, sorted: WeakMap<object, unknown>): unknown {
+  if (!value || typeof value !== 'object') return value
+  const hit = sorted.get(value)
+  if (hit) return hit
+  const result = Array.isArray(value) ? value.map(item => canonical(item, sorted))
+    : Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Board)[key], sorted)]))
+  sorted.set(value, result)
+  return result
 }
 
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
@@ -142,6 +156,14 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   return materialize(rev, state, hash, header)
 }
 
+function checkedBoard(input: Board) {
+  const board = { ...readBoard(input), actions: [] } as unknown as View
+  checkStoredBoard(board)
+  stripViewMessages(board)
+  const { actions, ...compact } = board
+  return compact
+}
+
 function materialize(rev: number, state: Position, hash: string, header: Header): ArchiveBase {
   let boards: Boards | undefined
   return {
@@ -152,13 +174,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
         // mask must fail before any projection leaves this reader.
         check(positionHash(rev, state, header) === hash, broken)
         const projected = projectFacts(state.facts)
-        for (const seat of seats) if (projected[seat]) {
-          const board = { ...readBoard(projected[seat]), actions: [] } as unknown as View
-          checkStoredBoard(board)
-          stripViewMessages(board)
-          const { actions, ...compact } = board
-          projected[seat] = compact
-        }
+        for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
         check(projected.corp && projected.runner, broken)
         boards = { ...projected, corp: projected.corp, runner: projected.runner }
       }
@@ -184,10 +200,11 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
 
 // Follow actual parents, including pinned forks and gaps after rewind.
 // A cached parent stops the walk across consecutive batches.
-async function readBatch(db: Client, id: string, revisions: number[], {
-  cached, basesOnly, rewindTo,
-}: { cached?: ArchiveBase; basesOnly?: boolean; rewindTo?: number } = {}) {
-  const records = new Map<number, Recording>()
+type Project<T> = (saved: Archived, base: ArchiveBase) => T
+async function readBatch<T>(db: Client, id: string, revisions: number[], project?: Project<T>, {
+  cached, rewindTo,
+}: { cached?: ArchiveBase; rewindTo?: number } = {}) {
+  const records = new Map<number, T>()
   if (!revisions.length) return { records, base: cached }
   const { rows } = await db.query<Row>(`
     WITH RECURSIVE line AS (
@@ -208,12 +225,12 @@ async function readBatch(db: Client, id: string, revisions: number[], {
   for (const row of rows) {
     const { rev, parent } = row
     check(row.frame.length, missing)
-    const wanted = requested.delete(rev) && !basesOnly
+    const wanted = requested.delete(rev)
     const saved = readStored(row.frame)
     check(rev === 0 ? parent === -1 : saved.base === parent, broken)
     base = expandArchive(saved, rev, bases.get(parent))
     if (rev === rewindTo) check(base.state.engine, broken)
-    if (wanted) records.set(rev, recording(saved, base))
+    if (wanted && project) records.set(rev, project(saved, base))
     if (lastChild.has(rev)) bases.set(rev, base)
     if (lastChild.get(parent) === rev) bases.delete(parent)
   }
@@ -222,24 +239,44 @@ async function readBatch(db: Client, id: string, revisions: number[], {
 }
 
 export async function readRecordings(db: Client, id: string, revisions: number[], options?: { rewindTo: number }) {
-  return (await readBatch(db, id, revisions, options)).records
+  return (await readBatch(db, id, revisions, recording, options)).records
 }
 
 // A reader belongs to one branch. Carry its last board across SQL batches
 // and incremental log requests, without exposing the private board to callers.
-export function recordingReader(db: Client, id: string) {
+function batchReader<T>(db: Client, id: string, project: Project<T>) {
   let base: ArchiveBase | undefined
   return async (revisions: number[]) => {
-    const batch = await readBatch(db, id, revisions, { cached: base })
+    const batch = await readBatch(db, id, revisions, project, { cached: base })
     base = batch.base
     return batch.records
   }
 }
 
+export function recordingReader(db: Client, id: string) {
+  return batchReader(db, id, recording)
+}
+
+// A log needs one compact perspective. Verify the original visibility
+// masks before projecting, then filter unknown fields on the fresh copy.
+export function logReader(db: Client, id: string, side: keyof Boards) {
+  const sorted = new WeakMap<object, unknown>()
+  return batchReader(db, id, (saved, { rev, state }) => {
+    check(positionHash(rev, state, saved, sorted) === saved.hash, broken)
+    const raw = projectFacts(state.facts, side)[side]
+    check(raw, 'Public log unavailable')
+    const board = checkedBoard(raw)
+    check(board.logMessages, broken)
+    // Validate compact lines even for pages sent without expanding the board.
+    const messages = board.logMessages.map(restoreLog)
+    return { board, messages, playback: readPlaybackMove(saved.playback), caption: saved.caption && recordedMessage(saved.caption) }
+  })
+}
+
 // Recover the exact recorded parent. A new engine can project different
 // facts after a rules update.
 export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
-  const { base } = await readBatch(db, id, [rev], { cached, basesOnly: true })
+  const { base } = await readBatch(db, id, [rev], undefined, { cached })
   check(base?.rev === rev, broken)
   return base
 }

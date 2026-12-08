@@ -22,7 +22,7 @@ import { adminSnapshot } from './server/adminPlayback.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
-import { createTelemetry, type CommandKind, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
+import { createTelemetry, type MeasuredCommand, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
@@ -311,7 +311,7 @@ const commands = {
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
   const started = performance.now()
-  let kind: CommandKind = 'invalid'
+  let operation: MeasuredCommand = 'invalid'
   let outcome: CommandOutcome = 'disconnected'
   let requestId: string | undefined
   try {
@@ -320,7 +320,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const connection = connections.get(ws)
     if (!connection) {
       check(p.op === 'hello' && p.protocol === 1)
-      kind = 'hello'
+      operation = 'hello'
       const player = await auth.hello(ws, req, p)
       if (!player) {
         outcome = 'rejected'
@@ -360,7 +360,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const id = p.id
     requestId = id
     const command = commandPolicy(p.op, !connection.user)
-    kind = command.access
+    operation = command
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
       const read = await store.read(async () => {
@@ -446,7 +446,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     outcome = 'ok'
   } catch (e) {
     const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard || e instanceof InvalidPick
-    outcome = invalid || (e instanceof SyntaxError && kind === 'invalid') ? 'rejected' : 'error'
+    outcome = invalid || (e instanceof SyntaxError && operation === 'invalid') ? 'rejected' : 'error'
     if (!requestId) {
       ws.close(1008, 'Invalid request')
       return
@@ -459,7 +459,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     })
   } finally {
     if (outcome === 'ok' && ws.readyState !== WebSocket.OPEN) outcome = 'disconnected'
-    telemetry.command(kind, outcome, performance.now() - started)
+    telemetry.command(operation, outcome, performance.now() - started)
   }
 }
 

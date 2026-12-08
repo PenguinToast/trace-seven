@@ -63,6 +63,7 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   const exported = Buffer.concat(exports)
   for (const field of ['trace7_http_request_duration_seconds', 'api', '2xx', 'trace7_websocket_connections',
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
+    'trace7_websocket_operation_duration_seconds', 'playSpeed', 'rewind', 'move',
     'trace7_websocket_upgrades_total', 'trace7_websocket_closes_total',
     'trace7_queue_busy_seconds_total', 'trace7_queue_waiting', 'trace7_restores_total',
     'trace7_ai_think_seconds', 'trace7_ai_attempts_total', 'trace7_match_duration_seconds',

@@ -268,6 +268,15 @@ test('a newer archive verifies its original metadata while exposing only known f
   await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [bytes, game.id])
   const history = (await readRecordings(db, game.id, [0])).get(0)!
   assert.ok(!JSON.stringify(history).includes('futureDetail'))
+  const reader = matchStore(db)
+  assert.doesNotMatch(JSON.stringify(await reader.logPage(game, 'corp', 0)), /futureDetail/)
+  assert.doesNotMatch(JSON.stringify(await reader.matchLog(game, 'corp', 0, true)), /futureDetail/)
+
+  // A valid digest cannot authorize an extra raw line in a compact page.
+  boards.corp.logMessages[0].raw = 'private'
+  const malformed = encodePosition(header, 0, { ...state, facts: captureFacts(boards) })
+  await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [malformed, game.id])
+  await assert.rejects(matchStore(db).logPage(game, 'corp', 0), /Invalid recorded log/)
 
   const raw = readStored(bytes)
   const base = expandArchive(raw, 0)
@@ -301,6 +310,8 @@ test('a corrupt private position cannot be resumed or silently replaced from the
   const cold = matchStore(db)
   const match = await cold.get('matches', game.id)
   await assert.rejects(readRecordings(db, match.id, [match.head]), /incomplete/)
+  await assert.rejects(cold.history(match, 'corp'), /incomplete/)
+  await assert.rejects(cold.logPage(match, 'runner', match.head), /incomplete/)
   await assert.rejects(cold.write(() => cold.move(match, 'corp', 'hold')), /reproduce|incomplete/)
   assert.equal((await cold.get('matches', game.id)).head, game.head)
 })
