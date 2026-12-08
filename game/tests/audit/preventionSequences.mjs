@@ -55,8 +55,9 @@ async function shieldAmbush(width, all) {
       const hits = seat.view().events.filter(e => e.kind === 'damage')
       assert.deepEqual(hits.map(e => e.amount), all ? [] : [1])
       if (!all) assert.match(await seat.p.locator('.hitCard').innerText(), /3 prevented/i)
-      const recent = (await seat.receipts()).at(-1)
-      assert.match(recent, /prevented [12] net damage.*AirbladeX/i)
+      const blocks = (await seat.receipts()).flatMap(text =>
+        [...text.matchAll(/prevented (\d+) net damage.*AirbladeX/gi)].map(match => Number(match[1])))
+      assert.deepEqual(blocks, [1, all ? 2 : 1])
     }
     await runner.pick(a => a.access === 'leave')
     assert.equal(g.run, undefined)

@@ -5,11 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'match-log-details'
+const notesId = 'expandable-match-log'
 const notes: ReleaseNotes = {
   title: 'Match log',
   changes: [
-    'See payments, refunds and card movements together in the match log.',
+    'Expand a match log entry to see payments and card movements, or turn on Detailed log to show them all.',
+    'When the log is hidden, tap the preview of your opponent’s latest actions to catch up.',
     'Select a card you drew to read it again. Your opponent only sees the count.',
   ],
 }

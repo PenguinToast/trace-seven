@@ -1,5 +1,7 @@
 import type { BoardEvent, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
+import { boardEvents, newLogMessages } from '../../logEvents.ts'
+import { gain, type StructuredLog } from '../../engine/logMessages.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
 import { identityName } from '../cards/names.ts'
@@ -27,6 +29,7 @@ export type ChangeRow = {
   psi?: BoardChange['psi']
   blockedSteal?: string
   drawAt?: number
+  logAt?: number
   faces?: Face[]
   revealed?: readonly string[]
   advanceSource?: string
@@ -90,6 +93,21 @@ function resourceRows(previous: View | undefined, current: View) {
   }
   for (const r of missing) append(r, true)
   for (const r of receipts) append(r)
+  if (rows.length && current.logCount !== undefined) {
+    const lines = newLogMessages(previous, current)
+    locateResources(rows, lines, current.logCount, !previous)
+    // A bank may lose its remaining counters when it leaves play. Match
+    // the old public slot, since another copy may have the same title.
+    for (const row of rows) {
+      const [delta] = row.deltas
+      if (row.logAt !== undefined || row.deltas.length !== 1 || delta.kind !== 'storedCredits' ||
+          delta.amount >= 0 || delta.reason || !delta.sourceUid || delta.source !== delta.bank) continue
+      const movement = (previous ? boardEvents(previous, current) : current.events)?.findLast(e =>
+        (e.kind === 'trash' || e.kind === 'remove') && !e.offset && e.side === row.side &&
+        e.uid === delta.sourceUid && e.id === delta.sourceId)
+      if (movement) row.logAt = movement.at
+    }
+  }
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
@@ -103,6 +121,34 @@ function resourceRows(previous: View | undefined, current: View) {
     }
   }
   return rows
+}
+
+// Resources have no event ordinal. Match only the projected source and
+// amount on the same side. Scan backwards so an initial snapshot uses the
+// latest matching payout and repeated copies retain their resolution order.
+function locateResources(rows: ChangeRow[], lines: StructuredLog[], end: number, initial: boolean) {
+  const first = initial ? lines.findLastIndex(line => line.turn !== undefined) + 1 : 0
+  let before = lines.length
+  for (const row of rows.toReversed()) {
+    if (row.inferred || !row.deltas[0]?.sourceId) continue
+    const pool = row.deltas.findLast(d => d.kind === 'credits' && !d.reason)
+    const paid = row.deltas.reduce((total, d) => d.reason === 'paid' ? total - d.amount : total, 0)
+    if (!pool && !paid) continue
+    const gainKey = pool && gain(row.side, pool.amount).key
+    for (let i = before - 1; i >= first; i--) {
+      const { side, kind, message } = lines[i]
+      if (side !== row.side || kind !== 'economy' || message.key !== '@join') continue
+      const action = message.args?.[0], source = message.args?.[1]
+      if (typeof action !== 'object' || typeof source !== 'object' ||
+          source.key !== '@card' || source.args?.[0] !== row.label) continue
+      const credits = action.args?.credits
+      if (typeof credits !== 'object' || credits.args?.n !== (pool ? Math.abs(pool.amount) : paid)) continue
+      if (pool ? action.key !== gainKey : !/^(Corp|Runner) (pays|spends) /.test(action.key)) continue
+      row.logAt = end - lines.length + i + 1
+      before = i
+      break
+    }
+  }
 }
 
 export type CardPayout = { side: Side; source: string; uid: string; amount: number }
@@ -200,19 +246,21 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, faces, revealed, advanceFrom, destination } of targets) {
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, faces, revealed, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
       rows.find(r => r.side === side && r.deltas[0]?.sourceId === played)
     if (paid) {
       if (destination) paid.destination = destination
+      if (logAt !== undefined) paid.logAt ??= logAt
       continue
     }
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
     if (drawAt !== undefined) row.drawAt = drawAt
+    if (logAt !== undefined) row.logAt = logAt
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination

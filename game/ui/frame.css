@@ -191,7 +191,6 @@ dialog .exit + small { display: block; }
 @media (max-height: 540px), (vertical-viewport-segments: 2) {
   dialog[open]:not(:has(.matchEvents, .installPicker)) { padding: 14px 18px; }
   dialog h2 { font-size: 1.5rem; margin-top: 2px; }
-  dialog .matchEvents > h2 { padding-top: 8px; }
   dialog .eventFilters { padding-bottom: 6px; }
   dialog .eventPreview { display: none; }
   dialog:has(.installPicker) { padding: 10px; }
@@ -305,7 +304,6 @@ dialog[open] > div:has(> .guidePages) { flex: 1; }
 .guidePages th { font: 1rem cond; }
 .guidePages .corpColumn { color: var(--ember); }
 .guidePages .runnerColumn { color: var(--mint); }
-dialog .matchEvents > h2 { min-height: 55px; }
 @media (max-height: 540px) and (min-width: 500px), (vertical-viewport-segments: 2) {
   .accountPanel:has(form) { grid-template-columns: 1fr 1fr; gap: 6px; }
   .accountPanel:has(form) > :not(button),

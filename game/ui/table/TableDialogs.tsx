@@ -331,7 +331,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {popup === 'log' && (
-        <MatchLog key={b.branch} history={changes.history} snap={snap} replay={review?.playback} close={() => open('')} />
+        <MatchLog key={b.branch} detailed={controls.options.detailedLog} setDetailed={controls.options.setDetailedLog}
+          history={changes.history} snap={snap} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
         <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}

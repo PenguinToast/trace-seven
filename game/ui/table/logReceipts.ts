@@ -14,6 +14,7 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
     if (end < 0 || end > lines.length || (!end && added)) continue
     const messages = lines.slice(Math.max(0, end - added), end)
     const parts = new Map<number, ChangeRow[]>()
+    const separate: ChangeRow[] = []
     for (const row of batch.rows) {
       // A draw's caption already includes the count and source. Only the
       // drawing player's projection supplies links, even for repeated draws.
@@ -24,19 +25,28 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
         if (row.label === 'Gain credit' && row.deltas.length === 1 && row.deltas[0].amount === 1 &&
             messages.some(m => m.raw === row.side + ' gains 1 credit')) continue
       }
-      const at = row.drawAt !== undefined && batch.logCount !== undefined
-        ? end - (batch.logCount - row.drawAt) : end
-      if (at < 0 || (!at && added) || at > end) continue
+      // A change without a known cause can span several events. Give it
+      // its own line so it cannot look like part of a later draw.
+      const ordinal = row.logAt ?? row.drawAt
+      if (ordinal === undefined && (added !== 1 || row.inferred)) {
+        separate.push(row)
+        continue
+      }
+      const at = ordinal !== undefined && batch.logCount !== undefined
+        ? end - (batch.logCount - ordinal) : end
+      if (at <= 0 || at > end) continue
       const rows = parts.get(at) ?? []
       rows.push(row)
       parts.set(at, rows)
     }
-    if (batch.cascades?.length && !parts.has(end)) parts.set(end, [])
-    for (const [at, rows] of parts) {
+    function append(at: number, rows: ChangeRow[], standalone: boolean) {
       const list = receipts.get(at) ?? []
-      list.push({ step: batch.step, rows, cascades: at === end ? batch.cascades : undefined, standalone: !added })
+      const cascades = at === end && (!standalone || !parts.has(end)) ? batch.cascades : undefined
+      list.push({ step: batch.step, rows, cascades, standalone })
       receipts.set(at, list)
     }
+    for (const [at, rows] of parts) append(at, rows, false)
+    if (separate.length || (batch.cascades?.length && !parts.has(end))) append(end, separate, true)
   }
   return receipts
 }

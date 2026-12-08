@@ -6309,6 +6309,8 @@
   "On Hard, the Corp times damage based on how fast you can refill your grip. The Runner weighs whether an optional effect is worth taking a tag.": "ハードでは、コーポはあなたが手札を補充する速さに応じてダメージを与えるタイミングを選びます。ランナーは任意効果を使うためにタグを受ける価値があるかを判断します。",
   "On Hard, the Corp moves agendas out of a crowded HQ. The Runner checks the cost of a winning steal before committing to a run.": "ハードでは、コーポはHQに計画書がたまると、別のサーバーに移します。ランナーはランを仕掛ける前に、勝利に必要な計画書を盗むコストを支払えるか確認します。",
   "On Hard, the Corp may risk an agenda to make you spend clicks and credits. The Runner can save up to challenge a remote or access more cards at once.": "ハードでは、コーポが計画書を盗まれるリスクを承知でインストールし、あなたにクリックとクレジットを使わせることがあります。ランナーは、リモートサーバーへのランや一度に多くのカードへのアクセスに備えてクレジットを貯めることがあります。",
+  "Expand a match log entry to see payments and card movements, or turn on Detailed log to show them all.": "対戦ログの項目を開くと、支払いやカードの移動を確認できます。「詳細ログ」をオンにすると、すべての詳細が表示されます。",
+  "When the log is hidden, tap the preview of your opponent’s latest actions to catch up.": "ログが非表示のときは、相手の直近の行動のプレビューをタップして履歴を確認できます。",
   "See payments, refunds and card movements together in the match log.": "対戦ログで支払い、払い戻し、カードの移動をまとめて確認できます。",
   "Select a card you drew to read it again. Your opponent only sees the count.": "引いたカードを選ぶと、もう一度内容を読めます。相手に見えるのは枚数だけです。",
   "Open decklists and Deep Dive": "デッキリスト公開と Deep Dive",

@@ -6325,6 +6325,8 @@
   "On Hard, the Corp times damage based on how fast you can refill your grip. The Runner weighs whether an optional effect is worth taking a tag.": "困难难度下，公司会根据你补充手牌的速度选择造成伤害的时机。潜袭者会衡量是否值得为使用可选效果而被锁定。",
   "On Hard, the Corp moves agendas out of a crowded HQ. The Runner checks the cost of a winning steal before committing to a run.": "困难难度下，公司会在总部积压过多议案时将其转移到其他服务器。潜袭者在发起潜袭前，会先确认能否支付窃取制胜议案的费用。",
   "On Hard, the Corp may risk an agenda to make you spend clicks and credits. The Runner can save up to challenge a remote or access more cards at once.": "困难难度下，公司可能会冒着议案被窃取的风险，迫使你花费时点和信用点。潜袭者会考虑攒钱潜袭远程服务器，或一次读取更多卡牌。",
+  "Expand a match log entry to see payments and card movements, or turn on Detailed log to show them all.": "展开一条对局日志即可查看支付和卡牌移动情况，也可以开启“详细日志”显示全部详情。",
+  "When the log is hidden, tap the preview of your opponent’s latest actions to catch up.": "日志隐藏时，轻点对手最近行动的预览即可回顾对局。",
   "See payments, refunds and card movements together in the match log.": "在对局日志中一并查看支付、返还和卡牌移动的详情。",
   "Select a card you drew to read it again. Your opponent only sees the count.": "选择抽到的卡牌即可再次阅读。对手只能看到抽牌数量。",
   "Open decklists and Deep Dive": "公开牌表与 Deep Dive",

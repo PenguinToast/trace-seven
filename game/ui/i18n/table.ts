@@ -105,6 +105,7 @@ export const table = messages({
   'Match controls': ['Controls de partida','Spielsteuerung','Controles de partida','Commandes de partie','Comandi di gioco','対戦操作','대전 조작','Sterowanie grą','Controles da partida','Управление партией','对局控制','對局控制'],
   'Keyboard shortcuts': ['Dreceres de teclat','Tastenkürzel','Atajos de teclado','Raccourcis clavier','Scorciatoie da tastiera','キーボードショートカット','키보드 단축키','Skróty klawiszowe','Atalhos do teclado','Горячие клавиши','键盘快捷键','鍵盤快速鍵'],
   'Card or event': ['Carta o esdeveniment','Karte oder Ereignis','Carta o evento','Carte ou événement','Carta o evento','カードまたはイベント','카드 또는 이벤트','Karta lub wydarzenie','Carta ou evento','Карта или событие','卡牌或事件','卡牌或事件'],
+  'Detailed log': ['Registre detallat','Detailprotokoll','Registro detallado','Journal détaillé','Registro dettagliato','詳細ログ','상세 로그','Szczegółowy dziennik','Registro detalhado','Подробный журнал','详细日志','詳細紀錄'],
   'Search match log': ['Cerca al registre','Protokoll durchsuchen','Buscar en el registro','Rechercher dans le journal','Cerca nel registro','対戦ログを検索','대전 로그 검색','Szukaj w dzienniku','Buscar no registro','Поиск по журналу','搜索对局日志','搜尋對局紀錄'],
   'All turns': ['Tots els torns','Alle Züge','Todos los turnos','Tous les tours','Tutti i turni','全ターン','모든 턴','Wszystkie tury','Todos os turnos','Все ходы','全部回合','所有回合'],
   Highlights: ['Destacats','Höhepunkte','Destacados','Temps forts','Momenti chiave','ハイライト','주요 기록','Ważne','Destaques','Важное','重点','重點'],

@@ -27,7 +27,7 @@ import { describeChange, type ChangeStep } from './changeSummary.ts'
 import { logReceipts, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
+type Entry = { at?: number; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -71,7 +71,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
-        group.entries.push({ raw, event, display, count: 1 })
+        group.entries.push({ at: (logCount ?? lines.length) - lines.length + index, raw, event, display, count: 1 })
       }
     }
     addReceipts(index + 1)
@@ -96,8 +96,54 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
   )
 }
 
+// Keep the disclosure and card links separate so a tap on a title
+// always inspects the card, including when it is the entire caption.
+function EventLine({ entry, expanded, inspect, children }: {
+  entry: Entry
+  expanded: boolean
+  inspect: (part: LogPart) => void
+  children: React.ReactNode
+}) {
+  const { event, display, receipt } = entry
+  const [open, setOpen] = useState(expanded)
+  const caption = useRef<HTMLDivElement>(null)
+  const expandable = !!receipt && !!display.length
+  function toggle() {
+    setOpen(!open)
+    if (!open) requestAnimationFrame(() => {
+      const row = caption.current?.parentElement
+      const stream = row?.closest('.eventStream, .recentStream')
+      if (!row || !stream) return
+      const bounds = row.getBoundingClientRect()
+      const pane = stream.getBoundingClientRect()
+      const header = stream.matches('.eventStream') ? row.closest('section')?.querySelector('h3')?.offsetHeight ?? 0 : 0
+      const reveal = Math.min(bounds.bottom - pane.bottom, bounds.top - pane.top - header)
+      if (reveal > 0) stream.scrollTop += reveal
+    })
+  }
+  return <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange}>
+    {expandable ? <div className="eventCaption" ref={caption} onClick={e => {
+      if (!(e.target as Element).closest('button')) toggle()
+    }}>
+      {children}
+      <button className="bare eventExpand" aria-expanded={open} onClick={toggle}
+        aria-label={display.map(p => p.text).join('')}>
+        <Glyph name="chevron" />
+      </button>
+    </div> : children}
+    {receipt && (!expandable || open) && <div className="eventReceipt">
+      {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
+      {receipt.rows.map((row, j) => (
+        <FullChange key={j} row={row} inspect={inspect} inline
+          mentioned={event.side === row.side ? display : undefined} />
+      ))}
+    </div>}
+  </li>
+}
+
 const Entries = memo(function Entries({
   groups,
+  detailed,
   preview,
   inspect,
   compact,
@@ -105,6 +151,7 @@ const Entries = memo(function Entries({
   showTurn,
 }: {
   groups: Group[]
+  detailed: boolean
   preview: (part?: LogPart) => void
   inspect: (part: LogPart) => void
   puzzle?: boolean
@@ -128,9 +175,10 @@ const Entries = memo(function Entries({
         </h3>
       )}
       <ol>
-        {entries.map(({ event, display, count, receipt }, i) => (
-          <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
-            {display.map((p, j) => {
+        {entries.map((entry, i) => (
+          <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
+            entry={entry} expanded={detailed} inspect={inspect}>
+            {entry.display.map((p, j) => {
               if (p.kind === 'card' && p.id) {
                 const image = art(p)
                 const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
@@ -164,19 +212,12 @@ const Entries = memo(function Entries({
                 </span>
               )
             })}
-            {count > 1 && (
-              <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: count } })}>
-                ×{count}
+            {entry.count > 1 && (
+              <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
+                ×{entry.count}
               </span>
             )}
-            {receipt && <div className="eventReceipt">
-              {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
-              {receipt.rows.map((row, j) => (
-                <FullChange key={j} row={row} inspect={inspect} inline
-                  mentioned={event.side === row.side ? display : undefined} />
-              ))}
-            </div>}
-          </li>
+          </EventLine>
         ))}
       </ol>
     </section>
@@ -185,7 +226,7 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, history, heist, replay, open }: { view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
+export function RecentLog({ view, history, heist, replay, open, detailed, unread }: { unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -224,13 +265,13 @@ export function RecentLog({ view, history, heist, replay, open }: { view: View; 
   }, [groups])
   return (
     <section className="tape">
-      <button className="bare logLink" onClick={open} aria-haspopup="dialog">
+      <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
         <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
       </button>
       <div className="recentStream" ref={stream}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
-          <Entries groups={groups} preview={preview} inspect={inspect} compact />
+          <Entries detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact />
         </div>
         {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
       </div>
@@ -277,7 +318,7 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
   return { lines: full ?? logWindow(view), partial: !full, failed, retry: () => again((n) => n + 1) }
 }
 
-export function MatchLog({ snap, history, replay, close }: { snap: Snapshot; history: ChangeStep[]; replay?: Playback; close: () => void }) {
+export function MatchLog({ snap, history, replay, close, detailed, setDetailed }: { detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; history: ChangeStep[]; replay?: Playback; close: () => void }) {
   const language = useLanguage()
   const { t, title, card } = language
   const { lines, partial, failed, retry } = useEvents(snap, replay)
@@ -353,11 +394,16 @@ export function MatchLog({ snap, history, replay, close }: { snap: Snapshot; his
   }, [turn, term, only, partial, failed])
   useLayoutEffect(() => {
     if (!turn && !away) bottom()
-  }, [lines, history])
+  }, [lines, history, detailed])
   return (
     <Modal close={close} wide>
       <section className="matchEvents">
-        <h2>{t('Match log')}</h2>
+        <header className="eventHeading">
+          <h2>{t('Match log')}</h2>
+          <button className="bare eventDetailMode" aria-pressed={detailed} onClick={() => setDetailed(!detailed)}>
+            <span aria-hidden="true" />{t('Detailed log')}
+          </button>
+        </header>
         <div className="eventFilters">
           <input
             type="search"
@@ -408,6 +454,7 @@ export function MatchLog({ snap, history, replay, close }: { snap: Snapshot; his
               }
             >
               <Entries
+                detailed={detailed || !!term}
                 groups={filtered}
                 puzzle={!!snap.brief.puzzle}
                 preview={preview}
