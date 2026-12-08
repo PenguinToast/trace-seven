@@ -25,5 +25,12 @@
     "changes": [
       "In replays, expand earlier log entries without stepping back."
     ]
+  },
+  {
+    "id": "match-log-reconnect",
+    "title": "Match log",
+    "changes": [
+      "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks."
+    ]
   }
 ]

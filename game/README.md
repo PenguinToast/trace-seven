@@ -339,7 +339,7 @@ A full break in one uninterrupted action appears once, with its total cost. Expa
 
 When the log is hidden, a short preview shows up to two recent actions from your opponent. Tap it to open the log or close it to return to the board. The preview fades after six seconds. A dot stays on the log button until you open the log or the list becomes visible.
 
-The log includes extra details for up to the last 20 decisions with visible changes since you opened the table or rewound. For example, you can inspect the cards you just drew while your opponent sees only the count. Earlier events remain in the log. In a replay, the selected decision shows these extra details. Full breaks you watched live or can review in a replay keep their breakdowns when you move on. If a recording or a reconnect lacks the information to group a break, the log shows the original actions.
+When you rejoin a match or refresh the page, you can still expand earlier payments, draws and ice breaks. You can inspect the cards you drew while your opponent sees only the count. Older recordings may show the original actions separately when there isn’t enough information to group them.
 
 Search for **Precision Design** to find cards returned from Archives to HQ. The Corp sees the card's name. The Runner and spectators see the name only if the card was public. Declining the return leaves no entry. You can also follow counter changes, extra accesses, derezzes and placements on top of or under a deck. An extra access can still be prevented or replaced.
 

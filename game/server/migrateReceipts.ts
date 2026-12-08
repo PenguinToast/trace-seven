@@ -4,7 +4,7 @@ import { captureFacts, projectFacts } from '../engine/observables.ts'
 import { sameJSON } from '../engine/playbackDelta.ts'
 import type { Frame, View } from '../types.ts'
 import { encodePosition, expandArchive, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
-import { enrichReceipts } from './enrichReceipts.ts'
+import { enrichReceipts, recoveryFailures, type RecoveryFailure } from './enrichReceipts.ts'
 import type { Match } from './model.ts'
 import { check } from './validation.ts'
 
@@ -55,14 +55,19 @@ function enrich(base: ArchiveBase, frame: Frame) {
   return { facts, attributed }
 }
 
+function failures() {
+  return Object.fromEntries(recoveryFailures.map(reason => [reason, 0])) as Record<RecoveryFailure, number>
+}
+
 // A reported fork may outlive the branch on which it was played. Follow
 // real parent links, retaining each pair of bases only until its last child.
 function plan(match: Match, rows: Row[]) {
   const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
   const parents = new Map<number, { before: ArchiveBase; after: ArchiveBase }>()
   const changes: Row[] = []
-  let upgraded = 0, unresolved = 0, attributed = 0
-  check(!rows.length || rows.some(row => row.rev === match.head))
+  const skipped = failures()
+  let upgraded = 0, attributed = 0
+  check(rows.some(row => row.rev === match.head))
   for (const { rev, parent, frame } of rows) {
     const saved = readStored(frame)
     const prior = parents.get(parent)
@@ -74,13 +79,15 @@ function plan(match: Match, rows: Row[]) {
     check(Object.values(before.boards).every(board => board.receipts === before.boards.corp.receipts))
     let after = before
     let state = before.state
-    const recovered = !current && enrichReceipts(prior?.after, before, saved, match)
+    const recovery = current ? undefined : enrichReceipts(prior?.after, before, saved, match)
+    if (typeof recovery === 'string') skipped[recovery]++
+    const recovered = typeof recovery === 'object'
     if (recovered) {
-      const result = enrich(before, recovered)
+      const result = enrich(before, recovery)
       state = { ...before.state, facts: result.facts }
       upgraded++
       attributed += result.attributed
-    } else if (!current) unresolved++
+    }
     // Even an already-current child needs its delta rebased when its parent
     // was enriched. Later descendants use exactly the same parent state.
     if (recovered || prior?.before !== prior?.after) {
@@ -95,7 +102,7 @@ function plan(match: Match, rows: Row[]) {
     if (lastChild.get(parent) === rev) parents.delete(parent)
     if (lastChild.has(rev)) parents.set(rev, { before, after })
   }
-  return { changes, upgraded, unresolved, attributed }
+  return { changes, upgraded, skipped, attributed }
 }
 
 async function snapshot(db: pg.Client, id: string): Promise<Snapshot | undefined> {
@@ -146,7 +153,7 @@ async function apply(db: pg.Client, match: Match, source: Snapshot, changes: Row
 
 export async function migrateReceipts(db: pg.Client, write = false) {
   const counts = { unchanged: 0, changed: 0, frames: 0, upgraded: 0, unresolved: 0, attributed: 0,
-    stale: 0, blocked: 0, blockedIds: [] as string[] }
+    skipped: failures(), expired: 0, stale: 0, blocked: 0, blockedIds: [] as string[] }
   let after = ''
   for (;;) {
     const { rows } = await db.query<{ id: string }>(
@@ -155,26 +162,34 @@ export async function migrateReceipts(db: pg.Client, write = false) {
     for (const { id } of rows) {
       after = id
       const source = await snapshot(db, id)
-      if (!source || !source.rows.length) continue
+      if (!source) continue
       let match: Match, candidate: ReturnType<typeof plan>
       try {
         match = JSON.parse(source.data)
         check(match.id === id)
+        if (match.replayExpired && match.head === -1 && !source.rows.length) {
+          counts.expired++
+          continue
+        }
         candidate = plan(match, source.rows)
       } catch {
         counts.blocked++
         counts.blockedIds.push(id)
         continue
       }
-      counts.unresolved += candidate.unresolved
-      if (!candidate.changes.length) counts.unchanged++
-      else if (write && !await apply(db, match, source, candidate.changes)) counts.stale++
-      else {
-        counts.changed++
-        counts.frames += candidate.changes.length
-        counts.upgraded += candidate.upgraded
-        counts.attributed += candidate.attributed
+      if (write && candidate.changes.length && !await apply(db, match, source, candidate.changes)) {
+        counts.stale++
+        continue
       }
+      for (const reason of recoveryFailures) {
+        counts.skipped[reason] += candidate.skipped[reason]
+        if (reason !== 'preference') counts.unresolved += candidate.skipped[reason]
+      }
+      if (candidate.changes.length) counts.changed++
+      else counts.unchanged++
+      counts.frames += candidate.changes.length
+      counts.upgraded += candidate.upgraded
+      counts.attributed += candidate.attributed
     }
   }
 }
@@ -191,9 +206,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       const counts = await migrateReceipts(db, apply)
       console.log(JSON.stringify({ apply, ...counts }))
-      const allUnassigned = counts.unresolved > 0 && counts.attributed === 0
-      if (allUnassigned) console.error('Some positions could not be reproduced and no account or instruction links were recovered. Unmatched positions are unchanged.')
-      if ((counts.blocked || counts.stale || allUnassigned) && !process.exitCode) process.exitCode = 1
+      // The same gaps must give the same status after a successful partial write.
+      if ((counts.blocked || counts.stale || counts.unresolved) && !process.exitCode) process.exitCode = 1
     } finally {
       await db.end()
     }

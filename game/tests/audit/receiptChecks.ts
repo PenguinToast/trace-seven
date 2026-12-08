@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { gain } from '../../engine/logMessages.ts'
+import { card, gain } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
 import { logWindow } from '../../logEvents.ts'
 import type { ResourceChange, View } from '../../types.ts'
@@ -123,8 +123,16 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     else for (const delta of row.deltas) {
       if (row.captioned) {
         assert.ok(at && delta.kind === 'credits' && delta.amount > 0 && !delta.reason, 'Hidden payment or transfer')
-        if (delta.sourceId) assert.ok(view.events?.some(e => e.kind === 'run' && e.break?.full &&
-          e.break.source.uid === delta.sourceUid && e.at < at), 'Hidden gain without its full break')
+        if (delta.sourceId) {
+          const line = parent(at)
+          assert.ok(line && line.side === delta.side && line.kind === 'economy', 'Hidden gain without its caption')
+          assert.equal(line.message.key, '@join')
+          assert.deepEqual(line.message.args?.[0], gain(delta.side, delta.amount), 'Wrong refund amount')
+          assert.deepEqual(line.message.args?.[1], card(delta.source), 'Wrong refund source')
+          const prior = view.events?.find(e => e.at === at - 1 && !e.offset)
+          assert.ok(prior?.kind === 'run' && prior.break?.full, 'Hidden gain without its full break')
+          assert.deepEqual(prior.break.source, { id: delta.sourceId, uid: delta.sourceUid }, 'Wrong breaker copy')
+        }
       }
       assert.equal(at ?? row.standalone, delta.owner, 'Misplaced resource change ' + row.label)
     }

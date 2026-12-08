@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkOwners } from '../audit/receiptChecks.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
-import { card, corp } from '../../engine/logMessages.ts'
+import { card, corp, gain, line } from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
 import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
@@ -335,6 +335,37 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
   assert.equal(view.log.at(-1), 'runner gains 2 credits · Bukhgalter')
   assert.deepEqual(all.get(view.log.length - 1)?.[0].rows.flatMap(row => row.deltas.map(d => d.amount)), [-1])
   assert.equal(all.get(view.log.length), undefined)
+})
+
+test('An identical gain by the same breaker keeps its detail after the refund, even in a clipped window', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'karuna', 'hq')
+  const breaker = install(g, 'bukhgalter')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.project('runner')
+  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  g.gain('runner', 2, breaker)
+  const view = g.project('runner')
+  const end = view.logCount!
+  const lines = logWindow(view).slice(-2)
+  assert.deepEqual(lines[0], lines[1])
+  const clipped = { ...view, log: view.log.slice(-2), logMessages: lines }
+  const visible = receipts(clipped)
+  assert.deepEqual([...visible.keys()], [2])
+  assert.deepEqual(visible.get(2)?.[0].rows.flatMap(r => r.deltas.map(d => d.amount)), [2])
+  const rows = summarizeChanges(before, view).rows
+  checkOwners('runner', view, rows)
+  const hidden = rows.map(r => r.logAt === end ? { ...r, captioned: true } : r)
+  assert.throws(() => checkOwners('runner', view, hidden), /without its full break/)
+
+  for (const [amount, source] of [[1, 'Bukhgalter'], [2, 'Makler']] as const) {
+    const wrong = line('runner', 'economy', gain('runner', amount), card(source))
+    const changed = { ...view, logMessages: logWindow(view).with(-2, wrong), log: view.log.with(-2, wrong.raw) }
+    assert.deepEqual(receipts(changed).get(view.log.length - 1)?.[0].rows[0].deltas.map(d => d.amount), [2])
+    assert.throws(() => checkOwners('runner', changed, rows), /Incorrect pool change|Wrong refund source/)
+  }
 })
 
 test('Run expiry and the exact event leaving play belong to jack out, without guessing from nearby gains', () => {

@@ -10,6 +10,10 @@ A new board with `receipts` links resource changes, board effects and fired ice 
 
 The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older downloaded files remain readable. The database can backfill links on retained v3 recordings without changing any moves or rerunning the game during playback.
 
+**Rejoining a table** · The [live log](ui/table/useLiveLog.ts) starts with the last 64 recorded steps and the preceding board for context. The [server](server/history.ts) checks the branch and viewer on every request and sends only that perspective, without moves, menus, decklists or deck order. The browser uses the same projection as replay and retains the resulting lines and details. It loads earlier pages when the full log opens or when the recent steps contain fewer than 12 lines. New moves append locally while history loads.
+
+A rewind, gap or change of perspective starts a new read. A disconnected spectator retries after the new connection receives an authorized board. During a rolling deploy an older server may return captions alone. The browser keeps any details it already received. Paging bounds the data sent to the browser, though a cold server still follows the delta chain from the opening.
+
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |
@@ -71,7 +75,16 @@ Run the [maintenance command](server/migrateReceipts.ts) after **every serving r
 2. Run `bun server/migrateReceipts.ts --apply` to commit each verified match atomically. A concurrent update makes that candidate stale. Rerun to retry it.
 3. Repeat the dry run and check that `changed`, `stale` and `blocked` are zero. Run `bun server/checkSaves.ts` to verify live and rewindable positions.
 
-The tool verifies each original checksum and audience mask. It tries legal choices from the stored parent and accepts links only for an unambiguous match to the recorded outcome in every available perspective. An unmatched position keeps its original facts and remains eligible for retry. `upgraded` and `unresolved` count positions. `attributed` counts numeric links for resources and ice instructions across perspectives. Review any unresolved count, including on reruns. `frames` includes updated child deltas whose parent gained links. Exit 1 indicates blocked or stale games, or unresolved positions with no numeric resource or instruction links recovered. `blockedIds` lists affected matches without printing private game details. Exit 2 indicates a command or database failure.
+The tool verifies each original checksum and audience mask. It tries legal choices from the stored parent and accepts links only when all matching choices agree in every recorded perspective. For discards, selections, ordering and installs it uses physical copies identified in the acting seat’s recorded move. An install with no removals may mean “keep everything” or may open a replacement prompt. The tool tries both when legal.
+
+Two historical differences are allowed only during this comparison. A Runner board may predate the list of successful central runs. A log template’s numeric `n` parameter may have been stored as the same decimal string, provided the template, remaining structure and rendered English still match. The tool keeps the original board, amounts, source identities, event order and transcript. Playback never needs these compatibility rules.
+
+Review the JSON summary after every pass, including reruns.
+
+- `upgraded` counts positions that gained attribution support. `attributed` counts numeric resource and ice instruction links across perspectives. `frames` also counts child deltas rebased onto an updated parent.
+- `skipped` groups positions by reason. A `preference` has no action to annotate. All other skips count toward `unresolved`. These include unsupported inputs, no matching choice, invalid plans, a different board, conflicting links or an incompatible rules position. Their original facts remain eligible for a future retry.
+- `expired` counts retained results whose recordings were intentionally removed. A missing active head, damaged frame or broken branch blocks the whole match. `blockedIds` identifies those matches without printing private positions. A stale candidate contributes no position totals.
+- Exit 0 means no outstanding gaps. Exit 1 means there are unresolved positions, blocked games or stale candidates. A partial apply can commit verified links and still exit 1. Compare the remaining reasons and counts with the approved preview. Repeating an unchanged run does not resolve historical differences. Exit 2 indicates a command or database failure.
 
 Only the changed frame bytes and a private `recordingEpoch` on the match are written. Replicas drop their cached game and incremental log bases when that counter changes. The migration retains original rule snapshots, history, branch IDs, report pins and access grants. Already cleared frames stay empty. An interrupted run can resume with the same command.
 

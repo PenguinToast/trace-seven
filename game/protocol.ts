@@ -216,6 +216,13 @@ export type Rewind = {
 export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
 export type WatchTarget = { match: string; perspective: Perspective; watchKey?: string; fullKey?: string }
+// Each log page starts with the previous board when it begins mid-game.
+// The context board is only for comparison. It contributes no entries.
+export type LogPage = {
+  previous?: { step: number; board: import('./engine/playbackDelta.ts').Board }
+  steps: { step: number; board: import('./engine/playbackDelta.ts').Board }[]
+}
+
 export type Snapshot = {
   /** Admin observers use a separate read-only feed and log. */
   admin?: true

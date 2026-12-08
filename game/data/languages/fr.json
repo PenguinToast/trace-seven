@@ -10822,5 +10822,6 @@
   "Corp puts {card} on the bottom of {server}": "La Corpo place {card} sous {server}",
   "Runner puts {card} on top of {server}": "Le Runner place {card} sur {server}",
   "Runner puts {card} on the bottom of {server}": "Le Runner place {card} sous {server}",
-  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Le journal de partie indique désormais quand des cartes reviennent des Archives au HQ, quels effets placent des pions et quand vous gagnez des accès supplémentaires."
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Le journal de partie indique désormais quand des cartes reviennent des Archives au HQ, quels effets placent des pions et quand vous gagnez des accès supplémentaires.",
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Après la reconnexion, dépliez les entrées précédentes du journal de partie pour consulter les paiements, les pioches et les routines neutralisées."
 }

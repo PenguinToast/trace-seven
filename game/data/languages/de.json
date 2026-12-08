@@ -10817,5 +10817,6 @@
   "Corp puts {card} on the bottom of {server}": "Konzern legt {card} unter {server}",
   "Runner puts {card} on top of {server}": "Runner legt {card} oben auf {server}",
   "Runner puts {card} on the bottom of {server}": "Runner legt {card} unter {server}",
-  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Das Spielprotokoll zeigt jetzt, wann Karten aus den Archiven ins HQ zurückkehren, welche Effekte Marker platzieren und wann du zusätzliche Zugriffe erhältst."
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Das Spielprotokoll zeigt jetzt, wann Karten aus den Archiven ins HQ zurückkehren, welche Effekte Marker platzieren und wann du zusätzliche Zugriffe erhältst.",
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Klappe nach dem erneuten Verbinden frühere Logeinträge auf, um Zahlungen, gezogene Karten und gebrochene Subroutinen zu sehen."
 }

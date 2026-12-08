@@ -10877,5 +10877,6 @@
   "Corp puts {card} on the bottom of {server}": "公司將{card}置於{server}底",
   "Runner puts {card} on top of {server}": "潛襲者將{card}置於{server}頂",
   "Runner puts {card} on the bottom of {server}": "潛襲者將{card}置於{server}底",
-  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "對局紀錄現在會顯示卡牌何時從檔案庫返回總部、哪些效果放置了指示物，以及你何時獲得額外讀取機會。"
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "對局紀錄現在會顯示卡牌何時從檔案庫返回總部、哪些效果放置了指示物，以及你何時獲得額外讀取機會。",
+  "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "重新連線後，仍可展開先前的對局紀錄，查看支付、抽牌和破解防火牆的詳情。"
 }

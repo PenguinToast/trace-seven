@@ -1,6 +1,8 @@
 import type { BoardEvent, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { gain } from '../../engine/logMessages.ts'
+import { sameJSON } from '../../engine/playbackDelta.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
 import { identityName } from '../cards/names.ts'
@@ -60,6 +62,22 @@ export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
   return [batch, ...history]
 }
 
+// The refund remains a separate log entry. Fold its duplicate detail only
+// when that very caption states the gain after this copy's full break.
+function captionedGain(view: View, { logAt, deltas }: ChangeRow) {
+  if (!logAt || deltas.length !== 1) return false
+  const [d] = deltas
+  if (d.kind !== 'credits' || d.amount <= 0 || d.reason) return false
+  // Basic credit actions and system rewards include the gain in their text.
+  if (!d.sourceId) return !d.sourceUid
+  if (!d.sourceUid || view.logCount === undefined || !view.logMessages) return false
+  const line = view.logMessages[logAt - view.logCount + view.logMessages.length - 1]
+  return line?.side === d.side && line.kind === 'economy' &&
+    sameJSON(line.message, joinMessages([gain(d.side, d.amount), cardName(d.source)])) &&
+    view.events?.some(e => e.kind === 'run' && e.at === logAt - 1 && e.break?.full &&
+      e.break.source.uid === d.sourceUid && e.break.source.id === d.sourceId)
+}
+
 // Consecutive payments can share a line, but never net gains against
 // losses, or card balances against the pool. Keep the engine's order.
 function resourceRows(previous: View | undefined, current: View, targets: BoardChange[]) {
@@ -112,12 +130,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
-    // A basic gain or full-break refund already has its own caption.
-    // Keep transfers inspectable even when both accounts share a line.
-    if (row.logAt && row.deltas.every(d =>
-      d.kind === 'credits' && d.amount > 0 && !d.reason && (!d.sourceId ||
-        (d.sourceUid && current.events?.some(e => e.kind === 'run' && e.break?.full &&
-          e.break.source.uid === d.sourceUid && e.at < row.logAt!))))) row.captioned = true
+    if (captionedGain(current, row)) row.captioned = true
     for (const d of row.deltas) {
       if (!d.bankUid) continue
       const bank = fundingMessage(board, d.bankUid, places ??= cardLocations(board))
