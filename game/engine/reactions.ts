@@ -381,7 +381,10 @@ const simultaneous = mechanic('simultaneous', function* (
   { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
 ): Flow {
   return yield* removeConflicts(matched, conflicts)
-}, child => child.memory && child.mechanic !== 'simultaneous')
+}, (child, { matched }) =>
+  // Replacing a console can open a trash window with its own memory check
+  // before the original install reactions can proceed.
+  matched.event === 'install' ? child.trash : child.memory && child.mechanic !== 'simultaneous')
 
 function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
   if (conflicts?.length) {

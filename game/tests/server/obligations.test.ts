@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { add, install } from '../rulings/corpRulingsHelpers.ts'
 import { decks } from '../../catalog.ts'
 import type { Decision } from '../../engine/api.ts'
 import { answerQuestion } from '../../engine/effects.ts'
@@ -119,4 +120,41 @@ test('Tatu-Bola keeps its public credit source through a cold swap and a nested 
     const payout = game.resources.project(viewer)?.find(r => r.sourceId === 'tatu_bola' && r.amount === 4)
     assert.equal(payout?.sourceUid, publicUid)
   }
+})
+
+test('replacing Virtuoso with Madani resumes the nested memory check without a second install', () => {
+  const seat = (deck: string) => ({ owner: deck, name: deck, ready: true, deck: decks[deck] })
+  const table: Match = {
+    id: 'console', title: 'Console', seed: 'console', version: 'test', at: 0,
+    head: 0, revision: 0, branch: 0, shares: [], votes: [], memory: {},
+    seats: { corp: seat('starter-corp'), runner: seat('starter-runner') },
+  }
+  const game = deal(table)
+  for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn']) {
+    const side = game.actingSeat
+    game.apply(side, game.project(side).actions.find(a => a.kind === kind)!.key)
+  }
+  game.apply('corp', game.wireKey(0)) // Discard to hand size.
+  install(game, 'virtuoso')
+  for (const program of ['cleaver', 'unity', 'carmen', 'leech', 'buzzsaw']) install(game, program)
+  assert.equal(game.memory(), 5)
+  const madani = add(game, 'madani')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'credit')!.key)
+  const before = game.runner.credits
+  const option = game.project('runner').actions.find(a => a.card === madani.uid && a.kind === 'play')
+  assert.ok(option)
+  game.apply('runner', option.key)
+  assert.equal(game.decisionState().choice.choose, 'free-memory')
+  const saved = archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const restored = restorePosition(expandArchive(readStored(saved.bytes), 0), table)
+  const trash = restored.project('runner').actions.find(a => a.id === 'unity')
+  assert.ok(trash)
+  for (const branch of [game, restored]) {
+    branch.apply('runner', trash.key)
+    assert.equal(branch.runner.credits, before - 2)
+    assert.equal(branch.memory(), 4)
+    assert.deepEqual(branch.runner.discard.map(p => p.id).sort(), ['unity', 'virtuoso'])
+    assert.equal(branch.rig.filter(p => p.id === 'madani').length, 1)
+  }
+  assert.deepEqual(restored.frame(), game.frame())
 })

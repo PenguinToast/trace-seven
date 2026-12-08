@@ -1,3 +1,4 @@
+import type { Face, View } from '../../types.ts'
 import { msg, named, type Message } from '../messages.ts'
 
 // Presentation survives retirement of a card's executable rules. A mode
@@ -19,7 +20,10 @@ export const choiceLabels = {
   },
   baker: { stay: msg('Stay on Archives') },
   bigger_picture: { tag: msg('Give 1 tag'), take: msg('Remove tags · take up to 5₡ each') },
-  business_as_usual: { 'remove-virus': msg('Remove all virus counters from 1 card') },
+  business_as_usual: {
+    'remove-virus': msg('Remove all virus counters from 1 card'),
+    'remove-virus-none': msg('Remove virus counters (none on the board)'),
+  },
   caveat_emptor: {
     'gain-click': msg('Gain 10₡ · Runner gets 1 extra click'),
     'lose-click': msg('Gain 6₡ · Runner gets 1 fewer click'),
@@ -58,6 +62,16 @@ export const choiceLabels = {
   seraph: { credits: msg('Lose 3 credits'), net: msg('Suffer 2 net damage'), tag: msg('Take 1 tag') },
   valentao: liabilityLabels,
   wall_to_wall: { return: msg('Return Wall to Wall to HQ') },
+}
+
+// The same option can be chosen with no target. Both live recording and
+// legacy conversion have the actor's pre-move board, including hosted cards.
+export function recordedMode(view: View, mode: string) {
+  if (view.focus?.id !== 'business_as_usual' || mode !== 'remove-virus') return mode
+  const virus = (card: Face): boolean => card.hostedState !== 'held' &&
+    (!!card.counters?.virus || !!card.hosted?.some(virus))
+  return view.rig.some(virus) || view.servers.some(s => s.root.some(virus) || s.ice.some(virus))
+    ? mode : 'remove-virus-none'
 }
 
 export function printedMode(print: string | undefined, intent: 'choice' | 'ability', mode: string) {

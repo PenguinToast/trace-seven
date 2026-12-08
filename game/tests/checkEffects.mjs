@@ -40,7 +40,7 @@ fresh('server/position.ts', 'read', fresh('server/positionLinks.ts', 'write'))
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
   'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
-  'recovery/positions.br': '2499dbc015dc592a5b2ac078a1bb155f1e7c6a4d5cb7d5af688a5e5e77561aac',
+  'recovery/positions.br': '66782f82afcb937a2915addebba554117434268806cbc001ec04a38ebca82916',
   'recovery/cases.json': '27e09424b510750cb9c9127fc57b7313f3dfd01a3d20e690fa4d82dd41512588',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }

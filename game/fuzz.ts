@@ -9,6 +9,9 @@ import type { View, Action, Side, ResourceChange } from './types.ts'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { playedMove, type PlaybackMove } from './engine/playbackMove.ts'
+import { packBoard, playbackWriter, restorePlayback, visibleMove } from './engine/playback.ts'
+import { sameJSON } from './engine/playbackDelta.ts'
 import type { ArchiveBase } from './server/boardStorage.ts'
 import type { Match as SavedMatch } from './server/model.ts'
 
@@ -170,6 +173,7 @@ const used = new Set<string>()
 let errors = 0,
   decisions = 0,
   replays = 0,
+  playbackFrames = 0,
   corpWins = 0,
   runnerWins = 0
 const since = performance.now()
@@ -199,7 +203,23 @@ for (let i = first; i < first + count; i++) {
   try {
     const m = restore()
     let recovered = cold && restore()
+    // Exercise a different export perspective on each seed. The oracle is
+    // uninterrupted live play, independent of the saved boards and moves.
+    const perspective = (['corp', 'runner', 'omni'] as const)[i % 3]
+    const writer = cold && playbackWriter({ version: 'fuzz', perspective, branch: 0 })
+    const expected: { board: ReturnType<typeof packBoard>; move: PlaybackMove }[] = []
     let base: ArchiveBase | undefined
+    let move: PlaybackMove = { kind: 'opening' }
+    function archive(game: Match) {
+      const rev = history.length
+      const { bytes } = cold!.archiveStep({ frame: game.frame(), menu: game.menu() }, move, rev, base, game)
+      const stored = cold!.readStored(bytes)
+      base = cold!.expandArchive(stored, rev, base)
+      cold!.verifyPosition(base, stored)
+      writer!.append(stored.playback, () => base!.boards[perspective]!)
+      expected.push({ board: packBoard(m.project(perspective, perspective === 'omni')), move: visibleMove(move, perspective) })
+      return base
+    }
     const match: SavedMatch = {
       id: seed, title: seed, seed, version: 'fuzz', at: 0, head: 0, revision: 0, branch: 0,
       shares: [], votes: [], memory: {},
@@ -255,12 +275,8 @@ for (let i = first; i < first + count; i++) {
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
       if (cold && recovered) {
-        const rev = history.length
-        const move = rev ? { kind: 'private' as const, actor: history[rev - 1].side } : { kind: 'opening' as const }
-        const { bytes } = cold.archiveStep({ frame: recovered.frame(), menu: recovered.menu() }, move, rev, base, recovered)
-        const stored = cold.readStored(bytes)
-        base = cold.expandArchive(stored, rev, base)
-        cold.verifyPosition(base, stored)
+        const base = archive(recovered)
+        move = playedMove(v, a.key, {}, v.side, m.playbackMode(v.side, a.key))
         const resumed = cold.restorePosition(base, match)
         // A valid menu can mask a lost enclosing reaction or payment.
         const encoded = cold.captureEngine(resumed, base.boards)
@@ -285,6 +301,16 @@ for (let i = first; i < first + count; i++) {
         compare(m, before)
       }
       decisions++
+    }
+    if (writer && recovered) {
+      archive(recovered) // The terminal move has no subsequent decision.
+      const tape = restorePlayback(JSON.parse(JSON.stringify(writer.tape)))
+      assert.equal(tape.views.length, expected.length)
+      for (const [j, { board, move }] of expected.entries()) {
+        assert.ok(sameJSON(tape.moves![j], move), 'Playback move diverged at ' + j)
+        assert.ok(sameJSON(packBoard(tape.views[j]), board), 'Playback board diverged at ' + j)
+      }
+      playbackFrames += tape.views.length
     }
     if (digests) {
       const reloaded = restore()
@@ -317,6 +343,7 @@ for (let i = first; i < first + count; i++) {
 console.log({
   decisions,
   replays,
+  playbackFrames,
   corpWins,
   runnerWins,
   errors,

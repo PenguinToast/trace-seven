@@ -62,6 +62,36 @@ test('a restored encounter keeps its own declarations and distinguishes earlier 
   assert.throws(() => restorePosition(base, match), /randomIndex/)
 })
 
+test('Devil Charm and the encounter still refer to one installation after Arruaceiras Crew trashes the ice', () => {
+  const table: Match = {
+    ...match,
+    seats: {
+      corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], cards: { ping: 20 } } },
+      runner: { ...match.seats.runner, deck: {
+        ...decks['starter-runner'], cards: { devil_charm: 10, arruaceiras_crew: 10 },
+      } },
+    },
+  }
+  const game = deal(table)
+  for (const cmd of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'play/devil_charm',
+    'play/arruaceiras_crew', 'run', 'rez', 'choice', 'ability']) {
+    const [kind, id] = cmd.split('/')
+    const side = game.actingSeat
+    const action = game.project(side).actions.find(a => a.kind === kind && (!id || a.id === id) &&
+      (!a.server || a.server === 'hq') && (kind !== 'choice' || a.answer) && (kind !== 'ability' || a.abilityMode === 'trash'))
+    assert.ok(action, cmd)
+    game.apply(side, action.key)
+  }
+  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const restored = restorePosition(expandArchive(readStored(bytes), 0), table)
+  const run = restored.run!
+  assert.equal(run.ice!.zone, 'discard')
+  assert.equal(run.lastEncountered, run.declarations![0].installation)
+  assert.notEqual(run.lastEncountered, run.ice!.marks)
+  restored.copyLegacyAnswers(game)
+  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
+})
+
 test('the contracts reject missing and inconsistent progress before a later parent ability can run', () => {
   const g = deal(match)
   const p = g.corp.hand[0]

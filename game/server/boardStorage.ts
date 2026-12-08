@@ -15,7 +15,6 @@ import { compactReplayVersion } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
-import { expandBid, linkBid } from './committedBid.ts'
 import { check, isRecord } from './validation.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
@@ -56,7 +55,6 @@ export function readStored(bytes: Uint8Array): Archived {
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
   const { base, delta } = value
-  if (value.playback.kind === 'bid') expandBid(delta, value.playback)
   check((base === undefined) === (value.playback.kind === 'opening') &&
     (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
     (base === undefined
@@ -77,7 +75,7 @@ type Header = Omit<Archived, 'hash' | 'delta'>
 
 // One checksum catches reconstruction and attribution mistakes. PostgreSQL
 // is trusted. Nothing mutable on the match (sharing, retention, head) enters
-// the digest. Canonicalize once, after expanding any row-local bid reference.
+// the digest.
 function positionHash(rev: number, state: Position, header: Header) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   const record = { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
@@ -123,11 +121,9 @@ export function archiveStep(record: Recording, playback: PlaybackMove, rev: numb
     base.state.engine = captureEngine(game, base.boards)
   }
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
-  const wire = playback.kind === 'bid' && base.state.engine
-    ? { ...base.state, engine: linkBid(base.state.engine, playback) } : base.state
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = compress({ ...header, hash: positionHash(rev, base.state, header), delta: stateDelta(previous?.state, wire) })
+  const bytes = compress({ ...header, hash: positionHash(rev, base.state, header), delta: stateDelta(previous?.state, base.state) })
   return { bytes, base }
 }
 

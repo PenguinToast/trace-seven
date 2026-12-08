@@ -293,8 +293,7 @@ const virusTargets = (g: Game) => [...g.installed(C), ...g.rig].filter(t => t.co
 const businessEffects = ['advance', 'remove-virus'] as const
 type BusinessEffect = typeof businessEffects[number]
 function businessLabel(g: Game, effect: BusinessEffect) {
-  if (effect === 'remove-virus') return virusTargets(g).length
-    ? choiceLabels.business_as_usual['remove-virus'] : msg('Remove virus counters (none on the board)')
+  if (effect === 'remove-virus') return choiceLabels.business_as_usual[virusTargets(g).length ? 'remove-virus' : 'remove-virus-none']
   return g.installed(C).some(advanceable)
     ? msg('Place 1 advancement on each of up to 2 cards') : msg('Place advancements (no eligible cards)')
 }

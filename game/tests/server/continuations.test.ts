@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deflateSync, inflateSync } from 'node:zlib'
+import { inflateSync } from 'node:zlib'
 import { cards, decks } from '../../catalog.ts'
 import type { Decision, Flow, Piece } from '../../engine/api.ts'
 import { createRun, other } from '../../engine/state.ts'
@@ -20,18 +20,6 @@ const match: Match = {
     corp: { owner: 'c', name: 'Corp', ready: true, deck: decks['starter-corp'] },
     runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   },
-}
-
-function checkCommittedBid(bytes: Buffer, contest: 'psi' | 'trace', amount: number, actor: 'corp' | 'runner' = 'corp') {
-  const raw = JSON.parse(inflateSync(bytes.subarray(3)).toString())
-  assert.equal(raw.playback.credits, amount)
-  assert.equal(JSON.stringify(raw.delta.engine).split(JSON.stringify({ $bid: actor })).length - 1, 1)
-  assert.deepEqual(readStored(bytes).playback, { kind: 'bid', actor, contest, credits: amount })
-  raw.playback.actor = other(actor)
-  assert.throws(() => readStored(Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify(raw))])), /incomplete/)
-  raw.playback.actor = actor
-  delete raw.playback.credits
-  assert.throws(() => readStored(Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify(raw))])), /incomplete/)
 }
 
 function encounter() {
@@ -120,14 +108,19 @@ test('a Konjin bid changes only the commitment, and the run finishes once after 
   const first = archiveStep(record(), { kind: 'opening' }, 0, undefined, game)
   const initial = expandArchive(readStored(first.bytes), 0)
   const uid = game.run!.ice!.uid
+  let runner: ArchiveBase['boards']['runner'] | undefined
   for (const corp of [0, 1]) {
     game = restorePosition(initial, table)
     take('choice', corp)
     const move = { kind: 'bid' as const, actor: 'corp' as const, contest: 'psi' as const, credits: corp }
     const { bytes } = archiveStep(record(), move, 1, initial, game)
-    checkCommittedBid(bytes, 'psi', corp)
     const saved = readStored(bytes)
+    assert.deepEqual(saved.playback, move)
+    // A private delta is usable as written, without interpreting the move.
+    assert.deepEqual(saved.delta, JSON.parse(inflateSync(bytes.subarray(3)).toString()).delta)
     const base = expandArchive(saved, 1, initial)
+    if (runner) assert.deepEqual(base.boards.runner, runner)
+    runner = base.boards.runner
     const { root, resolution } = base.state.engine!
     assert.deepEqual(root.currentAction, { kind: 'run' })
     assert.equal(root.responseBaseline, undefined)
@@ -187,10 +180,12 @@ test('a split Runner bid settles once after the Corp has paid, across both psi a
     const record = () => ({ frame: game.frame(false), menu: game.menu() })
     const opening = archiveStep(record(), { kind: 'opening' }, 0, undefined, game)
     act('choice', 2)
-    const { bytes } = archiveStep(record(), { kind: 'bid', contest, actor: 'runner', credits: 2 }, 1, opening.base, game)
-    checkCommittedBid(bytes, contest, 2, 'runner')
+    const move = { kind: 'bid', contest, actor: 'runner', credits: 2 } as const
+    const { bytes } = archiveStep(record(), move, 1, opening.base, game)
     const row = readStored(bytes), base = expandArchive(row, 1, opening.base)
     verifyPosition(base, row)
+    assert.deepEqual(row.playback, move)
+    assert.equal(base.state.engine!.resolution.active!.at(-1)!.progress!.runner, 2)
     const print = registry[ice]
     const { psi, traces } = print
     try {
@@ -328,7 +323,6 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
         : rev === 1 ? { kind: 'bid' as const, actor: 'corp' as const, contest: 'psi' as const, credits: 1 }
         : { kind: 'private' as const, actor: other(decision.side) }
       const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
-      if (rev === 1) checkCommittedBid(bytes, 'psi', 1)
       const stored = readStored(bytes)
       base = expandArchive(stored, rev, base)
       verifyPosition(base, stored)
@@ -404,7 +398,6 @@ test('Winchester retains its printed trash effect across cold restores at both t
     const move = rev ? { kind: 'bid' as const, actor: other(side), contest: 'trace' as const, credits: 1 }
       : { kind: 'opening' as const }
     const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
-    if (rev === 1) checkCommittedBid(bytes, 'trace', 1)
     const stored = readStored(bytes)
     assert.deepEqual(stored.playback, move)
     base = expandArchive(stored, rev, base)
